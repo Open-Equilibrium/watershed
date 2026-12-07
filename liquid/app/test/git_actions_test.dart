@@ -532,6 +532,7 @@ void main() {
       expect(find.text('1 changed file'), findsOneWidget);
       expect(find.text('+1'), findsOneWidget);
       expect(find.text('−0'), findsOneWidget);
+      await tap(tester, find.text('Summary'));
       expect(
         tester.widget<MarkdownView>(find.byType(MarkdownView)).text,
         'Adds the feature.',

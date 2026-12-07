@@ -1,5 +1,7 @@
 use meta_harness_core::remote::Git;
-use meta_harness_core::{GitAction, GitActionRequest, GitProgress, PullRequestQuery, visible_name};
+use meta_harness_core::{
+    GitAction, GitActionRequest, GitProgress, PullRequestQuery, ReviewVerdict, visible_name,
+};
 
 use crate::api::events::BridgeFileChange;
 use crate::api::session::{RUNTIME, run};
@@ -91,6 +93,30 @@ pub struct BridgePullRequestDetail {
     pub merge_method: String,
     pub fix_prompt: String,
     pub resolve_prompt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestFile {
+    pub path: String,
+    pub added: i64,
+    pub removed: i64,
+    pub patch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTimelineEvent {
+    pub at: String,
+    pub kind: String,
+    pub author: Option<String>,
+    pub text: String,
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeReviewVerdict {
+    Comment,
+    Approve,
+    RequestChanges,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -387,6 +413,42 @@ impl GitCheckout {
             .git
             .pull_request(u64::try_from(number).unwrap_or_default()))?;
         Ok(convert::pull_request_detail(detail))
+    }
+
+    pub fn pull_request_files(&self, number: i64) -> Result<Vec<BridgePullRequestFile>, String> {
+        let files = run(self
+            .git
+            .pull_request_files(u64::try_from(number).unwrap_or_default()))?;
+        Ok(files.into_iter().map(convert::pull_request_file).collect())
+    }
+
+    pub fn pull_request_timeline(&self, number: i64) -> Result<Vec<BridgeTimelineEvent>, String> {
+        let events = run(self
+            .git
+            .pull_request_timeline(u64::try_from(number).unwrap_or_default()))?;
+        Ok(events.into_iter().map(convert::timeline_event).collect())
+    }
+
+    pub fn submit_pull_request_review(
+        &self,
+        number: i64,
+        verdict: BridgeReviewVerdict,
+        body: String,
+    ) -> Result<(), String> {
+        let verdict = match verdict {
+            BridgeReviewVerdict::Comment => ReviewVerdict::Comment,
+            BridgeReviewVerdict::Approve => ReviewVerdict::Approve,
+            BridgeReviewVerdict::RequestChanges => ReviewVerdict::RequestChanges,
+        };
+        run(self
+            .git
+            .submit_review(u64::try_from(number).unwrap_or_default(), verdict, &body))
+    }
+
+    pub fn comment_on_pull_request(&self, number: i64, body: String) -> Result<(), String> {
+        run(self
+            .git
+            .comment_on_pull_request(u64::try_from(number).unwrap_or_default(), &body))
     }
 
     pub fn run_pull_request_action(

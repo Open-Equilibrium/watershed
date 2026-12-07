@@ -45,6 +45,7 @@ void main() {
       'lib/src/whiteboard/board_surface.dart: _typed.text = element.text;': 'A Whiteboard text box\'s editor, filled as it opens; it is built only while open.',
       'lib/src/workspace/code_block.dart: _search.clear();': 'The language search, emptied as its picker opens; the field is built only while open.',
       'lib/src/agent/model_picker.dart: _query.clear();': 'The model search, emptied as the picker opens; the field is built only while open.',
+      'lib/src/agent/pull_request_composer.dart: _text.clear();': 'The comment field, emptied once a comment or review is sent; the field stays on screen.',
       'lib/src/settings_page.dart: _search.clear();': 'The settings search, emptied when a result opens its page; the field stays in the sidebar.',
       'lib/src/workspace/row_popover.dart: _pickText.text = typed;': 'A row popover\'s picker text, emptied as the picker opens; the picker is built only while open.',
       'lib/src/workspace/table_tabs.dart: _name.value = TextEditingValue(': 'The tab\'s name as Rename starts; the field is built only while renaming, so its history starts there.',

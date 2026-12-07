@@ -13,6 +13,32 @@ import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
 
+Future<bool> confirmMerge(
+  BuildContext context,
+  BridgePullRequestDetail detail,
+  String singular,
+) async {
+  final merge = await showDialog<bool>(
+    context: context,
+    builder: (context) => ActionDialog(
+      title: 'Merge $singular?',
+      actions: [
+        PrimaryButton(
+          label: 'Merge',
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+      children: [
+        Text(
+          'This merges #${detail.number} using ${detail.mergeMethod}.',
+          style: DangerDialog.text(context),
+        ),
+      ],
+    ),
+  );
+  return merge == true;
+}
+
 class PullRequestRows extends StatelessWidget {
   const PullRequestRows({super.key, required this.state, required this.onOpen});
 
@@ -120,25 +146,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   }
 
   Future<void> _confirmMerge(BridgePullRequestDetail detail) async {
-    final merge = await showDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Merge ${widget.terms.singular}?',
-        actions: [
-          PrimaryButton(
-            label: 'Merge',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          Text(
-            'This merges #${detail.number} using ${detail.mergeMethod}.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    );
-    if (merge == true && mounted) {
+    if (await confirmMerge(context, detail, widget.terms.singular) && mounted) {
       await _act('merge', mergeMethod: detail.mergeMethod);
     }
   }

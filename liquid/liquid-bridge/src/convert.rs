@@ -1,10 +1,10 @@
 use meta_harness_core::{
     AgentEvent, Automation, ChatItem, Context, GitStatus, Group, HostResources, ItemDetail,
     ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest,
-    Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail, PullRequestSummary,
-    Question, Relation, Repository, Request, RunStatus, ScheduleKind, Snapshot, Statistics,
-    StepStatus, ThreadChange, ThreadEvent, ThreadState, ThreadSummary, Turn, TurnStatus, Usage,
-    UsageLimits, visible, visible_lines, visible_name,
+    Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail, PullRequestFile,
+    PullRequestSummary, Question, Relation, Repository, Request, RunStatus, ScheduleKind, Snapshot,
+    Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState, ThreadSummary, TimelineEvent,
+    Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -20,7 +20,7 @@ use crate::api::events::{
 };
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
-    BridgePullRequestSummary,
+    BridgePullRequestFile, BridgePullRequestSummary, BridgeTimelineEvent,
 };
 use crate::api::session::{
     BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadChange,
@@ -536,6 +536,25 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         merge_method: detail.merge_method,
         fix_prompt,
         resolve_prompt,
+    }
+}
+
+pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile {
+    BridgePullRequestFile {
+        path: visible_name(&file.path),
+        added: int(file.added),
+        removed: int(file.removed),
+        patch: visible_lines(&file.patch),
+    }
+}
+
+pub(crate) fn timeline_event(event: TimelineEvent) -> BridgeTimelineEvent {
+    BridgeTimelineEvent {
+        at: event.at,
+        kind: event.kind,
+        author: event.author.map(|author| visible_name(&author)),
+        text: visible(&event.text),
+        state: event.state,
     }
 }
 

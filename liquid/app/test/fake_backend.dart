@@ -1251,6 +1251,33 @@ class FakeGit with CallHooks implements GitBackend {
     calls.add('pr worktree $url');
     return const BridgeCheckedOut(branch: 'feature', worktree: '/worktrees/pr');
   }
+
+  List<BridgePullRequestFile> changedFiles = [];
+  List<BridgeTimelineEvent> timeline = [];
+
+  @override
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
+      changedFiles;
+
+  @override
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
+      timeline;
+
+  @override
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  ) async {
+    await hook('submitPullRequestReview');
+    calls.add('pr $number review ${verdict.name} $body');
+  }
+
+  @override
+  Future<void> commentOnPullRequest(int number, String body) async {
+    await hook('commentOnPullRequest');
+    calls.add('pr $number comment $body');
+  }
 }
 
 BridgeProvider providerOf({List<BridgeModel>? models}) => BridgeProvider(
@@ -1559,7 +1586,7 @@ BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
       canMerge: false,
     );
 
-BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
+BridgePullRequestDetail pullRequestDetailOf({int number = 7, String? action}) =>
     BridgePullRequestDetail(
       number: number,
       title: 'Add a feature',
@@ -1576,7 +1603,7 @@ BridgePullRequestDetail pullRequestDetailOf({int number = 7}) =>
       checks: const [],
       checksState: 'none',
       checksSummary: '',
-      action: null,
+      action: action,
       mergeMethod: 'squash',
       fixPrompt: 'Fix the checks',
       resolvePrompt: 'Resolve the conflicts',

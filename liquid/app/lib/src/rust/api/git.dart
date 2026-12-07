@@ -9,7 +9,7 @@ import 'events.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `changed_files`, `file_patch`, `new`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
@@ -30,6 +30,11 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required bool worktree,
   });
 
+  Future<void> commentOnPullRequest({
+    required PlatformInt64 number,
+    required String body,
+  });
+
   Future<void> createBranch({required String name});
 
   Future<void> init();
@@ -43,6 +48,14 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<List<String>> pull();
 
   Future<BridgePullRequestDetail> pullRequest({required PlatformInt64 number});
+
+  Future<List<BridgePullRequestFile>> pullRequestFiles({
+    required PlatformInt64 number,
+  });
+
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline({
+    required PlatformInt64 number,
+  });
 
   Future<BridgeCheckedOut> pullRequestWorktree({required String url});
 
@@ -79,6 +92,12 @@ abstract class GitCheckout implements RustOpaqueInterface {
   });
 
   Future<BridgeGitStatus> status();
+
+  Future<void> submitPullRequestReview({
+    required PlatformInt64 number,
+    required BridgeReviewVerdict verdict,
+    required String body,
+  });
 
   Future<void> switch_({required String name});
 
@@ -416,6 +435,34 @@ class BridgePullRequestDetail {
           resolvePrompt == other.resolvePrompt;
 }
 
+class BridgePullRequestFile {
+  final String path;
+  final PlatformInt64 added;
+  final PlatformInt64 removed;
+  final String patch;
+
+  const BridgePullRequestFile({
+    required this.path,
+    required this.added,
+    required this.removed,
+    required this.patch,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^ added.hashCode ^ removed.hashCode ^ patch.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePullRequestFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          added == other.added &&
+          removed == other.removed &&
+          patch == other.patch;
+}
+
 class BridgePullRequestFilter {
   final String state;
   final String involvement;
@@ -609,5 +656,42 @@ class BridgeResolvedPullRequest {
           url == other.url &&
           base == other.base &&
           head == other.head &&
+          state == other.state;
+}
+
+enum BridgeReviewVerdict { comment, approve, requestChanges }
+
+class BridgeTimelineEvent {
+  final String at;
+  final String kind;
+  final String? author;
+  final String text;
+  final String? state;
+
+  const BridgeTimelineEvent({
+    required this.at,
+    required this.kind,
+    this.author,
+    required this.text,
+    this.state,
+  });
+
+  @override
+  int get hashCode =>
+      at.hashCode ^
+      kind.hashCode ^
+      author.hashCode ^
+      text.hashCode ^
+      state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTimelineEvent &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          kind == other.kind &&
+          author == other.author &&
+          text == other.text &&
           state == other.state;
 }

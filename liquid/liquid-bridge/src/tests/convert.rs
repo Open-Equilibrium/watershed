@@ -4,9 +4,9 @@ use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
     GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
     ModelOption, ModelUsage, PendingRequest, Placement, Provider, PullRequestCheck,
-    PullRequestDetail, PullRequestSummary, Question, Request, RequestId, Snapshot, Statistics,
-    StepStatus, TaskStep, ThreadEvent, ThreadSummary, ToolCalls, Turn, TurnFile, TurnId,
-    TurnStatistics, TurnStatus, Usage,
+    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId, Snapshot,
+    Statistics, StepStatus, TaskStep, ThreadEvent, ThreadSummary, TimelineEvent, ToolCalls, Turn,
+    TurnFile, TurnId, TurnStatistics, TurnStatus, Usage,
 };
 
 use crate::api::events::{
@@ -15,7 +15,8 @@ use crate::api::events::{
     BridgeTaskStep, BridgeUsage,
 };
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestSummary,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestFile,
+    BridgePullRequestSummary, BridgeTimelineEvent,
 };
 use crate::api::session::{
     BridgeModelChoice, BridgeModelOption, BridgeThreadPlacement, BridgeThreadSummary,
@@ -901,6 +902,42 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
                 draft: true,
                 base: "main".to_owned(),
             }),
+        }
+    );
+}
+
+#[test]
+fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_out() {
+    let file = convert::pull_request_file(PullRequestFile {
+        path: "src/\u{202e}a.rs".to_owned(),
+        added: 2,
+        removed: 1,
+        patch: "+new\u{202e}\n".to_owned(),
+    });
+    assert_eq!(
+        file,
+        BridgePullRequestFile {
+            path: "src/<U+202E>a.rs".to_owned(),
+            added: 2,
+            removed: 1,
+            patch: "+new<U+202E>\n".to_owned(),
+        }
+    );
+    let event = convert::timeline_event(TimelineEvent {
+        at: "2026-12-01T10:00:00.000Z".to_owned(),
+        kind: "review".to_owned(),
+        author: Some("octo\u{200b}".to_owned()),
+        text: "Looks\u{202e} good".to_owned(),
+        state: Some("APPROVED".to_owned()),
+    });
+    assert_eq!(
+        event,
+        BridgeTimelineEvent {
+            at: "2026-12-01T10:00:00.000Z".to_owned(),
+            kind: "review".to_owned(),
+            author: Some("octo<U+200B>".to_owned()),
+            text: "Looks<U+202E> good".to_owned(),
+            state: Some("APPROVED".to_owned()),
         }
     );
 }

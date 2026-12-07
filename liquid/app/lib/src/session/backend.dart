@@ -286,6 +286,14 @@ abstract interface class GitBackend {
     String action, {
     String? mergeMethod,
   });
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number);
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number);
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  );
+  Future<void> commentOnPullRequest(int number, String body);
 
   Future<BridgeCheckedOut> pullRequestWorktree(String url);
 
@@ -897,6 +905,25 @@ class RustGitBackend implements GitBackend {
     action: action,
     mergeMethod: mergeMethod,
   );
+  @override
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
+      (await _git).pullRequestFiles(number: number);
+  @override
+  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
+      (await _git).pullRequestTimeline(number: number);
+  @override
+  Future<void> submitPullRequestReview(
+    int number,
+    BridgeReviewVerdict verdict,
+    String body,
+  ) async => (await _git).submitPullRequestReview(
+    number: number,
+    verdict: verdict,
+    body: body,
+  );
+  @override
+  Future<void> commentOnPullRequest(int number, String body) async =>
+      (await _git).commentOnPullRequest(number: number, body: body);
   @override
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async =>
       (await _git).pullRequestWorktree(url: url);
