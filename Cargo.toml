@@ -43,7 +43,7 @@ liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
-noyalib = { version = "=0.0.63", default-features = false, features = ["std"] }
+noyalib = { version = "=0.0.64", default-features = false, features = ["std"] }
 oxc_allocator = "=0.161.0"
 oxc_codegen = "=0.161.0"
 oxc_diagnostics = "=0.161.0"
