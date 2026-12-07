@@ -769,6 +769,27 @@ impl Session {
                 });
                 answer(out, id, Value::Null, items).await;
             }
+            Stream::Terminal {
+                root,
+                id: thread,
+                terminal,
+                cols,
+                rows,
+            } => {
+                let events = self
+                    .thread(&root, &thread)
+                    .await?
+                    .terminal_events(&terminal, cols, rows)
+                    .await?;
+                let items = unfold(events, |mut events| async move {
+                    match events.recv().await {
+                        Ok(Some(event)) => Some((to(event), events)),
+                        Ok(None) => None,
+                        Err(error) => Some((Err(error), events)),
+                    }
+                });
+                answer(out, id, Value::Null, items).await;
+            }
         }
         Ok(())
     }
@@ -821,6 +842,21 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),
         ThreadCall::StopServer { pid, port } => to(thread.stop_server(pid, port).await?),
+        ThreadCall::TerminalOpen {
+            terminal,
+            cols,
+            rows,
+        } => to(thread.terminal_open(&terminal, cols, rows).await?),
+        ThreadCall::TerminalWrite { terminal, data } => {
+            to(thread.terminal_write(&terminal, &data).await?)
+        }
+        ThreadCall::TerminalResize {
+            terminal,
+            cols,
+            rows,
+        } => to(thread.terminal_resize(&terminal, cols, rows).await?),
+        ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
+        ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
         ThreadCall::SetAutomationEnabled { id, enabled } => {
             to(thread.set_automation_enabled(&id, enabled).await?)
         }

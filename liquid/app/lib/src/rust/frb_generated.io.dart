@@ -25,6 +25,7 @@ import 'api/section.dart';
 import 'api/session.dart';
 import 'api/skills.dart';
 import 'api/source.dart';
+import 'api/terminal.dart';
 import 'api/thread.dart';
 import 'api/workspace.dart';
 
@@ -210,6 +211,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BridgeLineage> dco_decode_StreamSink_bridge_lineage_Sse(
     dynamic raw,
   );
+
+  @protected
+  RustStreamSink<BridgeTerminalEvent>
+  dco_decode_StreamSink_bridge_terminal_event_Sse(dynamic raw);
 
   @protected
   RustStreamSink<BridgeUpload> dco_decode_StreamSink_bridge_upload_Sse(
@@ -1041,6 +1046,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTemplate dco_decode_bridge_template(dynamic raw);
 
   @protected
+  BridgeTerminalEvent dco_decode_bridge_terminal_event(dynamic raw);
+
+  @protected
+  BridgeTerminalKind dco_decode_bridge_terminal_kind(dynamic raw);
+
+  @protected
   BridgeTextStyle dco_decode_bridge_text_style(dynamic raw);
 
   @protected
@@ -1817,6 +1828,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BridgeLineage> sse_decode_StreamSink_bridge_lineage_Sse(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RustStreamSink<BridgeTerminalEvent>
+  sse_decode_StreamSink_bridge_terminal_event_Sse(SseDeserializer deserializer);
 
   @protected
   RustStreamSink<BridgeUpload> sse_decode_StreamSink_bridge_upload_Sse(
@@ -2844,6 +2859,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTemplate sse_decode_bridge_template(SseDeserializer deserializer);
+
+  @protected
+  BridgeTerminalEvent sse_decode_bridge_terminal_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeTerminalKind sse_decode_bridge_terminal_kind(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeTextStyle sse_decode_bridge_text_style(SseDeserializer deserializer);
@@ -3877,6 +3902,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_bridge_lineage_Sse(
     RustStreamSink<BridgeLineage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_bridge_terminal_event_Sse(
+    RustStreamSink<BridgeTerminalEvent> self,
     SseSerializer serializer,
   );
 
@@ -5272,6 +5303,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_template(
     BridgeTemplate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_terminal_event(
+    BridgeTerminalEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_terminal_kind(
+    BridgeTerminalKind self,
     SseSerializer serializer,
   );
 

@@ -19,6 +19,7 @@ pub(crate) mod lineage;
 mod record;
 pub(crate) mod repositories;
 mod stream;
+mod terminal;
 
 pub(crate) use details::routine;
 pub use details::{
@@ -30,6 +31,7 @@ use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
+pub use terminal::TerminalEvent;
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))

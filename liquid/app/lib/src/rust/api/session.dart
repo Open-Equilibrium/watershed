@@ -14,6 +14,7 @@ import 'handoff.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'project_settings.dart';
+import 'terminal.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
@@ -317,6 +318,33 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> stopSubagent({required String id});
 
   Future<BridgeSubscription> subscribe();
+
+  Future<void> terminalClear({required String terminal});
+
+  Future<void> terminalClose({required String terminal});
+
+  /// Streams a terminal's output until the sink closes or `terminal_stop` ends it.
+  Stream<BridgeTerminalEvent> terminalEvents({
+    required String terminal,
+    required PlatformInt64 cols,
+    required PlatformInt64 rows,
+  });
+
+  Future<void> terminalOpen({
+    required String terminal,
+    required PlatformInt64 cols,
+    required PlatformInt64 rows,
+  });
+
+  Future<void> terminalResize({
+    required String terminal,
+    required PlatformInt64 cols,
+    required PlatformInt64 rows,
+  });
+
+  Future<void> terminalStop({required String terminal});
+
+  Future<void> terminalWrite({required String terminal, required String data});
 
   Future<String> title();
 

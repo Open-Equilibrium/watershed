@@ -26,6 +26,7 @@ mod remote_access;
 mod reviews;
 mod service;
 mod support;
+mod terminal;
 mod threads;
 
 use support::*;

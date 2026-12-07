@@ -24,6 +24,7 @@ use crate::api::details::{
 use crate::api::events::{BridgeEvent, BridgeFileChange};
 use crate::api::git::GitCheckout;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
+use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
 use crate::convert;
 use crate::frb_generated::StreamSink;
@@ -1002,6 +1003,7 @@ pub struct AgentSession {
     automations: Mutex<Option<Watch<Vec<Automation>>>>,
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
+    terminal_generations: Mutex<HashMap<String, stream::Generation>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -1031,6 +1033,7 @@ impl AgentSession {
             automations: Mutex::default(),
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
+            terminal_generations: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -1507,6 +1510,75 @@ impl AgentSession {
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
         run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        run(self.thread.terminal_open(&terminal, cols, rows))
+    }
+
+    pub fn terminal_write(&self, terminal: String, data: String) -> Result<(), String> {
+        run(self.thread.terminal_write(&terminal, &data))
+    }
+
+    pub fn terminal_resize(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        run(self.thread.terminal_resize(&terminal, cols, rows))
+    }
+
+    pub fn terminal_clear(&self, terminal: String) -> Result<(), String> {
+        run(self.thread.terminal_clear(&terminal))
+    }
+
+    pub fn terminal_close(&self, terminal: String) -> Result<(), String> {
+        run(self.thread.terminal_close(&terminal))
+    }
+
+    /// Streams a terminal's output until the sink closes or `terminal_stop` ends it.
+    pub fn terminal_events(
+        &self,
+        terminal: String,
+        cols: i64,
+        rows: i64,
+        sink: StreamSink<BridgeTerminalEvent>,
+    ) -> Result<(), String> {
+        let (cols, rows) = grid(cols, rows)?;
+        let mut ended = self
+            .terminal_generations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(terminal.clone())
+            .or_default()
+            .replace();
+        let thread = self.thread.clone();
+        attach_results(sink, move |mut deliver| {
+            RUNTIME.spawn(async move {
+                let mut events = match thread.terminal_events(&terminal, cols, rows).await {
+                    Ok(events) => events,
+                    Err(error) => {
+                        deliver(Err(error));
+                        return;
+                    }
+                };
+                while let Some(Some(event)) = until_ended(&mut ended, events.recv()).await {
+                    if !deliver(Ok(BridgeTerminalEvent::from(event))) {
+                        return;
+                    }
+                }
+            });
+            Ok(())
+        })
+    }
+
+    pub fn terminal_stop(&self, terminal: String) {
+        if let Some(generation) = self
+            .terminal_generations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&terminal)
+        {
+            generation.stop();
+        }
     }
 
     pub fn host_resources(&self) -> Result<BridgeHostResources, String> {

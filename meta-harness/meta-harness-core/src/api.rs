@@ -270,6 +270,22 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    TerminalOpen {
+        terminal: String,
+        cols: u16,
+        rows: u16,
+    },
+    TerminalWrite {
+        terminal: String,
+        data: String,
+    },
+    TerminalResize {
+        terminal: String,
+        cols: u16,
+        rows: u16,
+    },
+    TerminalClear(String),
+    TerminalClose(String),
     SetAutomationEnabled {
         id: String,
         enabled: bool,
@@ -379,6 +395,13 @@ pub(crate) enum Stream {
     GitRun {
         checkout: Checkout,
         request: GitActionRequest,
+    },
+    Terminal {
+        root: String,
+        id: String,
+        terminal: String,
+        cols: u16,
+        rows: u16,
     },
 }
 

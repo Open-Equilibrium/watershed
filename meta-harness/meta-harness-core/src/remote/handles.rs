@@ -9,8 +9,8 @@ use crate::{
     Attachment, Automation, Context, FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, HostResources, Lineage, LineageChanges, LocalServer, ModelChoice, Permissions,
     ProjectScript, PullRequestDetail, Refs, Repository, RequestId, ResolvedPullRequest, Snapshot,
-    StartThread, Statistics, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, Turn,
-    UsageLimits, Watch,
+    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
+    Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -345,6 +345,67 @@ impl Thread {
             worktree: worktree.map(text_path).transpose()?,
         })
         .await
+    }
+
+    pub async fn terminal_open(&self, terminal: &str, cols: u16, rows: u16) -> Result<(), String> {
+        self.call(ThreadCall::TerminalOpen {
+            terminal: terminal.to_owned(),
+            cols,
+            rows,
+        })
+        .await
+    }
+
+    pub async fn terminal_events(
+        &self,
+        terminal: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<Stream<TerminalEvent>, String> {
+        let (root, id) = self.names();
+        let ((), stream) = self
+            .host
+            .stream(api::Stream::Terminal {
+                root,
+                id,
+                terminal: terminal.to_owned(),
+                cols,
+                rows,
+            })
+            .await?;
+        Ok(stream)
+    }
+
+    pub async fn terminal_write(&self, terminal: &str, data: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalWrite {
+            terminal: terminal.to_owned(),
+            data: data.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn terminal_resize(
+        &self,
+        terminal: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(), String> {
+        self.call(ThreadCall::TerminalResize {
+            terminal: terminal.to_owned(),
+            cols,
+            rows,
+        })
+        .await
+    }
+
+    pub async fn terminal_clear(&self, terminal: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalClear(terminal.to_owned()))
+            .await
+    }
+
+    pub async fn terminal_close(&self, terminal: &str) -> Result<(), String> {
+        self.call(ThreadCall::TerminalClose(terminal.to_owned()))
+            .await
     }
 
     pub async fn stop_server(&self, pid: u32, port: u16) -> Result<(), String> {
