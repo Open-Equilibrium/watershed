@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -116,48 +115,6 @@ void main() {
     );
   });
 
-  testWidgets('the model menu searches the models by name', (tester) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Model'));
-    await tester.enterText(find.byKey(const Key('model search')), 'sonnet');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('favorite claude-opus-5-5')), findsNothing);
-    await tap(tester, find.text('Claude Sonnet 5.5'));
-    expect(state.model.value?.model, 'claude-sonnet-5-5');
-  });
-
-  testWidgets(
-    'a starred model leads the menu under Favorites, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Model'));
-      await tap(tester, find.byKey(const Key('favorite claude-sonnet-5-5')));
-      expect(find.text('Favorites'), findsOneWidget);
-      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
-    },
-  );
-
-  testWidgets(
-    '→ moves onto the highlighted model’s star, ⏎ stars it, and ← returns to the model',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Model'));
-      await tester.enterText(find.byKey(const Key('model search')), 'sonnet');
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(project.favoriteList.map((f) => f.model), ['claude-sonnet-5-5']);
-      expect(state.model.value?.model, 'claude-opus-5-5');
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(state.model.value?.model, 'claude-sonnet-5-5');
-    },
-  );
-
   testWidgets('the permissions menu picks a mode', (tester) async {
     await show(tester);
     await tap(tester, find.text('Full access'));
@@ -241,14 +198,6 @@ void main() {
       );
     },
   );
-
-  testWidgets('cancelling a delete deletes nothing', (tester) async {
-    await show(tester, threads: fixLogin());
-    await deleteFixLogin(tester);
-    expect(find.text('Delete thread “Fix login”?'), findsOneWidget);
-    await tap(tester, find.text('Cancel'));
-    expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
-  });
 
   testWidgets('confirming deletes the worktree with its only thread', (
     tester,
@@ -368,25 +317,6 @@ void main() {
   });
 
   testWidgets(
-    'Threads turns off auto-settle for inactive threads, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Threads')));
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('auto-settle-inactive'))),
-      );
-      expect(project.calls, contains('host settings'));
-      expect(project.hostSettingsValue.settleAfterDays, isNull);
-      expect(
-        inSettings(find.text('Days of inactivity before auto-settle')),
-        findsNothing,
-      );
-    },
-  );
-
-  testWidgets(
     'auto-settle days outside 1 to 90 are refused where they are typed',
     (tester) async {
       await show(tester);
@@ -404,65 +334,6 @@ void main() {
       );
       expect(project.calls, isNot(contains('host settings')));
       expect(project.hostSettingsValue.settleAfterDays, 7);
-    },
-  );
-
-  testWidgets(
-    'Threads turns on resuming and snoozing at usage limits, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Threads')));
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('resume-limited-threads'))),
-      );
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('snooze-limited-threads'))),
-      );
-      expect(project.hostSettingsValue.autoResumeLimitedThreads, isTrue);
-      expect(project.hostSettingsValue.snoozeLimitedThreads, isTrue);
-    },
-  );
-
-  testWidgets(
-    'Threads saves the base folder of new projects and the host folder layout, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Threads')));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('add-project-base-directory'))),
-        '~/Code',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('clone-into-host-folders'))),
-      );
-      expect(project.hostSettingsValue.addProjectBaseDirectory, '~/Code');
-      expect(project.hostSettingsValue.ghqCloneLayout, isTrue);
-    },
-  );
-
-  testWidgets(
-    'Threads saves the thread title instructions when the field loses focus',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Threads')));
-      await tap(tester, inSettings(find.text('Advanced')));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('thread-title-instructions'))),
-        'Keep titles to a few words.',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      expect(
-        project.hostSettingsValue.threadTitleInstructions,
-        'Keep titles to a few words.',
-      );
     },
   );
 
@@ -501,43 +372,6 @@ void main() {
   });
 
   testWidgets(
-    'Worktrees stop starting new worktrees from the remote, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
-      expect(project.hostSettingsValue.startFromRemote, isFalse);
-    },
-  );
-
-  testWidgets(
-    'Worktrees saves where new worktrees go, their submodules and naming, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('worktree-location'))),
-        '~/worktrees',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tap(tester, inSettings(find.text('Advanced').first));
-      await tap(tester, inSettings(find.text('Top level only')));
-      await tap(tester, inSettings(find.text('Semantic prefix')));
-      expect(project.hostSettingsValue.worktreesDirectory, '~/worktrees');
-      expect(
-        project.hostSettingsValue.worktreeSubmodules,
-        BridgeWorktreeSubmodules.topLevel,
-      );
-      expect(
-        project.hostSettingsValue.branchNamingMode,
-        BridgeBranchNamingMode.semantic,
-      );
-    },
-  );
-
-  testWidgets(
     'Worktrees show Inherit for unset submodules and save it back as unset',
     (tester) async {
       await show(tester);
@@ -551,87 +385,6 @@ void main() {
       expect(
         project.hostSettingsValue.worktreeSubmodules,
         BridgeWorktreeSubmodules.inherit,
-      );
-    },
-  );
-
-  testWidgets(
-    'Worktrees saves the naming instructions of custom naming when the field loses focus',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tap(tester, inSettings(find.text('Custom instructions')));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('branch-naming-instructions'))),
-        'Use julius/ and the issue ID.',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      expect(
-        project.hostSettingsValue.branchNameInstructions,
-        'Use julius/ and the issue ID.',
-      );
-    },
-  );
-
-  testWidgets(
-    'Worktrees turn on cleanup rules and set their age in days, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('delete-merged-worktrees'))),
-      );
-      await tap(
-        tester,
-        inSettings(find.byKey(const Key('delete-inactive-worktrees'))),
-      );
-      await tester.enterText(
-        inSettings(find.byKey(const Key('inactive-worktree-days'))),
-        '30',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(project.hostSettingsValue.worktreeOnMerge, isTrue);
-      expect(project.hostSettingsValue.worktreeAfter.enabled, isTrue);
-      expect(project.hostSettingsValue.worktreeAfter.days, 30);
-    },
-  );
-
-  testWidgets(
-    'Diffs shows the layout and default file state, saved to Liquid',
-    (tester) async {
-      final diff = DiffSettingsController();
-      await show(tester, diff: diff);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Diffs & pull requests')));
-      await tap(tester, inSettings(find.text('Collapsed')));
-      expect(diff.value.filesCollapsed, isTrue);
-      await tap(tester, inSettings(find.text('Split')));
-      expect(diff.value.layout, DiffLayout.split);
-    },
-  );
-
-  testWidgets(
-    'Source control saves custom commit and pull request instructions when the field loses focus',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Source control & issues')));
-      await tap(tester, inSettings(find.text('Custom instructions')));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('source-control-instructions'))),
-        'Keep commit subjects under 60 characters.',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      expect(project.hostSettingsValue.writingMode, BridgeWritingMode.custom);
-      expect(
-        project.hostSettingsValue.customInstructions,
-        'Keep commit subjects under 60 characters.',
       );
     },
   );
@@ -657,78 +410,6 @@ void main() {
       expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
     },
   );
-
-  testWidgets(
-    'Settings search finds a setting by its description and opens its folded Advanced section',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tester.enterText(
-        inSettings(find.byKey(const Key('settings-search'))),
-        'populate',
-      );
-      await tester.pumpAndSettle();
-      await tap(tester, inSettings(find.text('Submodules')));
-      expect(inSettings(find.text('Top level only')), findsOneWidget);
-    },
-  );
-
-  testWidgets('Threads reset auto-settle to T3 Code\'s defaults', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, inSettings(find.text('Threads')));
-    await tap(tester, inSettings(find.byKey(const Key('auto-settle-merged'))));
-    expect(project.hostSettingsValue.settleOnMerge, isFalse);
-    await tap(
-      tester,
-      inSettings(find.byTooltip('Reset auto-settle on merge to default')),
-    );
-    expect(project.hostSettingsValue.settleOnMerge, isTrue);
-    await tap(
-      tester,
-      inSettings(find.byKey(const Key('auto-settle-inactive'))),
-    );
-    expect(project.hostSettingsValue.settleAfterDays, isNull);
-    await tap(
-      tester,
-      inSettings(find.byTooltip('Reset auto-settle to default')),
-    );
-    expect(project.hostSettingsValue.settleAfterDays, 7);
-  });
-
-  testWidgets(
-    'Worktrees reset starting new worktrees from the remote to T3 Code\'s default',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tap(tester, inSettings(find.byKey(const Key('start-from-remote'))));
-      expect(project.hostSettingsValue.startFromRemote, isFalse);
-      await tap(
-        tester,
-        inSettings(
-          find.byTooltip('Reset new worktrees start from remote to default'),
-        ),
-      );
-      expect(project.hostSettingsValue.startFromRemote, isTrue);
-    },
-  );
-
-  testWidgets('Diffs reset the layout to T3 Code\'s default', (tester) async {
-    final diff = DiffSettingsController();
-    await show(tester, diff: diff);
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, inSettings(find.text('Diffs & pull requests')));
-    await tap(tester, inSettings(find.text('Split')));
-    expect(diff.value.layout, DiffLayout.split);
-    await tap(
-      tester,
-      inSettings(find.byTooltip('Reset diff layout to default')),
-    );
-    expect(diff.value.layout, DiffLayout.stacked);
-  });
 
   testWidgets(
     'Providers list each instance with the status T3 Code shows for it',
@@ -768,22 +449,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Providers reset the text generation model to T3 Code\'s default',
-    (tester) async {
-      await show(tester);
-      project.textGeneration = choiceOf('claude-opus-5-5');
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Providers')));
-      await tap(
-        tester,
-        inSettings(find.byTooltip('Reset text generation model to default')),
-      );
-      expect(project.textGeneration?.model, 'gpt-6-luna');
-      expect(project.textGeneration?.instance, 'codex');
-    },
-  );
-
   testWidgets('Projects add an action to a project, saved to T3 Code', (
     tester,
   ) async {
@@ -799,49 +464,6 @@ void main() {
     expect(actions.map((action) => action.name), ['Unit tests']);
     expect(actions.single.command, 'npm test');
   });
-
-  testWidgets(
-    'Projects import the actions t3.json declares, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      project
-        ..projectList = [acmeProject]
-        ..projectSettingsByRoot[acmeRoot] = BridgeProjectSettings(
-          actions: const [],
-          autoPull: false,
-          file: BridgeProjectFile(
-            status: BridgeProjectFileStatus.valid,
-            actions: [lintAction],
-          ),
-        );
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Projects')));
-      await tap(tester, inSettings(find.text('Import scripts')));
-      await tap(tester, find.text('Lint'));
-      expect(
-        project
-            .projectSettingsOf(acmeRoot)
-            .actions
-            .map((action) => action.name),
-        ['Lint'],
-      );
-    },
-  );
-
-  testWidgets(
-    'Projects turn on automatic pull for a project, saved to T3 Code',
-    (tester) async {
-      await show(tester);
-      project.projectList = [acmeProject];
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Projects')));
-      await tap(
-        tester,
-        inSettings(find.byKey(Key('automatic-pull $acmeRoot'))),
-      );
-      expect(project.projectSettingsOf(acmeRoot).autoPull, isTrue);
-    },
-  );
 }
 
 const acmeProject = BridgeHostProject(

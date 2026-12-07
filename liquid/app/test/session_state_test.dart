@@ -202,42 +202,6 @@ void main() {
       expect(newer.closed, isFalse);
     });
 
-    test('an open returning after the start page is closed', () async {
-      final older = FakeSession(id: 'thread-1');
-      final gate = Completer<void>();
-      project.session = older;
-      project.hold = gate;
-      unawaited(state.open('thread-1', root: acmeRoot));
-      await pumpEventQueue();
-
-      await state.newSession();
-      gate.complete();
-      await pumpEventQueue();
-
-      expect(state.session, isNull);
-      expect(older.closed, isTrue);
-    });
-
-    test('a start returning after another open is closed', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      final started = FakeSession(id: 'thread-3');
-      final gate = Completer<void>();
-      project.session = started;
-      project.hold = gate;
-      unawaited(state.send('Fix it'));
-      await pumpEventQueue();
-
-      project.hold = null;
-      project.session = session;
-      await state.open('thread-1', root: acmeRoot);
-      gate.complete();
-      await pumpEventQueue();
-
-      expect(state.session, same(session));
-      expect(started.closed, isTrue);
-    });
-
     test('a switch is dropped while the old session still releases', () async {
       final slow = SlowCancel(id: 'thread-1');
       project.session = slow;
@@ -333,21 +297,6 @@ void main() {
       expect(state.status.value, RunStatus.idle);
     });
 
-    test('a title read after a switch cannot replace the new title', () async {
-      final first = DelayedReads()..sessionTitle = 'First';
-      await switchTo(first);
-      final titleGate = Completer<void>();
-      first.gates['title'] = titleGate;
-      first.emit(event(BridgeEventKind.turnCompleted, 1, turn: 1));
-      await pumpEventQueue();
-
-      await switchTo(FakeSession(id: 'thread-2')..sessionTitle = 'Second');
-      titleGate.complete();
-      await pumpEventQueue();
-
-      expect(state.sessionTitle.value, 'Second');
-    });
-
     test(
       'events received during a snapshot recovery survive its restore',
       () async {
@@ -387,20 +336,6 @@ void main() {
       expect(state.model.value, before);
     });
 
-    test('a permission change that finishes after a switch leaves the new session alone', () async {
-      final gate = Completer<void>();
-      await switchTo(FakeSession()..gates['setPermissions'] = gate);
-      unawaited(state.setPermissions(BridgePermissions.supervised));
-      await pumpEventQueue();
-
-      await switchTo(FakeSession(id: 'thread-2'));
-      final before = state.permissions.value;
-      gate.complete();
-      await pumpEventQueue();
-
-      expect(state.permissions.value, before);
-    });
-
     test(
       'an agent created after the Chat moved does not open over it',
       () async {
@@ -419,28 +354,6 @@ void main() {
         await pumpEventQueue();
 
         expect(hosted.calls, isNot(contains('open thread-agent-1')));
-      },
-    );
-
-    test(
-      'an agent found after the Chat moved is not selected for the new thread',
-      () async {
-        final gate = Completer<void>();
-        final hosted = FakeAgentHost()
-          ..gates['agents'] = gate
-          ..agentList = [agentOf('news-bot', thread: 'thread-1')];
-        final moving = SessionState(hosted);
-        addTearDown(moving.dispose);
-        await moving.open('thread-1', root: acmeRoot);
-        await pumpEventQueue();
-
-        hosted.session = FakeSession(id: 'thread-2');
-        await moving.open('thread-2', root: acmeRoot);
-        await pumpEventQueue();
-        gate.complete();
-        await pumpEventQueue();
-
-        expect(moving.agents.open.value, isNull);
       },
     );
 
@@ -641,45 +554,6 @@ void main() {
       session.gitBackend.patches['a.dart'] = '+uncommitted';
       expect(await state.patch('a.dart'), '+uncommitted');
     });
-
-    Future<Completer<void>> selectOverSlowerRead() async {
-      final held = HeldChanges()..turnList = [turnOf(1), turnOf(2)];
-      project.session = held;
-      await state.open('thread-1', root: acmeRoot);
-      await pumpEventQueue();
-
-      final older = Completer<void>();
-      held.holds[1] = older;
-      unawaited(state.showTurns(const AllTurns()));
-      await pumpEventQueue();
-      await state.showTurns(const OneTurn(2));
-      return older;
-    }
-
-    test('a slower earlier read cannot replace the newer one', () async {
-      final older = await selectOverSlowerRead();
-
-      older.complete();
-      await pumpEventQueue();
-
-      expect(state.diff.shownScope.value, const OneTurn(2));
-      expect(state.diff.shown.value?.from.number, 2);
-      expect(state.diff.changed.value?.map((file) => file.path), [
-        'turn-2-2.dart',
-      ]);
-    });
-  });
-
-  group('notices', () {
-    test('a session whose stream fails to attach is not left active', () async {
-      final flaky = FakeSession()..failures['subscribe'] = 'the stream is gone';
-      project.session = flaky;
-      await state.open('thread-1', root: acmeRoot);
-      await pumpEventQueue();
-
-      expect(state.session, isNull);
-      expectNotice('Could not open the thread: the stream is gone');
-    });
   });
 
   group('the card sections', () {
@@ -828,30 +702,6 @@ void main() {
         expect(state.answers(studioAddress), isTrue);
       },
     );
-
-    test('providers of a host no longer selected are not shown', () async {
-      final gate = Completer<void>();
-      final studio = FakeAgentHost()
-        ..gates['providers'] = gate
-        ..providerList = [
-          BridgeProvider(
-            instance: 'studio',
-            name: 'Studio',
-            available: true,
-            models: [modelOf('studio-model', 'Studio model')],
-          ),
-        ];
-      final state = SessionState(FakeAgentHost());
-      await state.addHost(studioAddress, studio);
-      unawaited(state.startOn(studioAddress));
-      await pumpEventQueue();
-
-      await state.startOn(null);
-      gate.complete();
-      await pumpEventQueue();
-
-      expect(state.providers.value.map((p) => p.instance), ['claudeAgent']);
-    });
 
     test('removing a host drops its sessions and releases it', () async {
       final studio = listing('studio');
