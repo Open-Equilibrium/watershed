@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode};
 use crate::api::{self, Call, Reply};
 use crate::util::{IDLE, TIMEOUT, lock};
 
+pub(crate) mod account;
 mod calls;
 mod handles;
 mod preview;

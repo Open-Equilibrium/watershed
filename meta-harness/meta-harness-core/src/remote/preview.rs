@@ -7,6 +7,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::Thread;
+use super::account::{current_account, may_connect};
 use crate::api::PREVIEW_CHUNK;
 
 const MAX_RELAYS: usize = 64;
@@ -56,7 +57,7 @@ impl Thread {
             .port();
         self.preview_open(port).await?;
         let thread = self.clone();
-        let accepting = tokio::spawn(accept(thread.clone(), port, listener));
+        let accepting = tokio::spawn(accept(thread.clone(), port, listener, current_account()));
         Ok(Preview {
             port: bound,
             thread,
@@ -65,7 +66,7 @@ impl Thread {
     }
 }
 
-async fn accept(thread: Thread, port: u16, listener: TcpListener) {
+async fn accept(thread: Thread, port: u16, listener: TcpListener, account: u32) {
     let mut relays = JoinSet::new();
     loop {
         tokio::select! {
@@ -75,14 +76,20 @@ async fn accept(thread: Thread, port: u16, listener: TcpListener) {
                     continue;
                 }
                 let connection = format!("c{}", CONNECTIONS.fetch_add(1, Ordering::Relaxed));
-                relays.spawn(relay(thread.clone(), port, connection, socket));
+                relays.spawn(relay(thread.clone(), port, connection, socket, account));
             }
             Some(_) = relays.join_next(), if !relays.is_empty() => {}
         }
     }
 }
 
-async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream) {
+async fn relay(thread: Thread, port: u16, connection: String, socket: TcpStream, account: u32) {
+    let (Ok(peer), Ok(listening)) = (socket.peer_addr(), socket.local_addr()) else {
+        return;
+    };
+    if !may_connect(peer, listening, account).await {
+        return;
+    }
     let Ok(mut answers) = thread.preview_stream(&connection, port).await else {
         return;
     };
