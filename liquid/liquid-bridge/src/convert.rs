@@ -518,6 +518,7 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
     BridgePullRequestDetail {
         number: int(detail.number),
         title: visible_name(&detail.title),
+        body: visible_lines(&detail.body),
         url: detail.url,
         state: detail.state,
         draft: detail.draft,

@@ -11978,27 +11978,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return BridgePullRequestDetail(
       number: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
-      url: dco_decode_String(arr[2]),
-      state: dco_decode_String(arr[3]),
-      draft: dco_decode_bool(arr[4]),
-      base: dco_decode_String(arr[5]),
-      head: dco_decode_String(arr[6]),
-      conflicting: dco_decode_bool(arr[7]),
-      files: dco_decode_i_64(arr[8]),
-      added: dco_decode_i_64(arr[9]),
-      removed: dco_decode_i_64(arr[10]),
-      checks: dco_decode_list_bridge_pull_request_check(arr[11]),
-      checksState: dco_decode_String(arr[12]),
-      checksSummary: dco_decode_String(arr[13]),
-      action: dco_decode_opt_String(arr[14]),
-      mergeMethod: dco_decode_String(arr[15]),
-      fixPrompt: dco_decode_String(arr[16]),
-      resolvePrompt: dco_decode_String(arr[17]),
+      body: dco_decode_String(arr[2]),
+      url: dco_decode_String(arr[3]),
+      state: dco_decode_String(arr[4]),
+      draft: dco_decode_bool(arr[5]),
+      base: dco_decode_String(arr[6]),
+      head: dco_decode_String(arr[7]),
+      conflicting: dco_decode_bool(arr[8]),
+      files: dco_decode_i_64(arr[9]),
+      added: dco_decode_i_64(arr[10]),
+      removed: dco_decode_i_64(arr[11]),
+      checks: dco_decode_list_bridge_pull_request_check(arr[12]),
+      checksState: dco_decode_String(arr[13]),
+      checksSummary: dco_decode_String(arr[14]),
+      action: dco_decode_opt_String(arr[15]),
+      mergeMethod: dco_decode_String(arr[16]),
+      fixPrompt: dco_decode_String(arr[17]),
+      resolvePrompt: dco_decode_String(arr[18]),
     );
   }
 
@@ -17306,6 +17307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_number = sse_decode_i_64(deserializer);
     var var_title = sse_decode_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
     var var_url = sse_decode_String(deserializer);
     var var_state = sse_decode_String(deserializer);
     var var_draft = sse_decode_bool(deserializer);
@@ -17325,6 +17327,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgePullRequestDetail(
       number: var_number,
       title: var_title,
+      body: var_body,
       url: var_url,
       state: var_state,
       draft: var_draft,
@@ -23438,6 +23441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.number, serializer);
     sse_encode_String(self.title, serializer);
+    sse_encode_String(self.body, serializer);
     sse_encode_String(self.url, serializer);
     sse_encode_String(self.state, serializer);
     sse_encode_bool(self.draft, serializer);

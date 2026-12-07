@@ -324,6 +324,7 @@ class BridgePullRequestCheck {
 class BridgePullRequestDetail {
   final PlatformInt64 number;
   final String title;
+  final String body;
   final String url;
   final String state;
   final bool draft;
@@ -344,6 +345,7 @@ class BridgePullRequestDetail {
   const BridgePullRequestDetail({
     required this.number,
     required this.title,
+    required this.body,
     required this.url,
     required this.state,
     required this.draft,
@@ -366,6 +368,7 @@ class BridgePullRequestDetail {
   int get hashCode =>
       number.hashCode ^
       title.hashCode ^
+      body.hashCode ^
       url.hashCode ^
       state.hashCode ^
       draft.hashCode ^
@@ -390,6 +393,7 @@ class BridgePullRequestDetail {
           runtimeType == other.runtimeType &&
           number == other.number &&
           title == other.title &&
+          body == other.body &&
           url == other.url &&
           state == other.state &&
           draft == other.draft &&

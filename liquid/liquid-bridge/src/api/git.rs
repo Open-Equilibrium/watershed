@@ -49,6 +49,7 @@ pub struct BridgePullRequestCheck {
 pub struct BridgePullRequestDetail {
     pub number: i64,
     pub title: String,
+    pub body: String,
     pub url: String,
     pub state: String,
     pub draft: bool,

@@ -14175,6 +14175,7 @@ impl SseDecode for crate::api::git::BridgePullRequestDetail {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_number = <i64>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_body = <String>::sse_decode(deserializer);
         let mut var_url = <String>::sse_decode(deserializer);
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_draft = <bool>::sse_decode(deserializer);
@@ -14195,6 +14196,7 @@ impl SseDecode for crate::api::git::BridgePullRequestDetail {
         return crate::api::git::BridgePullRequestDetail {
             number: var_number,
             title: var_title,
+            body: var_body,
             url: var_url,
             state: var_state,
             draft: var_draft,
@@ -22872,6 +22874,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestDetail 
         [
             self.number.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.draft.into_into_dart().into_dart(),
@@ -27401,6 +27404,7 @@ impl SseEncode for crate::api::git::BridgePullRequestDetail {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i64>::sse_encode(self.number, serializer);
         <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.body, serializer);
         <String>::sse_encode(self.url, serializer);
         <String>::sse_encode(self.state, serializer);
         <bool>::sse_encode(self.draft, serializer);

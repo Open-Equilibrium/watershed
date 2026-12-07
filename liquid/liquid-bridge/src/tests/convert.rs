@@ -908,6 +908,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     let detail = convert::pull_request_detail(PullRequestDetail {
         number: 42,
         title: "Add\u{200b}it".to_owned(),
+        body: "Adds\u{202e}it.\n".to_owned(),
         url: "https://example.invalid/42".to_owned(),
         state: "open".to_owned(),
         draft: false,
@@ -935,6 +936,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         (42, 3, 12, 4)
     );
     assert_eq!(detail.title, "Add<U+200B>it");
+    assert_eq!(detail.body, "Adds<U+202E>it.\n");
     assert_eq!(
         detail.checks,
         [BridgePullRequestCheck {
