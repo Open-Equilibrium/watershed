@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::{Access, ClientInfo, fitted, printable, random};
+use super::{
+    Access, ClientInfo, fitted, kept_t3_labels, paired, pin_t3_label, printable, random, revoke,
+};
 use crate::api::T3Pairing;
 use crate::store::{Store, failed};
 use crate::util::{TIMEOUT, hex};
@@ -199,7 +201,28 @@ impl Links {
         Ok(host.client)
     }
 
-    pub(crate) async fn end_unkept_sessions(&self, kept: &[String]) -> Result<(), String> {
+    pub(crate) async fn revoke(&self, store: &Store, name: &str) -> Result<bool, String> {
+        let _slot = self
+            .pairing
+            .acquire()
+            .await
+            .expect("the pairing slot is never closed");
+        let kept = kept_t3_labels(&store.db(), name)?;
+        self.end_pairing_codes().await?;
+        self.end_unkept_sessions(&kept).await?;
+        revoke(&store.db(), name)
+    }
+
+    async fn end_pairing_codes(&self) -> Result<(), String> {
+        for code in t3::pairing_codes(&self.t3, &self.t3_home).await? {
+            if code.label.as_deref() == Some(t3::LINK_PAIRING_LABEL) {
+                t3::revoke_pairing_code(&self.t3, &self.t3_home, &code.id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn end_unkept_sessions(&self, kept: &[String]) -> Result<(), String> {
         for session in t3::sessions(&self.t3, &self.t3_home).await? {
             let kept_session = session
                 .client
@@ -236,6 +259,9 @@ impl Links {
 
     pub(crate) async fn pairing_code(
         &self,
+        store: &Store,
+        host: Option<&str>,
+        label: &str,
         access: Access,
         url: String,
         environment: String,
@@ -243,6 +269,12 @@ impl Links {
         let _slot = self.pairing.try_acquire().map_err(|_| {
             "Another pairing code is still being made; try again in a moment.".to_owned()
         })?;
+        if let Some(client) = host {
+            if !paired(&store.db(), client)? {
+                return Err("This host is no longer paired here.".to_owned());
+            }
+            pin_t3_label(&store.db(), client, label)?;
+        }
         Ok(T3Pairing {
             url,
             code: t3::pairing_code(&self.t3, &self.t3_home, access).await?,

@@ -11,7 +11,7 @@ use crate::util::hex;
 pub use links::{HostList, LinkedHostInfo};
 pub(crate) use links::{Links, linked_environment};
 pub use pairing::ClientInfo;
-pub(crate) use pairing::{client, fitted, invite, pair, printable, revoke};
+pub(crate) use pairing::{client, fitted, invite, pair, paired, printable, revoke};
 
 pub const DEFAULT_REMOTE_PORT: u16 = 3774;
 

@@ -68,6 +68,8 @@ async fn run_with_input(
     }
 }
 
+pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
+
 pub(crate) async fn pairing_code(
     binary: &Path,
     home: &Path,
@@ -81,7 +83,7 @@ pub(crate) async fn pairing_code(
         "--ttl",
         "5m",
         "--label",
-        "meta-harness",
+        LINK_PAIRING_LABEL,
     ];
     for scope in scopes(access) {
         args.extend(["--scope", scope]);
@@ -91,6 +93,39 @@ pub(crate) async fn pairing_code(
         .ok()
         .and_then(|value| value["credential"].as_str().map(str::to_owned))
         .ok_or_else(|| "T3 issued no pairing code.".to_owned())
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct PairingCode {
+    pub(crate) id: String,
+    pub(crate) label: Option<String>,
+}
+
+pub(crate) async fn pairing_codes(binary: &Path, home: &Path) -> Result<Vec<PairingCode>, String> {
+    let text = run(
+        binary,
+        home,
+        "list the pairing codes",
+        &["auth", "pairing", "list", "--json"],
+    )
+    .await?;
+    serde_json::from_str(&text)
+        .map_err(|e| format!("T3 listed its pairing codes unexpectedly: {e}"))
+}
+
+pub(crate) async fn revoke_pairing_code(
+    binary: &Path,
+    home: &Path,
+    id: &str,
+) -> Result<(), String> {
+    run(
+        binary,
+        home,
+        "revoke a pairing code",
+        &["auth", "pairing", "revoke", id],
+    )
+    .await
+    .map(|_| ())
 }
 
 #[derive(serde::Deserialize)]

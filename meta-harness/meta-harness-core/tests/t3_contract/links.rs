@@ -99,14 +99,14 @@ async fn paired_host(b: &remote::Host, address: &str, client: &str) -> remote::H
         .unwrap()
 }
 
-fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
+fn redeem(home: &Path, label: &str, url: &str, code: &str) -> std::process::Output {
     std::fs::create_dir_all(home.join("userdata")).unwrap();
     std::fs::write(
         home.join("userdata/settings.json"),
         r#"{"linkedEnvironmentsEnabled":true}"#,
     )
     .unwrap();
-    let output = Command::new(t3())
+    Command::new(t3())
         .args([
             "environment",
             "link",
@@ -120,7 +120,11 @@ fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
         .env("T3CODE_ENVIRONMENT_LABEL", label)
         .env("T3CODE_TELEMETRY_ENABLED", "false")
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
+    let output = redeem(home, label, url, code);
     assert!(
         output.status.success(),
         "{}",
@@ -210,4 +214,27 @@ async fn revoking_a_host_keeps_the_session_of_another_paired_host() {
 
     assert!(link_sessions(&home_b, "T3 Code · Beta").is_empty());
     assert_eq!(link_sessions(&home_b, "T3 Code · Alpha").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_code_the_host_holds_cannot_be_redeemed_after_its_revoke() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "linked-host").await;
+    let redeemed = host.t3_pairing("Laptop").await.unwrap();
+    let held = host.t3_pairing("Laptop").await.unwrap();
+    redeem_as(
+        &dir.path().join("redeemed"),
+        "Laptop",
+        &redeemed.url,
+        &redeemed.code,
+    );
+
+    b.revoke_client("linked-host").await.unwrap();
+
+    let output = redeem(&dir.path().join("held"), "Laptop", &held.url, &held.code);
+    assert!(
+        !output.status.success(),
+        "a pairing code the host held before its revoke still redeemed"
+    );
 }
