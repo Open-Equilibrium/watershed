@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadEvent,
+    Automation, LineageChanges, LocalServer, ModelFavorite, StartThread, ThreadChange, ThreadEvent,
     ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
@@ -115,6 +115,41 @@ pub struct BridgeThreadSummary {
     pub archived: bool,
     pub visited_ms: Option<i64>,
     pub state: Option<BridgeThreadState>,
+    pub placement: BridgeThreadPlacement,
+}
+
+/// The facts T3 Code's thread list places a thread by; the sidebar's sections and their order follow it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BridgeThreadPlacement {
+    pub pinned: bool,
+    pub pin_order_key: Option<String>,
+    pub created_ms: Option<i64>,
+    pub inbox_ms: Option<i64>,
+    pub sent_ms: Option<i64>,
+    pub working: bool,
+    pub settled: bool,
+    pub settled_ms: Option<i64>,
+    pub snoozed_until_ms: Option<i64>,
+    pub raised_hand: bool,
+    pub completed_run: bool,
+}
+
+/// A change the thread list makes to one thread: T3 Code's pin, settle and mark-unread commands and their undo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadChange {
+    Pin,
+    Unpin,
+    Settle,
+    Unsettle,
+    Unsnooze,
+    MarkUnread,
+}
+
+/// A thread whose messages match a search, with the snippet to show for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadMatch {
+    pub thread_id: String,
+    pub snippet: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +160,6 @@ pub enum BridgeThreadState {
     Connecting,
     Waiting,
     Failed,
-    PlanReady,
     Completed,
 }
 
@@ -378,6 +412,26 @@ impl AgentProject {
 
     pub fn rename(&self, id: String, title: String) -> Result<(), String> {
         run(self.project.rename(&id, &title))
+    }
+
+    pub fn change_thread(&self, id: String, change: BridgeThreadChange) -> Result<(), String> {
+        run(self.project.change(&id, &convert::thread_change(change)))
+    }
+
+    pub fn snooze_thread(&self, id: String, until_ms: i64) -> Result<(), String> {
+        let until_ms = until_ms.max(0) as u64;
+        run(self.project.change(&id, &ThreadChange::Snooze { until_ms }))
+    }
+
+    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
+        let found = run(self.project.search(&query))?;
+        Ok(found
+            .into_iter()
+            .map(|found| BridgeThreadMatch {
+                thread_id: found.thread_id,
+                snippet: found.snippet,
+            })
+            .collect())
     }
 
     pub fn git(&self) -> GitCheckout {

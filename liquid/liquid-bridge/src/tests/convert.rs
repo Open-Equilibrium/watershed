@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatItem, Context,
     GitStatus, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, Model, ModelChoice,
-    ModelOption, ModelUsage, PendingRequest, Provider, PullRequestCheck, PullRequestDetail,
-    Question, Request, RequestId, Snapshot, Statistics, StepStatus, TaskStep, ThreadEvent,
-    ThreadSummary, ToolCalls, Turn, TurnFile, TurnId, TurnStatistics, TurnStatus, Usage,
+    ModelOption, ModelUsage, PendingRequest, Placement, Provider, PullRequestCheck,
+    PullRequestDetail, Question, Request, RequestId, Snapshot, Statistics, StepStatus, TaskStep,
+    ThreadEvent, ThreadSummary, ToolCalls, Turn, TurnFile, TurnId, TurnStatistics, TurnStatus,
+    Usage,
 };
 
 use crate::api::events::{
@@ -14,7 +15,9 @@ use crate::api::events::{
     BridgeTaskStep, BridgeUsage,
 };
 use crate::api::git::{BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck};
-use crate::api::session::{BridgeModelChoice, BridgeModelOption, BridgeThreadSummary};
+use crate::api::session::{
+    BridgeModelChoice, BridgeModelOption, BridgeThreadPlacement, BridgeThreadSummary,
+};
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics, BridgeTurnStatus,
 };
@@ -762,7 +765,44 @@ fn thread_of(id: &str, title: &str) -> ThreadSummary {
         archived: false,
         visited_ms: None,
         state: None,
+        placement: Placement::default(),
     }
+}
+
+#[test]
+fn a_thread_summary_crosses_with_the_facts_the_thread_list_places_it_by() {
+    let summary = convert::thread_summary(ThreadSummary {
+        placement: Placement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            created_ms: Some(1),
+            inbox_ms: Some(2),
+            sent_ms: Some(3),
+            working: true,
+            settled: true,
+            settled_ms: Some(4),
+            snoozed_until_ms: Some(5),
+            raised_hand: true,
+            completed_run: true,
+        },
+        ..thread_of("t1", "Plan")
+    });
+    assert_eq!(
+        summary.placement,
+        BridgeThreadPlacement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            created_ms: Some(1),
+            inbox_ms: Some(2),
+            sent_ms: Some(3),
+            working: true,
+            settled: true,
+            settled_ms: Some(4),
+            snoozed_until_ms: Some(5),
+            raised_hand: true,
+            completed_run: true,
+        }
+    );
 }
 
 #[test]
@@ -786,6 +826,7 @@ fn a_thread_summary_crosses_with_its_title_and_worktree() {
             archived: false,
             visited_ms: None,
             state: None,
+            placement: BridgeThreadPlacement::default(),
         }
     );
 }

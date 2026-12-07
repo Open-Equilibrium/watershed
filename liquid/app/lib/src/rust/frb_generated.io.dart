@@ -943,6 +943,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTextStyle dco_decode_bridge_text_style(dynamic raw);
 
   @protected
+  BridgeThreadChange dco_decode_bridge_thread_change(dynamic raw);
+
+  @protected
+  BridgeThreadMatch dco_decode_bridge_thread_match(dynamic raw);
+
+  @protected
+  BridgeThreadPlacement dco_decode_bridge_thread_placement(dynamic raw);
+
+  @protected
   BridgeThreadState dco_decode_bridge_thread_state(dynamic raw);
 
   @protected
@@ -1267,6 +1276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTaskStep> dco_decode_list_bridge_task_step(dynamic raw);
+
+  @protected
+  List<BridgeThreadMatch> dco_decode_list_bridge_thread_match(dynamic raw);
 
   @protected
   List<BridgeToolCalls> dco_decode_list_bridge_tool_calls(dynamic raw);
@@ -2533,6 +2545,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTextStyle sse_decode_bridge_text_style(SseDeserializer deserializer);
 
   @protected
+  BridgeThreadChange sse_decode_bridge_thread_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeThreadMatch sse_decode_bridge_thread_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeThreadPlacement sse_decode_bridge_thread_placement(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeThreadState sse_decode_bridge_thread_state(
     SseDeserializer deserializer,
   );
@@ -2981,6 +3008,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTaskStep> sse_decode_list_bridge_task_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeThreadMatch> sse_decode_list_bridge_thread_match(
     SseDeserializer deserializer,
   );
 
@@ -4682,6 +4714,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_thread_change(
+    BridgeThreadChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_thread_match(
+    BridgeThreadMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_thread_placement(
+    BridgeThreadPlacement self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_thread_state(
     BridgeThreadState self,
     SseSerializer serializer,
@@ -5278,6 +5328,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_task_step(
     List<BridgeTaskStep> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_thread_match(
+    List<BridgeThreadMatch> self,
     SseSerializer serializer,
   );
 

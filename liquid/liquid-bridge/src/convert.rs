@@ -1,9 +1,9 @@
 use meta_harness_core::{
     AgentEvent, Automation, ChatItem, Context, GitStatus, Group, ItemDetail, ItemKind, ItemStatus,
-    Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest, Provider,
+    Lineage, LineageRow, LocalServer, ModelChoice, Pace, PendingRequest, Placement, Provider,
     PullRequestCheck, PullRequestDetail, Question, Relation, Request, RunStatus, ScheduleKind,
-    Snapshot, Statistics, StepStatus, ThreadEvent, ThreadState, ThreadSummary, Turn, TurnStatus,
-    Usage, UsageLimits, visible, visible_lines, visible_name,
+    Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState, ThreadSummary, Turn,
+    TurnStatus, Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -20,8 +20,8 @@ use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
 };
 use crate::api::session::{
-    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadState,
-    BridgeThreadSummary,
+    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadChange,
+    BridgeThreadPlacement, BridgeThreadState, BridgeThreadSummary,
 };
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
@@ -419,6 +419,34 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         archived: thread.archived,
         visited_ms: thread.visited_ms.map(int),
         state: thread.state.map(thread_state),
+        placement: placement(thread.placement),
+    }
+}
+
+pub(crate) fn thread_change(change: BridgeThreadChange) -> ThreadChange {
+    match change {
+        BridgeThreadChange::Pin => ThreadChange::Pin,
+        BridgeThreadChange::Unpin => ThreadChange::Unpin,
+        BridgeThreadChange::Settle => ThreadChange::Settle,
+        BridgeThreadChange::Unsettle => ThreadChange::Unsettle,
+        BridgeThreadChange::Unsnooze => ThreadChange::Unsnooze,
+        BridgeThreadChange::MarkUnread => ThreadChange::MarkUnread,
+    }
+}
+
+fn placement(placement: Placement) -> BridgeThreadPlacement {
+    BridgeThreadPlacement {
+        pinned: placement.pinned,
+        pin_order_key: placement.pin_order_key,
+        created_ms: placement.created_ms.map(int),
+        inbox_ms: placement.inbox_ms.map(int),
+        sent_ms: placement.sent_ms.map(int),
+        working: placement.working,
+        settled: placement.settled,
+        settled_ms: placement.settled_ms.map(int),
+        snoozed_until_ms: placement.snoozed_until_ms.map(int),
+        raised_hand: placement.raised_hand,
+        completed_run: placement.completed_run,
     }
 }
 
@@ -430,7 +458,6 @@ fn thread_state(state: ThreadState) -> BridgeThreadState {
         ThreadState::Connecting => BridgeThreadState::Connecting,
         ThreadState::Waiting => BridgeThreadState::Waiting,
         ThreadState::Failed => BridgeThreadState::Failed,
-        ThreadState::PlanReady => BridgeThreadState::PlanReady,
         ThreadState::Completed => BridgeThreadState::Completed,
     }
 }

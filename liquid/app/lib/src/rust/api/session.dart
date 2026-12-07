@@ -15,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `new`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -127,6 +127,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 abstract class AgentProject implements RustOpaqueInterface {
   Future<void> archive({required String id, required bool archived});
 
+  Future<void> changeThread({
+    required String id,
+    required BridgeThreadChange change,
+  });
+
   Future<void> delete({required String id, required bool worktree});
 
   Future<GitCheckout> git();
@@ -136,6 +141,13 @@ abstract class AgentProject implements RustOpaqueInterface {
   Future<AgentSession> open({required String id});
 
   Future<void> rename({required String id, required String title});
+
+  Future<List<BridgeThreadMatch>> searchThreads({required String query});
+
+  Future<void> snoozeThread({
+    required String id,
+    required PlatformInt64 untilMs,
+  });
 
   Future<AgentSession> start({
     required String text,
@@ -533,6 +545,91 @@ class BridgeSubscription {
           snapshot == other.snapshot;
 }
 
+/// A change the thread list makes to one thread: T3 Code's pin, settle and mark-unread commands and their undo.
+enum BridgeThreadChange { pin, unpin, settle, unsettle, unsnooze, markUnread }
+
+/// A thread whose messages match a search, with the snippet to show for it.
+class BridgeThreadMatch {
+  final String threadId;
+  final String snippet;
+
+  const BridgeThreadMatch({required this.threadId, required this.snippet});
+
+  @override
+  int get hashCode => threadId.hashCode ^ snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadMatch &&
+          runtimeType == other.runtimeType &&
+          threadId == other.threadId &&
+          snippet == other.snippet;
+}
+
+/// The facts T3 Code's thread list places a thread by; the sidebar's sections and their order follow it.
+class BridgeThreadPlacement {
+  final bool pinned;
+  final String? pinOrderKey;
+  final PlatformInt64? createdMs;
+  final PlatformInt64? inboxMs;
+  final PlatformInt64? sentMs;
+  final bool working;
+  final bool settled;
+  final PlatformInt64? settledMs;
+  final PlatformInt64? snoozedUntilMs;
+  final bool raisedHand;
+  final bool completedRun;
+
+  const BridgeThreadPlacement({
+    required this.pinned,
+    this.pinOrderKey,
+    this.createdMs,
+    this.inboxMs,
+    this.sentMs,
+    required this.working,
+    required this.settled,
+    this.settledMs,
+    this.snoozedUntilMs,
+    required this.raisedHand,
+    required this.completedRun,
+  });
+
+  static Future<BridgeThreadPlacement> default_() =>
+      RustLib.instance.api.crateApiSessionBridgeThreadPlacementDefault();
+
+  @override
+  int get hashCode =>
+      pinned.hashCode ^
+      pinOrderKey.hashCode ^
+      createdMs.hashCode ^
+      inboxMs.hashCode ^
+      sentMs.hashCode ^
+      working.hashCode ^
+      settled.hashCode ^
+      settledMs.hashCode ^
+      snoozedUntilMs.hashCode ^
+      raisedHand.hashCode ^
+      completedRun.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadPlacement &&
+          runtimeType == other.runtimeType &&
+          pinned == other.pinned &&
+          pinOrderKey == other.pinOrderKey &&
+          createdMs == other.createdMs &&
+          inboxMs == other.inboxMs &&
+          sentMs == other.sentMs &&
+          working == other.working &&
+          settled == other.settled &&
+          settledMs == other.settledMs &&
+          snoozedUntilMs == other.snoozedUntilMs &&
+          raisedHand == other.raisedHand &&
+          completedRun == other.completedRun;
+}
+
 enum BridgeThreadState {
   pendingApproval,
   awaitingInput,
@@ -540,7 +637,6 @@ enum BridgeThreadState {
   connecting,
   waiting,
   failed,
-  planReady,
   completed,
 }
 
@@ -554,6 +650,7 @@ class BridgeThreadSummary {
   final bool archived;
   final PlatformInt64? visitedMs;
   final BridgeThreadState? state;
+  final BridgeThreadPlacement placement;
 
   const BridgeThreadSummary({
     required this.id,
@@ -565,6 +662,7 @@ class BridgeThreadSummary {
     required this.archived,
     this.visitedMs,
     this.state,
+    required this.placement,
   });
 
   @override
@@ -577,7 +675,8 @@ class BridgeThreadSummary {
       running.hashCode ^
       archived.hashCode ^
       visitedMs.hashCode ^
-      state.hashCode;
+      state.hashCode ^
+      placement.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -592,5 +691,6 @@ class BridgeThreadSummary {
           running == other.running &&
           archived == other.archived &&
           visitedMs == other.visitedMs &&
-          state == other.state;
+          state == other.state &&
+          placement == other.placement;
 }
