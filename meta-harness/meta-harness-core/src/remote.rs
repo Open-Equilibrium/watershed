@@ -17,8 +17,10 @@ use crate::util::{IDLE, TIMEOUT, lock};
 
 mod calls;
 mod handles;
+mod preview;
 
 pub use handles::{Git, Project, Thread};
+pub use preview::Preview;
 
 const BACKLOG: usize = 4096;
 

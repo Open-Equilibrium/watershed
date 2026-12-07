@@ -24,6 +24,7 @@ mod git;
 mod handoff;
 mod issues;
 mod links;
+mod preview;
 mod projects;
 mod providers;
 mod remote_access;

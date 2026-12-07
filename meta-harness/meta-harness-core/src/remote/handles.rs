@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -345,6 +346,40 @@ impl Thread {
             worktree: worktree.map(text_path).transpose()?,
         })
         .await
+    }
+
+    pub async fn preview_open(&self, port: u16) -> Result<(), String> {
+        self.call(ThreadCall::PreviewOpen(port)).await
+    }
+
+    pub async fn preview_close(&self) -> Result<(), String> {
+        self.call(ThreadCall::PreviewClose).await
+    }
+
+    pub async fn preview_write(&self, connection: &str, data: &[u8]) -> Result<(), String> {
+        self.call(ThreadCall::PreviewWrite {
+            connection: connection.to_owned(),
+            data: base64::engine::general_purpose::STANDARD.encode(data),
+        })
+        .await
+    }
+
+    pub async fn preview_stream(
+        &self,
+        connection: &str,
+        port: u16,
+    ) -> Result<Stream<String>, String> {
+        let (root, id) = self.names();
+        let ((), stream) = self
+            .host
+            .stream(api::Stream::Preview {
+                root,
+                id,
+                connection: connection.to_owned(),
+                port,
+            })
+            .await?;
+        Ok(stream)
     }
 
     pub async fn terminal_open(&self, terminal: &str, cols: u16, rows: u16) -> Result<(), String> {

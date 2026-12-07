@@ -19,6 +19,9 @@ pub const API_VERSION: u32 = 3;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
+pub(crate) const PREVIEW_CHUNK: usize = 16 * 1024;
+pub(crate) const PREVIEW_WRITE: usize = 4 * PREVIEW_CHUNK;
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Pairing {
     pub name: String,
@@ -293,6 +296,12 @@ pub(crate) enum ThreadCall {
     },
     TerminalClear(String),
     TerminalClose(String),
+    PreviewOpen(u16),
+    PreviewWrite {
+        connection: String,
+        data: String,
+    },
+    PreviewClose,
     ListFiles(Option<String>),
     ReadFile(String),
     ReadAsset(String),
@@ -426,6 +435,12 @@ pub(crate) enum Stream {
         terminal: String,
         cols: u16,
         rows: u16,
+    },
+    Preview {
+        root: String,
+        id: String,
+        connection: String,
+        port: u16,
     },
 }
 

@@ -1,0 +1,175 @@
+use super::*;
+use tokio::io::AsyncWriteExt;
+
+fn serve_hello(listener: tokio::net::TcpListener) {
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = [0u8; 4096];
+                let _ = socket.read(&mut request).await;
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\nconnection: close\r\n\r\nhello host",
+                    )
+                    .await;
+            });
+        }
+    });
+}
+
+async fn get(port: u16) -> String {
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .unwrap();
+    socket
+        .write_all(b"GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    socket.read_to_end(&mut answer).await.unwrap();
+    String::from_utf8_lossy(&answer).into_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuses_another() {
+    let (_dir, repo, home) = fixture();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview a dev server",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let named_port = named.local_addr().unwrap().port();
+    serve_hello(named);
+    let other = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    serve_hello(other);
+
+    let preview = thread.preview(named_port, 0).await.unwrap();
+    let relay_port = preview.local_port();
+    let answer = get(relay_port).await;
+    assert!(answer.ends_with("hello host"), "{answer}");
+
+    let refused = thread
+        .preview_stream("probe", other_port)
+        .await
+        .err()
+        .expect("a port the preview does not name is refused");
+    assert!(refused.contains("names port"), "{refused}");
+
+    drop(preview);
+    settle(&relay_port, "the relay closed", |port| async move {
+        tokio::net::TcpStream::connect(("127.0.0.1", *port))
+            .await
+            .is_err()
+            .then_some(())
+    })
+    .await;
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
+    let (_dir, repo, home) = fixture();
+    let (service, local) = start_service(&home).await;
+    let port = remote_on_free(&local).await;
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
+    let device = remote::Host::connect_to(&url, &token, "laptop")
+        .await
+        .unwrap();
+    let thread = device
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Bound a preview",
+            worktree(),
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+
+    let free = free_port();
+    thread.preview_open(free).await.unwrap();
+    let nothing = thread
+        .preview_stream("nothing", free)
+        .await
+        .err()
+        .expect("nothing listens on the port");
+    assert!(nothing.contains("Nothing listens"), "{nothing}");
+
+    let idle = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let idle_port = idle.local_addr().unwrap().port();
+    let held = tokio::spawn(async move {
+        let mut sockets = Vec::new();
+        while let Ok((socket, _)) = idle.accept().await {
+            sockets.push(socket);
+        }
+    });
+    let preview = thread.preview(idle_port, 0).await.unwrap();
+    assert_eq!(
+        thread.preview_open(0).await.unwrap_err(),
+        "Port 0 is no port to preview."
+    );
+
+    let mut open = Vec::new();
+    for n in 0..32 {
+        open.push(
+            thread
+                .preview_stream(&format!("bulk-{n}"), idle_port)
+                .await
+                .unwrap(),
+        );
+    }
+    let full = thread
+        .preview_stream("bulk-32", idle_port)
+        .await
+        .err()
+        .expect("a 33rd connection is refused");
+    assert!(full.contains("At most 32"), "{full}");
+    let oversized = vec![0u8; 64 * 1024 + 1];
+    let large = thread
+        .preview_write("bulk-0", &oversized)
+        .await
+        .unwrap_err();
+    assert!(large.contains("larger than the limit"), "{large}");
+
+    drop(open.pop());
+    settle(&thread, "a freed place opens again", |thread| async move {
+        thread
+            .preview_stream("bulk-32", idle_port)
+            .await
+            .ok()
+            .map(|_| ())
+    })
+    .await;
+
+    preview.close().await.unwrap();
+    let closed = thread.preview_write("bulk-0", b"late").await.unwrap_err();
+    assert_eq!(closed, "This preview connection is closed.");
+    held.abort();
+    service.stop().await;
+}

@@ -18,6 +18,7 @@ mod admit;
 mod agents;
 pub(crate) mod carry;
 pub(crate) mod listener;
+mod preview;
 
 use crate::api::{
     self, Call, Checkout, ConfigCall, GitCall, HostCall, HostsCall, ProjectCall, Reply, Stream,
@@ -300,6 +301,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                previews: preview::Previews::default(),
             });
             converse(socket, session, owner, ends, revocations).await;
         }
@@ -466,6 +468,7 @@ struct Session {
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    previews: preview::Previews,
 }
 
 impl Session {
@@ -739,6 +742,26 @@ impl Session {
                 carry::once_departed(self.shared.clone(), thread, state.clone(), false);
                 to(state)
             }
+            ThreadCall::PreviewOpen(port) => {
+                self.previews.open(root, id, port)?;
+                to(())
+            }
+            ThreadCall::PreviewWrite { connection, data } => {
+                let input = self.previews.input(root, id, &connection)?;
+                let bytes = preview::decode(&data)?;
+                if bytes.len() > crate::api::PREVIEW_WRITE {
+                    return Err("A preview write is larger than the limit.".to_owned());
+                }
+                input
+                    .send(bytes)
+                    .await
+                    .map_err(|_| "This preview connection is closed.".to_owned())?;
+                to(())
+            }
+            ThreadCall::PreviewClose => {
+                self.previews.close(root, id);
+                to(())
+            }
             call => thread_call(&thread, call).await,
         }
     }
@@ -792,6 +815,25 @@ impl Session {
                     Some((to(progress.recv().await?), progress))
                 });
                 answer(out, id, Value::Null, items).await;
+            }
+            Stream::Preview {
+                root,
+                id: thread,
+                connection,
+                port,
+            } => {
+                let admitted = self.previews.admit(&root, &thread, &connection, port)?;
+                let socket = self
+                    .thread(&root, &thread)
+                    .await?
+                    .preview_tunnel(port)
+                    .await?;
+                let (items, received) = mpsc::channel(preview::QUEUED);
+                let _relay = preview::Relay::start(socket, admitted, items);
+                let received = unfold(received, |mut received| async move {
+                    Some((received.recv().await?, received))
+                });
+                answer(out, id, Value::Null, received).await;
             }
             Stream::Terminal {
                 root,
@@ -881,6 +923,9 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         } => to(thread.terminal_resize(&terminal, cols, rows).await?),
         ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
         ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
+        ThreadCall::PreviewOpen(_) | ThreadCall::PreviewWrite { .. } | ThreadCall::PreviewClose => {
+            Err("The service relays previews itself.".to_owned())
+        }
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
         ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
