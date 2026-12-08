@@ -45,6 +45,8 @@ class BrowserTab extends StatefulWidget {
 class _BrowserTabState extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
+  final _findText = TextEditingController();
+  final _findFocus = FocusNode(debugLabel: 'browser find');
   var _finding = false;
   StreamSubscription<BrowserShortcut>? _shortcuts;
 
@@ -85,6 +87,8 @@ class _BrowserTabState extends State<BrowserTab> {
     _closeRelay();
     _address.dispose();
     _focus.dispose();
+    _findText.dispose();
+    _findFocus.dispose();
     super.dispose();
   }
 
@@ -147,7 +151,16 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _openFind() {
     if (widget.page.status.url == null) return;
-    setState(() => _finding = true);
+    if (!_finding) {
+      _findText.clear();
+      setState(() => _finding = true);
+      return;
+    }
+    _findFocus.requestFocus();
+    _findText.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _findText.text.length,
+    );
   }
 
   void _listenShortcuts() {
@@ -329,6 +342,8 @@ class _BrowserTabState extends State<BrowserTab> {
                     right: WsMetrics.space4,
                     child: DocumentFind(
                       hint: 'Find on page',
+                      controller: _findText,
+                      focusNode: _findFocus,
                       hasMatches: (found?.matches ?? 0) > 0,
                       noMatches: found != null && found.matches == 0,
                       label: found == null

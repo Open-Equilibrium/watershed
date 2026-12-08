@@ -508,4 +508,25 @@ void main() {
     expect(engine.zooms, [1.1]);
     expect(engine.loads, hasLength(1));
   });
+
+  testWidgets(
+    '⌘F again while the bar is open focuses it and selects its query',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      engine.matchCount = 2;
+      await openFind(tester);
+      await findFor(tester, 'needle');
+      await tap(tester, find.byKey(const Key('browser address')));
+      await sendCommand(tester, LogicalKeyboardKey.keyF);
+      final field = tester.widget<EditableText>(
+        find.descendant(of: findField(), matching: find.byType(EditableText)),
+      );
+      expect(field.focusNode.hasFocus, isTrue);
+      expect(
+        field.controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 6),
+      );
+    },
+  );
 }

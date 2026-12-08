@@ -12,6 +12,8 @@ class DocumentFind extends StatelessWidget {
     this.hint = 'Find in the document',
     this.hasMatches = true,
     this.noMatches = false,
+    this.controller,
+    this.focusNode,
     required this.label,
     required this.onQuery,
     required this.onStep,
@@ -23,6 +25,10 @@ class DocumentFind extends StatelessWidget {
   final bool hasMatches;
 
   final bool noMatches;
+
+  final TextEditingController? controller;
+
+  final FocusNode? focusNode;
 
   final String label;
 
@@ -55,6 +61,8 @@ class DocumentFind extends StatelessWidget {
                 width: 180,
                 child: TextField(
                   key: const Key('document find field'),
+                  controller: controller,
+                  focusNode: focusNode,
                   autofocus: true,
                   onChanged: onQuery,
                   onSubmitted: (_) =>
