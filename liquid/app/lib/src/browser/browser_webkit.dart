@@ -56,6 +56,11 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> forward() => _controller.goForward();
 
   @override
+  Future<void> zoom(double factor) => _controller.runJavaScript(
+    'document.documentElement.style.zoom = "$factor"',
+  );
+
+  @override
   void dispose() {}
 
   Future<void> _changed({String? url, bool loading = false}) async {

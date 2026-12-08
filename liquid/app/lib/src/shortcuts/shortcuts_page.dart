@@ -112,6 +112,15 @@ const List<_Group> _right = [
       _Entry.fixed(Fixed.turnMenu),
     ],
   ),
+  (
+    'Browser',
+    null,
+    [
+      _Entry.fixed(Fixed.browserZoomIn),
+      _Entry.fixed(Fixed.browserZoomOut),
+      _Entry.fixed(Fixed.browserResetZoom),
+    ],
+  ),
 ];
 
 class ShortcutsPane extends StatefulWidget {

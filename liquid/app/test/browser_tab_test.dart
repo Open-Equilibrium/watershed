@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -18,6 +19,7 @@ void main() {
     bool remote = false,
     FakeSession? relay,
     bool motion = false,
+    Widget? beside,
   }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
@@ -26,16 +28,42 @@ void main() {
     await pumpApp(
       tester,
       Scaffold(
-        body: BrowserTab(
-          page: page,
-          remote: remote,
-          relay: relay,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
+        body: Column(
+          children: [
+            Expanded(
+              child: BrowserTab(
+                page: page,
+                remote: remote,
+                relay: relay,
+                onError: errors.add,
+                onOpenInBrowser: opened.add,
+              ),
+            ),
+            ?beside,
+          ],
         ),
       ),
       motion: motion,
     );
+  }
+
+  String zoomLabel(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const Key('zoom percent'))).data!;
+
+  Future<void> openMenu(WidgetTester tester) =>
+      tap(tester, find.byKey(const Key('browser menu')));
+
+  Future<void> sendCommand(
+    WidgetTester tester,
+    LogicalKeyboardKey key, {
+    bool shift = false,
+  }) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
   }
 
   RotationTransition refreshGlyph(WidgetTester tester) =>
@@ -185,5 +213,131 @@ void main() {
     expect(engine.forwards, 0);
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(engine.reloads, 1);
+  });
+
+  testWidgets('the … menu zooms one T3 step at a time, and Reset zoom returns '
+      'to 100%', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.byTooltip('Zoom in'));
+    await tap(tester, find.byTooltip('Zoom in'));
+    expect(zoomLabel(tester), '125%');
+    await tap(tester, find.byTooltip('Zoom out'));
+    await tap(tester, find.byTooltip('Zoom out'));
+    await tap(tester, find.byTooltip('Zoom out'));
+    expect(zoomLabel(tester), '90%');
+    expect(engine.zooms, [1.1, 1.25, 1.1, 1.0, 0.9]);
+    await tap(tester, find.byTooltip('Reset zoom'));
+    expect(zoomLabel(tester), '100%');
+    expect(engine.zooms.last, 1.0);
+  });
+
+  testWidgets('zoom stops at 25% and 500%', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    for (var press = 0; press < 9; press++) {
+      await tap(tester, find.byTooltip('Zoom out'));
+    }
+    expect(zoomLabel(tester), '25%');
+    for (var press = 0; press < 20; press++) {
+      await tap(tester, find.byTooltip('Zoom in'));
+    }
+    expect(zoomLabel(tester), '500%');
+  });
+
+  testWidgets(
+    '⌘=, ⌘- and ⌘0 zoom the page only while focus is in the Browser',
+    (tester) async {
+      await show(tester, beside: const TextField(key: Key('outside field')));
+      await typeAddress(tester, 'example.com');
+      await tap(tester, find.byKey(const Key('outside field')));
+      await sendCommand(tester, LogicalKeyboardKey.equal);
+      expect(engine.zooms, isEmpty);
+
+      await tap(tester, find.byKey(const Key('browser address')));
+      await sendCommand(tester, LogicalKeyboardKey.equal);
+      expect(engine.zooms, [1.1]);
+      await sendCommand(tester, LogicalKeyboardKey.minus);
+      expect(engine.zooms, [1.1, 1.0]);
+      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, LogicalKeyboardKey.digit0);
+      expect(engine.zooms.last, 1.0);
+    },
+  );
+
+  testWidgets('a zoom change shows its percent for 1.5 seconds', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.byTooltip('Zoom in'));
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('zoom indicator')),
+              matching: find.byType(Text),
+            ),
+          )
+          .data,
+      '110%',
+    );
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('zoom indicator')));
+  });
+
+  testWidgets('a page keeps its zoom when it finishes loading', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.byTooltip('Zoom in'));
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pumpAndSettle();
+    expect(engine.zooms, [1.1, 1.1]);
+  });
+
+  testWidgets('each thread keeps its own zoom', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.byTooltip('Zoom in'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    final other = BrowserPage((report) => FakeBrowserEngine(report));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: other,
+          remote: false,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expectNone(find.byKey(const Key('zoom indicator')));
+    await openMenu(tester);
+    expect(zoomLabel(tester), '100%');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: false,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    await openMenu(tester);
+    expect(zoomLabel(tester), '110%');
   });
 }

@@ -6,6 +6,7 @@ class FakeBrowserEngine implements BrowserEngine {
 
   final BrowserReport report;
   final loads = <Uri>[];
+  final zooms = <double>[];
   var reloads = 0;
   var stops = 0;
   var backs = 0;
@@ -29,6 +30,9 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> forward() async => forwards++;
+
+  @override
+  Future<void> zoom(double factor) async => zooms.add(factor);
 
   @override
   void dispose() => disposed = true;

@@ -1,4 +1,27 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
+
+const _zoomLevels = <double>[
+  0.25,
+  0.33,
+  0.5,
+  0.67,
+  0.75,
+  0.8,
+  0.9,
+  1.0,
+  1.1,
+  1.25,
+  1.5,
+  1.75,
+  2.0,
+  2.5,
+  3.0,
+  4.0,
+  5.0,
+];
 
 class BrowserStatus {
   const BrowserStatus({
@@ -31,6 +54,8 @@ abstract interface class BrowserEngine {
 
   Future<void> forward();
 
+  Future<void> zoom(double factor);
+
   void dispose();
 }
 
@@ -41,9 +66,12 @@ class BrowserPage extends ChangeNotifier {
 
   late final BrowserEngine _engine;
   BrowserStatus _status = const BrowserStatus();
+  var _zoom = 1.0;
   var _disposed = false;
 
   BrowserStatus get status => _status;
+
+  double get zoom => _zoom;
 
   Widget get view => _engine.view;
 
@@ -67,10 +95,33 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> forward() => _engine.forward();
 
+  Future<void> zoomIn() => _zoomTo(_zoomStep(1));
+
+  Future<void> zoomOut() => _zoomTo(_zoomStep(-1));
+
+  Future<void> resetZoom() => _zoomTo(1.0);
+
+  double _zoomStep(int by) {
+    final index = _zoomLevels.lastIndexWhere((level) => level <= _zoom + 0.001);
+    return _zoomLevels[math.max(
+      0,
+      math.min(index + by, _zoomLevels.length - 1),
+    )];
+  }
+
+  Future<void> _zoomTo(double factor) async {
+    if (_disposed || factor == _zoom) return;
+    _zoom = factor;
+    notifyListeners();
+    if (_status.url != null) await _engine.zoom(factor);
+  }
+
   void _report(BrowserStatus status) {
     if (_disposed) return;
+    final finished = _status.loading && !status.loading;
     _status = status;
     notifyListeners();
+    if (finished) unawaited(_engine.zoom(_zoom));
   }
 
   @override

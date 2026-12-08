@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../controls.dart';
+import '../menu.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_zoom.dart';
 
 const _noSession =
     "A localhost address runs on another agent host, which can't open without its thread.";
@@ -155,86 +158,123 @@ class _BrowserTabState extends State<BrowserTab> {
     final ws = context.ws;
     final url = _status.url;
     final loading = _status.loading;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Stack(
-          children: [
-            Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
-              child: Row(
-                children: [
-                  LiquidIconButton(
-                    key: const Key('browser back'),
-                    icon: LucideIcons.arrowLeft,
-                    tooltip: 'Back',
-                    disabledReason: 'No earlier page in this tab.',
-                    onPressed: _status.canGoBack ? widget.page.back : null,
-                  ),
-                  LiquidIconButton(
-                    key: const Key('browser forward'),
-                    icon: LucideIcons.arrowRight,
-                    tooltip: 'Forward',
-                    disabledReason: 'No later page in this tab.',
-                    onPressed: _status.canGoForward
-                        ? widget.page.forward
-                        : null,
-                  ),
-                  LiquidIconButton(
-                    key: const Key('browser refresh'),
-                    icon: LucideIcons.refreshCw,
-                    spinning: loading,
-                    tooltip: loading ? 'Stop' : 'Refresh',
-                    disabledReason: 'Open a page first.',
-                    onPressed: loading
-                        ? widget.page.stop
-                        : url == null
-                        ? null
-                        : _refresh,
-                  ),
-                  Expanded(
-                    child: Focus(
-                      onKeyEvent: _key,
-                      child: TextField(
-                        key: const Key('browser address'),
-                        controller: _address,
-                        focusNode: _focus,
-                        textInputAction: TextInputAction.go,
-                        onSubmitted: _submit,
-                        decoration: const InputDecoration.collapsed(
-                          hintText: 'Search or enter URL',
+    return CallbackShortcuts(
+      bindings: {
+        ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
+        ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
+        ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
+            children: [
+              Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space2,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: ws.border)),
+                ),
+                child: Row(
+                  children: [
+                    LiquidIconButton(
+                      key: const Key('browser back'),
+                      icon: LucideIcons.arrowLeft,
+                      tooltip: 'Back',
+                      disabledReason: 'No earlier page in this tab.',
+                      onPressed: _status.canGoBack ? widget.page.back : null,
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser forward'),
+                      icon: LucideIcons.arrowRight,
+                      tooltip: 'Forward',
+                      disabledReason: 'No later page in this tab.',
+                      onPressed: _status.canGoForward
+                          ? widget.page.forward
+                          : null,
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser refresh'),
+                      icon: LucideIcons.refreshCw,
+                      spinning: loading,
+                      tooltip: loading ? 'Stop' : 'Refresh',
+                      disabledReason: 'Open a page first.',
+                      onPressed: loading
+                          ? widget.page.stop
+                          : url == null
+                          ? null
+                          : _refresh,
+                    ),
+                    Expanded(
+                      child: Focus(
+                        onKeyEvent: _key,
+                        child: TextField(
+                          key: const Key('browser address'),
+                          controller: _address,
+                          focusNode: _focus,
+                          textInputAction: TextInputAction.go,
+                          onSubmitted: _submit,
+                          decoration: const InputDecoration.collapsed(
+                            hintText: 'Search or enter URL',
+                          ),
+                          style: TextStyle(color: ws.text),
                         ),
-                        style: TextStyle(color: ws.text),
                       ),
                     ),
-                  ),
-                  LiquidIconButton(
-                    key: const Key('browser open'),
-                    icon: LucideIcons.externalLink,
-                    tooltip: 'Open in system browser',
-                    disabledReason: 'Open a page first.',
-                    onPressed: url == null
-                        ? null
-                        : () => widget.onOpenInBrowser(url),
-                  ),
-                ],
+                    LiquidIconButton(
+                      key: const Key('browser open'),
+                      icon: LucideIcons.externalLink,
+                      tooltip: 'Open in system browser',
+                      disabledReason: 'Open a page first.',
+                      onPressed: url == null
+                          ? null
+                          : () => widget.onOpenInBrowser(url),
+                    ),
+                    MenuButton<VoidCallback>(
+                      key: const Key('browser menu'),
+                      tooltip: 'More',
+                      icon: LucideIcons.ellipsis,
+                      end: true,
+                      width: 220,
+                      listenable: widget.page,
+                      onSelected: (run) => run(),
+                      entries: (choose) => [
+                        MenuWidget(
+                          ZoomRow(page: widget.page, enabled: url != null),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
+              if (loading)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _LoadingLine(),
+                ),
+            ],
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                url == null ? const _Empty() : widget.page.view,
+                Positioned(
+                  top: WsMetrics.space4,
+                  right: WsMetrics.space4,
+                  child: ZoomIndicator(
+                    key: ObjectKey(widget.page),
+                    zoom: widget.page.zoom,
+                  ),
+                ),
+              ],
             ),
-            if (loading)
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: _LoadingLine(),
-              ),
-          ],
-        ),
-        Expanded(child: url == null ? const _Empty() : widget.page.view),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
