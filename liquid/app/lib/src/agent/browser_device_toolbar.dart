@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../browser/browser_viewport.dart';
 import '../controls.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -14,6 +15,7 @@ const _toolbarHeight = 38.0;
 DeviceViewport responsiveDeviceViewport(Size panel) => (
   width: _fitDimension(panel.width - 2 * _frameInset),
   height: _fitDimension(panel.height - _toolbarHeight - _frameInset),
+  preset: null,
 );
 
 int _fitDimension(double value) =>
@@ -51,9 +53,14 @@ class DeviceViewportFrame extends StatelessWidget {
 }
 
 class BrowserDeviceToolbar extends StatelessWidget {
-  const BrowserDeviceToolbar({super.key, required this.onClose});
+  const BrowserDeviceToolbar({
+    super.key,
+    required this.viewport,
+    required this.onChanged,
+  });
 
-  final VoidCallback onClose;
+  final DeviceViewport viewport;
+  final ValueChanged<DeviceViewport?> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -67,11 +74,63 @@ class BrowserDeviceToolbar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Spacer(),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Text(
+                    'Dimensions',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                  MenuButton<DevicePreset?>(
+                    key: const Key('device preset'),
+                    width: 220,
+                    entries: (choose) => [
+                      MenuRow(
+                        label: 'Responsive',
+                        checked: viewport.preset == null,
+                        onTap: () => choose(null),
+                      ),
+                      const MenuHeading('Standard'),
+                      for (final preset in devicePresets)
+                        MenuRow(
+                          label: preset.label,
+                          detail: preset.detail,
+                          checked: preset == viewport.preset,
+                          onTap: () => choose(preset),
+                        ),
+                    ],
+                    onSelected: (preset) => onChanged(
+                      preset == null
+                          ? (
+                              width: viewport.width,
+                              height: viewport.height,
+                              preset: null,
+                            )
+                          : (
+                              width: preset.width,
+                              height: preset.height,
+                              preset: preset,
+                            ),
+                    ),
+                    trigger: (open) => SecondaryButton(
+                      label: viewport.preset?.label ?? 'Responsive',
+                      onPressed: open,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Close device toolbar',
-            onPressed: onClose,
+            onPressed: () => onChanged(null),
           ),
         ],
       ),

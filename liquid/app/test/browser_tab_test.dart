@@ -551,6 +551,24 @@ void main() {
     expect(pageSize(tester), const Size(900, 562));
   });
 
+  testWidgets('a device preset lays the page out at its size, drawn to fit '
+      'the panel, and Responsive keeps that size', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPhone SE'));
+    expect(pageSize(tester), const Size(375, 667));
+    expect(
+      tester.getRect(find.byKey(const Key('browser view'))).height,
+      lessThan(667),
+    );
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('Responsive'));
+    expect(pageSize(tester), const Size(375, 667));
+    expectOne(find.text('Responsive'));
+  });
+
   testWidgets('each thread keeps its own device toolbar', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
