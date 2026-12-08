@@ -50,7 +50,7 @@ jobs:
 
       - &node
         name: Install pinned Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
@@ -100,7 +100,7 @@ jobs:
           }
 
       - name: Install check tools
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-audit@0.22.2,cargo-deny@0.20.2
 
@@ -192,7 +192,7 @@ jobs:
 
       - name: Install minimum Node
         if: needs.scope.outputs.product == 'true' && matrix.os == 'ubuntu-24.04'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.minimum-node.outputs.version }}
 
@@ -231,7 +231,7 @@ jobs:
 
       - &test-tools
         name: Install test tools
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
@@ -357,7 +357,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install acceptance tools
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
@@ -520,6 +520,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.liquid == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -555,6 +556,7 @@ jobs:
       # libghostty compiles Ghostty's pinned source with Zig and never downloads its prebuilt library (ADR-0351).
       - name: Install pinned Zig and Ghostty source
         shell: bash
+        timeout-minutes: 15
         env:
           ZIG_VERSION: 0.16.0
           ZIG_LINUX_X86_64_SHA256: 70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
@@ -581,6 +583,13 @@ jobs:
           git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT"
           git -C "$cache" checkout -q FETCH_HEAD
           test "$(git -C "$cache" rev-parse HEAD)" = "$GHOSTTY_COMMIT"
+          # Ghostty's Zig packages come from hosts such as Codeberg; fetching them here retries an
+          # outage instead of letting the build hook wait on it.
+          for attempt in 1 2 3; do
+            (cd "$cache" && "$RUNNER_TEMP/zig/zig" build --fetch=all) && break
+            test "$attempt" -lt 3
+            sleep 30
+          done
 
       - name: Check the Liquid app
         if: matrix.os == 'ubuntu-24.04'

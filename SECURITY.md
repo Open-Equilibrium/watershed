@@ -221,6 +221,8 @@ Accepted risks: a page reaches this computer's loopback services as any browser 
 
 Dependency hygiene: committed lockfiles, exact pins and minimal dependencies; CI runs `cargo audit` (RustSec advisories), `cargo deny` (license/bans/sources/advisory policy via `deny.toml`) and `pnpm audit`. Rust reduces but does not eliminate supply-chain risk (`build.rs`/proc-macros run at build time); future isolated runtimes must limit blast radius regardless of language.
 
+TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-sys` crate and offers hybrid X25519MLKEM768 post-quantum key exchange first by default. The `ring` provider is not used: rustls 0.23.48 deprecates it, and it has no post-quantum key exchange.
+
 Liquid's terminal renderer, libghostty (ADR-0351), and its flterm package are pre-1.0 with a single upstream maintainer each. CI builds libghostty from Ghostty's pinned commit with Zig 0.16.0, checking the Zig archive's SHA-256 and the commit's SHA, and never uses the prebuilt library. Liquid's build compiles libghostty from source (`source: compile` in `liquid/app/pubspec.yaml`) with whatever `zig` is on PATH and the Ghostty source the libghostty hook finds: `GHOSTTY_SRC`, a `ghostty/` checkout at the workspace root, or a GitHub source archive. A local build checks neither a commit nor a checksum; only CI does.
 
 A PR that adds a dependency or moves its pin, a Dependabot PR before its merge included, checks the new version and states the result in the PR:

@@ -21,9 +21,9 @@ TEST_ISOLATION = (
 )
 ACTION_PINS = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "actions/setup-node": "949feb2413d6458794dcd2491c4babbbce0c15c1",
+    "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-    "taiki-e/install-action": "75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f",
+    "taiki-e/install-action": "b581dad4aab2de49d9f6c9a8dfadeeef765c8960",
 }
 UBUNTU = "matrix.os == 'ubuntu-24.04'"
 MAC = "matrix.os == 'xcode-27'"
