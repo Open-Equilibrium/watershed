@@ -7,6 +7,7 @@ class FakeBrowserEngine implements BrowserEngine {
   final BrowserReport report;
   final loads = <Uri>[];
   var reloads = 0;
+  var stops = 0;
   var backs = 0;
   var forwards = 0;
 
@@ -18,6 +19,9 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> reload() async => reloads++;
+
+  @override
+  Future<void> stop() async => stops++;
 
   @override
   Future<void> back() async => backs++;

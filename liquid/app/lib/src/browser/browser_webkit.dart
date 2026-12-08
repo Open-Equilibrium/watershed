@@ -44,6 +44,12 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> reload() => _controller.reload();
 
   @override
+  Future<void> stop() async {
+    await _controller.runJavaScript('window.stop()');
+    await _changed();
+  }
+
+  @override
   Future<void> back() => _controller.goBack();
 
   @override

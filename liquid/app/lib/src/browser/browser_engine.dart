@@ -25,6 +25,8 @@ abstract interface class BrowserEngine {
 
   Future<void> reload();
 
+  Future<void> stop();
+
   Future<void> back();
 
   Future<void> forward();
@@ -57,6 +59,8 @@ class BrowserPage extends ChangeNotifier {
   }
 
   Future<void> reload() => _engine.reload();
+
+  Future<void> stop() => _engine.stop();
 
   Future<void> back() => _engine.back();
 

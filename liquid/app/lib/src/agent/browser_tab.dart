@@ -134,68 +134,108 @@ class _BrowserTabState extends State<BrowserTab> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final url = _status.url;
+    final loading = _status.loading;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.border)),
-          ),
-          child: Row(
-            children: [
-              LiquidIconButton(
-                key: const Key('browser back'),
-                icon: LucideIcons.arrowLeft,
-                tooltip: 'Back',
-                disabledReason: 'No earlier page in this tab.',
-                onPressed: _status.canGoBack ? widget.page.back : null,
+        Stack(
+          children: [
+            Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: ws.border)),
               ),
-              LiquidIconButton(
-                key: const Key('browser forward'),
-                icon: LucideIcons.arrowRight,
-                tooltip: 'Forward',
-                disabledReason: 'No later page in this tab.',
-                onPressed: _status.canGoForward ? widget.page.forward : null,
-              ),
-              LiquidIconButton(
-                key: const Key('browser refresh'),
-                icon: LucideIcons.refreshCw,
-                tooltip: 'Refresh',
-                disabledReason: 'Open a page first.',
-                onPressed: url == null ? null : widget.page.reload,
-              ),
-              Expanded(
-                child: Focus(
-                  onKeyEvent: _key,
-                  child: TextField(
-                    key: const Key('browser address'),
-                    controller: _address,
-                    focusNode: _focus,
-                    textInputAction: TextInputAction.go,
-                    onSubmitted: _submit,
-                    decoration: const InputDecoration.collapsed(
-                      hintText: 'Search or enter URL',
-                    ),
-                    style: TextStyle(color: ws.text),
+              child: Row(
+                children: [
+                  LiquidIconButton(
+                    key: const Key('browser back'),
+                    icon: LucideIcons.arrowLeft,
+                    tooltip: 'Back',
+                    disabledReason: 'No earlier page in this tab.',
+                    onPressed: _status.canGoBack ? widget.page.back : null,
                   ),
-                ),
+                  LiquidIconButton(
+                    key: const Key('browser forward'),
+                    icon: LucideIcons.arrowRight,
+                    tooltip: 'Forward',
+                    disabledReason: 'No later page in this tab.',
+                    onPressed: _status.canGoForward
+                        ? widget.page.forward
+                        : null,
+                  ),
+                  LiquidIconButton(
+                    key: const Key('browser refresh'),
+                    icon: LucideIcons.refreshCw,
+                    spinning: loading,
+                    tooltip: loading ? 'Stop' : 'Refresh',
+                    disabledReason: 'Open a page first.',
+                    onPressed: loading
+                        ? widget.page.stop
+                        : url == null
+                        ? null
+                        : widget.page.reload,
+                  ),
+                  Expanded(
+                    child: Focus(
+                      onKeyEvent: _key,
+                      child: TextField(
+                        key: const Key('browser address'),
+                        controller: _address,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: _submit,
+                        decoration: const InputDecoration.collapsed(
+                          hintText: 'Search or enter URL',
+                        ),
+                        style: TextStyle(color: ws.text),
+                      ),
+                    ),
+                  ),
+                  LiquidIconButton(
+                    key: const Key('browser open'),
+                    icon: LucideIcons.externalLink,
+                    tooltip: 'Open in system browser',
+                    disabledReason: 'Open a page first.',
+                    onPressed: url == null
+                        ? null
+                        : () => widget.onOpenInBrowser(url),
+                  ),
+                ],
               ),
-              LiquidIconButton(
-                key: const Key('browser open'),
-                icon: LucideIcons.externalLink,
-                tooltip: 'Open in system browser',
-                disabledReason: 'Open a page first.',
-                onPressed: url == null
-                    ? null
-                    : () => widget.onOpenInBrowser(url),
+            ),
+            if (loading)
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _LoadingLine(),
               ),
-            ],
-          ),
+          ],
         ),
         Expanded(child: url == null ? const _Empty() : widget.page.view),
       ],
+    );
+  }
+}
+
+class _LoadingLine extends StatelessWidget {
+  const _LoadingLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: still ? 0.9 : 0.04, end: 0.9),
+      duration: still ? Duration.zero : const Duration(milliseconds: 5300),
+      curve: const Cubic(0.1, 0.5, 0.2, 1),
+      builder: (context, value, _) => LinearProgressIndicator(
+        key: const Key('browser progress'),
+        value: value,
+        minHeight: 2,
+        color: context.ws.accent,
+        backgroundColor: Colors.transparent,
+      ),
     );
   }
 }

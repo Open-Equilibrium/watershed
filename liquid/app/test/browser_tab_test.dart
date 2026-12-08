@@ -17,6 +17,7 @@ void main() {
     WidgetTester tester, {
     bool remote = false,
     FakeSession? relay,
+    bool motion = false,
   }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
@@ -33,8 +34,17 @@ void main() {
           onOpenInBrowser: opened.add,
         ),
       ),
+      motion: motion,
     );
   }
+
+  RotationTransition refreshGlyph(WidgetTester tester) =>
+      tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byKey(const Key('browser refresh')),
+          matching: find.byType(RotationTransition),
+        ),
+      );
 
   Future<void> typeAddress(WidgetTester tester, String text) async {
     await tap(tester, find.byKey(const Key('browser address')));
@@ -73,6 +83,47 @@ void main() {
     );
     expect(first.calls, ['preview open 3000', 'preview close']);
     expect(second.calls, isEmpty);
+  });
+
+  testWidgets('while a page loads, Refresh becomes Stop under a progress line, '
+      'and Stop ends the load', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    expectOne(find.byTooltip('Stop'));
+    expectOne(find.byKey(const Key('browser progress')));
+    await tap(tester, find.byKey(const Key('browser refresh')));
+    expect(engine.stops, 1);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pumpAndSettle();
+    expectOne(find.byTooltip('Refresh'));
+    expectNone(find.byKey(const Key('browser progress')));
+  });
+
+  testWidgets('while a page loads, the refresh glyph turns', (tester) async {
+    await show(tester, motion: true);
+    await page.load(Uri.parse('https://example.com'));
+    await tester.pump();
+    final start = refreshGlyph(tester).turns.value;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(refreshGlyph(tester).turns.value, isNot(start));
+  });
+
+  testWidgets('under reduced motion the refresh glyph and the progress line '
+      'hold still while a page loads', (tester) async {
+    await show(tester);
+    await page.load(Uri.parse('https://example.com'));
+    await tester.pump();
+    final start = refreshGlyph(tester).turns.value;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(refreshGlyph(tester).turns.value, start);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(
+            find.byKey(const Key('browser progress')),
+          )
+          .value,
+      0.9,
+    );
   });
 
   testWidgets('Back and Forward work only with history, and Refresh reloads '
