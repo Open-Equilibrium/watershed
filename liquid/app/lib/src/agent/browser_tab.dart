@@ -355,6 +355,7 @@ class _BrowserTabState extends State<BrowserTab> {
           ),
           if (viewport != null)
             BrowserDeviceToolbar(
+              key: ObjectKey(widget.page),
               viewport: viewport,
               onChanged: widget.page.setViewport,
             ),

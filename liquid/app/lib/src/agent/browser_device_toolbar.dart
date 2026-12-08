@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../browser/browser_viewport.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -52,7 +54,7 @@ class DeviceViewportFrame extends StatelessWidget {
   );
 }
 
-class BrowserDeviceToolbar extends StatelessWidget {
+class BrowserDeviceToolbar extends StatefulWidget {
   const BrowserDeviceToolbar({
     super.key,
     required this.viewport,
@@ -63,8 +65,126 @@ class BrowserDeviceToolbar extends StatelessWidget {
   final ValueChanged<DeviceViewport?> onChanged;
 
   @override
+  State<BrowserDeviceToolbar> createState() => _BrowserDeviceToolbarState();
+}
+
+class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
+  final _width = TextEditingController();
+  final _height = TextEditingController();
+  final _widthFocus = FocusNode(debugLabel: 'viewport width');
+  final _heightFocus = FocusNode(debugLabel: 'viewport height');
+
+  @override
+  void initState() {
+    super.initState();
+    _widthFocus.addListener(_leftFields);
+    _heightFocus.addListener(_leftFields);
+    _show(force: true);
+  }
+
+  @override
+  void didUpdateWidget(BrowserDeviceToolbar old) {
+    super.didUpdateWidget(old);
+    _show(force: false);
+  }
+
+  @override
+  void dispose() {
+    _widthFocus.removeListener(_leftFields);
+    _heightFocus.removeListener(_leftFields);
+    _width.dispose();
+    _height.dispose();
+    _widthFocus.dispose();
+    _heightFocus.dispose();
+    super.dispose();
+  }
+
+  void _show({required bool force}) {
+    final viewport = widget.viewport;
+    if (force || !_widthFocus.hasFocus) {
+      writeText(_width, TextEditingValue(text: '${viewport.width}'));
+    }
+    if (force || !_heightFocus.hasFocus) {
+      writeText(_height, TextEditingValue(text: '${viewport.height}'));
+    }
+  }
+
+  void _leftFields() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !_widthFocus.hasFocus && !_heightFocus.hasFocus) _commit();
+  });
+
+  DeviceViewport? _typed() {
+    final width = int.tryParse(_width.text);
+    final height = int.tryParse(_height.text);
+    if (width == null || height == null) return null;
+    if (!deviceViewportFits(width, height)) return null;
+    return (width: width, height: height, preset: null);
+  }
+
+  DeviceViewport? _pending() {
+    final typed = _typed();
+    final current = widget.viewport;
+    final same =
+        typed != null &&
+        typed.width == current.width &&
+        typed.height == current.height;
+    return same ? null : typed;
+  }
+
+  void _commit() {
+    final next = _pending();
+    if (next == null) {
+      _show(force: true);
+    } else {
+      widget.onChanged(next);
+    }
+  }
+
+  void _rotate() {
+    final base = _pending() ?? widget.viewport;
+    widget.onChanged((
+      width: base.height,
+      height: base.width,
+      preset: base.preset,
+    ));
+  }
+
+  Widget _sizeField(String name, TextEditingController text, FocusNode focus) {
+    final ws = context.ws;
+    final invalid = _typed() == null;
+    return Semantics(
+      label: 'Viewport $name',
+      child: SizedBox(
+        width: 56,
+        height: WsMetrics.rowMenu,
+        child: TextField(
+          key: Key('viewport $name'),
+          controller: text,
+          focusNode: focus,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _commit(),
+          style: monoStyle(context, color: invalid ? ws.danger : ws.text),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: WsMetrics.space2,
+              vertical: WsMetrics.space1,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final viewport = widget.viewport;
     return Container(
       key: const Key('browser device toolbar'),
       height: _toolbarHeight,
@@ -105,7 +225,7 @@ class BrowserDeviceToolbar extends StatelessWidget {
                           onTap: () => choose(preset),
                         ),
                     ],
-                    onSelected: (preset) => onChanged(
+                    onSelected: (preset) => widget.onChanged(
                       preset == null
                           ? (
                               width: viewport.width,
@@ -123,6 +243,20 @@ class BrowserDeviceToolbar extends StatelessWidget {
                       onPressed: open,
                     ),
                   ),
+                  _sizeField('width', _width, _widthFocus),
+                  Text(
+                    '×',
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
+                  ),
+                  _sizeField('height', _height, _heightFocus),
+                  LiquidIconButton(
+                    icon: LucideIcons.rotateCw,
+                    tooltip: 'Rotate viewport',
+                    onPressed: _rotate,
+                  ),
                 ],
               ),
             ),
@@ -130,7 +264,7 @@ class BrowserDeviceToolbar extends StatelessWidget {
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Close device toolbar',
-            onPressed: () => onChanged(null),
+            onPressed: () => widget.onChanged(null),
           ),
         ],
       ),

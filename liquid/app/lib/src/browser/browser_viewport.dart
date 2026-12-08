@@ -32,3 +32,12 @@ const devicePresets = <DevicePreset>[
 ];
 
 typedef DeviceViewport = ({int width, int height, DevicePreset? preset});
+
+const deviceViewportMaxArea = 3840 * 2160;
+
+bool deviceViewportFits(int width, int height) =>
+    width >= deviceViewportMin &&
+    width <= deviceViewportMax &&
+    height >= deviceViewportMin &&
+    height <= deviceViewportMax &&
+    width * height <= deviceViewportMaxArea;

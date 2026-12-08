@@ -128,6 +128,7 @@ abstract final class LucideIcons {
   static const lockOpen = IconData(0xe10c, fontFamily: _family);
   static const refreshCw = IconData(0xe145, fontFamily: _family);
   static const rotateCcw = IconData(0xe148, fontFamily: _family);
+  static const rotateCw = IconData(0xe149, fontFamily: _family);
   static const link = IconData(0xe102, fontFamily: _family);
   static const fileText = IconData(0xe0cc, fontFamily: _family);
   static const externalLink = IconData(0xe0b9, fontFamily: _family);

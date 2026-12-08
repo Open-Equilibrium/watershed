@@ -538,6 +538,16 @@ void main() {
   Size pageSize(WidgetTester tester) =>
       tester.getSize(find.byKey(const Key('browser view')));
 
+  String fieldText(WidgetTester tester, String key) => tester
+      .widget<EditableText>(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(EditableText),
+        ),
+      )
+      .controller
+      .text;
+
   testWidgets('the … menu shows T3\'s device toolbar, which sizes the page to '
       'the panel, and hides it again', (tester) async {
     await show(tester);
@@ -568,6 +578,53 @@ void main() {
     expect(pageSize(tester), const Size(375, 667));
     expectOne(find.text('Responsive'));
   });
+
+  testWidgets('a typed width and height size the page on Enter, and a size out '
+      'of range is refused', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('viewport width')));
+    await tester.enterText(find.byKey(const Key('viewport width')), '800');
+    await tap(tester, find.byKey(const Key('viewport height')));
+    await tester.enterText(find.byKey(const Key('viewport height')), '600');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(pageSize(tester), const Size(800, 600));
+
+    await tap(tester, find.byKey(const Key('viewport width')));
+    await tester.enterText(find.byKey(const Key('viewport width')), '100');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(pageSize(tester), const Size(800, 600));
+    expect(fieldText(tester, 'viewport width'), '800');
+  });
+
+  testWidgets('leaving the size fields applies a typed size', (tester) async {
+    await show(tester, beside: const TextField(key: Key('outside field')));
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('viewport width')));
+    await tester.enterText(find.byKey(const Key('viewport width')), '700');
+    await tap(tester, find.byKey(const Key('viewport height')));
+    await tester.enterText(find.byKey(const Key('viewport height')), '600');
+    await tap(tester, find.byKey(const Key('outside field')));
+    expect(pageSize(tester), const Size(700, 600));
+  });
+
+  testWidgets(
+    'Rotate swaps the page\'s width and height and keeps its preset',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      await showDeviceToolbar(tester);
+      await tap(tester, find.byKey(const Key('device preset')));
+      await tap(tester, find.text('iPhone SE'));
+      await tap(tester, find.byTooltip('Rotate viewport'));
+      expect(pageSize(tester), const Size(667, 375));
+      expectOne(find.text('iPhone SE'));
+    },
+  );
 
   testWidgets('each thread keeps its own device toolbar', (tester) async {
     await show(tester);
