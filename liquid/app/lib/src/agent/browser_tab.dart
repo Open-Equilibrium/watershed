@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_viewport.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../session/backend.dart';
@@ -14,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
+import 'browser_device_toolbar.dart';
 import 'browser_zoom.dart';
 
 const _noSession =
@@ -47,6 +49,8 @@ class _BrowserTabState extends State<BrowserTab> {
   final _focus = FocusNode(debugLabel: 'browser address');
   final _findText = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'browser find');
+  final _bodyKey = GlobalKey();
+  final _pageKey = GlobalKey();
   var _finding = false;
   StreamSubscription<BrowserShortcut>? _shortcuts;
 
@@ -181,6 +185,21 @@ class _BrowserTabState extends State<BrowserTab> {
     }
   }
 
+  void _toggleDeviceToolbar() {
+    final viewport = widget.page.viewport;
+    final body = _bodyKey.currentContext?.size ?? const Size(1024, 768);
+    widget.page.setViewport(
+      viewport == null ? responsiveDeviceViewport(body) : null,
+    );
+  }
+
+  Widget _page(DeviceViewport? viewport) {
+    final view = KeyedSubtree(key: _pageKey, child: widget.page.view);
+    return viewport == null
+        ? view
+        : DeviceViewportFrame(viewport: viewport, child: view);
+  }
+
   void _closeFind() {
     setState(() => _finding = false);
     unawaited(widget.page.closeFind());
@@ -215,6 +234,7 @@ class _BrowserTabState extends State<BrowserTab> {
     final url = _status.url;
     final loading = _status.loading;
     final found = widget.page.found;
+    final viewport = widget.page.viewport;
     return CallbackShortcuts(
       bindings: {
         ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
@@ -306,6 +326,15 @@ class _BrowserTabState extends State<BrowserTab> {
                           disabledReason: 'Open a page first.',
                           onTap: url == null ? null : () => choose(_openFind),
                         ),
+                        MenuRow(
+                          label: viewport == null
+                              ? 'Show device toolbar'
+                              : 'Hide device toolbar',
+                          disabledReason: 'Open a page first.',
+                          onTap: url == null
+                              ? null
+                              : () => choose(_toggleDeviceToolbar),
+                        ),
                         const MenuDivider(),
                         MenuWidget(
                           ZoomRow(page: widget.page, enabled: url != null),
@@ -324,10 +353,13 @@ class _BrowserTabState extends State<BrowserTab> {
                 ),
             ],
           ),
+          if (viewport != null)
+            BrowserDeviceToolbar(onClose: () => widget.page.setViewport(null)),
           Expanded(
             child: Stack(
+              key: _bodyKey,
               children: [
-                url == null ? const _Empty() : widget.page.view,
+                url == null ? const _Empty() : _page(viewport),
                 Positioned(
                   top: WsMetrics.space4,
                   right: WsMetrics.space4,

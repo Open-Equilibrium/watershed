@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'browser_viewport.dart';
+
 const _zoomLevels = <double>[
   0.25,
   0.33,
@@ -102,6 +104,7 @@ class BrowserPage extends ChangeNotifier {
   var _zoom = 1.0;
   var _query = '';
   BrowserFind? _found;
+  DeviceViewport? _viewport;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -109,6 +112,8 @@ class BrowserPage extends ChangeNotifier {
   double get zoom => _zoom;
 
   BrowserFind? get found => _found;
+
+  DeviceViewport? get viewport => _viewport;
 
   Stream<BrowserShortcut> get shortcuts => _engine.pageMessages
       .map(browserShortcutOf)
@@ -156,6 +161,12 @@ class BrowserPage extends ChangeNotifier {
     _zoom = factor;
     notifyListeners();
     if (_status.url != null) await _engine.zoom(factor);
+  }
+
+  void setViewport(DeviceViewport? viewport) {
+    if (_disposed || viewport == _viewport) return;
+    _viewport = viewport;
+    notifyListeners();
   }
 
   Future<void> search(String query) {

@@ -529,4 +529,56 @@ void main() {
       );
     },
   );
+
+  Future<void> showDeviceToolbar(WidgetTester tester) async {
+    await openMenu(tester);
+    await tap(tester, find.text('Show device toolbar'));
+  }
+
+  Size pageSize(WidgetTester tester) =>
+      tester.getSize(find.byKey(const Key('browser view')));
+
+  testWidgets('the … menu shows T3\'s device toolbar, which sizes the page to '
+      'the panel, and hides it again', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    expectOne(find.byKey(const Key('browser device toolbar')));
+    expect(pageSize(tester), const Size(884, 516));
+    await openMenu(tester);
+    await tap(tester, find.text('Hide device toolbar'));
+    expectNone(find.byKey(const Key('browser device toolbar')));
+    expect(pageSize(tester), const Size(900, 562));
+  });
+
+  testWidgets('each thread keeps its own device toolbar', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    final other = BrowserPage((report) => FakeBrowserEngine(report));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: other,
+          remote: false,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expectNone(find.byKey(const Key('browser device toolbar')));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: false,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expectOne(find.byKey(const Key('browser device toolbar')));
+  });
 }

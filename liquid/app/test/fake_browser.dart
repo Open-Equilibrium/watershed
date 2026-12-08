@@ -21,7 +21,7 @@ class FakeBrowserEngine implements BrowserEngine {
   var disposed = false;
 
   @override
-  Widget get view => const SizedBox(key: Key('browser view'));
+  Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
   Future<void> load(Uri url) async => loads.add(url);
