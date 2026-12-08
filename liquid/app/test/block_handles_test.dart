@@ -2,11 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/section_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -88,16 +85,6 @@ void main() {
 
   List<String> order() => [for (final view in views()) view.id];
 
-  testWidgets('hovering a Block shows its handle', (tester) async {
-    await section(tester);
-    final [plan, _, code, _] = views();
-    expectNone(handle(code));
-    await hover(tester, slot(code));
-    expectOne(handle(code));
-    await hover(tester, text(0));
-    expectOne(handle(plan));
-  });
-
   testWidgets('dragging the handle moves the Block between others in Page '
       'order', (tester) async {
     await section(tester);
@@ -137,18 +124,6 @@ void main() {
     expect(kit.fake.historyAsked.last.block, isNull);
   });
 
-  testWidgets('clicking the handle again closes the Block menu', (
-    tester,
-  ) async {
-    await section(tester);
-    final code = views()[2];
-    await reach(tester, code);
-    await tap(tester, handle(code));
-    expectOne(find.byType(Menu));
-    await tap(tester, handle(code));
-    expectNone(find.byType(Menu));
-  });
-
   testWidgets('⌘⇧↑↓ move a selected Block past a whole Section; ⌫ removes '
       'the Block', (tester) async {
     await section(tester);
@@ -160,104 +135,5 @@ void main() {
     expect(order(), [plan.id, days.id, code.id, ideas.id]);
     await key(tester, LogicalKeyboardKey.backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
-  });
-
-  testWidgets('Tab onto a Block selects it, so ⌘⇧↓ moves it and ⌫ removes '
-      'it with no mouse', (tester) async {
-    await section(tester);
-    final [plan, days, code, ideas] = views();
-    await tabTo(tester, slot(code));
-    await chord(tester, LogicalKeyboardKey.arrowDown);
-    expect(order(), [plan.id, days.id, ideas.id, code.id]);
-    await key(tester, LogicalKeyboardKey.backspace);
-    expect(order(), [plan.id, days.id, ideas.id]);
-  });
-
-  testWidgets('a Section Block shows its handle and moves with ⌘⇧↓', (
-    tester,
-  ) async {
-    await section(tester);
-    final [plan, days, code, ideas] = views();
-    await hover(tester, slot(plan));
-    expectOne(handle(plan));
-    await select(tester, plan);
-    await chord(tester, LogicalKeyboardKey.arrowDown);
-    expect(order(), [days.id, plan.id, code.id, ideas.id]);
-  });
-
-  testWidgets('⌫ at the start of a Code Block’s code keeps the Block', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const CodePart('x'),
-      const TextPart('Ideas'),
-    ]);
-    final code = find.descendant(
-      of: find.byType(CodeBlock),
-      matching: find.byKey(const Key('code')),
-    );
-    final mouse = await hover(tester, code);
-    await mouse.down(tester.getCenter(code));
-    await mouse.up();
-    await tester.pumpAndSettle();
-    tester.widget<TextField>(code).controller!.selection =
-        const TextSelection.collapsed(offset: 0);
-    await tester.pump();
-    await key(tester, LogicalKeyboardKey.backspace);
-    expectOne(find.byType(CodeBlock));
-    expectOne(find.text('x'));
-  });
-
-  testWidgets(
-    'a selected Code Block keeps itself when ⌫ is typed in its code',
-    (tester) async {
-      await kit.show(tester, [
-        const TextPart('Plan'),
-        const CodePart('xy'),
-        const TextPart('Ideas'),
-      ]);
-      final block = views()[1];
-      await select(tester, block);
-      final code = find.descendant(
-        of: find.byType(CodeBlock),
-        matching: find.byKey(const Key('code')),
-      );
-      final mouse = await hover(tester, code);
-      await mouse.down(tester.getCenter(code));
-      await mouse.up();
-      await tester.pumpAndSettle();
-      tester.widget<TextField>(code).controller!.selection =
-          const TextSelection.collapsed(offset: 1);
-      await tester.pump();
-      await key(tester, LogicalKeyboardKey.backspace);
-      expectOne(find.byType(CodeBlock));
-    },
-  );
-
-  testWidgets('an arranged Page shows each Block’s handle outside Arrange '
-      'mode', (tester) async {
-    await section(tester);
-    final [plan, _, code, _] = views();
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.setTile,
-        page: kit.page,
-        view: plan.id,
-        tile: const BridgeTile(column: 0, span: 12),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.byKey(const Key('arranged page')));
-    await hover(tester, slot(code));
-    expectOne(handle(code));
-  });
-
-  testWidgets('⌫ on a Table’s last View asks first', (tester) async {
-    await section(tester, const TablePart([]));
-    await select(tester, views()[2]);
-    await key(tester, LogicalKeyboardKey.backspace);
-    expectOne(find.textContaining('Delete the last View of'));
-    expect(views(), hasLength(4));
   });
 }

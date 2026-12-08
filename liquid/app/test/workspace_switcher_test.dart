@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/missing_workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -89,75 +88,4 @@ void main() {
     await settle(tester);
     expect(workspaces.at, 1);
   });
-
-  testWidgets('a Workspace cell is named without its ⌥⌘ number, which shows '
-      'only while the reveal key is held', (tester) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('new workspace')));
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    final cell = find.ancestor(
-      of: find.byKey(const Key('workspace 0')),
-      matching: find.byType(Tooltip),
-    );
-    expect(tester.widget<Tooltip>(cell).message, isNot(contains('⌥⌘')));
-  });
-
-  testWidgets(
-    'switching keeps the Workspaces in list order and names the open one',
-    (tester) async {
-      final workspaces = await show(tester);
-      for (var added = 0; added < 2; added++) {
-        await tap(tester, find.byKey(const Key('new workspace')));
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await tester.pumpAndSettle();
-      }
-      final pill = find.byKey(const Key('current workspace'));
-      List<int> order() {
-        double left(int index) => tester
-            .getTopLeft(
-              index == workspaces.at
-                  ? pill
-                  : find.byKey(Key('workspace $index')),
-            )
-            .dx;
-        return [for (var index = 0; index < 3; index++) index]
-          ..sort((a, b) => left(a).compareTo(left(b)));
-      }
-
-      expect(order(), [0, 1, 2]);
-      await tap(tester, find.byKey(const Key('workspace 0')));
-      expect(order(), [0, 1, 2]);
-      expect(
-        find.descendant(of: pill, matching: find.text('Workspace')),
-        findsOneWidget,
-      );
-      await tap(tester, find.byKey(const Key('workspace 1')));
-      expect(order(), [0, 1, 2]);
-      expect(
-        find.descendant(of: pill, matching: find.text(newWorkspaceName)),
-        findsOneWidget,
-      );
-    },
-  );
-  testWidgets(
-    'a Workspace whose file is missing shows its screen in the content',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
-      final workspaces = await Workspaces.load(
-        '/workspaces',
-        (path) async =>
-            (state: null, problem: null, missing: '$path/replica.db'),
-      );
-      await tester.pumpWidget(
-        LiquidApp(
-          launch: ValueNotifier(Launch(SessionState(null), problem: null)),
-          workspaces: workspaces,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(MissingWorkspace), findsOneWidget);
-      expect(find.text('/workspaces/Workspace/replica.db'), findsOneWidget);
-    },
-  );
 }

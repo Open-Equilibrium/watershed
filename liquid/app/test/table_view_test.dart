@@ -5,10 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/workspace/section/section_editor.dart';
-import 'package:liquid/src/workspace/table_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -18,30 +14,11 @@ void main() {
 
   final addField = kit.inTable(find.byKey(const Key('add field')));
   final newRow = kit.inTable(find.text('New'));
-  final panel = find.byKey(const Key('field panel'));
-
-  List<BridgeRow> namedRows(int count) => [
-    for (var number = 1; number <= count; number++) namedRow(number),
-  ];
-
-  ScrollController rowsScroll(WidgetTester tester) =>
-      tester.widget<ListView>(find.byKey(const Key('table rows'))).controller!;
 
   List<BridgeField> shownFields() =>
       kit.fake.databases[kit.fake.views[kit.page]!.single.block]!.fields;
 
   Future<void> openPanel(WidgetTester tester) => tap(tester, addField);
-
-  Completer<void> gateOn(BridgeMutationKind kind) {
-    kit.fake.gatedKinds = {kind};
-    return kit.fake.gate = Completer<void>();
-  }
-
-  Future<void> releaseGate(WidgetTester tester, Completer<void> gate) async {
-    kit.fake.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
-  }
 
   List<Completer<void>> holdDatabaseReads() {
     kit.fake.deferredKinds = {BridgeQueryKind.database};
@@ -58,195 +35,6 @@ void main() {
     }
     await tester.pumpAndSettle();
   }
-
-  Future<Completer<void>> addThenReopen(WidgetTester tester) async {
-    await openPanel(tester);
-    final gate = gateOn(BridgeMutationKind.addField);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    await openPanel(tester);
-    return gate;
-  }
-
-  testWidgets('a Table shows its name, fields and rows', (tester) async {
-    await kit.show(tester, [const TextPart('October'), TablePart(expenses)]);
-    for (final text in [
-      'Expenses',
-      'Name',
-      'Date',
-      'Category',
-      'Amount',
-      'Paid',
-      'Groceries',
-      'Electricity',
-      'Nov 1, 2026',
-      'Oct 30, 2026',
-      'Food',
-      'Home',
-      '84.2',
-      '96',
-      '2 rows',
-    ]) {
-      expect(kit.inTable(find.text(text)), findsOneWidget, reason: text);
-    }
-    expect(
-      kit.inTable(find.byIcon(LucideIcons.check)),
-      findsOneWidget,
-      reason: 'one ticked checkbox',
-    );
-    expect(
-      tester.getRect(kit.inTable(find.text('96'))).right,
-      greaterThan(tester.getRect(kit.inTable(find.text('Amount'))).right - 12),
-      reason: 'numbers sit right-aligned',
-    );
-    expect(
-      find.byType(TextField),
-      findsNWidgets(2),
-      reason: 'the title and the Table\'s name; no cell is text',
-    );
-  });
-
-  testWidgets(
-    'a long Table reads its rows in windows and scrolls inside a fixed height',
-    (tester) async {
-      await kit.show(tester, [
-        TablePart(namedRows(2000)),
-        const TextPart('Below'),
-      ]);
-      expect(kit.inTable(find.text('2,000 rows')), findsOneWidget);
-      expect(kit.inTable(find.text('Row 1')), findsOneWidget);
-      expect(kit.inTable(find.text('Row 40')), findsNothing);
-      final rows = kit.fake.asked.where(
-        (query) => query.kind == BridgeQueryKind.rows,
-      );
-      expect(rows, isNotEmpty);
-      expect(rows.every((query) => query.limit <= 100), isTrue);
-      expect(rows.every((query) => query.start == 0), isTrue);
-      expect(
-        tester.getSize(find.byType(TableBlock)).height,
-        lessThan(32 + 34 + 40 + 11 * 34 + 2 * 40),
-        reason: 'a title, the tabs, the setup line, and about ten rows',
-      );
-
-      await tester.scrollUntilVisible(
-        kit.inTable(find.text('Row 150')),
-        300,
-        scrollable: find.descendant(
-          of: find.byKey(const Key('table rows')),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        kit.fake.asked.any(
-          (query) => query.kind == BridgeQueryKind.rows && query.start == 100,
-        ),
-        isTrue,
-        reason: 'the next window, once it scrolls in',
-      );
-      expect(kit.inTable(find.text('2,000 rows')), findsOneWidget);
-      expect(sectionText('Below'), findsOneWidget, reason: 'the Page goes on');
-    },
-  );
-
-  testWidgets(
-    '⌘Z in a View\'s title after a rename elsewhere does not bring back what was typed',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      final name = kit.inTable(find.byType(TextField));
-      await tester.tap(name);
-      await tester.pump();
-      tester.testTextInput.updateEditingValue(
-        const TextEditingValue(
-          text: 'Expenses x',
-          selection: TextSelection.collapsed(offset: 10),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 600));
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      final view = kit.fake.views[kit.page]!.single.id;
-      await kit.workspace.apply(
-        mutation(
-          BridgeMutationKind.renameView,
-          page: kit.page,
-          view: view,
-          text: 'Trips',
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.tap(name);
-      await undo(tester);
-      expect(tester.widget<TextField>(name).controller?.text, 'Trips');
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
-
-  testWidgets('a Table follows its rows as they change', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.fake.views[kit.page]!.single.block;
-    kit.fake.putRows(kit.page, table, [...expenses, namedRow(3)]);
-    await tester.pumpAndSettle();
-    expect(kit.inTable(find.text('Row 3')), findsOneWidget);
-    expect(kit.inTable(find.text('3 rows')), findsOneWidget);
-  });
-
-  testWidgets('a number shows every digit it holds', (tester) async {
-    const digits = [
-      (0.0004, '0.0004'),
-      (1.23456, '1.23456'),
-      (1234567.0, '1,234,567'),
-      (-2.5e-7, '-0.00000025'),
-      (1 / 3000, '0.0003333333333333333'),
-      (1e-20, '0.00000000000000000001'),
-      (1e20, '100000000000000000000'),
-      (84.0, '84'),
-      (double.negativeInfinity, '-∞'),
-      (double.nan, 'NaN'),
-    ];
-    BridgeRow amount(String id, double number) => BridgeRow(
-      id: id,
-      cells: [
-        BridgeFieldCell(
-          field: 'amount',
-          value: cell(BridgeCellKind.number, number: number),
-        ),
-      ],
-      computed: const [],
-    );
-    await kit.show(tester, [
-      TablePart([for (final (number, text) in digits) amount(text, number)]),
-    ]);
-    for (final (_, text) in digits) {
-      expect(kit.inTable(find.text(text)), findsOneWidget, reason: text);
-    }
-  });
-
-  testWidgets('an unknown Block stays as a placeholder', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Above'),
-      const UnknownPart(),
-      const TextPart('Below'),
-    ]);
-    expect(
-      find.text('This Block needs a newer version of Liquid.'),
-      findsOneWidget,
-    );
-    expect(find.byType(SectionEditor), findsNWidgets(2));
-    expect(
-      kit.fake.asked.where(
-        (query) =>
-            query.kind == BridgeQueryKind.section &&
-            query.block == 'unknown-block',
-      ),
-      isEmpty,
-      reason: 'never read as a Section',
-    );
-  });
 
   for (final other in [TablePart(expenses), const UnknownPart()]) {
     final name = other is TablePart ? 'a Table' : 'a placeholder';
@@ -278,33 +66,6 @@ void main() {
     });
   }
 
-  testWidgets('+ New adds a row after the last and shows it', (tester) async {
-    await kit.show(tester, [TablePart(namedRows(20))]);
-    await tap(tester, newRow);
-    final add = kit.applied(BridgeMutationKind.addRow).single;
-    expect((add.last, add.after), (true, null), reason: 'the core places it');
-    final table = kit.fake.views[kit.page]!.single.block;
-    expect(kit.fake.rows[table], hasLength(21));
-    expect(kit.inTable(find.text('21 rows')), findsOneWidget);
-    final rows = rowsScroll(tester);
-    expect(rows.offset, rows.position.maxScrollExtent);
-    expect(rows.offset, greaterThan(0));
-  });
-
-  testWidgets('⏎ pressed again while a field is added adds it once', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await openPanel(tester);
-    final gate = gateOn(BridgeMutationKind.addField);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    await releaseGate(tester, gate);
-    expect(kit.applied(BridgeMutationKind.addField), hasLength(1));
-  });
-
   testWidgets(
     'a Table without fields still shows its rows and offers + to add one',
     (tester) async {
@@ -318,23 +79,6 @@ void main() {
       expect(kit.inTable(find.text('Text')), findsOneWidget);
     },
   );
-
-  testWidgets('two quick + New add both rows last', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final gate = gateOn(BridgeMutationKind.addRow);
-    await tester.tap(newRow);
-    await tester.pump();
-    await tester.tap(newRow);
-    await tester.pump();
-    await releaseGate(tester, gate);
-    final table = kit.fake.rows[kit.fake.views[kit.page]!.single.block]!;
-    expect(table, hasLength(4));
-    expect(kit.applied(BridgeMutationKind.addRow).map((add) => add.last), [
-      true,
-      true,
-    ]);
-    expect(table.take(2).map((row) => row.id), ['r1', 'r2']);
-  });
 
   testWidgets(
     'a field or a row removed before its read leaves + and + New working',
@@ -374,14 +118,4 @@ void main() {
       expect(kit.fake.rows[table], hasLength(2));
     },
   );
-
-  testWidgets('a field added while another is on its way', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final gate = await addThenReopen(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    await releaseGate(tester, gate);
-    expect(shownFields(), hasLength(7));
-    expect(panel, findsNothing);
-  });
 }

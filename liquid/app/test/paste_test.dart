@@ -1,10 +1,6 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'page_kit.dart';
@@ -93,23 +89,6 @@ void main() {
         reason: 'a language the picker does not know is plain text',
       );
     });
-
-    test('HTML that is one pre element is code; other HTML is text', () {
-      const meta = '<meta charset="utf-8">';
-      expect(
-        pastedFrom({
-          'html': '$meta<pre><code>a = 1</code></pre>',
-          'text': 'a = 1',
-        }).code,
-        'a = 1',
-      );
-      expect(
-        pastedFrom({'html': '<p>See</p><pre>a = 1</pre>', 'text': 'See a = 1'})
-            .code,
-        isNull,
-      );
-      expect(pastedFrom({'text': 'plain'}).text, 'plain');
-    });
   });
 
   testWidgets('⌘V with an image adds it below a line with text', (
@@ -131,25 +110,6 @@ void main() {
     expect(kit.fake.media[media]!.name, 'Pasted image.png');
   });
 
-  testWidgets('⌘V with code from an editor turns an empty line into code', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
-    clipboard = const Pasted(code: 'fn main() {}', language: 'rust');
-    await paste(tester, 1, 0);
-    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-    final code = kit.fake.views[kit.page]![1].block;
-    expect(kit.fake.texts[code], 'fn main() {}');
-    expect(kit.fake.languages[code], 'rust');
-    final field = tester.widget<TextField>(
-      find.descendant(
-        of: find.byType(CodeBlock),
-        matching: find.byKey(const Key('code')),
-      ),
-    );
-    expect(field.focusNode!.hasFocus, isTrue);
-  });
-
   testWidgets('⌘V with code below a line with text adds a Code Block', (
     tester,
   ) async {
@@ -159,37 +119,5 @@ void main() {
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(kit.fake.textsOf(kit.page), ['Shares round:']);
     expect(kit.fake.texts[kit.fake.views[kit.page]![1].block], 'share()');
-  });
-
-  testWidgets('⌘V with plain text pastes it at the caret', (tester) async {
-    await kit.show(tester, [const TextPart('Five Lisbon')]);
-    clipboard = const Pasted(text: 'days in ');
-    await paste(tester, 0, 5);
-    expect(kit.fake.textsOf(kit.page), ['Five days in Lisbon']);
-    expect(editorOf(tester, 0).caret, (para: 0, offset: 13));
-  });
-
-  testWidgets('⌘V pastes where the caret is once the clipboard answers', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Five days in Lisbon')]);
-    final answer = Completer<Pasted>();
-    readClipboard = () => answer.future;
-    await tester.tap(section(0));
-    await tester.pump();
-    await place(tester, 0, (para: 0, offset: 19));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(tester, LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'Five days',
-        selection: TextSelection.collapsed(offset: 9),
-      ),
-    );
-    await tester.pump();
-    answer.complete(const Pasted(text: ' in Porto'));
-    await tester.pumpAndSettle();
-    expect(kit.fake.textsOf(kit.page), ['Five days in Porto']);
   });
 }

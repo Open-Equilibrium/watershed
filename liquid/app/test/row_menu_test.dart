@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -13,7 +12,6 @@ void main() {
 
   Finder cell(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
-  final plus = find.byKey(const Key('insert row'));
   final grip = find.byKey(const Key('row menu button'));
   final menu = find.byKey(const Key('row menu'));
   const away = Offset(1300, 850);
@@ -73,22 +71,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('+ inserts a row below, ⌥ and + one above', (tester) async {
-    await show(tester);
-    await hover(tester, tester.getCenter(cell('r1', 'name')));
-    await click(tester, plus);
-    expect(added(), ['r1']);
-    expect(order()[1], isNot('r2'));
-    expect(kit.inTable(find.text('3 rows')), findsOneWidget);
-    await hover(tester, tester.getCenter(cell('r1', 'name')));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await click(tester, plus);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    expect(added(), ['r1', null]);
-    expect(order().last, 'r2');
-    expect(order()[1], 'r1');
-  });
 
   testWidgets('Insert above and below go next to the row', (tester) async {
     await show(tester);

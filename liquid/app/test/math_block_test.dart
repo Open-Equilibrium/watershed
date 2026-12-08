@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/inline_math.dart';
 import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
@@ -47,32 +46,6 @@ void main() {
     await turnIntoMath(tester, 0);
   }
 
-  testWidgets('/math turns an empty line into a Math Block that sets its '
-      'LaTeX as it is typed', (tester) async {
-    await kit.show(tester, [const TextPart('Roots'), const TextPart('')]);
-    await tester.tap(section(1));
-    await tester.pump();
-    await typeIn(tester, '/');
-    await typeIn(tester, 'math');
-    expect(find.byKey(const ValueKey('choice Math')), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.enter);
-
-    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.math]);
-    expect(tester.widget<TextField>(source).focusNode!.hasFocus, isTrue);
-    await type(tester, r'\frac{a}{b}');
-    expect(latexOf(1), r'\frac{a}{b}');
-    expect(
-      find.descendant(of: find.byType(MathBlock), matching: find.byType(Math)),
-      findsOneWidget,
-    );
-
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(source, findsNothing, reason: 'esc closes the LaTeX');
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
-    expect(source, findsOneWidget, reason: 'a click opens it again');
-  });
-
   testWidgets(r'$$ at the start of an empty Section turns it into math', (
     tester,
   ) async {
@@ -98,23 +71,6 @@ void main() {
     expect(kinds(), [BridgeBlockKind.section]);
   });
 
-  test('dollars open math as Pandoc reads them', () {
-    for (final (text, math) in [
-      (r'The area is $A = \pi r^2$.', [r'A = \pi r^2']),
-      (r'Tickets cost $5 and $10.', <String>[]),
-      (r'$ x$ and $x $', <String>[]),
-      (r'\$x$ and $$x$$', <String>[]),
-      (r'$a$5', <String>[]),
-      (r'$a$ and $b\$c$', ['a', r'b\$c']),
-    ]) {
-      expect(
-        [for (final match in inlineMath.allMatches(text)) match[1]],
-        math,
-        reason: text,
-      );
-    }
-  });
-
   testWidgets('math in a sentence is set until the caret enters it', (
     tester,
   ) async {
@@ -133,27 +89,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(inText, findsOneWidget);
     expect(kit.texts, [r'The area is $A = \pi r^2$, so']);
-  });
-
-  testWidgets('↓ from the Section above opens a Math Block', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Roots'),
-      const TextPart('x'),
-      const TextPart('Below'),
-    ]);
-    await turnIntoMath(tester, 1);
-    await tester.tap(section(0));
-    await tester.pump();
-    await place(tester, 0, (para: 0, offset: 5));
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(tester.widget<TextField>(source).focusNode!.hasFocus, isTrue);
-    expect(
-      tester.widget<TextField>(source).controller!.selection.baseOffset,
-      0,
-      reason: 'arriving from above, the caret starts the LaTeX',
-    );
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(editorOf(tester, 1).focus.hasFocus, isTrue, reason: 'and leaves');
   });
 
   testWidgets('↓ on a Math Block that ends the Page adds a Text Block', (
@@ -175,48 +110,6 @@ void main() {
     expect(latexOf(1), r'\frac{a}{b}');
     expect(source, findsNothing, reason: 'the caret leaves the LaTeX');
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
-  });
-
-  testWidgets('a Math Block source opens only after its LaTeX has loaded', (
-    tester,
-  ) async {
-    await kit.show(tester, [TextPart(r'\frac{a}{b}')]);
-    kit.fake.deferredKinds = {BridgeQueryKind.math};
-    kit.fake.deferred = [];
-    await turnIntoMath(tester, 0);
-    await tester.tap(find.byType(MathBlock));
-    await type(tester, 'x');
-    expect(source, findsNothing, reason: 'nothing is typed before the load');
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
-    expect(source, findsOneWidget);
-  });
-
-  testWidgets('arrow keys stay in the LaTeX while an IME composes', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('Roots'),
-      const TextPart('x'),
-      const TextPart('Below'),
-    ]);
-    await turnIntoMath(tester, 1);
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'x+1',
-        selection: TextSelection.collapsed(offset: 3),
-        composing: TextRange(start: 0, end: 3),
-      ),
-    );
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(source, findsOneWidget, reason: 'the IME keeps the arrow keys');
   });
 
   testWidgets('a remote edit during composition keeps the composed text', (

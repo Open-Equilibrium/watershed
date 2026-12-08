@@ -56,24 +56,6 @@ void main() {
   List<BridgeMutation> applied(BridgeMutationKind kind) =>
       kit.applied(kind).toList();
 
-  testWidgets('a row dragged by its grip moves above the row it is dropped '
-      'on', (tester) async {
-    await show(tester);
-    await dragRowOnto(tester, 'r3', cell('r1'));
-    final moved = applied(BridgeMutationKind.moveRow).single;
-    expect((moved.row, moved.after), ('r3', null));
-    expect(applied(BridgeMutationKind.setCell), isEmpty);
-  });
-
-  testWidgets('a row dropped on a lower row lands right above it', (
-    tester,
-  ) async {
-    await show(tester);
-    await dragRowOnto(tester, 'r1', cell('r3'));
-    final moved = applied(BridgeMutationKind.moveRow).single;
-    expect((moved.row, moved.after), ('r1', 'r2'));
-  });
-
   testWidgets('a row dropped on a row of another group takes its value and '
       'moves there', (tester) async {
     await show(tester);

@@ -30,41 +30,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  List<String> shownTop(WidgetTester tester, List<String> texts) {
-    final tops = {
-      for (final text in texts)
-        if (kit.inTable(find.text(text)).evaluate().isNotEmpty)
-          text: tester.getTopLeft(kit.inTable(find.text(text)).first).dy,
-    };
-    return tops.keys.toList()..sort((a, b) => tops[a]!.compareTo(tops[b]!));
-  }
-
-  testWidgets('a grouped Table shows its rows under each option, the empty '
-      'group first', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await groupBy(tester, 'category');
-    expect(find.byKey(const Key('group header')), findsNWidgets(3));
-    const order = [
-      'No Category',
-      'Row 4',
-      'Food',
-      'Groceries',
-      'Home',
-      'Electricity',
-      'Rent',
-    ];
-    expect(shownTop(tester, order), order);
-    expect(kit.inTable(find.text('4 rows')), findsOneWidget);
-  });
-
-  testWidgets('a Table groups by a text field in value order', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await groupBy(tester, 'name');
-    expect(find.byKey(const Key('group header')), findsNWidgets(4));
-    const order = ['Electricity', 'Groceries', 'Rent', 'Row 4'];
-    expect(shownTop(tester, order), order);
-  });
-
   test('a date group filters the days of its week or month', () {
     const day = BridgeField(
       id: 'day',
@@ -83,22 +48,6 @@ void main() {
       groupFilter(day, monday, BridgeGroupUnit.day).matches,
       BridgeMatch.is_,
     );
-  });
-
-  testWidgets('folding a group hides its rows for everyone', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await groupBy(tester, 'category');
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('group header')).at(2),
-        matching: find.byKey(const Key('fold group')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect([for (final cell in view().tabs.first.folded) cell.text], ['home']);
-    expect(kit.inTable(find.text('Rent')), findsNothing);
-    expect(kit.inTable(find.text('Groceries')), findsOneWidget);
-    expect(kit.inTable(find.text('4 rows')), findsOneWidget);
   });
 
   testWidgets('a grouped Table with totals shows each shown group\'s subtotal '

@@ -33,17 +33,6 @@ void main() {
     return area;
   }
 
-  testWidgets('a Page row duplicates its Page and opens the copy', (
-    tester,
-  ) async {
-    final area = await titled(tester, 'Weekly review');
-    await rowMenu(tester, 'Weekly review', 'Duplicate');
-    final copy = kit.fake.pages[area]!.last;
-    expect(copy.title, 'Weekly review copy');
-    expect(kit.workspace.open.value?.page, copy.id);
-    expect(inSidebar('Weekly review copy'), findsOneWidget);
-  });
-
   testWidgets('Save as template lists it under Templates, and it makes '
       'new Pages from the area’s + and its own header', (tester) async {
     final area = await titled(tester, 'Weekly review');

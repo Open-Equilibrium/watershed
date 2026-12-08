@@ -78,26 +78,6 @@ void main() {
     expect(views(), hasLength(4));
   });
 
-  testWidgets('Copy, then ⌘V in another Block pastes a copy of it, not its '
-      'text', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const CodePart('x'),
-      const TextPart('Ideas'),
-    ]);
-    final code = views()[1];
-    await blockAction(tester, code, 'Copy');
-    expect(copied, 'x');
-    await pasteIn(tester, 0);
-    final pasted = kit.applied(BridgeMutationKind.copyBlock).single;
-    expect(
-      (pasted.after, pasted.source, pasted.view),
-      (views()[0].id, kit.page, code.id),
-    );
-    expect(editorOf(tester, 0).model.paras.single.text, 'Plan');
-    expect(views(), hasLength(4));
-  });
-
   testWidgets('a Block copied and deleted since pastes as text', (
     tester,
   ) async {

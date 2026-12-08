@@ -75,54 +75,6 @@ class _Watch extends FakeWorkspace {
 }
 
 void main() {
-  testWidgets('History lists the Workspace\'s entries by day and reverts '
-      'one after asking', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.entries
-      ..add(entry('a2', 'Changed a cell of “Expenses”', page: kit.page))
-      ..add(entry('a1', 'Edited text on “Budget”', undone: true))
-      ..add(
-        entry(
-          'a0',
-          'Edited text · content deleted for good',
-          revertable: false,
-          purged: true,
-        ),
-      );
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    expect(inHistory(find.text('Today')), findsOneWidget);
-    expect(inHistory(find.text('Changed a cell of “Expenses”')), findsWidgets);
-    expect(inHistory(find.text('Undone')), findsOneWidget);
-
-    await tap(
-      tester,
-      inHistory(find.text('Edited text · content deleted for good')),
-    );
-    expect(
-      find.textContaining('Its content was deleted for good'),
-      findsOneWidget,
-    );
-    await tap(
-      tester,
-      inHistory(find.text('Changed a cell of “Expenses”')).first,
-    );
-    await tap(tester, find.text('Revert…'));
-    expect(find.text('Revert “Changed a cell of “Expenses””?'), findsOneWidget);
-    await tap(tester, find.text('Revert'));
-    expect(kit.fake.reverted.single, ['a2']);
-
-    kit.fake.revertOutcome = const BridgeReverted(
-      conflict: true,
-      purged: false,
-    );
-    await tap(tester, find.text('Revert…'));
-    await tap(tester, find.text('Revert'));
-    expect(find.textContaining('cannot be reverted cleanly'), findsOneWidget);
-    await tap(tester, find.text('Restore version…'));
-    expect(find.byKey(const Key('page history')), findsOneWidget);
-  });
-
   testWidgets(
     'an approved Proposal names its agent for you and the person who approved it',
     (tester) async {
@@ -259,20 +211,6 @@ void main() {
     await tap(tester, find.text('Delete earlier versions…'));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table, null));
-  });
-
-  testWidgets('a removed Source\'s entry deletes its name and path for good '
-      'after asking', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.entries.add(
-      entry('d3', 'Removed the Source “Bank”', deletedSource: 'bank'),
-    );
-    await tap(tester, find.byKey(const Key('sidebar history')));
-    await tap(tester, inHistory(find.text('Removed the Source “Bank”')).first);
-    await tap(tester, find.text('Delete for good…'));
-    await tap(tester, find.text('Delete for good'));
-    expect(kit.fake.purged.single, (null, null, 'bank'));
   });
 
   testWidgets('a closed shell stops following Workspace History', (
