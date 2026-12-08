@@ -626,6 +626,15 @@ void main() {
     },
   );
 
+  testWidgets('the device toolbar\'s Close button hides it', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byTooltip('Close device toolbar'));
+    expectNone(find.byKey(const Key('browser device toolbar')));
+    expect(pageSize(tester), const Size(900, 562));
+  });
+
   testWidgets('each thread keeps its own device toolbar', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
