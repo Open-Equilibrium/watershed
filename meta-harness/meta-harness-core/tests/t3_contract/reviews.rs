@@ -24,7 +24,13 @@ async fn a_review_comment_rides_the_message_as_t3_stores_its_review_comment_reco
         fence_language: Some("diff".to_owned()),
     };
     thread
-        .send_with("Please fix it", false, &[], std::slice::from_ref(&comment))
+        .send_with(
+            "Please fix it",
+            false,
+            &[],
+            std::slice::from_ref(&comment),
+            &[],
+        )
         .await
         .unwrap();
     wait(&thread, completed(2)).await;

@@ -805,7 +805,7 @@ impl AgentSession {
             .collect();
         run(self
             .thread
-            .send_with(&text, steer, &attachments, &review_comments))
+            .send_with(&text, steer, &attachments, &review_comments, &[]))
     }
 
     pub fn stop(&self) -> Result<(), String> {

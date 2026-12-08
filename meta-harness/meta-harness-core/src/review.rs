@@ -17,40 +17,28 @@ pub struct ReviewComment {
 
 const LABEL_MAX_CHARS: usize = 200;
 
-pub(crate) fn message(text: &str, comments: &[ReviewComment]) -> (String, Option<Value>) {
-    if comments.is_empty() {
-        return (text.to_owned(), None);
+pub(crate) fn entry(comment: &ReviewComment) -> (String, Value) {
+    let id = crate::t3::fresh_id("ctx");
+    let label = label(comment);
+    let reference = format!("[{label}](t3-context://v1/review-comment/{id})");
+    let mut record = json!({
+        "version": 1,
+        "contextId": id,
+        "kind": "review-comment",
+        "label": label,
+        "sectionId": comment.section_id,
+        "sectionTitle": comment.section_title,
+        "filePath": comment.file_path,
+        "startIndex": comment.start_index,
+        "endIndex": comment.end_index,
+        "rangeLabel": comment.range_label,
+        "text": comment.text,
+        "diff": comment.diff,
+    });
+    if let Some(language) = &comment.fence_language {
+        record["fenceLanguage"] = json!(language);
     }
-    let mut references = Vec::with_capacity(comments.len());
-    let mut records = Vec::with_capacity(comments.len());
-    for comment in comments {
-        let id = crate::t3::fresh_id("ctx");
-        let label = label(comment);
-        references.push(format!("[{label}](t3-context://v1/review-comment/{id})"));
-        let mut record = json!({
-            "version": 1,
-            "contextId": id,
-            "kind": "review-comment",
-            "label": label,
-            "sectionId": comment.section_id,
-            "sectionTitle": comment.section_title,
-            "filePath": comment.file_path,
-            "startIndex": comment.start_index,
-            "endIndex": comment.end_index,
-            "rangeLabel": comment.range_label,
-            "text": comment.text,
-            "diff": comment.diff,
-        });
-        if let Some(language) = &comment.fence_language {
-            record["fenceLanguage"] = json!(language);
-        }
-        records.push(record);
-    }
-    let body = format!("{} {}", references.join(" "), text.trim());
-    (
-        body.trim_end().to_owned(),
-        Some(json!({"version": 1, "records": records})),
-    )
+    (reference, record)
 }
 
 fn label(comment: &ReviewComment) -> String {

@@ -247,7 +247,7 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, &[], &[]).await
+        self.send_with(text, steer, &[], &[], &[]).await
     }
 
     pub async fn send_with(
@@ -256,12 +256,14 @@ impl Thread {
         steer: bool,
         attachments: &[Attachment],
         review_comments: &[crate::ReviewComment],
+        preview_annotations: &[crate::PreviewAnnotation],
     ) -> Result<(), String> {
         self.call(ThreadCall::Send {
             text: text.to_owned(),
             steer,
             attachments: attachments.to_vec(),
             review_comments: review_comments.to_vec(),
+            preview_annotations: preview_annotations.to_vec(),
         })
         .await
     }

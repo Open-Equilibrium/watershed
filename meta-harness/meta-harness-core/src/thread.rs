@@ -300,7 +300,7 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, &[], &[]).await
+        self.send_with(text, steer, &[], &[], &[]).await
     }
 
     pub async fn send_with(
@@ -309,8 +309,9 @@ impl Thread {
         steer: bool,
         attachments: &[Attachment],
         review_comments: &[crate::ReviewComment],
+        preview_annotations: &[crate::PreviewAnnotation],
     ) -> Result<(), String> {
-        let (text, context) = crate::review::message(text, review_comments);
+        let (text, context) = crate::composer::message(text, review_comments, preview_annotations)?;
         self.post(&fresh_id("msg"), &text, steer, false, attachments, context)
             .await
     }
