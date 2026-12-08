@@ -69,11 +69,12 @@ void main() {
     final second = FakeSession(id: 'thread-2');
     await show(tester, remote: true, relay: first);
     await typeAddress(tester, 'localhost:3000');
+    final other = BrowserPage((report) => FakeBrowserEngine(report));
     await pumpApp(
       tester,
       Scaffold(
         body: BrowserTab(
-          page: page,
+          page: other,
           remote: true,
           relay: second,
           onError: errors.add,
@@ -83,6 +84,47 @@ void main() {
     );
     expect(first.calls, ['preview open 3000', 'preview close']);
     expect(second.calls, isEmpty);
+  });
+
+  testWidgets('a loopback page reopens its thread relay before it loads again, '
+      'when the thread is returned to and on Refresh', (tester) async {
+    final first = FakeSession();
+    await show(tester, remote: true, relay: first);
+    await typeAddress(tester, 'localhost:3000');
+    final other = BrowserPage((report) => FakeBrowserEngine(report));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: other,
+          remote: true,
+          relay: FakeSession(id: 'thread-2'),
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    final back = FakeSession();
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: true,
+          relay: back,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expect(back.calls, ['preview open 3000']);
+    expect(engine.loads, hasLength(2));
+
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('browser refresh')));
+    expect(back.calls, ['preview open 3000', 'preview open 3000']);
+    expect(engine.loads, hasLength(3));
   });
 
   testWidgets('while a page loads, Refresh becomes Stop under a progress line, '

@@ -58,7 +58,11 @@ class _BrowserTabState extends State<BrowserTab> {
       widget.page.addListener(_pageChanged);
       if (!_focus.hasFocus) _showPageAddress();
     }
-    if (!identical(old.relay, widget.relay)) _closeRelay();
+    if (!identical(old.relay, widget.relay)) {
+      _closeRelay();
+      final url = _status.url;
+      if (widget.relay != null && url != null && _viaRelay(url)) _open(url);
+    }
   }
 
   @override
@@ -109,16 +113,31 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     if (address == null) return;
     _focus.unfocus();
-    if (widget.remote && browserIsLoopback(address)) {
-      final relay = widget.relay;
-      if (relay == null) {
-        widget.onError(_noSession);
-        return;
-      }
-      unawaited(_openRelay(relay, address));
+    _open(address);
+  }
+
+  bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
+
+  void _open(Uri address) {
+    if (!_viaRelay(address)) {
+      unawaited(widget.page.load(address));
       return;
     }
-    unawaited(widget.page.load(address));
+    final relay = widget.relay;
+    if (relay == null) {
+      widget.onError(_noSession);
+      return;
+    }
+    unawaited(_openRelay(relay, address));
+  }
+
+  void _refresh() {
+    final url = _status.url;
+    if (url != null && _viaRelay(url)) {
+      _open(url);
+      return;
+    }
+    unawaited(widget.page.reload());
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -175,7 +194,7 @@ class _BrowserTabState extends State<BrowserTab> {
                         ? widget.page.stop
                         : url == null
                         ? null
-                        : widget.page.reload,
+                        : _refresh,
                   ),
                   Expanded(
                     child: Focus(
