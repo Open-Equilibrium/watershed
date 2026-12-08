@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 
@@ -11,6 +13,7 @@ class FakeBrowserEngine implements BrowserEngine {
   var clears = 0;
   var matchCount = 0;
   var _at = 0;
+  final _pageMessages = StreamController<String>.broadcast();
   var reloads = 0;
   var stops = 0;
   var backs = 0;
@@ -57,6 +60,11 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   void dispose() => disposed = true;
+
+  @override
+  Stream<String> get pageMessages => _pageMessages.stream;
+
+  void postFromPage(String message) => _pageMessages.add(message);
 
   void navigated(BrowserStatus status) => report(status);
 }

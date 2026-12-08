@@ -486,4 +486,26 @@ void main() {
       tester.element(find.byType(DocumentFind)).ws.danger,
     );
   });
+
+  testWidgets('the page can zoom and find from its own keys, and any other '
+      'message it posts does nothing', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.postFromPage('zoom-in');
+    await tester.pumpAndSettle();
+    expect(engine.zooms, [1.1]);
+    engine.postFromPage('find');
+    await tester.pumpAndSettle();
+    expectOne(find.byType(DocumentFind));
+    for (final message in [
+      'zoom-in ',
+      'load https://example.com/other',
+      'javascript:alert(1)',
+    ]) {
+      engine.postFromPage(message);
+    }
+    await tester.pumpAndSettle();
+    expect(engine.zooms, [1.1]);
+    expect(engine.loads, hasLength(1));
+  });
 }

@@ -46,6 +46,20 @@ const _clearFindScript = r'''(function () {
   window.getSelection().removeAllRanges();
 })()''';
 
+const _shortcutScript = r'''(function () {
+  if (window.__liquidShortcuts) return;
+  window.__liquidShortcuts = true;
+  window.addEventListener('keydown', function (event) {
+    if (event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey || !window.LiquidKeys) return;
+    var message = null;
+    if (event.key === '=' || event.key === '+') message = 'zoom-in';
+    else if (event.key === '-' && !event.shiftKey) message = 'zoom-out';
+    else if (event.key === '0' && !event.shiftKey) message = 'reset-zoom';
+    else if (event.key === 'f' && !event.shiftKey) message = 'find';
+    if (message) window.LiquidKeys.postMessage(message);
+  });
+})()''';
+
 class WebKitBrowserEngine implements BrowserEngine {
   WebKitBrowserEngine(this._report) {
     unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
@@ -54,9 +68,20 @@ class WebKitBrowserEngine implements BrowserEngine {
         NavigationDelegate(
           onNavigationRequest: _decide,
           onPageStarted: (url) => _changed(url: url, loading: true),
-          onPageFinished: (url) => _changed(url: url),
+          onPageFinished: (url) {
+            unawaited(_controller.runJavaScript(_shortcutScript));
+            unawaited(_changed(url: url));
+          },
           onUrlChange: (change) => _changed(url: change.url),
         ),
+      ),
+    );
+    unawaited(
+      _controller.addJavaScriptChannel(
+        'LiquidKeys',
+        onMessageReceived: (message) {
+          if (!_pageMessages.isClosed) _pageMessages.add(message.message);
+        },
       ),
     );
   }
@@ -70,6 +95,7 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   final BrowserReport _report;
   final _controller = WebViewController();
+  final _pageMessages = StreamController<String>.broadcast();
 
   @override
   Widget get view => WebViewWidget(controller: _controller);
@@ -110,7 +136,10 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> clearFind() => _controller.runJavaScript(_clearFindScript);
 
   @override
-  void dispose() {}
+  Stream<String> get pageMessages => _pageMessages.stream;
+
+  @override
+  void dispose() => unawaited(_pageMessages.close());
 
   Future<void> _changed({String? url, bool loading = false}) async {
     final canGoBack = await _controller.canGoBack();

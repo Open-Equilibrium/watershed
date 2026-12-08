@@ -46,6 +46,7 @@ class _BrowserTabState extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
   var _finding = false;
+  StreamSubscription<BrowserShortcut>? _shortcuts;
 
   BrowserStatus get _status => widget.page.status;
 
@@ -53,6 +54,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void initState() {
     super.initState();
     widget.page.addListener(_pageChanged);
+    _listenShortcuts();
   }
 
   @override
@@ -61,6 +63,7 @@ class _BrowserTabState extends State<BrowserTab> {
     if (!identical(old.page, widget.page)) {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
+      _listenShortcuts();
       if (!_focus.hasFocus) _showPageAddress();
       if (_finding) {
         _finding = false;
@@ -77,6 +80,7 @@ class _BrowserTabState extends State<BrowserTab> {
   @override
   void dispose() {
     widget.page.removeListener(_pageChanged);
+    unawaited(_shortcuts?.cancel());
     if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
     _address.dispose();
@@ -144,6 +148,24 @@ class _BrowserTabState extends State<BrowserTab> {
   void _openFind() {
     if (widget.page.status.url == null) return;
     setState(() => _finding = true);
+  }
+
+  void _listenShortcuts() {
+    unawaited(_shortcuts?.cancel());
+    _shortcuts = widget.page.shortcuts.listen(_press);
+  }
+
+  void _press(BrowserShortcut shortcut) {
+    switch (shortcut) {
+      case BrowserShortcut.zoomIn:
+        unawaited(widget.page.zoomIn());
+      case BrowserShortcut.zoomOut:
+        unawaited(widget.page.zoomOut());
+      case BrowserShortcut.resetZoom:
+        unawaited(widget.page.resetZoom());
+      case BrowserShortcut.find:
+        _openFind();
+    }
   }
 
   void _closeFind() {

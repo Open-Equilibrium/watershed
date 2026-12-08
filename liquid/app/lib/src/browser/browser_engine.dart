@@ -37,6 +37,16 @@ class BrowserStatus {
   final bool canGoForward;
 }
 
+enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find }
+
+BrowserShortcut? browserShortcutOf(String message) => switch (message) {
+  'zoom-in' => BrowserShortcut.zoomIn,
+  'zoom-out' => BrowserShortcut.zoomOut,
+  'reset-zoom' => BrowserShortcut.resetZoom,
+  'find' => BrowserShortcut.find,
+  _ => null,
+};
+
 class BrowserFind {
   const BrowserFind({this.active = 0, this.matches = 0});
 
@@ -77,6 +87,8 @@ abstract interface class BrowserEngine {
 
   Future<void> clearFind();
 
+  Stream<String> get pageMessages;
+
   void dispose();
 }
 
@@ -97,6 +109,11 @@ class BrowserPage extends ChangeNotifier {
   double get zoom => _zoom;
 
   BrowserFind? get found => _found;
+
+  Stream<BrowserShortcut> get shortcuts => _engine.pageMessages
+      .map(browserShortcutOf)
+      .where((shortcut) => shortcut != null)
+      .cast<BrowserShortcut>();
 
   Widget get view => _engine.view;
 
