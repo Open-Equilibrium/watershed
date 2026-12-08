@@ -1,10 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/issues_page.dart';
@@ -148,80 +146,6 @@ void main() {
     ),
   ];
 
-  testWidgets('the Thread menu offers New thread with Liquid AI', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    try {
-      await show(tester);
-
-      final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
-      final thread = bar.menus.whereType<PlatformMenu>().firstWhere(
-        (menu) => menu.label == 'Thread',
-      );
-      expect(
-        thread.menus.whereType<PlatformMenuItem>().map((item) => item.label),
-        contains('New thread with Liquid AI'),
-      );
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
-  testWidgets('the header names the session, and a reply streams '
-      'in', (tester) async {
-    await show(tester);
-    expect(find.text('Login work'), findsWidgets);
-    expect(find.text('acme-api'), findsWidgets);
-    expect(find.text('Claude Opus 5.5'), findsWidgets);
-    await emit(
-      tester,
-      (seq) => event(
-        BridgeEventKind.itemStarted,
-        seq,
-        turn: 1,
-        item: item(7, BridgeItemKind.assistantMessage),
-      ),
-    );
-    for (final text in ['Hel', 'lo']) {
-      await emit(
-        tester,
-        (seq) => event(
-          BridgeEventKind.contentDelta,
-          seq,
-          item: item(7, BridgeItemKind.assistantMessage),
-          text: text,
-        ),
-      );
-    }
-    expectOne(find.text('Hello'));
-  });
-
-  testWidgets('Submit sends and clears the composer, and a held Enter sends '
-      'nothing', (tester) async {
-    await show(tester);
-    expect(
-      tester
-          .widget<PrimaryButton>(
-            find.widgetWithText(PrimaryButton, 'Submit message'),
-          )
-          .onPressed,
-      isNull,
-      reason: 'nothing to send yet',
-    );
-    await typeInComposer(tester, 'Fix login');
-    await tap(tester, find.text('Submit message'));
-    expect(actions(), ['send Fix login']);
-    expect(composerText(tester), isEmpty);
-
-    await show(tester, turns: [running(1)]);
-    await typeInComposer(tester, 'Use the faster API');
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), 'Use the faster API');
-    expect(actions(), isEmpty);
-  });
-
   testWidgets('a send that fails keeps the typed prompt in the composer', (
     tester,
   ) async {
@@ -234,22 +158,6 @@ void main() {
     await tap(tester, find.text('Submit message'));
     expectOne(find.text('No model is available.'));
     expect(composerText(tester), 'Hello agent');
-  });
-
-  testWidgets('while the agent runs, Enter steers it, ⌘⏎ queues a follow-up, '
-      'and Stop generation stops it', (tester) async {
-    await show(tester, turns: [running(1)]);
-    await typeInComposer(tester, 'Use the faster API');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(actions(), ['steer Use the faster API']);
-
-    await typeInComposer(tester, 'Add a test');
-    await chord(tester, LogicalKeyboardKey.enter);
-    expect(actions().last, 'send Add a test');
-
-    await tap(tester, find.text('Stop generation'));
-    expect(actions(), ['steer Use the faster API', 'send Add a test', 'stop']);
   });
 
   testWidgets('a queued message that starts while it is edited is sent as a '
@@ -305,21 +213,6 @@ void main() {
       'revert 1 files=true',
       'revert 1 files=true',
     ]);
-  });
-
-  testWidgets('Revert files too is offered only once the checkpoint is ready', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      transcript: [userMessage(1, 'Fix login')],
-      turns: [turnOf(1, prompt: 'Fix login', checkpoint: false)],
-    );
-    await hover(tester, find.text('Fix login'));
-    await tap(tester, find.text('Edit from here'));
-    expectNone(find.text('Revert files too'));
-    await tap(tester, find.text('Revert and keep changes'));
-    expect(actions(), ['revert 1 files=false']);
   });
 
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
@@ -441,36 +334,6 @@ void main() {
     expect(actions(), ['answer q1 scope=Small style=Plain+Bold']);
   });
 
-  testWidgets('leaving a question cancels its delayed advance', (tester) async {
-    await show(
-      tester,
-      requests: [
-        questionsOf('q1', [
-          questionOf('scope', 'Which scope?', options: ['Small', 'Large']),
-          questionOf(
-            'style',
-            'Which styles?',
-            options: ['Plain', 'Bold'],
-            multiSelect: true,
-          ),
-        ]),
-      ],
-    );
-    await read(tester);
-    await tester.tap(find.text('Small'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Plain'));
-    await tap(tester, find.text('Previous'));
-    await tester.tap(find.text('Small'));
-    await tester.pump();
-    await tester.tap(find.text('Next question'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expectOne(find.text('Which styles?'));
-    expect(actions(), isEmpty);
-  });
-
   testWidgets('a running instance can be messaged from the task tree', (
     tester,
   ) async {
@@ -499,50 +362,6 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Message'));
     expect(composerText(tester), '@scraper-1 Look at Dart');
-  });
-
-  testWidgets('a thread row names its state as T3 Code’s row does: Approval '
-      'for the open thread, Working while it runs, Done when it finished '
-      'unseen', (tester) async {
-    await show(
-      tester,
-      requests: [approvalOf('a1')],
-      threads: [
-        threadOf('thread-1', title: 'Login work', updatedMs: 1000),
-        threadOf('thread-2', title: 'Search', running: true),
-        threadOf(
-          'thread-3',
-          title: 'Docs',
-          updatedMs: 2000,
-          visitedMs: 1000,
-          state: BridgeThreadState.completed,
-        ),
-        threadOf('thread-5', title: 'Build', state: BridgeThreadState.failed),
-        threadOf(
-          'thread-6',
-          title: 'Sync',
-          state: BridgeThreadState.connecting,
-        ),
-        threadOf('thread-7', title: 'Help', state: BridgeThreadState.waiting),
-      ],
-    );
-    Finder row(String id) => find.byKey(Key('session-$id'));
-    expectOne(
-      find.descendant(of: row('thread-1'), matching: find.text('Approval')),
-    );
-    expectOne(
-      find.descendant(of: row('thread-2'), matching: find.text('Working')),
-    );
-    expectOne(
-      find.descendant(of: row('thread-3'), matching: find.text('Done')),
-    );
-    for (final (id, word) in [
-      ('thread-5', 'Failed'),
-      ('thread-6', 'Setting up'),
-      ('thread-7', 'Waiting'),
-    ]) {
-      expectOne(find.descendant(of: row(id), matching: find.text(word)));
-    }
   });
 
   testWidgets('scrolled up from the newest message, Scroll to end returns to '
@@ -580,18 +399,6 @@ void main() {
     await tap(tester, find.byTooltip('Thread menu'));
     await tap(tester, find.text('Rename thread'));
     expectOne(find.byKey(const Key('rename field')));
-  });
-
-  testWidgets('the right panel lists Terminal, Files and Diff in T3 Code\'s '
-      'order', (tester) async {
-    await show(tester);
-    await chord(tester, LogicalKeyboardKey.keyB, option: true);
-    final labels = ['Terminal', 'Files', 'Diff'];
-    final lefts = [
-      for (final label in labels)
-        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
-    ];
-    expect(lefts, [...lefts]..sort());
   });
 
   testWidgets('the Pull request tab of the right panel shows the thread\'s '

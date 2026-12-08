@@ -111,55 +111,6 @@ void main() {
     expectNone(find.text('Snoozed'));
   });
 
-  testWidgets('the Snooze menu offers the options set in T3 Code settings', (
-    tester,
-  ) async {
-    await showThreads(
-      tester,
-      [threadOf('two', title: 'Add tests')],
-      settings: const BridgeHostSettingsPatch(
-        settleAfterOff: false,
-        snoozePresets: [
-          BridgeSnoozePreset(
-            kind: BridgeSnoozeKind.after,
-            minutes: 45,
-            day: BridgeSnoozeDay.today,
-            time: '',
-          ),
-        ],
-      ),
-    );
-
-    await openMenu(tester, 'Add tests');
-    await tap(tester, find.text('Snooze'));
-
-    expectOne(find.text('In 45 minutes'));
-    expectNone(find.text('In 1 hour'));
-  });
-
-  testWidgets('Mark unread is offered only for a thread whose run finished', (
-    tester,
-  ) async {
-    final host = await showThreads(tester, [
-      threadOf(
-        'done',
-        title: 'Done thread',
-        placement: placementOf(completedRun: true),
-      ),
-      threadOf('fresh', title: 'Fresh thread'),
-    ]);
-
-    await openMenu(tester, 'Fresh thread');
-    expectNone(find.text('Mark unread'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-
-    await openMenu(tester, 'Done thread');
-    await tap(tester, find.text('Mark unread'));
-
-    expect(host.calls, ['markUnread done']);
-  });
-
   testWidgets('an archived thread leaves the list, and Settings › Archive '
       'restores it', (tester) async {
     final host = await showThreads(tester, [

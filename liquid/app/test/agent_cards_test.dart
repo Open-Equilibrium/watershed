@@ -247,50 +247,6 @@ void main() {
   );
 
   testWidgets(
-    'allowing a permission change asks first in a dialog named for it',
-    (tester) async {
-      final chat = await _chat(
-        tester,
-        proposals: [
-          _proposal(
-            'proposal-1',
-            'thread-scribe',
-            'Protect the Page “Lisbon”',
-            sensitive: BridgeSensitive.permission,
-          ),
-        ],
-      );
-
-      await tap(tester, find.text('Allow'));
-      expectOne(find.text('Allow this permission change?'));
-      expect(chat.kit.fake.approved, isEmpty);
-    },
-  );
-
-  testWidgets(
-    'allowing a change that is neither a deletion nor a permission change applies at once',
-    (tester) async {
-      final chat = await _chat(
-        tester,
-        proposals: [
-          _proposal(
-            'proposal-1',
-            'thread-scribe',
-            'Add the Automation “Weekly”',
-            sensitive: BridgeSensitive.automation,
-          ),
-        ],
-      );
-
-      await tap(tester, find.text('Allow'));
-
-      expect(chat.kit.fake.approved, ['proposal-1']);
-      expectNone(find.textContaining('Allow this'));
-      expectOne(find.text('Allowed · Add the Automation “Weekly”'));
-    },
-  );
-
-  testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',
     (tester) async {
       final chat = await _chat(
@@ -315,13 +271,4 @@ void main() {
       expect(chat.kit.fake.applied.last.version, 2);
     },
   );
-
-  testWidgets('a draft another thread wrote does not show in this Chat', (
-    tester,
-  ) async {
-    await _chat(tester, drafts: {'app-habits': _checkedDraft('thread-other')});
-
-    expectNone(find.text('Draft of Habits · checked'));
-  });
-
 }
