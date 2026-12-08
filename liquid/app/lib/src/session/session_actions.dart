@@ -4,6 +4,8 @@ const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
+const _mentionsTakeNoAnnotations =
+    'Preview annotations do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
   String? get composerAddress =>
@@ -25,22 +27,19 @@ extension SessionActions on SessionState {
     bool steer = false,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     final session = _session;
     try {
       if (session != null) {
-        if (agents.isMention(text) &&
-            attachments.isEmpty &&
-            reviewComments.isEmpty) {
-          return await agents.mention(text);
-        }
         if (agents.isMention(text)) {
-          notify(
-            NoticeLevel.error,
-            attachments.isEmpty
-                ? _mentionsTakeNoReviews
-                : _mentionsTakeNoAttachments,
+          final refusal = _agentRefusal(
+            attachments,
+            reviewComments,
+            previewAnnotations,
           );
+          if (refusal == null) return await agents.mention(text);
+          notify(NoticeLevel.error, refusal);
           return false;
         }
         await session.send(
@@ -48,16 +47,18 @@ extension SessionActions on SessionState {
           steer: steer,
           attachments: attachments,
           reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
         );
         return true;
       }
       if (agents.composing.value) {
-        if (attachments.isNotEmpty) {
-          notify(NoticeLevel.error, _mentionsTakeNoAttachments);
-          return false;
-        }
-        if (reviewComments.isNotEmpty) {
-          notify(NoticeLevel.error, _mentionsTakeNoReviews);
+        final refusal = _agentRefusal(
+          attachments,
+          reviewComments,
+          previewAnnotations,
+        );
+        if (refusal != null) {
+          notify(NoticeLevel.error, refusal);
           return false;
         }
         return await agents.start(text);
@@ -98,6 +99,17 @@ extension SessionActions on SessionState {
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
     }
+  }
+
+  String? _agentRefusal(
+    List<BridgeAttachment> attachments,
+    List<BridgeReviewComment> reviewComments,
+    List<BridgePreviewAnnotation> previewAnnotations,
+  ) {
+    if (attachments.isNotEmpty) return _mentionsTakeNoAttachments;
+    if (reviewComments.isNotEmpty) return _mentionsTakeNoReviews;
+    if (previewAnnotations.isNotEmpty) return _mentionsTakeNoAnnotations;
+    return null;
   }
 
   Future<void> addProject(String root) async {

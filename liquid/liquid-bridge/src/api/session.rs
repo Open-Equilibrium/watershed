@@ -4,12 +4,11 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use meta_harness_core::ReviewComment;
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, ProviderStatusKey,
-    StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace,
-    default_home, visible_name,
+    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, PreviewAnnotation,
+    PreviewElement, PreviewRect, ProviderStatusKey, ReviewComment, StartThread, ThreadChange,
+    ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -62,6 +61,71 @@ impl From<BridgeReviewComment> for ReviewComment {
             text: comment.text,
             diff: comment.diff,
             fence_language: comment.fence_language,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgePreviewAnnotation {
+    pub page_url: String,
+    pub page_title: Option<String>,
+    pub comment: String,
+    pub elements: Vec<BridgePreviewElement>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgePreviewElement {
+    pub id: String,
+    pub selector: Option<String>,
+    pub tag_name: String,
+    pub html_preview: String,
+    pub styles: String,
+    pub rect: BridgePreviewRect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BridgePreviewRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl From<BridgePreviewAnnotation> for PreviewAnnotation {
+    fn from(annotation: BridgePreviewAnnotation) -> Self {
+        Self {
+            page_url: annotation.page_url,
+            page_title: annotation.page_title,
+            comment: annotation.comment,
+            elements: annotation
+                .elements
+                .into_iter()
+                .map(PreviewElement::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<BridgePreviewElement> for PreviewElement {
+    fn from(element: BridgePreviewElement) -> Self {
+        Self {
+            id: element.id,
+            selector: element.selector,
+            tag_name: element.tag_name,
+            html_preview: element.html_preview,
+            styles: element.styles,
+            rect: PreviewRect::from(element.rect),
+        }
+    }
+}
+
+impl From<BridgePreviewRect> for PreviewRect {
+    fn from(rect: BridgePreviewRect) -> Self {
+        Self {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
         }
     }
 }
@@ -797,15 +861,24 @@ impl AgentSession {
         steer: bool,
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
+        preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<(), String> {
         let attachments: Vec<Attachment> = attachments.into_iter().map(Attachment::from).collect();
         let review_comments: Vec<ReviewComment> = review_comments
             .into_iter()
             .map(ReviewComment::from)
             .collect();
-        run(self
-            .thread
-            .send_with(&text, steer, &attachments, &review_comments, &[]))
+        let preview_annotations: Vec<PreviewAnnotation> = preview_annotations
+            .into_iter()
+            .map(PreviewAnnotation::from)
+            .collect();
+        run(self.thread.send_with(
+            &text,
+            steer,
+            &attachments,
+            &review_comments,
+            &preview_annotations,
+        ))
     }
 
     pub fn stop(&self) -> Result<(), String> {

@@ -5099,6 +5099,8 @@ fn wire__crate__api__session__AgentSession_send_impl(
                 <Vec<crate::api::attachments::BridgeAttachment>>::sse_decode(&mut deserializer);
             let api_review_comments =
                 <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
+            let api_preview_annotations =
+                <Vec<crate::api::session::BridgePreviewAnnotation>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -5122,6 +5124,7 @@ fn wire__crate__api__session__AgentSession_send_impl(
                         api_steer,
                         api_attachments,
                         api_review_comments,
+                        api_preview_annotations,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -14725,6 +14728,59 @@ impl SseDecode for crate::api::session::BridgePermissions {
     }
 }
 
+impl SseDecode for crate::api::session::BridgePreviewAnnotation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_pageUrl = <String>::sse_decode(deserializer);
+        let mut var_pageTitle = <Option<String>>::sse_decode(deserializer);
+        let mut var_comment = <String>::sse_decode(deserializer);
+        let mut var_elements =
+            <Vec<crate::api::session::BridgePreviewElement>>::sse_decode(deserializer);
+        return crate::api::session::BridgePreviewAnnotation {
+            page_url: var_pageUrl,
+            page_title: var_pageTitle,
+            comment: var_comment,
+            elements: var_elements,
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgePreviewElement {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_selector = <Option<String>>::sse_decode(deserializer);
+        let mut var_tagName = <String>::sse_decode(deserializer);
+        let mut var_htmlPreview = <String>::sse_decode(deserializer);
+        let mut var_styles = <String>::sse_decode(deserializer);
+        let mut var_rect = <crate::api::session::BridgePreviewRect>::sse_decode(deserializer);
+        return crate::api::session::BridgePreviewElement {
+            id: var_id,
+            selector: var_selector,
+            tag_name: var_tagName,
+            html_preview: var_htmlPreview,
+            styles: var_styles,
+            rect: var_rect,
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgePreviewRect {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_x = <f64>::sse_decode(deserializer);
+        let mut var_y = <f64>::sse_decode(deserializer);
+        let mut var_width = <f64>::sse_decode(deserializer);
+        let mut var_height = <f64>::sse_decode(deserializer);
+        return crate::api::session::BridgePreviewRect {
+            x: var_x,
+            y: var_y,
+            width: var_width,
+            height: var_height,
+        };
+    }
+}
+
 impl SseDecode for crate::api::project_settings::BridgeProjectAction {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -17433,6 +17489,34 @@ impl SseDecode for Vec<crate::api::git::BridgePathEntry> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::git::BridgePathEntry>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::session::BridgePreviewAnnotation> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::session::BridgePreviewAnnotation>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::session::BridgePreviewElement> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::session::BridgePreviewElement>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -23852,6 +23936,77 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePermissions>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePreviewAnnotation {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.page_url.into_into_dart().into_dart(),
+            self.page_title.into_into_dart().into_dart(),
+            self.comment.into_into_dart().into_dart(),
+            self.elements.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgePreviewAnnotation
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePreviewAnnotation>
+    for crate::api::session::BridgePreviewAnnotation
+{
+    fn into_into_dart(self) -> crate::api::session::BridgePreviewAnnotation {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePreviewElement {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.selector.into_into_dart().into_dart(),
+            self.tag_name.into_into_dart().into_dart(),
+            self.html_preview.into_into_dart().into_dart(),
+            self.styles.into_into_dart().into_dart(),
+            self.rect.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgePreviewElement
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePreviewElement>
+    for crate::api::session::BridgePreviewElement
+{
+    fn into_into_dart(self) -> crate::api::session::BridgePreviewElement {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePreviewRect {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.x.into_into_dart().into_dart(),
+            self.y.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgePreviewRect
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePreviewRect>
+    for crate::api::session::BridgePreviewRect
+{
+    fn into_into_dart(self) -> crate::api::session::BridgePreviewRect {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::project_settings::BridgeProjectAction {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -28863,6 +29018,38 @@ impl SseEncode for crate::api::session::BridgePermissions {
     }
 }
 
+impl SseEncode for crate::api::session::BridgePreviewAnnotation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.page_url, serializer);
+        <Option<String>>::sse_encode(self.page_title, serializer);
+        <String>::sse_encode(self.comment, serializer);
+        <Vec<crate::api::session::BridgePreviewElement>>::sse_encode(self.elements, serializer);
+    }
+}
+
+impl SseEncode for crate::api::session::BridgePreviewElement {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <Option<String>>::sse_encode(self.selector, serializer);
+        <String>::sse_encode(self.tag_name, serializer);
+        <String>::sse_encode(self.html_preview, serializer);
+        <String>::sse_encode(self.styles, serializer);
+        <crate::api::session::BridgePreviewRect>::sse_encode(self.rect, serializer);
+    }
+}
+
+impl SseEncode for crate::api::session::BridgePreviewRect {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f64>::sse_encode(self.x, serializer);
+        <f64>::sse_encode(self.y, serializer);
+        <f64>::sse_encode(self.width, serializer);
+        <f64>::sse_encode(self.height, serializer);
+    }
+}
+
 impl SseEncode for crate::api::project_settings::BridgeProjectAction {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -30911,6 +31098,26 @@ impl SseEncode for Vec<crate::api::git::BridgePathEntry> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::git::BridgePathEntry>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::session::BridgePreviewAnnotation> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::session::BridgePreviewAnnotation>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::session::BridgePreviewElement> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::session::BridgePreviewElement>::sse_encode(item, serializer);
         }
     }
 }

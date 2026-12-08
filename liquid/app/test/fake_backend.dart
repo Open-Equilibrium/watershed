@@ -724,6 +724,7 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   final reviewComments = <BridgeReviewComment>[];
+  final previewAnnotations = <BridgePreviewAnnotation>[];
 
   @override
   Future<void> send(
@@ -731,10 +732,12 @@ class FakeSession with CallHooks implements SessionBackend {
     required bool steer,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
+    this.previewAnnotations.addAll(previewAnnotations);
   }
 
   @override
