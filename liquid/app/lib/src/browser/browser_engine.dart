@@ -41,6 +41,7 @@ class BrowserPage extends ChangeNotifier {
 
   late final BrowserEngine _engine;
   BrowserStatus _status = const BrowserStatus();
+  var _disposed = false;
 
   BrowserStatus get status => _status;
 
@@ -67,12 +68,14 @@ class BrowserPage extends ChangeNotifier {
   Future<void> forward() => _engine.forward();
 
   void _report(BrowserStatus status) {
+    if (_disposed) return;
     _status = status;
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _engine.dispose();
     super.dispose();
   }

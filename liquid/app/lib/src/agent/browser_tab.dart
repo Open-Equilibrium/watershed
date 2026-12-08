@@ -56,6 +56,7 @@ class _BrowserTabState extends State<BrowserTab> {
     if (!identical(old.page, widget.page)) {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
+      if (!_focus.hasFocus) _showPageAddress();
     }
     if (!identical(old.relay, widget.relay)) _closeRelay();
   }

@@ -24,6 +24,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'fake_backend.dart';
+import 'fake_browser.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -484,5 +485,106 @@ void main() {
       first.calls.where((call) => call.startsWith('terminal write')),
       isEmpty,
     );
+  });
+
+  BrowserEngineFactory recording(List<FakeBrowserEngine> engines) => (report) {
+    final engine = FakeBrowserEngine(report);
+    engines.add(engine);
+    return engine;
+  };
+
+  Future<void> showTwoThreads(
+    WidgetTester tester,
+    List<FakeBrowserEngine> engines,
+  ) => show(
+    tester,
+    browser: recording(engines),
+    threads: [
+      threadOf('thread-1', title: 'Fix login'),
+      threadOf('thread-2', title: 'Add tests'),
+    ],
+  );
+
+  Future<void> openBrowser(WidgetTester tester) async {
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tap(tester, find.byKey(const Key('right panel tab Browser')));
+  }
+
+  Future<void> browseTo(WidgetTester tester, String address) async {
+    await tap(tester, find.byKey(const Key('browser address')));
+    await tester.enterText(find.byKey(const Key('browser address')), address);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
+
+  String addressText(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('browser address')))
+      .controller!
+      .text;
+
+  testWidgets('each thread has its own Browser page, so a page loaded in one '
+      'thread is not shown in another', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    final first = project.session;
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    expect(engines.single.loads, [Uri.parse('https://example.com')]);
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    expect(addressText(tester), isEmpty);
+    expect(engines.last.loads, isEmpty);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    expect(addressText(tester), 'https://example.com');
+  });
+
+  testWidgets('a draft\'s Browser page moves to the thread the draft starts', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    await browseTo(tester, 'example.com');
+    engines.last.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com')),
+    );
+    await tester.pump();
+    expect(addressText(tester), 'https://example.com');
+    project.session = FakeSession(id: 'thread-3');
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    expect(addressText(tester), 'https://example.com');
+    expect(engines, hasLength(2));
+  });
+
+  testWidgets('deleting a thread disposes its Browser page, which then drops '
+      'late reports, and leaving the shell disposes the rest', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    final second = engines.last;
+    expect(second.disposed, isFalse);
+
+    await state.delete('thread-2', worktree: false, root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(second.disposed, isTrue);
+    expect(
+      () => second.navigated(
+        BrowserStatus(url: Uri.parse('https://late.example'), loading: true),
+      ),
+      returnsNormally,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(engines.first.disposed, isTrue);
   });
 }

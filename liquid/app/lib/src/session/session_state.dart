@@ -201,6 +201,9 @@ class SessionState {
   final scrollChatTo = ValueNotifier<int?>(null);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
+  final threadDeleted = ValueNotifier<String?>(null);
+  final threadStarted = ValueNotifier<String?>(null);
+  final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);

@@ -10,6 +10,7 @@ class FakeBrowserEngine implements BrowserEngine {
   var stops = 0;
   var backs = 0;
   var forwards = 0;
+  var disposed = false;
 
   @override
   Widget get view => const SizedBox(key: Key('browser view'));
@@ -30,7 +31,7 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> forward() async => forwards++;
 
   @override
-  void dispose() {}
+  void dispose() => disposed = true;
 
   void navigated(BrowserStatus status) => report(status);
 }

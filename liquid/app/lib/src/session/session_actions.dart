@@ -89,6 +89,7 @@ extension SessionActions on SessionState {
         if (!project) await discardFolder(target.root);
         rethrow;
       }
+      if (switchRequest == _switchRequests) threadStarted.value = next.id;
       _attach(next, switchRequest, target.address, target.root);
       nextBuiltIn.value = false;
       unawaited(loadStart());
@@ -269,6 +270,7 @@ extension SessionActions on SessionState {
         await newSession();
       }
       await _connected(address).delete(root, id, worktree: worktree);
+      threadDeleted.value = id;
       await loadStart();
       return true;
     } on Object catch (error) {
