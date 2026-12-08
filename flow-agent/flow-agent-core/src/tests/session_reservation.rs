@@ -293,6 +293,7 @@ fn reservation_rejects_a_non_unicode_object_published_after_candidate_selection(
 #[cfg(target_os = "linux")]
 #[test]
 fn unique_reservation_skips_case_alias_symlink_locks() {
+    use crate::runtime::session_candidates::suffixed_session_id;
     use std::os::unix::fs::symlink;
 
     let workspace = empty_workspace("reservation-lock-alias-inventory");

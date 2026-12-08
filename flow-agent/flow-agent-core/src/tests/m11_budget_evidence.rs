@@ -1,5 +1,5 @@
 #[cfg(target_os = "linux")]
-use crate::runtime::m11_budget_evidence::validate_m11_rss_measurement;
+use crate::runtime::m11_budget_evidence::{M11BudgetWorkloadId, validate_m11_rss_measurement};
 
 #[cfg(target_os = "linux")]
 #[test]

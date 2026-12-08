@@ -43,6 +43,7 @@ fn event_appender_rejects_a_canonical_path_replaced_while_handle_remains_linked(
 #[cfg(target_os = "linux")]
 #[test]
 fn event_appender_fails_closed_on_inventory_drift_and_a_lost_watch() {
+    use crate::runtime::fs_guards::segmented_jsonl_path;
     let (_workspace, reservation) =
         reserved_session("event-writer-inventory-drift", "inventorydrift001");
     let appender = SessionLogAppender::open(&reservation.session_path).expect("appender opens");

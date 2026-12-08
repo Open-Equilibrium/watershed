@@ -1,6 +1,8 @@
 use super::super::helpers::empty_workspace;
 use super::super::support::run_isolated_test;
-use super::support::{credential, set_unix_mode, unix_mode};
+#[cfg(target_os = "macos")]
+use super::support::unix_mode;
+use super::support::{credential, set_unix_mode};
 use crate::runtime::credential_store::CredentialStore;
 #[cfg(target_os = "macos")]
 use crate::runtime::credential_store::macos_credential_path_has_acl_entries_for_test;
