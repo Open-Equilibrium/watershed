@@ -37,6 +37,23 @@ class BrowserStatus {
   final bool canGoForward;
 }
 
+class BrowserFind {
+  const BrowserFind({this.active = 0, this.matches = 0});
+
+  final int active;
+  final int matches;
+}
+
+enum BrowserFindStep {
+  fresh(0),
+  next(1),
+  previous(-1);
+
+  const BrowserFindStep(this.delta);
+
+  final int delta;
+}
+
 typedef BrowserReport = void Function(BrowserStatus status);
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
@@ -56,6 +73,10 @@ abstract interface class BrowserEngine {
 
   Future<void> zoom(double factor);
 
+  Future<BrowserFind> find(String query, BrowserFindStep step);
+
+  Future<void> clearFind();
+
   void dispose();
 }
 
@@ -67,11 +88,15 @@ class BrowserPage extends ChangeNotifier {
   late final BrowserEngine _engine;
   BrowserStatus _status = const BrowserStatus();
   var _zoom = 1.0;
+  var _query = '';
+  BrowserFind? _found;
   var _disposed = false;
 
   BrowserStatus get status => _status;
 
   double get zoom => _zoom;
+
+  BrowserFind? get found => _found;
 
   Widget get view => _engine.view;
 
@@ -116,12 +141,40 @@ class BrowserPage extends ChangeNotifier {
     if (_status.url != null) await _engine.zoom(factor);
   }
 
+  Future<void> search(String query) {
+    _query = query;
+    return query.isEmpty ? closeFind() : _find(BrowserFindStep.fresh);
+  }
+
+  Future<void> stepFind({required bool forward}) =>
+      _find(forward ? BrowserFindStep.next : BrowserFindStep.previous);
+
+  Future<void> closeFind() async {
+    if (_disposed) return;
+    _query = '';
+    _found = null;
+    notifyListeners();
+    await _engine.clearFind();
+  }
+
+  Future<void> _find(BrowserFindStep step) async {
+    final query = _query;
+    if (_disposed || query.isEmpty) return;
+    final found = await _engine.find(query, step);
+    if (_disposed || query != _query) return;
+    _found = found;
+    notifyListeners();
+  }
+
   void _report(BrowserStatus status) {
     if (_disposed) return;
     final finished = _status.loading && !status.loading;
     _status = status;
     notifyListeners();
-    if (finished) unawaited(_engine.zoom(_zoom));
+    if (finished) {
+      unawaited(_engine.zoom(_zoom));
+      if (_query.isNotEmpty) unawaited(_find(BrowserFindStep.fresh));
+    }
   }
 
   @override

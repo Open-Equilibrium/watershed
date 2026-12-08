@@ -212,6 +212,7 @@ The Browser tab (GLOSSARY) shows a page in the macOS WebKit view of `webview_flu
 - Text that is not an address is searched on DuckDuckGo, T3 Code's default engine, so that text reaches DuckDuckGo.
 - Open in system browser hands only `https` and loopback `http` addresses to macOS.
 - Zoom runs one fixed script in the page that sets its CSS zoom factor; it reads no page text.
+- Find on page runs one fixed script in the page that selects matches and returns only the match count and position; the query reaches the page as a JSON string literal.
 - A localhost address on a remote thread's agent host opens through that thread's preview relay ([Meta-Harness agent sessions](#meta-harness-agent-sessions)): the host's named port on the same port of this computer, and no other host's loopback.
 
 Shared storage: the WebView uses the package's default WebKit data store of the Liquid app. Its cookies, local storage and caches persist across launches and are shared by every Browser tab of this Liquid install. Liquid's Flutter surfaces keep no web storage, and the replica, its key and the device tokens are kept outside WebKit's store.

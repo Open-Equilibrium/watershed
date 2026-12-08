@@ -9,11 +9,20 @@ import '../theme/tokens.g.dart';
 class DocumentFind extends StatelessWidget {
   const DocumentFind({
     super.key,
+    this.hint = 'Find in the document',
+    this.hasMatches = true,
+    this.noMatches = false,
     required this.label,
     required this.onQuery,
     required this.onStep,
     required this.onClose,
   });
+
+  final String hint;
+
+  final bool hasMatches;
+
+  final bool noMatches;
 
   final String label;
 
@@ -48,32 +57,33 @@ class DocumentFind extends StatelessWidget {
                   key: const Key('document find field'),
                   autofocus: true,
                   onChanged: onQuery,
-                  onSubmitted: (_) => onStep(1),
+                  onSubmitted: (_) =>
+                      onStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1),
                   onEditingComplete: () {},
                   style: TextStyle(fontSize: WsMetrics.fsCompact),
-                  decoration: const InputDecoration.collapsed(
-                    hintText: 'Find in the document',
-                  ),
+                  decoration: InputDecoration.collapsed(hintText: hint),
                 ),
               ),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
+                  color: noMatches ? ws.danger : ws.textMuted,
                 ),
               ),
               LiquidIconButton(
                 key: const Key('document find previous'),
                 icon: LucideIcons.chevronUp,
                 tooltip: 'Previous match',
-                onPressed: () => onStep(-1),
+                disabledReason: 'No matches.',
+                onPressed: hasMatches ? () => onStep(-1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find next'),
                 icon: LucideIcons.chevronDown,
                 tooltip: 'Next match',
-                onPressed: () => onStep(1),
+                disabledReason: 'No matches.',
+                onPressed: hasMatches ? () => onStep(1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find close'),

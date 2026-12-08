@@ -245,6 +245,9 @@ enum Fixed {
   browserResetZoom('Reset zoom', Area.browser, '⌘0', [
     Keys(LogicalKeyboardKey.digit0, meta: true),
   ], repeats: false),
+  browserFind('Find on page', Area.browser, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),

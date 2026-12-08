@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 
 import 'fake_backend.dart';
 import 'fake_browser.dart';
@@ -339,5 +342,148 @@ void main() {
     );
     await openMenu(tester);
     expect(zoomLabel(tester), '110%');
+  });
+
+  Finder findField() => find.descendant(
+    of: find.byType(DocumentFind),
+    matching: find.byType(TextField),
+  );
+
+  Future<void> openFind(WidgetTester tester) async {
+    await openMenu(tester);
+    await tap(tester, find.byKey(const Key('browser find')));
+  }
+
+  Future<void> findFor(WidgetTester tester, String query) async {
+    await tester.enterText(findField(), query);
+    await tester.pumpAndSettle();
+  }
+
+  LiquidIconButton stepButton(WidgetTester tester, String key) =>
+      tester.widget<LiquidIconButton>(find.byKey(Key(key)));
+
+  testWidgets('Find on page in the … menu opens a bar that shows the current '
+      'match of the total', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 3;
+    await openFind(tester);
+    await findFor(tester, 'needle');
+    expectOne(find.byType(DocumentFind));
+    expectOne(find.text('1/3'));
+    expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
+  });
+
+  testWidgets('Enter steps to the next match and Shift+Enter to the previous '
+      'one', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 3;
+    await openFind(tester);
+    await findFor(tester, 'needle');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expectOne(find.text('2/3'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/3'));
+  });
+
+  testWidgets(
+    'a query without a match reads 0/0 and its step buttons are off',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      await openFind(tester);
+      await findFor(tester, 'nothing');
+      expectOne(find.text('0/0'));
+      expect(stepButton(tester, 'document find next').onPressed, isNull);
+      expect(stepButton(tester, 'document find previous').onPressed, isNull);
+    },
+  );
+
+  testWidgets('Escape closes the find bar and clears its match', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 2;
+    await openFind(tester);
+    await findFor(tester, 'needle');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(DocumentFind));
+    expect(engine.clears, 1);
+  });
+
+  testWidgets('switching to another thread closes the find bar and clears its '
+      'match', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 2;
+    await openFind(tester);
+    await findFor(tester, 'needle');
+    final other = BrowserPage((report) => FakeBrowserEngine(report));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: other,
+          remote: false,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expectNone(find.byType(DocumentFind));
+    expect(engine.clears, 1);
+  });
+
+  testWidgets(
+    'leaving the Browser tab closes the find bar and clears its match',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      engine.matchCount = 2;
+      await openFind(tester);
+      await findFor(tester, 'needle');
+      await pumpApp(tester, const Scaffold(body: SizedBox()));
+      expect(engine.clears, 1);
+    },
+  );
+
+  testWidgets('⌘F opens the find bar only while focus is in the Browser', (
+    tester,
+  ) async {
+    await show(tester, beside: const TextField(key: Key('outside field')));
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('outside field')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    expectNone(find.byType(DocumentFind));
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    expectOne(find.byType(DocumentFind));
+  });
+
+  testWidgets('⌘F does nothing before a page loads', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    expectNone(find.byType(DocumentFind));
+  });
+
+  testWidgets('a count with no match is shown in the danger colour', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openFind(tester);
+    await findFor(tester, 'nothing');
+    expect(
+      tester.widget<Text>(find.text('0/0')).style?.color,
+      tester.element(find.byType(DocumentFind)).ws.danger,
+    );
   });
 }

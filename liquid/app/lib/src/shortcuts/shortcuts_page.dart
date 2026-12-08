@@ -116,6 +116,7 @@ const List<_Group> _right = [
     'Browser',
     null,
     [
+      _Entry.fixed(Fixed.browserFind),
       _Entry.fixed(Fixed.browserZoomIn),
       _Entry.fixed(Fixed.browserZoomOut),
       _Entry.fixed(Fixed.browserResetZoom),

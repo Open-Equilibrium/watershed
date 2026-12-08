@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -8,6 +9,42 @@ import 'browser_engine.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
     WebKitBrowserEngine(report);
+
+const _findScript = r'''(function (query, step) {
+  var state = window.__liquidFind;
+  if (!state || state.query !== query || step === 0) {
+    state = window.__liquidFind = { query: query, ranges: [], index: 0 };
+    if (query) {
+      var pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      var walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentNode && /^(SCRIPT|STYLE)$/.test(node.parentNode.nodeName)) continue;
+        for (var match = pattern.exec(node.data); match; match = pattern.exec(node.data)) {
+          var range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          state.ranges.push(range);
+        }
+      }
+    }
+  } else if (state.ranges.length) {
+    state.index = (state.index + step + state.ranges.length) % state.ranges.length;
+  }
+  var total = state.ranges.length;
+  if (total) {
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(state.ranges[state.index]);
+    var element = state.ranges[state.index].startContainer.parentElement;
+    if (element) element.scrollIntoView({ block: 'center' });
+  }
+  return JSON.stringify([total ? state.index + 1 : 0, total]);
+})''';
+
+const _clearFindScript = r'''(function () {
+  window.__liquidFind = null;
+  window.getSelection().removeAllRanges();
+})()''';
 
 class WebKitBrowserEngine implements BrowserEngine {
   WebKitBrowserEngine(this._report) {
@@ -59,6 +96,18 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> zoom(double factor) => _controller.runJavaScript(
     'document.documentElement.style.zoom = "$factor"',
   );
+
+  @override
+  Future<BrowserFind> find(String query, BrowserFindStep step) async {
+    final result = await _controller.runJavaScriptReturningResult(
+      '($_findScript)(${jsonEncode(query)}, ${step.delta})',
+    );
+    final counts = jsonDecode('$result') as List<Object?>;
+    return BrowserFind(active: counts[0] as int, matches: counts[1] as int);
+  }
+
+  @override
+  Future<void> clearFind() => _controller.runJavaScript(_clearFindScript);
 
   @override
   void dispose() {}

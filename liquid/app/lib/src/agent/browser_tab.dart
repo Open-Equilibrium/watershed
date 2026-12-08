@@ -13,6 +13,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/document_find.dart';
 import 'browser_zoom.dart';
 
 const _noSession =
@@ -44,6 +45,7 @@ class BrowserTab extends StatefulWidget {
 class _BrowserTabState extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
+  var _finding = false;
 
   BrowserStatus get _status => widget.page.status;
 
@@ -60,6 +62,10 @@ class _BrowserTabState extends State<BrowserTab> {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
       if (!_focus.hasFocus) _showPageAddress();
+      if (_finding) {
+        _finding = false;
+        unawaited(old.page.closeFind());
+      }
     }
     if (!identical(old.relay, widget.relay)) {
       _closeRelay();
@@ -71,6 +77,7 @@ class _BrowserTabState extends State<BrowserTab> {
   @override
   void dispose() {
     widget.page.removeListener(_pageChanged);
+    if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
     _address.dispose();
     _focus.dispose();
@@ -134,6 +141,20 @@ class _BrowserTabState extends State<BrowserTab> {
     unawaited(_openRelay(relay, address));
   }
 
+  void _openFind() {
+    if (widget.page.status.url == null) return;
+    setState(() => _finding = true);
+  }
+
+  void _closeFind() {
+    setState(() => _finding = false);
+    unawaited(widget.page.closeFind());
+  }
+
+  void _search(String query) => unawaited(widget.page.search(query));
+
+  void _step(int by) => unawaited(widget.page.stepFind(forward: by > 0));
+
   void _refresh() {
     final url = _status.url;
     if (url != null && _viaRelay(url)) {
@@ -158,11 +179,13 @@ class _BrowserTabState extends State<BrowserTab> {
     final ws = context.ws;
     final url = _status.url;
     final loading = _status.loading;
+    final found = widget.page.found;
     return CallbackShortcuts(
       bindings: {
         ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
         ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
         ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
+        ...Fixed.browserFind.bind([_openFind]),
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,6 +264,14 @@ class _BrowserTabState extends State<BrowserTab> {
                       listenable: widget.page,
                       onSelected: (run) => run(),
                       entries: (choose) => [
+                        MenuRow(
+                          key: const Key('browser find'),
+                          icon: LucideIcons.search,
+                          label: 'Find on page',
+                          disabledReason: 'Open a page first.',
+                          onTap: url == null ? null : () => choose(_openFind),
+                        ),
+                        const MenuDivider(),
                         MenuWidget(
                           ZoomRow(page: widget.page, enabled: url != null),
                         ),
@@ -270,6 +301,22 @@ class _BrowserTabState extends State<BrowserTab> {
                     zoom: widget.page.zoom,
                   ),
                 ),
+                if (_finding)
+                  Positioned(
+                    top: WsMetrics.space4,
+                    right: WsMetrics.space4,
+                    child: DocumentFind(
+                      hint: 'Find on page',
+                      hasMatches: (found?.matches ?? 0) > 0,
+                      noMatches: found != null && found.matches == 0,
+                      label: found == null
+                          ? ''
+                          : '${found.active}/${found.matches}',
+                      onQuery: _search,
+                      onStep: _step,
+                      onClose: _closeFind,
+                    ),
+                  ),
               ],
             ),
           ),

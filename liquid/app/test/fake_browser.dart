@@ -7,6 +7,10 @@ class FakeBrowserEngine implements BrowserEngine {
   final BrowserReport report;
   final loads = <Uri>[];
   final zooms = <double>[];
+  final finds = <(String, BrowserFindStep)>[];
+  var clears = 0;
+  var matchCount = 0;
+  var _at = 0;
   var reloads = 0;
   var stops = 0;
   var backs = 0;
@@ -33,6 +37,23 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> zoom(double factor) async => zooms.add(factor);
+
+  @override
+  Future<BrowserFind> find(String query, BrowserFindStep step) async {
+    finds.add((query, step));
+    if (step == BrowserFindStep.fresh) {
+      _at = 0;
+    } else if (matchCount > 0) {
+      _at = (_at + step.delta + matchCount) % matchCount;
+    }
+    return BrowserFind(
+      active: matchCount == 0 ? 0 : _at + 1,
+      matches: matchCount,
+    );
+  }
+
+  @override
+  Future<void> clearFind() async => clears++;
 
   @override
   void dispose() => disposed = true;
