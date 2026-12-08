@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -6,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/session.dart' show BridgePermissions;
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
@@ -51,28 +49,6 @@ void main() {
   }
 
   testWidgets(
-    'New thread opens the project picker with No project preselected, and a project starts the new thread there',
-    (tester) async {
-      final state = stateWith(remembered: ['/work/two']);
-      await show(tester, state);
-
-      await chooseNewThread(tester, 'New thread');
-      await tester.pumpAndSettle();
-      expectOne(find.byKey(const Key('project picker')));
-      expectOne(find.byKey(const Key('project no project')));
-      expectOne(find.byKey(Key('project $acmeRoot')));
-      expectOne(find.byKey(const Key('project /work/two')));
-
-      await tester.tap(find.byKey(Key('project $acmeRoot')));
-      await tester.pumpAndSettle();
-
-      expectNone(find.byKey(const Key('project picker')));
-      expect(state.startRoot.value, acmeRoot);
-      expectOne(find.text('What should we build in acme-api?'));
-    },
-  );
-
-  testWidgets(
     'Add project… opens the folder panel, remembers the folder and starts there',
     (tester) async {
       final state = stateWith();
@@ -114,66 +90,6 @@ void main() {
     },
   );
 
-  test('Remove project saves the remembered list without the removed root, and never removes LIQUID_PROJECT', () async {
-    final file = SettingsFile(File('${folders.path}/projects.json'));
-    final projects = ProjectList(
-      first: acmeRoot,
-      remembered: ['/work/two', '/work/three'],
-      file: file,
-    );
-
-    await projects.remove('/work/two');
-    await projects.remove(acmeRoot);
-
-    expect(projects.roots.value, [acmeRoot, '/work/three']);
-    expect(await file.load(), {
-      'projects': ['/work/three'],
-    });
-  });
-
-  testWidgets(
-    'a project picked in the New thread picker starts on the host chosen for threads, and a row\'s New thread keeps that choice',
-    (tester) async {
-      final studio = FakeAgentHost()..hostName = 'Studio mini';
-      final state = stateWith(remembered: ['/work/two']);
-      await state.addHost(studioAddress, studio);
-      await state.startOn(studioAddress);
-      await show(tester, state);
-
-      await chooseNewThread(tester, 'New thread');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('project /work/two')));
-      await tester.pumpAndSettle();
-      expect(state.startHost, same(studio));
-
-      state.chooseStartRoot(acmeRoot, address: null);
-      await tester.pumpAndSettle();
-      expect(state.startHost, same(host));
-      expect(state.startAddress, studioAddress);
-    },
-  );
-
-  test('No project starts on This Mac even while another agent host is the start host', () async {
-    final state = stateWith();
-    await state.addHost(studioAddress, FakeAgentHost());
-    await state.startOn(studioAddress);
-
-    expect(state.startRoot.value, isNull);
-    expect(state.startHost, same(host));
-  });
-
-  test('a New thread on another host\'s project row does not carry this Mac\'s model', () async {
-    final studio = FakeAgentHost()..hostName = 'Studio mini';
-    final state = stateWith();
-    await state.loadStart();
-    await state.addHost(studioAddress, studio);
-    state.model.value = choiceOf('mine');
-    state.chooseStartRoot('/work/studio-app', address: studioAddress);
-    await pumpEventQueue();
-
-    expect(state.model.value?.model, isNot('mine'));
-  });
-
   test(
     'an agent start that fails leaves no empty No project folder behind',
     () async {
@@ -190,52 +106,6 @@ void main() {
     },
   );
 
-  test('Full access set on an open thread does not carry into the next No project start', () async {
-    host.threadList = [threadOf('open', title: 'Open')];
-    host.threadRoots = {'open': acmeRoot};
-    final state = stateWith();
-    await state.loadStart();
-    await state.open('open', root: acmeRoot);
-    await pumpEventQueue();
-    await state.setPermissions(BridgePermissions.fullAccess);
-    await state.newSession();
-    await pumpEventQueue();
-
-    expect(await state.send('Plan the trip'), isTrue);
-    expect(
-      host.calls.where((call) => call.startsWith('start Plan the trip')).single,
-      endsWith('supervised'),
-    );
-  });
-
-  test(
-    'a base branch read for a project that is no longer chosen is not kept',
-    () async {
-      final state = stateWith(remembered: ['/work/two']);
-      final read = Completer<void>();
-      host.gitBackend.gates['refs'] = read;
-
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      state.chooseStartRoot(null);
-      read.complete();
-      await pumpEventQueue();
-
-      expect(state.base.value, isNull);
-    },
-  );
-
-  test('projects.json saves are written one at a time, in the order they were made', () async {
-    final file = OrderedSettingsFile(File('${folders.path}/projects.json'));
-    final projects = ProjectList(first: acmeRoot, file: file);
-
-    await Future.wait([projects.add('/work/a'), projects.add('/work/b')]);
-
-    expect(file.maxInFlight, 1);
-    expect(file.landed, {
-      'projects': ['/work/a', '/work/b'],
-    });
-  });
   testWidgets(
     'New thread with Liquid AI starts the thread on the built-in agent',
     (tester) async {

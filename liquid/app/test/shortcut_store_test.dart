@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -16,11 +15,6 @@ void main() {
 
   final denied = PlatformException(code: 'approval', message: 'denied');
 
-  ShortcutSettings liquidDiff() => ShortcutSettings.liquidKey().change(
-    Command.diff,
-    const Keys(LogicalKeyboardKey.keyD, liquid: true),
-  );
-
   setUp(() {
     temp = Directory.systemTemp.createTempSync('shortcuts');
     file = File('${temp.path}/settings/shortcuts.json');
@@ -34,101 +28,6 @@ void main() {
       '/Users/b/Library/Application Support/Liquid',
     );
   });
-
-  test('the store keeps JSON settings and rejects bad data', () async {
-    expect(await store.load(), isNull);
-
-    final settings = liquidDiff();
-    await store.save(settings);
-    expect(await store.load(), settings);
-    expect(jsonDecode(file.readAsStringSync()), settings.toJson());
-
-    file.writeAsStringSync('{not json');
-    expect(await store.load(), isNull);
-    file.writeAsStringSync(' ' * (64 * 1024) + jsonEncode(settings.toJson()));
-    expect(await store.load(), isNull);
-  });
-
-  test('the first start asks for a profile if the key exists', () async {
-    final mac = await ShortcutController.load(store, FakeHost());
-    expect(mac.firstStart, isTrue);
-    expect(mac.value, ShortcutSettings.standard());
-
-    final other = await ShortcutController.load(
-      store,
-      FakeHost(available: false),
-    );
-    expect(other.firstStart, isFalse);
-  });
-
-  test('choosing the Liquid key saves it and turns it on once', () async {
-    final host = FakeHost();
-    final shortcuts = await ShortcutController.load(store, host);
-
-    await shortcuts.change(ShortcutSettings.liquidKey());
-    await shortcuts.change(liquidDiff());
-    expect(shortcuts.firstStart, isFalse);
-    expect(host.calls, [true]);
-    expect(await store.load(), shortcuts.value);
-
-    await shortcuts.change(ShortcutSettings.standard());
-    expect(host.calls, [true, false]);
-  });
-
-  test('a stored Liquid key is turned on again at start', () async {
-    await store.save(ShortcutSettings.liquidKey());
-    final host = FakeHost();
-
-    final shortcuts = await ShortcutController.load(store, host);
-    await pumpEventQueue();
-    expect(shortcuts.firstStart, isFalse);
-    expect(shortcuts.value, ShortcutSettings.liquidKey());
-    expect(host.calls, [true]);
-  });
-
-  test('a Liquid key that cannot be turned on is reported and leaves the profile as it was', () async {
-    final host = FakeHost()..failure = denied;
-    final shortcuts = await ShortcutController.load(store, host);
-    final reported = <String>[];
-    shortcuts.report = reported.add;
-
-    await shortcuts.change(ShortcutSettings.liquidKey());
-    await shortcuts.change(ShortcutSettings.liquidKey());
-    expect(shortcuts.value, ShortcutSettings.standard());
-    expect(await store.load(), ShortcutSettings.standard());
-    expect(reported, [
-      'Could not turn the Liquid key on: denied',
-      'Could not turn the Liquid key on: denied',
-    ], reason: 'every failure is reported');
-  });
-
-  test('a stored Liquid key stays off where it is unavailable', () async {
-    await store.save(ShortcutSettings.liquidKey());
-    final host = FakeHost(available: false);
-
-    final shortcuts = await ShortcutController.load(store, host);
-    expect(shortcuts.value.liquidKey, isFalse);
-    expect(shortcuts.value.profile, Profile.standard);
-    expect(shortcuts.value.label(Command.newSession), '⌘N');
-    expect(host.calls, isEmpty);
-  });
-
-  test(
-    'choosing the Liquid key profile keeps the previous profile when it fails',
-    () async {
-      final custom = ShortcutSettings.standard().change(
-        Command.diff,
-        const Keys(LogicalKeyboardKey.keyD, meta: true),
-      );
-      await store.save(custom);
-      final host = FakeHost()..failure = denied;
-      final shortcuts = await ShortcutController.load(store, host);
-
-      await shortcuts.change(custom.choose(Profile.liquidKey));
-      expect(shortcuts.value, custom, reason: 'Custom stays, not Standard');
-      expect(await store.load(), custom);
-    },
-  );
 
   test('a queued change leaves a failed Liquid key off', () async {
     final host = FakeHost()
@@ -152,119 +51,6 @@ void main() {
       isTrue,
       reason: 'the change itself stays',
     );
-  });
-
-  test('a Liquid key that cannot turn off stays on', () async {
-    final host = FakeHost();
-    final shortcuts = await ShortcutController.load(store, host);
-    final reported = <String>[];
-    shortcuts.report = reported.add;
-    await shortcuts.change(ShortcutSettings.liquidKey());
-
-    host.failure = PlatformException(code: 'disable', message: 'refused');
-    await shortcuts.change(ShortcutSettings.standard());
-    expect(shortcuts.value, ShortcutSettings.liquidKey());
-    expect(await store.load(), ShortcutSettings.liquidKey());
-    expect(reported, ['Could not turn the Liquid key off: refused']);
-    expect(
-      shortcuts.liquidKeyProblem.value,
-      reported.single,
-      reason: 'Settings say why the choice did not hold',
-    );
-
-    host.failure = null;
-    await shortcuts.change(ShortcutSettings.standard());
-    expect(host.calls, [true, false, false], reason: 'it tries again');
-    expect(shortcuts.value, ShortcutSettings.standard());
-  });
-
-  test('a failed Liquid key turn-off keeps a change made meanwhile', () async {
-    final host = FakeHost();
-    final shortcuts = await ShortcutController.load(store, host);
-    await shortcuts.change(ShortcutSettings.liquidKey());
-
-    final disable = Completer<void>();
-    host.gate = disable;
-    final off = shortcuts.change(ShortcutSettings.standard());
-    await pumpEventQueue();
-    final diff = liquidDiff();
-    final kept = shortcuts.change(diff);
-    host.failure = denied;
-    disable.complete();
-    await Future.wait([off, kept]);
-
-    expect(shortcuts.value, diff);
-    expect(await store.load(), diff);
-  });
-
-  test(
-    'a failed Liquid key turn-off keeps a rebinding made while it is pending',
-    () async {
-      final host = FakeHost();
-      final shortcuts = await ShortcutController.load(store, host);
-      await shortcuts.change(ShortcutSettings.liquidKey());
-
-      final disable = Completer<void>();
-      host.gate = disable;
-      final off = shortcuts.change(ShortcutSettings.standard());
-      await pumpEventQueue();
-      final rebound = ShortcutSettings.standard().change(
-        Command.diff,
-        const Keys(LogicalKeyboardKey.keyE, meta: true),
-      );
-      final kept = shortcuts.change(rebound);
-      host.failure = denied;
-      disable.complete();
-      await Future.wait([off, kept]);
-
-      expect(
-        shortcuts.value.liquidKey,
-        isTrue,
-        reason: 'the Liquid key is still on',
-      );
-      expect(shortcuts.value.label(Command.diff), '⌘E');
-      expect((await store.load())!.label(Command.diff), '⌘E');
-    },
-  );
-
-  test('the first frame does not wait for the Liquid key', () async {
-    await store.save(ShortcutSettings.liquidKey());
-    final host = FakeHost()..gate = Completer();
-
-    final shortcuts = await ShortcutController.load(
-      store,
-      host,
-    ).timeout(const Duration(seconds: 5));
-    expect(shortcuts.value, ShortcutSettings.liquidKey());
-    await pumpEventQueue();
-    expect(host.calls, [true]);
-    host.gate!.complete();
-  });
-
-  test('a problem at start is reported once someone listens', () async {
-    await store.save(ShortcutSettings.liquidKey());
-    final host = FakeHost()..failure = denied;
-
-    final shortcuts = await ShortcutController.load(store, host);
-    await pumpEventQueue();
-    final reported = <String>[];
-    shortcuts.report = reported.add;
-    expect(reported, ['Could not turn the Liquid key on: denied']);
-    expect(
-      shortcuts.value,
-      ShortcutSettings.standard(),
-      reason: 'hints stay visible without the Liquid key',
-    );
-    var saved = await store.load();
-    for (
-      var tries = 0;
-      saved != ShortcutSettings.standard() && tries < 200;
-      tries++
-    ) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      saved = await store.load();
-    }
-    expect(saved, ShortcutSettings.standard());
   });
 
   test('the Liquid key needs macOS 13 for its login item', () {

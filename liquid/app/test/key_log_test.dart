@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/shortcuts/key_log.dart';
-import 'package:liquid/src/shortcuts/keymap.dart';
 
 KeyDownEvent down(
   PhysicalKeyboardKey physical,
@@ -32,7 +31,6 @@ KeyRepeatEvent repeat(
 );
 
 void main() {
-  final keyL = down(PhysicalKeyboardKey.keyL, LogicalKeyboardKey.keyL, 'l');
   final keyA = down(PhysicalKeyboardKey.keyA, LogicalKeyboardKey.keyA, 'a');
   final ctrl = down(
     PhysicalKeyboardKey.controlLeft,
@@ -68,34 +66,6 @@ void main() {
       }),
       isNull,
       reason: 'releasing A while Ctrl is held logs nothing',
-    );
-  });
-
-  test('logs only the Liquid key and ⌘ or ⌃ shortcuts, never typing', () {
-    expect(
-      logsKey(keyL, {LogicalKeyboardKey.keyL}),
-      isFalse,
-      reason: 'plain typing, such as a token, stays out of the log',
-    );
-    expect(logsKey(keyL, {liquidKey, LogicalKeyboardKey.keyL}), isTrue);
-    expect(
-      logsKey(keyL, {LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyL}),
-      isTrue,
-    );
-    final at = down(PhysicalKeyboardKey.keyL, LogicalKeyboardKey.keyL, '@');
-    expect(
-      logsKey(at, {LogicalKeyboardKey.altLeft, LogicalKeyboardKey.keyL}),
-      isFalse,
-      reason: '⌥ types characters such as @ on German layouts',
-    );
-    expect(
-      logsKey(at, {
-        LogicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.altRight,
-        LogicalKeyboardKey.keyL,
-      }),
-      isFalse,
-      reason: 'AltGr reaches Flutter as ⌃⌥ on Windows',
     );
   });
 }

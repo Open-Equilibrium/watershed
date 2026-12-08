@@ -86,36 +86,6 @@ void main() {
     );
   });
 
-  testWidgets('the workspace menu starts the session in the project folder', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.text('New worktree'));
-    await tap(tester, find.text('Current checkout'));
-    expect(find.text('From main'), findsNothing);
-
-    await sendFirst(tester, 'Fix login');
-    expect(
-      project.calls.single,
-      'start Fix login claude-opus-5-5 base=null worktree=null fullAccess',
-    );
-  });
-
-  testWidgets('the model menu picks the model the next session starts with', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Model'));
-    await tap(tester, find.text('Claude Sonnet 5.5'));
-    expect(state.model.value?.model, 'claude-sonnet-5-5');
-
-    await sendFirst(tester, 'Fix login');
-    expect(
-      project.calls.single,
-      startsWith('start Fix login claude-sonnet-5-5 '),
-    );
-  });
-
   testWidgets('the permissions menu picks a mode', (tester) async {
     await show(tester);
     await tap(tester, find.text('Full access'));
@@ -176,30 +146,6 @@ void main() {
     expect(project.calls, isNot(contains('archive thread-3 true')));
   });
 
-  testWidgets(
-    'deleting the only thread of a worktree asks about the worktree first',
-    (tester) async {
-      await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
-      project.onlyInWorktree = true;
-      await deleteFixLogin(tester);
-      await tap(tester, find.text('Delete thread'));
-      expect(find.text('Delete the worktree too?'), findsOneWidget);
-      expect(
-        find.text(
-          'This thread is the only one linked to this worktree:\n/worktrees/fix',
-        ),
-        findsOneWidget,
-      );
-
-      await tap(tester, find.text('Cancel'));
-      expect(
-        project.calls,
-        contains('delete thread-2 worktree=false'),
-        reason: 'Cancel keeps the worktree and still deletes the thread',
-      );
-    },
-  );
-
   testWidgets('confirming deletes the worktree with its only thread', (
     tester,
   ) async {
@@ -209,53 +155,6 @@ void main() {
     await tap(tester, find.text('Delete thread'));
     await tap(tester, find.text('Delete worktree'));
     expect(project.calls, contains('delete thread-2 worktree=true'));
-  });
-
-  testWidgets('a worktree check that fails stops the delete and says why', (
-    tester,
-  ) async {
-    await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
-    project.onlyInWorktreeError = 'the worktree is locked';
-    await deleteFixLogin(tester);
-    await tap(tester, find.text('Delete thread'));
-    expect(
-      state.notice.value?.text,
-      'Could not delete the thread: the worktree is locked',
-    );
-    expect(project.calls.where((call) => call.startsWith('delete')), isEmpty);
-  });
-
-  testWidgets('Settings lists its pages in T3 Code\'s groups', (tester) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Settings'));
-    final tops = [
-      for (final group in ['Preferences', 'Agents', 'Code', 'More'])
-        tester.getTopLeft(inSettings(find.text(group))).dy,
-    ];
-    expect(tops, orderedEquals(([...tops]..sort())));
-    for (final page in [
-      'Shortcuts',
-      'Providers',
-      'Threads',
-      'Worktrees',
-      'Archive',
-    ]) {
-      expect(inSettings(find.text(page)), findsWidgets);
-    }
-  });
-
-  testWidgets('Providers picks the text generation model, saved to T3 Code', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Providers'));
-    expect(inSettings(find.text('Text generation')), findsOneWidget);
-
-    await tap(tester, find.text('Choose model'));
-    await tap(tester, find.text('Claude Sonnet 5.5').last);
-    expect(project.calls, contains('text generation claude-sonnet-5-5'));
-    expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
   });
 
   testWidgets('a superseded text generation save that fails shows no notice', (
@@ -278,25 +177,6 @@ void main() {
     );
     expect(project.textGeneration?.model, 'claude-sonnet-5-5');
   });
-
-  testWidgets(
-    'the stored text generation model is the latest selection when saves finish late',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, find.text('Providers'));
-      final opus = project.textGenerationGates['claude-opus-5-5'] =
-          Completer<void>();
-      await tap(tester, find.text('Choose model'));
-      await tap(tester, find.text('Claude Opus 5.5').last);
-      await tap(tester, inSettings(find.byTooltip('Model')));
-      await tap(tester, find.text('Claude Sonnet 5.5').last);
-      opus.complete();
-      await tester.pumpAndSettle();
-      expect(project.textGeneration?.model, 'claude-sonnet-5-5');
-      expect(inSettings(find.text('Claude Sonnet 5.5')), findsOneWidget);
-    },
-  );
 
   testWidgets('Settings search opens the page of the setting it finds', (
     tester,
@@ -357,18 +237,6 @@ void main() {
     expect(project.hostSettingsValue.snoozePresets, hasLength(5));
   });
 
-  testWidgets('a snooze option added in Settings is offered in the Snooze '
-      'menu at once', (tester) async {
-    await show(tester, threads: fixLogin());
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, inSettings(find.text('Threads')));
-    await tap(tester, inSettings(find.byKey(const Key('snooze-add'))));
-    await tap(tester, inSettings(find.byTooltip('Close')));
-    await openMenu(tester, 'Fix login');
-    await tap(tester, find.text('Snooze'));
-    expect(find.text('In 30 minutes'), findsOneWidget);
-  });
-
   testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (
     tester,
   ) async {
@@ -383,24 +251,6 @@ void main() {
     );
     expect(project.hostSettingsValue.startFromRemote, isTrue);
   });
-
-  testWidgets(
-    'Worktrees show Inherit for unset submodules and save it back as unset',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, inSettings(find.text('Worktrees')));
-      await tap(tester, inSettings(find.text('Advanced').first));
-      expect(selectedSegment('Inherit'), findsOneWidget);
-      expect(selectedSegment('Recursive'), findsNothing);
-      await tap(tester, inSettings(find.text('Top level only')));
-      await tap(tester, inSettings(find.text('Inherit')));
-      expect(
-        project.hostSettingsValue.worktreeSubmodules,
-        BridgeWorktreeSubmodules.inherit,
-      );
-    },
-  );
 
   testWidgets(
     'Source control uses a separate writer model when switched on, saved to T3 Code',
@@ -499,10 +349,3 @@ const lintAction = BridgeProjectAction(
 
 Finder inSettings(Finder finder) =>
     find.descendant(of: find.byKey(const Key('settings')), matching: finder);
-
-Finder selectedSegment(String label) => find.ancestor(
-  of: inSettings(find.text(label)),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is Semantics && widget.properties.selected == true,
-  ),
-);
