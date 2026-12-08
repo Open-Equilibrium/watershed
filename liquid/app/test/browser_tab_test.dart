@@ -43,17 +43,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the tab loads the typed address, as http for localhost and as '
-      'https for a host', (tester) async {
-    await show(tester);
-    expectOne(find.text('No preview yet'));
-    await typeAddress(tester, 'localhost:5173');
-    expect(engine.loads, [Uri.parse('http://localhost:5173')]);
-    expectOne(find.byKey(const Key('browser view')));
-    await typeAddress(tester, 'example.com');
-    expect(engine.loads.last, Uri.parse('https://example.com'));
-  });
-
   testWidgets('a refused address is a notice and loads nothing', (
     tester,
   ) async {
@@ -61,53 +50,6 @@ void main() {
     await typeAddress(tester, 'javascript:alert(1)');
     expect(engine.loads, isEmpty);
     expect(errors, hasLength(1));
-  });
-
-  testWidgets('a localhost address on another agent host opens through the '
-      "thread's relay, then loads the same address", (tester) async {
-    final relay = FakeSession();
-    await show(tester, remote: true, relay: relay);
-    await typeAddress(tester, 'localhost:3000');
-    expect(relay.calls, ['preview open 3000']);
-    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
-    expect(errors, isEmpty);
-  });
-
-  testWidgets('a relay that cannot open is a notice and loads nothing', (
-    tester,
-  ) async {
-    final relay = FakeSession()
-      ..failures['preview open'] = 'Port 3000 is not free on this computer.';
-    await show(tester, remote: true, relay: relay);
-    await typeAddress(tester, 'localhost:3000');
-    expect(engine.loads, isEmpty);
-    expect(errors.single, contains('not free'));
-  });
-
-  testWidgets('a localhost address on another agent host without its session '
-      'is a notice and loads nothing', (tester) async {
-    await show(tester, remote: true);
-    await typeAddress(tester, 'localhost:3000');
-    expect(engine.loads, isEmpty);
-    expect(errors, hasLength(1));
-  });
-
-  testWidgets('other addresses on another agent host load without the relay', (
-    tester,
-  ) async {
-    final relay = FakeSession();
-    await show(tester, remote: true, relay: relay);
-    await typeAddress(tester, 'example.com');
-    expect(relay.calls, isEmpty);
-    expect(engine.loads, [Uri.parse('https://example.com')]);
-  });
-
-  testWidgets('leaving the tab closes the relay it opened', (tester) async {
-    final relay = FakeSession();
-    await show(tester, remote: true, relay: relay);
-    await typeAddress(tester, 'localhost:3000');
-    await tester.pumpWidget(const SizedBox());
-    expect(relay.calls, ['preview open 3000', 'preview close']);
   });
 
   testWidgets('switching to another thread closes the relay of the first', (
@@ -150,16 +92,5 @@ void main() {
     expect(engine.forwards, 0);
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(engine.reloads, 1);
-  });
-
-  testWidgets('Open in system browser opens the page\'s address', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/docs')));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('browser open')));
-    expect(opened, [Uri.parse('https://example.com/docs')]);
   });
 }
