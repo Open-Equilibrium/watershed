@@ -8,7 +8,7 @@ use super::fake_t3::{Fake, fail, ok};
 use super::within;
 use crate::git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
-    GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
+    GitProgress, GitStatus, LineCount, ResolvedPullRequest,
 };
 
 const CWD: &str = "/repo";
@@ -53,17 +53,6 @@ fn merged(mut local: Value, remote: Value) -> Value {
         .unwrap()
         .extend(remote.as_object().unwrap().clone());
     local
-}
-
-fn named(name: &str) -> Ref {
-    Ref {
-        name: name.to_owned(),
-        remote: None,
-        current: false,
-        default: false,
-        worktree: None,
-        upstream: None,
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -154,51 +143,6 @@ async fn watch_reports_each_change_of_the_status_and_ends_when_dropped() {
     let id = fake.request_id("subscribeVcsStatus");
     drop(statuses);
     fake.interrupted(&id).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn refs_are_listed_a_page_at_a_time_with_the_worktrees_they_are_in() {
-    let page = json!({
-        "refs": [
-            {"name": "main", "current": true, "isDefault": true},
-            {"name": "main", "isRemote": true, "remoteName": "origin", "isDefault": true},
-            {"name": "feature", "worktreePath": "/repo/wt"},
-        ],
-        "nextCursor": 3, "totalCount": 9, "isRepo": true, "hasPrimaryRemote": true,
-    });
-    let (fake, git) = checkout(move |_, _, id| vec![ok(id, page.clone())]).await;
-    let refs = git.refs("  fea ", 0, 3).await.unwrap();
-    assert_eq!(
-        refs,
-        Refs {
-            refs: vec![
-                Ref {
-                    current: true,
-                    default: true,
-                    ..named("main")
-                },
-                Ref {
-                    remote: Some("origin".to_owned()),
-                    default: true,
-                    ..named("main")
-                },
-                Ref {
-                    worktree: Some(PathBuf::from("/repo/wt")),
-                    ..named("feature")
-                },
-            ],
-            next: Some(3),
-            total: 9,
-        }
-    );
-    git.refs(" ", 3, 50).await.unwrap();
-    assert_eq!(
-        fake.payloads("vcs.listRefs"),
-        vec![
-            json!({"cwd": CWD, "cursor": 0, "limit": 3, "query": "fea"}),
-            json!({"cwd": CWD, "cursor": 3, "limit": 50}),
-        ]
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -207,9 +207,7 @@ pub use new_run::{
 
 mod productive_run;
 #[cfg(test)]
-pub(crate) use productive_run::{
-    execute_reserved_productive_recovery, run_productive_session_with_provider,
-};
+pub(crate) use productive_run::run_productive_session_with_provider;
 
 mod resume_run;
 pub use resume_run::{

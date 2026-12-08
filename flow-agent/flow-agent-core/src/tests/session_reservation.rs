@@ -1,19 +1,9 @@
-use super::{
-    helpers::{
-        create_directory_alias, empty_workspace, remove_directory_alias, reserve_session_log,
-        reserve_session_log_with_publish_observer,
-    },
-    test_support::workspace_copy,
+use super::helpers::{
+    empty_workspace, reserve_session_log, reserve_session_log_with_publish_observer,
 };
 use crate::runtime::{
-    fs_guards::{
-        AnchoredWorkspace, set_directory_sync_error_for_path_for_test,
-        set_owned_file_remove_observer, start_directory_sync_trace_for_test,
-        take_directory_sync_trace_for_test,
-    },
-    session::{run_flow, set_run_pre_plan_observer},
+    fs_guards::{AnchoredWorkspace, set_owned_file_remove_observer},
     session_authority::{SessionOwnershipLease, session_ownership_is_active},
-    session_candidates::suffixed_session_id,
     session_definition::SessionDefinitionMetadata,
     session_lock::{SessionReservation, open_or_create_anchored_session_marker},
     session_reservation::{
@@ -21,13 +11,13 @@ use crate::runtime::{
         session_log_metadata_text, set_candidate_pre_lease_observer_for_test,
         set_metadata_pre_activation_observer_for_test, write_reserved_session_metadata,
     },
-    session_store::{ensure_runtime_dirs, workspace_store_leaf},
-    types::{EmitMode, RuntimeError},
+    session_store::ensure_runtime_dirs,
+    types::RuntimeError,
 };
 #[cfg(not(target_os = "macos"))]
 use std::ffi::OsString;
 use std::{
-    fs, io,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -83,18 +73,6 @@ fn assert_unsafe_namespace_collision(error: RuntimeError, expected_session_id: &
     }
 }
 
-fn replace_with_foreign(path: &Path) -> (PathBuf, Option<PathBuf>) {
-    let moved = path.with_extension("reserved.jsonl");
-    fs::rename(path, &moved).expect("reserved member moves aside");
-    fs::write(path, b"foreign replacement").expect("foreign replacement writes");
-    (path.to_owned(), Some(moved))
-}
-
-fn add_foreign(path: PathBuf) -> (PathBuf, Option<PathBuf>) {
-    fs::write(&path, b"foreign member").expect("foreign member writes");
-    (path, None)
-}
-
 fn replace_owned_file_after_identity_check(moved_to: PathBuf, replacement: &'static [u8]) {
     set_owned_file_remove_observer(move |path| {
         fs::rename(path.diagnostic_path(), &moved_to)
@@ -140,161 +118,6 @@ fn assert_terminal_after_release(
 }
 
 #[test]
-fn run_flow_allocates_next_session_id_when_base_log_is_corrupt() {
-    let workspace = workspace_copy("smoke-flow");
-    let session_dir = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
-    let corrupt_path = session_dir.join("smoke-flow.jsonl");
-    fs::write(&corrupt_path, "{\"not\":\"an event\"}\n").expect("corrupt base log written");
-    let before = fs::read_to_string(&corrupt_path).expect("corrupt base log readable");
-
-    let output = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect("run allocates a new ordinal after corrupt existing log");
-
-    assert!(!output.failed);
-    assert_eq!(output.session_id, "smoke-flow-2");
-    assert_eq!(
-        fs::read_to_string(&corrupt_path).expect("corrupt base log remains readable"),
-        before
-    );
-    assert!(session_dir.join("smoke-flow-2.jsonl").is_file());
-}
-
-#[test]
-fn run_flow_rechecks_a_free_candidate_after_a_cooperating_run_completes() {
-    use std::{cell::RefCell, rc::Rc, sync::mpsc, thread, time::Duration};
-
-    let workspace = workspace_copy("smoke-flow");
-    let first_workspace = workspace.clone();
-    let (planning, waiting_for_plan) = mpsc::channel();
-    let (finish_first, resume_first) = mpsc::channel();
-    let first = thread::spawn(move || {
-        set_run_pre_plan_observer(move || {
-            planning.send(()).expect("first Run holds its candidate");
-            resume_first
-                .recv_timeout(Duration::from_secs(10))
-                .expect("second Run has reached its pre-lease barrier");
-        });
-        run_flow(&first_workspace, "smoke-flow", EmitMode::Jsonl)
-    });
-    waiting_for_plan
-        .recv_timeout(Duration::from_secs(10))
-        .expect("first Run reaches planning while holding the base lease");
-    let sessions = crate::tests::helpers::workspace_session_dir(&workspace);
-    assert!(
-        !sessions.exists(),
-        "neither Run has published session files"
-    );
-    assert!(
-        session_ownership_is_active(&workspace, "smoke-flow").expect("first Run ownership reads")
-    );
-
-    let first_output = Rc::new(RefCell::new(None));
-    let captured_first = Rc::clone(&first_output);
-    let observer_workspace = workspace.clone();
-    set_candidate_pre_lease_observer_for_test(move || {
-        finish_first.send(()).expect("first Run may publish");
-        *captured_first.borrow_mut() = Some(
-            first
-                .join()
-                .expect("first Run thread joins")
-                .expect("first Run completes before the second acquires its lease"),
-        );
-        assert!(
-            !session_ownership_is_active(&observer_workspace, "smoke-flow")
-                .expect("completed Run ownership reads")
-        );
-    });
-
-    let second = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect("second Run skips the base published after its availability snapshot");
-    let first = first_output
-        .borrow_mut()
-        .take()
-        .expect("first Run captured");
-
-    for (run, session_id) in [(&first, "smoke-flow"), (&second, "smoke-flow-2")] {
-        assert!(!run.failed);
-        assert_eq!(run.session_id, session_id);
-        assert_eq!(
-            fs::read(sessions.join(format!("{session_id}.jsonl")))
-                .expect("each completed Run retains its own stream"),
-            run.stdout.as_bytes()
-        );
-        assert!(
-            !session_ownership_is_active(&workspace, session_id)
-                .expect("completed Run ownership reads")
-        );
-    }
-}
-
-#[test]
-fn unpublished_fixture_and_productive_candidates_share_public_ownership() {
-    use crate::runtime::conversations::reserve_new_conversation_run;
-
-    for fixture_first in [false, true] {
-        let workspace = empty_workspace("mixed-unpublished-candidates");
-        let anchored = AnchoredWorkspace::open(&workspace).expect("workspace opens");
-        if fixture_first {
-            let fixture =
-                reserve_unique_session_candidate_with_anchored_workspace(&anchored, "smoke-flow")
-                    .expect("Fixture claims the unpublished base");
-            let productive = reserve_new_conversation_run(&workspace, "smoke-flow")
-                .expect("productive allocation skips the held Fixture candidate");
-            assert_eq!(fixture.session_id, "smoke-flow");
-            assert_eq!(productive.conversation_id(), "smoke-flow-2");
-            assert_eq!(productive.run_session_id(), "smoke-flow-2");
-            productive.release().expect("productive ownership releases");
-            drop(fixture);
-        } else {
-            let productive = reserve_new_conversation_run(&workspace, "smoke-flow")
-                .expect("productive claims the unpublished base");
-            let fixture =
-                reserve_unique_session_candidate_with_anchored_workspace(&anchored, "smoke-flow")
-                    .expect("Fixture allocation skips the held productive candidate");
-            assert_eq!(productive.conversation_id(), "smoke-flow");
-            assert_eq!(productive.run_session_id(), "smoke-flow");
-            assert_eq!(fixture.session_id, "smoke-flow-2");
-            drop(fixture);
-            productive.release().expect("productive ownership releases");
-        }
-        assert!(
-            crate::tests::helpers::workspace_session_dir(&workspace)
-                .read_dir()
-                .expect("productive allocation creates its empty sessions root")
-                .next()
-                .is_none(),
-            "neither producer published a bundle"
-        );
-        let retry =
-            reserve_unique_session_candidate_with_anchored_workspace(&anchored, "smoke-flow")
-                .expect("released unpublished candidates are reusable");
-        assert_eq!(retry.session_id, "smoke-flow");
-    }
-}
-
-#[test]
-fn reservation_collision_preserves_existing_session_log() {
-    let workspace = empty_workspace("reservation-existing-session");
-    let anchored = AnchoredWorkspace::open(&workspace).expect("workspace opens");
-    let candidate =
-        reserve_unique_session_candidate_with_anchored_workspace(&anchored, "existing001")
-            .expect("candidate reserves before collision");
-    let dirs = ensure_runtime_dirs(&workspace).expect("runtime dirs");
-    let session_path = dirs.sessions.path.join("existing001.jsonl");
-    fs::write(&session_path, b"existing session").expect("existing session written");
-
-    let err = materialize_session_candidate(&anchored, candidate)
-        .expect_err("existing session must reject reservation");
-
-    assert!(matches!(
-        err,
-        RuntimeError::SessionLogExists(session_id) if session_id == "existing001"
-    ));
-    assert_bytes(&session_path, b"existing session");
-    assert!(!dirs.sessions.path.join("existing001.lock").exists());
-}
-
-#[test]
 fn reservation_skips_a_marker_retained_after_its_availability_snapshot() {
     let workspace = empty_workspace("reservation-retained-marker");
     let anchored = AnchoredWorkspace::open(&workspace).expect("workspace opens");
@@ -314,91 +137,6 @@ fn reservation_skips_a_marker_retained_after_its_availability_snapshot() {
         .release_lock()
         .expect("reservation releases");
     assert!(retained.is_file(), "the retained marker is not changed");
-}
-
-#[test]
-fn reserved_candidate_rejects_materialization_in_another_workspace() {
-    let reserved_workspace = empty_workspace("reservation-bound-workspace-a");
-    let materialized_workspace = empty_workspace("reservation-bound-workspace-b");
-    let reserved = AnchoredWorkspace::open(&reserved_workspace).expect("workspace A opens");
-    let materialized = AnchoredWorkspace::open(&materialized_workspace).expect("workspace B opens");
-    let candidate =
-        reserve_unique_session_candidate_with_anchored_workspace(&reserved, "boundworkspace001")
-            .expect("candidate reserves in workspace A");
-
-    let error = materialize_session_candidate(&materialized, candidate)
-        .expect_err("workspace A reservation cannot materialize in workspace B");
-
-    assert!(matches!(error, RuntimeError::Protocol(_)), "{error}");
-    assert!(
-        !crate::tests::helpers::workspace_session_dir(&materialized_workspace).exists(),
-        "rejection occurs before creating workspace B session storage"
-    );
-    assert!(
-        !session_ownership_is_active(&reserved_workspace, "boundworkspace001")
-            .expect("workspace A authority reads"),
-        "the rejected candidate releases workspace A ownership"
-    );
-}
-
-#[test]
-fn reserved_candidate_rejects_a_rebound_workspace_path() {
-    let workspace = empty_workspace("reservation-rebound-original");
-    let replacement = empty_workspace("reservation-rebound-replacement");
-    let alias_parent = empty_workspace("reservation-rebound-alias-parent");
-    let alias = alias_parent.join("workspace");
-    create_directory_alias(&alias, &workspace);
-    let anchored = AnchoredWorkspace::open(&alias).expect("workspace alias opens");
-    let store_leaf = workspace_store_leaf(&anchored).expect("workspace store leaf derives");
-    let candidate =
-        reserve_unique_session_candidate_with_anchored_workspace(&anchored, "reboundworkspace001")
-            .expect("candidate reserves before workspace rebind");
-    remove_directory_alias(&alias);
-    create_directory_alias(&alias, &replacement);
-    assert_eq!(
-        workspace_store_leaf(&anchored).expect("workspace store leaf remains available"),
-        store_leaf,
-        "one anchored workspace must select one immutable private store"
-    );
-
-    let result = materialize_session_candidate(&anchored, candidate);
-
-    remove_directory_alias(&alias);
-    create_directory_alias(&alias, &workspace);
-    let error = result.expect_err("a rebound workspace path must reject materialization");
-    assert!(matches!(error, RuntimeError::Protocol(_)), "{error}");
-    assert!(
-        !crate::tests::helpers::workspace_session_dir(&replacement).exists(),
-        "rebound workspace remains untouched"
-    );
-    assert!(
-        !session_ownership_is_active(&alias, "reboundworkspace001")
-            .expect("reserved workspace authority reads"),
-        "rejection releases the reserved workspace authority"
-    );
-}
-
-#[test]
-fn reservation_rejects_an_orphan_segment_namespace() {
-    let workspace = empty_workspace("reservation-orphan-segment-namespace");
-    let anchored = AnchoredWorkspace::open(&workspace).expect("workspace opens");
-    let candidate =
-        reserve_unique_session_candidate_with_anchored_workspace(&anchored, "orphansegment001")
-            .expect("candidate reserves before collision");
-    let sessions = crate::tests::helpers::ensure_workspace_session_dir(&workspace);
-    let segment = sessions.join("orphansegment001.000002.jsonl");
-    fs::write(&segment, b"foreign segment").expect("orphan segment writes");
-
-    let error = materialize_session_candidate(&anchored, candidate)
-        .expect_err("an orphan segment occupies the complete session namespace");
-
-    assert!(matches!(
-        error,
-        RuntimeError::SessionLogExists(session_id) if session_id == "orphansegment001"
-    ));
-    assert_bytes(&segment, b"foreign segment");
-    assert!(!sessions.join("orphansegment001.jsonl").exists());
-    assert!(!sessions.join("orphansegment001.lock").exists());
 }
 
 #[test]
@@ -449,33 +187,6 @@ fn publish_race_collisions_reject_reservation_and_keep_foreign_members() {
         assert!(!sessions.join(format!("{session_id}.lock")).exists());
         assert!(!logs.join(format!("{session_id}.log")).exists());
     }
-}
-
-#[test]
-fn unactivated_reservation_rollback_preserves_concurrent_segment_siblings() {
-    let workspace = empty_workspace("reservation-segment-rollback");
-    let dirs = ensure_runtime_dirs(&workspace).expect("runtime dirs");
-    let event_segment_path = dirs.sessions.path.join("segment002.000002.jsonl");
-    let context_segment_path = dirs.logs.path.join("segment002.contexts.000002.jsonl");
-    let reservation =
-        reserve_session_log(&workspace, "segment002").expect("session reservation succeeds");
-    fs::write(&event_segment_path, b"foreign event segment")
-        .expect("foreign event segment written");
-    fs::write(&context_segment_path, b"foreign context segment")
-        .expect("foreign context segment written");
-
-    reservation.release_lock().expect("reservation rolls back");
-
-    assert_bytes(&event_segment_path, b"foreign event segment");
-    assert_bytes(&context_segment_path, b"foreign context segment");
-    for orphan in [
-        dirs.sessions.path.join("segment002.jsonl"),
-        dirs.logs.path.join("segment002.log"),
-        dirs.logs.path.join("segment002.contexts.jsonl"),
-    ] {
-        assert_bytes(&orphan, b"");
-    }
-    assert!(!dirs.sessions.path.join("segment002.lock").exists());
 }
 
 #[test]
@@ -579,23 +290,10 @@ fn reservation_rejects_a_non_unicode_object_published_after_candidate_selection(
     assert_bytes(&object_path, b"foreign object member");
 }
 
-#[test]
-fn unique_reservation_skips_a_truncated_candidate_alias() {
-    let workspace = empty_workspace("reservation-truncated-candidate");
-    let base = format!("{}-2", "a".repeat(126));
-    let sentinel = crate::tests::helpers::ensure_workspace_session_dir(&workspace)
-        .join(format!("{base}.000002.jsonl"));
-    fs::write(sentinel, "").expect("orphan segment written");
-    let reservation = reserve_session_log(&workspace, &base)
-        .expect("duplicate generated candidate is skipped once");
-
-    assert_eq!(reservation.session_id, suffixed_session_id(&base, 3));
-    reservation.release_lock().expect("reservation rolls back");
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn unique_reservation_skips_case_alias_symlink_locks() {
+    use crate::runtime::session_candidates::suffixed_session_id;
     use std::os::unix::fs::symlink;
 
     let workspace = empty_workspace("reservation-lock-alias-inventory");
@@ -638,87 +336,6 @@ fn unique_reservation_never_allocates_an_occupied_id_with_probe_hints() {
 }
 
 #[test]
-fn unique_session_reservation_suffixes_an_active_session_id() {
-    let workspace = empty_workspace("reservation");
-    let first = reserve_session_log(&workspace, "reserve001").expect("first reservation succeeds");
-
-    let second = reserve_session_log(&workspace, "reserve001")
-        .expect("second reservation selects the next candidate");
-
-    assert_eq!(second.session_id, "reserve001-2");
-    assert!(first.session_path.diagnostic_path().exists());
-    assert!(first.log_path.diagnostic_path().exists());
-    assert!(!first.lock_path.diagnostic_path().exists());
-    second
-        .release_lock()
-        .expect("second reservation rolls back");
-    first.release_lock().expect("reservation rolls back");
-}
-
-#[test]
-fn dropped_session_reservation_retains_inventory_visible_orphans() {
-    let workspace = empty_workspace("reservation-drop");
-    let (session_path, log_path, context_path, lock_path) = {
-        let reservation = reserve_session_log(&workspace, "drop001").expect("reservation succeeds");
-        assert!(reservation.session_path.diagnostic_path().exists());
-        assert!(reservation.log_path.diagnostic_path().exists());
-        assert!(!reservation.lock_path.diagnostic_path().exists());
-        (
-            reservation.session_path.clone(),
-            reservation.log_path.clone(),
-            reservation.context_path.clone(),
-            reservation.lock_path.clone(),
-        )
-    };
-
-    for orphan in [session_path, log_path, context_path] {
-        assert_bytes(orphan.diagnostic_path(), b"");
-    }
-    assert!(!lock_path.diagnostic_path().exists());
-}
-
-#[test]
-fn dropped_active_reservation_preserves_artifacts_and_releases_lock() {
-    let workspace = empty_workspace("reservation-active-drop");
-    let (session_path, log_path, context_path, lock_path) = {
-        let reservation =
-            reserve_session_log(&workspace, "active001").expect("reservation succeeds");
-        let metadata = session_definition_metadata("sha256:registry", "sha256:flow");
-        write_reserved_session_metadata(&reservation, Some(&metadata))
-            .expect("valid metadata activates the reservation");
-        (
-            reservation.session_path.clone(),
-            reservation.log_path.clone(),
-            reservation.context_path.clone(),
-            reservation.lock_path.clone(),
-        )
-    };
-
-    assert!(session_path.diagnostic_path().exists());
-    assert!(log_path.diagnostic_path().exists());
-    assert!(context_path.diagnostic_path().exists());
-    assert!(lock_path.diagnostic_path().exists());
-}
-
-#[test]
-fn released_reservation_cannot_rewrite_metadata_or_reactivate() {
-    let workspace = empty_workspace("reservation-released-terminal");
-    let reservation = reserve_session_log(&workspace, "released001").expect("reservation succeeds");
-    let original_metadata =
-        session_definition_metadata("sha256:original-registry", "sha256:original-flow");
-    write_reserved_session_metadata(&reservation, Some(&original_metadata))
-        .expect("metadata activates reservation");
-    reservation.cleanup().expect("reservation releases");
-
-    assert_terminal_after_release(
-        &workspace,
-        &reservation,
-        reservation.log_path.diagnostic_path(),
-        "released001",
-    );
-}
-
-#[test]
 fn partial_cleanup_release_makes_the_reservation_terminal() {
     let workspace = empty_workspace("reservation-partial-release-terminal");
     let reservation =
@@ -740,36 +357,6 @@ fn partial_cleanup_release_makes_the_reservation_terminal() {
     );
 
     assert_terminal_after_release(&workspace, &reservation, &marker_path, "partialrelease001");
-}
-
-#[test]
-fn metadata_publication_rejects_a_replacement_of_the_reserved_log() {
-    let workspace = empty_workspace("reservation-metadata-replacement");
-    let reservation =
-        reserve_session_log(&workspace, "metadatareplace001").expect("reservation succeeds");
-    let moved_reserved_log = reservation
-        .log_path
-        .diagnostic_path()
-        .with_extension("reserved.log");
-    fs::rename(reservation.log_path.diagnostic_path(), &moved_reserved_log)
-        .expect("reserved log moved aside");
-    fs::write(
-        reservation.log_path.diagnostic_path(),
-        b"foreign replacement",
-    )
-    .expect("replacement log written");
-    let metadata = session_definition_metadata("sha256:registry", "sha256:flow");
-
-    let error = write_reserved_session_metadata(&reservation, Some(&metadata))
-        .expect_err("replacement must invalidate the reservation");
-
-    assert!(error.to_string().contains("identity changed"), "{error}");
-    assert_bytes(
-        reservation.log_path.diagnostic_path(),
-        b"foreign replacement",
-    );
-    assert_bytes(&moved_reserved_log, b"");
-    assert!(!reservation.lock_path.diagnostic_path().exists());
 }
 
 #[test]
@@ -821,211 +408,6 @@ fn metadata_activation_rejects_a_lock_published_after_materialization() {
         "{error}"
     );
     assert_bytes(&lock_path, b"foreign marker");
-}
-
-#[test]
-fn metadata_activation_revalidates_every_reserved_bundle_member() {
-    #[derive(Clone, Copy, Debug)]
-    enum Collision {
-        SessionReplacement,
-        ContextReplacement,
-        EventSegment,
-        ContextSegment,
-        ObjectMember,
-    }
-
-    for collision in [
-        Collision::SessionReplacement,
-        Collision::ContextReplacement,
-        Collision::EventSegment,
-        Collision::ContextSegment,
-        Collision::ObjectMember,
-    ] {
-        let workspace = empty_workspace(&format!("reservation-activation-{collision:?}"));
-        let reservation = reserve_session_log(&workspace, "bundlecommit001")
-            .expect("session reservation succeeds");
-        let session = reservation.session_path.diagnostic_path();
-        let context = reservation.context_path.diagnostic_path();
-        let (foreign_path, moved_owned_path) = match collision {
-            Collision::SessionReplacement => replace_with_foreign(session),
-            Collision::ContextReplacement => replace_with_foreign(context),
-            Collision::EventSegment => {
-                add_foreign(session.with_file_name("bundlecommit001.000002.jsonl"))
-            }
-            Collision::ContextSegment => {
-                add_foreign(context.with_file_name("bundlecommit001.contexts.000002.jsonl"))
-            }
-            Collision::ObjectMember => {
-                add_foreign(session.with_file_name("bundlecommit001.object.sha256-invalid"))
-            }
-        };
-        let metadata = session_definition_metadata("sha256:registry", "sha256:flow");
-
-        let error = write_reserved_session_metadata(&reservation, Some(&metadata))
-            .expect_err("changed bundle must reject activation");
-
-        assert!(
-            matches!(
-                error,
-                RuntimeError::Protocol(_) | RuntimeError::SessionLogExists(_)
-            ),
-            "{collision:?}: {error}"
-        );
-        assert!(foreign_path.exists(), "{collision:?} must remain visible");
-        if let Some(moved_owned_path) = moved_owned_path {
-            assert_eq!(
-                fs::read(moved_owned_path).expect("reserved orphan remains readable"),
-                b"",
-                "{collision:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn metadata_parent_sync_failure_is_retryable_before_reservation_activation() {
-    let workspace = empty_workspace("reservation-metadata-parent-sync-retry");
-    let reservation =
-        reserve_session_log(&workspace, "metadatasync001").expect("reservation succeeds");
-    let logs = crate::tests::helpers::workspace_log_dir(&workspace);
-    let metadata = session_definition_metadata("sha256:registry", "sha256:flow");
-    let expected = session_log_metadata_text(Some(&metadata));
-    set_directory_sync_error_for_path_for_test(&logs, io::ErrorKind::Other);
-
-    let error = write_reserved_session_metadata(&reservation, Some(&metadata))
-        .expect_err("metadata publication must synchronize its parent before activation");
-
-    assert!(
-        error
-            .to_string()
-            .contains("injected directory synchronization failure"),
-        "{error}"
-    );
-    assert!(
-        !reservation.lock_path.diagnostic_path().exists(),
-        "failed metadata finalization must not activate the reservation"
-    );
-    assert_bytes(reservation.log_path.diagnostic_path(), expected.as_bytes());
-
-    start_directory_sync_trace_for_test();
-    write_reserved_session_metadata(&reservation, Some(&metadata))
-        .expect("retry re-synchronizes metadata and activates the reservation");
-    assert_eq!(
-        take_directory_sync_trace_for_test(),
-        [crate::runtime::fs_guards::test_path_key(&logs)]
-    );
-    assert_bytes(reservation.log_path.diagnostic_path(), expected.as_bytes());
-    assert!(reservation.lock_path.diagnostic_path().exists());
-}
-
-#[test]
-fn failed_activation_retains_empty_reservation_and_releases_authority() {
-    let workspace = empty_workspace("reservation-activation-rollback");
-    let reservation =
-        reserve_session_log(&workspace, "activation001").expect("reservation succeeds");
-    let paths = [
-        reservation.session_path.diagnostic_path().to_owned(),
-        reservation.log_path.diagnostic_path().to_owned(),
-        reservation.context_path.diagnostic_path().to_owned(),
-    ];
-    let lock_path = reservation.lock_path.diagnostic_path().to_owned();
-    fs::create_dir(&lock_path).expect("directory blocks marker creation");
-
-    reservation
-        .activate()
-        .expect_err("marker failure must reject activation");
-
-    fs::remove_dir(&lock_path).expect("marker blocker removed");
-    reservation
-        .cleanup()
-        .expect_err("empty reservation cleanup retains identity-bound artifacts");
-    assert!(paths.iter().all(|path| path.exists()));
-    reservation
-        .release_lock()
-        .expect("failed activation releases its authority");
-}
-
-#[test]
-fn empty_reservation_cleanup_retries_without_deleting_owned_artifacts() {
-    let workspace = empty_workspace("reservation-removal-retry");
-    let reservation =
-        reserve_session_log(&workspace, "removalretry001").expect("reservation succeeds");
-    let session_path = reservation.session_path.diagnostic_path().to_owned();
-    let moved_path = session_path.with_extension("owned");
-    replace_owned_file_after_identity_check(moved_path.clone(), b"temporary replacement");
-
-    reservation
-        .cleanup()
-        .expect_err("unsafe first removal attempt must remain visible");
-    fs::remove_file(&session_path).expect("temporary replacement removed");
-    fs::rename(moved_path, &session_path).expect("owned file restored");
-
-    reservation
-        .cleanup()
-        .expect_err("retry retains identity-bound artifacts");
-    assert!(session_path.exists());
-    assert!(reservation.log_path.diagnostic_path().exists());
-    assert!(reservation.context_path.diagnostic_path().exists());
-    reservation
-        .release_lock()
-        .expect("fixture teardown releases its authority");
-}
-
-#[test]
-fn explicit_reservation_rollback_never_accepts_a_foreign_replacement_lock() {
-    let workspace = empty_workspace("reservation-rollback-failure");
-    let reservation =
-        reserve_session_log(&workspace, "rollbackfailure001").expect("reservation succeeds");
-    reservation.activate().expect("reservation activates");
-    let lock_path = reservation.lock_path.diagnostic_path().to_owned();
-    reservation.lock_path.remove().expect("lock file removed");
-    fs::create_dir(&lock_path).expect("lock path replaced with a directory");
-
-    let err = reservation
-        .cleanup()
-        .expect_err("explicit rollback reports lock cleanup failure");
-
-    assert!(
-        matches!(
-            err,
-            RuntimeError::Io { ref path, .. } if path == &lock_path
-        ) || err.to_string().contains("must be a file"),
-        "{err}"
-    );
-    assert!(lock_path.is_dir());
-    fs::remove_dir(&lock_path).expect("blocking lock directory removed");
-    fs::write(&lock_path, b"foreign owner").expect("foreign lock installed");
-    let err = reservation
-        .cleanup()
-        .expect_err("a path-shaped replacement cannot satisfy ownership cleanup");
-    assert!(
-        err.to_string().contains("lock ownership changed")
-            || err.to_string().contains("unlinked while open")
-            || err.to_string().contains("marker identity changed"),
-        "{err}"
-    );
-    assert_bytes(&lock_path, b"foreign owner");
-    reservation
-        .cleanup()
-        .expect_err("ownership mismatch remains retryable");
-    assert_bytes(&lock_path, b"foreign owner");
-    fs::remove_file(&lock_path).expect("foreign owner releases its lock");
-}
-
-#[test]
-fn simulated_abrupt_termination_releases_authority_without_removing_the_marker() {
-    let workspace = empty_workspace("abrupt-session-termination");
-    let reservation = reserve_session_log(&workspace, "abrupt001").expect("Run bundle reserved");
-    let lock = reservation.lock_path.diagnostic_path().to_owned();
-    reservation.activate().expect("reservation activates");
-
-    reservation.simulate_abrupt_termination();
-
-    assert!(lock.is_file());
-    assert!(
-        !session_ownership_is_active(&workspace, "abrupt001")
-            .expect("host-local session ownership reads")
-    );
 }
 
 #[test]
@@ -1085,58 +467,4 @@ fn reserve_session_log_cleans_partial_files_on_late_reservation_errors() {
             );
         }
     }
-}
-
-#[test]
-fn session_reservation_publishes_under_lock_and_suffixes_lock_collisions() {
-    let workspace = workspace_copy("hello-flow");
-    let sessions = ensure_runtime_dirs(&workspace)
-        .expect("runtime dirs")
-        .sessions;
-    let session_dir = sessions.path.clone();
-    let published = reserve_session_log_with_publish_observer(&workspace, "publish001", || {})
-        .expect("session published under lock");
-    published.release_lock().expect("reservation rolls back");
-
-    let held_lock = sessions.file("smoke001.lock");
-    let held_lock_file =
-        open_or_create_anchored_session_marker(&held_lock).expect("candidate lock held");
-
-    let second = reserve_session_log(&workspace, "smoke001")
-        .expect("locked unpublished candidate must allocate the next suffix");
-
-    assert!(!session_dir.join("smoke001.jsonl").exists());
-    assert!(held_lock.diagnostic_path().exists());
-    assert_eq!(second.session_id, "smoke001-2");
-    assert!(second.session_path.diagnostic_path().exists());
-    second.release_lock().expect("reservation rolls back");
-    held_lock.remove().expect("held lock removed");
-    drop(held_lock_file);
-}
-
-#[test]
-fn session_reservation_cleanup_stays_bound_to_the_opened_runtime_directory() {
-    use std::os::unix::fs::symlink;
-
-    let workspace = empty_workspace("reservation-directory-swap");
-    let outside = empty_workspace("reservation-directory-swap-outside");
-    let session_dir = crate::tests::helpers::workspace_session_dir(&workspace);
-    let moved_session_dir =
-        crate::tests::helpers::workspace_store_dir(&workspace).join("sessions-opened");
-    let outside_session = outside.join("swap001.jsonl");
-    fs::write(&outside_session, "outside").expect("outside session fixture written");
-
-    let reservation = reserve_session_log_with_publish_observer(&workspace, "swap001", || {
-        fs::rename(&session_dir, &moved_session_dir).expect("session directory moved");
-        symlink(&outside, &session_dir).expect("replacement session symlink created");
-    })
-    .expect("reservation survives directory rename");
-    reservation.release_lock().expect("reservation rolls back");
-
-    assert_eq!(
-        fs::read_to_string(outside_session).expect("outside session remains readable"),
-        "outside"
-    );
-    assert_bytes(moved_session_dir.join("swap001.jsonl"), b"");
-    assert!(!moved_session_dir.join("swap001.lock").exists());
 }

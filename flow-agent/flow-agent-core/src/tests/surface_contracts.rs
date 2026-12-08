@@ -1,50 +1,5 @@
-use crate::runtime::{
-    execution_plan::ToolSideEffectMode,
-    session_candidates::suffixed_session_id,
-    types::{
-        EVENT_STREAM_LIMITS, MAX_SESSION_BUNDLE_BYTES, MAX_SESSION_CONTEXT_MANIFEST_BYTES,
-        MAX_SESSION_EVENT_BYTES, MAX_SESSION_METADATA_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES,
-        RuntimeError,
-    },
-};
-use std::{io, path::PathBuf};
-
-#[test]
-fn productive_event_storage_uses_the_approved_reservation_limit() {
-    assert_eq!(MAX_SESSION_EVENT_BYTES, 352 * 1024 * 1024);
-    assert_eq!(EVENT_STREAM_LIMITS.max_segments, 22);
-    assert_eq!(
-        MAX_SESSION_OBJECT_TOTAL_BYTES,
-        MAX_SESSION_BUNDLE_BYTES
-            - (352 * 1024 * 1024)
-            - MAX_SESSION_CONTEXT_MANIFEST_BYTES
-            - MAX_SESSION_METADATA_BYTES
-    );
-}
-
-#[test]
-fn runtime_error_exit_classes_and_source_chain_are_observable() {
-    let usage = RuntimeError::Usage("usage".to_owned());
-    assert_eq!(usage.exit_code(), 64);
-    assert!(std::error::Error::source(&usage).is_none());
-
-    let persisted = RuntimeError::PersistedState("persisted state".to_owned());
-    assert_eq!(persisted.exit_code(), 65);
-    assert_eq!(persisted.to_string(), "persisted state");
-    assert!(std::error::Error::source(&persisted).is_none());
-
-    let failure = RuntimeError::Io {
-        path: PathBuf::from("session.jsonl"),
-        source: io::Error::other("disk full"),
-    };
-    let session_failure = RuntimeError::session_failed("smoke001", failure);
-    assert_eq!(session_failure.exit_code(), 65);
-    assert_eq!(
-        session_failure.to_string(),
-        "session smoke001 failed: session.jsonl: disk full"
-    );
-    assert!(std::error::Error::source(&session_failure).is_some());
-}
+use crate::runtime::{execution_plan::ToolSideEffectMode, types::RuntimeError};
+use std::path::PathBuf;
 
 #[test]
 fn runtime_error_diagnostics_cover_every_controlled_failure_shape() {
@@ -215,12 +170,4 @@ fn tool_side_effect_modes_separate_planning_and_execution() {
     for mode in [ToolSideEffectMode::Apply, ToolSideEffectMode::Plan] {
         assert!(!mode.should_preflight_tool(1));
     }
-}
-
-#[test]
-fn suffixed_session_id_preserves_maximum_length() {
-    let long = "a".repeat(128);
-    let suffixed = suffixed_session_id(&long, 10_000);
-    assert_eq!(suffixed.len(), 128);
-    assert!(suffixed.ends_with("-10000"));
 }

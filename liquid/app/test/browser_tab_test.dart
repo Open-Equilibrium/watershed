@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 
+import 'fake_backend.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
 
@@ -12,7 +13,11 @@ void main() {
   late List<String> errors;
   late List<Uri> opened;
 
-  Future<void> show(WidgetTester tester, {bool remote = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool remote = false,
+    FakeSession? relay,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
     opened = [];
@@ -23,6 +28,7 @@ void main() {
         body: BrowserTab(
           page: page,
           remote: remote,
+          relay: relay,
           onError: errors.add,
           onOpenInBrowser: opened.add,
         ),
@@ -37,17 +43,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the tab loads the typed address, as http for localhost and as '
-      'https for a host', (tester) async {
-    await show(tester);
-    expectOne(find.text('No preview yet'));
-    await typeAddress(tester, 'localhost:5173');
-    expect(engine.loads, [Uri.parse('http://localhost:5173')]);
-    expectOne(find.byKey(const Key('browser view')));
-    await typeAddress(tester, 'example.com');
-    expect(engine.loads.last, Uri.parse('https://example.com'));
-  });
-
   testWidgets('a refused address is a notice and loads nothing', (
     tester,
   ) async {
@@ -57,12 +52,27 @@ void main() {
     expect(errors, hasLength(1));
   });
 
-  testWidgets('a localhost address on another agent host is a notice and '
-      'loads nothing', (tester) async {
-    await show(tester, remote: true);
+  testWidgets('switching to another thread closes the relay of the first', (
+    tester,
+  ) async {
+    final first = FakeSession();
+    final second = FakeSession(id: 'thread-2');
+    await show(tester, remote: true, relay: first);
     await typeAddress(tester, 'localhost:3000');
-    expect(engine.loads, isEmpty);
-    expect(errors.single, contains('another agent host'));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: true,
+          relay: second,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+        ),
+      ),
+    );
+    expect(first.calls, ['preview open 3000', 'preview close']);
+    expect(second.calls, isEmpty);
   });
 
   testWidgets('Back and Forward work only with history, and Refresh reloads '
@@ -82,16 +92,5 @@ void main() {
     expect(engine.forwards, 0);
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(engine.reloads, 1);
-  });
-
-  testWidgets('Open in system browser opens the page\'s address', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/docs')));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('browser open')));
-    expect(opened, [Uri.parse('https://example.com/docs')]);
   });
 }

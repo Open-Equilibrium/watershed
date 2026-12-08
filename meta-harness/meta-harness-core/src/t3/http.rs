@@ -5,14 +5,22 @@ use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Method, Response, StatusCode, Url};
 use serde_json::Value;
+use tokio::net::TcpStream;
 use tokio::sync::Mutex;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::Response as WsResponse;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::util::TIMEOUT;
 
 pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
 
+pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const MAX_REFUSAL_BYTES: usize = 4096;
+const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
+const TUNNEL_PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fetched {
@@ -117,6 +125,34 @@ impl Http {
         Ok(url)
     }
 
+    pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
+        let mut url = self.route(&format!("/api/preview/tunnel?port={port}"))?;
+        url.set_scheme("ws")
+            .map_err(|()| "T3's address cannot carry a WebSocket.".to_owned())?;
+        let token = self.bearer().await?;
+        let mut request = url
+            .as_str()
+            .into_client_request()
+            .map_err(|e| format!("T3's preview tunnel address is not valid: {e}"))?;
+        request.headers_mut().insert(
+            "authorization",
+            format!("Bearer {token}")
+                .parse()
+                .map_err(|_| "The T3 token is no header value.".to_owned())?,
+        );
+        match tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request)).await {
+            Err(_) => Err("T3 did not open the preview tunnel in time.".to_owned()),
+            Ok(Ok((socket, _))) => Ok(socket),
+            Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => {
+                if response.status() == StatusCode::UNAUTHORIZED {
+                    *self.token.lock().await = None;
+                }
+                Err(tunnel_refusal(port, &response))
+            }
+            Ok(Err(error)) => Err(format!("T3 did not open the preview tunnel: {error}")),
+        }
+    }
+
     async fn bearer(&self) -> Result<String, String> {
         let mut token = self.token.lock().await;
         if let Some(current) = token.as_ref() {
@@ -125,6 +161,16 @@ impl Http {
         let fresh = (self.issue)().await?;
         *token = Some(fresh.clone());
         Ok(fresh)
+    }
+}
+
+fn tunnel_refusal(port: u16, response: &WsResponse<Option<Vec<u8>>>) -> String {
+    if response.headers().contains_key(TUNNEL_DISABLED) {
+        "The preview tunnel is turned off on this T3 Code server.".to_owned()
+    } else if response.headers().contains_key(TUNNEL_PORT_REFUSED) {
+        format!("Nothing listens on loopback port {port} of this host.")
+    } else {
+        format!("T3 refused the preview tunnel: {}", response.status())
     }
 }
 

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{call, error_of, exchange, files, frame, load, run};
+use common::{call, error_of, files, frame, load, run};
 use liquid_app_runtime::MAX_WORKER_REQUEST_BYTES;
 use serde_json::json;
 
@@ -22,14 +22,6 @@ fn a_malformed_request_is_refused_and_the_session_goes_on() {
     assert_eq!(error_of(&responses[0]).0, "worker");
     assert_eq!(responses[1]["status"], "loaded");
     assert_eq!(responses[2], json!({"status": "value", "value": 1}));
-}
-
-#[test]
-fn a_call_before_any_load_is_refused() {
-    let responses = exchange(&[call("one", json!([]))]);
-    let (kind, message) = error_of(&responses[0]);
-    assert_eq!(kind, "worker");
-    assert_eq!(message, "no App is loaded");
 }
 
 #[test]

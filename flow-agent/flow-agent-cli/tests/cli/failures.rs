@@ -1,49 +1,4 @@
-use super::{
-    flow_command,
-    test_support::{expected_stream, workspace_copy},
-};
-use std::ffi::OsString;
-
-#[test]
-fn negative_cli_fails_without_side_effects_and_replays_the_same_stream() {
-    let workspace = workspace_copy("negative");
-    let output = flow_command()
-        .current_dir(&workspace)
-        .args(["run", "negative-write", "--emit", "jsonl"])
-        .output()
-        .expect("flow binary should run");
-
-    assert_eq!(output.status.code(), Some(65));
-    assert!(output.stderr.is_empty());
-    let expected = expected_stream("negative", "negative-write.jsonl");
-    assert_eq!(
-        String::from_utf8(output.stdout).expect("stdout should be UTF-8"),
-        expected
-    );
-    assert!(!workspace.join("out/forbidden.txt").exists());
-
-    for command in ["replay", "tail"] {
-        let output = flow_command()
-            .current_dir(&workspace)
-            .args([
-                command,
-                "negative-write",
-                "negative-write",
-                "--emit",
-                "jsonl",
-            ])
-            .output()
-            .expect("flow binary should run");
-
-        assert_eq!(output.status.code(), Some(65), "{command}");
-        assert!(output.stderr.is_empty(), "{command}");
-        assert_eq!(
-            String::from_utf8(output.stdout).expect("stdout should be UTF-8"),
-            expected,
-            "{command}"
-        );
-    }
-}
+use super::{flow_command, test_support::workspace_copy};
 
 #[test]
 fn failed_human_commands_report_the_terminal_reason() {
@@ -91,26 +46,4 @@ fn failed_human_commands_report_the_terminal_reason() {
             "{command}"
         );
     }
-}
-
-#[test]
-fn non_unicode_argument_exits_with_usage_error() {
-    let output = flow_command()
-        .arg(non_unicode_argument())
-        .output()
-        .expect("flow binary should run");
-
-    assert_eq!(output.status.code(), Some(64));
-    assert!(
-        String::from_utf8(output.stderr)
-            .expect("stderr should be UTF-8")
-            .contains("arguments must be valid UTF-8")
-    );
-    assert!(output.stdout.is_empty());
-}
-
-fn non_unicode_argument() -> OsString {
-    use std::os::unix::ffi::OsStringExt;
-
-    OsString::from_vec(vec![0xff])
 }

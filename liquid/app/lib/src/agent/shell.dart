@@ -982,6 +982,7 @@ class _AgentShellState extends State<AgentShell> {
                                 RightTab.browser => BrowserTab(
                                   page: _browserPage(),
                                   remote: state.sessionAddress != null,
+                                  relay: state.session,
                                   onError: (text) =>
                                       state.notify(NoticeLevel.error, text),
                                   onOpenInBrowser: (url) =>

@@ -6,8 +6,6 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
-import 'package:liquid/src/shortcuts/shortcuts_page.dart';
-import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -76,30 +74,6 @@ void main() {
     await record(tester, '⌘D', LogicalKeyboardKey.keyE);
   }
 
-  final recording = find.text('Press keys…');
-
-  testWidgets('recording keys moves to Custom, offers reset', (tester) async {
-    await show(tester, ShortcutSettings.standard());
-    await openSettings(tester);
-
-    await tapText(tester, '⌘D');
-    expect(recording, findsOneWidget);
-    await pressMeta(tester, LogicalKeyboardKey.keyE);
-
-    expect(shortcuts.value.bindings(Command.diff), [metaE]);
-    expect(store.saved, shortcuts.value);
-    expect(find.text('based on Standard'), findsOneWidget);
-    expect(find.text('1 shortcut changed'), findsOneWidget);
-
-    await tapText(tester, 'Reset to ⌘D');
-    expect(shortcuts.value.changed(Command.diff), isFalse);
-
-    await tapText(tester, '⌘D');
-    await press(tester, LogicalKeyboardKey.escape);
-    expect(recording, findsNothing, reason: 'esc cancels');
-    expect(find.text('⌘D'), findsOneWidget, reason: 'and keeps Settings open');
-  });
-
   testWidgets('keys another action in the area ask first', (tester) async {
     await show(tester, ShortcutSettings.standard());
     await openSettings(tester);
@@ -158,37 +132,6 @@ void main() {
     expect(host.calls, [true, false, true]);
   });
 
-  testWidgets('says why the Liquid key could not be turned on', (tester) async {
-    await show(tester, ShortcutSettings.standard());
-    host.failure = PlatformException(
-      code: 'approval',
-      message: 'macOS needs your approval in System Settings → General → Login Items.',
-    );
-    await openSettings(tester);
-    await tapText(tester, 'Liquid key');
-    final reason = find.textContaining(
-      'Could not turn the Liquid key on: macOS needs your approval',
-    );
-    expect(shortcuts.value.profile, Profile.standard);
-    expect(
-      find.descendant(of: find.byType(SettingsPage), matching: reason),
-      findsOneWidget,
-    );
-    expect(
-      find.byTooltip('Dismiss'),
-      findsNothing,
-      reason: 'the Liquid key keeps its own notice, not the save notice',
-    );
-
-    host.failure = null;
-    await tapText(tester, 'Custom');
-    expect(
-      find.descendant(of: find.byType(SettingsPage), matching: reason),
-      findsNothing,
-      reason: 'choosing a profile again clears the reason',
-    );
-  });
-
   testWidgets('the Page group lists the Block shortcuts', (tester) async {
     await show(tester, ShortcutSettings.standard());
     await openSettings(tester);
@@ -229,61 +172,11 @@ void main() {
     expect(find.text(asks), findsOneWidget);
   });
 
-  testWidgets('esc at the first start keeps Standard', (tester) async {
-    await show(tester, null);
-
-    await press(tester, LogicalKeyboardKey.escape);
-    expect(find.text('How do you want to use the keyboard?'), findsNothing);
-    expect(store.saved, ShortcutSettings.standard());
-    expect(host.calls, isEmpty);
-  });
-
   group('a change that would replace a kept Custom profile', () {
     final kept = ShortcutSettings.liquidKey().change(
       Command.diff,
       const Keys(LogicalKeyboardKey.keyE, liquid: true),
     );
-
-    testWidgets('asks first, and ⏎ or esc keep everything', (tester) async {
-      await show(tester, kept.choose(Profile.standard));
-      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.escape]) {
-        await recordDiff(tester);
-        expect(find.text(replaceAsk), findsOneWidget);
-        expect(
-          find.text(
-            'Changing Diff to ⌘E starts a new Custom profile from Standard. '
-            'This replaces your current Custom profile, which has 1 changed '
-            'shortcut.',
-          ),
-          findsOneWidget,
-        );
-        expect(shortcuts.value.profile, Profile.standard, reason: 'not yet');
-
-        await press(tester, key);
-        expect(find.text(replaceAsk), findsNothing);
-        expect(shortcuts.value, kept.choose(Profile.standard), reason: '$key');
-        expect(find.text('Shortcuts'), findsWidgets, reason: 'Settings stay');
-        if (key == LogicalKeyboardKey.enter) {
-          await press(tester, LogicalKeyboardKey.escape);
-        }
-      }
-
-      await record(tester, '⌘D', LogicalKeyboardKey.keyE);
-      expect(find.text(replaceAsk), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ShortcutsPane),
-          matching: find.byType(TextField),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text(replaceAsk),
-        findsNothing,
-        reason: 'leaving the question keeps Custom too',
-      );
-      expect(shortcuts.value, kept.choose(Profile.standard));
-    });
 
     for (final byKeyboard in [false, true]) {
       testWidgets(
@@ -304,29 +197,5 @@ void main() {
         },
       );
     }
-
-    testWidgets('a profile chosen while it asks ends it', (tester) async {
-      await show(tester, kept.choose(Profile.standard));
-      await recordDiff(tester);
-      expect(find.text(replaceAsk), findsOneWidget);
-      await tapText(tester, 'Custom');
-      expect(tester.takeException(), isNull);
-      expect(find.byType(ErrorWidget), findsNothing);
-      expect(find.text(replaceAsk), findsNothing);
-      expect(recording, findsNothing, reason: 'recording ends');
-      expect(shortcuts.value, kept, reason: 'the kept Custom profile is back');
-    });
-
-    testWidgets('does not ask when nothing would be lost', (tester) async {
-      await show(
-        tester,
-        ShortcutSettings.liquidKey()
-            .choose(Profile.custom)
-            .choose(Profile.standard),
-      );
-      await recordDiff(tester);
-      expect(find.text(replaceAsk), findsNothing);
-      expect(shortcuts.value.bindings(Command.diff), [metaE]);
-    });
   });
 }

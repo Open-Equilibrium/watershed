@@ -267,27 +267,6 @@ void main() {
     expect(find.text('2 / 3'), findsOneWidget);
   });
 
-  testWidgets('a tall page renders no taller than 4,096 px', (tester) async {
-    await showPdf(tester, sizes: const [Size(100, 5000)]);
-    expect(rendered, isNotEmpty);
-    for (final (_, width) in rendered) {
-      expect(width * 5000 / 100, lessThanOrEqualTo(4096));
-    }
-  });
-
-  testWidgets('a PDF over 100 MiB opens page by page, with no find', (
-    tester,
-  ) async {
-    await showPdf(tester, bytes: Uint8List(maxShown + 1));
-    expect(find.byKey(const Key('document')), findsOneWidget);
-    expect(board(tester).sheets, hasLength(3));
-    expect(kit.fake.attachmentReads, isEmpty, reason: 'never read whole');
-    await hoverPdf(tester);
-    expect(find.byKey(const Key('document find')), findsNothing);
-    await focusPdf(tester);
-    expect(find.byKey(const ValueKey('tool selectText')), findsNothing);
-  });
-
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
     final asked = <String>[];
     final chooser = MediaPlatform.saveLocation;

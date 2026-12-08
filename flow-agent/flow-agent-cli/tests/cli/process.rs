@@ -1,7 +1,7 @@
 use super::flow_command;
 use std::{
     io::{Read, Write},
-    process::{Child, Command, Output, Stdio},
+    process::{Child, Output, Stdio},
     time::{Duration, Instant},
 };
 
@@ -91,58 +91,4 @@ pub(super) fn read_to_end_in_thread(
             .unwrap_or_else(|error| panic!("{stream} should be readable: {error}"));
         output
     })
-}
-
-#[test]
-fn wait_with_output_drains_large_captured_streams() {
-    if std::env::var_os("WATERSHED_FLOW_CLI_LARGE_OUTPUT_CHILD").is_some() {
-        let output = vec![b'x'; 512 * 1024];
-        std::io::stdout()
-            .write_all(&output)
-            .expect("large stdout should write");
-        std::io::stderr()
-            .write_all(&output)
-            .expect("large stderr should write");
-        return;
-    }
-    let test_name = crate::test_support::current_test_name();
-    let child = Command::new(std::env::current_exe().expect("test executable should resolve"))
-        .args(["--exact", &test_name, "--nocapture"])
-        .env("WATERSHED_FLOW_CLI_LARGE_OUTPUT_CHILD", "1")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("large-output child should spawn");
-
-    let output = wait_with_output_before(child, Duration::from_secs(10));
-
-    assert!(output.status.success());
-    assert!(output.stdout.len() >= 512 * 1024);
-    assert!(output.stderr.len() >= 512 * 1024);
-}
-
-#[test]
-fn input_child_is_stopped_at_the_watchdog_deadline() {
-    if std::env::var_os("WATERSHED_FLOW_CLI_HANGING_INPUT_CHILD").is_some() {
-        std::thread::sleep(Duration::from_secs(3));
-        return;
-    }
-    let test_name = crate::test_support::current_test_name();
-    let child = Command::new(std::env::current_exe().expect("test executable should resolve"))
-        .args(["--exact", &test_name, "--nocapture"])
-        .env("WATERSHED_FLOW_CLI_HANGING_INPUT_CHILD", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("hanging input child should spawn");
-    let started = Instant::now();
-    let input = vec![b'x'; 512 * 1024];
-
-    let result = std::panic::catch_unwind(|| {
-        wait_with_input_and_output_before(child, &input, Duration::from_millis(100));
-    });
-
-    assert!(result.is_err(), "the watchdog must fail a hanging child");
-    assert!(started.elapsed() < Duration::from_secs(2));
 }

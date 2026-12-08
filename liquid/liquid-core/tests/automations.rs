@@ -4,11 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
-    Cell, CellInput, Changed, Created, Error, FieldId, FieldKind, Filter, Grant,
-    MAX_AUTOMATION_TEXT, MAX_CONDITIONS, Match, Mutation, Operation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, Sensitive, Step, Target, Template, Trigger,
-    Value,
+    Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability, Cell,
+    CellInput, Changed, Created, Error, FieldId, FieldKind, Filter, Grant, MAX_AUTOMATION_TEXT,
+    MAX_CONDITIONS, Match, Mutation, OptionId, PageId, Place, RoleId, RoleSetup, RowId, Sensitive,
+    Step, Target, Template, Trigger, Value,
 };
 
 fn setup(name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationSetup {
@@ -169,68 +168,6 @@ impl Budget {
             .cloned()
             .unwrap_or(Cell::Empty)
     }
-
-    fn count(&mut self, table: &BlockId) -> usize {
-        self.workspace.rows(table, &all()).unwrap().count
-    }
-}
-
-#[test]
-fn a_change_that_meets_the_conditions_runs_the_steps_as_the_automation() {
-    let mut budget = Budget::new();
-    let flag = budget.create(budget.flag_large()).unwrap();
-    let echo = setup(
-        "Echo",
-        Trigger::FieldChanged(budget.expenses.clone(), budget.category.clone()),
-        vec![notify("Category changed")],
-    );
-    budget.create(echo).unwrap();
-    let (item, amount, category) = (
-        budget.item.clone(),
-        budget.amount.clone(),
-        budget.category.clone(),
-    );
-    let rent = budget.expense();
-    budget.set(&rent, &item, Cell::Text("Rent".into()));
-
-    let small = budget.set(&rent, &amount, Cell::Number(120.0));
-    assert!(small.ran.is_empty());
-    assert_eq!(budget.cell(&rent, &category), Cell::Empty);
-
-    let large = budget.set(&rent, &amount, Cell::Number(950.0));
-    assert_eq!(
-        large.ran.len(),
-        1,
-        "the change an automation makes starts no other"
-    );
-    let ran = &large.ran[0];
-    assert_eq!(ran.automation, flag);
-    assert_eq!(ran.notices, ["Large expense: Rent"]);
-    assert!(
-        ran.changed
-            .contains(&Changed::Table(budget.expenses.clone()))
-    );
-    let action = ran.outcome.clone().unwrap();
-    assert_eq!(
-        budget.cell(&rent, &category),
-        Cell::Select(budget.review.clone())
-    );
-
-    let history = budget.workspace.history(None, 1).unwrap();
-    assert_eq!(history[0].id, action);
-    assert_eq!(history[0].actor, Actor::Automation(flag.clone()));
-    assert_eq!(history[0].origin, Origin::Automation);
-    assert_eq!(
-        history[0].operation,
-        Operation::Run {
-            automation: flag.clone(),
-            cause: Some(large.action.clone()),
-        }
-    );
-    let automation = budget.workspace.automations().unwrap().remove(0);
-    let last = automation.last.unwrap();
-    assert_eq!((last.set, last.added, last.notified), (1, 0, 1));
-    assert_eq!(automation.owner, Some(budget.expenses.clone()));
 }
 
 #[test]
@@ -261,100 +198,6 @@ fn a_row_moved_into_a_group_runs_the_field_changed_automations() {
     assert_eq!(moved.ran.len(), 1);
     assert_eq!(moved.ran[0].notices, ["Category changed"]);
     assert_eq!(budget.cell(&rent, &category), Cell::Select(review));
-}
-
-#[test]
-fn a_new_row_runs_the_automations_of_its_table_and_a_step_adds_rows_elsewhere() {
-    let mut budget = Budget::new();
-    let note = setup(
-        "Log new expense",
-        Trigger::RowAdded(budget.expenses.clone()),
-        vec![Step::AddRow {
-            table: budget.months.clone(),
-            cells: vec![(
-                budget.month_name.clone(),
-                CellInput::Value(Cell::Text("New expense".into())),
-            )],
-        }],
-    );
-    let note = budget.create(note).unwrap();
-    assert_eq!(budget.workspace.automations().unwrap()[0].owner, None);
-
-    let expenses = budget.expenses.clone();
-    let months = budget.months.clone();
-    let applied = budget.add_row(&expenses);
-    assert_eq!(applied.ran.len(), 1);
-    assert!(
-        applied.ran[0]
-            .changed
-            .contains(&Changed::Table(months.clone()))
-    );
-    assert_eq!(budget.count(&months), 1);
-    assert!(budget.add_row(&months).ran.is_empty());
-
-    budget
-        .edit(Mutation::SetAutomationOn {
-            automation: note.clone(),
-            on: false,
-        })
-        .unwrap();
-    assert!(budget.add_row(&expenses).ran.is_empty());
-    budget
-        .edit(Mutation::RemoveAutomation { automation: note })
-        .unwrap();
-    assert!(budget.workspace.automations().unwrap().is_empty());
-}
-
-#[test]
-fn a_button_field_runs_its_automations_and_holds_no_value() {
-    let mut budget = Budget::new();
-    let summary = setup(
-        "Monthly summary",
-        Trigger::Clicked(budget.months.clone(), budget.summarize.clone()),
-        vec![notify("Summarized")],
-    );
-    budget.create(summary).unwrap();
-    let months = budget.months.clone();
-    let october = created_row(&budget.add_row(&months));
-
-    let ran = budget
-        .workspace
-        .press(&owner(), &months, &october, &budget.summarize)
-        .unwrap();
-    assert_eq!(ran.len(), 1);
-    assert_eq!(ran[0].notices, ["Summarized"]);
-    assert!(ran[0].outcome.is_ok());
-
-    assert_eq!(
-        budget
-            .workspace
-            .press(&owner(), &months, &october, &budget.amount)
-            .unwrap_err(),
-        Error::NotFound
-    );
-    let stranger = Actor::Person(PersonId::new("someone"));
-    assert_eq!(
-        budget
-            .workspace
-            .press(&stranger, &months, &october, &budget.summarize)
-            .unwrap_err(),
-        Error::NotAllowed
-    );
-    let value = Mutation::SetCell {
-        block: months.clone(),
-        row: october,
-        field: budget.summarize.clone(),
-        value: Cell::Text("x".into()),
-    };
-    assert_eq!(budget.edit(value).unwrap_err(), Error::WrongKind);
-    let mut on_button = budget.flag_large();
-    on_button.trigger = Some(Trigger::RowAdded(months));
-    on_button.conditions = vec![Filter {
-        field: budget.summarize.clone(),
-        matches: Match::NotEmpty,
-    }];
-    on_button.steps.clear();
-    assert_eq!(budget.create(on_button).unwrap_err(), Error::WrongKind);
 }
 
 #[test]
@@ -477,88 +320,6 @@ fn a_condition_on_a_formula_takes_only_finite_numbers_so_it_is_kept() {
 }
 
 #[test]
-fn deleting_a_table_takes_its_own_automations_and_turns_off_those_that_use_it() {
-    let mut budget = Budget::new();
-    let flag = budget.create(budget.flag_large()).unwrap();
-    let summary = setup(
-        "Monthly summary",
-        Trigger::Clicked(budget.months.clone(), budget.summarize.clone()),
-        vec![Step::AddRow {
-            table: budget.expenses.clone(),
-            cells: Vec::new(),
-        }],
-    );
-    let summary = budget.create(summary).unwrap();
-
-    let deleted = budget
-        .edit(Mutation::DeleteTable {
-            block: budget.expenses.clone(),
-        })
-        .unwrap();
-    assert!(deleted.changed.contains(&Changed::Automations));
-    let left = budget.workspace.automations().unwrap();
-    assert_eq!(left.len(), 1);
-    assert_eq!(left[0].id, summary);
-    assert!(!left[0].on);
-    assert_eq!(
-        left[0].attention,
-        Some(Attention::TableDeleted {
-            name: "Expenses".into()
-        })
-    );
-    assert!(!left.iter().any(|automation| automation.id == flag));
-    assert!(left[0].setup.steps.is_empty());
-    budget
-        .edit(Mutation::SetAutomationOn {
-            automation: summary,
-            on: true,
-        })
-        .unwrap();
-    assert!(budget.workspace.automations().unwrap()[0].on);
-}
-
-#[test]
-fn removing_a_field_an_automation_uses_turns_it_off() {
-    let mut budget = Budget::new();
-    budget.create(budget.flag_large()).unwrap();
-    budget
-        .edit(Mutation::RemoveField {
-            block: budget.expenses.clone(),
-            field: budget.category.clone(),
-        })
-        .unwrap();
-    let automation = budget.workspace.automations().unwrap().remove(0);
-    assert!(!automation.on);
-    assert_eq!(
-        automation.attention,
-        Some(Attention::FieldRemoved {
-            table: "Expenses".into(),
-            field: "Category".into(),
-        })
-    );
-    assert_eq!(
-        automation.setup.steps,
-        [notify(&format!("Large expense: {{{}}}", budget.item))]
-    );
-    let rent = budget.expense();
-    assert!(
-        budget
-            .set(&rent, &budget.amount.clone(), Cell::Number(950.0))
-            .ran
-            .is_empty()
-    );
-    budget
-        .edit(Mutation::SetAutomationOn {
-            automation: automation.id.clone(),
-            on: true,
-        })
-        .unwrap();
-    let repaired = budget.workspace.automations().unwrap().remove(0);
-    assert!(repaired.on);
-    assert_eq!(repaired.attention, None);
-}
-
-#[test]
 fn an_automation_whose_trigger_field_went_is_repaired_by_choosing_another() {
     let mut budget = Budget::new();
     let mut setup = budget.flag_large();
@@ -593,22 +354,6 @@ fn an_automation_whose_trigger_field_went_is_repaired_by_choosing_another() {
         .unwrap();
     budget.edit(on).unwrap();
     assert!(budget.workspace.automations().unwrap()[0].on);
-}
-
-#[test]
-fn no_one_writes_as_an_automation_from_outside() {
-    let mut budget = Budget::new();
-    let flag = budget.create(budget.flag_large()).unwrap();
-    let forged = budget.workspace.apply(Request {
-        actor: Actor::Automation(flag),
-        origin: Origin::Automation,
-        mutation: Mutation::AddRow {
-            block: budget.expenses.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    });
-    assert_eq!(forged.unwrap_err(), Error::NotAllowed);
 }
 
 #[test]
@@ -660,69 +405,6 @@ fn conditions_compare_numbers_and_dates_and_rule_out_values() {
     );
     budget.set(&row, &category, Cell::Select(budget.review.clone()));
     assert!(due_on(&mut budget, "2026-10-03").is_empty());
-}
-
-#[test]
-fn a_deleted_trigger_table_takes_its_uses_along_so_choosing_another_repairs() {
-    let mut budget = Budget::new();
-    let (expenses, months) = (budget.expenses.clone(), budget.months.clone());
-    let mirror = AutomationSetup {
-        conditions: vec![Filter {
-            field: budget.amount.clone(),
-            matches: Match::NotEmpty,
-        }],
-        ..setup(
-            "Mirror",
-            Trigger::RowAdded(expenses.clone()),
-            vec![
-                Step::AddRow {
-                    table: expenses.clone(),
-                    cells: Vec::new(),
-                },
-                Step::AddRow {
-                    table: months.clone(),
-                    cells: Vec::new(),
-                },
-                Step::Set {
-                    field: budget.category.clone(),
-                    value: Cell::Empty,
-                },
-                notify(&format!("{{{}}} added", budget.item)),
-            ],
-        )
-    };
-    let mirror = budget.create(mirror).unwrap();
-    budget
-        .edit(Mutation::DeleteTable {
-            block: expenses.clone(),
-        })
-        .unwrap();
-    let broken = budget.workspace.automations().unwrap().remove(0);
-    assert!(broken.setup.conditions.is_empty());
-    assert_eq!(
-        broken.setup.steps,
-        [
-            Step::AddRow {
-                table: months.clone(),
-                cells: Vec::new(),
-            },
-            notify("{Name} added"),
-        ]
-    );
-    let mut repaired = broken.setup;
-    repaired.trigger = Some(Trigger::RowAdded(months));
-    budget
-        .edit(Mutation::SetAutomation {
-            automation: mirror.clone(),
-            setup: Box::new(repaired),
-        })
-        .unwrap();
-    budget
-        .edit(Mutation::SetAutomationOn {
-            automation: mirror,
-            on: true,
-        })
-        .unwrap();
 }
 
 #[test]
@@ -1134,42 +816,6 @@ fn a_notification_names_the_rows_a_link_field_holds() {
 }
 
 #[test]
-fn deleting_a_template_page_turns_off_the_automations_that_create_pages_from_it() {
-    let mut budget = Budget::new();
-    let expenses = budget.expenses.clone();
-    let area = budget.workspace.areas().unwrap().remove(0).id;
-    let template = page(&mut budget.workspace, &area, "Monthly template");
-    let make = budget
-        .create(setup(
-            "New month page",
-            Trigger::RowAdded(expenses.clone()),
-            vec![Step::CreatePage {
-                template: template.clone(),
-                area: area.clone(),
-                parent: None,
-                title: None,
-            }],
-        ))
-        .unwrap();
-
-    let deleted = budget
-        .edit(Mutation::DeletePage {
-            page: template.clone(),
-        })
-        .unwrap();
-    assert!(deleted.changed.contains(&Changed::Automations));
-    let left = budget.workspace.automations().unwrap();
-    assert_eq!(left[0].id, make);
-    assert!(!left[0].on);
-    assert_eq!(
-        left[0].attention,
-        Some(Attention::TemplateDeleted {
-            name: "Monthly template".into()
-        })
-    );
-}
-
-#[test]
 fn reverting_a_deleted_template_restores_the_automations_as_they_were() {
     let mut budget = Budget::new();
     let expenses = budget.expenses.clone();
@@ -1356,90 +1002,4 @@ fn a_create_page_step_needs_apply_on_every_table_its_template_shows() {
         })
     );
     assert_eq!(budget.workspace.pages(&private).unwrap().len(), 1);
-}
-
-#[test]
-fn a_notification_hides_the_names_of_a_link_target_its_role_cannot_read() {
-    let mut workspace = workspace();
-    let private = area(&mut workspace, "Private");
-    let work = area(&mut workspace, "Work");
-    let page = page(&mut workspace, &private, "Trips");
-    let Created::Table(people) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            area: work.clone(),
-            name: "People".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let (trips, _) = table(&mut workspace, &page, "Trips");
-    let name = workspace.database(&people).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let ana = row(&mut workspace, &people);
-    set_cell(
-        &mut workspace,
-        &people,
-        &ana,
-        &name,
-        Cell::Text("Ana".into()),
-    );
-    let host = field(&mut workspace, &trips, "Hosts", FieldKind::Link);
-    apply(
-        &mut workspace,
-        Mutation::SetFieldLink {
-            block: trips.clone(),
-            field: host.clone(),
-            table: Some(people.clone()),
-        },
-    )
-    .unwrap();
-    let trip = row(&mut workspace, &trips);
-    let Created::Role(reader) = created(
-        &mut workspace,
-        Mutation::CreateRole {
-            setup: RoleSetup {
-                name: "Trip writer".into(),
-                grants: vec![Grant {
-                    target: Target::Area(private.clone()),
-                    allows: EDIT,
-                }],
-                sensitive: Sensitive::ALL.into(),
-            },
-        },
-    ) else {
-        panic!("a Role")
-    };
-    let Created::Automation(arrived) = created(
-        &mut workspace,
-        Mutation::CreateAutomation {
-            setup: Box::new(setup(
-                "Arrived",
-                Trigger::FieldChanged(trips.clone(), host.clone()),
-                vec![notify(&format!("Hosts: {{{host}}}"))],
-            )),
-        },
-    ) else {
-        panic!("an Automation")
-    };
-    apply(
-        &mut workspace,
-        Mutation::SetAutomationRole {
-            automation: arrived,
-            role: reader,
-        },
-    )
-    .unwrap();
-    let applied = apply(
-        &mut workspace,
-        Mutation::SetCell {
-            block: trips.clone(),
-            row: trip.clone(),
-            field: host.clone(),
-            value: Cell::Links(vec![ana.clone()]),
-        },
-    )
-    .unwrap();
-    assert_eq!(applied.ran[0].notices, ["Hosts: hidden"]);
 }

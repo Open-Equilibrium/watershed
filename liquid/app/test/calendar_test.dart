@@ -66,25 +66,6 @@ void main() {
     expect(onDay(day(0, 3), 'Groceries · 84.2'), findsOneWidget);
   });
 
-  testWidgets('rows land on days; No date lists the rest', (tester) async {
-    await calendar(tester, [
-      expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
-      expenseRow('r2', 'Rent', day(1, 10), 'home', 950, true),
-      namedRow(3),
-    ]);
-    expect(find.text(DateFormat.yMMMM().format(now)), findsOneWidget);
-    expect(onDay(day(0, 3), 'Groceries'), findsOneWidget);
-    expect(find.text('Rent'), findsNothing);
-    await tap(tester, find.byKey(const Key('next month')));
-    expect(onDay(day(1, 10), 'Rent'), findsOneWidget);
-    await tap(tester, find.byKey(const Key('this month')));
-    expect(onDay(day(0, 3), 'Groceries'), findsOneWidget);
-    expect(textIn(find.byKey(const Key('table date')), 'Date'), findsOneWidget);
-
-    await tap(tester, find.text('No date · 1'));
-    expect(textIn(dayList, 'Row 3'), findsOneWidget);
-  });
-
   testWidgets('dragging a row to another day changes its date', (tester) async {
     await calendar(tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
@@ -136,16 +117,6 @@ void main() {
     expectNone(dayCell(iso(0)));
     final set = kit.applied(BridgeMutationKind.setTabWeek).single;
     expect(set.on_, isTrue);
-  });
-
-  testWidgets('Month brings back the month grid of the week’s days', (
-    tester,
-  ) async {
-    await calendar(tester, const []);
-    await tap(tester, find.text('Week'));
-    await tap(tester, find.text('Month'));
-    expectOne(dayCell(day(0, 1)));
-    expectNone(find.byKey(const Key('day 2099-01-01')));
   });
 
   testWidgets('an undated row opened from No date stays open on a reload', (

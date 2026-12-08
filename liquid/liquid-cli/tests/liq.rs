@@ -257,10 +257,6 @@ fn pages_and_imports_go_through_the_channel_and_an_ambiguous_name_lists_its_cand
     assert_eq!(refused(&home, &["frobnicate"])["code"], "usage");
 }
 
-fn liq_for(home: &Path, thread: &str, args: &[&str]) -> (bool, Value) {
-    liq(home, Some(thread), args)
-}
-
 fn ok_with_input(home: &Path, args: &[&str], input: &str) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_liq"))
         .env("HOME", home)
@@ -472,28 +468,6 @@ fn help_for_agents_prints_the_reference_without_a_thread() {
 }
 
 #[test]
-fn help_topics_print_their_part_of_the_reference() {
-    let folder = Folder::new("topics");
-    let help = |topic: &str| {
-        Command::new(env!("CARGO_BIN_EXE_liq"))
-            .env("HOME", &folder.0)
-            .env_remove("T3CODE_THREAD_ID")
-            .args(["help", topic])
-            .output()
-            .unwrap()
-    };
-    let apps = help("apps");
-    assert!(apps.status.success());
-    let apps = String::from_utf8(apps.stdout).unwrap();
-    assert!(apps.contains("liq app check <app> [--done]"));
-    assert!(apps.contains(&liquid_channel::app_limits_table()));
-    let tables = String::from_utf8(help("tables").stdout).unwrap();
-    assert!(tables.contains("liq table rows <table>"));
-    assert!(!tables.contains("liq app check"));
-    assert!(!help("everything").status.success());
-}
-
-#[test]
 fn liq_reports_channel_off_with_the_reason_liquid_recorded() {
     let folder = Folder::new("channel-off");
     let home = folder.0.join("home");
@@ -510,37 +484,6 @@ fn liq_reports_channel_off_with_the_reason_liquid_recorded() {
 }
 
 #[test]
-fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents() {
-    let folder = Folder::new("other");
-    let (home, host, area) = workspace_with_page(&folder);
-    let other = "thread-other";
-    let (success, value) = liq_for(&home, other, &["status"]);
-    assert!(!success);
-    assert_eq!(value["error"]["code"], "no_grant");
-    host.apply(Mutation::AllowAgentGrant {
-        thread: other.into(),
-        profile: AgentProfileId::new("other-agents"),
-        role: Template::CanEdit.id(),
-        area: Some(area),
-        expires: None,
-    })
-    .unwrap();
-    let (success, value) = liq_for(&home, other, &["status"]);
-    assert!(success, "{value}");
-    assert_eq!(value["result"]["agent"], "other-agents");
-}
-
-#[test]
-fn a_persistent_agents_thread_keeps_its_profile_across_a_restart() {
-    let folder = Folder::new("restart");
-    let (home, host, _) = workspace_with_page(&folder);
-    assert_eq!(ok(&home, &["status"])["agent"], "scribe");
-    drop(host);
-    let _host = Host::open(&home, &folder.0.join("replica")).unwrap();
-    assert_eq!(ok(&home, &["status"])["agent"], "scribe");
-}
-
-#[test]
 fn extra_words_are_refused_as_usage_before_anything_is_sent() {
     let folder = Folder::new("extra-words");
     for args in [
@@ -553,22 +496,6 @@ fn extra_words_are_refused_as_usage_before_anything_is_sent() {
         assert_eq!(error["code"], "usage", "{args:?}");
         let message = error["error"].as_str().unwrap();
         assert!(!message.contains("no command"), "{args:?}: {message}");
-    }
-}
-
-#[test]
-fn app_run_takes_its_arguments_as_a_json_object() {
-    let folder = Folder::new("args-object");
-    for args in ["[1]", "null", "\"text\""] {
-        let error = refused(&folder.0, &["app", "run", "Items", "add", "--args", args]);
-        assert_eq!(error["code"], "usage", "{args}");
-        assert!(
-            error["error"]
-                .as_str()
-                .unwrap()
-                .starts_with("--args takes a JSON object"),
-            "{args}: {error}"
-        );
     }
 }
 

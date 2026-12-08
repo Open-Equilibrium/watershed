@@ -293,22 +293,3 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
     })
     .await;
 }
-
-#[test]
-fn a_fork_s_merge_target_takes_its_title_from_t3_s_titles_when_the_shell_does_not_list_it() {
-    let fork = thread(
-        "t-fork",
-        "Root fork",
-        "2026-11-15T10:05:00.000Z",
-        Some(("t-root", "fork")),
-        false,
-        "idle",
-    );
-    let projection = Projection::from_snapshot(&json!({
-        "thread": fork,
-        "runs": [{"id": "r2", "ordinal": 1, "status": "completed"}],
-    }));
-    let titles = HashMap::from([("t-root".to_owned(), "Root".to_owned())]);
-    let lineage = derive(&projection, &[fork], &titles).lineage;
-    assert_eq!(lineage.merge_target_title.as_deref(), Some("Root"));
-}

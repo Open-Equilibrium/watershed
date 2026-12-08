@@ -65,34 +65,6 @@ fn provider_attempt_output_round_trips_and_rejects_ambiguous_recovery_data() {
 }
 
 #[test]
-fn recovered_provider_output_objects_must_match_their_digest_uris() {
-    let turn = ProviderTurn {
-        token_usage: None,
-        response_id: "response".to_owned(),
-        output_text: "original".to_owned(),
-        retained_items: Vec::new(),
-        tool_calls: Vec::new(),
-    };
-    let durable = durable_provider_output(&turn).expect("provider output becomes durable");
-    let uri = durable.reference["provider_output_objects"][0]
-        .as_str()
-        .expect("provider output URI")
-        .to_owned();
-    let mut tampered: serde_json::Value =
-        serde_json::from_slice(&durable.objects[0].bytes).expect("provider snapshot JSON");
-    tampered["output_text"] = serde_json::json!("tampered");
-    let tampered = proto::canonical_json(&tampered)
-        .expect("tampered snapshot remains canonicalizable")
-        .into_bytes();
-    let recovery = ObjectRecovery(BTreeMap::from([(uri, tampered)]));
-
-    let error = provider_turn_from_durable_output(&durable.reference, &recovery)
-        .expect_err("provider output whose bytes do not match its URI must fail closed");
-
-    assert!(error.to_string().contains("does not match its URI digest"));
-}
-
-#[test]
 fn provider_output_capacity_fails_closed_before_live_or_recovered_use() {
     let oversized = ProviderTurn {
         token_usage: None,

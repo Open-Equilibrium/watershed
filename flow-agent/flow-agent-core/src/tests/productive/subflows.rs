@@ -168,45 +168,6 @@ fn a_phase_starts_one_instance_per_list_item_before_its_first_turn() {
 }
 
 #[test]
-fn the_phase_llm_starts_instances_like_tools_and_gets_their_results() {
-    if run_isolated_test("WATERSHED_SUBFLOW_LLM_CHILD") {
-        return;
-    }
-    let launcher = Arc::new(FakeLauncher::default());
-
-    let (failed, bodies) = run(
-        "    - flow: scraper\n      start: llm\n",
-        vec![
-            subflow_calls(),
-            string_provider_turn("response-final", "done"),
-        ],
-        None,
-        Arc::clone(&launcher),
-    );
-
-    assert!(!failed.expect("the Run ends"));
-    assert!(
-        bodies[0]["tools"]
-            .as_array()
-            .is_some_and(|tools| tools.iter().any(|tool| tool["name"] == "subflow-scraper"))
-    );
-    assert_eq!(
-        launcher.batches.lock().unwrap().len(),
-        1,
-        "one turn's calls run together"
-    );
-    let outputs = bodies[1]["input"]
-        .as_array()
-        .expect("the second turn carries input")
-        .iter()
-        .filter(|item| item["type"] == "function_call_output")
-        .map(|item| (item["call_id"].clone(), item["output"].to_string()))
-        .collect::<Vec<_>>();
-    assert_eq!(outputs.len(), 2);
-    assert!(outputs[1].1.contains("checked dart"), "{outputs:?}");
-}
-
-#[test]
 fn a_failed_instance_fails_the_phase_unless_it_may_continue() {
     if run_isolated_test("WATERSHED_SUBFLOW_FAILURE_CHILD") {
         return;

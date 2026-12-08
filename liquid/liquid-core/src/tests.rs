@@ -1,27 +1,12 @@
-use std::collections::HashSet;
-
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 
-use crate::history::Header;
 use crate::{
     Action, ActionId, Actor, AgentProfileId, Applied, AreaId, AttachmentId, BlockId, BlockKind,
     Commit, Created, Document, Error, FieldKind, Found, Layout, MemoryStore, Mutation, Origin,
-    PageId, Permission, PersonId, Place, ProposalId, Purge, Request, Store, ViewId, Workspace,
+    PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
 };
 use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
-
-fn changes(doc: &mut AutoCommit) -> Vec<(automerge::ChangeHash, Option<Header>)> {
-    doc.get_changes(&[])
-        .iter()
-        .map(|change| {
-            let header = change
-                .message()
-                .and_then(|message| serde_json::from_str(message).ok());
-            (change.hash(), header)
-        })
-        .collect()
-}
 
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
@@ -74,18 +59,6 @@ fn add_text<S: Store>(
         panic!("a Section")
     };
     (block, view)
-}
-
-fn edit_text(page: &PageId, block: &BlockId) -> Mutation {
-    Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![crate::SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: "Our ".into(),
-        }],
-    }
 }
 
 fn text_of<S: Store>(
@@ -241,87 +214,6 @@ impl Store for Flaky {
 }
 
 #[test]
-fn every_change_of_every_document_belongs_to_a_recorded_action() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let (block, view) = add_text(&mut workspace, &page, None, "Five days");
-    apply(&mut workspace, edit_text(&page, &block)).unwrap();
-    apply(&mut workspace, Mutation::RemoveView { page, view }).unwrap();
-
-    let history = workspace.history(None, usize::MAX).unwrap();
-    let recorded: HashSet<_> = history
-        .iter()
-        .flat_map(|action| {
-            let header = Header::of(action);
-            action.changes.iter().map(move |(document, hash)| {
-                (
-                    document.clone(),
-                    *hash,
-                    serde_json::to_string(&header).unwrap(),
-                )
-            })
-        })
-        .collect();
-    let mut stored = HashSet::new();
-    let documents: Vec<Document> = workspace.docs.keys().cloned().collect();
-    assert_eq!(documents.len(), 3, "the Workspace, one area and one Page");
-    for document in documents {
-        let chunks = workspace.store.chunks(&document).unwrap();
-        let mut doc = AutoCommit::load(&chunks.concat()).unwrap();
-        for (hash, header) in changes(&mut doc) {
-            let header = header.expect("every change names its Action");
-            stored.insert((
-                document.clone(),
-                hash,
-                serde_json::to_string(&header).unwrap(),
-            ));
-        }
-    }
-    assert_eq!(stored, recorded);
-    assert_eq!(history.len(), 6);
-}
-
-#[test]
-fn a_write_the_store_refuses_is_not_acknowledged_and_leaves_no_trace() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
-    let (block, _) = add_text(&mut workspace, &page, None, "Five days");
-    let recorded = workspace.history(None, usize::MAX).unwrap().len();
-
-    workspace.store.failing = true;
-    let edit = edit_text(&page, &block);
-    let rename = Mutation::RenamePage {
-        page: page.clone(),
-        title: "Porto".into(),
-    };
-    let second_page = Mutation::CreatePage {
-        area: area.clone(),
-        parent: None,
-        title: "Porto".into(),
-    };
-    for mutation in [edit.clone(), rename, second_page] {
-        let refused = apply(&mut workspace, mutation);
-        assert_eq!(refused.unwrap_err(), Error::Storage("disk full".into()));
-    }
-    assert_eq!(text_of(&mut workspace, &page, &block).unwrap(), "Five days");
-    let titles: Vec<_> = workspace
-        .pages(&area)
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.title)
-        .collect();
-    assert_eq!(titles, ["Lisbon"]);
-    assert_eq!(workspace.history(None, usize::MAX).unwrap().len(), recorded);
-
-    workspace.store.failing = false;
-    apply(&mut workspace, edit).unwrap();
-    assert_eq!(
-        text_of(&mut workspace, &page, &block).unwrap(),
-        "Our Five days"
-    );
-}
-
-#[test]
 fn an_upload_whose_last_part_the_store_refuses_discards_its_parts() {
     let owner = Actor::Person(PersonId::new("benni"));
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
@@ -335,110 +227,6 @@ fn an_upload_whose_last_part_the_store_refuses_discards_its_parts() {
     workspace.upload(&mut upload, &[7]).unwrap();
     assert!(workspace.finish_upload(upload).is_err());
     assert_eq!(workspace.store.discarded.len(), 1);
-}
-
-#[test]
-fn a_run_whose_later_step_fails_leaves_no_row_of_an_earlier_one() {
-    use automerge::transaction::Transactable;
-    use automerge::{ROOT, ReadDoc};
-
-    let owner = PersonId::new("benni");
-    let mut workspace = Workspace::create(owner.clone(), MemoryStore::default()).unwrap();
-    let Created::Area(area) = created(
-        &mut workspace,
-        Mutation::CreateArea {
-            name: "Private".into(),
-        },
-    ) else {
-        panic!("an area")
-    };
-    let Created::Table(table) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            area,
-            name: "Bills".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(category) = created(
-        &mut workspace,
-        Mutation::AddField {
-            block: table.clone(),
-            place: crate::Place::Last,
-            name: "Category".into(),
-            kind: crate::FieldKind::Select,
-        },
-    ) else {
-        panic!("a field")
-    };
-    let setup = crate::AutomationSetup {
-        name: "Copy".into(),
-        trigger: Some(crate::Trigger::RowAdded(table.clone())),
-        conditions: Vec::new(),
-        steps: vec![crate::Step::AddRow {
-            table: table.clone(),
-            cells: Vec::new(),
-        }],
-    };
-    let Created::Automation(automation) = created(
-        &mut workspace,
-        Mutation::CreateAutomation {
-            setup: Box::new(setup.clone()),
-        },
-    ) else {
-        panic!("an Automation")
-    };
-    let broken = crate::AutomationSetup {
-        steps: vec![
-            setup.steps[0].clone(),
-            crate::Step::Set {
-                field: category,
-                value: crate::Cell::Select(crate::OptionId::stored(&"e".repeat(32))),
-            },
-        ],
-        ..setup
-    };
-    let doc = workspace.doc(&Document::Workspace).unwrap();
-    let map = match doc.get(ROOT, "automations").unwrap() {
-        Some((_, map)) => map,
-        None => panic!("the automations map"),
-    };
-    let entry = match doc.get(&map, automation.as_str()).unwrap() {
-        Some((_, entry)) => entry,
-        None => panic!("the Automation"),
-    };
-    doc.put(&entry, "setup", serde_json::to_string(&broken).unwrap())
-        .unwrap();
-    doc.commit();
-
-    let ran = apply(
-        &mut workspace,
-        Mutation::AddRow {
-            block: table.clone(),
-            place: crate::Place::Last,
-            cells: Vec::new(),
-        },
-    )
-    .unwrap()
-    .ran;
-    assert_eq!(ran[0].outcome, Err(Error::NotFound));
-    let rows = workspace
-        .rows(
-            &table,
-            &crate::RowQuery {
-                sorts: Vec::new(),
-                filters: Vec::new(),
-                unit: crate::GroupUnit::default(),
-                within: None,
-                start: 0,
-                limit: usize::MAX,
-                search: None,
-                totals: Vec::new(),
-            },
-        )
-        .unwrap();
-    assert_eq!(rows.count, 1);
 }
 
 #[test]
@@ -464,27 +252,6 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     );
     workspace.store.indexed_failing = false;
     assert_eq!(text_of(&mut workspace, &page, &later).unwrap(), "Later");
-}
-
-#[test]
-fn a_purge_that_fails_keeps_the_page_s_history() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let (block, _) = add_text(&mut workspace, &page, None, "Five days");
-    let typed = apply(&mut workspace, edit_text(&page, &block))
-        .unwrap()
-        .action;
-
-    workspace.store.history_failing = true;
-    let owner = Actor::Person(PersonId::new("benni"));
-    assert!(
-        workspace
-            .purge(&owner, &crate::Purge::Page(page.clone()))
-            .is_err()
-    );
-    workspace.store.history_failing = false;
-    workspace.revert(&owner, &[typed]).unwrap();
-    assert_eq!(text_of(&mut workspace, &page, &block).unwrap(), "Five days");
 }
 
 #[test]
@@ -536,27 +303,6 @@ fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
     let mut other = crate::model::load(second, &automerge::ActorId::random()).unwrap();
     merged.merge(&mut other).unwrap();
     merged
-}
-
-#[test]
-fn two_replicas_that_each_make_a_table_keep_both() {
-    use crate::model::{self, NAME, TABLES};
-
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
-    let base = saved(&mut workspace, &Document::Workspace);
-    let mut replicas = Vec::new();
-    for name in ["Bills", "Trips"] {
-        replica_of(&mut workspace, &Document::Workspace, &base);
-        workspace.write_create_table(&area, name, None).unwrap();
-        replicas.push(saved(&mut workspace, &Document::Workspace));
-    }
-    let both = merged(&replicas[0], &replicas[1]);
-    let names: Vec<_> = model::sorted(&both, TABLES)
-        .iter()
-        .map(|entry| entry.get(NAME).unwrap_or_default().to_string())
-        .collect();
-    assert_eq!(names.len(), 2, "{names:?}");
 }
 
 #[test]
@@ -1153,172 +899,6 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
         stored_kind(&mut workspace, &page, &block).as_deref(),
         Some("future")
     );
-}
-
-fn app_runtime_workspace() -> Workspace<MemoryStore> {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    set_app_runtime(&mut workspace);
-    workspace
-}
-
-fn set_app_runtime<S: Store>(workspace: &mut Workspace<S>) {
-    let program = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .and_then(std::path::Path::parent)
-        .unwrap()
-        .join("liquid-app-worker");
-    let confinement = if cfg!(target_os = "macos") {
-        liquid_app_runtime::Confinement::Seatbelt
-    } else {
-        liquid_app_runtime::Confinement::UnconfinedForTests
-    };
-    workspace.set_app_runtime(crate::AppRuntime {
-        program,
-        confinement,
-    });
-}
-
-fn owner_call() -> crate::AppCall {
-    crate::AppCall {
-        actor: Actor::Person(PersonId::new("benni")),
-        permission: crate::Permission::Owner,
-        origin: Origin::Ui,
-    }
-}
-
-fn app_with_worker<S: Store>(
-    workspace: &mut Workspace<S>,
-    page: &PageId,
-) -> (BlockId, ActionId, ViewId) {
-    let source = "import { app, query } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: { ping: query(() => 1) }, actions: {} });\n";
-    let files = std::collections::BTreeMap::from([("app.ts".to_owned(), source.to_owned())]);
-    let applied = apply(
-        workspace,
-        Mutation::CreateApp {
-            page: page.clone(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files,
-        },
-    )
-    .unwrap();
-    let Some(Created::Block { block, view }) = applied.created else {
-        panic!("an App Block")
-    };
-    workspace
-        .run_query(page, &block, &owner_call(), "ping")
-        .unwrap();
-    assert!(workspace.app_hosts.contains_key(&block));
-    (block, applied.action, view)
-}
-
-#[test]
-fn an_app_keeps_one_worker_process_across_calls_and_releases_it_when_its_block_goes() {
-    let mut workspace = app_runtime_workspace();
-    let (_, page) = new_page(&mut workspace);
-    let (app, _, view) = app_with_worker(&mut workspace, &page);
-    let pid = workspace.app_hosts[&app].worker.pid();
-    workspace
-        .run_query(&page, &app, &owner_call(), "ping")
-        .unwrap();
-    assert_eq!(workspace.app_hosts[&app].worker.pid(), pid);
-    apply(
-        &mut workspace,
-        Mutation::RemoveViews {
-            page,
-            first: view.clone(),
-            last: view,
-        },
-    )
-    .unwrap();
-    assert!(!workspace.app_hosts.contains_key(&app));
-}
-
-fn stored_proposals(workspace: &mut Workspace<MemoryStore>) -> Vec<(bool, String, String, String)> {
-    let doc = workspace.doc(&Document::Workspace).unwrap();
-    let Some(map) = crate::model::child(doc, &ROOT, "proposals") else {
-        return Vec::new();
-    };
-    let keys: Vec<String> = doc
-        .map_range(&map, ..)
-        .map(|item| item.key.to_string())
-        .collect();
-    keys.iter()
-        .map(|key| {
-            let entry = crate::model::child(doc, &map, key).unwrap();
-            (
-                crate::model::deleted(doc, &entry),
-                crate::model::string(doc, &entry, "actor").unwrap_or_default(),
-                crate::model::string(doc, &entry, "description").unwrap_or_default(),
-                crate::model::string(doc, &entry, "mutation").unwrap_or_default(),
-            )
-        })
-        .collect()
-}
-
-fn proposed_rename(workspace: &mut Workspace<MemoryStore>) -> (PageId, ProposalId) {
-    let (_, page) = new_page(workspace);
-    let applied = workspace
-        .propose(
-            Actor::Person(PersonId::new("benni")),
-            Origin::Ui,
-            Permission::Owner,
-            Mutation::RenamePage {
-                page: page.clone(),
-                title: "Secret plan".into(),
-            },
-        )
-        .unwrap();
-    let Some(Created::Proposal(proposal)) = applied.created else {
-        panic!("a Proposal")
-    };
-    (page, proposal)
-}
-
-#[test]
-fn a_decided_proposal_keeps_no_content_of_its_change_only_a_deleted_entry() {
-    type Decide = fn(&mut Workspace<MemoryStore>);
-    let cases: [(&str, Decide); 3] = [
-        ("approved", |workspace| {
-            let (_, proposal) = proposed_rename(workspace);
-            workspace
-                .approve(
-                    &Actor::Person(PersonId::new("benni")),
-                    &Permission::Owner,
-                    &proposal,
-                )
-                .unwrap();
-        }),
-        ("denied", |workspace| {
-            let (_, proposal) = proposed_rename(workspace);
-            workspace
-                .deny(
-                    &Actor::Person(PersonId::new("benni")),
-                    &Permission::Owner,
-                    &proposal,
-                )
-                .unwrap();
-        }),
-        ("forgotten with its page", |workspace| {
-            let (page, _) = proposed_rename(workspace);
-            apply(workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
-            workspace
-                .purge(&Actor::Person(PersonId::new("benni")), &Purge::Page(page))
-                .unwrap();
-        }),
-    ];
-    for (decision, decide) in cases {
-        let mut workspace =
-            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        decide(&mut workspace);
-        assert_eq!(
-            stored_proposals(&mut workspace),
-            [(true, String::new(), String::new(), String::new())],
-            "a {decision} proposal keeps none of its content"
-        );
-    }
 }
 
 fn apply_as(

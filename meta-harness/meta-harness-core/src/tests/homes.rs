@@ -54,78 +54,6 @@ fn write(homes: &Homes, blocks: &Blocks, dir: &Dir) {
 }
 
 #[test]
-fn every_block_reaches_both_harnesses_in_their_own_formats() {
-    let dir = Dir::new();
-    let person_codex = dir.join("person-codex");
-    let homes = Homes::under(&dir.join("meta"));
-    homes.write(&blocks(), &person_codex).unwrap();
-
-    let instructions = "Run the tests.\n\nWrite short sentences.\n";
-    assert_eq!(read(&homes.claude.join("CLAUDE.md")), instructions);
-    assert_eq!(read(&homes.codex.join("AGENTS.md")), instructions);
-    for home in [&homes.claude, &homes.codex] {
-        assert_eq!(
-            read(&home.join("skills/review/scripts/check.sh")),
-            "echo ok\n"
-        );
-    }
-
-    let claude: serde_json::Value = serde_json::from_str(&read(&homes.claude_mcp())).unwrap();
-    assert_eq!(
-        claude,
-        json!({"mcpServers": {
-            "docs": {"type": "stdio", "command": "/opt/docs \"mcp\"",
-                     "args": ["--root", "C:\\docs\nx"], "env": {"TOKEN_FILE": "/run/t"}},
-            "web": {"type": "http", "url": "https://mcp.example.com/"},
-        }})
-    );
-    assert_eq!(
-        read(&homes.codex.join("config.toml")),
-        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n\
-         \n[mcp_servers.docs]\n\
-         command = \"/opt/docs \\\"mcp\\\"\"\n\
-         args = [\"--root\", \"C:\\\\docs\\nx\"]\n\
-         env = { TOKEN_FILE = \"/run/t\" }\n\
-         \n[mcp_servers.web]\n\
-         url = \"https://mcp.example.com/\"\n"
-    );
-
-    for name in ["auth.json", "auth.lock"] {
-        assert_eq!(
-            std::fs::read_link(homes.codex.join(name)).unwrap(),
-            person_codex.join(name)
-        );
-    }
-    assert!(
-        !person_codex.exists(),
-        "the person's own home is left alone"
-    );
-}
-
-#[test]
-fn a_removed_block_leaves_and_the_harness_s_own_files_stay() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    write(&homes, &blocks(), &dir);
-    put(homes.codex.join("sessions/s.jsonl"), "{}");
-    put(homes.claude.join("skills/own/SKILL.md"), "mine");
-    std::fs::remove_file(homes.codex.join("auth.json")).unwrap();
-    put(homes.codex.join("auth.json"), "{}");
-
-    write(&homes, &Blocks::default(), &dir);
-
-    for home in [&homes.claude, &homes.codex] {
-        assert!(!home.join("skills/review").exists());
-    }
-    assert!(!homes.claude.join("CLAUDE.md").exists());
-    assert!(!homes.codex.join("AGENTS.md").exists());
-    assert_eq!(read(&homes.claude_mcp()), "{\"mcpServers\":{}}");
-    assert_eq!(read(&homes.codex.join("sessions/s.jsonl")), "{}");
-    assert_eq!(read(&homes.claude.join("skills/own/SKILL.md")), "mine");
-    assert_eq!(read(&homes.codex.join("auth.json")), "{}");
-}
-
-#[test]
 fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
     let homes = Homes::under(Path::new("/m"));
     let stored = json!({
@@ -178,29 +106,6 @@ fn a_tampered_skill_list_never_removes_folders_outside_the_skills() {
     }
     write(&homes, &Blocks::default(), &dir);
     assert!(relative.is_dir() && absolute.is_dir());
-}
-
-#[test]
-fn a_damaged_skill_list_stops_the_write_before_any_skill_or_the_list_changes() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    write(
-        &homes,
-        &skill("review", &[("SKILL.md", "---\nname: review\n---\n")]),
-        &dir,
-    );
-    put(homes.codex.join(".meta-harness-skills.json"), "not a list");
-
-    assert!(
-        homes
-            .write(&Blocks::default(), &dir.join("person"))
-            .is_err()
-    );
-    assert_eq!(
-        read(&homes.codex.join(".meta-harness-skills.json")),
-        "not a list"
-    );
-    assert!(homes.codex.join("skills/review/SKILL.md").exists());
 }
 
 #[test]

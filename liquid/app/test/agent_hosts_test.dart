@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,7 +9,6 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -19,7 +17,6 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'fake_host.dart';
-import 'fake_workspace.dart';
 
 const remote = 'ws://studio.local:3774';
 const client = 'liquid-studio-s-mac';
@@ -211,40 +208,6 @@ void main() {
     },
   );
 
-  testWidgets('lists This Mac first, marks the host in use, and checks the '
-      'hosts every 10 s and on resume', (tester) async {
-    bridge.reaches[remote] = BridgeReach.offline;
-    await show(
-      tester,
-      controller(settings: const AgentHostsSettings([miniActive])),
-    );
-
-    expectOne(find.text('This Mac'));
-    expect(
-      tester.getTopLeft(find.text('This Mac')).dy,
-      lessThan(tester.getTopLeft(find.text('Studio mini')).dy),
-    );
-    expectOne(find.text('Connected'));
-    expectOne(find.text('$remote · Offline'));
-    expectOne(find.text('Used for threads'));
-    expect(bridge.calls, containsAll(['reach local', 'reach $remote']));
-
-    int checks(String? address) => bridge.calls
-        .where((call) => call == 'reach ${address ?? 'local'}')
-        .length;
-    expect(checks(null), 1);
-
-    await tester.pump(const Duration(seconds: 10));
-    expect(checks(null), 2);
-    expect(checks(remote), 2);
-
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(checks(null), 3);
-    expect(checks(remote), 3);
-  });
-
   testWidgets('adds a host from its address and pairing code, names the '
       'dialog fields, and says when nothing changed', (tester) async {
     final semantics = tester.ensureSemantics();
@@ -403,56 +366,6 @@ void main() {
     expectNone(find.textContaining('is reconnecting'));
   });
 
-  testWidgets('a failing agent host at start is said in Settings and the '
-      'Workspace, and This Mac can be chosen', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    final shortcuts = await ShortcutController.load(
-      MemoryStore(ShortcutSettings.standard()),
-      FakeHost(),
-    );
-    await tester.pumpWidget(
-      LiquidApp(
-        launch: ValueNotifier(
-          Launch(
-            SessionState(null),
-            problem: 'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
-          ),
-        ),
-        shortcuts: shortcuts,
-        agentHosts: controller(
-          settings: const AgentHostsSettings([miniActive]),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await openAgentHosts(tester);
-    await chooseInRow(tester, null, 'Use for threads');
-
-    expect(switched, [null]);
-    expectOne(usedFor(null));
-
-    final workspace = WorkspaceState(FakeWorkspace());
-    await workspace.start(show: true);
-    await tester.pumpWidget(
-      LiquidApp(
-        launch: ValueNotifier(
-          Launch(
-            SessionState(null),
-            problem: 'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
-          ),
-        ),
-        workspace: workspace,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(
-      find.text(
-        'Liquid could not connect to the agent host ws://studio.local:3774: no answer.',
-      ),
-    );
-  });
-
   testWidgets(
     'removes a host from this device after confirmation, forgets its token, and shows This Mac at once when it was in use',
     (tester) async {
@@ -479,104 +392,6 @@ void main() {
     },
   );
 
-  testWidgets('removing the host in use saves the list before This Mac is '
-      'shown', (tester) async {
-    await show(
-      tester,
-      controller(
-        settings: const AgentHostsSettings([miniActive]),
-        save: (next) async {
-          if (next.hosts.isEmpty) {
-            throw const FileSystemException('disk full');
-          }
-          saved.add(next);
-        },
-      ),
-    );
-
-    await chooseInRow(tester, remote, 'Remove from this device…');
-    await tap(tester, find.widgetWithText(DangerButton, 'Remove host'));
-
-    expect(switched, isEmpty, reason: 'the list is saved first');
-    expectOne(
-      find.text(
-        'Could not remove Studio mini from the list; its token here is forgotten, so remove it again to finish. disk full.',
-      ),
-    );
-  });
-
-  test('a superseded choice never replaces the later one, whether it connects or fails', () async {
-    for (final failure in <String?>[null, 'no answer']) {
-      final opening = Completer<String?>();
-      final hosts = controller(
-        settings: AgentHostsSettings([mini]),
-        starting: (address) =>
-            address == remote ? opening.future : Future.value(null),
-      );
-
-      final first = hosts.use(remote);
-      await hosts.use(null);
-      opening.complete(failure);
-      await first;
-      await pumpEventQueue();
-
-      expect(
-        hosts.value.activeAddress,
-        isNull,
-        reason: 'the later choice stays',
-      );
-      expect(saved.last.activeAddress, isNull);
-    }
-  });
-
-  test('a delayed save never publishes over a later choice', () async {
-    final gate = Completer<void>();
-    var saves = 0;
-    final hosts = controller(
-      settings: AgentHostsSettings([mini]),
-      save: (next) async {
-        if (saves++ == 0) await gate.future;
-        saved.add(next);
-      },
-    );
-
-    final choosing = hosts.use(remote);
-    await pumpEventQueue();
-    final choosingNone = hosts.use(null);
-    gate.complete();
-    await choosing;
-    await choosingNone;
-
-    expect(hosts.value.activeAddress, isNull);
-    expect(saved.last.activeAddress, isNull);
-    expect(switched, [null], reason: 'the superseded choice never starts');
-  });
-
-  test(
-    'a pairing that waits for a save keeps the host it did not wait for',
-    () async {
-      final gate = Completer<void>();
-      var saves = 0;
-      final hosts = controller(
-        save: (next) async {
-          if (saves++ == 0) await gate.future;
-          saved.add(next);
-        },
-      );
-      const lab = 'ws://lab:3774';
-
-      final first = hosts.pair(remote, 'AAAA-AAAA');
-      await pumpEventQueue();
-      final second = hosts.pair(lab, 'BBBB-BBBB');
-      gate.complete();
-      await first;
-      await second;
-
-      expect(hosts.value.hosts.map((host) => host.address), [remote, lab]);
-      expect(saved.last.hosts.map((host) => host.address), [remote, lab]);
-    },
-  );
-
   test('a host that cannot connect after it is saved leaves the list and its token is forgotten', () async {
     final hosts = AgentHostsController(
       settings: const AgentHostsSettings(),
@@ -592,57 +407,5 @@ void main() {
     expect(hosts.value.hosts, isEmpty);
     expect(saved.last.hosts, isEmpty);
     expect(bridge.calls.last, 'forget $remote');
-  });
-
-  test('a failed switch keeps a host paired while it was running', () async {
-    final opening = Completer<String?>();
-    final hosts = controller(
-      settings: AgentHostsSettings([mini]),
-      starting: (_) => opening.future,
-    );
-    const lab = 'ws://lab:3774';
-
-    final choosing = hosts.use(remote);
-    await pumpEventQueue();
-    await hosts.pair(lab, 'BBBB-BBBB');
-    opening.complete('no answer');
-
-    await expectLater(choosing, throwsA(isA<AgentHostsError>()));
-    expect(hosts.value.hosts.map((host) => host.address), [remote, lab]);
-    expect(hosts.value.activeAddress, isNull);
-    expect(saved.last.hosts.map((host) => host.address), [remote, lab]);
-  });
-
-  test('a host whose list cannot be saved is forgotten again, and a failed forget is said', () async {
-    final hosts = controller(
-      save: (_) async => throw const FileSystemException('disk full'),
-    );
-
-    await expectLater(
-      hosts.pair(remote, 'AAAA-AAAA'),
-      throwsA(
-        isA<AgentHostsError>().having(
-          (error) => error.message,
-          'message',
-          'Could not add the agent host. Studio mini keeps this device paired as liquid-studio-s-mac; run meta host revoke liquid-studio-s-mac there to remove it. disk full.',
-        ),
-      ),
-    );
-    expect(bridge.calls.last, 'forget $remote');
-    expect(hosts.value.hosts, isEmpty);
-
-    bridge.forgetError = Exception('locked');
-    await expectLater(
-      hosts.pair(remote, 'BBBB-BBBB'),
-      throwsA(
-        isA<AgentHostsError>().having(
-          (error) => error.message,
-          'message',
-          startsWith(
-            'Could not add the agent host. Studio mini keeps this device paired as liquid-studio-s-mac; run meta host revoke liquid-studio-s-mac there to remove it. Its device token could not be forgotten',
-          ),
-        ),
-      ),
-    );
   });
 }

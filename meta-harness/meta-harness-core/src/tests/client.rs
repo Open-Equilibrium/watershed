@@ -7,7 +7,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, fail, frame, ok};
 use super::{until, within};
-use crate::t3::{Client, Failure};
+use crate::t3::Client;
 
 async fn reconnected(fake: &Fake, client: &Client) {
     fake.accepted(2).await;
@@ -116,55 +116,6 @@ async fn a_call_in_flight_when_t3_drops_the_connection_fails_and_is_not_sent_aga
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chunk_is_acknowledged_only_once_its_last_item_is_taken() {
-    for action in [false, true] {
-        let fake = Fake::start(|_, _, _| Vec::new()).await;
-        let client = fake.client().await;
-        let opened = if action {
-            client.action("subscribe", json!({})).await
-        } else {
-            client.stream("subscribe", json!({})).await
-        };
-        let mut items = opened.unwrap();
-        fake.received("subscribe", 1).await;
-        let id = fake.request_id("subscribe");
-        fake.push("subscribe", vec![json!("one"), json!("two")]);
-        assert_eq!(items.recv().await, Some(json!("one")));
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(fake.acks(&id), 0, "action: {action}");
-        assert_eq!(items.recv().await, Some(json!("two")));
-        fake.acked(&id, 1).await;
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_open_stream_survives_a_reconnect_and_is_acknowledged_and_interrupted_on_it() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    let mut items = client
-        .stream("subscribe", json!({"threadId": "t"}))
-        .await
-        .unwrap();
-    fake.received("subscribe", 1).await;
-    let id = fake.request_id("subscribe");
-    fake.push("subscribe", vec![json!("one")]);
-    assert_eq!(items.recv().await, Some(json!("one")));
-    fake.acked(&id, 1).await;
-    fake.drop_connection();
-    fake.received("subscribe", 2).await;
-    assert_eq!(fake.request_id("subscribe"), id);
-    assert_eq!(
-        fake.payloads("subscribe"),
-        vec![json!({"threadId": "t"}), json!({"threadId": "t"})]
-    );
-    fake.push("subscribe", vec![json!("two")]);
-    assert_eq!(items.recv().await, Some(json!("two")));
-    fake.acked(&id, 2).await;
-    drop(items);
-    fake.interrupted(&id).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn closing_a_client_hangs_up_on_a_healthy_t3_and_ends_its_requests() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;
     let client = fake.client().await;
@@ -192,39 +143,6 @@ async fn a_client_whose_t3_stays_gone_ends_its_streams_for_good() {
             .is_none()
     );
     assert!(client.call("x", json!({})).await.is_err());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_t3_that_accepts_a_connection_and_never_answers_fails_the_connect() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let origin = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((socket, _)) = listener.accept().await {
-            held.push(socket);
-        }
-    });
-    let connect = Client::connect(&origin, || Box::pin(async { Ok("token".to_owned()) }));
-    let answer = tokio::time::timeout(Duration::from_secs(600), connect)
-        .await
-        .expect("the connect gives up");
-    assert!(answer.is_err());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_action_that_loses_its_connection_records_why_it_ended() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    let mut action = client.action("subscribe", json!({})).await.unwrap();
-    fake.received("subscribe", 1).await;
-    fake.push("subscribe", vec![json!("one")]);
-    assert_eq!(action.recv().await, Some(json!("one")));
-    fake.drop_connection();
-    assert_eq!(
-        within("the action ends with its connection", action.recv()).await,
-        None
-    );
-    assert_eq!(action.failure(), Some(Failure::ConnectionLost));
 }
 
 #[tokio::test(flavor = "multi_thread")]

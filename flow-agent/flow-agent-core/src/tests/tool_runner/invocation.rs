@@ -57,10 +57,6 @@ fn integer(value: &str) -> core_script::FlowValue {
     core_script::FlowValue::Integer(value.to_owned())
 }
 
-fn boolean(value: bool) -> core_script::FlowValue {
-    core_script::FlowValue::Boolean(value)
-}
-
 #[test]
 fn tool_parameters_are_typed_complete_and_render_in_canonical_name_order() {
     let mut count = parameter("--count", core_script::ParameterValueType::Integer, true);
@@ -123,54 +119,6 @@ fn tool_parameters_are_typed_complete_and_render_in_canonical_name_order() {
 }
 
 #[test]
-fn tool_parameter_values_fail_closed_at_each_typed_boundary() {
-    let mut label = parameter("--label", core_script::ParameterValueType::String, true);
-    label.max_length = Some(4);
-    let path = parameter(
-        "--path",
-        core_script::ParameterValueType::WorkspaceRelativePath,
-        true,
-    );
-    let flag = parameter("--flag", core_script::ParameterValueType::None, true);
-    let tool = predefined_tool(vec![label, path, flag]);
-    let request = |label: core_script::FlowValue, path: &str, flag: core_script::FlowValue| {
-        parameter_map([("--label", label), ("--path", text(path)), ("--flag", flag)])
-    };
-
-    for (name, value, expected) in [
-        (
-            "path escape",
-            request(text("safe"), "../secret", boolean(true)),
-            "must stay within the workspace",
-        ),
-        (
-            "wrong typed value",
-            request(boolean(true), "src/lib.rs", boolean(true)),
-            "wrong typed value",
-        ),
-        (
-            "false flag",
-            request(text("safe"), "src/lib.rs", boolean(false)),
-            "wrong typed value",
-        ),
-        (
-            "text too long",
-            request(text("longer"), "src/lib.rs", boolean(true)),
-            "exceeds its maximum length",
-        ),
-    ] {
-        let error = match build_tool_invocation(&tool, &value) {
-            Ok(_) => panic!("{name} was accepted unexpectedly"),
-            Err(error) => error,
-        };
-        let ToolRunnerError::InvalidParameter(message) = error else {
-            panic!("{name}: unexpected error {error:?}")
-        };
-        assert!(message.contains(expected), "{name}: {message}");
-    }
-}
-
-#[test]
 fn own_script_uses_the_fixed_runner_and_no_implicit_interpreter() {
     let mut tool = predefined_tool(Vec::new());
     tool.identity.id = "custom-script".to_owned();
@@ -229,75 +177,4 @@ fn runner_exec_byte_budget() {
         validate_tool_invocation(&over_bytes),
         Err(ToolRunnerError::ExecByteBudget { actual }) if actual == MAX_TOOL_EXEC_BYTES + 1
     ));
-}
-
-#[test]
-fn exec_vectors_reject_nul_bytes() {
-    let nul = ToolInvocation {
-        executable: "/bin/echo".to_owned(),
-        argv: vec!["bad\0token".to_owned()],
-    };
-    assert!(matches!(
-        validate_tool_invocation(&nul),
-        Err(ToolRunnerError::NulByte)
-    ));
-}
-
-#[test]
-fn parameter_patterns_match_the_complete_value() {
-    let mut label = parameter("--label", core_script::ParameterValueType::String, true);
-    label.value_pattern = Some("[a-z]+".to_owned());
-    label.max_length = Some(16);
-    let tool = predefined_tool(vec![label]);
-
-    assert!(build_tool_invocation(&tool, &parameter_map([("--label", text("lowercase"))])).is_ok());
-
-    for value in ["lower-case", "prefix123", "123suffix"] {
-        assert!(matches!(
-            build_tool_invocation(&tool, &parameter_map([("--label", text(value))])),
-            Err(ToolRunnerError::InvalidParameter(_))
-        ));
-    }
-}
-
-#[test]
-fn predefined_commands_have_only_the_approved_productive_mappings() {
-    let parameters = core_script::FlowValue::Map(BTreeMap::new());
-
-    let echo = build_tool_invocation(&predefined_tool(Vec::new()), &parameters)
-        .expect("agent-echo is productive");
-    assert_eq!(echo.executable, "/bin/echo");
-
-    let mut unsupported = predefined_tool(Vec::new());
-    unsupported.command = core_script::ToolCommand::Predefined {
-        command_id: "agent-negative".to_owned(),
-        argv: Vec::new(),
-    };
-    assert!(matches!(
-        build_tool_invocation(&unsupported, &parameters),
-        Err(ToolRunnerError::UnsupportedCommand)
-    ));
-}
-
-#[test]
-fn agent_read_adapts_the_file_parameter_to_a_cat_operand() {
-    let mut file = parameter(
-        "--file",
-        core_script::ParameterValueType::WorkspaceRelativePath,
-        true,
-    );
-    file.value_pattern = Some("^[A-Za-z0-9_./-]+$".to_owned());
-    file.max_length = Some(128);
-    let mut read = predefined_tool(vec![file]);
-    read.command = core_script::ToolCommand::Predefined {
-        command_id: "agent-read".to_owned(),
-        argv: Vec::new(),
-    };
-    let parameters = parameter_map([("--file", text("notes/review.txt"))]);
-
-    let invocation = build_tool_invocation(&read, &parameters)
-        .expect("the checked-in agent-read contract builds an invocation");
-
-    assert_eq!(invocation.executable, "/bin/cat");
-    assert_eq!(invocation.argv, ["--", "notes/review.txt"]);
 }

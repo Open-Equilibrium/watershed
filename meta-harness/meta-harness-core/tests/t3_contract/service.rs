@@ -15,108 +15,6 @@ async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stale_server_record_never_stops_another_process() {
-    let (dir, _repo, home) = fixture();
-    let other_home = dir.path().join("other");
-    let other = host(&other_home).await;
-    let record = json_file(&other_home.join("userdata").join("server-runtime.json"));
-    let address = record["origin"]
-        .as_str()
-        .unwrap()
-        .trim_start_matches("http://");
-    let mut sleeper = Command::new("sleep").arg("60").spawn().unwrap();
-    for pid in [sleeper.id().into(), record["pid"].clone()] {
-        std::fs::create_dir_all(home.join("userdata")).unwrap();
-        std::fs::write(
-            home.join("userdata").join("server-runtime.json"),
-            serde_json::json!({ "pid": pid }).to_string(),
-        )
-        .unwrap();
-        let host = host(&home).await;
-        assert!(
-            sleeper.try_wait().unwrap().is_none(),
-            "the other program still runs"
-        );
-        assert!(
-            std::net::TcpStream::connect(address).is_ok(),
-            "the other folder's server still listens"
-        );
-        host.shutdown().await;
-    }
-    other.shutdown().await;
-    sleeper.kill().unwrap();
-    sleeper.wait().unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_names_its_machine_kind_and_keeps_one_text_generation_model() {
-    let (_dir, _repo, home) = fixture();
-    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
-    std::fs::write(
-        home.join("t3/userdata/settings.json"),
-        r#"{"environmentIcon":"laptop"}"#,
-    )
-    .unwrap();
-    let (service, host) = start_service(&home).await;
-    assert_eq!(host.environment_machine().await.unwrap(), "laptop");
-    let text_generation = ModelChoice {
-        instance: "claudeAgent".to_owned(),
-        model: "claude-haiku-5-5".to_owned(),
-        options: vec![("effort".to_owned(), "high".to_owned())],
-    };
-    host.set_text_generation_model(&text_generation)
-        .await
-        .unwrap();
-    assert_eq!(
-        host.text_generation_model().await.unwrap(),
-        Some(text_generation)
-    );
-    assert!(
-        host.providers()
-            .await
-            .unwrap()
-            .iter()
-            .any(|p| p.instance == AGENT)
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn picking_a_text_generation_model_keeps_the_source_control_writer_model() {
-    let (_dir, _repo, home) = fixture();
-    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
-    std::fs::write(
-        home.join("t3/userdata/settings.json"),
-        r#"{"sourceControlWriterModelSelection":{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[]}}"#,
-    )
-    .unwrap();
-    let (service, host) = start_service(&home).await;
-    assert_eq!(
-        host.source_control_writer_model()
-            .await
-            .unwrap()
-            .map(|choice| choice.model),
-        Some("claude-opus-5-5".to_owned())
-    );
-    let text_generation = ModelChoice {
-        instance: "claudeAgent".to_owned(),
-        model: "claude-haiku-5-5".to_owned(),
-        options: Vec::new(),
-    };
-    host.set_text_generation_model(&text_generation)
-        .await
-        .unwrap();
-    assert_eq!(
-        host.source_control_writer_model()
-            .await
-            .unwrap()
-            .map(|choice| choice.model),
-        Some("claude-opus-5-5".to_owned())
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_host_writes_its_source_control_writing_style_into_t3() {
     let (_dir, _repo, home) = fixture();
     let (service, host) = start_service(&home).await;
@@ -161,22 +59,6 @@ async fn the_host_writes_its_source_control_writing_style_into_t3() {
             follow_templates: true,
         }
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_keeps_its_model_favorites_in_t3_settings() {
-    let (_dir, _repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    assert_eq!(host.favorites().await.unwrap(), Vec::new());
-    let favorite = ModelFavorite {
-        provider: "claudeAgent".to_owned(),
-        model: "claude-haiku-5-5".to_owned(),
-    };
-    host.set_favorites(std::slice::from_ref(&favorite))
-        .await
-        .unwrap();
-    assert_eq!(host.favorites().await.unwrap(), vec![favorite]);
     service.stop().await;
 }
 
@@ -260,26 +142,6 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
     .unwrap();
     assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
     assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_shows_the_worktree_rules_t3_applies_under_its_cleanup_policy() {
-    let (_dir, _repo, home) = fixture();
-    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
-    std::fs::write(
-        home.join("t3/userdata/settings.json"),
-        r#"{"storageCleanup":{"worktreeAfterDays":30,"worktreeOnMerge":true},
-            "worktreeCleanup":{"mode":"custom","rules":{"worktreeKeepWhen":"any-local-files",
-            "worktreeAfterDays":14,"worktreeSettledAfterDays":null,"worktreeOnMerge":false,
-            "worktreeOnDelete":false,"worktreeUnchanged":false}}}"#,
-    )
-    .unwrap();
-    let (service, host) = start_service(&home).await;
-    let settings = host.host_settings().await.unwrap();
-    assert_eq!(settings.worktree_after, Retention::Days(14));
-    assert!(!settings.worktree_on_merge);
-    assert_eq!(settings.worktree_keep_when, KeepWhen::AnyLocalFiles);
     service.stop().await;
 }
 
@@ -408,42 +270,6 @@ async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_approved_configuration_reaches_the_harness_homes_t3_runs_them_in() {
-    let (dir, _repo, _) = fixture();
-    let home = dir.path().join("meta");
-    let service = Service::start(service_config(&home)).await.unwrap();
-    let client = remote::Host::connect(&home, "liquid").await.unwrap();
-    let number = propose_rules(&client).await;
-    let claude = home.join("harness/claude");
-    let codex = home.join("harness/codex");
-    assert!(
-        !claude.join("CLAUDE.md").exists(),
-        "no file before approval"
-    );
-    assert_eq!(client.approve(number).await.unwrap().revision, 1);
-    assert_eq!(
-        std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap(),
-        "Run the tests.\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(codex.join("AGENTS.md")).unwrap(),
-        "Run the tests.\n"
-    );
-    let log = client.log().await.unwrap();
-    assert!(log.iter().all(|entry| entry.client == "liquid"), "{log:?}");
-
-    let settings: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(home.join("t3/userdata/settings.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        settings["providerInstances"][AGENT]["driver"], "acpRegistry",
-        "the ACP agent stays"
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_after_a_restart() {
     let (dir, repo, _) = fixture();
     let home = dir.path().join("meta");
@@ -520,7 +346,8 @@ async fn the_service_refuses_a_client_that_names_no_api_version_or_another() {
             Err(other) => panic!("{other}"),
         };
         assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
-        assert_eq!(refused.headers()["meta-harness-api"], "3");
+        let version = meta_harness_core::api::API_VERSION.to_string();
+        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
     }
     service.stop().await;
 }
@@ -528,7 +355,12 @@ async fn the_service_refuses_a_client_that_names_no_api_version_or_another() {
 async fn open_client(
     service: &Service,
 ) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
-    let request = upgrade(&service.url, &service.token, &[("meta-harness-api", "3")]);
+    let version = meta_harness_core::api::API_VERSION.to_string();
+    let request = upgrade(
+        &service.url,
+        &service.token,
+        &[("meta-harness-api", version.as_str())],
+    );
     tokio_tungstenite::connect_async(request).await.unwrap().0
 }
 

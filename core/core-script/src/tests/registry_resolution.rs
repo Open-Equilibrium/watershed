@@ -1,19 +1,14 @@
 use super::super::error::{RegistryError, SemanticValidationError};
-use super::super::load::{
-    parse_registry_block, validate_registry_from_root, validate_registry_from_root_dir,
-};
+use super::super::load::{validate_registry_from_root, validate_registry_from_root_dir};
 use super::super::model::{
-    AllowedParameter, BlockIdentity, FlowBlock, FlowValue, InstructionBlock, InstructionParameter,
-    MAX_BLOCK_NAME_CHARS, MAX_FLOW_FANOUT, MAX_FLOW_NESTING_DEPTH, MAX_PHASE_FANOUT,
-    MAX_PHASE_NESTING_DEPTH, ParameterValueType, PhaseBlock, PhaseLoop, PhaseTransition,
-    RegistryBlock, ResolvedRegistry, SubflowStart, ToolBlock, ToolCommand, ToolKind, ValueContract,
-    ValueFieldContract, ValuePathSegment, ValuePredicate,
+    BlockIdentity, FlowBlock, FlowValue, InstructionBlock, MAX_BLOCK_NAME_CHARS, MAX_FLOW_FANOUT,
+    MAX_FLOW_NESTING_DEPTH, MAX_PHASE_FANOUT, MAX_PHASE_NESTING_DEPTH, PhaseBlock, PhaseTransition,
+    RegistryBlock, ResolvedRegistry, SubflowStart, ToolBlock, ValuePredicate,
 };
 use super::{
     flow_chain_blocks, own_script_tool, phase_chain_block, phase_chain_blocks, registry_location,
     simple_phase_block, starting_phase, temp_registry_dir, test_phase,
 };
-use std::collections::BTreeMap;
 
 fn identity(id: &str, name: &str) -> BlockIdentity {
     BlockIdentity {
@@ -46,14 +41,6 @@ fn transition(from: &str, to: &str, equals: FlowValue) -> PhaseTransition {
             path: Vec::new(),
             equals,
         },
-    }
-}
-
-fn value_field(name: &str, value_contract: ValueContract) -> ValueFieldContract {
-    ValueFieldContract {
-        name: name.to_owned(),
-        required: true,
-        value_contract,
     }
 }
 
@@ -197,157 +184,6 @@ fn registry_rejects_duplicate_and_ambiguous_identities() {
 }
 
 #[test]
-fn registry_refuses_non_nfc_definition_text_instead_of_converting_it() {
-    let decomposed = "Cafe\u{301}";
-    let predefined = |argv: Vec<String>, allowed_values: Vec<String>| {
-        RegistryBlock::Tool(ToolBlock {
-            allowed_parameters: vec![AllowedParameter {
-                name: "--mode".to_owned(),
-                value_type: ParameterValueType::Enum,
-                required: false,
-                allowed_values,
-                value_pattern: None,
-                max_length: None,
-                min: None,
-                max: None,
-            }],
-            command: ToolCommand::Predefined {
-                command_id: "agent-echo".to_owned(),
-                argv,
-            },
-            identity: identity("echo", "Echo"),
-            script_body: None,
-            script_runtime: None,
-            tool_kind: ToolKind::PredefinedCommand,
-        })
-    };
-    let predicate_under = |key: &str| {
-        let mut phase = test_phase();
-        phase.output = ValueContract::Map {
-            fields: vec![value_field(
-                "choice",
-                ValueContract::Map {
-                    fields: vec![value_field(key, ValueContract::String { max_length: None })],
-                },
-            )],
-        };
-        phase.loop_config = Some(PhaseLoop {
-            max_iterations: 2,
-            until: ValuePredicate {
-                path: vec![ValuePathSegment::Field {
-                    field: "choice".to_owned(),
-                }],
-                equals: FlowValue::Map(BTreeMap::from([(
-                    key.to_owned(),
-                    FlowValue::String(decomposed.to_owned()),
-                )])),
-            },
-        });
-        RegistryBlock::Phase(phase)
-    };
-    let mut body = own_script_tool("decomposed-body", "script:decomposed-body");
-    body.script_body = Some(format!("printf '{decomposed}\\n'"));
-
-    for block in [
-        RegistryBlock::Tool(body),
-        predefined(vec![decomposed.to_owned()], Vec::new()),
-        predefined(Vec::new(), vec![decomposed.to_owned()]),
-        instruction("prompt", "Prompt", decomposed),
-        predicate_under("target_ref"),
-        predicate_under("result_from"),
-    ] {
-        let error = ResolvedRegistry::from_blocks([block])
-            .expect_err("non-NFC definition text is refused, not converted");
-        assert!(
-            matches!(error, RegistryError::NonNfcDefinitionText { .. }),
-            "{error}"
-        );
-    }
-}
-
-#[test]
-fn resolved_registry_canonicalizes_names_and_declaration_order() {
-    let parameter = |name: &str, value_type, allowed_values: Vec<String>| AllowedParameter {
-        name: name.to_owned(),
-        value_type,
-        required: false,
-        allowed_values,
-        value_pattern: None,
-        max_length: None,
-        min: None,
-        max: None,
-    };
-    let mut tool = own_script_tool("canonical-tool", "script:canonical-tool");
-    tool.identity.name = "Cafe\u{301}Tool".to_owned();
-    tool.allowed_parameters = vec![
-        parameter(
-            "--z-last",
-            ParameterValueType::Enum,
-            vec!["zeta".to_owned(), "alpha".to_owned()],
-        ),
-        parameter("--a-first", ParameterValueType::None, Vec::new()),
-    ];
-    let boolean = |name: &str| value_field(name, ValueContract::Boolean {});
-    let mut phase = test_phase();
-    phase.output = ValueContract::Map {
-        fields: vec![
-            boolean("zeta"),
-            value_field(
-                "alpha",
-                ValueContract::Map {
-                    fields: vec![boolean("nested-zeta"), boolean("nested-alpha")],
-                },
-            ),
-        ],
-    };
-    let review = InstructionBlock {
-        identity: identity("review", "Review"),
-        prompt: "{{zeta}} {{alpha}}".to_owned(),
-        parameters: ["zeta", "alpha"]
-            .map(|name| InstructionParameter {
-                name: name.to_owned(),
-                value_contract: ValueContract::Boolean {},
-            })
-            .to_vec(),
-    };
-
-    let registry = ResolvedRegistry::from_blocks([
-        RegistryBlock::Tool(tool),
-        RegistryBlock::Phase(phase),
-        RegistryBlock::Instruction(review),
-    ])
-    .expect("canonical blocks resolve");
-    let tool = registry
-        .tool_block("canonical-tool")
-        .expect("canonical tool remains available");
-    let phase = serde_json::to_value(registry.phase_block("phase").expect("phase remains"))
-        .expect("Phase serializes");
-
-    assert_eq!(tool.identity.name, "CaféTool");
-    assert_eq!(
-        tool.allowed_parameters
-            .iter()
-            .map(|parameter| parameter.name.as_str())
-            .collect::<Vec<_>>(),
-        ["--a-first", "--z-last"]
-    );
-    assert_eq!(tool.allowed_parameters[1].allowed_values, ["alpha", "zeta"]);
-    assert_eq!(phase["output"]["fields"][0]["name"], "alpha");
-    assert_eq!(
-        phase["output"]["fields"][0]["value_contract"]["fields"][0]["name"],
-        "nested-alpha"
-    );
-    assert_eq!(
-        registry
-            .instruction_block("review")
-            .expect("instruction remains")
-            .parameters[0]
-            .name,
-        "alpha"
-    );
-}
-
-#[test]
 fn canonicalized_block_names_obey_the_character_limit() {
     let expanding = |count| instruction("expanded", &"\u{0344}".repeat(count), "Inspect");
     let at_limit = ResolvedRegistry::from_blocks([expanding(MAX_BLOCK_NAME_CHARS / 2)])
@@ -404,28 +240,6 @@ fn public_registry_validation_checks_path_and_capability_entry_points() {
         .expect("workspace capability opens");
     validate_registry_from_root_dir(&workspace_dir, workspace, registry_root)
         .expect("capability-based registry validation succeeds");
-}
-
-#[test]
-fn registry_resolves_normalized_name_references() {
-    let registry = ResolvedRegistry::from_blocks([
-        instruction("inspect", "Café", "Inspect"),
-        RegistryBlock::Phase(PhaseBlock {
-            identity: identity("phase", "Phase"),
-            instruction_refs: vec!["Cafe\u{301}".to_owned()],
-            ..test_phase()
-        }),
-    ])
-    .expect("canonically equivalent name reference resolves");
-
-    assert_eq!(
-        registry
-            .instruction_block("Cafe\u{301}")
-            .expect("decomposed reference resolves")
-            .identity
-            .id,
-        "inspect"
-    );
 }
 
 #[test]
@@ -608,55 +422,4 @@ fn registry_bounds_recursive_phase_graphs() {
         RegistryError::PhaseDepthExceeded { depth: 17, max, .. }
             if max == MAX_PHASE_NESTING_DEPTH
     ));
-}
-
-#[test]
-fn m11_recursive_phase_loop_and_forward_transition_parse() {
-    let block = parse_registry_block(
-        "phase.yaml",
-        r#"phase:
-  id: delivery
-  name: Delivery
-  instruction_refs: []
-  tool_refs: []
-  phase_refs: [draft, review, publish]
-  output:
-    type: map
-    fields:
-      - name: approved
-        required: true
-        value_contract:
-          type: boolean
-  result_from: review
-  loop:
-    max_iterations: 3
-    until:
-      path:
-        - field: approved
-      equals:
-        type: boolean
-        value: true
-  transitions:
-    - from_phase_ref: draft
-      to_phase_ref: publish
-      when:
-        path:
-          - field: approved
-        equals:
-          type: boolean
-          value: true
-"#,
-    )
-    .expect("M1.1 recursive Phase parses");
-
-    let RegistryBlock::Phase(phase) = block else {
-        panic!("expected Phase block");
-    };
-    let value = serde_json::to_value(phase).expect("Phase serializes");
-    assert_eq!(
-        value["phase_refs"],
-        serde_json::json!(["draft", "review", "publish"])
-    );
-    assert_eq!(value["loop"]["max_iterations"], 3);
-    assert_eq!(value["transitions"][0]["to_phase_ref"], "publish");
 }

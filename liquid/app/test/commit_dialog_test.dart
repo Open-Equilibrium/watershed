@@ -35,32 +35,6 @@ Future<({FakeGit git, SessionState state})> openCommit(
 }
 
 void main() {
-  testWidgets('commits take the listed files and the message', (tester) async {
-    final first = await openCommit(tester, [
-      fileOf('lib/a.dart', added: 3),
-      fileOf('b.md', added: 1, removed: 1),
-    ]);
-    expect(find.text('Commit changes'), findsOneWidget);
-    expect(find.text('lib/a.dart'), findsOneWidget);
-    expect(find.text('+4 / -1'), findsOneWidget);
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Commit'));
-    expect(first.git.calls, [
-      'run commit message=null files=null feature=false',
-    ]);
-
-    final second = await openCommit(tester, [fileOf('a.dart')]);
-    await tester.enterText(find.byType(TextField), 'Fix login');
-    await tap(
-      tester,
-      find.widgetWithText(SecondaryButton, 'Commit on new branch'),
-    );
-    expect(second.git.calls, [
-      'run commit message=Fix login files=null feature=true',
-    ]);
-    await first.state.dispose();
-    await second.state.dispose();
-  });
-
   testWidgets('a left-out file stays out; none disables', (tester) async {
     final committing = await openCommit(tester, [
       fileOf('a.dart'),

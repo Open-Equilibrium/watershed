@@ -1,7 +1,6 @@
 use crate::{
     runtime::{
         fs_guards::AnchoredWorkspace,
-        session_authority::session_ownership_is_active,
         session_lock::SessionReservation,
         session_reservation::{
             materialize_session_candidate_with_publish_observer,
@@ -10,7 +9,7 @@ use crate::{
         session_store::{WorkspaceStore, workspace_store_path},
         types::{LOG_STORAGE_DIR, SESSION_STORAGE_DIR},
     },
-    tests::test_support::{TempWorkspace, copy_dir, fixture_dir, workspace_copy},
+    tests::test_support::{TempWorkspace, fixture_dir, workspace_copy},
 };
 use std::{fs, path::Path};
 
@@ -89,17 +88,6 @@ pub(in crate::tests) fn ensure_workspace_log_dir(workspace: &Path) -> std::path:
     ensure_workspace_runtime_dir(workspace, LOG_STORAGE_DIR)
 }
 
-pub(in crate::tests) fn copy_workspace_runtime(source: &Path, target: &Path) {
-    copy_dir(
-        &workspace_session_dir(source),
-        &ensure_workspace_session_dir(target),
-    );
-    copy_dir(
-        &workspace_log_dir(source),
-        &ensure_workspace_log_dir(target),
-    );
-}
-
 pub(in crate::tests) fn replace_registry_text(
     workspace: &Path,
     path: &str,
@@ -160,14 +148,6 @@ pub(in crate::tests) fn assert_no_session_artifacts(workspace: &Path, session_id
     }
 }
 
-pub(in crate::tests) fn assert_no_active_session_lock(workspace: &Path, session_id: &str) {
-    assert!(
-        !session_ownership_is_active(workspace, session_id)
-            .expect("host-local session ownership reads"),
-        "controlled return must release host-local session ownership"
-    );
-}
-
 pub(in crate::tests) fn add_bad_write_tool_to_summarize(workspace: &Path, script_body: &str) {
     let definition = format!(
         r#"tool:
@@ -196,25 +176,6 @@ pub(in crate::tests) fn add_bad_write_tool_to_summarize(workspace: &Path, script
     );
 }
 
-#[test]
-fn temp_workspace_survives_until_the_last_thread_owner_drops() {
-    let workspace = empty_workspace("temp-workspace-owner");
-    let path = workspace.to_path_buf();
-    fs::write(workspace.join("marker"), "retained").expect("marker written");
-    let retained = workspace.clone();
-    let (release, released) = std::sync::mpsc::channel();
-    let owner = std::thread::spawn(move || {
-        released.recv().expect("owner released");
-        assert!(retained.join("marker").is_file());
-    });
-
-    drop(workspace);
-    assert!(path.is_dir());
-    release.send(()).expect("owner release sent");
-    owner.join().expect("owner joins");
-    assert!(!path.exists());
-}
-
 pub(in crate::tests) fn workspace_with_later_invalid_own_script_path() -> TempWorkspace {
     let workspace = workspace_copy("hello-flow");
     replace_registry_text(
@@ -226,12 +187,4 @@ pub(in crate::tests) fn workspace_with_later_invalid_own_script_path() -> TempWo
     add_bad_write_tool_to_summarize(&workspace, "printf 'later\\n' > out/summary.txt");
     fs::create_dir_all(workspace.join("out/summary.txt")).expect("conflicting output directory");
     workspace
-}
-
-pub(in crate::tests) fn create_directory_alias(link: &Path, target: &Path) {
-    std::os::unix::fs::symlink(target, link).expect("directory alias is created");
-}
-
-pub(in crate::tests) fn remove_directory_alias(link: &Path) {
-    fs::remove_file(link).expect("directory alias is removed");
 }

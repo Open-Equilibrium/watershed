@@ -916,8 +916,5 @@ class FakeWorkspace implements LiquidWorkspace {
 BridgeAppView appTree(Object tree) =>
     BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(tree));
 
-BridgeAppView appRefused(String message) =>
-    BridgeAppView(kind: BridgeAppViewKind.refused, text: message);
-
 BridgeAppView appCrashed(String message) =>
     BridgeAppView(kind: BridgeAppViewKind.crashed, text: message);

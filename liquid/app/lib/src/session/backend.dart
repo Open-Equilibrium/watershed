@@ -192,6 +192,9 @@ abstract interface class SessionBackend {
   Future<List<BridgeProjectScript>> projectScripts();
   Future<void> stopServer(int pid, int port);
 
+  Future<void> previewOpen(int port);
+  Future<void> previewClose();
+
   Future<List<BridgeAutomation>> automations();
   Stream<List<BridgeAutomation>> automationChanges();
   Future<void> setAutomationEnabled(String id, {required bool enabled});
@@ -718,6 +721,10 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<void> stopServer(int pid, int port) =>
       _session.stopServer(pid: pid, port: port);
+  @override
+  Future<void> previewOpen(int port) => _session.previewOpen(port: port);
+  @override
+  Future<void> previewClose() => _session.previewClose();
   @override
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();

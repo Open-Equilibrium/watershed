@@ -21,12 +21,11 @@ pub(crate) use history_index::append_productive_run_checkpoint;
 pub(crate) use history_index::read_conversation_history;
 #[cfg(test)]
 pub(crate) use history_index::{
-    HistoryScratchStage, abandon_history_index_scratch_for_test,
-    abandon_history_index_scratches_for_test, complete_history_index_scratch_for_test,
-    history_index_limits_for_test, history_validation_dir_path_for_test,
-    set_event_pointer_sort_record_limit_for_test, set_history_index_available_space_for_test,
-    set_history_index_sort_record_limit_for_test, take_history_index_metrics_for_test,
-    with_event_identifier_digest_collision_for_test, with_history_scratch_stage_observer_for_test,
+    HistoryScratchStage, abandon_history_index_scratch_for_test, history_index_limits_for_test,
+    history_validation_dir_path_for_test, set_event_pointer_sort_record_limit_for_test,
+    set_history_index_available_space_for_test, set_history_index_sort_record_limit_for_test,
+    take_history_index_metrics_for_test, with_event_identifier_digest_collision_for_test,
+    with_history_scratch_stage_observer_for_test,
 };
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use history_index::{
@@ -44,8 +43,6 @@ mod conversation_writer;
 pub(crate) use conversation_writer::ConversationEventWriter;
 
 mod lifecycle;
-#[cfg(test)]
-pub(crate) use lifecycle::set_run_creation_stage_observer;
 #[cfg(test)]
 pub(crate) use lifecycle::{
     create_conversation_run, create_conversation_run_with_model_profile,
@@ -100,10 +97,10 @@ pub(crate) use status::{ConversationStatusSummary, STATUS_SUMMARY_SCHEMA};
 mod conversation_stream;
 mod productive_storage;
 mod storage;
+#[cfg(test)]
+pub(crate) use conversation_stream::read_jsonl_quantum;
 #[cfg(any(test, feature = "m11-budget-evidence"))]
 pub(crate) use conversation_stream::{append_jsonl, read_jsonl};
-#[cfg(test)]
-pub(crate) use conversation_stream::{read_anchored_jsonl, read_jsonl_quantum};
 #[cfg(test)]
 pub(crate) use conversation_stream::{
     set_conversation_batch_append_error_after_commit_for_path_for_test,

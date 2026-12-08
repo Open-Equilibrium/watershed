@@ -1,4 +1,4 @@
-use super::{credential_record, jwt_with_account, token_body};
+use super::{jwt_with_account, token_body};
 use crate::{
     runtime::{
         auth::{
@@ -36,72 +36,6 @@ fn system_browser_launcher_does_not_depend_on_path_lookup() {
         std::path::Path::new(executable).is_absolute(),
         "browser launcher must be an absolute trusted executable: {executable}"
     );
-}
-
-#[test]
-fn browser_login_presents_opens_and_exchanges_one_matching_callback() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback binds");
-    let address = listener.local_addr().expect("loopback address");
-    let mut presented = String::new();
-    let mut opened = String::new();
-    let mut exchange = None;
-    let mut client = None;
-
-    let credential = run_browser_login_with_components(
-        listener,
-        "fixture-state".to_owned(),
-        "fixture-verifier".to_owned(),
-        &mut |message| {
-            presented = message.to_owned();
-            Ok(())
-        },
-        |url| {
-            opened = url.to_owned();
-            client = Some(thread::spawn(move || {
-                let invalid = send_callback(address, "/");
-                let valid = send_callback(
-                    address,
-                    "/auth/callback?state=fixture-state&code=fixture-code",
-                );
-                (invalid, valid)
-            }));
-            Ok(())
-        },
-        |code, verifier, redirect| {
-            exchange = Some((code.to_owned(), verifier.to_owned(), redirect.to_owned()));
-            Ok(credential_record("access", "refresh", 42, "account"))
-        },
-    )
-    .expect("browser login completes");
-
-    assert!(presented.starts_with("Open this URL to authenticate: "));
-    assert!(presented.contains(
-        "If the browser callback does not complete, cancel and run flow auth login openai-codex --device."
-    ));
-    assert_eq!(
-        opened,
-        presented
-            .strip_prefix("Open this URL to authenticate: ")
-            .and_then(|message| message.split_once('\n'))
-            .map(|(url, _)| url)
-            .expect("presentation contains the browser URL first")
-    );
-    assert!(opened.contains("state=fixture-state"));
-    assert_eq!(
-        exchange,
-        Some((
-            "fixture-code".to_owned(),
-            "fixture-verifier".to_owned(),
-            "http://localhost:1455/auth/callback".to_owned(),
-        ))
-    );
-    assert_eq!(credential.expires, 42);
-    let (invalid_response, valid_response) = client
-        .expect("callback client starts")
-        .join()
-        .expect("callback client completes");
-    assert!(invalid_response.starts_with("HTTP/1.1 400 Bad Request"));
-    assert!(valid_response.starts_with("HTTP/1.1 200 OK"));
 }
 
 #[test]

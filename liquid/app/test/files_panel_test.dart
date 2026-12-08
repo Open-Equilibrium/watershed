@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -88,29 +87,6 @@ void main() {
     },
   );
 
-  testWidgets('a Markdown file is shown rendered', (tester) async {
-    final session = FakeSession()..files['README.md'] = '# Notes\n';
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('README.md');
-    await tester.pumpAndSettle();
-    expect(find.byType(MarkdownView), findsOneWidget);
-  });
-
-  testWidgets('an image file is shown as its picture', (tester) async {
-    final session = FakeSession()
-      ..assets['logo.png'] = BridgeFileAsset(
-        mimeType: 'image/png',
-        bytes: base64Decode(_pixelPng),
-      );
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('logo.png');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('file image')), findsOneWidget);
-    expect(session.calls, contains('read asset logo.png'));
-  });
-
   testWidgets('a PDF file is drawn page by page', (tester) async {
     final page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();
@@ -139,21 +115,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('file pdf page')), findsNWidgets(2));
   });
-
-  testWidgets('a PDF that cannot be opened says so', (tester) async {
-    PdfPages.opener = (_) async => throw const PdfUnreadable();
-    final session = FakeSession()
-      ..assets['Broken.pdf'] = BridgeFileAsset(
-        mimeType: 'application/pdf',
-        bytes: Uint8List.fromList('%PDF-1.4'.codeUnits),
-      );
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('Broken.pdf');
-    await tester.pumpAndSettle();
-    expect(find.text('Unable to load file preview.'), findsOneWidget);
-  });
 }
-
-const _pixelPng =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

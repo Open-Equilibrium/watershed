@@ -1,9 +1,8 @@
 use crate::runtime::{
     conversations::{
-        ConversationEntry, ConversationEntryType, ConversationEventWriter,
-        append_run_attempt_intent, create_conversation_run,
+        ConversationEntry, ConversationEntryType, append_run_attempt_intent,
+        create_conversation_run,
     },
-    live_events::{LiveEventReceiver, live_event_channel},
     run_attempts::{RunAttemptIntent, RunAttemptKind},
 };
 use proto::{EventEnvelope, EventType};
@@ -27,8 +26,6 @@ mod run_log;
 mod run_objects;
 mod session_event_stream;
 mod status;
-
-pub(super) use recovery_fixtures::write_terminal_recovery_snapshot;
 
 const REGISTRY_HASH: &str =
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -63,20 +60,6 @@ fn create_review_run(workspace: &Path) {
         FLOW_HASH,
     )
     .expect("conversation run is created");
-}
-
-fn open_notified_review_writer(workspace: &Path) -> (ConversationEventWriter, LiveEventReceiver) {
-    create_review_run(workspace);
-    let (notifier, receiver) = live_event_channel();
-    let writer = ConversationEventWriter::open_with_notifier(
-        workspace,
-        "review",
-        "review-1",
-        false,
-        Some(notifier),
-    )
-    .expect("conversation writer opens");
-    (writer, receiver)
 }
 
 fn create_terminal_review_run(workspace: &Path) {

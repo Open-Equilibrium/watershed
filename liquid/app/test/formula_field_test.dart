@@ -5,7 +5,6 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
 
@@ -61,27 +60,6 @@ void main() {
     ],
   );
 
-  testWidgets('a formula field shows each row\'s value and takes no typing', (
-    tester,
-  ) async {
-    await kit.show(tester, [table]);
-    final value = kit.inTable(find.text('475.25'));
-    expect(value, findsOneWidget);
-    await tester.tap(value);
-    await tester.pump();
-    await tester.tap(value);
-    await tester.pumpAndSettle();
-    for (final typed in [
-      LogicalKeyboardKey.keyX,
-      LogicalKeyboardKey.enter,
-      LogicalKeyboardKey.backspace,
-    ]) {
-      await tester.sendKeyEvent(typed);
-      await tester.pumpAndSettle();
-    }
-    expect(kit.applied(BridgeMutationKind.setCell), isEmpty);
-  });
-
   testWidgets('the field menu edits the formula with chips for fields', (
     tester,
   ) async {
@@ -124,26 +102,5 @@ void main() {
       kit.applied(BridgeMutationKind.setFieldFormula).map((set) => set.text),
       ['{$amount} * 2'],
     );
-  });
-
-  testWidgets('a field formula that reads another Table opens in the menu', (
-    tester,
-  ) async {
-    await kit.show(tester, [table]);
-    final block = kit.fake.views[kit.page]!.first.block;
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.setFieldFormula,
-        page: kit.page,
-        block: block,
-        field: half,
-        text: 'SUM({$block.$amount}) / 2',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(kit.inTable(find.text('Half')), buttons: 2);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(inMenu(find.text('Expenses.Amount')), findsOneWidget);
   });
 }

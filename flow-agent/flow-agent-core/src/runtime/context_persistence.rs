@@ -9,8 +9,6 @@ pub(crate) use manifest::{context_manifest_inventory, validate_context_manifest_
 
 mod objects;
 pub use objects::SessionObjectWriter;
-#[cfg(test)]
-pub use objects::ensure_session_object_size;
 
 use proto::{EventEnvelope, EventType};
 

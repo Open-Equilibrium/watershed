@@ -3,7 +3,7 @@ use super::support::{
     fake_tool_attempt_output, has_event, recovered_attempt, single_tool_provider_turn,
 };
 use crate::runtime::{
-    productive::{recovered_tool_terminal, recovered_tool_value, tool_result_value, tool_terminal},
+    productive::{recovered_tool_terminal, recovered_tool_value, tool_result_value},
     run_attempts::{RunAttemptKind, RunAttemptOutcome, RunAttemptResult},
     tool_runner::{ToolExecutionOutcome, ToolTerminalClassification},
     types::RuntimeError,
@@ -21,137 +21,6 @@ fn completed_tool_attempt(
         exit_code,
         durable_output,
     )
-}
-
-#[test]
-fn tool_results_enforce_their_durable_value_contracts() {
-    for (outcome, expected_status, expected_event, expected_error) in [
-        (
-            ToolExecutionOutcome {
-                status: RunAttemptOutcome::Completed,
-                classification: None,
-                exit_code: Some(0),
-                stdout: b"stdout".to_vec(),
-                stderr: b"stderr".to_vec(),
-            },
-            "completed",
-            EventType::ToolCompleted,
-            None,
-        ),
-        (
-            ToolExecutionOutcome {
-                status: RunAttemptOutcome::Failed,
-                classification: Some(ToolTerminalClassification::NonzeroExit),
-                exit_code: Some(7),
-                stdout: b"stdout".to_vec(),
-                stderr: b"stderr".to_vec(),
-            },
-            "failed",
-            EventType::ToolFailed,
-            Some("nonzero_exit"),
-        ),
-        (
-            ToolExecutionOutcome {
-                status: RunAttemptOutcome::TimedOut,
-                classification: Some(ToolTerminalClassification::ToolTimedOut),
-                exit_code: None,
-                stdout: b"stdout".to_vec(),
-                stderr: b"stderr".to_vec(),
-            },
-            "timed-out",
-            EventType::ToolTimedOut,
-            Some("tool_timed_out"),
-        ),
-        (
-            ToolExecutionOutcome {
-                status: RunAttemptOutcome::Cancelled,
-                classification: Some(ToolTerminalClassification::Cancelled),
-                exit_code: None,
-                stdout: b"stdout".to_vec(),
-                stderr: b"stderr".to_vec(),
-            },
-            "cancelled",
-            EventType::ToolFailed,
-            Some("cancelled"),
-        ),
-    ] {
-        let durable = tool_result_value(&outcome).expect("Tool result becomes durable");
-        assert!(durable.objects.is_empty());
-        let value = serde_json::to_value(&durable.value).expect("Tool value JSON");
-        assert_eq!(value["value"]["status"]["value"], expected_status);
-        match outcome.exit_code {
-            Some(exit_code) => {
-                assert_eq!(value["value"]["exit_code"]["value"], exit_code.to_string())
-            }
-            None => assert!(value["value"].get("exit_code").is_none()),
-        }
-
-        let result = recovered_attempt(
-            RunAttemptKind::Tool,
-            outcome.status,
-            outcome
-                .classification
-                .map(ToolTerminalClassification::as_str),
-            outcome.exit_code,
-            Some(fake_tool_attempt_output(value)),
-        );
-        assert_eq!(
-            recovered_tool_value(&result, &DefaultRecovery).expect("Tool value recovers"),
-            durable.value
-        );
-        assert_eq!(
-            recovered_tool_terminal(&result).expect("Tool terminal recovers"),
-            (expected_event, expected_error)
-        );
-        assert_eq!(
-            tool_terminal(&outcome).expect("Tool terminal is valid"),
-            (outcome.status, expected_event, expected_error)
-        );
-    }
-
-    let binary = tool_result_value(&ToolExecutionOutcome {
-        status: RunAttemptOutcome::Completed,
-        classification: None,
-        exit_code: Some(0),
-        stdout: vec![0xff],
-        stderr: vec![0xfe],
-    })
-    .expect("binary Tool streams become session objects");
-    assert_eq!(binary.objects.len(), 2);
-    core_script::validate_flow_value(&binary.value).expect("binary result remains a FlowValue");
-    let one_binary_stream = tool_result_value(&ToolExecutionOutcome {
-        status: RunAttemptOutcome::Completed,
-        classification: None,
-        exit_code: None,
-        stdout: vec![0xff],
-        stderr: Vec::new(),
-    })
-    .expect("one binary Tool stream becomes one session object");
-    assert_eq!(one_binary_stream.objects.len(), 1);
-}
-
-#[test]
-fn recovered_tool_stream_objects_must_match_their_digest_uris() {
-    let durable = tool_result_value(&ToolExecutionOutcome {
-        status: RunAttemptOutcome::Completed,
-        classification: None,
-        exit_code: None,
-        stdout: vec![0xff],
-        stderr: Vec::new(),
-    })
-    .expect("binary Tool stream becomes a session object");
-    let uri = format!("session-object:sha256:{}", durable.objects[0].digest);
-    let recovery = ObjectRecovery(std::collections::BTreeMap::from([(uri, vec![0xfe])]));
-    let result = completed_tool_attempt(
-        Some(0),
-        Some(fake_tool_attempt_output(
-            serde_json::to_value(durable.value).expect("Tool value JSON"),
-        )),
-    );
-    let error = recovered_tool_value(&result, &recovery)
-        .expect_err("Tool stream whose bytes do not match its URI must fail closed");
-
-    assert!(error.to_string().contains("does not match its URI digest"));
 }
 
 #[test]

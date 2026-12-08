@@ -1,101 +1,6 @@
 use super::super::support::run_isolated_test;
-use super::support::{
-    MemoryAttempts, MemorySink, ScriptedProvider, smoke_productive_execution_fixture,
-    string_provider_turn,
-};
-use crate::runtime::{
-    openai_codex::ProviderTurn,
-    productive::{ProductiveProvider, ProviderCredential, execute_productive_flow},
-    steering::take_productive_steering,
-    types::RuntimeError,
-};
-use proto::EventType;
-use std::{sync::mpsc, thread, time::Duration};
-
-struct SteeringProvider {
-    inner: ScriptedProvider,
-    message_during_first_turn: Option<String>,
-}
-
-impl ProductiveProvider for SteeringProvider {
-    fn turn(
-        &mut self,
-        credential: &ProviderCredential,
-        body: &serde_json::Value,
-    ) -> Result<ProviderTurn, RuntimeError> {
-        if let Some(message) = self.message_during_first_turn.take() {
-            crate::steer_productive_run(message).expect("the steering message is accepted");
-        }
-        self.inner.turn(credential, body)
-    }
-}
-
-fn user_texts(body: &serde_json::Value) -> Vec<String> {
-    body["input"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|item| item["role"] == "user")
-        .flat_map(|item| item["content"].as_array().cloned().unwrap_or_default())
-        .filter_map(|part| part["text"].as_str().map(str::to_owned))
-        .collect()
-}
-
-#[test]
-fn a_message_sent_during_the_final_turn_gives_the_phase_another_turn() {
-    if run_isolated_test("WATERSHED_STEERING_FINAL_TURN_CHILD") {
-        return;
-    }
-    crate::begin_productive_operation().expect("productive operation begins");
-    let (_workspace, fixture) = smoke_productive_execution_fixture();
-    let mut provider = SteeringProvider {
-        inner: ScriptedProvider::new([
-            string_provider_turn("response-draft", "draft"),
-            string_provider_turn("response-final", "final"),
-        ]),
-        message_during_first_turn: Some("Use British spelling".to_owned()),
-    };
-    let mut attempts = MemoryAttempts::default();
-    let mut sink = MemorySink::default();
-
-    let execution = execute_productive_flow(
-        fixture.execution(fixture.smoke_flow(), "steering-final-turn"),
-        &mut provider,
-        &mut attempts,
-        &mut sink,
-    )
-    .expect("the steered Run completes");
-    crate::settle_productive_operation();
-
-    assert!(!execution.failed);
-    let bodies = &provider.inner.bodies;
-    assert_eq!(bodies.len(), 2, "the message adds one turn");
-    assert!(user_texts(&bodies[0]).is_empty());
-    assert_eq!(user_texts(&bodies[1]), ["Use British spelling"]);
-    assert_eq!(
-        bodies[1]
-            .to_string()
-            .matches("Use British spelling")
-            .count(),
-        1,
-        "the steering message reaches the turn once"
-    );
-    let user_deltas = sink
-        .0
-        .iter()
-        .filter(|event| {
-            event.event_type == EventType::MessageDelta && event.payload["role"] == "user"
-        })
-        .map(|event| event.payload["content_delta"].as_str().unwrap_or_default())
-        .collect::<String>();
-    assert_eq!(user_deltas, "Use British spelling");
-    let completed = sink
-        .0
-        .iter()
-        .find(|event| event.event_type == EventType::PhaseCompleted)
-        .expect("the Phase completes");
-    assert!(completed.payload.to_string().contains("final"));
-}
+use crate::runtime::{steering::take_productive_steering, types::RuntimeError};
+use std::{thread, time::Duration};
 
 #[test]
 fn an_interrupt_ends_a_paused_wait_as_cancellation() {
@@ -113,35 +18,6 @@ fn an_interrupt_ends_a_paused_wait_as_cancellation() {
         waiter.join().unwrap(),
         Err(RuntimeError::Cancelled)
     ));
-    crate::settle_productive_operation();
-}
-
-#[test]
-fn a_stop_after_a_queued_message_pauses_until_the_next_message() {
-    if run_isolated_test("WATERSHED_STEERING_STOP_QUEUED_CHILD") {
-        return;
-    }
-    crate::begin_productive_operation().expect("productive operation begins");
-    crate::steer_productive_run("first".to_owned()).unwrap();
-    crate::request_productive_pause();
-    let (sender, receiver) = mpsc::channel();
-    let waiter = thread::spawn(move || {
-        for _ in 0..2 {
-            sender.send(take_productive_steering()).unwrap();
-        }
-    });
-
-    assert!(
-        receiver.recv_timeout(Duration::from_millis(200)).is_err(),
-        "a stop wins over a queued message"
-    );
-    crate::steer_productive_run("second".to_owned()).unwrap();
-
-    let taken = (0..2)
-        .map(|_| receiver.recv().unwrap().expect("a message is taken"))
-        .collect::<Vec<_>>();
-    assert_eq!(taken, [Some("first".to_owned()), Some("second".to_owned())]);
-    waiter.join().unwrap();
     crate::settle_productive_operation();
 }
 

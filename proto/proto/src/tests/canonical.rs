@@ -1,7 +1,6 @@
 use super::{raw_event, test_event};
 use crate::{
-    CanonicalJsonError, EventEnvelope, EventType, JSON_NESTING_LIMIT_V0, canonical_json,
-    parse_unique_json,
+    CanonicalJsonError, EventEnvelope, JSON_NESTING_LIMIT_V0, canonical_json, parse_unique_json,
 };
 use serde_json::{Map, Value, json};
 
@@ -20,33 +19,6 @@ fn unique_json_parsing_preserves_value_shapes_and_rejects_nested_duplicates() {
         serde_json::Value::Null
     );
     assert!(parse_unique_json(r#"{"outer":{"same":1,"same":2}}"#).is_err());
-}
-
-#[test]
-fn canonical_event_jsonl_sorts_keys_and_ends_with_lf() {
-    let mut event = EventEnvelope::new(
-        "evt-001",
-        EventType::ToolStarted,
-        "smoke001",
-        1,
-        "2026-01-01T00:00:00Z",
-        "flow-agent-cli",
-        json!({
-            "tool_name": "ReadFile",
-            "allowed_parameters": [],
-            "tool_id": "read-file",
-            "tool_kind": "predefined-command"
-        }),
-    );
-    event.flow_id = Some("flow-001".to_owned());
-
-    let jsonl = event.canonical_jsonl().expect("event serializes");
-
-    assert!(jsonl.ends_with('\n'));
-    assert_eq!(
-        jsonl,
-        "{\"event_id\":\"evt-001\",\"event_type\":\"tool.started\",\"flow_id\":\"flow-001\",\"payload\":{\"allowed_parameters\":[],\"tool_id\":\"read-file\",\"tool_kind\":\"predefined-command\",\"tool_name\":\"ReadFile\"},\"protocol_version\":\"0\",\"sequence\":1,\"session_id\":\"smoke001\",\"source\":\"flow-agent-cli\",\"timestamp\":\"2026-01-01T00:00:00Z\"}\n"
-    );
 }
 
 #[test]

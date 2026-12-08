@@ -9,7 +9,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -18,6 +18,7 @@ mod admit;
 mod agents;
 pub(crate) mod carry;
 pub(crate) mod listener;
+mod preview;
 
 use crate::api::{
     self, Call, Checkout, ConfigCall, GitCall, HostCall, HostsCall, ProjectCall, Reply, Stream,
@@ -300,6 +301,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                previews: preview::Previews::default(),
             });
             converse(socket, session, owner, ends, revocations).await;
         }
@@ -335,6 +337,7 @@ async fn converse(
         }
     });
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
+    let mut credits: HashMap<u64, Arc<Semaphore>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
     let mut ping = crate::util::pings();
     let mut heard = tokio::time::Instant::now();
@@ -377,6 +380,7 @@ async fn converse(
             }
         };
         streams.retain(|_, task| !task.is_finished());
+        credits.retain(|id, _| streams.contains_key(id));
         match request {
             api::Request::Call { id, call } => {
                 let Ok(permit) = requests.clone().try_acquire_owned() else {
@@ -397,9 +401,11 @@ async fn converse(
                     break;
                 };
                 let (session, out) = (session.clone(), out.clone());
+                let credit = Arc::new(Semaphore::new(api::PREVIEW_QUEUE));
+                credits.insert(id, credit.clone());
                 let task = tasks.spawn(async move {
                     let _permit = permit;
-                    if let Err(error) = session.stream(id, stream, &out).await {
+                    if let Err(error) = session.stream(id, stream, &out, credit).await {
                         let _ = out.send(frame_of(&Reply::Error { id, error })).await;
                     }
                 });
@@ -410,6 +416,11 @@ async fn converse(
             api::Request::Cancel { cancel } => {
                 if let Some(task) = streams.remove(&cancel) {
                     task.abort();
+                }
+            }
+            api::Request::Credit { credit: id } => {
+                if let Some(credit) = credits.get(&id) {
+                    credit.add_permits(1);
                 }
             }
         }
@@ -466,6 +477,7 @@ struct Session {
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    previews: preview::Previews,
 }
 
 impl Session {
@@ -739,6 +751,26 @@ impl Session {
                 carry::once_departed(self.shared.clone(), thread, state.clone(), false);
                 to(state)
             }
+            ThreadCall::PreviewOpen(port) => {
+                self.previews.open(root, id, port)?;
+                to(())
+            }
+            ThreadCall::PreviewWrite { connection, data } => {
+                let input = self.previews.input(root, id, &connection)?;
+                let bytes = preview::decode(&data)?;
+                if bytes.len() > crate::api::PREVIEW_WRITE {
+                    return Err("A preview write is larger than the limit.".to_owned());
+                }
+                input
+                    .send(bytes)
+                    .await
+                    .map_err(|_| "This preview connection is closed.".to_owned())?;
+                to(())
+            }
+            ThreadCall::PreviewClose => {
+                self.previews.close(root, id);
+                to(())
+            }
             call => thread_call(&thread, call).await,
         }
     }
@@ -748,6 +780,7 @@ impl Session {
         id: u64,
         stream: Stream,
         out: &mpsc::Sender<Message>,
+        credit: Arc<Semaphore>,
     ) -> Result<(), String> {
         if !self.caller.streams() {
             return Err(REFUSED_CALL.to_owned());
@@ -792,6 +825,26 @@ impl Session {
                     Some((to(progress.recv().await?), progress))
                 });
                 answer(out, id, Value::Null, items).await;
+            }
+            Stream::Preview {
+                root,
+                id: thread,
+                connection,
+                port,
+            } => {
+                let admitted = self.previews.admit(&root, &thread, &connection, port)?;
+                let socket = self
+                    .thread(&root, &thread)
+                    .await?
+                    .preview_tunnel(port)
+                    .await?;
+                let (items, received) = mpsc::channel(preview::QUEUED);
+                let _relay = preview::Relay::start(socket, admitted, items);
+                let received = unfold((received, credit), |(mut received, credit)| async move {
+                    credit.acquire().await.ok()?.forget();
+                    Some((received.recv().await?, (received, credit)))
+                });
+                answer(out, id, Value::Null, received).await;
             }
             Stream::Terminal {
                 root,
@@ -881,6 +934,9 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         } => to(thread.terminal_resize(&terminal, cols, rows).await?),
         ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
         ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
+        ThreadCall::PreviewOpen(_) | ThreadCall::PreviewWrite { .. } | ThreadCall::PreviewClose => {
+            Err("The service relays previews itself.".to_owned())
+        }
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
         ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),

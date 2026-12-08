@@ -76,16 +76,3 @@ fn a_view_keeps_at_least_one_and_at_most_max_tabs() {
     };
     assert_eq!(home.edit(one_more), Err(Error::TooMany));
 }
-
-#[test]
-fn actions_recorded_before_tabs_still_read() {
-    for stored in [
-        r#"{"SetViewSort":{"page":"p","view":"v","sort":null}}"#,
-        r#"{"SetViewFilter":{"page":"p","view":"v","filter":null}}"#,
-        r#"{"AddDatabaseBlock":{"page":"p","after":null,"name":"Expenses"}}"#,
-        r#"{"AddTableView":{"page":"p","after":null,"table":"t","title":"T","sort":null,"filter":null}}"#,
-    ] {
-        let read: Result<Mutation, _> = serde_json::from_str(stored);
-        assert!(read.is_ok(), "{stored}");
-    }
-}

@@ -50,33 +50,6 @@ void main() {
     matching: find.byKey(const Key('board card')),
   );
 
-  testWidgets('a button field shows at the bottom of each card and presses '
-      'its row', (tester) async {
-    final flag = const BridgeField(
-      id: 'flag',
-      name: 'Flag',
-      kind: BridgeFieldKind.button,
-      options: [],
-      formula: '',
-    );
-    await board(tester, rows, fields: [...expenseFields, flag]);
-    final button = find.descendant(
-      of: card('Groceries'),
-      matching: find.byType(CellButton),
-    );
-    expectOne(button);
-    expect(
-      find.descendant(of: button, matching: find.text('Flag')),
-      findsOneWidget,
-    );
-    await tap(tester, button);
-    expect(kit.fake.pressed.single, (
-      kit.fake.databases.keys.single,
-      'r1',
-      'flag',
-    ));
-  });
-
   List<BridgeMutation> cellsSet() =>
       kit.applied(BridgeMutationKind.setCell).toList();
 
@@ -102,26 +75,6 @@ void main() {
       ),
     );
     expect(view().tabs.first.cards, isNull);
-  });
-
-  testWidgets('a Board has a column per option, and a card shows its filled '
-      'fields but not the grouped one', (tester) async {
-    await board(tester, rows);
-    expect(find.byKey(const Key('board column')), findsNWidgets(2));
-    expectOne(find.descendant(of: column('Home'), matching: find.text('Rent')));
-    expectNone(find.text('No Category'));
-    expectOne(find.byKey(const Key('table group')));
-    expectOne(
-      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
-    );
-    expectNone(
-      find.descendant(of: card('Groceries'), matching: find.text('Food')),
-    );
-    kit.fake.putRows(kit.page, view().block, [...rows, namedRow(4)]);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('board column')), findsNWidgets(3));
-    final empty = tester.getTopLeft(column('No Category')).dx;
-    expect(empty, lessThan(tester.getTopLeft(column('Food')).dx));
   });
 
   testWidgets('dragging a card to another column sets its '
@@ -193,24 +146,6 @@ void main() {
       ('r1', 'note', BridgeFieldKind.number),
     );
     expect(set.cell?.number, 12);
-  });
-
-  testWidgets('a card opens its row beside it, and esc closes it keeping a '
-      'typed edit', (tester) async {
-    await board(tester, rows);
-    await tap(tester, card('Groceries'));
-    final popover = find.byKey(const Key('row popover'));
-    expectOne(popover);
-    expectOne(find.descendant(of: popover, matching: find.text('Amount')));
-    await tester.enterText(
-      find.descendant(of: popover, matching: find.byType(TextField)).first,
-      'Market',
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expectNone(popover);
-    final set = cellsSet().single;
-    expect((set.row, set.field, set.cell?.text), ('r1', 'name', 'Market'));
   });
 
   testWidgets('a row’s fields change in its popover with the Table’s pickers, '

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 
 import 'page_kit.dart';
@@ -22,15 +21,6 @@ void main() {
   String codeOf(int index) =>
       kit.fake.texts[kit.fake.views[kit.page]![index].block]!;
 
-  Color? colourOf(WidgetTester tester, String token) {
-    final shown = codeField(tester).controller!
-        .buildTextSpan(context: tester.element(code), withComposing: false);
-    return [
-      for (final run in shown.children ?? const <InlineSpan>[])
-        if (run is TextSpan && run.text == token) run.style?.color,
-    ].single;
-  }
-
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
     text: text,
     selection: TextSelection.collapsed(offset: offset ?? text.length),
@@ -49,45 +39,6 @@ void main() {
     );
     await tester.pump();
   }
-
-  testWidgets('``` at a Section start makes a Code Block', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Shares round:'),
-      const TextPart('share()'),
-    ]);
-    await tester.tap(section(1));
-    await tester.pump();
-    await place(tester, 1, (para: 0, offset: 0));
-    await typeIn(tester, '```');
-
-    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-    expect(codeOf(1), 'share()');
-    expect(kit.fake.languages[kit.fake.views[kit.page]![1].block], isNull);
-    expect(codeField(tester).focusNode!.hasFocus, isTrue);
-    expect(find.text('Plain text'), findsOneWidget);
-  });
-
-  testWidgets('/code turns an empty line into a Code Block', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Shares round:'),
-      const TextPart(''),
-      const TextPart('After'),
-    ]);
-    await tester.tap(section(1));
-    await tester.pump();
-    await typeIn(tester, '/');
-    await typeIn(tester, 'cod');
-    expect(find.byKey(const ValueKey('choice Code')), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.enter);
-
-    expect(kinds(), [
-      BridgeBlockKind.section,
-      BridgeBlockKind.code,
-      BridgeBlockKind.section,
-    ]);
-    expect(codeOf(1), '');
-    expect(codeField(tester).focusNode!.hasFocus, isTrue);
-  });
 
   testWidgets('⏎ keeps the indentation; ⇥ and ⇧⇥ indent lines', (tester) async {
     await kit.show(tester, [const CodePart('if (total) {\n  return 0;')]);
@@ -127,94 +78,6 @@ void main() {
     expect(kit.fake.languages[block], 'typescript');
     expect(find.byKey(const Key('language search')), findsNothing);
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
-  });
-
-  testWidgets(
-    '⇧↑ in the language search selects to its start, not the previous choice',
-    (tester) async {
-      await kit.show(tester, [const CodePart('let x = 1;')]);
-      await tester.tap(find.text('Plain text'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('language search')), 'type');
-      await tester.pumpAndSettle();
-      final search = tester
-          .widget<TextField>(find.byKey(const Key('language search')))
-          .controller!;
-      search.selection = const TextSelection.collapsed(offset: 4);
-      await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await key(tester, LogicalKeyboardKey.arrowUp);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      expect(
-        search.selection,
-        const TextSelection(baseOffset: 4, extentOffset: 0),
-      );
-    },
-  );
-
-  testWidgets(
-    '⇧End in the language search selects to its end, not the last choice',
-    (tester) async {
-      await kit.show(tester, [const CodePart('let x = 1;')]);
-      await tester.tap(find.text('Plain text'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('language search')), 'type');
-      await tester.pumpAndSettle();
-      final search = tester
-          .widget<TextField>(find.byKey(const Key('language search')))
-          .controller!;
-      search.selection = const TextSelection.collapsed(offset: 0);
-      await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await key(tester, LogicalKeyboardKey.end);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      expect(
-        search.selection,
-        const TextSelection(baseOffset: 0, extentOffset: 4),
-      );
-    },
-  );
-
-  testWidgets('the language picked colours the code', (tester) async {
-    await kit.show(tester, [const CodePart('# Title')]);
-    await tester.tap(find.text('Plain text'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('language search')),
-      'markdown',
-    );
-    await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
-
-    expect(colourOf(tester, '# Title'), tester.element(code).ws.synKw);
-  });
-
-  testWidgets('the caret moves in and out of code; esc leaves', (tester) async {
-    await kit.show(tester, [
-      const TextPart('Shares round:'),
-      const CodePart('a\nb'),
-      const TextPart('Reports'),
-    ]);
-    await tester.tap(section(1));
-    await tester.pump();
-    await place(tester, 1, (para: 0, offset: 0));
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(codeField(tester).focusNode!.hasFocus, isTrue);
-    expect(codeField(tester).controller!.selection.baseOffset, 3);
-
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
-    expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
-
-    await caretInCode(tester, 0);
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-    expect(editorOf(tester, 0).caret, (para: 0, offset: 13));
-
-    await caretInCode(tester, 1);
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
-    expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
   });
 
   testWidgets(

@@ -66,36 +66,3 @@ pub(in crate::tests::conversations) fn context_checkpoint() -> ContextManifestCh
         ordinal: 1,
     }
 }
-
-pub(in crate::tests::conversations) fn context_checkpoint_with_exact_canonical_bytes(
-    canonical_bytes: usize,
-) -> ContextManifestCheckpoint {
-    let bytes = b"durable padded context object\n".to_vec();
-    let object = ContextObject {
-        digest: sha256_hex(&bytes),
-        bytes,
-    };
-    let build = |padding_bytes| {
-        serde_json::json!({
-            "checkpoint": 1,
-            "object_uri": format!("session-object:sha256:{}", object.digest),
-            "padding": "x".repeat(padding_bytes),
-        })
-    };
-    let empty = format!(
-        "{}\n",
-        canonical_json(&build(0)).expect("unpadded context manifest canonicalizes")
-    );
-    assert!(canonical_bytes >= empty.len());
-    let line = format!(
-        "{}\n",
-        canonical_json(&build(canonical_bytes - empty.len()))
-            .expect("padded context manifest canonicalizes")
-    );
-    assert_eq!(line.len(), canonical_bytes);
-    ContextManifestCheckpoint {
-        manifest: ContextManifest { line },
-        objects: vec![object],
-        ordinal: 1,
-    }
-}

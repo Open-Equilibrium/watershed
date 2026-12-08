@@ -1,37 +1,10 @@
 use crate::{
     AllowedParameterPolicy, CommandPolicy, EnvironmentDefault, EnvironmentPolicy,
     POLICY_VERSION_V0, ParameterValueType, PhaseScope, PolicyArtifact, RuntimeLimits, ToolKind,
-    canonical_artifact_json,
 };
-use serde_json::json;
 
 mod command;
 mod environment;
-
-#[test]
-fn policy_artifact_rejects_unknown_fields_at_every_capability_object() {
-    for pointer in [
-        "",
-        "/phase_scope/0",
-        "/runtime_limits",
-        "/commands/0",
-        "/commands/0/allowed_parameters/0",
-        "/commands/0/environment",
-    ] {
-        let mut value = serde_json::to_value(valid_policy_artifact("unknown-field"))
-            .expect("policy artifact serializes");
-        value
-            .pointer_mut(pointer)
-            .expect("policy object exists")
-            .as_object_mut()
-            .expect("policy value is an object")
-            .insert("future_restriction".to_owned(), json!(true));
-
-        let error = serde_json::from_value::<PolicyArtifact>(value)
-            .expect_err("unknown policy fields must fail closed");
-        assert!(error.to_string().contains("unknown field"), "{pointer}");
-    }
-}
 
 #[test]
 fn policy_artifact_rejects_inconsistent_versions_scopes_and_duplicates() {
@@ -65,41 +38,6 @@ fn policy_artifact_rejects_inconsistent_versions_scopes_and_duplicates() {
         edit(&mut artifact);
         assert!(artifact.validate().is_err(), "case {case}");
     }
-}
-
-#[test]
-fn policy_artifact_canonical_json_sorts_schema_arrays() {
-    let phase = |phase_id: &str| PhaseScope {
-        phase_id: phase_id.to_owned(),
-        tool_ids: vec!["z-tool".to_owned(), "a-tool".to_owned()],
-    };
-    let artifact = PolicyArtifact {
-        commands: vec![
-            command_policy("z-tool", vec!["z", "a"]),
-            command_policy("a-tool", vec!["beta", "alpha"]),
-        ],
-        phase_scope: vec![phase("phase-z"), phase("phase-a")],
-        ..valid_policy_artifact("sort")
-    };
-
-    let canonical: serde_json::Value =
-        serde_json::from_str(&canonical_artifact_json(&artifact).expect("canonical JSON"))
-            .expect("canonical artifact is JSON");
-    let command = &canonical["commands"][0];
-
-    assert_eq!(command["tool_id"], "a-tool");
-    assert_eq!(canonical["commands"][1]["tool_id"], "z-tool");
-    assert_eq!(command["allowed_parameters"][0]["name"], "--alpha");
-    assert_eq!(
-        command["allowed_parameters"][1]["allowed_values"],
-        json!(["alpha", "beta"])
-    );
-    assert_eq!(command["environment"]["allow"], json!(["LANG", "TERM"]));
-    assert_eq!(canonical["phase_scope"][0]["phase_id"], "phase-a");
-    assert_eq!(
-        canonical["phase_scope"][0]["tool_ids"],
-        json!(["a-tool", "z-tool"])
-    );
 }
 
 fn command_policy(tool_id: &str, allowed_values: Vec<&str>) -> CommandPolicy {

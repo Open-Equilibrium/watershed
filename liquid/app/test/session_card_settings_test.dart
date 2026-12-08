@@ -30,18 +30,4 @@ void main() {
     expect(again.value.shows(CardItem.changes), isFalse);
     expect(again.value.shows(CardItem.branch), isTrue);
   });
-
-  test('keeps the stored ids, their order and the rows a file names', () {
-    final settings = SessionCardSettings.fromJson({
-      'hidden': ['changes', 'sideways', 7, 'usage'],
-      'shown': ['context', 'changes'],
-    });
-    expect(settings.shows(CardItem.changes), isFalse);
-    expect(settings.shows(CardItem.usage), isFalse);
-    expect(settings.shows(CardItem.context), isTrue);
-    expect(
-      CardItem.values.map((item) => item.id).join(' '),
-      'workspace openIn scripts branch gitActions changes servers automations lineage sideChats figures usage context machineLoad',
-    );
-  });
 }

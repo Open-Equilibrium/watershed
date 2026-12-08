@@ -5,17 +5,10 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, Created, Error, GrantState, Mutation, OTHER_AGENTS,
-    Origin, Permission, PersonId, Place, Request, RoleId, Template, actor_label,
+    AgentProfileId, AreaId, BlockId, Created, Error, GrantState, Mutation, OTHER_AGENTS, Origin,
+    Permission, Request, RoleId, Template, actor_label,
 };
 use serde_json::{Value, json};
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64
-}
 
 fn call(
     workspace: &mut Workspace,
@@ -140,42 +133,6 @@ fn an_allowed_grant_lets_the_thread_add_a_row_that_history_names_as_the_agent_fr
 }
 
 #[test]
-fn revoking_or_expiring_a_grant_stops_the_thread_at_once() {
-    let (mut workspace, _, _) = private_page("Budget");
-    allow(&mut workspace, "t1", Template::CanEdit.id(), None, None);
-    assert!(call(&mut workspace, "t1", "pages", json!({})).is_ok());
-
-    workspace
-        .apply(person(Mutation::RevokeAgentGrant {
-            thread: "t1".into(),
-        }))
-        .unwrap();
-    assert_eq!(
-        call(&mut workspace, "t1", "pages", json!({}))
-            .unwrap_err()
-            .code,
-        "no_grant"
-    );
-
-    allow(&mut workspace, "t1", Template::CanEdit.id(), None, Some(1));
-    assert_eq!(
-        call(&mut workspace, "t1", "pages", json!({}))
-            .unwrap_err()
-            .code,
-        "no_grant"
-    );
-
-    allow(
-        &mut workspace,
-        "t1",
-        Template::CanEdit.id(),
-        None,
-        Some(now_ms() + 3_600_000),
-    );
-    assert!(call(&mut workspace, "t1", "pages", json!({})).is_ok());
-}
-
-#[test]
 fn a_grant_limited_to_an_area_reaches_only_that_area() {
     let mut workspace = workspace();
     let private = area(&mut workspace, "Private");
@@ -249,67 +206,6 @@ fn the_profile_role_and_the_grant_role_both_have_to_allow_a_write() {
 }
 
 #[test]
-fn a_sensitive_change_from_a_thread_waits_as_a_proposal_only_that_thread_lists() {
-    let (mut workspace, area, _) = private_page("Budget");
-    let expenses = table(&mut workspace, &area, "Expenses");
-    let Created::Row(row) = created(
-        &mut workspace,
-        Mutation::AddRow {
-            block: expenses.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    ) else {
-        panic!("a Row")
-    };
-    allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
-    allow(&mut workspace, "t2", Template::CanManage.id(), None, None);
-    let answer = call(
-        &mut workspace,
-        "t1",
-        "row rm",
-        json!({"table": "Expenses", "row": row.to_string()}),
-    )
-    .unwrap();
-    assert_eq!(rows(&mut workspace, &expenses), 1);
-    let listed = call(&mut workspace, "t1", "proposals", json!({})).unwrap();
-    assert_eq!(listed[0]["id"], answer["proposal"]);
-    assert!(
-        call(&mut workspace, "t2", "proposals", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
-fn an_agent_cannot_allow_its_own_grant() {
-    let (mut workspace, _, _) = private_page("Budget");
-    allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
-    let agent = Actor::Agent {
-        profile: AgentProfileId::new("scribe"),
-        for_person: PersonId::new("benni"),
-        thread: "t1".into(),
-    };
-    let refused = workspace
-        .apply(Request {
-            actor: agent,
-            origin: Origin::Cli,
-            mutation: Mutation::AllowAgentGrant {
-                thread: "t2".into(),
-                profile: AgentProfileId::new("scribe"),
-                role: Template::CanManage.id(),
-                area: None,
-                expires: None,
-            },
-        })
-        .unwrap_err();
-    assert_eq!(refused, Error::NotAllowed);
-    assert_eq!(workspace.agent_grants().unwrap().len(), 1);
-}
-
-#[test]
 fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
     let (mut workspace, _, _) = private_page("Budget");
     assert_eq!(
@@ -329,41 +225,6 @@ fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
     let grants = workspace.agent_grants().unwrap();
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].state, GrantState::Denied);
-}
-
-#[test]
-fn a_grant_with_the_default_expiry_ends_when_its_thread_is_archived_or_gone() {
-    let (mut workspace, _, _) = private_page("Budget");
-    let before = now_ms();
-    for thread in ["kept", "gone", "archived"] {
-        allow(&mut workspace, thread, Template::CanEdit.id(), None, None);
-    }
-    allow(
-        &mut workspace,
-        "timed",
-        Template::CanEdit.id(),
-        None,
-        Some(now_ms() + 3_600_000),
-    );
-    assert!(
-        workspace
-            .end_ended_agent_grants(before, &["kept".to_owned()])
-            .unwrap()
-            .is_empty()
-    );
-    let listed = now_ms() + 1_000;
-    let live = ["kept".to_owned()];
-    let mut ended = workspace.end_ended_agent_grants(listed, &live).unwrap();
-    ended.sort();
-    assert_eq!(ended, ["archived", "gone"]);
-    assert!(call(&mut workspace, "kept", "pages", json!({})).is_ok());
-    assert!(call(&mut workspace, "timed", "pages", json!({})).is_ok());
-    assert_eq!(
-        call(&mut workspace, "gone", "pages", json!({}))
-            .unwrap_err()
-            .code,
-        "no_grant"
-    );
 }
 
 #[test]

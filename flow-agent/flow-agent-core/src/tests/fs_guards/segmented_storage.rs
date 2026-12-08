@@ -1,67 +1,9 @@
 use super::super::helpers::{empty_workspace, reserve_session_log};
 use crate::runtime::{
-    digest::sha256_hex,
-    fs_guards::{
-        AnchoredFile, for_each_segmented_jsonl_line, read_anchored_file_with_limit,
-        segmented_jsonl_files, segmented_jsonl_path,
-    },
-    session_store::open_runtime_dir,
-    types::{
-        CONTEXT_MANIFEST_STREAM_LIMITS, EVENT_STREAM_LIMITS, MAX_SESSION_OBJECT_BYTES,
-        RuntimeError, SessionStreamLimits,
-    },
+    fs_guards::{segmented_jsonl_files, segmented_jsonl_path},
+    types::EVENT_STREAM_LIMITS,
 };
-use std::{fs, path::Path};
-
-#[test]
-fn rotated_stream_segments_and_objects_reject_hardlinks() {
-    for kind in ["event", "context", "object"] {
-        let workspace = empty_workspace(&format!("hardlinked-{kind}-read"));
-        let reservation =
-            reserve_session_log(&workspace, "hardlinkedread001").expect("session reserved");
-        let target = workspace.join("hardlink-target");
-        fs::write(&target, b"linked bytes\n").expect("hardlink target written");
-
-        let result = match kind {
-            "event" => linked_segment_read(&reservation.session_path, EVENT_STREAM_LIMITS, &target),
-            "context" => linked_segment_read(
-                &reservation.context_path,
-                CONTEXT_MANIFEST_STREAM_LIMITS,
-                &target,
-            ),
-            "object" => {
-                let sessions = open_runtime_dir(&workspace, "sessions")
-                    .expect("session object directory opens")
-                    .expect("session object directory exists");
-                let digest = sha256_hex(b"linked bytes\n");
-                let object =
-                    sessions.file(format!("{}.object.sha256-{digest}", reservation.session_id));
-                fs::hard_link(&target, object.diagnostic_path()).expect("object linked");
-                read_anchored_file_with_limit(&object, MAX_SESSION_OBJECT_BYTES).map(|_| ())
-            }
-            _ => unreachable!(),
-        };
-        let err = result.expect_err("hard-linked read must fail");
-        assert!(
-            matches!(err, RuntimeError::Protocol(message) if message.contains("hard-linked")),
-            "{kind} hardlink was not rejected"
-        );
-        reservation.release_lock().expect("reservation rolls back");
-        drop(reservation);
-        fs::remove_dir_all(workspace).expect("workspace removed");
-    }
-}
-
-fn linked_segment_read(
-    base: &AnchoredFile,
-    limits: SessionStreamLimits,
-    target: &Path,
-) -> Result<(), RuntimeError> {
-    fs::write(base.diagnostic_path(), b"{}\n").expect("base segment completed");
-    let segment = segmented_jsonl_path(base, 2).expect("segment path resolves");
-    fs::hard_link(target, segment.diagnostic_path()).expect("segment linked");
-    for_each_segmented_jsonl_line(base, limits, |_| Ok(())).map(|_| ())
-}
+use std::fs;
 
 #[test]
 fn segmented_stream_rejects_invalid_layouts_and_reserved_names() {

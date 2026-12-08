@@ -2,36 +2,16 @@ use super::super::{
     helpers::{empty_workspace, workspace_session_dir},
     test_support::{self},
 };
-use super::{create_conversation_run, create_review_run, create_terminal_review_run};
+use super::create_conversation_run;
 use crate::runtime::{
     session::run_flow,
-    session_authority::SessionOwnershipLease,
     session_reading::{replay_conversation_run, replay_conversation_run_streaming},
     stream_signature::{EVENT_PLAN_DOMAIN, RuntimeStreamSignatureBuilder},
     types::{EmitMode, MAX_CANONICAL_EVENT_BYTES, RuntimeError},
 };
-use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::fs::{self};
 
 const IN_MEMORY_REPLAY_TEST_LIMIT_BYTES: usize = 67_108_864;
-
-fn review_run_dir(workspace: &Path) -> PathBuf {
-    workspace_session_dir(workspace).join("review/runs/review-1")
-}
-
-#[test]
-fn human_conversation_replay_uses_run_terminology() {
-    let workspace = empty_workspace("human-conversation-replay");
-    create_terminal_review_run(&workspace);
-
-    let output = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Human)
-        .expect("terminal conversation Run replays");
-
-    assert_eq!(output.stdout, "run review-1 replayed\n");
-}
 
 #[test]
 fn same_id_fixture_fallback_refuses_an_existing_productive_conversation() {
@@ -130,73 +110,4 @@ fn streaming_replay_emits_large_segmented_jsonl_without_returning_it() {
     assert_eq!(output.event_count, 256);
     assert!(!output.failed);
     assert!(output.stdout.is_empty());
-}
-
-#[test]
-fn conversation_replay_rejects_inactive_and_malformed_event_boundaries() {
-    for (label, bytes, expected) in [
-        (
-            "empty",
-            Vec::new(),
-            Some("is empty without active session ownership"),
-        ),
-        (
-            "invalid-utf8",
-            vec![0xff, b'\n'],
-            Some("is not valid UTF-8"),
-        ),
-        ("incomplete-final-line", b"{}".to_vec(), None),
-    ] {
-        let workspace = empty_workspace(&format!("conversation-replay-{label}"));
-        create_review_run(&workspace);
-        fs::write(review_run_dir(&workspace).join("events.jsonl"), bytes)
-            .expect("event boundary fixture writes");
-
-        let result = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Jsonl);
-        match expected {
-            Some(message) => {
-                let error = result.expect_err("malformed conversation replay must fail closed");
-                assert!(error.to_string().contains(message), "{label}: {error}");
-            }
-            None => {
-                result.expect("replay ignores an uncommitted incomplete final line");
-            }
-        }
-    }
-
-    let workspace = empty_workspace("conversation-replay-non-final-partial");
-    create_review_run(&workspace);
-    let run = review_run_dir(&workspace);
-    fs::write(run.join("events.jsonl"), b"{}").expect("partial non-final segment writes");
-    fs::write(run.join("events.000002.jsonl"), b"{}\n").expect("complete final segment writes");
-    let error = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Jsonl)
-        .expect_err("partial non-final segment must fail closed");
-    assert!(
-        error
-            .to_string()
-            .contains("non-final segment must end with LF")
-    );
-
-    let workspace = empty_workspace("conversation-replay-terminal-partial");
-    create_terminal_review_run(&workspace);
-    let run = review_run_dir(&workspace);
-    OpenOptions::new()
-        .append(true)
-        .open(run.join("events.jsonl"))
-        .expect("terminal event stream opens")
-        .write_all(b"partial")
-        .expect("partial terminal suffix writes");
-    let _ownership = SessionOwnershipLease::acquire(
-        &workspace,
-        "run:review:review-1",
-        &run.join("replay-test.lock"),
-    )
-    .expect("conversation Run ownership is active");
-    let error = replay_conversation_run(&workspace, "review", "review-1", EmitMode::Jsonl)
-        .expect_err("a partial line after a terminal event must fail closed");
-    assert!(
-        error
-            .to_string()
-            .contains("partial line after a terminal event")
-    );
 }

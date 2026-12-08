@@ -15,10 +15,13 @@ use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode};
 use crate::api::{self, Call, Reply};
 use crate::util::{IDLE, TIMEOUT, lock};
 
+pub(crate) mod account;
 mod calls;
 mod handles;
+mod preview;
 
 pub use handles::{Git, Project, Thread};
+pub use preview::Preview;
 
 const BACKLOG: usize = 4096;
 
@@ -263,7 +266,12 @@ impl Host {
         let link = self.link().await?;
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (first, answered) = oneshot::channel();
-        let (items, receiver) = mpsc::channel(BACKLOG);
+        let credited = matches!(stream, api::Stream::Preview { .. });
+        let (items, receiver) = mpsc::channel(if credited {
+            api::PREVIEW_QUEUE
+        } else {
+            BACKLOG
+        });
         let waiter = Waiter::Stream {
             first: Some(first),
             items,
@@ -273,6 +281,7 @@ impl Host {
             receiver,
             id,
             link: link.clone(),
+            credited,
             items: std::marker::PhantomData,
         };
         let value = answered.await.map_err(|_| LOST_CALL.to_owned())??;
@@ -449,12 +458,19 @@ pub struct Stream<T> {
     receiver: mpsc::Receiver<Value>,
     id: u64,
     link: Arc<Link>,
+    credited: bool,
     items: std::marker::PhantomData<fn() -> T>,
 }
 
 impl<T: DeserializeOwned> Stream<T> {
     pub async fn recv(&mut self) -> Option<T> {
         let value = self.receiver.recv().await?;
+        if self.credited {
+            let _ = self
+                .link
+                .out
+                .send(frame(&api::Request::Credit { credit: self.id }));
+        }
         serde_json::from_value(value).ok()
     }
 }

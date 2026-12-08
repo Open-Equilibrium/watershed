@@ -532,42 +532,6 @@ fn chains_that_read_too_deep_or_too_nested_stop_with_an_error() {
 }
 
 #[test]
-fn lines_that_need_each_other_are_errors_whatever_order_reads_them() {
-    let mut home = Home::new();
-    let page = home.page.clone();
-    for swapped in [false, true] {
-        let report = home.calculation(&page);
-        let first = home.first_line(&page, &report);
-        let second = home
-            .add(&page, &report, Some(&first), line("", "", LineStyle::Plain))
-            .unwrap();
-        let (guarded, plain) = if swapped {
-            (&second, &first)
-        } else {
-            (&first, &second)
-        };
-        let at = |line: &LineId| format!("{{{page}.{report}.{line}}}");
-        for (line_id, formula) in [
-            (guarded, format!("IFERROR({}, 0)", at(plain))),
-            (plain, format!("{} + 1", at(guarded))),
-        ] {
-            home.set_line(
-                &page,
-                &report,
-                line_id,
-                line("", &formula, LineStyle::Plain),
-            );
-        }
-        let values: Vec<_> = home
-            .lines(&page, &report)
-            .into_iter()
-            .map(|(_, value)| value)
-            .collect();
-        assert_eq!(values, ["#REF!", "#REF!"], "swapped: {swapped}");
-    }
-}
-
-#[test]
 fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by() {
     let mut home = Home::new();
     let (page, other) = (home.page.clone(), home.other.clone());

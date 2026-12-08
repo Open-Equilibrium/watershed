@@ -20,11 +20,6 @@ pub(super) fn credential(expires: u64) -> CredentialRecord {
     }
 }
 
-pub(super) fn subscription_document(credential: &CredentialRecord) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({ "openai-codex": credential }))
-        .expect("subscription document serializes")
-}
-
 pub(super) fn resolve(
     store: &CredentialStore,
     refresh: impl FnMut(&CredentialRecord) -> Result<CredentialRecord, RuntimeError>,
@@ -32,6 +27,7 @@ pub(super) fn resolve(
     store.resolve_with_clock(|| Ok(1), refresh, || Duration::ZERO, |_| {})
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn unix_mode(path: &Path) -> u32 {
     fs::metadata(path)
         .expect("credential metadata reads")
@@ -42,16 +38,4 @@ pub(super) fn unix_mode(path: &Path) -> u32 {
 
 pub(super) fn set_unix_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("credential mode changes");
-}
-
-pub(super) fn assert_no_credential_staging_files(parent: &Path) {
-    assert!(
-        fs::read_dir(parent)
-            .expect("credential parent reads")
-            .all(|entry| !entry
-                .expect("credential parent entry reads")
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".credentials-"))
-    );
 }

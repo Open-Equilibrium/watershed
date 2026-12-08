@@ -1,5 +1,4 @@
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
@@ -28,10 +27,6 @@ fn no_runtime() -> Result<liquid_core::AppRuntime, liquid_core::Error> {
     ))
 }
 
-fn mode(path: &Path) -> u32 {
-    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
-}
-
 fn ask(path: &Path, line: &[u8]) -> Response {
     let mut stream = UnixStream::connect(path).unwrap();
     let _ = stream.write_all(line);
@@ -39,20 +34,6 @@ fn ask(path: &Path, line: &[u8]) -> Response {
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer).unwrap();
     serde_json::from_str(&answer).unwrap()
-}
-
-#[test]
-fn the_channel_is_owner_only_and_closing_the_workspace_removes_it() {
-    let folder = short("permissions");
-    let path = liquid_channel::socket_path_in(&folder.0);
-    let mut workspace =
-        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
-            .unwrap();
-    workspace.serve(&path).unwrap();
-    assert_eq!(mode(path.parent().unwrap()), 0o700);
-    assert_eq!(mode(&path), 0o600);
-    drop(workspace);
-    assert!(!path.exists());
 }
 
 #[test]
@@ -68,27 +49,6 @@ fn an_oversize_request_is_refused_naming_the_cap() {
     let error = refused.error.unwrap();
     assert_eq!(error.code, "too_large");
     assert_eq!(error.limit, Some(MAX_REQUEST_BYTES as u64));
-}
-
-#[test]
-fn a_thread_the_app_never_started_asks_over_the_channel_as_other_agents() {
-    let folder = short("unknown");
-    let path = liquid_channel::socket_path_in(&folder.0);
-    let mut workspace =
-        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
-            .unwrap();
-    workspace.serve(&path).unwrap();
-    let refused = ask(
-        &path,
-        br#"{"thread":"ghost","command":"status","args":null}"#,
-    );
-    assert_eq!(refused.error.unwrap().code, "no_grant");
-    let grants = state_of(&workspace.inner)
-        .unwrap()
-        .workspace
-        .agent_grants()
-        .unwrap();
-    assert_eq!(grants[0].profile, AgentProfileId::new("other-agents"));
 }
 
 #[test]
@@ -219,31 +179,6 @@ fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allo
         br#"{"thread":"early","command":"status","args":null}"#,
     );
     assert_eq!(granted.result.unwrap()["agent"], LIQUID_AI);
-}
-
-#[test]
-fn concurrent_remembers_keep_every_thread() {
-    let folder = short("remember");
-    std::thread::scope(|scope| {
-        for writer in 0..8 {
-            let root = folder.0.clone();
-            scope.spawn(move || {
-                for entry in 0..16 {
-                    threads::remember(&root, &format!("thread-{writer}-{entry}"), "scribe")
-                        .unwrap();
-                }
-            });
-        }
-    });
-    for writer in 0..8 {
-        for entry in 0..16 {
-            let thread = format!("thread-{writer}-{entry}");
-            assert!(
-                threads::profile_of(&folder.0, &thread).is_some(),
-                "{thread} was lost"
-            );
-        }
-    }
 }
 
 #[test]

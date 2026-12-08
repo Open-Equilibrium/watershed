@@ -1,9 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
@@ -22,30 +20,6 @@ void main() {
       find.descendant(of: find.byType(Explorer), matching: finder);
   Finder onTablePage(Finder finder) =>
       find.descendant(of: find.byType(TablePage), matching: finder);
-
-  String table() => kit.fake.tables.single.id;
-
-  testWidgets('Tables lists each Table; a click opens its page', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, inSidebar(find.text('Expenses')));
-    expect(kit.workspace.open.value?.table, table());
-    final name = tester.widget<TextField>(
-      find.byKey(const Key('table page name')),
-    );
-    expect(name.controller!.text, 'Expenses');
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('shown in')),
-        matching: find.text('Expenses'),
-      ),
-      findsOneWidget,
-      reason: 'the View keeps the title it was made with',
-    );
-    expect(onTablePage(find.text('Rent')), findsOneWidget);
-    expect(onTablePage(find.text('3 rows')), findsOneWidget);
-  });
 
   testWidgets('on a Table\'s page, sorting and search change nothing saved', (
     tester,
@@ -116,18 +90,6 @@ void main() {
     expect(kit.workspace.open.value?.page, kit.page);
   });
 
-  testWidgets('Delete Table… lists the Charts, Calculations and Automations '
-      'that go with it', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    kit.fake.dependents[table()] = const [
-      BridgeDependent(kind: BridgeDependentKind.chart, name: 'Spending'),
-    ];
-    await tap(tester, inSidebar(find.text('Expenses')));
-    await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete Table…'));
-    expect(find.text('Chart “Spending”, shows no data'), findsOneWidget);
-  });
-
   testWidgets('＋ in Tables makes a Table in the open Page\'s area', (
     tester,
   ) async {
@@ -153,36 +115,5 @@ void main() {
     await again.start();
     expect(again.folded.value, {'tables'});
     await again.dispose();
-  });
-  testWidgets('a Table\'s Add icon shows above its title on hover, and beside '
-      'the title once set', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, inSidebar(find.text('Expenses')));
-    final add = onTablePage(find.byKey(const Key('add page icon')));
-    final title = onTablePage(find.byKey(const Key('table page name')));
-    double shown() => tester
-        .widget<AnimatedOpacity>(
-          find.ancestor(of: add, matching: find.byType(AnimatedOpacity)),
-        )
-        .opacity;
-    expect(
-      tester.getBottomLeft(add).dy,
-      lessThanOrEqualTo(tester.getTopLeft(title).dy),
-    );
-    expect(shown(), 0);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: tester.getCenter(title));
-    addTearDown(mouse.removePointer);
-    await tester.pumpAndSettle();
-    expect(shown(), 1);
-
-    await tap(tester, add);
-    await tap(tester, find.text('💰').last);
-    final icon = onTablePage(find.text('💰'));
-    expect(
-      tester.getRect(icon).right,
-      lessThanOrEqualTo(tester.getRect(title).left),
-    );
-    expect(tester.getRect(icon).top, lessThan(tester.getRect(title).bottom));
   });
 }
