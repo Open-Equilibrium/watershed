@@ -27,6 +27,7 @@ pub(super) fn resolve(
     store.resolve_with_clock(|| Ok(1), refresh, || Duration::ZERO, |_| {})
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn unix_mode(path: &Path) -> u32 {
     fs::metadata(path)
         .expect("credential metadata reads")
