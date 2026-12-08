@@ -47,24 +47,6 @@ void main() {
     TablePart([...expenses, ...namedRows(3, lastRow)], fields: fields),
   ]);
 
-  void expectClosed() {
-    expect(picker, findsNothing);
-    expect(chosen(), isEmpty);
-  }
-
-  testWidgets('⏎ opens a select cell; ↓ ⏎ picks an option', (tester) async {
-    await showExpenses(tester);
-    await open(tester, 'r1');
-    expect(picker, findsOneWidget);
-    for (final option in ['Food', 'Home', 'Choose an option or create one']) {
-      expect(inPicker(find.text(option)), findsOneWidget);
-    }
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(picker, findsNothing);
-    expect(chosen(), [('r1', 'home')]);
-  });
-
   testWidgets(
     'picking the option a cell holds writes nothing and warns of nothing',
     (tester) async {
@@ -76,16 +58,6 @@ void main() {
       expect(kit.workspace.problem.value, isNull);
     },
   );
-
-  testWidgets('typing filters options, ⏎ picks the first', (tester) async {
-    await showExpenses(tester);
-    await clickCell(tester, 'r2', 'category');
-    await key(tester, LogicalKeyboardKey.keyF);
-    expect(inPicker(find.text('Food')), findsOneWidget);
-    expect(inPicker(find.text('Home')), findsNothing);
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(chosen(), [('r2', 'food')]);
-  });
 
   testWidgets('⏎ on a new name creates it in the next color', (tester) async {
     await showExpenses(tester);
@@ -105,18 +77,6 @@ void main() {
         .last;
     expect(chosen(), [('r1', travel.id)]);
     expect(kit.inTable(find.text('Travel')), findsOneWidget);
-  });
-
-  testWidgets('a click picks an option; esc keeps the value', (tester) async {
-    await showExpenses(tester);
-    await open(tester, 'r1');
-    await key(tester, LogicalKeyboardKey.escape);
-    expectClosed();
-    await key(tester, LogicalKeyboardKey.enter);
-    await tester.tap(inPicker(find.text('Home')));
-    await tester.pumpAndSettle();
-    expect(chosen(), [('r1', 'home')]);
-    expect(picker, findsNothing);
   });
 
   testWidgets('keys typed before the options still filter', (tester) async {

@@ -155,23 +155,6 @@ impl Fake {
         self.log.lock().unwrap().latest[tag].clone()
     }
 
-    pub fn acks(&self, id: &str) -> usize {
-        self.log
-            .lock()
-            .unwrap()
-            .acks
-            .iter()
-            .filter(|ack| ack.as_str() == id)
-            .count()
-    }
-
-    pub async fn acked(&self, id: &str, count: usize) {
-        until(format!("{count} acknowledgements of request {id}"), || {
-            self.acks(id) >= count
-        })
-        .await;
-    }
-
     pub async fn interrupted(&self, id: &str) {
         until(format!("an interrupt of request {id}"), || {
             self.log.lock().unwrap().interrupts.iter().any(|i| i == id)

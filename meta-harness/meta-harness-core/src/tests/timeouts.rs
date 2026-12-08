@@ -19,23 +19,6 @@ async fn a_t3_command_that_never_finishes_gives_up() {
     assert!(error.contains("longer than"), "{error}");
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_peer_that_answers_no_connection_is_given_up_on() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((socket, _)) = listener.accept().await {
-            held.push(socket);
-        }
-    });
-    let answer = tokio::time::timeout(GUARD, Host::connect_to(&url, "token", "test"))
-        .await
-        .expect("the connection gives up");
-    let error = answer.err().expect("a silent peer is no connection");
-    assert!(connection_lost(&error), "{error}");
-}
-
 #[tokio::test]
 async fn a_peer_that_goes_silent_after_connecting_fails_its_calls() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

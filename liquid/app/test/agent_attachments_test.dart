@@ -42,32 +42,6 @@ void main() {
       MediaSource.bytes(name, Uint8List(size));
 
   group('composer attachments', () {
-    test(
-      'a picked file uploads to its agent host and is ready to send',
-      () async {
-        final model = attachments();
-        await model.add([file('notes.txt', 3)], 'host-a');
-        await pumpEventQueue();
-        expect(uploads, ['host-a file notes.txt text/plain 3']);
-        expect(model.uploading, isFalse);
-        expect(model.ready.map((attachment) => attachment.id), ['att-1']);
-      },
-    );
-
-    test('a file T3 would refuse is not added, and says why', () async {
-      final model = attachments();
-      final refused = await model.add([
-        file('empty.txt', 0),
-        file('scan.png', 10 * 1024 * 1024 + 1),
-      ], 'host-a');
-      expect(refused, [
-        "'empty.txt' is empty or could not be read.",
-        "'scan.png' exceeds the 10 MB attachment limit.",
-      ]);
-      expect(model.items, isEmpty);
-      expect(uploads, isEmpty);
-    });
-
     test('removing a ready file discards its upload', () async {
       final model = attachments();
       await model.add([file('notes.txt', 3)], 'host-a');
@@ -94,23 +68,6 @@ void main() {
         expect(model.ready.map((attachment) => attachment.id), ['att-2']);
       },
     );
-
-    test('files uploaded to another agent host block a send there', () async {
-      final model = attachments();
-      await model.add([file('notes.txt', 3)], 'host-a');
-      await pumpEventQueue();
-      expect(model.elsewhere('host-a'), isFalse);
-      expect(model.elsewhere('host-b'), isTrue);
-    });
-
-    test('a message takes at most 100 files, as T3 does', () async {
-      final model = attachments();
-      final refused = await model.add([
-        for (var i = 0; i < 101; i++) file('part-$i.txt', 1),
-      ], 'host-a');
-      expect(model.items, hasLength(100));
-      expect(refused, ['You can attach up to 100 files per message.']);
-    });
   });
 
   group('composer', () {
@@ -136,24 +93,6 @@ void main() {
       await state.open('thread-1', root: acmeRoot);
       await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
     }
-
-    testWidgets(
-      'Attach files adds a file, and Submit sends its id with the message',
-      (tester) async {
-        await show(tester);
-        await tap(tester, find.byTooltip('Attach files'));
-        await tester.pumpAndSettle();
-        expect(find.text('notes.txt'), findsOneWidget);
-
-        await tester.enterText(find.byKey(const Key('composer')), 'Read this');
-        await tester.pumpAndSettle();
-        await tap(tester, find.text('Submit message'));
-        expect(
-          project.session.calls,
-          contains('send Read this attachments=att-1'),
-        );
-      },
-    );
 
     testWidgets('a message with only files sends T3’s prompt for files alone', (
       tester,

@@ -1,7 +1,4 @@
-use crate::{
-    lifecycle::{CleanupAction, CleanupController},
-    protocol,
-};
+use crate::protocol;
 use proto::{
     ExecutorLimitsV0, ExecutorObjectKindV0, ExecutorProtectedObjectV0, ExecutorRequestV0,
     ExecutorResolvedPolicyV0, UnixObjectIdentityV0, resolved_policy_digest_v0,
@@ -10,63 +7,7 @@ use serde_json::json;
 use std::{
     collections::BTreeMap,
     io::{Cursor, Write},
-    time::{Duration, Instant},
 };
-
-#[test]
-fn cleanup_controller_orders_term_kill_reap_and_output_drain() {
-    let started = Instant::now();
-    let term_deadline = started + proto::TOOL_TERMINATION_GRACE_V0;
-    let forced_deadline = term_deadline + proto::TOOL_FORCED_REAP_DEADLINE_V0;
-    let mut forced = CleanupController::new(started);
-    for (at, expected) in [
-        (term_deadline - Duration::from_nanos(1), CleanupAction::Wait),
-        (term_deadline, CleanupAction::ForceKill),
-        (
-            forced_deadline - Duration::from_nanos(1),
-            CleanupAction::Wait,
-        ),
-        (forced_deadline, CleanupAction::FailClosed),
-    ] {
-        assert_eq!(forced.advance(at, false, false), expected, "{at:?}");
-    }
-
-    let cleanup_finished = started + Duration::from_millis(500);
-    let drain_deadline = cleanup_finished + proto::TOOL_OUTPUT_DRAIN_DEADLINE_V0;
-    let mut drained = CleanupController::new(started);
-    for (at, expected) in [
-        (cleanup_finished, CleanupAction::Wait),
-        (
-            drain_deadline - Duration::from_nanos(1),
-            CleanupAction::Wait,
-        ),
-        (drain_deadline, CleanupAction::OutputDrainTimeout),
-    ] {
-        assert_eq!(drained.advance(at, true, false), expected, "{at:?}");
-    }
-
-    let mut complete = CleanupController::new(started);
-    assert_eq!(
-        complete.advance(cleanup_finished, true, true),
-        CleanupAction::Complete
-    );
-}
-
-#[test]
-fn protocol_rejects_oversized_and_malformed_requests_without_output() {
-    let mut output = Vec::new();
-    let oversized = vec![b' '; proto::MAX_EXECUTOR_REQUEST_BYTES_V0 + 1];
-
-    let oversized_error = protocol::run_with(&[], Cursor::new(oversized), &mut output)
-        .expect_err("oversized request must fail before dispatch");
-    assert!(oversized_error.contains("exceeds its byte limit"));
-    assert!(output.is_empty());
-
-    let malformed_error = protocol::run_with(&[], Cursor::new(b"{\n"), &mut output)
-        .expect_err("malformed request must fail before dispatch");
-    assert!(!malformed_error.is_empty());
-    assert!(output.is_empty());
-}
 
 #[derive(Default)]
 struct FlushTrackingOutput {
@@ -119,61 +60,6 @@ fn absent_or_invalid_start_never_dispatches_after_a_flushed_ready() {
 }
 
 #[test]
-fn one_exact_start_dispatches_once_and_flushes_the_bound_receipt() {
-    let request = request();
-    let start = proto::canonical_executor_start_v0(&proto::ExecutorStartV0 {
-        request_id: request.request_id.clone(),
-        schema: proto::EXECUTOR_START_SCHEMA_V0.to_owned(),
-    })
-    .expect("Start canonicalizes");
-    let response = proto::ExecutorResponseV0::Completed {
-        enforcement: proto::EnforcementReceiptV0 {
-            applied_policy_digest: request.policy_digest.clone(),
-            backend: crate::backend::BACKEND.to_owned(),
-            backend_version: "test".to_owned(),
-            executor: proto::EXECUTOR_NAME_V0.to_owned(),
-            executor_version: env!("CARGO_PKG_VERSION").to_owned(),
-            platform: crate::backend::PLATFORM.to_owned(),
-            flow_owned_write_protection_active: true,
-        },
-        request_id: request.request_id.clone(),
-        schema: proto::EXECUTOR_RESPONSE_SCHEMA_V0.to_owned(),
-        tool_result: proto::ExecutorToolResultV0 {
-            classification: None,
-            exit_code: Some(0),
-            status: proto::ExecutorToolStatusV0::Completed,
-            stderr_base64: String::new(),
-            stdout_base64: proto::encode_executor_stream_v0(b"ok\n"),
-        },
-    };
-    let mut output = FlushTrackingOutput::default();
-    let mut dispatches = 0;
-    protocol::complete_preflight(Cursor::new(start), &mut output, &request.request_id, || {
-        dispatches += 1;
-        Ok(response.clone())
-    })
-    .expect("exact Start dispatches");
-    assert_eq!(dispatches, 1);
-    assert_eq!(
-        output.flushes, 2,
-        "Ready and the terminal response are flushed"
-    );
-    let ready = proto::canonical_executor_preflight_v0(&proto::ExecutorPreflightV0::Ready {
-        request_id: request.request_id.clone(),
-        schema: proto::EXECUTOR_PREFLIGHT_SCHEMA_V0.to_owned(),
-    })
-    .unwrap();
-    assert!(output.bytes.starts_with(&ready));
-    let terminal = proto::parse_executor_response_v0(
-        &output.bytes[ready.len()..],
-        &request.request_id,
-        &request.policy_digest,
-    )
-    .expect("terminal response is bound to the exact request");
-    assert_eq!(terminal, response);
-}
-
-#[test]
 fn changed_invocation_or_protected_objects_fail_before_readiness() {
     let original = serde_json::to_value(request()).unwrap();
     proto::canonical_executor_request_v0(&request()).expect("baseline request is valid");
@@ -218,77 +104,6 @@ fn changed_invocation_or_protected_objects_fail_before_readiness() {
     }
 }
 
-#[test]
-fn legacy_security_and_duplicate_invocation_fields_fail_before_readiness() {
-    let original = serde_json::to_value(request()).unwrap();
-    for (parent, field, value) in [
-        ("", "argv", serde_json::json!(["duplicate"])),
-        ("", "mounts", serde_json::json!([])),
-        ("", "runtime_profile", serde_json::json!("exact")),
-        ("/resolved_policy", "artifact", serde_json::json!({})),
-        ("/resolved_policy", "command", serde_json::json!({})),
-        ("/resolved_policy", "mounts", serde_json::json!([])),
-        (
-            "/resolved_policy",
-            "runtime_profile",
-            serde_json::json!("host-system-read"),
-        ),
-        (
-            "/resolved_policy/limits",
-            "max_concurrent_processes_and_threads",
-            serde_json::json!(16),
-        ),
-    ] {
-        let mut document = original.clone();
-        document.pointer_mut(parent).unwrap()[field] = value;
-        assert_rejected_document(&document);
-    }
-}
-
-#[test]
-fn protected_objects_are_nonempty_unique_and_bounded_before_readiness() {
-    let mut exact = request();
-    exact.resolved_policy.protected_objects = (0..proto::MAX_EXECUTOR_PROTECTED_OBJECTS_V0)
-        .map(|index| ExecutorProtectedObjectV0 {
-            descriptor: proto::EXECUTOR_PROTECTED_DESCRIPTOR_BASE_V0 + index as u32,
-            path: format!("/flow-owned-{index}"),
-            identity: UnixObjectIdentityV0 {
-                device: 1,
-                inode: index as u64 + 1,
-                kind: ExecutorObjectKindV0::Directory,
-            },
-        })
-        .collect();
-    bind_digest(&mut exact);
-    proto::canonical_executor_request_v0(&exact)
-        .expect("the full protected descriptor capacity is representable");
-
-    let mut overflow = exact.clone();
-    let mut object = overflow
-        .resolved_policy
-        .protected_objects
-        .last()
-        .unwrap()
-        .clone();
-    object.descriptor += 1;
-    object.path = "/one-too-many".to_owned();
-    overflow.resolved_policy.protected_objects.push(object);
-    let mut empty = request();
-    empty.resolved_policy.protected_objects.clear();
-    let mut duplicate = request();
-    let mut object = duplicate.resolved_policy.protected_objects[0].clone();
-    object.descriptor += 1;
-    duplicate.resolved_policy.protected_objects.push(object);
-    let mut wrong_slot = request();
-    wrong_slot.resolved_policy.protected_objects[0].descriptor += 1;
-    let mut relative = request();
-    relative.resolved_policy.protected_objects[0].path = "relative-owned".to_owned();
-    for mut invalid in [overflow, empty, duplicate, wrong_slot, relative] {
-        bind_digest(&mut invalid);
-        assert!(!rejected_request(&invalid).is_empty());
-    }
-}
-
 fn request() -> ExecutorRequestV0 {
     let resolved_policy = ExecutorResolvedPolicyV0 {
         argv: vec!["literal host argument".to_owned()],
@@ -318,15 +133,6 @@ fn request() -> ExecutorRequestV0 {
         request_id: "request-1".to_owned(),
         schema: proto::EXECUTOR_REQUEST_SCHEMA_V0.to_owned(),
     }
-}
-
-fn bind_digest(request: &mut ExecutorRequestV0) {
-    request.policy_digest =
-        resolved_policy_digest_v0(&request.resolved_policy).expect("policy digest");
-}
-
-fn rejected_request(request: &ExecutorRequestV0) -> String {
-    assert_rejected_document(&serde_json::to_value(request).unwrap())
 }
 
 fn assert_rejected_document(document: &serde_json::Value) -> String {

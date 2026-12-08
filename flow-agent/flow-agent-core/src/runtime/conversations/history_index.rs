@@ -52,7 +52,6 @@ use scratch::{HistoryScratch, INDEX_WORK_RESERVE, create_scratch_file, index_run
 #[cfg(test)]
 pub(crate) use scratch::{
     HistoryScratchStage, abandon_history_index_scratch_for_test,
-    abandon_history_index_scratches_for_test, complete_history_index_scratch_for_test,
     history_validation_dir_path_for_test, set_history_index_available_space_for_test,
     with_history_scratch_stage_observer_for_test,
 };

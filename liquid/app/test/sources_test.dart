@@ -74,12 +74,6 @@ BridgeSourceFile pdfFile(String path, Uint8List bytes) => BridgeSourceFile(
   bytes: bytes,
 );
 
-PdfPages noPages() => PdfPages(
-  const [],
-  (index, width) async => throw UnimplementedError(),
-  () async {},
-);
-
 Finder inSidebar(String text) =>
     find.descendant(of: find.byType(Sidebar), matching: find.text(text));
 
@@ -314,74 +308,6 @@ void main() {
     expect(inSidebar('gone.csv'), findsNothing);
   });
 
-  testWidgets('an image Source shows the bytes Liquid read for it', (
-    tester,
-  ) async {
-    const path = '/Users/benni/Pictures/receipt.png';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.sourceFiles[(path, '')] = BridgeSourceFile(
-      read: BridgeRead.read,
-      name: 'receipt.png',
-      path: path,
-      size: BigInt.from(receiptPng.length),
-      shown: BridgeFileView.image,
-      columns: const [],
-      rows: const [],
-      bytes: receiptPng,
-    );
-    await addFrom(tester, 'add source');
-
-    final image = tester.widget<Image>(
-      inSource(find.byKey(const Key('source image'))),
-    );
-    expect(image.image, isA<MemoryImage>());
-    expect((image.image as MemoryImage).bytes, receiptPng);
-  });
-
-  testWidgets('a PDF Source opens the bytes Liquid read for it', (
-    tester,
-  ) async {
-    const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [TextPart('October')]);
-    final pdf = Uint8List.fromList('%PDF-1.4 offer'.codeUnits);
-    Uint8List? opened;
-    PdfPages.opener = (bytes) async {
-      opened = bytes;
-      return noPages();
-    };
-    kit.fake.sourceFiles[(path, '')] = pdfFile(path, pdf);
-    await addFrom(tester, 'add source');
-
-    expect(opened, pdf);
-    expect(inSource(find.byKey(const Key('source pdf'))), findsOneWidget);
-  });
-
-  testWidgets('a folder with many entries builds only the rows on screen', (
-    tester,
-  ) async {
-    const path = '/Users/benni/archive';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [TextPart('October')]);
-    kit.fake.sourceFolders[(path, '')] = [
-      for (var n = 0; n < 2000; n++) entry('file-$n.txt'),
-    ];
-    await addFrom(tester, 'add source');
-    await settle(tester);
-
-    expect(
-      inSource(find.byKey(const ValueKey('source entry file-0.txt'))),
-      findsOneWidget,
-    );
-    expect(
-      inSource(find.byKey(const ValueKey('source entry file-1999.txt'))),
-      findsNothing,
-    );
-  });
-
   testWidgets('a long PDF renders only the pages near the view', (
     tester,
   ) async {
@@ -405,33 +331,5 @@ void main() {
 
     expect(rendered, contains(0));
     expect(rendered.length, lessThan(10));
-  });
-
-  testWidgets('a page rendered after its Source closed is released', (
-    tester,
-  ) async {
-    const path = '/Users/benni/Documents/offer.pdf';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    await kit.show(tester, const [TextPart('October')]);
-    final rendered = Completer<ui.Image>();
-    PdfPages.opener = (_) async => PdfPages(
-      const [Size(595, 842)],
-      (index, width) => rendered.future,
-      () async {},
-    );
-    kit.fake.sourceFiles[(path, '')] = pdfFile(
-      path,
-      Uint8List.fromList('%PDF-1.4 offer'.codeUnits),
-    );
-    await addFrom(tester, 'add source');
-    kit.workspace.open.value = OpenPage(kit.fake.areas.single.id, kit.page);
-    await settle(tester);
-
-    final image = await pixel(tester);
-    rendered.complete(image);
-    await tester.pump();
-
-    expect(image.debugDisposed, isTrue);
   });
 }

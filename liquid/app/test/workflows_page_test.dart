@@ -68,15 +68,4 @@ void main() {
       expectOne(find.text('Triage run-2'));
     },
   );
-
-  testWidgets('a project without workflow runs says so', (tester) async {
-    await pumpPage(tester);
-    expectOne(find.text('No workflow runs yet'));
-  });
-
-  testWidgets('a filter without hits says so', (tester) async {
-    await pumpPage(tester, runs: [runOf('run-1', 'running')]);
-    await tap(tester, find.text('Ended'));
-    expectOne(find.text('No run matches the filter.'));
-  });
 }

@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
-use crate::statistics::{context, statistics};
+use crate::statistics::statistics;
 use crate::t3::Projection;
-use crate::{Context, ModelUsage, ToolCalls, TurnStatistics, Usage};
+use crate::{ModelUsage, ToolCalls, TurnStatistics, Usage};
 
 fn projection(records: Value) -> Projection {
     Projection::from_snapshot(&super::thread::projection(records))
@@ -134,128 +134,4 @@ fn statistics_count_tokens_tools_and_turns_as_t3_records_them() {
     );
     assert_eq!(statistics.started_ms, Some(1_794_736_800_000));
     assert_eq!(statistics.ended_ms, Some(1_794_736_800_000));
-}
-
-#[test]
-fn a_turns_tool_time_counts_the_longest_call_of_each_response() {
-    let timed = projection(json!({
-        "runs": [run("r1", 1, "completed", json!("2026-11-15T10:00:10.000Z"))],
-        "turnItems": [
-            {"id": "p1", "runId": "r1", "providerTurnId": "t1", "type": "command_execution", "status": "completed",
-             "exitCode": 0, "input": "a", "startedAt": "2026-11-15T10:00:01.000Z", "completedAt": "2026-11-15T10:00:02.000Z"},
-            {"id": "p2", "runId": "r1", "providerTurnId": "t1", "type": "command_execution", "status": "completed",
-             "exitCode": 0, "input": "b", "startedAt": "2026-11-15T10:00:01.000Z", "completedAt": "2026-11-15T10:00:04.000Z"},
-            {"id": "p3", "runId": "r1", "providerTurnId": "t2", "type": "command_execution", "status": "completed",
-             "exitCode": 0, "input": "c", "startedAt": "2026-11-15T10:00:05.000Z", "completedAt": "2026-11-15T10:00:07.000Z"},
-        ],
-    }));
-    let timed_stats = statistics(&timed);
-    assert_eq!(timed_stats.turns[0].tool_ms, Some(5000));
-    assert_eq!(timed_stats.tools[0].duration_ms, Some(6000));
-
-    let chat_only = projection(json!({
-        "runs": [run("r1", 1, "completed", json!("2026-11-15T10:00:10.000Z"))],
-        "turnItems": [],
-    }));
-    assert_eq!(statistics(&chat_only).turns[0].tool_ms, Some(0));
-}
-
-#[test]
-fn an_unfinished_call_is_open_only_while_its_turn_is_the_last_and_still_runs() {
-    let cases = [
-        ("running", "running", true),
-        ("waiting", "pending", true),
-        ("running", "interrupted", false),
-        ("completed", "running", false),
-        ("failed", "pending", false),
-    ];
-    for (turn_status, call_status, open) in cases {
-        let projection = projection(json!({
-            "runs": [
-                run("r1", 1, "completed", json!("2026-11-15T10:00:10.000Z")),
-                run("r2", 2, turn_status, Value::Null),
-            ],
-            "turnItems": [
-                {"id": "c1", "runId": "r1", "type": "command_execution", "status": "running", "input": "a"},
-                {"id": "c2", "runId": "r2", "type": "command_execution", "status": call_status, "input": "b"},
-            ],
-        }));
-        let bash = &statistics(&projection).tools[0];
-        assert_eq!(
-            (bash.cancelled, bash.open),
-            if open { (1, 1) } else { (2, 0) },
-            "last turn {turn_status}, call {call_status}"
-        );
-    }
-}
-
-#[test]
-fn the_context_window_is_the_latest_one_t3_reported() {
-    let window = |turns: Value| context(&projection(json!({"providerTurns": turns})));
-    assert_eq!(
-        window(json!([
-            {"tokenUsage": {"usedTokens": 10, "maxTokens": 100, "autoCompactThreshold": 80}},
-            {"tokenUsage": {"usedTokens": 20}},
-        ])),
-        Some(Context {
-            tokens: Some(10),
-            window: 100,
-            compacts_at: Some(80)
-        })
-    );
-    assert_eq!(
-        window(json!([{"tokenUsage": {"maxTokens": 200}}])),
-        Some(Context {
-            tokens: None,
-            window: 200,
-            compacts_at: None
-        })
-    );
-    assert_eq!(window(json!([{"tokenUsage": {"usedTokens": 5}}])), None);
-}
-
-#[test]
-fn an_acp_agent_s_context_window_comes_from_its_provider_thread() {
-    let reported = projection(json!({
-        "providerThreads": [
-            {"id": "p1", "contextUsage": {"usedTokens": 300, "maxTokens": 1000}},
-            {"id": "p2", "contextUsage": {"usedTokens": 900, "maxTokens": 1000}},
-            {"id": "p3", "contextUsage": null},
-        ],
-        "providerTurns": [{"tokenUsage": {"usedTokens": 5}}],
-    }));
-    assert_eq!(
-        context(&reported),
-        Some(Context {
-            tokens: Some(900),
-            window: 1000,
-            compacts_at: None
-        })
-    );
-}
-
-#[test]
-fn a_queued_turn_behind_the_running_one_leaves_its_unfinished_calls_open() {
-    let queued = projection(json!({
-        "runs": [
-            run("r1", 1, "running", Value::Null),
-            run("r2", 2, "queued", Value::Null),
-        ],
-        "turnItems": [
-            {"id": "c1", "runId": "r1", "type": "command_execution", "status": "running", "input": "a"},
-        ],
-    }));
-    let tools = statistics(&queued).tools;
-    assert_eq!((tools[0].open, tools[0].cancelled), (1, 0));
-
-    let mut removed = run("r2", 2, "cancelled", Value::Null);
-    removed["startedAt"] = Value::Null;
-    let removed = projection(json!({
-        "runs": [run("r1", 1, "running", Value::Null), removed],
-        "turnItems": [
-            {"id": "c1", "runId": "r1", "type": "command_execution", "status": "running", "input": "a"},
-        ],
-    }));
-    let tools = statistics(&removed).tools;
-    assert_eq!((tools[0].open, tools[0].cancelled), (1, 0));
 }

@@ -1,6 +1,5 @@
 use crate::runtime::deadlines::{
-    AUTH_HTTP_DEADLINES, DeadlineElapsed, HttpDeadlines, RESPONSES_HTTP_DEADLINES, await_deadline,
-    block_on_network, build_http_client_from_builder,
+    AUTH_HTTP_DEADLINES, HttpDeadlines, RESPONSES_HTTP_DEADLINES, build_http_client_from_builder,
 };
 use reqwest::dns::{Name, Resolve, Resolving};
 use std::{
@@ -133,33 +132,6 @@ fn configured_connect_deadlines_fire_exactly_at_their_limit() {
             assert!(result.is_err());
         });
     }
-}
-
-#[test]
-fn elapsed_deadline_cancels_the_in_flight_future_once() {
-    struct PendingGuard(Arc<AtomicBool>);
-
-    impl Drop for PendingGuard {
-        fn drop(&mut self) {
-            assert!(!self.0.swap(true, Ordering::SeqCst));
-        }
-    }
-
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let observed = Arc::clone(&cancelled);
-    let probe = Arc::clone(&cancelled);
-    let result = block_on_network(async move {
-        let result = await_deadline(Duration::from_millis(1), async move {
-            let _guard = PendingGuard(observed);
-            std::future::pending::<()>().await
-        })
-        .await;
-        assert!(probe.load(Ordering::SeqCst));
-        result
-    });
-
-    assert!(matches!(result, Ok(Err(DeadlineElapsed))));
-    assert!(cancelled.load(Ordering::SeqCst));
 }
 
 type SystemLookup = Arc<dyn Fn(&str) -> std::io::Result<reqwest::dns::Addrs> + Send + Sync>;

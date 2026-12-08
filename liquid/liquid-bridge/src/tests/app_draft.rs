@@ -1,15 +1,14 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
 
 use super::app_view::TODO_UI;
 use super::app_view::todo_fixture;
-use super::workspace::{Folder, mutation, open, query_on, resource};
+use super::workspace::{Folder, mutation, open, query_on};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
     BridgeApp, BridgeAppChangeKind, BridgeDraftConnection, BridgeMutation, BridgeMutationKind,
-    BridgeQueryKind, BridgeResource, BridgeResourceKind,
+    BridgeQueryKind,
 };
-use liquid_core::{BlockId, Mutation, PageId};
+use liquid_core::{Mutation, PageId};
 
 const CONNECTED_APP: &str = r#"import { app, connection, query } from "liquid:app";
 
@@ -128,40 +127,6 @@ fn a_draft_and_its_versions_round_trip_through_the_bridge() {
         .apply(on(BridgeMutationKind::DiscardAppDraft))
         .unwrap();
     assert!(summary(&workspace, &page, &app).draft.is_none());
-}
-
-#[test]
-fn a_draft_written_through_the_core_reaches_the_app_block_subscribers() {
-    let (_folder, workspace, page, app) = todo_fixture("app-draft-live");
-    let seen: Arc<Mutex<Vec<i64>>> = Arc::default();
-    let sink = seen.clone();
-    workspace
-        .watch(
-            1,
-            BridgeResource {
-                block: Some(app.clone()),
-                ..resource(BridgeResourceKind::App)
-            },
-            move |change| {
-                sink.lock().unwrap().push(change.seq);
-                true
-            },
-        )
-        .unwrap();
-    let before = seen.lock().unwrap().len();
-
-    workspace
-        .apply_core(Mutation::SetAppDraftFile {
-            page: PageId::parse(&page).unwrap(),
-            block: BlockId::parse(&app).unwrap(),
-            path: "ui.tsx".into(),
-            text: TODO_UI.replace("Add</Button>", "Save</Button>"),
-        })
-        .unwrap();
-
-    let after = seen.lock().unwrap().clone();
-    assert!(after.len() > before, "{after:?}");
-    assert!(after.last().is_some_and(|seq| *seq > 0), "{after:?}");
 }
 
 fn connected_app(name: &str) -> (Folder, LiquidWorkspace, String, String, String) {

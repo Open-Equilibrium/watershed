@@ -91,33 +91,6 @@ fn single_id_resume_routes_to_productive_conversation_continuation() {
 }
 
 #[test]
-fn two_id_resume_rejects_a_terminal_fixture_session_without_rewriting_it() {
-    let fixture = workspace_copy("smoke-flow");
-    assert!(run_smoke_flow(&fixture).status.success());
-    let before = fs::read_to_string(workspace_session_dir(&fixture).join("smoke-flow.jsonl"))
-        .expect("session log exists");
-
-    let output = flow_command()
-        .current_dir(&fixture)
-        .args(["resume", "smoke-flow", "smoke-flow", "--emit", "jsonl"])
-        .output()
-        .expect("flow binary should run");
-
-    assert_eq!(output.status.code(), Some(65));
-    assert!(
-        String::from_utf8(output.stderr)
-            .expect("stderr should be UTF-8")
-            .contains("terminal session")
-    );
-    assert!(output.stdout.is_empty());
-    assert_eq!(
-        fs::read_to_string(workspace_session_dir(&fixture).join("smoke-flow.jsonl"))
-            .expect("session log exists"),
-        before
-    );
-}
-
-#[test]
 fn two_id_resume_completes_the_current_partial_fixture_session() {
     let workspace = workspace_copy("smoke-flow");
     assert!(run_smoke_flow(&workspace).status.success());

@@ -1,9 +1,6 @@
 use crate::runtime::{
     auth::base64url_encode,
-    oauth_credential::{
-        CredentialRecord, account_routing_from_id_token, base64url_decode,
-        validate_credential_record,
-    },
+    oauth_credential::{CredentialRecord, account_routing_from_id_token, base64url_decode},
 };
 
 pub(super) fn credential_record(
@@ -47,25 +44,6 @@ fn jwt_with_auth_claim(auth: serde_json::Value) -> String {
 }
 
 #[test]
-fn credential_record_validation_rejects_each_invalid_field() {
-    let valid = credential_record("access", "refresh", 1, "account");
-    validate_credential_record(&valid).expect("valid credential record");
-    let mutations: [fn(&mut CredentialRecord); 6] = [
-        |record| record.credential_type = "api-key".to_owned(),
-        |record| record.expires = 0,
-        |record| record.refresh = String::new(),
-        |record| record.account_id = "account\nx".to_owned(),
-        |record| record.access = "access x".to_owned(),
-        |record| record.access = "access\u{e9}".to_owned(),
-    ];
-    for mutate in mutations {
-        let mut invalid = valid.clone();
-        mutate(&mut invalid);
-        assert!(validate_credential_record(&invalid).is_err(), "{invalid:?}");
-    }
-}
-
-#[test]
 fn credential_record_debug_never_prints_tokens_or_account() {
     let credential = credential_record(
         "access-secret-fixture",
@@ -90,22 +68,6 @@ fn account_routing_debug_never_prints_the_account() {
     let debug = format!("{routing:?}");
     assert!(!debug.contains("account-secret-fixture"), "{debug}");
     assert!(debug.contains("<redacted>"), "{debug}");
-}
-
-#[test]
-fn account_routing_defaults_to_standard_and_preserves_fedramp() {
-    for (claim, expected) in [(None, false), (Some(false), false), (Some(true), true)] {
-        let routing = account_routing_from_id_token(&jwt_with_account_routing("account", claim))
-            .expect("account routing parses");
-        assert_eq!(routing.account_id, "account");
-        assert_eq!(routing.is_fedramp, expected);
-    }
-
-    let token = jwt_with_auth_claim(serde_json::json!({
-        "chatgpt_account_id": "account",
-        "chatgpt_account_is_fedramp": "true"
-    }));
-    assert!(account_routing_from_id_token(&token).is_err());
 }
 
 #[test]

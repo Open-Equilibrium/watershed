@@ -15,9 +15,13 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 3;
+pub const API_VERSION: u32 = 4;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
+
+pub(crate) const PREVIEW_CHUNK: usize = 16 * 1024;
+pub(crate) const PREVIEW_WRITE: usize = 4 * PREVIEW_CHUNK;
+pub(crate) const PREVIEW_QUEUE: usize = 16;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Pairing {
@@ -293,6 +297,12 @@ pub(crate) enum ThreadCall {
     },
     TerminalClear(String),
     TerminalClose(String),
+    PreviewOpen(u16),
+    PreviewWrite {
+        connection: String,
+        data: String,
+    },
+    PreviewClose,
     ListFiles(Option<String>),
     ReadFile(String),
     ReadAsset(String),
@@ -427,6 +437,12 @@ pub(crate) enum Stream {
         cols: u16,
         rows: u16,
     },
+    Preview {
+        root: String,
+        id: String,
+        connection: String,
+        port: u16,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -435,6 +451,7 @@ pub(crate) enum Request {
     Call { id: u64, call: Call },
     Stream { id: u64, stream: Stream },
     Cancel { cancel: u64 },
+    Credit { credit: u64 },
 }
 
 #[derive(Serialize, Deserialize, Debug)]

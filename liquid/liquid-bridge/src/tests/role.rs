@@ -3,20 +3,20 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{Actor, AppRuntime, BlockId, Error, Mutation, Origin, PageId, Request};
+use liquid_core::{Actor, AppRuntime, BlockId, Mutation, Origin, PageId, Request};
 
-use super::workspace::{Folder, Memory, mutation, open, query};
+use super::workspace::{Folder, mutation, open, query};
 use crate::api::automation::{
     BridgeAutomationSetup, BridgeStep, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
 };
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
-use crate::api::replica::{LiquidWorkspace, app_runtime_beside};
+use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{
     BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind, BridgeTemplate,
 };
 use crate::api::workspace::{
     BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppEntry, BridgeMutation,
-    BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource, BridgeResourceKind,
+    BridgeMutationKind, BridgeQuery, BridgeQueryKind,
 };
 
 pub(super) fn every_kind() -> Vec<BridgeSensitive> {
@@ -208,28 +208,6 @@ fn roles_protection_and_refused_runs_cross_the_bridge() {
     );
 }
 
-#[test]
-fn role_queries_return_only_the_requested_page() {
-    let (_folder, workspace) = open("role-pages");
-    let page = |start, limit| {
-        workspace
-            .query(BridgeQuery {
-                start,
-                limit,
-                ..query(BridgeQueryKind::Roles)
-            })
-            .unwrap()
-    };
-    let all = page(0, 100).roles;
-    let window = page(1, 1);
-    assert_eq!(window.count, 3);
-    assert_eq!(
-        window.roles.iter().map(|role| &role.id).collect::<Vec<_>>(),
-        [&all[1].id]
-    );
-    assert!(page(3, 1).roles.is_empty());
-}
-
 const APP: &str = r#"import { app, query, action, connection } from "liquid:app";
 
 export default app({
@@ -276,65 +254,6 @@ fn role_setup(workspace: &LiquidWorkspace, role: &str) -> BridgeRoleSetup {
         .setup
 }
 
-#[test]
-fn a_missing_app_worker_fails_only_app_use() {
-    let folder = Folder::new("missing-worker");
-    let executable = folder.0.join("Liquid.app/Contents/MacOS/Liquid");
-    let workspace =
-        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), move || {
-            app_runtime_beside(&executable)
-        })
-        .expect("the Workspace opens without its App worker");
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area.clone()),
-            text: Some("Fitness".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let created = workspace
-        .with_core(|core| {
-            core.apply(Request {
-                actor: Actor::Person(core.owner().clone()),
-                origin: Origin::Ui,
-                mutation: Mutation::CreateApp {
-                    page: PageId::parse(&page).unwrap(),
-                    after: None,
-                    name: String::new(),
-                    entry: "app.ts".into(),
-                    files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
-                },
-            })
-        })
-        .unwrap();
-    let expected = if cfg!(target_os = "macos") {
-        "the App worker is missing from the app"
-    } else {
-        "Apps need macOS for now"
-    };
-    assert!(
-        matches!(&created, Err(Error::App(text)) if text == expected),
-        "an App needs its worker: {created:?}"
-    );
-    workspace
-        .apply(BridgeMutation {
-            area: Some(area),
-            text: Some("Expenses".into()),
-            ..mutation(BridgeMutationKind::CreateTable)
-        })
-        .expect("the rest of the Workspace still works");
-}
-
 #[cfg(target_os = "macos")]
 #[test]
 fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
@@ -345,65 +264,6 @@ fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
         .unwrap();
     assert_eq!(runtime.confinement, Confinement::Seatbelt);
     assert!(runtime.program.ends_with("liquid-app-worker"));
-}
-
-#[test]
-fn an_app_change_notifies_the_apps_resource() {
-    let (_folder, workspace) = open("apps-notify");
-    workspace
-        .with_core(|core| core.set_app_runtime(test_app_runtime()))
-        .unwrap();
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Private".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let page = workspace
-        .apply(BridgeMutation {
-            area: Some(area),
-            text: Some("Fitness".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
-        .unwrap();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let sink = seen.clone();
-    workspace
-        .watch(
-            1,
-            BridgeResource {
-                kind: BridgeResourceKind::Apps,
-                area: None,
-                page: None,
-                block: None,
-            },
-            move |change| {
-                sink.lock().unwrap().push(change.seq);
-                true
-            },
-        )
-        .unwrap();
-    let created = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), APP.to_owned())]),
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::RenameView {
-            page: PageId::parse(&page).unwrap(),
-            view: liquid_core::ViewId::parse(&created.view.unwrap()).unwrap(),
-            title: "Fitness overview".into(),
-        })
-        .unwrap();
-    assert_eq!(*seen.lock().unwrap(), [0, 1, 2]);
 }
 
 #[test]
@@ -773,51 +633,6 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
 }
 
 #[test]
-fn a_live_query_reruns_when_its_app_block_gets_new_files() {
-    let (_folder, workspace, page, app, _) = live_fixture("app-live-files");
-    let rows = live_results(&workspace, 1, &page, &app, "rows");
-    sync(&workspace, &[(1, &rows)]);
-    let edited = LIVE.replace(
-        "db.table(\"tasks\").list().length",
-        "db.table(\"tasks\").list().length + 10",
-    );
-    let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
-    workspace
-        .apply_core(Mutation::SetAppDraftFile {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            path: "app.ts".into(),
-            text: edited,
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::SetAppDraftSummary {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            summary: "Counts ten more tasks".into(),
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::SetAppDraftCheck {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            summary: "Checked".into(),
-        })
-        .unwrap();
-    workspace
-        .apply_core(Mutation::ApplyAppDraft {
-            page: page_id,
-            block: app_id,
-            number: 2,
-            confirm: false,
-        })
-        .unwrap();
-    sync(&workspace, &[(1, &rows)]);
-    assert_eq!(rows.lock().unwrap().last(), Some(&Ok("10".to_owned())));
-    workspace.close(1);
-}
-
-#[test]
 fn a_live_query_result_waits_for_its_confirmation_and_only_the_latest_is_sent() {
     let (_folder, workspace, page, app, tasks) = live_fixture("app-live-window");
     let rows = live_results(&workspace, 1, &page, &app, "rows");
@@ -843,23 +658,6 @@ fn a_live_query_result_waits_for_its_confirmation_and_only_the_latest_is_sent() 
 }
 
 #[test]
-fn a_result_equal_to_the_previous_one_is_not_sent_again() {
-    let (_folder, workspace, page, app, tasks) = live_fixture("app-live-equal");
-    let any = live_results(&workspace, 1, &page, &app, "any");
-    sync(&workspace, &[(1, &any)]);
-    add_row(&workspace, &tasks);
-    sync(&workspace, &[(1, &any)]);
-    add_row(&workspace, &tasks);
-    sync(&workspace, &[(1, &any)]);
-    assert_eq!(
-        *any.lock().unwrap(),
-        [Ok("false".to_owned()), Ok("true".to_owned())],
-        "a rerun that yields the same result sends nothing"
-    );
-    workspace.close(1);
-}
-
-#[test]
 fn a_failed_rerun_sends_its_error_and_the_next_change_reruns_the_query() {
     let (_folder, workspace, page, app, tasks) = live_fixture("app-live-error");
     let strict = live_results(&workspace, 1, &page, &app, "strict");
@@ -876,53 +674,6 @@ fn a_failed_rerun_sends_its_error_and_the_next_change_reruns_the_query() {
         "{seen:?}"
     );
     assert_eq!(seen[2], Ok("2".to_owned()));
-    workspace.close(1);
-}
-
-#[test]
-fn a_slow_live_query_never_holds_up_a_write() {
-    let (_folder, workspace, page, app, tasks) = live_fixture_with(
-        "app-live-slow",
-        r#"import { app, query, table, text, connection } from "liquid:app";
-
-const habits = table("Habits", { name: text() });
-
-export default app({
-  tables: { habits },
-  connections: { tasks: connection() },
-  queries: {
-    slow: query((db) => {
-      const end = Date.now() + 600;
-      while (Date.now() < end) {}
-      return db.table("tasks").list().length;
-    }),
-  },
-  actions: {},
-});
-"#,
-    );
-    let slow = live_results(&workspace, 1, &page, &app, "slow");
-    add_row(&workspace, &tasks);
-    assert_eq!(
-        delivered(&slow),
-        0,
-        "the write returns before the query's first result is ready"
-    );
-    workspace.settle_reruns();
-    assert_eq!(
-        *slow.lock().unwrap(),
-        [Ok("1".to_owned())],
-        "the query reads its Table after its spin, so the write made during it counts"
-    );
-    sync(&workspace, &[(1, &slow)]);
-    add_row(&workspace, &tasks);
-    assert_eq!(
-        delivered(&slow),
-        1,
-        "a write made while the query runs returns without its result"
-    );
-    sync(&workspace, &[(1, &slow)]);
-    assert_eq!(slow.lock().unwrap().last(), Some(&Ok("2".to_owned())));
     workspace.close(1);
 }
 

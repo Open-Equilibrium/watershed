@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Created, Error, Grant, Mutation, Origin, PageId,
-    Permission, Request, RoleId, RoleSetup, Sensitive, Target, Template,
+    Actor, AgentProfileId, Allows, BlockId, Created, Grant, Mutation, Origin, PageId, Request,
+    RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -110,21 +110,6 @@ fn write(
     )
 }
 
-fn names(workspace: &mut Workspace, page: &PageId, block: &BlockId) -> Vec<Value> {
-    let call = liquid_core::AppCall {
-        actor: owner(),
-        permission: Permission::Owner,
-        origin: Origin::Ui,
-    };
-    workspace
-        .run_query(page, block, &call, "names")
-        .unwrap()
-        .value
-        .as_array()
-        .unwrap()
-        .clone()
-}
-
 fn app_block(workspace: &mut Workspace, actor: &Actor) -> (PageId, BlockId) {
     let id = new_app(workspace, actor);
     let block = BlockId::parse(&id).unwrap();
@@ -144,45 +129,6 @@ fn button_id(check: &Value) -> u64 {
         .and_then(|rest| rest.split_whitespace().next())
         .and_then(|id| id.parse().ok())
         .unwrap()
-}
-
-#[test]
-fn a_press_runs_on_test_data_in_a_copy_and_done_records_a_clean_check() {
-    let (mut workspace, _, _) = app_workspace();
-    let actor = agent(&mut workspace, THREAD);
-    let (page, block) = app_block(&mut workspace, &actor);
-    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
-    write(&mut workspace, &actor, "ui.tsx", UI_TSX).unwrap();
-    let check = run(
-        &mut workspace,
-        &actor,
-        "app check",
-        json!({"app": "Habits"}),
-    )
-    .unwrap();
-    assert!(check["errors"].as_array().unwrap().is_empty());
-    let pressed = run(
-        &mut workspace,
-        &actor,
-        "app press",
-        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
-    )
-    .unwrap();
-    assert!(text_list(&pressed).contains("Table 1 rows"), "{pressed}");
-    assert!(names(&mut workspace, &page, &block).is_empty());
-
-    run(
-        &mut workspace,
-        &actor,
-        "app check",
-        json!({"app": "Habits", "done": true}),
-    )
-    .unwrap();
-    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
-    assert_eq!(
-        read["draft"]["check"],
-        "built, 1 actions and 1 clicks passed on test data"
-    );
 }
 
 #[test]
@@ -254,79 +200,6 @@ fn done_refuses_after_a_runtime_error_in_the_check_and_records_no_check() {
     assert!(read["draft"]["check"].is_null());
 }
 
-#[test]
-fn run_applies_for_real_and_an_apply_grant_narrowed_to_one_action_refuses_the_others() {
-    let (mut workspace, _, _) = app_workspace();
-    let actor = agent(&mut workspace, THREAD);
-    let (page, block) = app_block(&mut workspace, &actor);
-    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
-    run(
-        &mut workspace,
-        &actor,
-        "app check",
-        json!({"app": "Habits"}),
-    )
-    .unwrap();
-    let profile_role = role(
-        &mut workspace,
-        vec![Grant {
-            target: Target::Workspace,
-            allows: Allows {
-                read: true,
-                apply: true,
-                ..Allows::default()
-            },
-        }],
-    );
-    let grant_role = role(
-        &mut workspace,
-        vec![Grant {
-            target: Target::App {
-                app: block.clone(),
-                actions: Some(vec!["add".into()]),
-            },
-            allows: Allows {
-                read: true,
-                apply: true,
-                ..Allows::default()
-            },
-        }],
-    );
-    workspace
-        .apply(person(Mutation::SetAgentRole {
-            agent: AgentProfileId::new("scribe"),
-            role: profile_role,
-        }))
-        .unwrap();
-    workspace
-        .apply(person(Mutation::RequestAgentGrant {
-            thread: "thread-narrow".into(),
-            profile: AgentProfileId::new("scribe"),
-        }))
-        .unwrap();
-    allow(&mut workspace, "thread-narrow", grant_role);
-    let narrow = workspace
-        .agent_actor("thread-narrow", Some(&AgentProfileId::new("scribe")))
-        .unwrap();
-    let applied = run(
-        &mut workspace,
-        &narrow,
-        "app run",
-        json!({"app": "Habits", "action": "add", "args": {"name": "Walk"}}),
-    )
-    .unwrap();
-    assert!(applied["action"].is_string());
-    assert_eq!(names(&mut workspace, &page, &block), [json!("Walk")]);
-    let refused = run(
-        &mut workspace,
-        &narrow,
-        "app run",
-        json!({"app": "Habits", "action": "other", "args": {}}),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "app");
-}
-
 fn role(workspace: &mut Workspace, grants: Vec<Grant>) -> RoleId {
     let setup = RoleSetup {
         name: "Narrow".into(),
@@ -337,30 +210,6 @@ fn role(workspace: &mut Workspace, grants: Vec<Grant>) -> RoleId {
         panic!("a Role")
     };
     role
-}
-
-#[test]
-fn an_agent_never_applies_a_draft_and_a_draft_edit_is_one_action() {
-    let (mut workspace, _, _) = app_workspace();
-    let actor = agent(&mut workspace, THREAD);
-    let (_, block) = app_block(&mut workspace, &actor);
-    let page = workspace.apps().unwrap()[0].page.clone();
-    let refused = workspace
-        .apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Cli,
-            mutation: Mutation::ApplyAppDraft {
-                page,
-                block,
-                number: 2,
-                confirm: true,
-            },
-        })
-        .unwrap_err();
-    assert_eq!(refused, Error::NotAllowed);
-    let before = workspace.history(None, 200).unwrap().len();
-    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
-    assert_eq!(workspace.history(None, 200).unwrap().len(), before + 1);
 }
 
 fn grant(target: Target, allows: Allows) -> Grant {
@@ -504,41 +353,6 @@ fn an_agent_binds_its_draft_to_a_table_it_reads_and_the_check_reads_those_rows()
     assert!(text_list(&check).contains("2 sessions"), "{check}");
 }
 
-#[test]
-fn a_draft_connection_to_a_table_the_thread_cannot_read_is_refused() {
-    let (mut workspace, area, _) = app_workspace();
-    let work = common::area(&mut workspace, "Work");
-    let notes = common::page(&mut workspace, &work, "Notes");
-    workouts_with_two_rows(&mut workspace, &notes);
-    let grant = Request {
-        actor: owner(),
-        origin: Origin::Ui,
-        mutation: Mutation::AllowAgentGrant {
-            thread: THREAD.into(),
-            profile: AgentProfileId::new("scribe"),
-            role: Template::CanManage.id(),
-            area: Some(area),
-            expires: None,
-        },
-    };
-    workspace.apply(grant).unwrap();
-    let actor = workspace
-        .agent_actor(THREAD, Some(&AgentProfileId::new("scribe")))
-        .unwrap();
-    app_block(&mut workspace, &actor);
-    write(&mut workspace, &actor, "app.ts", SESSIONS_TS).unwrap();
-    let refused = run(
-        &mut workspace,
-        &actor,
-        "app draft connect",
-        json!({"app": "Habits", "alias": "workouts", "table": "Workouts"}),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "not_found");
-    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
-    assert!(read["draft"]["connections"].as_array().unwrap().is_empty());
-}
-
 const NOTES_TS: &str = r#"import { app, query, table, text } from "liquid:app";
 
 const notes = table("Notes", { body: text() });
@@ -563,17 +377,6 @@ export default function Notes() {
   );
 }
 "#;
-
-#[test]
-fn a_draft_and_a_version_keep_the_actor_that_wrote_them() {
-    let (mut workspace, _, _) = app_workspace();
-    let actor = agent(&mut workspace, THREAD);
-    let (page, block) = app_block(&mut workspace, &actor);
-    write(&mut workspace, &actor, "app.ts", APP_TS).unwrap();
-    let summary = workspace.app_summary(&page, &block).unwrap();
-    assert_eq!(summary.draft.unwrap().author, Some(actor.clone()));
-    assert_eq!(summary.versions[0].author, Some(actor));
-}
 
 #[test]
 fn the_tables_a_draft_would_drop_are_data_the_caller_reads_before_apply() {

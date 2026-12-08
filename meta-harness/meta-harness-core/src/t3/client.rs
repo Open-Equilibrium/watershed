@@ -6,14 +6,12 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use super::http::{Fetched, Http, Issue};
+use super::http::{Fetched, Http, Issue, Socket};
 use crate::util::{TIMEOUT, lock};
 
 const ORCHESTRATION_PROTOCOL: u32 = 2;
@@ -27,8 +25,6 @@ const RETRY_DELAYS: [Duration; 3] = [
 const FIRST_WAIT: Duration = Duration::from_secs(10);
 
 const LOST_CALL: &str = "T3 closed the connection before it answered; the call was not sent again";
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Failure {
@@ -139,6 +135,10 @@ impl Client {
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.http.post(path, body).await
+    }
+
+    pub async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
+        self.http.tunnel(port).await
     }
 
     fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {

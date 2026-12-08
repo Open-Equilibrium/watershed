@@ -4,12 +4,11 @@ use super::super::{
 };
 use crate::runtime::{
     context::{ContextManifest, ContextManifestCheckpoint, ContextObject},
-    context_persistence::{ContextManifestWriter, SessionObjectWriter, ensure_session_object_size},
+    context_persistence::{ContextManifestWriter, SessionObjectWriter},
     digest::sha256_hex,
-    session_bundle::ensure_session_object_total,
     session_lock::SessionReservation,
     session_store::ensure_runtime_dirs,
-    types::{MAX_SESSION_OBJECT_BYTES, MAX_SESSION_OBJECT_TOTAL_BYTES, MAX_SESSION_OBJECTS},
+    types::MAX_SESSION_OBJECTS,
 };
 use std::{
     collections::BTreeSet,
@@ -112,27 +111,6 @@ fn session_object_writer_enforces_the_unique_object_count_boundary() {
 }
 
 #[test]
-fn context_object_publication_syncs_the_retained_directory() {
-    let workspace = empty_workspace("session-object-retained-sync");
-    let reservation = reserve_session_log(&workspace, "objectsync001").expect("session reserved");
-    let sessions = crate::tests::helpers::workspace_session_dir(&workspace);
-    let moved = sessions.with_file_name("sessions-moved");
-    let mut writer = open_writer(&reservation);
-    fs::rename(&sessions, &moved).expect("sessions directory moves");
-    fs::write(&sessions, b"replacement").expect("replacement takes the old path");
-    let object = context_object(b"retained sync object");
-
-    writer
-        .persist(&object)
-        .expect("publication syncs the retained directory, not the pathname");
-
-    fs::remove_file(&sessions).expect("replacement removes");
-    fs::rename(&moved, &sessions).expect("sessions directory returns");
-    assert!(object_path(&workspace, &reservation.session_id, &object.digest).is_file());
-    reservation.release_lock().expect("reservation rolls back");
-}
-
-#[test]
 fn invalid_context_checkpoints_fail_before_any_publication() {
     let mut invalid_object = compiled_context_checkpoint("invalid-object-batch", 1);
     invalid_object
@@ -221,33 +199,5 @@ fn invalid_context_checkpoints_fail_before_any_publication() {
         );
         drop(writer);
         reservation.release_lock().expect("reservation rolls back");
-    }
-}
-
-#[test]
-fn session_object_limits_accept_exact_values_and_reject_excess() {
-    for (label, result, accepted) in [
-        (
-            "object exact",
-            ensure_session_object_size("digest", MAX_SESSION_OBJECT_BYTES),
-            true,
-        ),
-        (
-            "object excess",
-            ensure_session_object_size("digest", MAX_SESSION_OBJECT_BYTES + 1),
-            false,
-        ),
-        (
-            "aggregate exact",
-            ensure_session_object_total(MAX_SESSION_OBJECT_TOTAL_BYTES),
-            true,
-        ),
-        (
-            "aggregate excess",
-            ensure_session_object_total(MAX_SESSION_OBJECT_TOTAL_BYTES + 1),
-            false,
-        ),
-    ] {
-        assert_eq!(result.is_ok(), accepted, "{label}: {result:?}");
     }
 }

@@ -7,7 +7,6 @@ use crate::runtime::{
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum ProductiveInterruptionPoint {
     Phase,
-    Terminal,
 }
 
 pub(super) struct InterruptingProductiveRecovery<'a, R> {

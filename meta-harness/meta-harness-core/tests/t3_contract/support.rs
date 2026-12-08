@@ -159,10 +159,6 @@ pub(crate) fn completed(n: usize) -> impl Fn(&Snapshot) -> bool {
     }
 }
 
-pub(crate) fn says(transcript: &[ChatItem], text: &str) -> bool {
-    transcript.iter().any(|item| item.text == text)
-}
-
 pub(crate) fn every_hour(title: &str, prompt: &str) -> NewRoutine {
     NewRoutine {
         title: title.to_owned(),

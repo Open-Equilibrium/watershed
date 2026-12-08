@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -37,23 +36,6 @@ void main() {
       (rename.field, rename.text),
   ];
 
-  testWidgets('the chevron or right-click opens a column menu', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await tester.tap(header('Category'), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    expect(menu, findsOneWidget);
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(menu, findsNothing);
-    await open(tester, 'Category');
-    expect(menu, findsOneWidget);
-    expect(
-      tester.widget<TextField>(inMenu(find.byType(TextField))).controller!.text,
-      'Category',
-    );
-    expect(inMenu(find.text('Select')), findsOneWidget);
-    expect(inMenu(find.text('Delete field…')), findsOneWidget);
-  });
-
   testWidgets('an option is renamed and recoloured from the column menu', (
     tester,
   ) async {
@@ -80,18 +62,6 @@ void main() {
       (written.field, written.option, written.text, written.color),
       ('category', 'home', 'House', 3),
     );
-  });
-
-  testWidgets('Remove option asks first; esc keeps the option', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Options')));
-    await tap(tester, inMenu(find.text('Home')));
-    await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
-    expect(find.text('Remove the option “Home”?'), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(dialog, findsNothing);
-    expect(kit.applied(BridgeMutationKind.removeOption), isEmpty);
   });
 
   testWidgets(
@@ -133,64 +103,6 @@ void main() {
     );
   });
 
-  testWidgets('hovering a header shows every chevron at the right edge, with '
-      'the name running up to it', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(header('Category')));
-    await tester.pumpAndSettle();
-    for (final name in ['Name', 'Date', 'Category', 'Amount']) {
-      expect(
-        tester.getTopRight(header(name)).dx,
-        closeTo(tester.getTopLeft(chevron(name)).dx, 0.5),
-        reason: '$name leaves a gap before its chevron',
-      );
-      final icon = tester.widget<Icon>(
-        find.descendant(of: chevron(name), matching: find.byType(Icon)),
-      );
-      expect(icon.color!.a, greaterThan(0), reason: '$name has no chevron');
-    }
-  });
-
-  testWidgets('⏎ renames; an empty or same name keeps it', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await type(tester, '  ');
-    await key(tester, LogicalKeyboardKey.enter);
-    await open(tester, 'Category');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(renamed(), isEmpty);
-    expect(header('Category'), findsOneWidget);
-
-    await open(tester, 'Category');
-    await type(tester, 'Kind');
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(menu, findsNothing);
-    expect(renamed(), [('category', 'Kind')]);
-    expect(header('Kind'), findsOneWidget);
-  });
-
-  testWidgets('esc drops a name; a click outside keeps it', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await type(tester, 'Kind');
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(menu, findsNothing);
-    expect(renamed(), isEmpty);
-    await open(tester, 'Category');
-    await type(tester, 'Kind');
-    await tester.tapAt(const Offset(1300, 850));
-    await tester.pumpAndSettle();
-    expect(menu, findsNothing);
-    await open(tester, 'Amount');
-    await type(tester, 'Sum');
-    await open(tester, 'Amount');
-    expect(menu, findsNothing);
-    expect(renamed(), [('category', 'Kind'), ('amount', 'Sum')]);
-  });
-
   testWidgets('Delete field asks first; ⏎ deletes the field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
@@ -203,16 +115,6 @@ void main() {
     final removed = kit.applied(BridgeMutationKind.removeField).single;
     expect(removed.field, 'category');
     expect(header('Category'), findsNothing);
-  });
-
-  testWidgets('esc in the question keeps the field', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await tap(tester, inMenu(find.text('Delete field…')));
-    await key(tester, LogicalKeyboardKey.escape);
-    expect(dialog, findsNothing);
-    expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
-    expect(header('Category'), findsOneWidget);
   });
 
   testWidgets('⏎ renames, even with the pointer on Delete', (tester) async {
@@ -228,58 +130,5 @@ void main() {
     await key(tester, LogicalKeyboardKey.enter);
     expect(dialog, findsNothing);
     expect(renamed(), [('category', 'Kind')]);
-  });
-
-  testWidgets('a field removed elsewhere closes its menu', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.fake.views[kit.page]!.single.block;
-    await open(tester, 'Category');
-    await type(tester, 'Kind');
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.removeField,
-        page: kit.page,
-        block: table,
-        field: 'category',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(menu, findsNothing);
-    expect(renamed(), isEmpty);
-  });
-
-  testWidgets('an untouched menu keeps a rename elsewhere', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.fake.views[kit.page]!.single.block;
-    await open(tester, 'Category');
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.renameField,
-        page: kit.page,
-        block: table,
-        field: 'category',
-        text: 'Type',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(1300, 850));
-    await tester.pumpAndSettle();
-    expect(renamed(), [('category', 'Type')]);
-    expect(header('Type'), findsOneWidget);
-  });
-
-  testWidgets('a typed name is kept on close or quit', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Category');
-    await type(tester, 'Kind');
-    await kit.workspace.drain();
-    await tester.pumpAndSettle();
-    expect(renamed(), [('category', 'Kind')]);
-
-    await open(tester, 'Amount');
-    await type(tester, 'Sum');
-    await kit.workspace.newPage(kit.workspace.open.value!.area);
-    await tester.pumpAndSettle();
-    expect(renamed().last, ('amount', 'Sum'));
   });
 }

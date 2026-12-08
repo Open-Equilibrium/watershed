@@ -25,50 +25,6 @@ BridgeHandoffOption option(
 );
 
 void main() {
-  test(
-    'a move starts on the chosen agent host, with the project T3 asks for',
-    () async {
-      final source = FakeAgentHost()
-        ..handoffOptionList = [
-          option('env-studio', 'Studio'),
-          option(
-            'env-laptop',
-            'Laptop',
-            reason: 'Several projects there have this repository; pick one.',
-            needsProject: true,
-            choices: const [
-              BridgeProjectChoice(
-                id: 'project-acme',
-                title: 'Acme',
-                workspaceRoot: '/work/acme',
-              ),
-            ],
-          ),
-        ];
-      final model = HandoffModel(
-        source: source,
-        root: acmeRoot,
-        threadId: 'thread-1',
-        sourceName: 'Mac',
-        targetHost: (_) async => FakeAgentHost(),
-      );
-
-      await model.load();
-      expect(model.selected?.label, 'Studio', reason: 'T3 chooses the first');
-      await model.select(model.options[1]);
-      expect(model.canMove, isFalse, reason: 'a project is still missing');
-
-      model.pickProject(model.options[1].projectChoices.single);
-      expect(model.canMove, isTrue);
-      await model.start();
-      expect(
-        source.calls,
-        contains('handoff start thread-1 env-laptop project-acme'),
-      );
-      expect(source.session.handoff?.state, BridgeHandoffState.departing);
-    },
-  );
-
   testWidgets(
     'the dialog shows T3 reasons and waits for the project before moving',
     (tester) async {

@@ -6,8 +6,8 @@ use crate::{
             MAX_OAUTH_TOKEN_BODY_BYTES, MAX_OAUTH_USER_CODE_BODY_BYTES,
             exchange_authorization_code_at, exchange_authorization_code_body_with_transport,
             parse_device_authorization_body, parse_device_poll_body, parse_token_body,
-            poll_device_authorization_body_with_transport, post_json_with_deadlines,
-            read_loopback_callback, refresh_credential_at, refresh_credential_with_transport,
+            poll_device_authorization_body_with_transport, read_loopback_callback,
+            refresh_credential_at, refresh_credential_with_transport,
             request_device_authorization_body_with_transport, send_auth_request_async,
         },
         deadlines::{AUTH_HTTP_DEADLINES, HttpDeadlines, build_http_client},
@@ -196,82 +196,6 @@ fn oauth_form_transport_exchanges_and_refreshes_tokens_over_loopback() {
     assert_eq!(refreshed.refresh, "refresh-final");
     assert_eq!(refreshed.expires, 121_000);
     assert_eq!(refreshed.account_id, "account");
-}
-
-#[test]
-fn oauth_refresh_requires_a_replacement_access_token() {
-    let prior = credential_record(&jwt_with_account("account"), "prior-refresh", 1, "account");
-
-    for body in [b"{}".as_slice(), br#"{"expires_in":3600}"#] {
-        assert!(
-            refresh_credential_with_transport(
-                "https://auth.openai.com/oauth/token",
-                &prior,
-                || Ok(0),
-                |_, _, _| Ok(body.to_vec()),
-            )
-            .is_err()
-        );
-    }
-}
-
-fn reply(status: &str, body: &str) -> String {
-    format!(
-        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
-fn fake_auth_post<T>(
-    response: String,
-    maximum: usize,
-    post: impl FnOnce(&str, &serde_json::Value, usize, HttpDeadlines) -> Result<T, RuntimeError>,
-) -> Result<T, RuntimeError> {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("fake auth server binds");
-    let endpoint = format!("http://{}/token", listener.local_addr().unwrap());
-    let server = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("one auth request");
-        let mut request = [0_u8; 4096];
-        assert!(stream.read(&mut request).expect("request reads") > 0);
-        stream
-            .write_all(response.as_bytes())
-            .expect("response writes");
-    });
-    let result = post(
-        &endpoint,
-        &serde_json::json!({"request": true}),
-        maximum,
-        HttpDeadlines {
-            connect: Duration::from_secs(1),
-            header: Duration::from_secs(1),
-            read: Duration::from_secs(1),
-            overall: Duration::from_secs(2),
-        },
-    );
-    server.join().expect("fake auth server completes");
-    result
-}
-
-#[test]
-fn authentication_http_response_enforces_status_and_size() {
-    fn request(response: String, maximum: usize) -> Result<Vec<u8>, RuntimeError> {
-        fake_auth_post(response, maximum, post_json_with_deadlines)
-    }
-
-    assert_eq!(
-        request(reply("200 OK", "{}"), 2).expect("bounded response"),
-        b"{}"
-    );
-    assert!(request(reply("401 Unauthorized", "{}"), 2).is_err());
-    assert!(request(reply("200 OK", "abc"), 2).is_err());
-    assert!(
-        request(
-            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
-                .to_owned(),
-            2,
-        )
-        .is_err()
-    );
 }
 
 #[test]

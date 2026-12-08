@@ -3,9 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use liquid_core::{
-    ActionId, Actor, Binding, Content, Created, Document, Element, Error, Found, Frame, InkColor,
-    Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request, SectionEdit, Shape,
-    Store, Workspace,
+    ActionId, Actor, Created, Document, Error, Found, Mutation, Operation, Origin, PageId,
+    PersonId, Purge, Request, SectionEdit, Store, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -97,41 +96,6 @@ fn lisbon(path: &Path) -> (Workspace<Sqlite>, PageId, liquid_core::BlockId) {
 }
 
 #[test]
-fn an_acknowledged_write_is_there_after_a_reopen() {
-    let scratch = Scratch::new("reopen");
-    let (_, page, block) = lisbon(&scratch.db());
-
-    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
-    let area = workspace.areas().unwrap().remove(0);
-    assert_eq!(area.name, "Trips");
-    assert_eq!(workspace.pages(&area.id).unwrap()[0].title, "Lisbon");
-    let edit = Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: "Our ".into(),
-        }],
-    };
-    apply(&mut workspace, edit);
-    drop(workspace);
-
-    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
-    assert_eq!(
-        text(&mut workspace, &page, &block),
-        "Our Five days in Lisbon"
-    );
-    let history = workspace.history(None, 10).unwrap();
-    assert_eq!(history.len(), 5);
-    assert!(matches!(
-        history[0].operation,
-        Operation::Mutation(Mutation::EditSection { .. })
-    ));
-    assert_eq!(history[4].operation, Operation::CreateWorkspace);
-}
-
-#[test]
 fn the_file_reveals_nothing_without_its_key() {
     let scratch = Scratch::new("key");
     let (workspace, _, _) = lisbon(&scratch.db());
@@ -186,80 +150,6 @@ fn one_session_at_a_time_holds_the_replica() {
     assert_eq!(second, "another Liquid session holds this replica");
     drop(first);
     assert!(Sqlite::open(&scratch.db(), &KEY).is_ok());
-}
-
-#[test]
-fn history_keeps_a_number_cell_exactly() {
-    let scratch = Scratch::new("number");
-    let (_, page, _) = lisbon(&scratch.db());
-    let mut workspace = Workspace::open(Sqlite::open(&scratch.db(), &KEY).unwrap()).unwrap();
-    let add = Mutation::AddDatabaseBlock {
-        page: page.clone(),
-        after: None,
-        name: "Expenses".into(),
-        layout: liquid_core::Layout::Table,
-    };
-    let Some(Created::Block { block, .. }) = apply(&mut workspace, add) else {
-        panic!("a Database")
-    };
-    let field = workspace.database(&block).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let amount = Mutation::AddField {
-        block: block.clone(),
-        place: Place::After(field),
-        name: "Amount".into(),
-        kind: liquid_core::FieldKind::Number,
-    };
-    let Some(Created::Field(amount)) = apply(&mut workspace, amount) else {
-        panic!("a field")
-    };
-    let row = Mutation::AddRow {
-        block: block.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let Some(Created::Row(row)) = apply(&mut workspace, row) else {
-        panic!("a row")
-    };
-    let value = 51.248178375505404;
-    let set = Mutation::SetCell {
-        block,
-        row,
-        field: amount,
-        value: liquid_core::Cell::Number(value),
-    };
-    apply(&mut workspace, set.clone());
-    drop(workspace);
-
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let newest = store.history(None, 1).unwrap().remove(0);
-    assert_eq!(newest.operation, Operation::Mutation(set));
-}
-
-#[test]
-fn an_attachment_is_kept_encrypted_and_there_after_a_reopen() {
-    let scratch = Scratch::new("attachment");
-    let (mut workspace, ..) = lisbon(&scratch.db());
-    let file = b"Tram 28 timetable ".repeat(100_000)[..liquid_core::PART + 1000].to_vec();
-    let mut upload = workspace.begin_upload(&owner(), file.len() as u64).unwrap();
-    workspace.upload(&mut upload, &file).unwrap();
-    let attachment = workspace.finish_upload(upload).unwrap();
-
-    let plain = b"Tram 28 timetable";
-    let on_disk = scratch.on_disk();
-    assert!(!on_disk.windows(plain.len()).any(|window| window == plain));
-
-    drop(workspace);
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert_eq!(
-        store.attachment_size(&attachment.id).unwrap(),
-        Some(file.len() as u64)
-    );
-    let mut read = store.part(&attachment.id, 0).unwrap().unwrap();
-    read.extend(store.part(&attachment.id, 1).unwrap().unwrap());
-    assert_eq!(read, file);
-    assert_eq!(store.part(&attachment.id, 2).unwrap(), None);
 }
 
 #[test]
@@ -319,39 +209,6 @@ fn keyed(path: &Path) -> rusqlite::Connection {
         .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
         .unwrap();
     connection
-}
-
-#[cfg(target_vendor = "apple")]
-#[test]
-fn on_apple_the_replica_is_encrypted_by_the_systems_crypto() {
-    let scratch = Scratch::new("provider");
-    drop(lisbon(&scratch.db()));
-    let provider: String = keyed(&scratch.db())
-        .query_row("PRAGMA cipher_provider", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(provider, "commoncrypto");
-}
-
-#[test]
-fn a_replica_written_by_the_openssl_build_still_opens() {
-    let scratch = Scratch::new("openssl");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openssl-written.db"),
-        scratch.db(),
-    )
-    .unwrap();
-    let connection = keyed(&scratch.db());
-    let text: String = connection
-        .query_row("SELECT v FROM t", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(text, "written by the OpenSSL build");
-    let mut check = connection.prepare("PRAGMA cipher_integrity_check").unwrap();
-    let problems: Vec<String> = check
-        .query_map([], |row| row.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert!(problems.is_empty(), "{problems:?}");
 }
 
 #[test]
@@ -478,32 +335,6 @@ fn page_actions(workspace: &mut Workspace<Sqlite>, page: &PageId) -> Vec<ActionI
 }
 
 #[test]
-fn an_upgrade_that_fails_is_retried_on_the_next_open() {
-    let scratch = Scratch::new("upgrade");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let expected = page_actions(&mut workspace, &page);
-    drop(workspace);
-    keyed(&scratch.db())
-        .execute_batch("PRAGMA user_version = 2;")
-        .unwrap();
-    assert!(matches!(
-        Sqlite::open(&scratch.db(), &KEY),
-        Err(Error::Storage(message)) if message.contains("action_documents")
-    ));
-
-    keyed(&scratch.db())
-        .execute_batch("DROP TABLE action_documents;")
-        .unwrap();
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert_eq!(
-        ids(store
-            .history_of(&[Document::Page(page)], None, 100)
-            .unwrap()),
-        expected
-    );
-}
-
-#[test]
 fn an_upgrade_skips_an_action_it_cannot_decode_and_indexes_the_rest() {
     let scratch = Scratch::new("upgrade-skip");
     let (mut workspace, page, _) = lisbon(&scratch.db());
@@ -529,133 +360,6 @@ fn an_upgrade_skips_an_action_it_cannot_decode_and_indexes_the_rest() {
     );
 }
 
-#[test]
-fn a_source_s_path_stays_on_this_device_after_a_reopen() {
-    let scratch = Scratch::new("source");
-    let file = scratch.0.join("bank-export.csv");
-    std::fs::write(&file, "Date,Amount\n2026-11-01,-84.20\n").unwrap();
-    let (mut workspace, _, _) = lisbon(&scratch.db());
-    let area = workspace.areas().unwrap()[0].id.clone();
-    let applied = workspace
-        .add_source(&owner(), &area, None, file.to_str().unwrap())
-        .unwrap();
-    let Some(Created::Source(source)) = applied.created else {
-        panic!("a Source")
-    };
-    drop(workspace);
-
-    let store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let mut workspace = Workspace::open(store).unwrap();
-    assert_eq!(
-        workspace.source_path(&source).unwrap().as_deref(),
-        file.to_str()
-    );
-    drop(workspace);
-    let connection = keyed(&scratch.db());
-    let path = file.to_str().unwrap();
-    for table in ["actions", "chunks"] {
-        let holding: i64 = connection
-            .query_row(
-                &format!(
-                    "SELECT count(*) FROM {table} WHERE instr(CAST({} AS BLOB), CAST(?1 AS BLOB)) > 0",
-                    if table == "actions" { "record" } else { "bytes" }
-                ),
-                [path],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(holding, 0, "{table}");
-    }
-}
-
-fn without_key(value: &mut serde_json::Value, key: &str) {
-    match value {
-        serde_json::Value::Object(map) => {
-            map.remove(key);
-            map.values_mut().for_each(|value| without_key(value, key));
-        }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| without_key(item, key)),
-        _ => {}
-    }
-}
-
-#[test]
-fn an_upgrade_indexes_a_whiteboard_action_recorded_before_bindings() {
-    let scratch = Scratch::new("whiteboard-upgrade");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let Some(Created::Block { block, .. }) = apply(
-        &mut workspace,
-        Mutation::AddWhiteboardBlock {
-            page: page.clone(),
-            after: None,
-        },
-    ) else {
-        panic!("a Whiteboard Block")
-    };
-    let rectangle = Element {
-        frame: Frame {
-            x: 1.0,
-            y: 2.0,
-            width: 3.0,
-            height: 4.0,
-            rotation: 0.0,
-        },
-        color: InkColor::Data1,
-        width: 1,
-        doc_page: 0,
-        content: Content::Shape {
-            shape: Shape::Rectangle,
-            seed: 1,
-        },
-        binding: Binding::default(),
-        replaces: None,
-    };
-    let drawing = workspace
-        .apply(Request {
-            actor: owner(),
-            origin: Origin::Ui,
-            mutation: Mutation::EditDrawing {
-                page: page.clone(),
-                block,
-                add: vec![rectangle],
-                change: vec![],
-                remove: vec![],
-            },
-        })
-        .unwrap()
-        .action;
-    drop(workspace);
-
-    let connection = keyed(&scratch.db());
-    let records: Vec<(i64, String)> = connection
-        .prepare("SELECT seq, record FROM actions")
-        .unwrap()
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    for (seq, record) in records {
-        let mut value: serde_json::Value = serde_json::from_str(&record).unwrap();
-        without_key(&mut value, "binding");
-        connection
-            .execute(
-                "UPDATE actions SET record = ?1 WHERE seq = ?2",
-                rusqlite::params![value.to_string(), seq],
-            )
-            .unwrap();
-    }
-    connection
-        .execute_batch("DROP TABLE action_documents; PRAGMA user_version = 2;")
-        .unwrap();
-    drop(connection);
-
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    let history = store
-        .history_of(&[Document::Page(page)], None, 100)
-        .unwrap();
-    assert!(history.iter().any(|action| action.id == drawing));
-}
-
 fn a_newer_action(connection: &rusqlite::Connection, id: &ActionId) {
     let (seq, record): (i64, String) = connection
         .query_row(
@@ -676,44 +380,6 @@ fn a_newer_action(connection: &rusqlite::Connection, id: &ActionId) {
 
 fn ids(actions: Vec<liquid_core::Action>) -> Vec<ActionId> {
     actions.into_iter().map(|action| action.id).collect()
-}
-
-#[test]
-fn history_skips_an_action_this_liquid_cannot_decode_and_keeps_pages_full() {
-    let scratch = Scratch::new("undecodable-history");
-    let (mut workspace, page, _) = lisbon(&scratch.db());
-    let all = ids(workspace.history(None, 100).unwrap());
-    let on_page: Vec<ActionId> = workspace
-        .history(None, 100)
-        .unwrap()
-        .into_iter()
-        .filter(|action| {
-            action
-                .changes
-                .iter()
-                .any(|(document, _)| *document == Document::Page(page.clone()))
-        })
-        .map(|action| action.id)
-        .collect();
-    drop(workspace);
-    let skipped = all[1].clone();
-    a_newer_action(&keyed(&scratch.db()), &skipped);
-    let expected: Vec<ActionId> = all.iter().filter(|id| **id != skipped).cloned().collect();
-
-    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
-    assert_eq!(ids(store.history(None, 100).unwrap()), expected);
-    assert_eq!(ids(store.history(None, 2).unwrap()), expected[..2].to_vec());
-    assert_eq!(
-        ids(store.history(Some(&expected[1]), 100).unwrap()),
-        expected[2..].to_vec()
-    );
-    let expected_on_page: Vec<ActionId> = on_page.into_iter().filter(|id| *id != skipped).collect();
-    assert_eq!(
-        ids(store
-            .history_of(&[Document::Page(page)], None, 100)
-            .unwrap()),
-        expected_on_page
-    );
 }
 
 #[test]

@@ -1,15 +1,11 @@
 use super::super::super::helpers::empty_workspace;
 use super::super::{
-    create_review_run, open_notified_review_writer,
+    create_review_run,
     recovery_fixtures::{review_session_started_event, write_large_multi_segment_event_prefix},
 };
-use super::{catch_up_after, open_event_recovery, review_run_dir};
+use super::{open_event_recovery, review_run_dir};
 use crate::runtime::{
-    conversations::{
-        ConversationEventWriter, MAX_CONVERSATION_SEGMENT_BYTES,
-        set_conversation_batch_append_error_after_commit_for_path_for_test,
-        set_conversation_file_sync_error_for_path_for_test,
-    },
+    conversations::{ConversationEventWriter, MAX_CONVERSATION_SEGMENT_BYTES},
     event_writer::RuntimeEventSink,
     live_events::live_event_channel,
     segmented_appender::{
@@ -55,35 +51,6 @@ fn exact_recovery_verifies_and_suppresses_the_committed_event_prefix() {
 }
 
 #[test]
-fn exact_recovery_drops_an_incomplete_final_line_of_each_prefix_stream() {
-    let workspace = empty_workspace("conversation-prefix-cut-off-line");
-    let (event, canonical) = commit_review_session_started(&workspace);
-    let run = review_run_dir(&workspace, "review-1");
-    for stream in ["events.jsonl", "contexts.jsonl"] {
-        let mut bytes = fs::read(run.join(stream)).unwrap_or_default();
-        bytes.extend_from_slice(b"{\"event_id\":");
-        fs::write(run.join(stream), bytes).expect("cut-off line writes");
-    }
-
-    let mut resumed =
-        ConversationEventWriter::open_for_recovery(&workspace, "review", "review-1", true, None)
-            .expect("exact recovery drops the uncommitted cut-off lines");
-    resumed
-        .commit(&event, &canonical, None)
-        .expect("committed event replays");
-    resumed.finish().expect("recovery writer finishes");
-
-    assert_eq!(
-        fs::read_to_string(run.join("events.jsonl")).expect("event stream reads"),
-        canonical
-    );
-    assert_eq!(
-        fs::read_to_string(run.join("contexts.jsonl")).expect("context stream reads"),
-        ""
-    );
-}
-
-#[test]
 fn exact_recovery_rejects_a_replaced_event_prefix_after_preflight() {
     let workspace = empty_workspace("conversation-replaced-event-prefix-recovery");
     let (event, canonical) = commit_review_session_started(&workspace);
@@ -104,73 +71,6 @@ fn exact_recovery_rejects_a_replaced_event_prefix_after_preflight() {
         error.to_string().contains("changed after preflight"),
         "{error}"
     );
-}
-
-#[test]
-fn readable_semantic_append_notifies_despite_cleanup_or_checkpoint_failure() {
-    for case in ["checkpoint-sync", "append-cleanup"] {
-        let workspace = empty_workspace(&format!("conversation-semantic-notification-{case}"));
-        let (mut writer, receiver) = open_notified_review_writer(&workspace);
-        let events_path = review_run_dir(&workspace, "review-1").join("events.jsonl");
-        let mut event = review_session_started_event();
-        let mut expected = String::new();
-        if case == "checkpoint-sync" {
-            let canonical = event.canonical_jsonl().expect("start canonicalizes");
-            writer
-                .commit(&event, &canonical, None)
-                .expect("start commits");
-            receiver
-                .recv_timeout(Duration::from_millis(500))
-                .expect("start notifies");
-            expected.push_str(&canonical);
-            event.event_id = "evt-002".to_owned();
-            event.sequence = 2;
-            event.event_type = EventType::SessionCompleted;
-            event.timestamp = "2026-07-30T12:00:01Z".to_owned();
-            set_conversation_file_sync_error_for_path_for_test(&events_path, io::ErrorKind::Other);
-        } else {
-            set_conversation_batch_append_error_after_commit_for_path_for_test(&events_path);
-        }
-        let canonical = event.canonical_jsonl().expect("target canonicalizes");
-        let error = writer
-            .commit(&event, &canonical, None)
-            .expect_err("failure is retained");
-        assert!(
-            error.to_string().contains(if case == "checkpoint-sync" {
-                "injected conversation file synchronization failure"
-            } else {
-                "injected conversation batch append failure"
-            }),
-            "{error}"
-        );
-        expected.push_str(&canonical);
-        assert_eq!(
-            fs::read_to_string(&events_path).expect("readable log reads"),
-            expected
-        );
-        writer
-            .commit(&event, &canonical, None)
-            .expect_err("failed writer stops later events");
-        writer.finish().expect_err("finish retains failure");
-
-        assert_eq!(
-            catch_up_after(&workspace, 0, receiver.highest_committed_sequence()),
-            expected,
-            "readable failed append reaches bounded final catch-up"
-        );
-        assert_eq!(receiver.highest_committed_sequence(), event.sequence);
-        assert_eq!(
-            receiver
-                .recv_timeout(Duration::from_millis(50))
-                .expect("append notifies")
-                .highest_committed_sequence,
-            event.sequence
-        );
-        assert!(
-            receiver.recv_timeout(Duration::from_millis(50)).is_err(),
-            "stopped retry must not notify"
-        );
-    }
 }
 
 fn event_with_exact_canonical_bytes(

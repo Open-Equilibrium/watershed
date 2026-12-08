@@ -7,8 +7,6 @@ use crate::runtime::{stage_results::reconcile_cleanup_failures, types::RuntimeEr
 pub(super) use creation::conversation_candidate_is_occupied;
 pub(crate) use creation::create_unpublished_productive_conversation_run_with_model_profile;
 #[cfg(test)]
-pub(crate) use creation::set_run_creation_stage_observer;
-#[cfg(test)]
 pub(crate) use creation::{
     create_conversation_run, create_conversation_run_with_model_profile,
     create_unpublished_productive_conversation_run, set_partial_run_cleanup_observer,

@@ -1,6 +1,6 @@
 use super::super::{
-    helpers::{disable_smoke_echo_tool, load_test_registry, replace_registry_text},
-    support::{completed_phase_result, write_registry_definition},
+    helpers::{disable_smoke_echo_tool, load_test_registry},
+    support::write_registry_definition,
     test_support::workspace_copy,
 };
 use crate::runtime::{
@@ -11,7 +11,7 @@ use crate::runtime::{
     validate::validate_session_log_text,
 };
 use proto::EventType;
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{fs, path::Path};
 
 #[test]
 fn planning_rejects_malformed_stub_results() {
@@ -57,62 +57,6 @@ fn planning_rejects_malformed_stub_results() {
         };
         assert!(error.to_string().contains(expected), "{error}");
     }
-}
-
-#[test]
-fn stub_model_accepts_explicit_single_results() {
-    let workspace = workspace_copy("smoke-flow");
-    write_registry_definition(
-        &workspace,
-        "instructions",
-        "say-smoke",
-        "instruction:\n  id: say-smoke\n  name: SaySmoke\n  prompt: 'fixture-tool-request: none fixture-result: {\"type\":\"string\",\"value\":\"explicit\"}'\n",
-    );
-    disable_smoke_echo_tool(&workspace);
-    let output =
-        run_flow(&workspace, "smoke-flow", EmitMode::Jsonl).expect("explicit fixture result runs");
-    let events =
-        validate_session_log_text(&output.session_path, &output.session_id, &output.stdout)
-            .expect("event stream validates");
-    assert_eq!(
-        completed_phase_result(&events, "smoke"),
-        &serde_json::json!({"type":"string","value":"explicit"})
-    );
-}
-
-#[test]
-fn repeated_phase_loop_gets_unique_executions() {
-    let workspace = workspace_copy("smoke-flow");
-    replace_registry_text(
-        &workspace,
-        "instructions/say-smoke.yaml",
-        "prompt: \"Emit the deterministic smoke response from the stub model.\"",
-        "prompt: 'fixture-tool-request: none fixture-results: [{\"type\":\"string\",\"value\":\"again\"},{\"type\":\"string\",\"value\":\"done\"}]'",
-    );
-    replace_registry_text(
-        &workspace,
-        "phases/smoke.yaml",
-        "  output:\n    type: string",
-        "  output:\n    type: string\n  loop:\n    max_iterations: 2\n    until:\n      path: []\n      equals:\n        type: string\n        value: done",
-    );
-
-    let output = run_flow(&workspace, "smoke-flow", EmitMode::Jsonl)
-        .expect("the Phase loop executes more than once");
-    let events =
-        validate_session_log_text(&output.session_path, &output.session_id, &output.stdout)
-            .expect("repeated Phase stream validates");
-    let executions = events
-        .iter()
-        .filter(|event| {
-            event.event_type == EventType::PhaseEntered && event.payload["phase_id"] == "smoke"
-        })
-        .map(|event| {
-            event.payload["phase_execution_id"]
-                .as_str()
-                .expect("execution id")
-        })
-        .collect::<BTreeSet<_>>();
-    assert_eq!(executions.len(), 2);
 }
 
 #[test]

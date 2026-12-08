@@ -172,12 +172,6 @@ pub(crate) fn ensure_anchored_runtime_dirs(
     Ok(RuntimeDirs { logs, sessions })
 }
 
-#[cfg(test)]
-pub fn open_runtime_dir(workspace: &Path, leaf: &str) -> Result<Option<AnchoredDir>, RuntimeError> {
-    let workspace = AnchoredWorkspace::open(workspace)?;
-    open_anchored_runtime_dir(&workspace, leaf)
-}
-
 pub(crate) fn open_anchored_runtime_dir(
     workspace: &AnchoredWorkspace,
     leaf: &str,

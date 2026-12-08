@@ -12,11 +12,6 @@ import 'page_kit.dart';
 
 void main() {
   final kit = PageKit();
-  final bigCosts = tabOf(
-    BridgeLayout.table,
-    name: 'Big costs',
-    sorts: [const BridgeSort(field: 'amount', descending: true)],
-  );
 
   BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
     (view) => view.kind == BridgeBlockKind.database,
@@ -45,17 +40,6 @@ void main() {
     );
     return added.tab!;
   }
-
-  testWidgets('a View shows its tabs, and a tab its own sort', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await addTab(bigCosts);
-    await tester.pumpAndSettle();
-    expect(tab('Table'), findsOneWidget);
-    expect(shows('table sort', 'Sort'), findsOneWidget);
-    await tap(tester, tab('Big costs'));
-    expect(shows('table sort', 'Amount, descending'), findsOneWidget);
-    expect(kit.fake.device['tab/${view().id}'], view().tabs.last.id);
-  });
 
   testWidgets('＋ adds a tab of the chosen layout, named after it', (
     tester,

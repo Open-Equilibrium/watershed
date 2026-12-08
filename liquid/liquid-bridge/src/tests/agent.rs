@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Barrier, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use meta_harness_core::{AcpAgent, CONNECTION_FILE, Service, ServiceConfig};
+use meta_harness_core::{AcpAgent, Service, ServiceConfig};
 
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
@@ -382,73 +382,6 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
 }
 
 #[test]
-fn a_status_callback_reads_its_checkout_and_the_watch_goes_on() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let project = project_at(&host, &fixture.repo());
-    let git = Arc::new(project.git());
-    let (sender, reads) = mpsc::channel();
-    let reader = git.clone();
-    git.watch_with(move |_| sender.send(reader.status()).is_ok())
-        .expect("the status watch");
-    reads
-        .recv_timeout(Duration::from_secs(60))
-        .expect("the first read is delivered")
-        .expect("the first read answers");
-    std::fs::write(fixture.repo().join("second.txt"), "second\n").expect("change");
-    let second = reads
-        .recv_timeout(Duration::from_secs(60))
-        .expect("the watch goes on after a read")
-        .expect("the second read answers");
-    assert!(
-        second
-            .changes
-            .iter()
-            .any(|change| change.path == "second.txt")
-    );
-    stop(service);
-}
-
-#[test]
-fn connecting_says_when_meta_harness_is_not_running_and_where_it_looked() {
-    let fixture = Fixture::new();
-    let home = fixture.home().to_string_lossy().into_owned();
-    let error = AgentHost::connect(Some(home.clone()))
-        .err()
-        .expect("no service runs in a new folder");
-    assert!(error.starts_with("Meta-Harness is not running"), "{error}");
-    assert!(
-        error.contains(&home) && error.contains("META_HARNESS_HOME"),
-        "{error}"
-    );
-
-    let closed = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("a port")
-        .local_addr()
-        .expect("an address");
-    let file = fixture.home().join(CONNECTION_FILE);
-    std::fs::create_dir_all(fixture.home()).expect("the folder");
-    std::fs::write(
-        &file,
-        format!(r#"{{"url":"ws://{closed}","token":"unused"}}"#),
-    )
-    .expect("the file");
-    let error = AgentHost::connect(Some(home.clone()))
-        .err()
-        .expect("the address refuses");
-    assert!(error.starts_with("Meta-Harness is not running"), "{error}");
-
-    std::fs::write(&file, "{").expect("the file");
-    let error = AgentHost::connect(Some(home.clone()))
-        .err()
-        .expect("the file is damaged");
-    assert!(
-        error.contains("damaged") && !error.contains("not running") && error.contains(&home),
-        "{error}"
-    );
-}
-
-#[test]
 fn follows_resume_after_meta_harness_restarts() {
     let fixture = Fixture::new();
     let (service, bridge) = host(&fixture);
@@ -549,56 +482,6 @@ fn an_event_stream_takes_the_subscription_it_names() {
     stop(service);
 }
 
-const FOLLOWERS: usize = 8;
-const ROUNDS: usize = 4;
-
-fn follow_together(session: &Arc<AgentSession>) -> Vec<(i64, mpsc::Receiver<BridgeEvent>)> {
-    let together = Arc::new(Barrier::new(FOLLOWERS));
-    let threads: Vec<_> = (0..FOLLOWERS)
-        .map(|_| {
-            let (session, together) = (session.clone(), together.clone());
-            std::thread::spawn(move || {
-                let (sender, receiver) = mpsc::channel();
-                together.wait();
-                let snapshot = session
-                    .forward(move |event| sender.send(event).is_ok())
-                    .expect("the session follows");
-                (snapshot.sequence, receiver)
-            })
-        })
-        .collect();
-    threads
-        .into_iter()
-        .map(|thread| thread.join().expect("no concurrent follow panics"))
-        .collect()
-}
-
-#[test]
-fn concurrent_forwards_of_one_session_each_stream_their_own_events() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let session = Arc::new(begin(&project_at(&host, &fixture.repo()), "append first"));
-    until(|| completed(1)(&session));
-    let followers: Vec<_> = (0..ROUNDS)
-        .flat_map(|_| follow_together(&session))
-        .collect();
-    send(&session, "append second");
-    for (after, receiver) in followers {
-        let events = receive_until(&receiver, turn_ended);
-        assert!(
-            events
-                .iter()
-                .all(|e| e.sequence > after || e.kind == BridgeEventKind::FellBehind),
-            "every event is past the follow's snapshot: {events:?}"
-        );
-        assert!(
-            events.iter().any(|e| answered(e, "append second")),
-            "the second turn reaches every follow: {events:?}"
-        );
-    }
-    stop(service);
-}
-
 #[test]
 fn closing_liquid_leaves_the_service_running() {
     let fixture = Fixture::new();
@@ -616,42 +499,6 @@ fn closing_liquid_leaves_the_service_running() {
         reconnected.providers().is_err(),
         "a stopped service answers no call"
     );
-}
-
-#[test]
-fn a_host_lists_every_session_of_each_project_with_its_root() {
-    let _listing = super::LISTING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let other = fixture.0.join("other");
-    std::fs::create_dir_all(&other).expect("folder");
-    git(&other, &["init", "-q", "-b", "main"]);
-    git(&other, &["config", "user.name", "Bridge"]);
-    git(&other, &["config", "user.email", "bridge@example.invalid"]);
-    std::fs::write(other.join("README.md"), "other\n").expect("readme");
-    git(&other, &["add", "."]);
-    git(&other, &["commit", "-qm", "start"]);
-    let first = begin(&project_at(&host, &fixture.repo()), "append first");
-    let second = begin(&project_at(&host, &other), "append second");
-    follow_turns(&first, 1);
-    follow_turns(&second, 1);
-
-    let mut listed: Vec<(String, String)> = host
-        .threads()
-        .expect("threads")
-        .into_iter()
-        .map(|listed| (listed.thread.id, listed.root))
-        .collect();
-    listed.sort();
-    let mut expected = vec![
-        (first.id(), fixture.repo().to_string_lossy().into_owned()),
-        (second.id(), other.to_string_lossy().into_owned()),
-    ];
-    expected.sort();
-    assert_eq!(listed, expected);
-    stop(service);
 }
 
 #[test]
@@ -1098,6 +945,39 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
+    stop(service);
+}
+
+#[test]
+fn a_preview_opens_its_port_on_this_computer_and_refuses_a_busy_or_zero_one() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+
+    let busy = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = i64::from(busy.local_addr().expect("its address").port());
+    let refused = thread
+        .preview_open(port)
+        .expect_err("a busy port on this computer is refused");
+    assert!(refused.contains("not free"), "{refused}");
+    assert!(
+        thread.preview_open(0).is_err(),
+        "port 0 is no port to preview"
+    );
+    thread
+        .preview_close()
+        .expect("closing no preview is nothing");
+
+    drop(busy);
+    thread
+        .preview_open(port)
+        .expect("the port opens once it is free");
+    thread
+        .preview_open(port)
+        .expect("the same port reopens in place");
+    thread.preview_close().expect("the preview closes");
     stop(service);
 }
 

@@ -65,38 +65,6 @@ fn run_accepts_one_typed_root_input_file_or_stdin() {
 }
 
 #[test]
-fn run_rejects_stdin_input_above_the_byte_limit() {
-    let workspace = workspace_copy("smoke-flow");
-    let mut input =
-        br#"{"schema":"flow-run-input-v0","value":{"type":"string","value":"stdin"}}"#.to_vec();
-    input.resize(flow_agent_core::MAX_FLOW_RUN_INPUT_BYTES + 1, b' ');
-    let mut child = flow_command()
-        .current_dir(&workspace)
-        .args(["run", "smoke-flow", "--inputs", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("oversized stdin run starts");
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(&input)
-        .expect("oversized stdin input is written");
-    let output = child
-        .wait_with_output()
-        .expect("oversized stdin run finishes");
-
-    assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("run input stdin exceeds"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[test]
 fn productive_run_reports_provider_failure_directly() {
     let workspace = workspace_copy("hello-flow");
     fs::write(

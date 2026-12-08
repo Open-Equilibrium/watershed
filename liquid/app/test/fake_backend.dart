@@ -894,6 +894,15 @@ class FakeSession with CallHooks implements SessionBackend {
       calls.add('stop server $pid $port');
 
   @override
+  Future<void> previewOpen(int port) async {
+    await hook('preview open');
+    calls.add('preview open $port');
+  }
+
+  @override
+  Future<void> previewClose() async => calls.add('preview close');
+
+  @override
   Future<List<BridgeAutomation>> automations() async {
     _firstRead.add('automations');
     return automationList;

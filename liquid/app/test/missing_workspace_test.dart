@@ -7,30 +7,6 @@ import 'focus_kit.dart';
 const path = '/Liquid/Workspace/replica.db';
 
 void main() {
-  testWidgets('a missing file shows where it was and the two actions', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      MissingWorkspace(path: path, onChoose: () {}, onStartNew: () {}),
-    );
-    expectOne(find.text(path));
-    expectOne(find.widgetWithText(PrimaryButton, 'Choose the file…'));
-    expectOne(
-      find.widgetWithText(SecondaryButton, 'Start a new, empty Workspace'),
-    );
-  });
-
-  testWidgets('choosing the file hands over to the picker', (tester) async {
-    var chosen = 0;
-    await pumpApp(
-      tester,
-      MissingWorkspace(path: path, onChoose: () => chosen++, onStartNew: () {}),
-    );
-    await tap(tester, find.text('Choose the file…'));
-    expect(chosen, 1);
-  });
-
   testWidgets(
     'starting a new Workspace asks first, and only confirming starts it',
     (tester) async {

@@ -56,7 +56,7 @@ pub use reconciliation::{
 #[cfg(test)]
 pub(crate) use tool::test_enforcement_receipt;
 #[cfg(test)]
-pub(crate) use tool_result::{tool_result_value, tool_terminal};
+pub(crate) use tool_result::tool_result_value;
 
 const PROVIDER_ERROR_SCHEMA_V0: &str = "flow-provider-error-v0";
 const PROVIDER_REPLY_INVALID_SCHEMA_V0: &str = "flow-provider-reply-invalid-v0";

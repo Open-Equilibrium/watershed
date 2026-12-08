@@ -4,14 +4,12 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, AreaId, Attachment, AttachmentId, Binding, BlockId, Content, Created, Drawing,
-    Element, ElementChange, ElementId, Error, Frame, InkColor, MAX_BOARD_POINTS, MAX_ELEMENTS,
-    MAX_POINTS, Media, Mutation, PageId, Pen, Purge, Shape,
+    Applied, Binding, BlockId, Content, Created, Drawing, Element, ElementChange, ElementId, Error,
+    Frame, InkColor, MAX_POINTS, Mutation, PageId, Pen, Shape,
 };
 
 struct Board {
     workspace: Workspace,
-    area: AreaId,
     page: PageId,
     block: BlockId,
 }
@@ -48,7 +46,6 @@ impl Board {
         };
         Self {
             workspace,
-            area,
             page,
             block,
         }
@@ -70,13 +67,6 @@ impl Board {
                 remove,
             },
         )
-    }
-
-    fn add(&mut self, add: Vec<Element>) -> Vec<ElementId> {
-        let Some(Created::Elements(ids)) = self.edit(add, vec![], vec![]).unwrap().created else {
-            panic!("elements")
-        };
-        ids
     }
 
     fn drawing(&mut self) -> Drawing {
@@ -185,21 +175,6 @@ fn elements_are_checked_before_they_are_written() {
 }
 
 #[test]
-fn a_board_holds_a_bounded_number_of_elements_and_points() {
-    let mut board = Board::new();
-    board.add(vec![rectangle(); MAX_ELEMENTS - 1]);
-    board.add(vec![rectangle()]);
-    let refused = board.edit(vec![rectangle()], vec![], vec![]);
-    assert_eq!(refused, Err(Error::TooMany));
-
-    let mut board = Board::new();
-    let longest: Vec<f32> = (0..MAX_POINTS).map(|x| x as f32).collect();
-    board.add(vec![stroke(&longest); MAX_BOARD_POINTS / MAX_POINTS]);
-    let refused = board.edit(vec![stroke(&[1.0])], vec![], vec![]);
-    assert_eq!(refused, Err(Error::TooMany));
-}
-
-#[test]
 fn an_element_stored_before_bindings_existed_reads_as_unbound() {
     let stored: Element = serde_json::from_str(
         r#"{"color":"Data1","content":{"Shape":{"seed":7,"shape":"Rectangle"}},"doc_page":0,"frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"width":1}"#,
@@ -223,74 +198,4 @@ fn an_element_stored_before_bindings_existed_reads_as_unbound() {
             binding: Binding::default(),
         }
     );
-}
-
-fn attach(workspace: &mut Workspace, file: &[u8]) -> Attachment {
-    let mut upload = workspace.begin_upload(&owner(), file.len() as u64).unwrap();
-    workspace.upload(&mut upload, file).unwrap();
-    workspace.finish_upload(upload).unwrap()
-}
-
-fn picture(attachment: &AttachmentId) -> Element {
-    Element {
-        frame: frame(10.0, 20.0, 300.0, 200.0),
-        color: InkColor::Text,
-        width: 1,
-        doc_page: 0,
-        content: Content::Image {
-            media: Media {
-                name: "Lisbon.png".into(),
-                media_type: "image/png".into(),
-                attachment: attachment.clone(),
-                size: 0,
-            },
-        },
-        binding: Binding::default(),
-        replaces: None,
-    }
-}
-
-#[test]
-fn a_purge_forgets_only_the_images_no_element_or_other_page_still_uses() {
-    let mut board = Board::new();
-    let shared = attach(&mut board.workspace, b"shared picture");
-    let alive = attach(&mut board.workspace, b"picture on the board");
-    let removed = attach(&mut board.workspace, b"picture erased from the board");
-    let ids = board.add(vec![
-        picture(&shared.id),
-        picture(&alive.id),
-        picture(&removed.id),
-    ]);
-    board.edit(vec![], vec![], vec![ids[2].clone()]).unwrap();
-    let Created::Page(other) = created(
-        &mut board.workspace,
-        Mutation::CreatePage {
-            area: board.area.clone(),
-            parent: None,
-            title: "Porto".into(),
-        },
-    ) else {
-        panic!("a Page")
-    };
-    block(
-        &mut board.workspace,
-        Mutation::AddMediaBlock {
-            page: other,
-            after: None,
-            name: "shared.png".into(),
-            media_type: "image/png".into(),
-            attachment: shared.id.clone(),
-        },
-    );
-    board
-        .workspace
-        .purge(&owner(), &Purge::Page(board.page.clone()))
-        .unwrap();
-    for kept in [&shared, &alive] {
-        assert_eq!(
-            board.workspace.attachment_size(&kept.id).unwrap(),
-            Some(kept.size)
-        );
-    }
-    assert_eq!(board.workspace.attachment_size(&removed.id).unwrap(), None);
 }

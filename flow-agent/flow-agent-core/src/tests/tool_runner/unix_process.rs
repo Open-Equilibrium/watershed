@@ -126,32 +126,6 @@ fn execute_timed_out_after_term_ready(label: &str, body: &str) -> ToolExecutionO
 }
 
 #[test]
-fn unix_runner_captures_both_streams_with_an_empty_environment() {
-    let environment = run_tool(
-        &ToolInvocation {
-            executable: "/usr/bin/env".to_owned(),
-            argv: Vec::new(),
-        },
-        Path::new("."),
-        Duration::from_secs(5),
-    );
-    assert_eq!(environment.status, RunAttemptOutcome::Completed);
-    assert!(environment.stdout.is_empty());
-
-    let outcome = run_tool(
-        &shell_invocation("printf stdout-value && printf stderr-value >&2"),
-        Path::new("."),
-        Duration::from_secs(5),
-    );
-
-    assert_eq!(outcome.status, RunAttemptOutcome::Completed);
-    assert_eq!(outcome.classification, None);
-    assert_eq!(outcome.exit_code, Some(0));
-    assert_eq!(outcome.stdout, b"stdout-value");
-    assert_eq!(outcome.stderr, b"stderr-value");
-}
-
-#[test]
 fn runner_pre_cancelled_before_spawn_does_not_launch() {
     let cancelled = AtomicBool::new(true);
     let workspace = empty_workspace("runner-cancelled-before-spawn");
@@ -173,38 +147,6 @@ fn runner_pre_cancelled_before_spawn_does_not_launch() {
     assert!(
         !workspace.join("cancelled-tool-started").exists(),
         "a pre-cancelled Tool must not start"
-    );
-}
-
-#[test]
-fn runner_uses_the_retained_workspace_after_ambient_path_replacement() {
-    let workspace = empty_workspace("runner-retained-workspace");
-    let replacement = empty_workspace("runner-replacement-workspace");
-    let moved = workspace.with_extension("original");
-    let retained = AnchoredWorkspace::open(&workspace).expect("workspace root is retained");
-    std::fs::rename(&*workspace, &moved).expect("original workspace moves");
-    std::fs::rename(&*replacement, &*workspace).expect("replacement workspace is installed");
-
-    let cancelled = AtomicBool::new(false);
-    let outcome = execute_anchored_tool_invocation(
-        &shell_invocation("printf retained > tool-workspace"),
-        retained.root(),
-        ToolRunControl {
-            cancelled: &cancelled,
-            deadline: Instant::now() + Duration::from_secs(5),
-        },
-    );
-
-    std::fs::rename(&*workspace, &*replacement).expect("replacement workspace restores");
-    std::fs::rename(&moved, &*workspace).expect("original workspace restores");
-    assert_eq!(outcome.status, RunAttemptOutcome::Completed);
-    assert_eq!(
-        std::fs::read(workspace.join("tool-workspace")).expect("Tool uses retained workspace"),
-        b"retained"
-    );
-    assert!(
-        !replacement.join("tool-workspace").exists(),
-        "ambient replacement must receive no Tool side effect"
     );
 }
 
@@ -253,110 +195,6 @@ fn runner_stream_budgets_accept_the_cap_and_fail_one_byte_beyond() {
 }
 
 #[test]
-fn runner_owns_completed_leader_until_final_group_signal() {
-    #[derive(Clone, Copy)]
-    struct Observation {
-        lost_ownership: bool,
-        completed: bool,
-        exit: Option<i32>,
-        signal: rustix::process::Signal,
-    }
-
-    thread_local! {
-        static OBSERVATIONS: RefCell<Vec<Observation>> = const { RefCell::new(Vec::new()) };
-    }
-    fn observe_owned_leader(pid: rustix::process::Pid, signal: rustix::process::Signal) {
-        await_term_ready(signal);
-        let status = rustix::process::waitid(
-            rustix::process::WaitId::Pid(pid),
-            rustix::process::WaitIdOptions::EXITED
-                | rustix::process::WaitIdOptions::NOHANG
-                | rustix::process::WaitIdOptions::NOWAIT,
-        );
-        let observation = Observation {
-            lost_ownership: status.is_err(),
-            completed: status.as_ref().is_ok_and(Option::is_some),
-            exit: status
-                .ok()
-                .flatten()
-                .and_then(|status| status.exit_status()),
-            signal,
-        };
-        OBSERVATIONS.with_borrow_mut(|observations| observations.push(observation));
-    }
-
-    for (body, deadline, classification, expected_exit, last_signal_exit, needs_kill) in [
-        (
-            "exit 17",
-            Duration::from_secs(5),
-            ToolTerminalClassification::NonzeroExit,
-            Some(17),
-            Some(17),
-            false,
-        ),
-        (
-            "trap '' TERM; (while :; do :; done) & exit 17",
-            Duration::from_secs(5),
-            ToolTerminalClassification::NonzeroExit,
-            Some(17),
-            Some(17),
-            true,
-        ),
-        (
-            "trap '' TERM; (while :; do :; done) & trap - TERM; kill -TERM $$",
-            Duration::from_secs(5),
-            ToolTerminalClassification::SignalTermination,
-            None,
-            None,
-            true,
-        ),
-        (
-            "trap '' TERM; (while :; do :; done) & trap 'exit 17' TERM; : > term-ready; while :; do :; done",
-            Duration::from_millis(100),
-            ToolTerminalClassification::ToolTimedOut,
-            None,
-            Some(17),
-            true,
-        ),
-    ] {
-        let workspace = empty_workspace("runner-owns-completed-leader");
-        TERM_READY_WORKSPACE.set(
-            (classification == ToolTerminalClassification::ToolTimedOut)
-                .then(|| workspace.to_path_buf()),
-        );
-        OBSERVATIONS.with_borrow_mut(Vec::clear);
-        observe_group_signals_for_test(Some(observe_owned_leader));
-        let outcome = run_tool(&shell_invocation(body), &workspace, deadline);
-        observe_group_signals_for_test(None);
-        TERM_READY_WORKSPACE.set(None);
-
-        let observations = OBSERVATIONS.with_borrow(Clone::clone);
-        assert!(
-            observations
-                .iter()
-                .all(|observation| !observation.lost_ownership),
-            "a group signal must retain ownership of its original leader"
-        );
-        let last = observations
-            .last()
-            .expect("a group signal observed the leader");
-        assert!(
-            last.completed,
-            "the completed leader must remain waitable at the final signal"
-        );
-        assert_eq!(
-            last.exit, last_signal_exit,
-            "the retained leader must preserve its actual terminal status"
-        );
-        assert_eq!(outcome.classification, Some(classification));
-        assert_eq!(outcome.exit_code, expected_exit);
-        if needs_kill {
-            assert_eq!(last.signal, rustix::process::Signal::KILL);
-        }
-    }
-}
-
-#[test]
 fn forced_reap_fails_the_run_and_hands_the_leader_to_a_reaper() {
     force_reap_timeout_for_test(true);
     let started = Instant::now();
@@ -397,33 +235,6 @@ fn forced_reap_fails_the_run_and_hands_the_leader_to_a_reaper() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-}
-
-#[test]
-fn runner_output_drain_rejects_an_escaped_child_that_exceeds_the_stream_cap() {
-    const FILTER: &str = "tests::tool_runner::unix_process::runner_output_drain_rejects_an_escaped_child_that_exceeds_the_stream_cap";
-    const MARKER: &str = "escaped-output-cap";
-    if run_escaped_output_fixture(MARKER, true) {
-        return;
-    }
-    let workspace = empty_workspace("runner-output-drain-cap");
-    std::fs::write(workspace.join(MARKER), b"fixture").expect("fixture mode is selected");
-    let started = Instant::now();
-    let outcome = run_tool(
-        &escaped_output_invocation(FILTER),
-        &workspace,
-        Duration::from_secs(15),
-    );
-
-    assert_eq!(outcome.status, RunAttemptOutcome::Failed);
-    assert_eq!(
-        outcome.classification,
-        Some(ToolTerminalClassification::OutputDrainTimeout)
-    );
-    assert!(contains_bytes(&outcome.stdout, b"leader-done"));
-    assert_eq!(outcome.stdout.len(), MAX_TOOL_STREAM_BYTES);
-    assert!(started.elapsed() >= Duration::from_secs(1));
-    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 #[test]

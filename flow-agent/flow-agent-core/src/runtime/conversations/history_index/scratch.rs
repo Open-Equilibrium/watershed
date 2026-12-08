@@ -705,14 +705,6 @@ pub(crate) fn abandon_history_index_scratches_for_test(
 }
 
 #[cfg(test)]
-pub(crate) fn complete_history_index_scratch_for_test(
-    workspace: &Path,
-    conversation_id: &str,
-) -> Result<(), RuntimeError> {
-    HistoryScratch::create(workspace, conversation_id, INDEX_WORK_RESERVE)?.cleanup()
-}
-
-#[cfg(test)]
 pub(crate) fn with_history_scratch_stage_observer_for_test<T>(
     observer: impl FnMut(HistoryScratchStage) + 'static,
     operation: impl FnOnce() -> T,

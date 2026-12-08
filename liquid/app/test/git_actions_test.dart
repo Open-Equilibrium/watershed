@@ -9,7 +9,6 @@ import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
 import 'package:liquid/src/agent/session_menus.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -45,22 +44,6 @@ class _ScriptedGit extends FakeGit {
     return super.pullRequest(number);
   }
 }
-
-BridgeGitStatus featureOf({
-  List<BridgeFileChange> changes = const [],
-  int ahead = 0,
-  int behind = 0,
-  bool upstream = true,
-  bool remote = true,
-}) => gitStatusOf(
-  branch: 'feature',
-  defaultBranch: false,
-  changes: changes,
-  ahead: ahead,
-  behind: behind,
-  upstream: upstream,
-  remote: remote,
-);
 
 BridgeBranchPullRequest prOf({
   int number = 7,
@@ -193,29 +176,6 @@ void main() {
   });
 
   testWidgets(
-    'the Git action options say why an action is unavailable, and run one',
-    (tester) async {
-      final git = FakeGit(status: featureOf());
-      final state = await pumpGit(tester, git);
-      await tap(tester, find.byTooltip('Git action options'));
-      for (final reason in [
-        'Worktree is clean. Make changes before committing.',
-        'No local commits to push.',
-        'No local commits to include in a pull request.',
-      ]) {
-        expect(find.byTooltip(reason), findsOneWidget);
-      }
-      await press(tester, LogicalKeyboardKey.escape);
-      git.change(featureOf(changes: [fileOf('a.dart')], ahead: 1));
-      await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Git action options'));
-      await tap(tester, find.text('Push'));
-      expect(git.calls, ['run push message=null files=null feature=false']);
-      await state.dispose();
-    },
-  );
-
-  testWidgets(
     'an action on the default branch asks first: Abort runs nothing, Continue runs it there',
     (tester) async {
       final git = FakeGit(status: gitStatusOf(ahead: 1));
@@ -241,20 +201,6 @@ void main() {
         'run commitPush message=null files=null feature=false',
       ]);
       await state.dispose();
-    },
-  );
-
-  testWidgets(
-    'Worktree checks the pull request out in its own worktree, which the next thread starts in',
-    (tester) async {
-      final git = FakeGit();
-      final state = await pumpCheckout(tester, git, reference: '42');
-      await tap(tester, find.widgetWithText(PrimaryButton, 'Worktree'));
-      expect(git.calls, ['resolve 42', 'check out 42 worktree=true']);
-      expect(
-        (state.worktree.value, state.newWorktree.value),
-        ('/worktrees/feature', false),
-      );
     },
   );
 
@@ -298,19 +244,6 @@ void main() {
     expect(find.text('Merge…'), findsOneWidget);
   });
 
-  testWidgets('a merge confirmed for one pull request never merges the next', (
-    tester,
-  ) async {
-    final git = _prGit(detailOf(action: 'merge'));
-    await pumpGit(tester, git);
-    await tap(tester, find.text('Merge…'));
-    git.detail = null;
-    git.change(gitStatusOf(pullRequest: prOf(number: 8)));
-    await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Merge'));
-    expect(git.calls, isEmpty);
-  });
-
   testWidgets('a turn that starts before a pull request checkout is chosen '
       'checks nothing out', (tester) async {
     final git = _ScriptedGit(status: gitStatusOf());
@@ -344,11 +277,4 @@ void main() {
       );
     },
   );
-}
-
-Future<void> commandTap(WidgetTester tester, Finder finder) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.tap(finder);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
 }

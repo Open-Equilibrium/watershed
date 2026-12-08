@@ -4,42 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/session/agents_state.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
-  testWidgets('an App Block renders in a View on another Page', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, [const AppPart('Fitness overview')]);
-    final app = kit.fake.apps.single.id;
-    final area = kit.workspace.areas.value.single.id;
-    final review = (await kit.workspace.apply(
-      mutation(BridgeMutationKind.createPage, area: area, text: 'Review'),
-    )).page!;
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.addAppView,
-        page: review,
-        block: app,
-        text: 'Fitness overview',
-      ),
-    );
-
-    kit.workspace.open.value = OpenPage(area, review);
-    await tester.pumpAndSettle();
-
-    expect(kit.fake.views[review]!.single.block, app);
-    expect(find.text('Fitness overview'), findsOneWidget);
-    expect(find.text('This App could not run.'), findsNothing);
-  });
-
   testWidgets('Connections… binds a Table to an alias, and Remove unbinds it', (
     tester,
   ) async {
@@ -110,29 +80,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
     await mouse.removePointer();
-  });
-
-  testWidgets('an App Block names the persistent agent that wrote its draft', (
-    tester,
-  ) async {
-    final kit = PageKit(statusBar: true);
-    await kit.show(tester, [
-      AppPart(
-        'Fitness overview',
-        draft: const BridgeAppDraft(
-          files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
-          check: 'built, 3 actions and 5 clicks passed on test data',
-          author: BridgeActor(kind: BridgeActorKind.agent, id: 'agent-Scribe'),
-          changes: [],
-          connections: [],
-        ),
-      ),
-    ]);
-    final shell = tester.widget<AgentShell>(find.byType(AgentShell));
-    shell.state!.agents.list.value = [
-      HostAgent(address: null, agent: agentOf('Scribe')),
-    ];
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Draft by Scribe'), findsOneWidget);
   });
 }

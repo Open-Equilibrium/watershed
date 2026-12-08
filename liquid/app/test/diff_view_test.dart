@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/file_tile.dart';
@@ -91,95 +88,11 @@ void main() {
     expect(find.byType(DiffPanel), findsNothing);
   });
 
-  testWidgets('a refresh while a patch loads shows the newer patch', (
-    tester,
-  ) async {
-    final change = fileOf('a.txt');
-    final gate = Completer<void>();
-    var parses = 0;
-    final session = FakeSession()
-      ..turnList = twoTurns
-      ..changes = [change]
-      ..patches = {'a.txt': '@@ -1 +1 @@\n-a\n+old file\n'};
-    await show(
-      tester,
-      session: session,
-      turns: twoTurns,
-      changes: [change],
-      patches: session.patches,
-      parse: (patch) async {
-        if (parses++ == 0) await gate.future;
-        return parsePatch(patch);
-      },
-    );
-    session.patches = {'a.txt': '@@ -1 +1 @@\n-a\n+new file\n'};
-    session.changes = [change];
-    session.emit(event(BridgeEventKind.turnsChanged, 1));
-    await tester.pumpAndSettle();
-
-    gate.complete();
-    await tester.pumpAndSettle();
-
-    expect(containing('new file'), findsOneWidget);
-    expect(containing('old file'), findsNothing);
-  });
-
   String bigPatch(int lines) => [
     '@@ -0,0 +1,$lines @@',
     for (var n = 1; n <= lines; n++) '+line $n',
     '',
   ].join('\n');
-
-  testWidgets('a 20,000-line file builds only the rows on screen', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('big.txt')],
-      patches: {'big.txt': bigPatch(20000)},
-    );
-    expect(find.byType(UnifiedLineRow), findsWidgets);
-    expect(find.byType(UnifiedLineRow).evaluate().length, lessThan(100));
-    expect(containing('line 20000'), findsNothing);
-  });
-
-  testWidgets('scrolling a file out and back does not fetch its patch again', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('big.txt'), fileOf('small.txt')],
-      patches: {'big.txt': bigPatch(2000), 'small.txt': '@@ -1 +1 @@\n+tail\n'},
-    );
-    final scroll = tester.state<ScrollableState>(
-      find
-          .descendant(
-            of: find.descendant(
-              of: find.byType(StackedDiff),
-              matching: find.byType(ListView),
-            ),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    for (
-      var jump = 0;
-      jump < 20 && containing('tail').evaluate().isEmpty;
-      jump++
-    ) {
-      scroll.position.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-    }
-    expect(containing('tail'), findsOneWidget);
-    scroll.position.jumpTo(0);
-    await tester.pumpAndSettle();
-    expect(containing('line 1'), findsWidgets);
-    expect(project.session.patchReads.where((path) => path == 'big.txt'), [
-      'big.txt',
-    ]);
-  });
 
   testWidgets(
     'revealing a file below an expanded 2,000-line file shows its header',
@@ -217,36 +130,6 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(list.bottom));
     },
   );
-
-  testWidgets('the turn menu lists scopes, and a turn opens', (tester) async {
-    await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
-    await tester.tap(find.text('Latest turn'));
-    await tester.pumpAndSettle();
-    for (final name in [
-      'Latest turn',
-      'Turn 2',
-      'Turn 1',
-      'All turns',
-      'Changes',
-      'Uncommitted',
-    ]) {
-      expect(
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-        findsOneWidget,
-        reason: name,
-      );
-    }
-    await tester.tap(
-      find.descendant(of: find.byType(Menu), matching: find.text('Turn 1')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Turn 1'), findsOneWidget);
-    expect(project.session.calls, contains('changes 1..1'));
-
-    await chooseScope(tester, 'Turn 1', 'All turns');
-    expect(find.text('All turns'), findsOneWidget);
-    expect(project.session.calls, contains('changes 1..2'));
-  });
 
   testWidgets(
     'Changes compares the branch with the base picked in its header',

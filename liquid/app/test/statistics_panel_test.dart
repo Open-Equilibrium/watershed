@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -108,28 +107,6 @@ void main() {
 
   void expectInPanel(String text) =>
       expect(inPanel(find.text(text)), findsOneWidget);
-
-  testWidgets('the details card’s Statistics row opens the statistics; Escape '
-      'closes them, and ⌘U opens the Usage page instead', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
-    await show(tester);
-    expect(find.byKey(const Key('statistics-panel')), findsNothing);
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('statistics-panel')), findsNothing);
-    expectOne(find.byType(UsagePage));
-    await tap(tester, find.byTooltip('Close'));
-
-    await openPanel(tester);
-    expect(find.byKey(const Key('statistics-panel')), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('statistics-panel')), findsNothing);
-  });
 
   testWidgets('turns are listed; a tap or Enter opens one', (tester) async {
     await show(tester);

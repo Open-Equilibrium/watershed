@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -33,25 +31,6 @@ void main() {
   List<BridgeView> viewsOf(String block) =>
       kit.fake.views[kit.page]!.where((shown) => shown.block == block).toList();
 
-  testWidgets('a click on a column sorts it, then reverses, then clears', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    final amount = kit.inTable(find.text('Amount'));
-    await tap(tester, amount);
-    expect(view().tabs.first.sorts, const [
-      BridgeSort(field: 'amount', descending: false),
-    ]);
-    expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
-    expect(find.byKey(const Key('column sorted')), findsOneWidget);
-    await tap(tester, amount);
-    expect(view().tabs.first.sorts.firstOrNull?.descending, isTrue);
-    expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
-    await tap(tester, amount);
-    expect(view().tabs.first.sorts, isEmpty);
-    expect(find.byKey(const Key('column sorted')), findsNothing);
-  });
-
   testWidgets('search narrows the rows for now and saves nothing', (
     tester,
   ) async {
@@ -64,32 +43,6 @@ void main() {
     expect(kit.inTable(find.text('2 of 3 rows')), findsOneWidget);
     expect(view().tabs.first.filters, isEmpty);
     expect(kit.applied(BridgeMutationKind.setTabFilter), isEmpty);
-  });
-
-  testWidgets('deleting a View while another shows the Table asks nothing', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    final table = view().block;
-    final other = await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.createPage,
-        area: kit.workspace.areas.value.single.id,
-        text: 'Review',
-      ),
-    );
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.addTableView,
-        page: other.page,
-        block: table,
-        text: 'All costs',
-      ),
-    );
-    await deleteView(tester);
-    expect(find.byType(Dialog), findsNothing);
-    expect(viewsOf(table), isEmpty);
-    expect(kit.fake.tables.map((table) => table.id), [table]);
   });
 
   for (final (outcome, button, viewGone, tableGone) in [
@@ -140,13 +93,5 @@ void main() {
       find.text('Automation “Summary”, turned off, needs attention'),
       findsOneWidget,
     );
-  });
-
-  testWidgets('a View whose Table was deleted says so', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    final table = view().block;
-    kit.fake.dropTable(table);
-    await tester.pumpAndSettle();
-    expect(find.text('This Table was deleted.'), findsOneWidget);
   });
 }

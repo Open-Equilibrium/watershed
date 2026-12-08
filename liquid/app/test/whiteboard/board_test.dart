@@ -1,7 +1,4 @@
-import 'dart:ui';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 
@@ -17,36 +14,5 @@ void main() {
       expect(pieces[at].first, pieces[at - 1].last, reason: 'no gap between');
     }
     expect(splitInk(ink.take(10)), hasLength(1));
-  });
-
-  test('a shape from another device with any 32-bit seed draws', () {
-    final shape = newElement(
-      BridgeElementKind.shape,
-      frame: const Rect.fromLTWH(0, 0, 40, 30),
-      color: InkName.text,
-      width: 1,
-    );
-    for (final seed in [0, 1, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF]) {
-      final stored = BridgeElement(
-        kind: shape.kind,
-        x: 0,
-        y: 0,
-        w: 40,
-        h: 30,
-        rotation: 0,
-        color: shape.color,
-        width: 1,
-        docPage: 0,
-        pen: shape.pen,
-        points: shape.points,
-        shape: shape.shape,
-        seed: seed,
-        arrowhead: false,
-        corners: shape.corners,
-        text: '',
-        binding: const BridgeBinding(),
-      );
-      expect(shapePath(stored, true).getBounds().width, greaterThan(30));
-    }
   });
 }

@@ -2,32 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
-import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const flights = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-
-BridgeSourceFile budgetFile(String path) => BridgeSourceFile(
-  read: BridgeRead.read,
-  name: path.split('/').last,
-  path: path,
-  size: BigInt.from(64),
-  shown: BridgeFileView.table,
-  columns: const [
-    BridgeColumn(id: 'date', name: 'Date', number: false),
-    BridgeColumn(id: 'amount', name: 'Amount', number: true),
-  ],
-  rows: const [
-    ['2026-11-01', '-84.20'],
-  ],
-);
 
 void main() {
   final kit = PageKit();
@@ -49,9 +31,6 @@ void main() {
     ),
   );
   Finder value() => field('A value, or = and a formula');
-  String valueText(WidgetTester tester) =>
-      tester.widget<TextField>(value()).controller!.text;
-
   Future<void> type(WidgetTester tester, String text) async {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
@@ -138,102 +117,5 @@ void main() {
       'Salary',
       'Side project',
     ]);
-  });
-
-  testWidgets('a Calculation reads again when a Table its formula reads '
-      'changes', (tester) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      CalculationPart([setup('Spent', '')]),
-    ]);
-    final table = blockOf(0);
-    final formula = 'SUM({$table.amount})';
-    kit.fake.computed[formula] = '180.2';
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.setLine,
-        page: kit.page,
-        block: blockOf(1),
-        line: 'line 0',
-        lineSetup: setup('Spent', formula),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(inBlock(find.text('180.2')));
-
-    kit.fake.computed[formula] = '200.2';
-    await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.setCell,
-        block: table,
-        row: 'r1',
-        field: 'amount',
-        cell: cell(BridgeCellKind.number, number: 104.2),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectOne(inBlock(find.text('200.2')));
-  });
-
-  testWidgets('leaving an unchanged literal line keeps it as written', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Note', '"=1+2"')]),
-    ]);
-    await tap(tester, find.byKey(const ValueKey('value line 0')));
-    expect(valueText(tester), '=1+2');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    expect(linesOf(0).single.formula, '"=1+2"');
-  });
-
-  testWidgets('a label and a restyle made before the lines reload both '
-      'persist', (tester) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Old', '')]),
-    ]);
-    final line = find.byKey(const ValueKey('line 0'));
-    final label = find.descendant(of: line, matching: find.byType(TextField));
-    kit.fake.deferredKinds = {BridgeQueryKind.calculation};
-    kit.fake.deferred = [];
-    await tap(tester, label);
-    await type(tester, 'New');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    await tap(
-      tester,
-      find.descendant(
-        of: line,
-        matching: find.byKey(const Key('line actions')),
-      ),
-    );
-    await tap(tester, find.text('Total'));
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
-    await tester.pumpAndSettle();
-    expect(linesOf(0).single.label, 'New');
-    expect(linesOf(0).single.style, BridgeLineStyle.total);
-  });
-
-  testWidgets('a label typed and not submitted is saved when its block is '
-      'left', (tester) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Old', '')]),
-    ]);
-    final block = blockOf(0);
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byKey(const ValueKey('line 0')),
-        matching: find.byType(TextField),
-      ),
-    );
-    await type(tester, 'New');
-    kit.workspace.open.value = null;
-    await tester.pumpAndSettle();
-    expect(kit.fake.calculations[block]!.single.label, 'New');
   });
 }

@@ -288,6 +288,10 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> openInEditor({required String editor});
 
+  Future<void> previewClose();
+
+  Future<void> previewOpen({required PlatformInt64 port});
+
   Future<List<BridgeProjectScript>> projectScripts();
 
   Future<List<BridgeRepository>> repositories();

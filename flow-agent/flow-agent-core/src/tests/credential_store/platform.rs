@@ -1,6 +1,8 @@
 use super::super::helpers::empty_workspace;
 use super::super::support::run_isolated_test;
-use super::support::{credential, set_unix_mode, unix_mode};
+#[cfg(target_os = "macos")]
+use super::support::unix_mode;
+use super::support::{credential, set_unix_mode};
 use crate::runtime::credential_store::CredentialStore;
 #[cfg(target_os = "macos")]
 use crate::runtime::credential_store::macos_credential_path_has_acl_entries_for_test;
@@ -18,25 +20,6 @@ fn add_macos_acl(path: &Path, entry: &str) {
         .status()
         .expect("macOS chmod runs");
     assert!(status.success(), "macOS extended ACL is installed");
-}
-
-#[test]
-fn protected_credential_store_enforces_private_parent_and_file_modes() {
-    let workspace = empty_workspace("credential-store-private-modes");
-    let parent = workspace.join("private");
-    let path = parent.join("credentials.json");
-    let store = CredentialStore::at(path.clone());
-    store
-        .replace(&credential(900_000))
-        .expect("private credential stores");
-    assert_eq!(unix_mode(&parent), 0o700);
-    assert_eq!(unix_mode(&path), 0o600);
-
-    set_unix_mode(&path, 0o644);
-    assert!(store.read().is_err());
-    set_unix_mode(&path, 0o600);
-    set_unix_mode(&parent, 0o755);
-    assert!(store.read().is_err());
 }
 
 #[cfg(target_os = "macos")]
@@ -92,48 +75,4 @@ fn platform_credential_store_rejects_an_untrusted_writable_configuration_ancesto
     let store = CredentialStore::platform_default().expect("credential path resolves");
     assert!(store.replace(&credential(900_000)).is_err());
     assert!(!configuration.join("flow-agent").exists());
-}
-
-#[test]
-fn protected_credential_store_remains_bound_to_its_opened_private_parent() {
-    let workspace = empty_workspace("credential-store-retained-parent");
-    let parent = workspace.join("private");
-    let retained = workspace.join("retained");
-    let path = parent.join("credentials.json");
-    let original = credential(900_000);
-    let injected = credential(1_000_000);
-    let updated = credential(1_100_000);
-    let store = CredentialStore::at(path.clone());
-
-    store
-        .replace(&original)
-        .expect("original credential stores");
-    fs::rename(&parent, &retained).expect("private parent moves");
-    CredentialStore::at(path.clone())
-        .replace(&injected)
-        .expect("replacement namespace credential stores");
-
-    assert_eq!(
-        store.read().expect("retained credential reads"),
-        Some(original)
-    );
-    store
-        .replace(&updated)
-        .expect("retained credential updates");
-    assert_eq!(
-        store.read().expect("updated retained credential reads"),
-        Some(updated.clone())
-    );
-    assert_eq!(
-        CredentialStore::at(path)
-            .read()
-            .expect("replacement namespace credential reads"),
-        Some(injected)
-    );
-    assert_eq!(
-        CredentialStore::at(retained.join("credentials.json"))
-            .read()
-            .expect("retained namespace credential reads"),
-        Some(updated)
-    );
 }

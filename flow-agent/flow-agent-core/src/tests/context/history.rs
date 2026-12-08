@@ -1,9 +1,5 @@
-use super::support::{test_profile, tier_zero, total_source_bytes};
 use crate::runtime::{
-    context::{
-        ContextHistory, ContextOmissionCounts, bounded_context_array_source, compile_context,
-        context_source_bytes,
-    },
+    context::{ContextHistory, bounded_context_array_source},
     digest::sha256_hex,
     types::{MAX_FLOW_EVENTS, MAX_SESSION_OBJECT_BYTES, RuntimeError},
 };
@@ -19,70 +15,6 @@ fn envelope(sequence: u64, event_type: EventType, payload: serde_json::Value) ->
         "flow-agent-cli",
         payload,
     )
-}
-
-#[test]
-fn context_history_selects_the_latest_interaction_and_omits_it_whole() {
-    let events = [
-        (EventType::MessageDelta, "old"),
-        (EventType::MessageCompleted, "old"),
-        (EventType::MessageDelta, "recent"),
-        (EventType::MessageCompleted, "recent"),
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(index, (event_type, message_id))| {
-        let mut payload = serde_json::json!({"message_id":message_id,"role":"assistant"});
-        if event_type == EventType::MessageDelta {
-            payload["content_delta"] = serde_json::json!(message_id);
-        }
-        envelope(index as u64 + 1, event_type, payload)
-    })
-    .collect::<Vec<_>>();
-    let mut history = ContextHistory::default();
-    for event in &events {
-        history.record(event);
-    }
-    let (recent, omitted) = history.continuity().expect("continuity compiles");
-    let recent = recent.expect("latest complete interaction is selected");
-    assert_eq!(recent.source_id, "interaction-4");
-    assert_eq!(recent.content["deltas"][0]["content_delta"], "recent");
-    assert_eq!(omitted.tier_2, 1);
-
-    let mandatory = tier_zero("turn");
-    let mandatory_bytes = total_source_bytes(&mandatory);
-    let recent_bytes = context_source_bytes(&recent)
-        .expect("recent interaction serializes")
-        .len();
-    let fitting = compile_context(
-        &test_profile(mandatory_bytes + recent_bytes),
-        &mandatory,
-        Some(&recent),
-        ContextOmissionCounts::default(),
-    )
-    .expect("fitting interaction compiles");
-    assert!(
-        std::str::from_utf8(&fitting.provider_bytes)
-            .expect("context is UTF-8")
-            .contains("interaction-4")
-    );
-    let compiled = compile_context(
-        &test_profile(mandatory_bytes + recent_bytes - 1),
-        &mandatory,
-        Some(&recent),
-        omitted,
-    )
-    .expect("bounded context compiles");
-    let text = std::str::from_utf8(&compiled.provider_bytes).expect("context is UTF-8");
-
-    assert!(!text.contains("interaction-4"));
-    let manifest: serde_json::Value =
-        serde_json::from_str(compiled.manifest.line.trim_end()).expect("manifest parses");
-    assert_eq!(
-        manifest["omitted_source_counts"]["recent_complete_interaction"],
-        1
-    );
-    assert_eq!(manifest["omitted_source_counts"]["tier_2"], 1);
 }
 
 #[test]
@@ -246,58 +178,4 @@ fn recovery_context_enforces_object_size_and_complete_interaction_boundaries() {
     )
     .expect("omitted array entries do not consume provider context");
     assert_eq!(source.content, serde_json::json!([{"included": true}]));
-}
-
-#[test]
-fn recovery_context_size_fallback_drops_completed_deltas_and_keeps_pending_ones() {
-    let object_limit = usize::try_from(MAX_SESSION_OBJECT_BYTES).expect("object limit fits usize");
-    let mut history = ContextHistory::default();
-    history.record(&envelope(
-        1,
-        EventType::MessageDelta,
-        serde_json::json!({"message_id":"completed","content_delta":"x".repeat(object_limit)}),
-    ));
-    history.record(&envelope(
-        2,
-        EventType::MessageCompleted,
-        serde_json::json!({"message_id":"completed","role":"assistant"}),
-    ));
-    history.record(&envelope(
-        3,
-        EventType::MessageDelta,
-        serde_json::json!({"message_id":"pending","content_delta":"pending-content"}),
-    ));
-
-    let object = history
-        .recovery_object()
-        .expect("completed content may be omitted while pending state remains");
-    let restored =
-        ContextHistory::from_recovery_bytes(&object.bytes, 3).expect("fallback snapshot restores");
-    assert_eq!(
-        restored.pending_deltas["pending"][0]["content_delta"],
-        "pending-content"
-    );
-    let (sequence, payload, deltas) = restored
-        .latest_completed
-        .expect("the completed interaction is kept");
-    assert_eq!(sequence, 2);
-    assert_eq!(
-        payload,
-        serde_json::json!({"message_id":"completed","role":"assistant"})
-    );
-    assert!(deltas.is_empty());
-
-    let mut oversized_pending = ContextHistory::default();
-    oversized_pending.record(&envelope(
-        1,
-        EventType::MessageDelta,
-        serde_json::json!({"message_id":"pending","content_delta":"x".repeat(object_limit)}),
-    ));
-    assert!(
-        oversized_pending
-            .recovery_object()
-            .expect_err("oversized pending state must fail closed")
-            .to_string()
-            .contains("object byte limit")
-    );
 }

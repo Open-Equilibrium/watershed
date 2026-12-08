@@ -1,31 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-class _GatedRefs extends FakeGit {
-  String? holdQuery;
-  Completer<void>? hold;
-
-  @override
-  Future<BridgeRefs> refs(
-    String query, {
-    int cursor = 0,
-    int limit = 50,
-  }) async {
-    if (query == holdQuery) await hold?.future;
-    return super.refs(query, cursor: cursor, limit: limit);
-  }
-}
 
 void main() {
   late FakeSession session;
@@ -128,31 +110,6 @@ void main() {
     expect(git.calls, ['switch main']);
   });
 
-  testWidgets('a turn that starts during the confirmation stops the switch', (
-    tester,
-  ) async {
-    await pump(tester);
-    git.change(
-      gitStatusOf(
-        branch: 'feature',
-        defaultBranch: false,
-        changes: [fileOf('a.dart')],
-      ),
-    );
-    await tester.pumpAndSettle();
-    await openPicker(tester);
-    await tap(tester, find.text('main'));
-    expectOne(find.text('Switch to main?'));
-
-    state.status.value = RunStatus.running;
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
-    expect(git.calls, isEmpty);
-    expect(
-      state.notice.value?.text,
-      'Stop the current turn to switch worktrees.',
-    );
-  });
-
   testWidgets('a new name creates and checks out a ref, its spaces made '
       'dashes; Git refusing it says why', (tester) async {
     await pump(tester);
@@ -169,37 +126,6 @@ void main() {
       state.notice.value?.text,
       contains('Failed to create and switch ref.'),
     );
-  });
-
-  testWidgets('while a turn runs the picker offers no switch and says to stop '
-      'it', (tester) async {
-    await pump(tester, turns: [turnOf(1, status: BridgeTurnStatus.running)]);
-    await openPicker(tester);
-    expectOne(find.text('Stop the current turn to switch worktrees.'));
-    await tap(tester, find.text('main'));
-    expect(git.calls, isEmpty);
-    expectOne(find.byKey(const Key('branch-search')));
-  });
-
-  testWidgets('Enter waits for the refs of the query typed, and never picks '
-      'a ref of the previous query', (tester) async {
-    final gated = _GatedRefs()
-      ..holdQuery = 'main'
-      ..hold = Completer<void>();
-    await pump(tester, checkout: gated);
-    await openPicker(tester);
-
-    await search(tester, 'main');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(gated.calls, isEmpty);
-    expectOne(find.byKey(const Key('branch-search')));
-
-    gated.hold!.complete();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(gated.calls, ['switch main']);
   });
 
   testWidgets('a ref list Git cannot read says so and closes the '

@@ -53,11 +53,6 @@ pub(crate) fn set_productive_run_creation_observer(observer: impl FnOnce() + 'st
 }
 
 #[cfg(test)]
-pub(crate) fn set_run_creation_stage_observer(observer: impl FnOnce(&Path) + 'static) {
-    RUN_CREATION_STAGE_OBSERVER.with(|slot| slot.replace(Some(Box::new(observer))));
-}
-
-#[cfg(test)]
 fn productive_run_creation_observer() {
     PRODUCTIVE_RUN_CREATION_OBSERVER.with(|slot| {
         if let Some(observer) = slot.replace(None) {
