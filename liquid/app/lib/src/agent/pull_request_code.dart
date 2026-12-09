@@ -122,6 +122,9 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _seed() {
+    for (final MapEntry(:key, :value) in _viewed.entries) {
+      if (value == 'viewed') _collapsed.remove(key);
+    }
     _viewed.clear();
     for (final file in widget.viewed) {
       _viewed[file.key] = file.state;
@@ -178,7 +181,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final last = _lastTicked;
     final paths = _changes.map((change) => change.path).toList();
     var picked = [key];
-    if (_shift && last != null && paths.contains(last)) {
+    if (_shift && last != null && last != key && paths.contains(last)) {
       final from = paths.indexOf(last);
       final to = paths.indexOf(key);
       picked = paths.sublist(

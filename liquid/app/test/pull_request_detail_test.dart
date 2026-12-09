@@ -146,6 +146,10 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(git.calls, contains('pr 7 viewed src/b.rs=true src/c.rs=true'));
     expectOne(find.text('3 / 3 viewed'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(tester, find.byKey(const Key('viewed src/c.rs')));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expectOne(find.text('2 / 3 viewed'));
   });
 
   testWidgets('a review thread shows under its line and pages, answers and '
@@ -395,8 +399,10 @@ void main() {
     final git = await pump(
       tester,
       files: [aFile],
+      viewed: const [BridgeFileViewed(key: 'src/a.rs', state: 'viewed')],
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
+    expectNone(find.text('old'));
     git
       ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
