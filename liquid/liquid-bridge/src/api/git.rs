@@ -1,7 +1,8 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
-    GitAction, GitActionRequest, GitProgress, IssueQuery, IssueRef, IssueSummary, PullRequestQuery,
-    ReviewVerdict, visible, visible_name,
+    GitAction, GitActionRequest, GitProgress, IssueComment, IssueEdit, IssueQuery, IssueRef,
+    IssueScope, IssueSummary, PullRequestQuery, ReviewVerdict, visible, visible_lines,
+    visible_name,
 };
 
 use crate::api::events::BridgeFileChange;
@@ -20,14 +21,40 @@ pub struct BridgeBranchPullRequest {
     pub base: String,
 }
 
+fn issue_ref(reference: IssueRef) -> BridgeIssueRef {
+    BridgeIssueRef {
+        project_id: reference.project_id,
+        tracker: reference.tracker,
+        host: reference.host,
+        scope: reference.scope,
+        key: reference.key,
+    }
+}
+
+fn core_ref(reference: BridgeIssueRef) -> IssueRef {
+    IssueRef {
+        project_id: reference.project_id,
+        tracker: reference.tracker,
+        host: reference.host,
+        scope: reference.scope,
+        key: reference.key,
+    }
+}
+
+fn issue_comment(comment: IssueComment) -> BridgeIssueComment {
+    BridgeIssueComment {
+        id: comment.id,
+        author: comment.author.as_deref().map(visible_name),
+        body: visible_lines(&comment.body),
+        at: comment.at,
+        internal: comment.internal,
+    }
+}
+
 pub(crate) fn issue_summary(issue: IssueSummary) -> BridgeIssueSummary {
     BridgeIssueSummary {
-        reference: BridgeIssueRef {
-            tracker: visible_name(&issue.reference.tracker),
-            host: visible_name(&issue.reference.host),
-            scope: visible_name(&issue.reference.scope),
-            key: visible_name(&issue.reference.key),
-        },
+        reference: issue_ref(issue.reference),
+        project_title: visible_name(&issue.project_title),
         display_key: visible_name(&issue.display_key),
         title: visible(&issue.title),
         url: visible_name(&issue.url),
@@ -54,10 +81,86 @@ pub struct BridgeIssueQuery {
     pub state: String,
     pub involvement: String,
     pub query: Option<String>,
+    pub labels: Vec<String>,
+    pub assignee: Option<String>,
+    pub sort: Option<String>,
+    pub hidden_projects: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueScope {
+    pub project_id: String,
+    pub tracker: String,
+    pub host: String,
+    pub scope: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueProject {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueComment {
+    pub id: String,
+    pub author: Option<String>,
+    pub body: String,
+    pub at: String,
+    pub internal: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueCommentPage {
+    pub comments: Vec<BridgeIssueComment>,
+    pub more: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueEvent {
+    pub id: String,
+    pub kind: String,
+    pub actor: Option<String>,
+    pub at: String,
+    pub detail: Option<String>,
+    pub reference_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueLinkedPullRequest {
+    pub repository: String,
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub closes: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueEdit {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub assignees: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssuePerson {
+    pub id: String,
+    pub login: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueCandidates {
+    pub labels: Vec<String>,
+    pub assignees: Vec<BridgeIssuePerson>,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueRef {
+    pub project_id: String,
     pub tracker: String,
     pub host: String,
     pub scope: String,
@@ -67,6 +170,7 @@ pub struct BridgeIssueRef {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueSummary {
     pub reference: BridgeIssueRef,
+    pub project_title: String,
     pub display_key: String,
     pub title: String,
     pub url: String,
@@ -83,12 +187,25 @@ pub struct BridgeIssueSummary {
 pub struct BridgeIssueListing {
     pub issues: Vec<BridgeIssueSummary>,
     pub problems: Vec<String>,
+    pub projects: Vec<BridgeIssueProject>,
+    pub scopes: Vec<BridgeIssueScope>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueDetail {
     pub summary: BridgeIssueSummary,
     pub body: String,
+    pub comments: Vec<BridgeIssueComment>,
+    pub comments_cursor: Option<String>,
+    pub comments_unavailable: bool,
+    pub events: Vec<BridgeIssueEvent>,
+    pub linked: Vec<BridgeIssueLinkedPullRequest>,
+    pub states: Vec<String>,
+    pub can_comment: bool,
+    pub can_edit: bool,
+    pub can_label: bool,
+    pub can_assign: bool,
+    pub can_set_state: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -485,23 +602,139 @@ impl GitCheckout {
             state: query.state,
             involvement: query.involvement,
             query: query.query,
+            labels: query.labels,
+            assignee: query.assignee,
+            sort: query.sort,
+            hidden_projects: query.hidden_projects,
         }))?;
         Ok(BridgeIssueListing {
             issues: listed.issues.into_iter().map(issue_summary).collect(),
             problems: listed.problems.iter().map(|text| visible(text)).collect(),
+            projects: listed
+                .projects
+                .into_iter()
+                .map(|(id, title)| BridgeIssueProject {
+                    id,
+                    title: visible_name(&title),
+                })
+                .collect(),
+            scopes: listed
+                .scopes
+                .into_iter()
+                .map(|scope| BridgeIssueScope {
+                    project_id: scope.project_id,
+                    tracker: scope.tracker,
+                    host: scope.host,
+                    scope: scope.scope,
+                })
+                .collect(),
         })
     }
 
     pub fn issue(&self, reference: BridgeIssueRef) -> Result<BridgeIssueDetail, String> {
-        let detail = run(self.git.issue(&IssueRef {
-            tracker: reference.tracker,
-            host: reference.host,
-            scope: reference.scope,
-            key: reference.key,
-        }))?;
+        let detail = run(self.git.issue(&core_ref(reference)))?;
         Ok(BridgeIssueDetail {
             summary: issue_summary(detail.summary),
-            body: visible(&detail.body),
+            body: visible_lines(&detail.body),
+            comments: detail.comments.into_iter().map(issue_comment).collect(),
+            comments_cursor: detail.comments_cursor,
+            comments_unavailable: detail.comments_unavailable,
+            events: detail
+                .events
+                .into_iter()
+                .map(|event| BridgeIssueEvent {
+                    id: event.id,
+                    kind: event.kind,
+                    actor: event.actor.as_deref().map(visible_name),
+                    at: event.at,
+                    detail: event.detail.as_deref().map(visible_name),
+                    reference_url: event.reference_url,
+                })
+                .collect(),
+            linked: detail
+                .linked
+                .into_iter()
+                .map(|pull| BridgeIssueLinkedPullRequest {
+                    repository: visible_name(&pull.repository),
+                    number: i64::try_from(pull.number).unwrap_or_default(),
+                    title: visible_name(&pull.title),
+                    url: pull.url,
+                    state: pull.state,
+                    draft: pull.draft,
+                    closes: pull.closes,
+                })
+                .collect(),
+            states: detail
+                .states
+                .iter()
+                .map(|state| visible_name(state))
+                .collect(),
+            can_comment: detail.can.comment,
+            can_edit: detail.can.edit,
+            can_label: detail.can.labels,
+            can_assign: detail.can.assignees,
+            can_set_state: detail.can.set_state,
+        })
+    }
+
+    pub fn issue_comments(
+        &self,
+        reference: BridgeIssueRef,
+        cursor: String,
+    ) -> Result<BridgeIssueCommentPage, String> {
+        let (comments, more) = run(self.git.issue_comments(&core_ref(reference), &cursor))?;
+        Ok(BridgeIssueCommentPage {
+            comments: comments.into_iter().map(issue_comment).collect(),
+            more,
+        })
+    }
+
+    pub fn comment_on_issue(&self, reference: BridgeIssueRef, body: String) -> Result<(), String> {
+        run(self.git.comment_on_issue(&core_ref(reference), &body))
+    }
+
+    pub fn update_issue(
+        &self,
+        reference: BridgeIssueRef,
+        edit: BridgeIssueEdit,
+    ) -> Result<(), String> {
+        run(self.git.update_issue(
+            &core_ref(reference),
+            &IssueEdit {
+                title: edit.title,
+                body: edit.body,
+                labels: edit.labels,
+                assignees: edit.assignees,
+            },
+        ))
+    }
+
+    pub fn set_issue_state(&self, reference: BridgeIssueRef, state: String) -> Result<(), String> {
+        run(self.git.set_issue_state(&core_ref(reference), &state))
+    }
+
+    pub fn issue_candidates(
+        &self,
+        scope: BridgeIssueScope,
+        query: Option<String>,
+    ) -> Result<BridgeIssueCandidates, String> {
+        let found = run(self.git.issue_candidates(
+            &IssueScope {
+                project_id: scope.project_id,
+                tracker: scope.tracker,
+                host: scope.host,
+                scope: scope.scope,
+            },
+            query.as_deref(),
+        ))?;
+        Ok(BridgeIssueCandidates {
+            labels: found.labels,
+            assignees: found
+                .assignees
+                .into_iter()
+                .map(|(id, login)| BridgeIssuePerson { id, login })
+                .collect(),
+            truncated: found.truncated,
         })
     }
 

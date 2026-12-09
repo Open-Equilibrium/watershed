@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -11,13 +13,17 @@ BridgeIssueSummary issueOf({
   required int number,
   required String title,
   String state = 'open',
+  String project = 'project-1',
+  String projectTitle = 'acme-api',
 }) => BridgeIssueSummary(
   reference: BridgeIssueRef(
+    projectId: project,
     tracker: 'github',
     host: 'github.com',
     scope: 'owner/repo',
     key: '$number',
   ),
+  projectTitle: projectTitle,
   displayKey: '#$number',
   title: title,
   url: 'https://github.com/owner/repo/issues/$number',
@@ -30,15 +36,77 @@ BridgeIssueSummary issueOf({
   comments: 3,
 );
 
+BridgeIssueListing listingOf(List<BridgeIssueSummary> issues) =>
+    BridgeIssueListing(
+      issues: issues,
+      problems: const [],
+      projects: const [
+        BridgeIssueProject(id: 'project-1', title: 'acme-api'),
+        BridgeIssueProject(id: 'project-2', title: 'web'),
+      ],
+      scopes: const [
+        BridgeIssueScope(
+          projectId: 'project-1',
+          tracker: 'github',
+          host: 'github.com',
+          scope: 'owner/repo',
+        ),
+      ],
+    );
+
+BridgeIssueDetail detailOf({String? cursor}) => BridgeIssueDetail(
+  summary: issueOf(number: 7, title: 'Crash on start'),
+  body: 'It crashes when the app starts.',
+  comments: const [
+    BridgeIssueComment(
+      id: 'c1',
+      author: 'bo',
+      body: 'Same here.',
+      at: '2026-11-15T10:00:00.000Z',
+      internal: false,
+    ),
+  ],
+  commentsCursor: cursor,
+  commentsUnavailable: false,
+  events: const [
+    BridgeIssueEvent(
+      id: 'e1',
+      kind: 'labeled',
+      actor: 'ana',
+      at: '2026-11-15T11:00:00.000Z',
+      detail: 'bug',
+    ),
+  ],
+  linked: const [
+    BridgeIssueLinkedPullRequest(
+      repository: 'owner/repo',
+      number: 9,
+      title: 'Fix the crash',
+      url: 'https://github.com/owner/repo/pull/9',
+      state: 'open',
+      draft: false,
+      closes: true,
+    ),
+  ],
+  states: const ['Open', 'Closed'],
+  canComment: true,
+  canEdit: true,
+  canLabel: true,
+  canAssign: true,
+  canSetState: true,
+);
+
 void main() {
+  setUp(() {
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+    issueViews.value = const [];
+  });
+
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
-    BridgeIssueListing listing = const BridgeIssueListing(
-      issues: [],
-      problems: [],
-    ),
+    BridgeIssueListing? listing,
   }) async {
-    final git = FakeGit()..issueListing = listing;
+    final git = FakeGit()..issueListing = listing ?? listingOf(const []);
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -47,56 +115,135 @@ void main() {
       Scaffold(
         body: IssuesPage(state: state, onClose: () {}),
       ),
+      size: const Size(1000, 1200),
     );
     return git;
   }
 
-  testWidgets(
-    'the Issues page lists the project’s open issues, filters them by state '
-    'and involvement, and opens one in its detail',
-    (tester) async {
-      final git = await pumpPage(
-        tester,
-        listing: BridgeIssueListing(
-          issues: [
-            issueOf(number: 7, title: 'Crash on start'),
-            issueOf(number: 9, title: 'Old bug', state: 'closed'),
-          ],
-          problems: const [],
-        ),
-      );
-      expect(git.calls, ['issues open all']);
-      expectOne(find.text('Crash on start'));
-      await tap(tester, find.text('Closed'));
-      expect(git.calls.last, 'issues closed all');
-      await tap(tester, find.text('Assigned'));
-      expect(git.calls.last, 'issues closed assigned');
-      git.issueDetail = BridgeIssueDetail(
-        summary: issueOf(number: 7, title: 'Crash on start'),
-        body: 'It crashes when the app starts.',
-      );
-      await tap(tester, find.text('Crash on start'));
-      expect(git.calls.last, 'issue 7');
-      expectOne(find.text('It crashes when the app starts.'));
-      await tap(tester, find.byTooltip('Back to the list'));
-      expectOne(find.text('Old bug'));
-    },
-  );
+  Future<void> pick(WidgetTester tester, String menu, List<String> path) async {
+    await tap(tester, find.byKey(Key(menu)));
+    for (final label in path) {
+      await tap(tester, find.text(label).last);
+    }
+  }
 
-  testWidgets(
-    'a search narrows the list by the words typed, a project without issues '
-    'says so, and a tracker that cannot be read says why',
-    (tester) async {
-      final git = await pumpPage(
-        tester,
-        listing: const BridgeIssueListing(issues: [], problems: ['No token.']),
+  testWidgets('the list asks T3 across the host\'s projects and narrows it '
+      'with T3\'s state, involvement, sort, label, assignee and project '
+      'filters', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueChoices = const BridgeIssueCandidates(
+      labels: ['bug', 'perf'],
+      assignees: [BridgeIssuePerson(id: 'ana', login: 'ana')],
+      truncated: false,
+    );
+    expect(git.calls.first, 'issues open all');
+    expectOne(find.textContaining('acme-api'));
+    await pick(tester, 'issue filters', ['State', 'Closed']);
+    expect(git.calls.last, 'issues closed all');
+    await pick(tester, 'issue filters', ['Involvement', 'Assigned to me']);
+    expect(git.calls.last, 'issues closed assigned');
+    await pick(tester, 'issue filters', ['Labels', 'perf']);
+    expect(git.calls.last, 'issues closed assigned labels=perf');
+    await pick(tester, 'issue filters', ['Assignee', 'ana']);
+    expect(git.calls.last, endsWith('assignee=ana'));
+    await pick(tester, 'issue sort', ['Newest']);
+    expect(git.calls.last, endsWith('sort=created'));
+    await pick(tester, 'issue projects', ['web']);
+    expect(git.calls.last, endsWith('hidden=project-2'));
+  });
+
+  testWidgets('an empty list says so in T3\'s words, and a tracker that cannot '
+      'be read says why', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: BridgeIssueListing(
+        issues: const [],
+        problems: const ['No token.'],
+        projects: listingOf(const []).projects,
+        scopes: const [],
+      ),
+    );
+    expectOne(find.text('No issues under these filters.'));
+    expectOne(find.text('No token.'));
+    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
+    await tester.pumpAndSettle();
+    expect(git.calls.last, 'issues open all crash');
+    expectOne(find.text('Nothing matches that.'));
+  });
+
+  testWidgets('an issue shows its activity, linked pull requests and older '
+      'comments, takes a comment and a new state, and is edited in place', (
+    tester,
+  ) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf(cursor: 'older')
+      ..issuePage = const BridgeIssueCommentPage(
+        comments: [
+          BridgeIssueComment(
+            id: 'c0',
+            author: 'cy',
+            body: 'First report.',
+            at: '2026-11-14T10:00:00.000Z',
+            internal: false,
+          ),
+        ],
+      )
+      ..issueChoices = const BridgeIssueCandidates(
+        labels: ['bug', 'perf'],
+        assignees: [],
+        truncated: false,
       );
-      expectOne(find.text('No issues yet.'));
-      expectOne(find.text('No token.'));
-      await tester.enterText(find.byKey(const Key('issues search')), 'crash');
-      await tester.pumpAndSettle();
-      expect(git.calls.last, 'issues open all crash');
-      expectOne(find.text('No results'));
-    },
-  );
+    await tap(tester, find.text('Crash on start'));
+    expectOne(find.text('It crashes when the app starts.'));
+    expectOne(find.text('Activity (2)'));
+    expectOne(find.text('Same here.'));
+    expectOne(find.textContaining('added the bug label'));
+    expectOne(find.text('Linked pull requests'));
+    expectOne(find.text('Closes this issue'));
+    await tap(tester, find.text('Load older comments'));
+    expect(git.calls.last, 'issue 7 older older');
+    expectOne(find.text('First report.'));
+
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment On it.'));
+
+    await tap(tester, find.byKey(const Key('issue state')));
+    await tap(tester, find.text('Closed').last);
+    expect(git.calls, contains('issue 7 state Closed'));
+
+    await tap(tester, find.byTooltip('Edit title'));
+    await tester.enterText(
+      find.byKey(const Key('issue title')),
+      'Crash at start',
+    );
+    await tap(tester, find.text('Save'));
+    expect(git.calls, contains('issue 7 update title=Crash at start'));
+
+    await tap(tester, find.byKey(const Key('issue labels')));
+    await tap(tester, find.text('perf').last);
+    expect(git.calls, contains('issue 7 update labels=bug,perf'));
+  });
+
+  testWidgets('a saved view keeps the filters on this device and brings them '
+      'back', (tester) async {
+    final git = await pumpPage(tester);
+    await pick(tester, 'issue filters', ['Involvement', 'Assigned to me']);
+    await pick(tester, 'issue views', ['Save current view…']);
+    expectOne(find.text('Save issue view'));
+    await tester.enterText(find.byKey(const Key('issue view name')), 'Mine');
+    await tap(tester, find.text('Save'));
+    expect(issueViews.value.single.name, 'Mine');
+    await pick(tester, 'issue filters', ['Involvement', 'Everyone']);
+    expect(git.calls.last, 'issues open all');
+    await pick(tester, 'issue views', ['Mine']);
+    expect(git.calls.last, 'issues open assigned');
+  });
 }

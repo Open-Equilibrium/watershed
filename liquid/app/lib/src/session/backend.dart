@@ -296,6 +296,17 @@ abstract interface class GitBackend {
   );
   Future<BridgeIssueListing> issues(BridgeIssueQuery query);
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference);
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  );
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body);
+  Future<void> updateIssue(BridgeIssueRef reference, BridgeIssueEdit edit);
+  Future<void> setIssueState(BridgeIssueRef reference, String state);
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  });
   Future<void> runPullRequestAction(
     int number,
     String action, {
@@ -938,6 +949,27 @@ class RustGitBackend implements GitBackend {
   @override
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
       (await _git).issue(reference: reference);
+  @override
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  ) async => (await _git).issueComments(reference: reference, cursor: cursor);
+  @override
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async =>
+      (await _git).commentOnIssue(reference: reference, body: body);
+  @override
+  Future<void> updateIssue(
+    BridgeIssueRef reference,
+    BridgeIssueEdit edit,
+  ) async => (await _git).updateIssue(reference: reference, edit: edit);
+  @override
+  Future<void> setIssueState(BridgeIssueRef reference, String state) async =>
+      (await _git).setIssueState(reference: reference, state: state);
+  @override
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  }) async => (await _git).issueCandidates(scope: scope, query: query);
   @override
   Future<void> runPullRequestAction(
     int number,

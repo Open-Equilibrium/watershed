@@ -6,11 +6,13 @@ use crate::api::git::{BridgeIssueRef, BridgeIssueSummary, issue_summary};
 fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_characters_written_out() {
     let summary = issue_summary(IssueSummary {
         reference: IssueRef {
+            project_id: "project-1".to_owned(),
             tracker: "github".to_owned(),
             host: "github.com".to_owned(),
             scope: "owner/repo".to_owned(),
             key: "7".to_owned(),
         },
+        project_title: "repo".to_owned(),
         display_key: "#7".to_owned(),
         title: "Crash\u{200b}on start".to_owned(),
         url: "https://github.com/owner/repo/issues/7".to_owned(),
@@ -26,11 +28,13 @@ fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_charact
         summary,
         BridgeIssueSummary {
             reference: BridgeIssueRef {
+                project_id: "project-1".to_owned(),
                 tracker: "github".to_owned(),
                 host: "github.com".to_owned(),
                 scope: "owner/repo".to_owned(),
                 key: "7".to_owned(),
             },
+            project_title: "repo".to_owned(),
             display_key: "#7".to_owned(),
             title: "Crash<U+200B>on start".to_owned(),
             url: "https://github.com/owner/repo/issues/7".to_owned(),

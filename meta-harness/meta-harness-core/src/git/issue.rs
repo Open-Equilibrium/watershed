@@ -8,10 +8,19 @@ pub struct IssueQuery {
     pub state: String,
     pub involvement: String,
     pub query: Option<String>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub assignee: Option<String>,
+    #[serde(default)]
+    pub sort: Option<String>,
+    #[serde(default)]
+    pub hidden_projects: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueRef {
+    pub project_id: String,
     pub tracker: String,
     pub host: String,
     pub scope: String,
@@ -19,8 +28,40 @@ pub struct IssueRef {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct IssueScope {
+    pub project_id: String,
+    pub tracker: String,
+    pub host: String,
+    pub scope: String,
+}
+
+impl IssueRef {
+    pub fn scope_ref(&self) -> IssueScope {
+        IssueScope {
+            project_id: self.project_id.clone(),
+            tracker: self.tracker.clone(),
+            host: self.host.clone(),
+            scope: self.scope.clone(),
+        }
+    }
+
+    fn payload(&self) -> Value {
+        json!({"projectId": self.project_id, "tracker": self.tracker, "host": self.host,
+            "scope": self.scope, "key": self.key})
+    }
+}
+
+impl IssueScope {
+    fn payload(&self) -> Value {
+        json!({"projectId": self.project_id, "tracker": self.tracker, "host": self.host,
+            "scope": self.scope})
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueSummary {
     pub reference: IssueRef,
+    pub project_title: String,
     pub display_key: String,
     pub title: String,
     pub url: String,
@@ -37,17 +78,79 @@ pub struct IssueSummary {
 pub struct IssueListing {
     pub issues: Vec<IssueSummary>,
     pub problems: Vec<String>,
+    pub projects: Vec<(String, String)>,
+    pub scopes: Vec<IssueScope>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct IssueComment {
+    pub id: String,
+    pub author: Option<String>,
+    pub body: String,
+    pub at: String,
+    pub internal: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct IssueEvent {
+    pub id: String,
+    pub kind: String,
+    pub actor: Option<String>,
+    pub at: String,
+    pub detail: Option<String>,
+    pub reference_url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct IssueLinkedPullRequest {
+    pub repository: String,
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub draft: bool,
+    pub closes: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueAbilities {
+    pub comment: bool,
+    pub edit: bool,
+    pub labels: bool,
+    pub assignees: bool,
+    pub set_state: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueDetail {
     pub summary: IssueSummary,
     pub body: String,
+    pub comments: Vec<IssueComment>,
+    pub comments_cursor: Option<String>,
+    pub comments_unavailable: bool,
+    pub events: Vec<IssueEvent>,
+    pub linked: Vec<IssueLinkedPullRequest>,
+    pub states: Vec<String>,
+    pub can: IssueAbilities,
 }
 
-pub(crate) fn payload(project_id: Value, query: &IssueQuery) -> Value {
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueEdit {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub assignees: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct IssueCandidates {
+    pub labels: Vec<String>,
+    pub assignees: Vec<(String, String)>,
+    pub truncated: bool,
+}
+
+pub(crate) fn payload(query: &IssueQuery) -> Value {
     let mut payload = json!({
-        "projectId": project_id,
         "state": query.state,
         "involvement": query.involvement,
         "limit": 50,
@@ -59,6 +162,18 @@ pub(crate) fn payload(project_id: Value, query: &IssueQuery) -> Value {
         .filter(|q| !q.is_empty())
     {
         payload["query"] = json!(search);
+    }
+    if !query.labels.is_empty() {
+        payload["labels"] = json!(query.labels);
+    }
+    if let Some(assignee) = query.assignee.as_deref().filter(|a| !a.is_empty()) {
+        payload["assignee"] = json!(assignee);
+    }
+    if let Some(sort) = query.sort.as_deref() {
+        payload["sort"] = json!(sort);
+    }
+    if !query.hidden_projects.is_empty() {
+        payload["excludeProjectIds"] = json!(query.hidden_projects);
     }
     payload
 }
@@ -72,14 +187,20 @@ fn names(value: &Value, field: &str) -> Vec<String> {
         .collect()
 }
 
-fn summary_of(entry: &Value) -> IssueSummary {
+fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
     IssueSummary {
         reference: IssueRef {
+            project_id: entry["projectId"]
+                .as_str()
+                .or(project_id)
+                .unwrap_or_default()
+                .to_owned(),
             tracker: text(&entry["tracker"]),
             host: text(&entry["host"]),
             scope: text(&entry["scope"]),
             key: text(&entry["key"]),
         },
+        project_title: text(&entry["projectTitle"]),
         display_key: text(&entry["displayKey"]),
         title: text(&entry["title"]),
         url: text(&entry["url"]),
@@ -94,7 +215,7 @@ fn summary_of(entry: &Value) -> IssueSummary {
     }
 }
 
-pub(crate) fn listing_of(result: &Value) -> IssueListing {
+pub(crate) fn listing_of(result: &Value, projects: Vec<(String, String)>) -> IssueListing {
     let problems = result["errors"]
         .as_array()
         .into_iter()
@@ -114,44 +235,198 @@ pub(crate) fn listing_of(result: &Value) -> IssueListing {
             .as_array()
             .into_iter()
             .flatten()
-            .map(summary_of)
+            .map(|entry| summary_of(entry, None))
             .collect(),
         problems,
+        projects,
+        scopes: result["scopes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|scope| IssueScope {
+                project_id: text(&scope["projectId"]),
+                tracker: text(&scope["tracker"]),
+                host: text(&scope["host"]),
+                scope: text(&scope["scope"]),
+            })
+            .collect(),
     }
 }
 
-pub(crate) fn detail_of(issue: &Value) -> IssueDetail {
+fn comment_of(comment: &Value) -> IssueComment {
+    IssueComment {
+        id: text(&comment["id"]),
+        author: comment["author"]["login"].as_str().map(str::to_owned),
+        body: text(&comment["body"]),
+        at: text(&comment["createdAt"]),
+        internal: comment["internal"] == true,
+    }
+}
+
+fn comments_of(value: &Value) -> Vec<IssueComment> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(comment_of)
+        .collect()
+}
+
+pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
+    let allowed = |field: &str| {
+        issue["writable"] != false
+            && issue["capabilities"][field] == true
+            && issue["viewerPermissions"][field] != false
+    };
     IssueDetail {
-        summary: summary_of(issue),
+        summary: summary_of(issue, Some(&reference.project_id)),
         body: text(&issue["body"]),
+        comments: comments_of(&issue["comments"]),
+        comments_cursor: issue["commentsCursor"].as_str().map(str::to_owned),
+        comments_unavailable: issue["commentsUnavailable"] == true,
+        events: issue["events"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|event| IssueEvent {
+                id: text(&event["id"]),
+                kind: text(&event["kind"]),
+                actor: event["actor"]["login"].as_str().map(str::to_owned),
+                at: text(&event["createdAt"]),
+                detail: event["detail"].as_str().map(str::to_owned),
+                reference_url: event["reference"]["url"].as_str().map(str::to_owned),
+            })
+            .collect(),
+        linked: issue["linkedPullRequests"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|pull| IssueLinkedPullRequest {
+                repository: text(&pull["repository"]),
+                number: pull["number"].as_u64().unwrap_or_default(),
+                title: text(&pull["title"]),
+                url: text(&pull["url"]),
+                state: text(&pull["state"]),
+                draft: pull["isDraft"] == true,
+                closes: pull["closesIssue"] == true,
+            })
+            .collect(),
+        states: names(&issue["states"], "name"),
+        can: IssueAbilities {
+            comment: allowed("comment"),
+            edit: allowed("edit"),
+            labels: allowed("labels"),
+            assignees: allowed("assignees"),
+            set_state: issue["writable"] != false
+                && issue["viewerPermissions"]["setState"] != false
+                && issue["states"].as_array().is_some_and(|s| s.len() > 1),
+        },
     }
 }
 
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
-        let (project_id, _) = self.pull_request_project().await?;
-        let result = self
+        let result = self.client.call("issues.list", payload(query)).await?;
+        let projects = self.shell_projects().await?;
+        Ok(listing_of(&result, projects))
+    }
+
+    async fn shell_projects(&self) -> Result<Vec<(String, String)>, String> {
+        let first = self
             .client
-            .call("issues.list", payload(project_id, query))
-            .await?;
-        Ok(listing_of(&result))
+            .first("orchestration.subscribeShell")
+            .await?
+            .ok_or("T3 sent no projects")?;
+        Ok(first["snapshot"]["projects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|project| project["deletedAt"].is_null())
+            .filter_map(|project| {
+                Some((
+                    project["id"].as_str()?.to_owned(),
+                    project["title"].as_str()?.to_owned(),
+                ))
+            })
+            .collect())
     }
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
-        let (project_id, _) = self.pull_request_project().await?;
         let issue = self
             .client
-            .call(
-                "issues.detail",
-                json!({
-                    "projectId": project_id,
-                    "tracker": reference.tracker,
-                    "host": reference.host,
-                    "scope": reference.scope,
-                    "key": reference.key,
-                }),
-            )
+            .call("issues.detail", reference.payload())
             .await?;
-        Ok(detail_of(&issue))
+        Ok(detail_of(&issue, reference))
+    }
+
+    pub async fn issue_comments(
+        &self,
+        reference: &IssueRef,
+        cursor: &str,
+    ) -> Result<(Vec<IssueComment>, Option<String>), String> {
+        let mut payload = reference.payload();
+        payload["cursor"] = json!(cursor);
+        let page = self.client.call("issues.comments", payload).await?;
+        Ok((
+            comments_of(&page["comments"]),
+            page["nextCursor"].as_str().map(str::to_owned),
+        ))
+    }
+
+    pub async fn comment_on_issue(&self, reference: &IssueRef, body: &str) -> Result<(), String> {
+        let mut payload = reference.payload();
+        payload["body"] = json!(body);
+        self.client
+            .call("issues.comment", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {
+        let mut payload = reference.payload();
+        if let Some(title) = &edit.title {
+            payload["title"] = json!(title);
+        }
+        if let Some(body) = &edit.body {
+            payload["body"] = json!(body);
+        }
+        if let Some(labels) = &edit.labels {
+            payload["labels"] = json!(labels);
+        }
+        if let Some(assignees) = &edit.assignees {
+            payload["assignees"] = json!(assignees);
+        }
+        self.client.call("issues.update", payload).await.map(|_| ())
+    }
+
+    pub async fn set_issue_state(&self, reference: &IssueRef, state: &str) -> Result<(), String> {
+        let mut payload = reference.payload();
+        payload["state"] = json!(state);
+        self.client
+            .call("issues.setState", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn issue_candidates(
+        &self,
+        scope: &IssueScope,
+        query: Option<&str>,
+    ) -> Result<IssueCandidates, String> {
+        let mut payload = scope.payload();
+        if let Some(query) = query.filter(|q| !q.is_empty()) {
+            payload["query"] = json!(query);
+        }
+        let result = self.client.call("issues.candidates", payload).await?;
+        Ok(IssueCandidates {
+            labels: names(&result["labels"], "name"),
+            assignees: result["assignees"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|person| (text(&person["id"]), text(&person["login"])))
+                .collect(),
+            truncated: result["truncated"] == true,
+        })
     }
 }
