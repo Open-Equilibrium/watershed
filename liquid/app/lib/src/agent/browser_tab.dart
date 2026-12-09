@@ -225,7 +225,12 @@ class _BrowserTabState extends State<BrowserTab> {
     final view = KeyedSubtree(key: _pageKey, child: widget.page.view);
     return viewport == null
         ? view
-        : DeviceViewportFrame(viewport: viewport, child: view);
+        : DeviceViewportFrame(
+            viewport: viewport,
+            aspectRatio: widget.page.aspectRatio,
+            onChanged: widget.page.setViewport,
+            child: view,
+          );
   }
 
   void _closeFind() {

@@ -900,4 +900,91 @@ void main() {
     await showDeviceToolbar(tester);
     expectOne(find.byTooltip('Lock aspect ratio'));
   });
+
+  testWidgets('dragging an edge resizes the page within 240 to 3840 pixels, '
+      'and the preset becomes Responsive', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPhone SE'));
+    await tester.drag(
+      find.byKey(const Key('viewport resize east')),
+      const Offset(3500, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(fieldText(tester, 'viewport width'), '3840');
+    expectOne(find.text('Responsive'));
+    await tester.drag(
+      find.byKey(const Key('viewport resize west')),
+      const Offset(5000, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(fieldText(tester, 'viewport width'), '240');
+  });
+
+  testWidgets('an arrow key on a focused edge handle steps the page by 10 '
+      'pixels, or by 50 with Shift', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tabTo(tester, find.byKey(const Key('viewport resize east')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(fieldText(tester, 'viewport width'), '894');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(fieldText(tester, 'viewport width'), '844');
+  });
+
+  testWidgets('a drag under the aspect-ratio lock keeps the ratio', (
+    tester,
+  ) async {
+    await show(tester);
+    await showSized(tester, '800', '600');
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tester.drag(
+      find.byKey(const Key('viewport resize southEast')),
+      const Offset(200, 0),
+    );
+    await tester.pumpAndSettle();
+    final width = int.parse(fieldText(tester, 'viewport width'));
+    final height = int.parse(fieldText(tester, 'viewport height'));
+    expect(width, greaterThan(800));
+    expect(width / height, closeTo(4 / 3, 0.01));
+  });
+
+  testWidgets('after a drag resizes the page, the comment box still sits '
+      'beside the picked element', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        elements: [
+          pickedElement(rect: {'x': 40, 'y': 60, 'width': 120, 'height': 40}),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('viewport resize east')),
+      const Offset(200, 0),
+    );
+    await tester.pumpAndSettle();
+    final view = tester.getRect(find.byKey(const Key('browser view')));
+    final scale = view.width / 1084;
+    final element = Rect.fromLTWH(
+      view.left + 40 * scale,
+      view.top + 60 * scale,
+      120 * scale,
+      40 * scale,
+    );
+    final box = tester.getRect(find.byKey(const Key('browser annotation box')));
+    expect(box.left, closeTo(element.right + 8, 0.5));
+    expect(box.top, closeTo(element.top, 0.5));
+  });
 }

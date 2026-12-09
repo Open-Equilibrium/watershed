@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset, Size;
 
 const deviceViewportMin = 240;
 const deviceViewportMax = 3840;
@@ -86,4 +87,104 @@ DeviceSize sizeAtAspectRatio(
     width = (height * ratio).round();
   }
   return (width: width, height: height);
+}
+
+enum DeviceResizeEdge {
+  west(-1, 0),
+  east(1, 0),
+  south(0, 1),
+  southWest(-1, 1),
+  southEast(1, 1);
+
+  const DeviceResizeEdge(this.sx, this.sy);
+
+  final double sx;
+  final double sy;
+}
+
+int _clampDimension(double value) =>
+    math.min(deviceViewportMax, math.max(deviceViewportMin, value.round()));
+
+DeviceSize resizeFreeform(
+  DeviceSize start,
+  Offset delta,
+  DeviceResizeEdge edge, {
+  double zoom = 1,
+  double? aspectRatio,
+}) {
+  final horizontal = edge.sx * delta.dx;
+  final vertical = edge.sy * delta.dy;
+  final desiredWidth = start.width.toDouble() + horizontal / zoom;
+  final desiredHeight = start.height.toDouble() + vertical / zoom;
+  if (aspectRatio != null) {
+    final controlsWidth = horizontal != 0 || (edge.sx != 0 && edge.sy == 0);
+    final controlsHeight = vertical != 0 || (edge.sy != 0 && edge.sx == 0);
+    final byWidth = controlsWidth != controlsHeight
+        ? controlsWidth
+        : (desiredWidth - start.width).abs() / start.width >=
+              (desiredHeight - start.height).abs() / start.height;
+    return sizeAtAspectRatio(
+      byWidth ? desiredWidth : desiredHeight,
+      aspectRatio,
+      byWidth: byWidth,
+    );
+  }
+  var width = _clampDimension(desiredWidth);
+  var height = _clampDimension(desiredHeight);
+  if (width * height <= deviceViewportMaxArea) {
+    return (width: width, height: height);
+  }
+  if (horizontal.abs() >= vertical.abs()) {
+    width = math.max(deviceViewportMin, deviceViewportMaxArea ~/ height);
+  } else {
+    height = math.max(deviceViewportMin, deviceViewportMaxArea ~/ width);
+  }
+  return (width: width, height: height);
+}
+
+double _fromEnd(double start, double pointer, double available) {
+  final startEdge = start < available ? (available + start) / 2 : start;
+  final targetEdge = startEdge + pointer;
+  return targetEdge <= available ? targetEdge * 2 - available : targetEdge;
+}
+
+double _fromStart(double start, double pointer, double available) {
+  if (start > available) {
+    final distanceToFit = start - available;
+    return pointer <= distanceToFit
+        ? start - pointer
+        : available - (pointer - distanceToFit) * 2;
+  }
+  final targetEdge = (available - start) / 2 + pointer;
+  return targetEdge >= 0 ? available - targetEdge * 2 : available - targetEdge;
+}
+
+DeviceSize resizeFromRail(
+  DeviceSize start,
+  Offset pointer,
+  Size available,
+  DeviceResizeEdge edge, {
+  double zoom = 1,
+  double? aspectRatio,
+}) {
+  final startWidth = start.width.toDouble() * zoom;
+  final startHeight = start.height.toDouble() * zoom;
+  final desiredWidth = edge.sx > 0
+      ? _fromEnd(startWidth, pointer.dx, available.width)
+      : edge.sx < 0
+      ? _fromStart(startWidth, pointer.dx, available.width)
+      : startWidth;
+  final desiredHeight = edge.sy > 0
+      ? _fromEnd(startHeight, pointer.dy, available.height)
+      : startHeight;
+  return resizeFreeform(
+    start,
+    Offset(
+      edge.sx * (desiredWidth - startWidth),
+      edge.sy * (desiredHeight - startHeight),
+    ),
+    edge,
+    zoom: zoom,
+    aspectRatio: aspectRatio,
+  );
 }

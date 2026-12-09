@@ -26,7 +26,7 @@ Approved after the dependency audit of 2026-11-23.
 
 Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
-- Browser: annotation regions, drawings, style changes and screenshots; device toolbar drag resize.
+- Browser: annotation regions, drawings, style changes and screenshots.
 - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
 - Files: Office and notebook previews, editing, context menus, drag to the composer.
 - Issues: comments, label, assignee and project filters, saved views, close and link actions.

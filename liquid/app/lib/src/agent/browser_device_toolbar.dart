@@ -10,6 +10,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_device_handles.dart';
 
 const _frameInset = WsMetrics.space3;
 const _toolbarHeight = 38.0;
@@ -23,21 +24,25 @@ DeviceViewport responsiveDeviceViewport(Size panel) => (
 int _fitDimension(double value) =>
     math.min(deviceViewportMax, math.max(deviceViewportMin, value.round()));
 
+Size _frameArea(Size panel) => Size(
+  math.max(0.0, panel.width - 2 * _frameInset),
+  math.max(0.0, panel.height - _frameInset),
+);
+
 typedef DeviceFrameFit = ({Offset origin, double scale});
 
 DeviceFrameFit deviceFrameFit(DeviceViewport viewport, Size panel) {
-  final width = math.max(0.0, panel.width - 2 * _frameInset);
-  final height = math.max(0.0, panel.height - _frameInset);
+  final area = _frameArea(panel);
   final scale = math.min(
     1.0,
-    math.min(width / viewport.width, height / viewport.height),
+    math.min(area.width / viewport.width, area.height / viewport.height),
   );
   final drawnWidth = viewport.width * scale;
   final drawnHeight = viewport.height * scale;
   return (
     origin: Offset(
-      _frameInset + (width - drawnWidth) / 2,
-      (height - drawnHeight) / 2,
+      _frameInset + (area.width - drawnWidth) / 2,
+      (area.height - drawnHeight) / 2,
     ),
     scale: scale,
   );
@@ -47,30 +52,59 @@ class DeviceViewportFrame extends StatelessWidget {
   const DeviceViewportFrame({
     super.key,
     required this.viewport,
+    required this.aspectRatio,
+    required this.onChanged,
     required this.child,
   });
 
   final DeviceViewport viewport;
+  final double? aspectRatio;
+  final ValueChanged<DeviceViewport> onChanged;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      _frameInset,
-      0,
-      _frameInset,
-      _frameInset,
-    ),
-    child: Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: SizedBox(
-          width: viewport.width.toDouble(),
-          height: viewport.height.toDouble(),
-          child: child,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final panel = box.biggest;
+      final fit = deviceFrameFit(viewport, panel);
+      return Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              _frameInset,
+              0,
+              _frameInset,
+              _frameInset,
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: viewport.width.toDouble(),
+                  height: viewport.height.toDouble(),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: DeviceResizeHandles(
+              viewport: viewport,
+              drawn: Rect.fromLTWH(
+                fit.origin.dx,
+                fit.origin.dy,
+                viewport.width * fit.scale,
+                viewport.height * fit.scale,
+              ),
+              scale: fit.scale,
+              area: _frameArea(panel),
+              aspectRatio: aspectRatio,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 
