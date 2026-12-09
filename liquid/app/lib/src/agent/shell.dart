@@ -24,6 +24,7 @@ import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
+import 'browser_mini_player.dart';
 import 'browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
@@ -134,6 +135,7 @@ class _AgentShellState extends State<AgentShell> {
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
+  final _floating = ValueNotifier(false);
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
   StreamSubscription<String>? _archived;
@@ -368,6 +370,7 @@ class _AgentShellState extends State<AgentShell> {
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
+    _floating.dispose();
     _page.dispose();
     _terminals?.dispose();
     _browsers.disposeAll();
@@ -457,6 +460,7 @@ class _AgentShellState extends State<AgentShell> {
 
   void _selectRight(RightTab tab) {
     _showSession();
+    if (tab == RightTab.browser) _floating.value = false;
     _rightTab.value = tab;
     final terminals = tab == RightTab.terminal ? _threadTerminals() : null;
     if (terminals != null && terminals.terminals.isEmpty) {
@@ -1047,6 +1051,10 @@ class _AgentShellState extends State<AgentShell> {
                                   onReveal: (path) => unawaited(
                                     Process.run('open', ['-R', path]),
                                   ),
+                                  onFloat: () {
+                                    _floating.value = true;
+                                    _rightTab.value = null;
+                                  },
                                   onAnnotate: (pick) => state.annotate(
                                     pick.annotation,
                                     send: pick.send,
@@ -1156,6 +1164,16 @@ class _AgentShellState extends State<AgentShell> {
                     ],
                   ),
                 ),
+              ),
+              ListenableBuilder(
+                listenable: _floating,
+                builder: (context, _) => _floating.value
+                    ? BrowserMiniPlayer(
+                        page: _browserPage(),
+                        onDock: () => _selectRight(RightTab.browser),
+                        onClose: () => _floating.value = false,
+                      )
+                    : const SizedBox.shrink(),
               ),
             ],
           ),

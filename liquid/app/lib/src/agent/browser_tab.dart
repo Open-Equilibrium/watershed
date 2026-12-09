@@ -61,6 +61,7 @@ class BrowserTab extends StatefulWidget {
     this.saveCapture = saveBrowserCapture,
     this.onAttach,
     this.onReveal,
+    this.onFloat,
   });
 
   final BrowserPage page;
@@ -75,6 +76,7 @@ class BrowserTab extends StatefulWidget {
   final Future<String> Function(Uint8List png, Uri url) saveCapture;
   final ValueChanged<String>? onAttach;
   final ValueChanged<String>? onReveal;
+  final VoidCallback? onFloat;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -483,6 +485,14 @@ class _BrowserTabState extends State<BrowserTab> {
                             ? null
                             : () => unawaited(_capture(url)),
                       ),
+                      if (widget.onFloat case final float?)
+                        LiquidIconButton(
+                          key: const Key('browser float'),
+                          icon: LucideIcons.pictureInPicture2,
+                          tooltip: 'Float preview over chat',
+                          disabledReason: 'Open a page first.',
+                          onPressed: url == null ? null : float,
+                        ),
                       MenuButton<VoidCallback>(
                         key: const Key('browser menu'),
                         tooltip: 'More',

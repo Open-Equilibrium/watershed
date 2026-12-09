@@ -26,7 +26,7 @@ Approved after the dependency audit of 2026-11-23.
 
 Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
-- Browser: annotation regions, drawings, style changes and the annotation's screenshot; screen recording; Float preview over chat.
+- Browser: annotation regions, drawings, style changes and the annotation's screenshot; screen recording.
   - Voice input in the annotation editor; “Open separate preview window”; the “…” menu's move entry, to open on this computer or in another host's browser; agent-opened previews with their cursor.
 - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)); notebook HTML outputs; editing rendered Markdown; editor links for threads on another host; dragging several files at once.

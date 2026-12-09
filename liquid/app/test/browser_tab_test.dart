@@ -27,6 +27,7 @@ void main() {
   late BrowserHistory history;
   late List<String> attached;
   late List<(int, Uri)> captured;
+  var floats = 0;
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
 
   BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
@@ -50,6 +51,7 @@ void main() {
       return '/app/browser-artifacts/browser-screenshot-${url.host}.png';
     },
     onAttach: attached.add,
+    onFloat: () => floats++,
   );
 
   Future<void> showTab(
@@ -1365,5 +1367,16 @@ void main() {
       ..restore(page.memo);
     addTearDown(again.dispose);
     expect(engine.appearances, [BrowserAppearance.dark]);
+  });
+
+  testWidgets('Float preview over chat hands the page to the floating player', (
+    tester,
+  ) async {
+    floats = 0;
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Float preview over chat'));
+    expect(floats, 1);
   });
 }
