@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../browser/browser_viewport.dart';
 import 'browser_device_handles.dart';
 
+const browserToolbarHeight = 38.0;
 const _frameInset = deviceHandleRail;
 
 DeviceViewport responsiveDeviceViewport(Size panel) => (

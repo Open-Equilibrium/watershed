@@ -8,6 +8,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_device_frame.dart';
 
 const _dimensionsMinWidth = 560.0;
 
