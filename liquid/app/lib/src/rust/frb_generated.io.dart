@@ -1202,13 +1202,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeView dco_decode_bridge_view(dynamic raw);
 
   @protected
+  BridgeWorkflowChoice dco_decode_bridge_workflow_choice(dynamic raw);
+
+  @protected
+  BridgeWorkflowDefinitions dco_decode_bridge_workflow_definitions(dynamic raw);
+
+  @protected
   BridgeWorkflowDetail dco_decode_bridge_workflow_detail(dynamic raw);
+
+  @protected
+  BridgeWorkflowFile dco_decode_bridge_workflow_file(dynamic raw);
+
+  @protected
+  BridgeWorkflowInbox dco_decode_bridge_workflow_inbox(dynamic raw);
+
+  @protected
+  BridgeWorkflowProblem dco_decode_bridge_workflow_problem(dynamic raw);
+
+  @protected
+  BridgeWorkflowQuestion dco_decode_bridge_workflow_question(dynamic raw);
 
   @protected
   BridgeWorkflowRun dco_decode_bridge_workflow_run(dynamic raw);
 
   @protected
   BridgeWorkflowStep dco_decode_bridge_workflow_step(dynamic raw);
+
+  @protected
+  BridgeWorkflowWrite dco_decode_bridge_workflow_write(dynamic raw);
 
   @protected
   BridgeWorkspaceAutomation dco_decode_bridge_workspace_automation(dynamic raw);
@@ -1573,6 +1594,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeView> dco_decode_list_bridge_view(dynamic raw);
+
+  @protected
+  List<BridgeWorkflowChoice> dco_decode_list_bridge_workflow_choice(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgeWorkflowFile> dco_decode_list_bridge_workflow_file(dynamic raw);
+
+  @protected
+  List<BridgeWorkflowProblem> dco_decode_list_bridge_workflow_problem(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgeWorkflowQuestion> dco_decode_list_bridge_workflow_question(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeWorkflowRun> dco_decode_list_bridge_workflow_run(dynamic raw);
@@ -3211,7 +3250,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeView sse_decode_bridge_view(SseDeserializer deserializer);
 
   @protected
+  BridgeWorkflowChoice sse_decode_bridge_workflow_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowDefinitions sse_decode_bridge_workflow_definitions(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeWorkflowDetail sse_decode_bridge_workflow_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowFile sse_decode_bridge_workflow_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowInbox sse_decode_bridge_workflow_inbox(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowProblem sse_decode_bridge_workflow_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowQuestion sse_decode_bridge_workflow_question(
     SseDeserializer deserializer,
   );
 
@@ -3222,6 +3291,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeWorkflowStep sse_decode_bridge_workflow_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeWorkflowWrite sse_decode_bridge_workflow_write(
     SseDeserializer deserializer,
   );
 
@@ -3734,6 +3808,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeView> sse_decode_list_bridge_view(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeWorkflowChoice> sse_decode_list_bridge_workflow_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWorkflowFile> sse_decode_list_bridge_workflow_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWorkflowProblem> sse_decode_list_bridge_workflow_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWorkflowQuestion> sse_decode_list_bridge_workflow_question(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeWorkflowRun> sse_decode_list_bridge_workflow_run(
@@ -5907,8 +6001,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_view(BridgeView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_workflow_choice(
+    BridgeWorkflowChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_definitions(
+    BridgeWorkflowDefinitions self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_workflow_detail(
     BridgeWorkflowDetail self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_file(
+    BridgeWorkflowFile self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_inbox(
+    BridgeWorkflowInbox self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_problem(
+    BridgeWorkflowProblem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_question(
+    BridgeWorkflowQuestion self,
     SseSerializer serializer,
   );
 
@@ -5921,6 +6051,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_workflow_step(
     BridgeWorkflowStep self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_workflow_write(
+    BridgeWorkflowWrite self,
     SseSerializer serializer,
   );
 
@@ -6593,6 +6729,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_view(
     List<BridgeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_choice(
+    List<BridgeWorkflowChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_file(
+    List<BridgeWorkflowFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_problem(
+    List<BridgeWorkflowProblem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_workflow_question(
+    List<BridgeWorkflowQuestion> self,
     SseSerializer serializer,
   );
 

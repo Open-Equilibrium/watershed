@@ -118,6 +118,8 @@ class SessionState {
 
   final handoff = ValueNotifier<BridgeHandoff?>(null);
 
+  final workflowDrafts = Expando<Map<String, String>>();
+
   String Function(String? address)? hostLabel;
 
   List<ItemView> _prefix = const [];

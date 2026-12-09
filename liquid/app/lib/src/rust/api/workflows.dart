@@ -7,17 +7,90 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `run_summary`, `step_entry`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `choice_of`, `definitions_of`, `file_of`, `problem_of`, `question_of`, `run_summary`, `step_entry`, `write_of`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeWorkflowChoice {
+  final String value;
+  final String shown;
+  final String? description;
+  final bool requireReason;
+
+  const BridgeWorkflowChoice({
+    required this.value,
+    required this.shown,
+    this.description,
+    required this.requireReason,
+  });
+
+  @override
+  int get hashCode =>
+      value.hashCode ^
+      shown.hashCode ^
+      description.hashCode ^
+      requireReason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowChoice &&
+          runtimeType == other.runtimeType &&
+          value == other.value &&
+          shown == other.shown &&
+          description == other.description &&
+          requireReason == other.requireReason;
+}
+
+class BridgeWorkflowDefinitions {
+  final String directory;
+  final bool single;
+  final List<BridgeWorkflowFile> files;
+  final List<BridgeWorkflowProblem> problems;
+
+  const BridgeWorkflowDefinitions({
+    required this.directory,
+    required this.single,
+    required this.files,
+    required this.problems,
+  });
+
+  @override
+  int get hashCode =>
+      directory.hashCode ^ single.hashCode ^ files.hashCode ^ problems.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowDefinitions &&
+          runtimeType == other.runtimeType &&
+          directory == other.directory &&
+          single == other.single &&
+          files == other.files &&
+          problems == other.problems;
+}
 
 class BridgeWorkflowDetail {
   final BridgeWorkflowRun run;
   final List<BridgeWorkflowStep> steps;
+  final List<BridgeWorkflowQuestion> questions;
+  final String? resumesAt;
+  final bool retired;
 
-  const BridgeWorkflowDetail({required this.run, required this.steps});
+  const BridgeWorkflowDetail({
+    required this.run,
+    required this.steps,
+    required this.questions,
+    this.resumesAt,
+    required this.retired,
+  });
 
   @override
-  int get hashCode => run.hashCode ^ steps.hashCode;
+  int get hashCode =>
+      run.hashCode ^
+      steps.hashCode ^
+      questions.hashCode ^
+      resumesAt.hashCode ^
+      retired.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -25,7 +98,116 @@ class BridgeWorkflowDetail {
       other is BridgeWorkflowDetail &&
           runtimeType == other.runtimeType &&
           run == other.run &&
-          steps == other.steps;
+          steps == other.steps &&
+          questions == other.questions &&
+          resumesAt == other.resumesAt &&
+          retired == other.retired;
+}
+
+class BridgeWorkflowFile {
+  final String name;
+  final String shownName;
+  final String source;
+  final List<String> workflows;
+  final List<BridgeWorkflowProblem> problems;
+
+  const BridgeWorkflowFile({
+    required this.name,
+    required this.shownName,
+    required this.source,
+    required this.workflows,
+    required this.problems,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      shownName.hashCode ^
+      source.hashCode ^
+      workflows.hashCode ^
+      problems.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowFile &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          shownName == other.shownName &&
+          source == other.source &&
+          workflows == other.workflows &&
+          problems == other.problems;
+}
+
+class BridgeWorkflowInbox {
+  final List<BridgeWorkflowRun> runs;
+  final List<BridgeWorkflowQuestion> questions;
+
+  const BridgeWorkflowInbox({required this.runs, required this.questions});
+
+  @override
+  int get hashCode => runs.hashCode ^ questions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowInbox &&
+          runtimeType == other.runtimeType &&
+          runs == other.runs &&
+          questions == other.questions;
+}
+
+class BridgeWorkflowProblem {
+  final String message;
+  final int? line;
+
+  const BridgeWorkflowProblem({required this.message, this.line});
+
+  @override
+  int get hashCode => message.hashCode ^ line.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowProblem &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          line == other.line;
+}
+
+class BridgeWorkflowQuestion {
+  final String runId;
+  final String name;
+  final String title;
+  final List<BridgeWorkflowChoice> choices;
+  final String asked;
+
+  const BridgeWorkflowQuestion({
+    required this.runId,
+    required this.name,
+    required this.title,
+    required this.choices,
+    required this.asked,
+  });
+
+  @override
+  int get hashCode =>
+      runId.hashCode ^
+      name.hashCode ^
+      title.hashCode ^
+      choices.hashCode ^
+      asked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowQuestion &&
+          runtimeType == other.runtimeType &&
+          runId == other.runId &&
+          name == other.name &&
+          title == other.title &&
+          choices == other.choices &&
+          asked == other.asked;
 }
 
 class BridgeWorkflowRun {
@@ -81,6 +263,7 @@ class BridgeWorkflowStep {
   final String status;
   final PlatformInt64 attempts;
   final String? detail;
+  final int? ahead;
 
   const BridgeWorkflowStep({
     required this.name,
@@ -88,6 +271,7 @@ class BridgeWorkflowStep {
     required this.status,
     required this.attempts,
     this.detail,
+    this.ahead,
   });
 
   @override
@@ -96,7 +280,8 @@ class BridgeWorkflowStep {
       kind.hashCode ^
       status.hashCode ^
       attempts.hashCode ^
-      detail.hashCode;
+      detail.hashCode ^
+      ahead.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -107,5 +292,24 @@ class BridgeWorkflowStep {
           kind == other.kind &&
           status == other.status &&
           attempts == other.attempts &&
-          detail == other.detail;
+          detail == other.detail &&
+          ahead == other.ahead;
+}
+
+class BridgeWorkflowWrite {
+  final bool changed;
+  final List<BridgeWorkflowProblem> problems;
+
+  const BridgeWorkflowWrite({required this.changed, required this.problems});
+
+  @override
+  int get hashCode => changed.hashCode ^ problems.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkflowWrite &&
+          runtimeType == other.runtimeType &&
+          changed == other.changed &&
+          problems == other.problems;
 }

@@ -126,6 +126,7 @@ pub struct HostSettings {
     pub worktree_on_delete: bool,
     pub worktree_on_merge: bool,
     pub worktree_unchanged: bool,
+    pub workflows: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +153,7 @@ pub struct HostSettingsPatch {
     pub worktree_on_delete: Option<bool>,
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
+    pub workflows: Option<bool>,
 }
 
 impl HostSettings {
@@ -221,6 +223,7 @@ impl HostSettings {
             worktree_on_delete: cleanup["worktreeOnDelete"].as_bool().unwrap_or(false),
             worktree_on_merge: cleanup["worktreeOnMerge"].as_bool().unwrap_or(false),
             worktree_unchanged: cleanup["worktreeUnchanged"].as_bool().unwrap_or(false),
+            workflows: settings["workflowsEnabled"].as_bool().unwrap_or(false),
         }
     }
 }
@@ -311,6 +314,9 @@ impl HostSettingsPatch {
         }
         if let Some(on) = self.auto_resume_limited_threads {
             patch.insert("autoResumeLimitedThreads".to_owned(), json!(on));
+        }
+        if let Some(on) = self.workflows {
+            patch.insert("workflowsEnabled".to_owned(), json!(on));
         }
         if let Some(on) = self.snooze_limited_threads {
             patch.insert("snoozeLimitedThreads".to_owned(), json!(on));

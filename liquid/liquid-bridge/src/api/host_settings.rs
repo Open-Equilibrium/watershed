@@ -29,6 +29,7 @@ pub struct BridgeHostSettings {
     pub worktree_on_delete: bool,
     pub worktree_on_merge: bool,
     pub worktree_unchanged: bool,
+    pub workflows: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,6 +273,7 @@ pub struct BridgeHostSettingsPatch {
     pub worktree_on_delete: Option<bool>,
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
+    pub workflows: Option<bool>,
 }
 
 impl From<WritingMode> for BridgeWritingMode {
@@ -328,6 +330,7 @@ impl From<HostSettings> for BridgeHostSettings {
             worktree_on_delete: settings.worktree_on_delete,
             worktree_on_merge: settings.worktree_on_merge,
             worktree_unchanged: settings.worktree_unchanged,
+            workflows: settings.workflows,
         }
     }
 }
@@ -368,6 +371,7 @@ impl From<BridgeHostSettingsPatch> for HostSettingsPatch {
             worktree_on_delete: patch.worktree_on_delete,
             worktree_on_merge: patch.worktree_on_merge,
             worktree_unchanged: patch.worktree_unchanged,
+            workflows: patch.workflows,
         }
     }
 }

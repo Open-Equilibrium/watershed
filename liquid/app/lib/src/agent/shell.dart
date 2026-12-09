@@ -855,6 +855,7 @@ class _AgentShellState extends State<AgentShell> {
                     ? null
                     : SourceControlPane(host: host),
                 worktrees: host == null ? null : WorktreesPane(host: host),
+                labs: host == null ? null : LabsPane(host: host),
                 general: switch (widget.workspace) {
                   final workspace? => WorkspaceGeneralPane(
                     state: workspace,
@@ -1109,6 +1110,8 @@ class _AgentShellState extends State<AgentShell> {
                             page: page,
                             state: state,
                             onClose: _closePage,
+                            onSettings: (section) => _settings.value = section,
+                            settings: _settings,
                           ),
                         ),
                       if (_filePicker.value)

@@ -81,10 +81,19 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<void> answerWorkflow({
+    required String runId,
+    required String name,
+    required String choice,
+    String? reason,
+  });
+
   Future<void> bringConfiguration({
     required AgentHost from,
     required BridgeConfigChanges shown,
   });
+
+  Future<void> cancelWorkflow({required String runId});
 
   Future<BridgeCatalog> catalog({
     required String cwd,
@@ -105,6 +114,8 @@ abstract class AgentHost implements RustOpaqueInterface {
       .instance
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
+
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition({required String name});
 
   Future<void> discardAttachment({required String id});
 
@@ -127,6 +138,13 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeProviderStatus>> providerStatuses();
 
   Future<List<BridgeProvider>> providers();
+
+  Future<void> resumeWorkflow({required String runId});
+
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition({
+    required String name,
+    required String source,
+  });
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
 
@@ -156,9 +174,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeUsageReport> usage({required PlatformInt64 days});
 
+  Future<BridgeWorkflowDefinitions> workflowDefinitions();
+
   Future<BridgeWorkflowDetail> workflowRun({required String runId});
 
-  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>>
