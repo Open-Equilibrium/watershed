@@ -337,4 +337,46 @@ void main() {
     await tap(tester, find.text('Labels'));
     expectOne(find.text('perf'));
   });
+
+  testWidgets('quick label picks build on each other, and a second press '
+      'does not post a comment twice', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueChoices = const BridgeIssueCandidates(
+        labels: [
+          BridgeIssueChoice(value: 'perf', shown: 'perf'),
+          BridgeIssueChoice(value: 'docs', shown: 'docs'),
+        ],
+        assignees: [],
+        truncated: false,
+      );
+    final updating = Completer<void>();
+    git.gates['updateIssue'] = updating;
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.byKey(const Key('issue labels')));
+    await tap(tester, find.text('perf').last);
+    await tap(tester, find.byKey(const Key('issue labels')));
+    await tap(tester, find.text('docs').last);
+    updating.complete();
+    await tester.pumpAndSettle();
+    expect(
+      git.calls.where((call) => call.contains('update labels=')).last,
+      'issue 7 update labels=good\u200dfirst,perf,docs',
+    );
+
+    final posting = Completer<void>();
+    git.gates['commentOnIssue'] = posting;
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tester.tap(find.text('Comment'));
+    await tester.pump();
+    await tester.tap(find.textContaining('omment').last);
+    await tester.pump();
+    posting.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls.where((call) => call.contains(' comment ')).length, 1);
+  });
 }

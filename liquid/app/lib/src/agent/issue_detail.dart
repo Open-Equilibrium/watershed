@@ -64,6 +64,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   BridgeIssueDetail get _detail => widget.detail;
 
+  late var _labels = _detail.labels;
+  late var _people = _detail.assignees;
+
   BridgeIssueRef get _reference => _detail.summary.reference;
 
   GitBackend get _git => widget.state.git.value.backend;
@@ -79,6 +82,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   void didUpdateWidget(IssueDetailView old) {
     super.didUpdateWidget(old);
     if (!identical(old.detail, widget.detail)) {
+      _labels = _detail.labels;
+      _people = _detail.assignees;
       _older.clear();
       _cursor = _detail.commentsCursor;
     }
@@ -130,9 +135,14 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   Future<void> _send() async {
     final body = _comment.text;
     if (body.trim().isEmpty) return;
+    _comment.clear();
     await _run(() async {
-      await _git.commentOnIssue(_reference, body);
-      _comment.clear();
+      try {
+        await _git.commentOnIssue(_reference, body);
+      } on Object {
+        if (_comment.text.isEmpty) _comment.text = body;
+        rethrow;
+      }
     }, 'The comment could not be posted');
   }
 
@@ -260,32 +270,48 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               Text(summary.stateName, style: muted),
             _picker(
               key: const Key('issue labels'),
-              label: summary.labels.isEmpty
+              label: _labels.isEmpty
                   ? 'No labels'
-                  : summary.labels.join(', '),
+                  : [for (final label in _labels) label.shown].join(', '),
               tooltip: 'Change labels',
               enabled: _detail.canLabel,
               disabledReason:
                   'Changing labels needs triage access on this tracker.',
               options: (choices) => choices.labels,
-              held: _detail.labels,
-              onPick: (labels) =>
-                  unawaited(_update(BridgeIssueEdit(labels: labels))),
+              held: _labels,
+              onPick: (labels) {
+                setState(() => _labels = labels);
+                unawaited(
+                  _update(
+                    BridgeIssueEdit(
+                      labels: [for (final label in labels) label.value],
+                    ),
+                  ),
+                );
+              },
               empty: 'This tracker has no labels.',
               failed: 'The labels could not be read',
             ),
             _picker(
               key: const Key('issue assignees'),
-              label: summary.assignees.isEmpty
+              label: _people.isEmpty
                   ? 'No one assigned'
-                  : summary.assignees.join(', '),
+                  : [for (final person in _people) person.shown].join(', '),
               tooltip: 'Change assignees',
               enabled: _detail.canAssign,
               disabledReason: 'You cannot assign people here.',
               options: (choices) => choices.assignees,
-              held: _detail.assignees,
-              onPick: (people) =>
-                  unawaited(_update(BridgeIssueEdit(assignees: people))),
+              held: _people,
+              onPick: (people) {
+                setState(() => _people = people);
+                unawaited(
+                  _update(
+                    BridgeIssueEdit(
+                      assignees: [for (final person in people) person.value],
+                    ),
+                  ),
+                );
+              },
               empty: 'Nobody can be assigned here.',
               failed: 'The people could not be read',
             ),
@@ -467,7 +493,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     required List<BridgeIssueChoice> Function(BridgeIssueCandidates choices)
     options,
     required List<BridgeIssueChoice> held,
-    required ValueChanged<List<String>> onPick,
+    required ValueChanged<List<BridgeIssueChoice>> onPick,
     required String empty,
     required String failed,
   }) {
@@ -485,7 +511,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     }
     return FutureBuilder<BridgeIssueCandidates?>(
       future: _choices,
-      builder: (context, snapshot) => MenuButton<String>(
+      builder: (context, snapshot) => MenuButton<BridgeIssueChoice>(
         key: key,
         tooltip: tooltip,
         onClose: () {
@@ -497,17 +523,14 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           }
         },
         trigger: (open) => SecondaryButton(label: label, onPressed: open),
-        onSelected: (picked) {
-          final values = [for (final item in held) item.value];
-          onPick(
-            values.contains(picked)
-                ? [
-                    for (final value in values)
-                      if (value != picked) value,
-                  ]
-                : [...values, picked],
-          );
-        },
+        onSelected: (picked) => onPick(
+          held.any((item) => item.value == picked.value)
+              ? [
+                  for (final item in held)
+                    if (item.value != picked.value) item,
+                ]
+              : [...held, picked],
+        ),
         entries: (choose) {
           final choices = snapshot.data;
           if (choices == null &&
@@ -549,7 +572,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               MenuRow(
                 label: option.shown,
                 checked: held.any((item) => item.value == option.value),
-                onTap: () => choose(option.value),
+                onTap: () => choose(option),
               ),
           ];
         },
