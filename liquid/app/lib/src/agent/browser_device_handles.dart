@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../browser/browser_viewport.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_pill.dart';
 
 const deviceHandleRail = 10.0;
 const _reach = 4.0;
@@ -227,7 +228,6 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   );
 
   Widget _sizeBadge(BuildContext context) {
-    final ws = context.ws;
     final viewport = widget.viewport;
     return Positioned(
       left: widget.drawn.center.dx,
@@ -235,28 +235,11 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       child: FractionalTranslation(
         translation: const Offset(-0.5, 0),
         child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ws.surface,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              border: Border.all(color: ws.border),
-              boxShadow: ws.shadow,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space1,
-              ),
-              child: Text(
-                '${viewport.width} × ${viewport.height}',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCaption,
-                  fontWeight: WsMetrics.fwMedium,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: ws.text,
-                ),
-              ),
-            ),
+          child: BrowserPill(
+            text: '${viewport.width} × ${viewport.height}',
+            fontSize: WsMetrics.fsCaption,
+            radius: WsMetrics.radiusMd,
+            tabular: true,
           ),
         ),
       ),

@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_pill.dart';
 
 String zoomPercent(double zoom) => '${(zoom * 100).round()}%';
 
@@ -43,34 +44,16 @@ class _ZoomIndicatorState extends State<ZoomIndicator> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final still = MediaQuery.disableAnimationsOf(context);
     return IgnorePointer(
       child: AnimatedSwitcher(
         duration: still ? Duration.zero : WsMetrics.motionPanel,
         child: _shown
-            ? DecoratedBox(
+            ? BrowserPill(
                 key: const Key('zoom indicator'),
-                decoration: BoxDecoration(
-                  color: ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusPill),
-                  border: Border.all(color: ws.border),
-                  boxShadow: ws.shadow,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                    vertical: WsMetrics.space1,
-                  ),
-                  child: Text(
-                    zoomPercent(widget.zoom),
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      fontWeight: WsMetrics.fwMedium,
-                      color: ws.text,
-                    ),
-                  ),
-                ),
+                text: zoomPercent(widget.zoom),
+                fontSize: WsMetrics.fsSmall,
+                radius: WsMetrics.radiusPill,
               )
             : const SizedBox.shrink(),
       ),
