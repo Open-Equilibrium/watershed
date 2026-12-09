@@ -92,7 +92,7 @@ typedef BrowserReport = void Function(BrowserStatus status, {bool finished});
 
 typedef BrowserPickPalette = ({Color accent, Color onAccent});
 
-typedef BrowserMemo = ({Uri? url, double zoom});
+typedef BrowserMemo = ({Uri? url, double zoom, DeviceViewport? viewport});
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
@@ -155,12 +155,13 @@ class BrowserPage extends ChangeNotifier {
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
-  BrowserMemo get memo => (url: _status.url, zoom: _zoom);
+  BrowserMemo get memo => (url: _status.url, zoom: _zoom, viewport: _viewport);
 
   Uri? get unloadedUrl => _unloaded;
 
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
+    _viewport = memo.viewport;
     _status = BrowserStatus(url: memo.url);
     _unloaded = memo.url;
   }

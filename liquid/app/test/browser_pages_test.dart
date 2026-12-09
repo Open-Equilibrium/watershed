@@ -38,6 +38,25 @@ void main() {
     expect(engines.last.loads, isEmpty);
   });
 
+  test('a parked page keeps its device viewport', () {
+    final first = pages.pageOf('t0');
+    first.setViewport((
+      width: 400,
+      height: 700,
+      preset: null,
+      aspectRatio: 4 / 7,
+    ));
+    for (var i = 1; i <= browserLivePages; i++) {
+      pages.pageOf('t$i');
+    }
+    expect(pages.pageOf('t0').viewport, (
+      width: 400,
+      height: 700,
+      preset: null,
+      aspectRatio: 4 / 7,
+    ));
+  });
+
   test('a page shown again is evicted last', () {
     final kept = pages.pageOf('t0');
     for (var i = 1; i < browserLivePages; i++) {

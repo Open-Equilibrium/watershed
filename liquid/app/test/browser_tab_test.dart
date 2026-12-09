@@ -299,7 +299,11 @@ void main() {
     final opening = Completer<void>();
     final relay = FakeSession()..gates['preview open'] = opening;
     final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
-    revived.restore((url: Uri.parse('http://localhost:3000'), zoom: 1.0));
+    revived.restore((
+      url: Uri.parse('http://localhost:3000'),
+      zoom: 1.0,
+      viewport: null,
+    ));
     await showTab(tester, revived, remote: true, relay: relay);
     expect(engine.loads, isEmpty);
     opening.complete();
@@ -313,7 +317,11 @@ void main() {
   ) async {
     await show(tester);
     final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
-    revived.restore((url: Uri.parse('https://example.com'), zoom: 1.0));
+    revived.restore((
+      url: Uri.parse('https://example.com'),
+      zoom: 1.0,
+      viewport: null,
+    ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
     expect(
