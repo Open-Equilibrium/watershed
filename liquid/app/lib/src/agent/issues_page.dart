@@ -296,11 +296,12 @@ class _IssuesPageState extends State<IssuesPage> {
                   label: 'Labels',
                   submenu: [
                     for (final (label, shown) in {
+                      for (final held in _filters.labels)
+                        held: _filters.shownLabel(held),
                       for (final choice
                           in _choices.value?.labels ??
                               const <BridgeIssueChoice>[])
                         choice.value: choice.shown,
-                      for (final held in _filters.labels) held: held,
                     }.entries.map((entry) => (entry.key, entry.value)))
                       MenuRow(
                         label: shown,
@@ -313,6 +314,7 @@ class _IssuesPageState extends State<IssuesPage> {
                                       if (held != label) held,
                                   ]
                                 : [..._filters.labels, label],
+                            shown: {label: shown},
                           ),
                         ),
                       ),

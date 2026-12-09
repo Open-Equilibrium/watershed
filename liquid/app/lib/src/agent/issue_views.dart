@@ -14,17 +14,47 @@ class IssueFilters {
     this.sort = 'updated',
     this.hidden = const [],
     this.query = '',
+    this.shown = const {},
   });
 
-  factory IssueFilters.fromJson(Map<String, Object?> json) => IssueFilters(
-    state: json['state'] as String? ?? 'open',
-    involvement: json['involvement'] as String? ?? 'all',
-    labels: [...?(json['labels'] as List?)?.whereType<String>()],
-    assignee: json['assignee'] as String?,
-    sort: json['sort'] as String? ?? 'updated',
-    hidden: [...?(json['hidden'] as List?)?.whereType<String>()],
-    query: json['query'] as String? ?? '',
-  );
+  factory IssueFilters.fromJson(Map<String, Object?> json) {
+    String pick(String key, Set<String> allowed, String fallback) =>
+        switch (json[key]) {
+          final String value when allowed.contains(value) => value,
+          _ => fallback,
+        };
+    List<String> strings(String key) => switch (json[key]) {
+      final List<Object?> list => [...list.whereType<String>()],
+      _ => const [],
+    };
+    return IssueFilters(
+      state: pick('state', const {'open', 'closed', 'all'}, 'open'),
+      involvement: pick('involvement', const {
+        'all',
+        'assigned',
+        'authored',
+        'mentioned',
+      }, 'all'),
+      labels: strings('labels'),
+      assignee: switch (json['assignee']) {
+        final String value => value,
+        _ => null,
+      },
+      sort: pick('sort', const {'updated', 'created'}, 'updated'),
+      hidden: strings('hidden'),
+      query: switch (json['query']) {
+        final String value => value,
+        _ => '',
+      },
+      shown: switch (json['shown']) {
+        final Map<Object?, Object?> map => {
+          for (final MapEntry(:key, :value) in map.entries)
+            if ((key, value) case (final String k, final String v)) k: v,
+        },
+        _ => const {},
+      },
+    );
+  }
 
   final String state;
   final String involvement;
@@ -33,6 +63,9 @@ class IssueFilters {
   final String sort;
   final List<String> hidden;
   final String query;
+  final Map<String, String> shown;
+
+  String shownLabel(String value) => shown[value] ?? escapeHidden(value);
 
   int get count =>
       (state == 'open' ? 0 : 1) +
@@ -48,6 +81,7 @@ class IssueFilters {
     String? sort,
     List<String>? hidden,
     String? query,
+    Map<String, String>? shown,
   }) => IssueFilters(
     state: state ?? this.state,
     involvement: involvement ?? this.involvement,
@@ -56,6 +90,7 @@ class IssueFilters {
     sort: sort ?? this.sort,
     hidden: hidden ?? this.hidden,
     query: query ?? this.query,
+    shown: {...this.shown, ...?shown},
   );
 
   BridgeIssueQuery get bridgeQuery => BridgeIssueQuery(
@@ -76,6 +111,7 @@ class IssueFilters {
     'sort': sort,
     'hidden': hidden,
     'query': query,
+    'shown': {for (final label in labels) label: ?shown[label]},
   };
 
   @override
@@ -98,13 +134,17 @@ class IssueViews extends ValueNotifier<List<IssueView>> {
     final views = json?['views'];
     value = [
       if (views is List)
-        for (final view in views.whereType<Map<String, Object?>>())
+        for (final view in views.whereType<Map<Object?, Object?>>())
           if (view['name'] case final String name)
             (
               name: name,
-              filters: IssueFilters.fromJson(
-                (view['filters'] as Map?)?.cast<String, Object?>() ?? const {},
-              ),
+              filters: IssueFilters.fromJson(switch (view['filters']) {
+                final Map<Object?, Object?> map => {
+                  for (final MapEntry(:key, :value) in map.entries)
+                    if (key case final String name) name: value,
+                },
+                _ => const {},
+              }),
             ),
     ];
   }
@@ -121,3 +161,14 @@ class IssueViews extends ValueNotifier<List<IssueView>> {
 }
 
 final issueViews = IssueViews();
+
+final _hidden = RegExp(
+  r'[\p{Cf}\p{Cc}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]',
+  unicode: true,
+);
+
+String escapeHidden(String text) => text.replaceAllMapped(
+  _hidden,
+  (match) =>
+      '<U+${match[0]!.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')}>',
+);
