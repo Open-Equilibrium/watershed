@@ -122,6 +122,7 @@ pub struct BridgeUsageWindow {
     pub remaining_percent: i64,
     pub resets_at_ms: Option<i64>,
     pub pace: Option<BridgePace>,
+    pub window_left_percent: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

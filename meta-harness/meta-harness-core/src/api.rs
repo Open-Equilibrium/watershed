@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 5;
+pub const API_VERSION: u32 = 8;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -143,6 +143,9 @@ pub(crate) enum HostCall {
     Usage {
         days: u32,
         time_zone: String,
+    },
+    UsageLimits {
+        fresh: bool,
     },
     Workflows,
     WorkflowRun(String),

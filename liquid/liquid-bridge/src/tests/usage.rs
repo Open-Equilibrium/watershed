@@ -1,9 +1,15 @@
-use meta_harness_core::{UsageModel, UsageProvider, UsageReport};
+use meta_harness_core::{TokenSplit, UsageModel, UsagePoint, UsageProvider, UsageReport};
 
-use crate::api::usage::{BridgeUsageModel, BridgeUsageProvider, BridgeUsageReport, usage_report};
+use crate::api::usage::usage_report;
 
 #[test]
 fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_written_out() {
+    let split = TokenSplit {
+        uncached: 10,
+        cached: 20,
+        cache_creation: 5,
+        output: 100,
+    };
     let report = usage_report(UsageReport {
         cost_usd: 2.5,
         total_tokens: 135,
@@ -16,27 +22,36 @@ fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_w
                 cost_usd: 2.5,
                 total_tokens: 135,
                 unpriced: true,
+                records: 3,
+                unpriced_records: 3,
+                split: split.clone(),
             }],
+            sessions: 2,
         }],
-        problems: vec!["Could not read the Codex folder.".to_owned()],
-    });
-    assert_eq!(
-        report,
-        BridgeUsageReport {
+        problems: vec!["Could not read\u{202e} the Codex folder.".to_owned()],
+        sessions: 2,
+        records: 3,
+        unpriced_records: 3,
+        split,
+        cache_savings_usd: 0.25,
+        points: vec![UsagePoint {
+            at: "2026-12-08".to_owned(),
+            provider: "claude\u{200b}".to_owned(),
             cost_usd: 2.5,
             total_tokens: 135,
-            providers: vec![BridgeUsageProvider {
-                provider: "claude<U+200B>".to_owned(),
-                cost_usd: 2.5,
-                total_tokens: 135,
-                models: vec![BridgeUsageModel {
-                    model: "opus<U+202E>".to_owned(),
-                    cost_usd: 2.5,
-                    total_tokens: 135,
-                    unpriced: true,
-                }],
-            }],
-            problems: vec!["Could not read the Codex folder.".to_owned()],
-        }
+        }],
+        pricing_source: Some("LiteLLM".to_owned()),
+        priced_at_ms: Some(1_000),
+    });
+    let provider = &report.providers[0];
+    assert_eq!(provider.provider, "claude<U+200B>");
+    assert_eq!(provider.models[0].model, "opus<U+202E>");
+    assert_eq!(provider.models[0].split.cached, 20);
+    assert_eq!(report.points[0].provider, "claude<U+200B>");
+    assert_eq!(
+        report.problems,
+        ["Could not read<U+202E> the Codex folder."]
     );
+    assert_eq!((report.sessions, report.unpriced_records), (2, 3));
+    assert_eq!(report.priced_at_ms, Some(1_000));
 }

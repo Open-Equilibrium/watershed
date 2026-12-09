@@ -768,6 +768,7 @@ pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
                     Pace::On => BridgePace::On,
                     Pace::Under => BridgePace::Under,
                 }),
+                window_left_percent: window.window_left_percent,
             })
             .collect(),
     }

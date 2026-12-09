@@ -74,6 +74,7 @@ pub struct UsageWindow {
     pub remaining_percent: i64,
     pub resets_at_ms: Option<u64>,
     pub pace: Option<Pace>,
+    pub window_left_percent: Option<i64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -195,7 +196,14 @@ fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),
         pace: pace(window, used, resets_at, now_ms),
+        window_left_percent: window_left(window, resets_at, now_ms),
     })
+}
+
+fn window_left(window: &Value, resets_at: Option<u64>, now_ms: u64) -> Option<i64> {
+    let minutes = window["windowDurationMins"].as_u64().filter(|m| *m > 0)?;
+    let left = resets_at?.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0);
+    Some((left.clamp(0.0, 1.0) * 100.0).round() as i64)
 }
 
 fn pace(window: &Value, used: f64, resets_at: Option<u64>, now_ms: u64) -> Option<Pace> {
