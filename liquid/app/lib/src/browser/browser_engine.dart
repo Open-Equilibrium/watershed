@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
+import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_viewport.dart';
 
@@ -34,15 +35,19 @@ class BrowserStatus {
     this.loading = false,
     this.canGoBack = false,
     this.canGoForward = false,
+    this.title,
+    this.failure,
   });
 
   final Uri? url;
   final bool loading;
   final bool canGoBack;
   final bool canGoForward;
+  final String? title;
+  final BrowserFailure? failure;
 }
 
-enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find }
+enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find, reload, address }
 
 const _shortcutMessageMax = 16;
 
@@ -53,6 +58,8 @@ BrowserShortcut? browserShortcutOf(String message) {
     'zoom-out' => BrowserShortcut.zoomOut,
     'reset-zoom' => BrowserShortcut.resetZoom,
     'find' => BrowserShortcut.find,
+    'reload' => BrowserShortcut.reload,
+    'address' => BrowserShortcut.address,
     _ => null,
   };
 }
@@ -114,6 +121,12 @@ abstract interface class BrowserEngine {
   Future<BrowserFind> find(String query, BrowserFindStep step);
 
   Future<void> clearFind();
+
+  Future<void> clearCache();
+
+  Future<void> clearCookies();
+
+  Future<void> inspect();
 
   Stream<String> get pageMessages;
 
@@ -195,6 +208,13 @@ class BrowserPage extends ChangeNotifier {
   }
 
   Future<void> reload() => _call('reload the page', _engine.reload);
+
+  Future<void> clearCache() => _call('clear the cache', _engine.clearCache);
+
+  Future<void> clearCookies() =>
+      _call('clear the cookies', _engine.clearCookies);
+
+  Future<bool> inspect() => _call('open DevTools', _engine.inspect);
 
   Future<void> stop() => _call('stop the load', _engine.stop);
 
@@ -328,6 +348,8 @@ class BrowserPage extends ChangeNotifier {
       loading: status.loading,
       canGoBack: status.canGoBack,
       canGoForward: status.canGoForward,
+      title: status.title,
+      failure: status.failure,
     );
     notifyListeners();
     if (finished) {
@@ -336,16 +358,18 @@ class BrowserPage extends ChangeNotifier {
     }
   }
 
-  Future<void> _call(
+  Future<bool> _call(
     String what,
     Future<void> Function() action, {
     void Function()? onFailure,
   }) async {
     try {
       await action();
+      return true;
     } on Object catch (error) {
       if (!_failures.isClosed) _failures.add('Could not $what: $error');
       onFailure?.call();
+      return false;
     }
   }
 

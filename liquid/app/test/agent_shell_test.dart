@@ -527,6 +527,35 @@ void main() {
       .controller!
       .text;
 
+  testWidgets('⌘L in the Browser selects its address, as T3\'s does, and '
+      'elsewhere focuses the composer', (tester) async {
+    await show(tester, browser: recording(<FakeBrowserEngine>[]));
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    await chord(tester, LogicalKeyboardKey.keyL);
+    await tester.pumpAndSettle();
+    final address = tester.widget<TextField>(
+      find.byKey(const Key('browser address')),
+    );
+    expect(address.focusNode!.hasFocus, isTrue);
+    expect(
+      address.controller!.selection.extentOffset,
+      addressText(tester).length,
+    );
+    address.focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyL);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
+  });
+
   testWidgets('each thread has its own Browser page, so a page loaded in one '
       'thread is not shown in another', (tester) async {
     final engines = <FakeBrowserEngine>[];

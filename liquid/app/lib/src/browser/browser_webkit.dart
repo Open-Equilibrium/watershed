@@ -3,9 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'browser_address.dart';
 import 'browser_engine.dart';
+import 'browser_failure.dart';
 import 'browser_pick_script.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
@@ -57,7 +59,11 @@ const shortcutScript = r'''(function () {
     else if (event.key === '-' && !event.shiftKey) message = 'zoom-out';
     else if (event.key === '0' && !event.shiftKey) message = 'reset-zoom';
     else if (event.key === 'f' && !event.shiftKey) message = 'find';
-    if (message) window.LiquidKeys.postMessage(message);
+    else if (event.key === 'r' && !event.shiftKey) message = 'reload';
+    else if (event.key === 'l' && !event.shiftKey) message = 'address';
+    if (!message) return;
+    event.preventDefault();
+    window.LiquidKeys.postMessage(message);
   });
 })()''';
 
@@ -68,14 +74,28 @@ class WebKitBrowserEngine implements BrowserEngine {
       _controller.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: _decide,
-          onPageStarted: (url) => _changed(url: url, loading: true),
+          onPageStarted: (url) {
+            _failure = null;
+            unawaited(_changed(url: url, loading: true));
+          },
           onPageFinished: (url) {
             unawaited(_controller.runJavaScript(shortcutScript));
             unawaited(_changed(url: url, loading: false, finished: true));
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame ?? false) {
-              unawaited(_changed(loading: false, finished: true));
+              final failure = browserFailureOf(
+                error.errorCode,
+                error.description,
+              );
+              _failure = failure;
+              unawaited(
+                _changed(
+                  url: failure == null ? null : error.url,
+                  loading: false,
+                  finished: true,
+                ),
+              );
             }
           },
           onUrlChange: (change) => _changed(url: change.url),
@@ -112,6 +132,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
   var _loading = false;
+  BrowserFailure? _failure;
 
   @override
   Widget get view => WebViewWidget(controller: _controller);
@@ -151,6 +172,19 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> clearFind() => _controller.runJavaScript(_clearFindScript);
 
   @override
+  Future<void> clearCache() => _controller.clearCache();
+
+  @override
+  Future<void> clearCookies() => WebViewCookieManager().clearCookies();
+
+  @override
+  Future<void> inspect() async {
+    if (_controller.platform case final WebKitWebViewController webKit) {
+      await webKit.setInspectable(true);
+    }
+  }
+
+  @override
   Stream<String> get pageMessages => _pageMessages.stream;
 
   @override
@@ -187,12 +221,17 @@ class WebKitBrowserEngine implements BrowserEngine {
     final canGoBack = await _controller.canGoBack();
     final canGoForward = await _controller.canGoForward();
     final address = url ?? await _controller.currentUrl();
+    final title = finished && _failure == null
+        ? await _controller.getTitle()
+        : null;
     _report(
       BrowserStatus(
         url: address == null ? null : Uri.tryParse(address),
         loading: _loading,
         canGoBack: canGoBack,
         canGoForward: canGoForward,
+        title: title == null || title.isEmpty ? null : title,
+        failure: _failure,
       ),
       finished: finished,
     );
