@@ -1,7 +1,7 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
-    GitAction, GitActionRequest, GitProgress, IssueQuery, IssueRef, IssueSummary, PullRequestQuery,
-    ReviewVerdict, visible, visible_name,
+    GitAction, GitActionRequest, GitProgress, IssueQuery, IssueRef, IssueSummary, LineComment,
+    PullRequestQuery, ReviewPosition, ReviewVerdict, visible, visible_name,
 };
 
 use crate::api::events::BridgeFileChange;
@@ -165,10 +165,83 @@ pub struct BridgePullRequestDetail {
     pub merge_method: String,
     pub fix_prompt: String,
     pub resolve_prompt: String,
+    pub head_sha: Option<String>,
+    pub actions: Vec<String>,
+    pub update_methods: Vec<String>,
+    pub behind_by: Option<i64>,
+    pub viewed_files: Option<String>,
+    pub inline_comment: bool,
+    pub range_comment: bool,
+    pub reply: bool,
+    pub resolve: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFileViewed {
+    pub key: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeViewedChange {
+    pub key: String,
+    pub viewed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadComment {
+    pub id: String,
+    pub author: Option<String>,
+    pub body: String,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewThread {
+    pub id: String,
+    pub key: String,
+    pub path: String,
+    pub line: Option<i64>,
+    pub side: String,
+    pub resolved: bool,
+    pub outdated: bool,
+    pub comments: Vec<BridgeThreadComment>,
+    pub comment_count: i64,
+    pub more: Option<String>,
+    pub can_resolve: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadPage {
+    pub comments: Vec<BridgeThreadComment>,
+    pub more: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeLineSide {
+    Added,
+    Deleted,
+    Context,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewPosition {
+    pub side: BridgeLineSide,
+    pub old_line: Option<i64>,
+    pub new_line: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLineComment {
+    pub key: String,
+    pub position: BridgeReviewPosition,
+    pub start: Option<BridgeReviewPosition>,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestFile {
+    pub key: String,
     pub path: String,
     pub added: i64,
     pub removed: i64,
@@ -531,15 +604,96 @@ impl GitCheckout {
         number: i64,
         verdict: BridgeReviewVerdict,
         body: String,
+        comments: Vec<BridgeLineComment>,
     ) -> Result<(), String> {
         let verdict = match verdict {
             BridgeReviewVerdict::Comment => ReviewVerdict::Comment,
             BridgeReviewVerdict::Approve => ReviewVerdict::Approve,
             BridgeReviewVerdict::RequestChanges => ReviewVerdict::RequestChanges,
         };
+        let comments = comments
+            .into_iter()
+            .map(line_comment)
+            .collect::<Result<Vec<_>, _>>()?;
+        run(self.git.submit_review(
+            u64::try_from(number).unwrap_or_default(),
+            verdict,
+            &body,
+            &comments,
+        ))
+    }
+
+    pub fn pull_request_threads(&self, number: i64) -> Result<Vec<BridgeReviewThread>, String> {
+        let threads = run(self
+            .git
+            .pull_request_threads(u64::try_from(number).unwrap_or_default()))?;
+        Ok(threads.into_iter().map(convert::review_thread).collect())
+    }
+
+    pub fn pull_request_thread_comments(
+        &self,
+        number: i64,
+        thread: String,
+        cursor: String,
+    ) -> Result<BridgeThreadPage, String> {
+        let (comments, more) = run(self.git.pull_request_thread_comments(
+            u64::try_from(number).unwrap_or_default(),
+            &thread,
+            &cursor,
+        ))?;
+        Ok(BridgeThreadPage {
+            comments: comments.into_iter().map(convert::thread_comment).collect(),
+            more,
+        })
+    }
+
+    pub fn reply_to_pull_request_thread(
+        &self,
+        number: i64,
+        thread: String,
+        body: String,
+    ) -> Result<(), String> {
         run(self
             .git
-            .submit_review(u64::try_from(number).unwrap_or_default(), verdict, &body))
+            .reply_to_thread(u64::try_from(number).unwrap_or_default(), &thread, &body))
+    }
+
+    pub fn resolve_pull_request_thread(
+        &self,
+        number: i64,
+        thread: String,
+        resolved: bool,
+    ) -> Result<(), String> {
+        run(self
+            .git
+            .resolve_thread(u64::try_from(number).unwrap_or_default(), &thread, resolved))
+    }
+
+    pub fn pull_request_viewed(&self, number: i64) -> Result<Vec<BridgeFileViewed>, String> {
+        let files = run(self
+            .git
+            .pull_request_viewed(u64::try_from(number).unwrap_or_default()))?;
+        Ok(files
+            .into_iter()
+            .map(|file| BridgeFileViewed {
+                key: file.path,
+                state: file.state,
+            })
+            .collect())
+    }
+
+    pub fn set_pull_request_viewed(
+        &self,
+        number: i64,
+        changes: Vec<BridgeViewedChange>,
+    ) -> Result<(), String> {
+        run(self.git.set_pull_request_viewed(
+            u64::try_from(number).unwrap_or_default(),
+            changes
+                .into_iter()
+                .map(|change| (change.key, change.viewed))
+                .collect(),
+        ))
     }
 
     pub fn comment_on_pull_request(&self, number: i64, body: String) -> Result<(), String> {
@@ -553,11 +707,13 @@ impl GitCheckout {
         number: i64,
         action: String,
         merge_method: Option<String>,
+        update_method: Option<String>,
     ) -> Result<(), String> {
         run(self.git.run_pull_request_action(
             u64::try_from(number).unwrap_or_default(),
             &action,
             merge_method.as_deref(),
+            update_method.as_deref(),
         ))
     }
 
@@ -619,4 +775,36 @@ fn file_patch(diff: &str, path: &str) -> String {
         .find(|(file, _)| file.path == path)
         .map(|(_, patch)| patch)
         .unwrap_or_default()
+}
+
+fn line(value: Option<i64>) -> Result<u32, String> {
+    value
+        .and_then(|line| u32::try_from(line).ok())
+        .filter(|line| *line > 0)
+        .ok_or_else(|| "A review comment needs a line number above zero.".to_owned())
+}
+
+pub(crate) fn review_position(position: BridgeReviewPosition) -> Result<ReviewPosition, String> {
+    Ok(match position.side {
+        BridgeLineSide::Added => ReviewPosition::Added {
+            new_line: line(position.new_line)?,
+        },
+        BridgeLineSide::Deleted => ReviewPosition::Deleted {
+            old_line: line(position.old_line)?,
+        },
+        BridgeLineSide::Context => ReviewPosition::Context {
+            old_line: line(position.old_line)?,
+            new_line: line(position.new_line)?,
+            side: "right".to_owned(),
+        },
+    })
+}
+
+pub(crate) fn line_comment(comment: BridgeLineComment) -> Result<LineComment, String> {
+    Ok(LineComment {
+        path: comment.key,
+        position: review_position(comment.position)?,
+        start: comment.start.map(review_position).transpose()?,
+        body: comment.body,
+    })
 }

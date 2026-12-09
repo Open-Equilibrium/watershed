@@ -88,6 +88,12 @@ BridgePullRequestDetail detailOf({
   mergeMethod: 'squash',
   fixPrompt: 'Fix the checks',
   resolvePrompt: 'Resolve the conflicts',
+  actions: const [],
+  updateMethods: const [],
+  inlineComment: false,
+  rangeComment: false,
+  reply: false,
+  resolve: false,
 );
 
 BridgePullRequestCheck checkOf(String name, String status, {String? url}) =>

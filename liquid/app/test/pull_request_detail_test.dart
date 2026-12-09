@@ -58,6 +58,7 @@ void main() {
         tester,
         files: const [
           BridgePullRequestFile(
+            key: 'src/a.rs',
             path: 'src/a.rs',
             added: 2,
             removed: 1,
@@ -72,6 +73,7 @@ void main() {
                 ' keep\n',
           ),
           BridgePullRequestFile(
+            key: 'README.md',
             path: 'README.md',
             added: 1,
             removed: 0,

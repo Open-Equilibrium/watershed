@@ -300,13 +300,32 @@ abstract interface class GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   });
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number);
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number);
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  });
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number);
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  );
+  Future<void> replyToPullRequestThread(int number, String thread, String body);
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  });
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number);
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
   );
   Future<void> commentOnPullRequest(int number, String body);
 
@@ -943,10 +962,12 @@ class RustGitBackend implements GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
+    updateMethod: updateMethod,
   );
   @override
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
@@ -958,12 +979,56 @@ class RustGitBackend implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
-  ) async => (await _git).submitPullRequestReview(
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async => (await _git).submitPullRequestReview(
     number: number,
     verdict: verdict,
     body: body,
+    comments: comments,
   );
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
+      (await _git).pullRequestThreads(number: number);
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async => (await _git).pullRequestThreadComments(
+    number: number,
+    thread: thread,
+    cursor: cursor,
+  );
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
+    String body,
+  ) async => (await _git).replyToPullRequestThread(
+    number: number,
+    thread: thread,
+    body: body,
+  );
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async => (await _git).resolvePullRequestThread(
+    number: number,
+    thread: thread,
+    resolved: resolved,
+  );
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async =>
+      (await _git).pullRequestViewed(number: number);
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
+  ) async =>
+      (await _git).setPullRequestViewed(number: number, changes: changes);
   @override
   Future<void> commentOnPullRequest(int number, String body) async =>
       (await _git).commentOnPullRequest(number: number, body: body);

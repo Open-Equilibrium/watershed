@@ -545,6 +545,7 @@ class NoCheckout implements GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async => _unanswered();
   @override
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
@@ -556,7 +557,37 @@ class NoCheckout implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async => _unanswered();
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
+      _unanswered();
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async => _unanswered();
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
     String body,
+  ) async => _unanswered();
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async => _unanswered();
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async =>
+      _unanswered();
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
   ) async => _unanswered();
   @override
   Future<void> commentOnPullRequest(int number, String body) async =>

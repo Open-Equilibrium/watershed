@@ -7,7 +7,9 @@ use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
 use crate::git::pull_request::{files_of, timeline_of};
 use crate::git::{
-    Git, LineCount, PullRequestCheck, PullRequestDetail, PullRequestQuery, PullRequestSummary,
+    FileViewed, Git, LineComment, LineCount, PullRequestAbilities, PullRequestCheck,
+    PullRequestDetail, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment,
 };
 
 const CWD: &str = "/repo";
@@ -68,7 +70,28 @@ fn replies(
         "orchestration.subscribeShell" => vec![chunk(id, vec![shell(identity.clone())])],
         "pullRequests.detail" => vec![ok(id, pull.clone())],
         "pullRequests.checks" => vec![ok(id, json!({"state": "open", "checks": pull["checks"]}))],
-        "pullRequests.runAction" => vec![ok(id, Value::Null)],
+        "pullRequests.runAction"
+        | "pullRequests.setFilesViewed"
+        | "pullRequests.replyToThread"
+        | "pullRequests.setThreadResolution"
+        | "pullRequests.submitReview" => vec![ok(id, Value::Null)],
+        "pullRequests.filesViewed" => vec![ok(
+            id,
+            json!({"truncated": false, "files": [
+                {"path": "src/a.rs", "state": "viewed"},
+                {"path": "src/b.rs", "state": "dismissed"},
+                {"path": "src/c.rs", "state": "unviewed"},
+            ]}),
+        )],
+        "pullRequests.activity" => vec![ok(
+            id,
+            json!({"comments": [], "commentCount": 0, "commentsTruncated": false, "commits": [],
+                "reviewThreads": [thread_json()]}),
+        )],
+        "pullRequests.threadComments" => vec![ok(
+            id,
+            json!({"comments": [comment_json("c3", "Third")], "nextCursor": null}),
+        )],
         "git.preparePullRequestThread" => vec![ok(
             id,
             json!({"branch": "feature", "worktreePath": "/wt/feature"}),
@@ -132,6 +155,17 @@ async fn the_card_reads_the_pull_request_its_checks_and_the_action_it_offers() {
             checks_summary: "1 of 2 failing".to_owned(),
             action: Some("fix".to_owned()),
             merge_method: "merge".to_owned(),
+            head_sha: None,
+            abilities: PullRequestAbilities {
+                actions: vec!["merge".to_owned(), "ready".to_owned()],
+                update_methods: Vec::new(),
+                behind_by: None,
+                viewed_files: None,
+                inline_comment: true,
+                range_comment: false,
+                reply: true,
+                resolve: true,
+            },
         }
     );
     assert_eq!(
@@ -220,7 +254,7 @@ async fn the_card_merges_with_its_selected_method_and_checks_out_a_fix_worktree(
         &json!([]),
     );
     let (fake, git) = card(pull, github()).await;
-    git.run_pull_request_action(42, "merge", Some("squash"))
+    git.run_pull_request_action(42, "merge", Some("squash"), None)
         .await
         .unwrap();
     assert_eq!(
@@ -353,6 +387,8 @@ fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {
         checks_summary: String::new(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
+        head_sha: None,
+        abilities: PullRequestAbilities::default(),
     }
 }
 
@@ -386,5 +422,209 @@ fn the_fix_prompt_without_a_failing_check_says_so_and_a_merge_request_is_named_a
     assert!(
         pr.fix_prompt()
             .starts_with("Fix the actionable findings on MR #42")
+    );
+}
+
+fn comment_json(id: &str, body: &str) -> Value {
+    json!({"id": id, "author": {"login": "ann", "name": null, "avatarUrl": null}, "body": body,
+        "createdAt": "2026-12-01T10:00:00.000Z", "url": null})
+}
+
+fn thread_json() -> Value {
+    json!({"id": "t1", "path": "src/a.rs", "line": 7, "side": "right", "isResolved": false,
+        "isOutdated": true, "comments": [comment_json("c1", "First"), comment_json("c2", "Second")],
+        "commentCount": 3, "nextCommentsCursor": "next", "canResolve": false})
+}
+
+fn open_pull(behind: bool) -> Value {
+    let mut pull = detail(
+        "open",
+        false,
+        "mergeable",
+        &["merge", "close", "update-branch"],
+        &["merge", "close", "update-branch"],
+        &json!([]),
+    );
+    pull["headSha"] = json!("abc123");
+    pull["capabilities"]["updateMethods"] = json!(["merge", "rebase"]);
+    pull["capabilities"]["viewedFiles"] = json!("host");
+    pull["capabilities"]["review"]["rangeComment"] = json!(true);
+    pull["viewerPermissions"]["updateMethods"] = json!(["merge"]);
+    if behind {
+        pull["baseComparison"] = json!("behind");
+        pull["behindBy"] = json!(2);
+    }
+    pull
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tab_reads_what_the_viewer_may_do_and_how_a_branch_behind_its_base_updates() {
+    let (_, git) = card(open_pull(true), github()).await;
+    let read = git.pull_request(42).await.unwrap();
+    assert_eq!(read.head_sha.as_deref(), Some("abc123"));
+    assert_eq!(
+        read.abilities,
+        PullRequestAbilities {
+            actions: vec![
+                "merge".to_owned(),
+                "close".to_owned(),
+                "update-branch".to_owned()
+            ],
+            update_methods: vec!["merge".to_owned()],
+            behind_by: Some(2),
+            viewed_files: Some("host".to_owned()),
+            inline_comment: true,
+            range_comment: true,
+            reply: true,
+            resolve: true,
+        }
+    );
+    let (_, git) = card(open_pull(false), github()).await;
+    let read = git.pull_request(42).await.unwrap();
+    assert!(read.abilities.update_methods.is_empty());
+    assert_eq!(read.abilities.behind_by, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tab_updates_the_branch_with_the_method_chosen() {
+    let (fake, git) = card(open_pull(true), github()).await;
+    git.run_pull_request_action(42, "update-branch", None, Some("rebase"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.runAction"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "action": "update-branch", "updateMethod": "rebase"})
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn viewed_marks_are_read_and_set_on_the_host() {
+    let (fake, git) = card(open_pull(false), github()).await;
+    assert_eq!(
+        git.pull_request_viewed(42).await.unwrap(),
+        vec![
+            FileViewed {
+                path: "src/a.rs".to_owned(),
+                state: "viewed".to_owned()
+            },
+            FileViewed {
+                path: "src/b.rs".to_owned(),
+                state: "dismissed".to_owned()
+            },
+        ]
+    );
+    git.set_pull_request_viewed(
+        42,
+        vec![
+            ("src/a.rs".to_owned(), false),
+            ("src/c.rs".to_owned(), true),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.setFilesViewed"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "files": [{"path": "src/a.rs", "viewed": false}, {"path": "src/c.rs", "viewed": true}]})
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn review_threads_are_read_with_their_comments_and_can_be_answered_resolved_and_paged() {
+    let (fake, git) = card(open_pull(false), github()).await;
+    let comment = |id: &str, body: &str| ThreadComment {
+        id: id.to_owned(),
+        author: Some("ann".to_owned()),
+        body: body.to_owned(),
+        at: "2026-12-01T10:00:00.000Z".to_owned(),
+    };
+    assert_eq!(
+        git.pull_request_threads(42).await.unwrap(),
+        vec![ReviewThread {
+            id: "t1".to_owned(),
+            path: "src/a.rs".to_owned(),
+            line: Some(7),
+            side: "right".to_owned(),
+            resolved: false,
+            outdated: true,
+            comments: vec![comment("c1", "First"), comment("c2", "Second")],
+            comment_count: 3,
+            more: Some("next".to_owned()),
+            can_resolve: false,
+        }]
+    );
+    assert_eq!(
+        git.pull_request_thread_comments(42, "t1", "next")
+            .await
+            .unwrap(),
+        (vec![comment("c3", "Third")], None)
+    );
+    git.reply_to_thread(42, "t1", "Done").await.unwrap();
+    git.resolve_thread(42, "t1", true).await.unwrap();
+    let reference = json!({"projectId": "project-1", "repository": "owner/repo", "number": 42});
+    let with = |extra: Value| {
+        let mut payload = reference.clone();
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        payload
+    };
+    assert_eq!(
+        fake.payloads("pullRequests.threadComments"),
+        vec![with(json!({"threadId": "t1", "cursor": "next"}))]
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.replyToThread"),
+        vec![with(json!({"threadId": "t1", "body": "Done"}))]
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.setThreadResolution"),
+        vec![with(json!({"threadId": "t1", "resolved": true}))]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_review_carries_its_line_comments_as_t3_positions() {
+    let (fake, git) = card(open_pull(false), github()).await;
+    let comments = vec![
+        LineComment {
+            path: "src/a.rs".to_owned(),
+            position: ReviewPosition::Added { new_line: 4 },
+            start: Some(ReviewPosition::Context {
+                old_line: 1,
+                new_line: 2,
+                side: "right".to_owned(),
+            }),
+            body: "Range".to_owned(),
+        },
+        LineComment {
+            path: "src/a.rs".to_owned(),
+            position: ReviewPosition::Deleted { old_line: 9 },
+            start: None,
+            body: "Gone".to_owned(),
+        },
+    ];
+    git.submit_review(42, ReviewVerdict::RequestChanges, "Two things", &comments)
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.submitReview"),
+        vec![
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "verdict": "request-changes", "body": "Two things", "comments": [
+                {"path": "src/a.rs", "position": {"kind": "added", "newLine": 4},
+                    "startPosition": {"kind": "context", "oldLine": 1, "newLine": 2,
+                        "side": "right"},
+                    "body": "Range"},
+                {"path": "src/a.rs", "position": {"kind": "deleted", "oldLine": 9},
+                    "body": "Gone"},
+            ]})
+        ]
     );
 }

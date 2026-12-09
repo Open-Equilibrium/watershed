@@ -11,8 +11,9 @@ pub(crate) mod pull_request;
 pub use issue::{IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary};
 
 pub use pull_request::{
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,
-    ReviewVerdict, TimelineEvent,
+    FileViewed, LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, TimelineEvent,
 };
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
