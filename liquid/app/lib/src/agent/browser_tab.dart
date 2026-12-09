@@ -169,7 +169,7 @@ class _BrowserTabState extends State<BrowserTab> {
     if (url != null &&
         !status.loading &&
         status.failure == null &&
-        browserMayShow(url)) {
+        (url.isScheme('http') || url.isScheme('https'))) {
       widget.history.visit(url, status.title, DateTime.now());
     }
     setState(() {});

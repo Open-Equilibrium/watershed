@@ -242,6 +242,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(history.recent.single.url, docs);
     expect(history.recent.single.title, 'Docs');
+    engine.finished(BrowserStatus(url: Uri.parse('about:blank')));
+    await tester.pumpAndSettle();
+    expect(history.recent.single.url, docs);
   });
 
   testWidgets(

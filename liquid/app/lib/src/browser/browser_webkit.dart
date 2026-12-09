@@ -84,9 +84,17 @@ class WebKitBrowserEngine implements BrowserEngine {
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame ?? false) {
-              _failure = browserFailureOf(error.errorCode, error.description);
+              final failure = browserFailureOf(
+                error.errorCode,
+                error.description,
+              );
+              _failure = failure;
               unawaited(
-                _changed(url: error.url, loading: false, finished: true),
+                _changed(
+                  url: failure == null ? null : error.url,
+                  loading: false,
+                  finished: true,
+                ),
               );
             }
           },
