@@ -8,12 +8,13 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueDetail,
-    IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
-    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot,
-    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
-    TimelineEvent, Turn, UsageLimits, Watch,
+    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
+    IssueScope, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing, Permissions,
+    ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary, Refs,
+    Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -679,5 +680,53 @@ impl Git {
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
         self.call(GitCall::Issue(reference.clone())).await
+    }
+
+    pub async fn issue_comments(
+        &self,
+        reference: &IssueRef,
+        cursor: &str,
+    ) -> Result<(Vec<IssueComment>, Option<String>), String> {
+        self.call(GitCall::IssueComments {
+            reference: reference.clone(),
+            cursor: cursor.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn comment_on_issue(&self, reference: &IssueRef, body: &str) -> Result<(), String> {
+        self.call(GitCall::CommentOnIssue {
+            reference: reference.clone(),
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {
+        self.call(GitCall::UpdateIssue {
+            reference: reference.clone(),
+            edit: edit.clone(),
+        })
+        .await
+    }
+
+    pub async fn set_issue_state(&self, reference: &IssueRef, state: &str) -> Result<(), String> {
+        self.call(GitCall::SetIssueState {
+            reference: reference.clone(),
+            state: state.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn issue_candidates(
+        &self,
+        scope: &IssueScope,
+        query: Option<&str>,
+    ) -> Result<IssueCandidates, String> {
+        self.call(GitCall::IssueCandidates {
+            scope: scope.clone(),
+            query: query.map(str::to_owned),
+        })
+        .await
     }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
+import 'src/agent/issue_views.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
@@ -77,6 +78,10 @@ Future<void> main() async {
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
+  final issueViewsFile = SettingsFile(File('$settings/issue_views.json'));
+  issueViews
+    ..restore(await issueViewsFile.load())
+    ..saveTo = issueViewsFile.save;
   final surface = ValueNotifier(launch);
   runApp(
     LiquidApp(

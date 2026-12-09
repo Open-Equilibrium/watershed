@@ -6,11 +6,13 @@ use crate::api::git::{BridgeIssueRef, BridgeIssueSummary, issue_summary};
 fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_characters_written_out() {
     let summary = issue_summary(IssueSummary {
         reference: IssueRef {
+            project_id: "project-1".to_owned(),
             tracker: "github".to_owned(),
             host: "github.com".to_owned(),
             scope: "owner/repo".to_owned(),
             key: "7".to_owned(),
         },
+        project_title: "repo".to_owned(),
         display_key: "#7".to_owned(),
         title: "Crash\u{200b}on start".to_owned(),
         url: "https://github.com/owner/repo/issues/7".to_owned(),
@@ -26,11 +28,13 @@ fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_charact
         summary,
         BridgeIssueSummary {
             reference: BridgeIssueRef {
+                project_id: "project-1".to_owned(),
                 tracker: "github".to_owned(),
                 host: "github.com".to_owned(),
                 scope: "owner/repo".to_owned(),
                 key: "7".to_owned(),
             },
+            project_title: "repo".to_owned(),
             display_key: "#7".to_owned(),
             title: "Crash<U+200B>on start".to_owned(),
             url: "https://github.com/owner/repo/issues/7".to_owned(),
@@ -42,5 +46,58 @@ fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_charact
             assignees: vec!["ana".to_owned()],
             comments: 3,
         }
+    );
+}
+
+#[test]
+fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
+    use crate::api::git::issue_detail;
+    use meta_harness_core::{IssueAbilities, IssueDetail};
+    let heart = "Love it \u{2764}\u{fe0f}";
+    let detail = issue_detail(IssueDetail {
+        summary: IssueSummary {
+            reference: IssueRef {
+                project_id: "p".to_owned(),
+                tracker: "github".to_owned(),
+                host: "github.com".to_owned(),
+                scope: "o/r".to_owned(),
+                key: "7".to_owned(),
+            },
+            project_title: "repo".to_owned(),
+            display_key: "#7".to_owned(),
+            title: heart.to_owned(),
+            url: String::new(),
+            state: "open".to_owned(),
+            state_name: "Open".to_owned(),
+            author: None,
+            updated: String::new(),
+            labels: vec!["good \u{200d} first".to_owned()],
+            assignees: vec!["ana".to_owned()],
+            comments: 0,
+        },
+        body: heart.to_owned(),
+        comments: Vec::new(),
+        comments_cursor: None,
+        comments_unavailable: false,
+        events: Vec::new(),
+        linked: Vec::new(),
+        states: vec!["Open".to_owned(), "Won\u{200d}t fix".to_owned()],
+        can: IssueAbilities::default(),
+    });
+    assert_eq!(detail.summary.title, "Love it \u{2764}<U+FE0F>");
+    assert_eq!(detail.raw_title, heart);
+    assert_eq!(detail.raw_body, heart);
+    assert_eq!(detail.labels[0].value, "good \u{200d} first");
+    assert_eq!(detail.labels[0].shown, "good <U+200D> first");
+    assert_eq!(detail.states[1].value, "Won\u{200d}t fix");
+}
+
+#[test]
+fn assignee_choices_carry_the_login_the_issue_holds() {
+    use crate::api::git::assignee_choice;
+    let choice = assignee_choice(("MDQ6VXNlcjE=".to_owned(), "ana".to_owned()));
+    assert_eq!(
+        (choice.value.as_str(), choice.shown.as_str()),
+        ("ana", "ana")
     );
 }

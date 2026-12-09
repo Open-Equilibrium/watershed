@@ -30,7 +30,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
   - Recently used pages kept across launches; voice input in the annotation editor; “Open separate preview window”; the “…” menu's move entry, to open on this computer or in another host's browser; agent-opened previews with their cursor.
 - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
 - Files: Office and notebook previews, editing, context menus, drag to the composer.
-- Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
+- Issues: linking an issue to a thread (`thread.issue.link`) and the linked threads; reactions; new issues and templates; Load more past the first 50; Update and Rename saved view; remembered filters; Filter by tracker; the internal or public audience of a comment and its saved draft.
 - Workflows: questions and answers, queue, resume, cancel, definition editor.
 - Usage: limits, daily chart, prices.
 - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.

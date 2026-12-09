@@ -1311,8 +1311,65 @@ class FakeGit with CallHooks implements GitBackend {
   BridgeIssueListing issueListing = const BridgeIssueListing(
     issues: [],
     problems: [],
+    projects: [],
+    scopes: [],
   );
   BridgeIssueDetail? issueDetail;
+  final issueDetails = <String, BridgeIssueDetail>{};
+  BridgeIssueCommentPage issuePage = const BridgeIssueCommentPage(comments: []);
+  BridgeIssueCandidates issueChoices = const BridgeIssueCandidates(
+    labels: [],
+    assignees: [],
+    truncated: false,
+  );
+
+  @override
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  ) async {
+    calls.add('issue ${reference.key} older $cursor');
+    return issuePage;
+  }
+
+  @override
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async {
+    await hook('commentOnIssue');
+    calls.add('issue ${reference.key} comment $body');
+  }
+
+  @override
+  Future<void> updateIssue(
+    BridgeIssueRef reference,
+    BridgeIssueEdit edit,
+  ) async {
+    await hook('updateIssue');
+    calls.add(
+      [
+        'issue ${reference.key} update',
+        if (edit.title case final title?) 'title=$title',
+        if (edit.body case final body?) 'body=$body',
+        if (edit.labels case final labels?) 'labels=${labels.join(',')}',
+        if (edit.assignees case final people?) 'assignees=${people.join(',')}',
+      ].join(' '),
+    );
+  }
+
+  @override
+  Future<void> setIssueState(BridgeIssueRef reference, String state) async {
+    await hook('setIssueState');
+    calls.add('issue ${reference.key} state $state');
+  }
+
+  @override
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  }) async {
+    calls.add('candidates ${scope.scope}');
+    await hook('issueCandidates');
+    return issueChoices;
+  }
 
   @override
   Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
@@ -1322,17 +1379,23 @@ class FakeGit with CallHooks implements GitBackend {
         query.state,
         query.involvement,
         query.query,
+        if (query.labels.isNotEmpty) 'labels=${query.labels.join(',')}',
+        if (query.assignee case final assignee?) 'assignee=$assignee',
+        if (query.sort case final sort?) 'sort=$sort',
+        if (query.hiddenProjects.isNotEmpty)
+          'hidden=${query.hiddenProjects.join(',')}',
       ].whereType<String>().join(' '),
     );
+    final listed = issueListing;
     await hook('issues');
-    return issueListing;
+    return listed;
   }
 
   @override
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
     calls.add('issue ${reference.key}');
     await hook('issue');
-    return issueDetail!;
+    return issueDetails[reference.key] ?? issueDetail!;
   }
 
   @override

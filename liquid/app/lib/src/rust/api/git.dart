@@ -8,8 +8,8 @@ import 'events.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `changed_files`, `file_patch`, `issue_summary`, `new`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `assignee_choice`, `changed_files`, `choice`, `core_ref`, `file_patch`, `issue_comment`, `issue_detail`, `issue_ref`, `issue_summary`, `new`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
@@ -30,6 +30,11 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required bool worktree,
   });
 
+  Future<void> commentOnIssue({
+    required BridgeIssueRef reference,
+    required String body,
+  });
+
   Future<void> commentOnPullRequest({
     required PlatformInt64 number,
     required String body,
@@ -40,6 +45,16 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<void> init();
 
   Future<BridgeIssueDetail> issue({required BridgeIssueRef reference});
+
+  Future<BridgeIssueCandidates> issueCandidates({
+    required BridgeIssueScope scope,
+    String? query,
+  });
+
+  Future<BridgeIssueCommentPage> issueComments({
+    required BridgeIssueRef reference,
+    required String cursor,
+  });
 
   Future<BridgeIssueListing> issues({required BridgeIssueQuery query});
 
@@ -95,6 +110,11 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required PlatformInt64 limit,
   });
 
+  Future<void> setIssueState({
+    required BridgeIssueRef reference,
+    required String state,
+  });
+
   Future<BridgeGitStatus> status();
 
   Future<void> submitPullRequestReview({
@@ -112,6 +132,11 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<String> uncommittedPatch({
     required String path,
     required bool hideWhitespace,
+  });
+
+  Future<void> updateIssue({
+    required BridgeIssueRef reference,
+    required BridgeIssueEdit edit,
   });
 
   Stream<BridgeGitStatus> watch();
@@ -296,14 +321,159 @@ class BridgeGitStatus {
           pullRequest == other.pullRequest;
 }
 
+class BridgeIssueCandidates {
+  final List<BridgeIssueChoice> labels;
+  final List<BridgeIssueChoice> assignees;
+  final bool truncated;
+
+  const BridgeIssueCandidates({
+    required this.labels,
+    required this.assignees,
+    required this.truncated,
+  });
+
+  @override
+  int get hashCode => labels.hashCode ^ assignees.hashCode ^ truncated.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueCandidates &&
+          runtimeType == other.runtimeType &&
+          labels == other.labels &&
+          assignees == other.assignees &&
+          truncated == other.truncated;
+}
+
+class BridgeIssueChoice {
+  final String value;
+  final String shown;
+
+  const BridgeIssueChoice({required this.value, required this.shown});
+
+  @override
+  int get hashCode => value.hashCode ^ shown.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueChoice &&
+          runtimeType == other.runtimeType &&
+          value == other.value &&
+          shown == other.shown;
+}
+
+class BridgeIssueComment {
+  final String id;
+  final String? author;
+  final String body;
+  final String at;
+  final bool internal;
+
+  const BridgeIssueComment({
+    required this.id,
+    this.author,
+    required this.body,
+    required this.at,
+    required this.internal,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      author.hashCode ^
+      body.hashCode ^
+      at.hashCode ^
+      internal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueComment &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          author == other.author &&
+          body == other.body &&
+          at == other.at &&
+          internal == other.internal;
+}
+
+class BridgeIssueCommentPage {
+  final List<BridgeIssueComment> comments;
+  final String? more;
+
+  const BridgeIssueCommentPage({required this.comments, this.more});
+
+  @override
+  int get hashCode => comments.hashCode ^ more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueCommentPage &&
+          runtimeType == other.runtimeType &&
+          comments == other.comments &&
+          more == other.more;
+}
+
 class BridgeIssueDetail {
   final BridgeIssueSummary summary;
   final String body;
+  final List<BridgeIssueComment> comments;
+  final String? commentsCursor;
+  final bool commentsUnavailable;
+  final List<BridgeIssueEvent> events;
+  final List<BridgeIssueLinkedPullRequest> linked;
+  final List<BridgeIssueChoice> states;
+  final String rawTitle;
+  final String rawBody;
+  final List<BridgeIssueChoice> labels;
+  final List<BridgeIssueChoice> assignees;
+  final bool canComment;
+  final bool canEdit;
+  final bool canLabel;
+  final bool canAssign;
+  final bool canSetState;
 
-  const BridgeIssueDetail({required this.summary, required this.body});
+  const BridgeIssueDetail({
+    required this.summary,
+    required this.body,
+    required this.comments,
+    this.commentsCursor,
+    required this.commentsUnavailable,
+    required this.events,
+    required this.linked,
+    required this.states,
+    required this.rawTitle,
+    required this.rawBody,
+    required this.labels,
+    required this.assignees,
+    required this.canComment,
+    required this.canEdit,
+    required this.canLabel,
+    required this.canAssign,
+    required this.canSetState,
+  });
 
   @override
-  int get hashCode => summary.hashCode ^ body.hashCode;
+  int get hashCode =>
+      summary.hashCode ^
+      body.hashCode ^
+      comments.hashCode ^
+      commentsCursor.hashCode ^
+      commentsUnavailable.hashCode ^
+      events.hashCode ^
+      linked.hashCode ^
+      states.hashCode ^
+      rawTitle.hashCode ^
+      rawBody.hashCode ^
+      labels.hashCode ^
+      assignees.hashCode ^
+      canComment.hashCode ^
+      canEdit.hashCode ^
+      canLabel.hashCode ^
+      canAssign.hashCode ^
+      canSetState.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -311,17 +481,145 @@ class BridgeIssueDetail {
       other is BridgeIssueDetail &&
           runtimeType == other.runtimeType &&
           summary == other.summary &&
-          body == other.body;
+          body == other.body &&
+          comments == other.comments &&
+          commentsCursor == other.commentsCursor &&
+          commentsUnavailable == other.commentsUnavailable &&
+          events == other.events &&
+          linked == other.linked &&
+          states == other.states &&
+          rawTitle == other.rawTitle &&
+          rawBody == other.rawBody &&
+          labels == other.labels &&
+          assignees == other.assignees &&
+          canComment == other.canComment &&
+          canEdit == other.canEdit &&
+          canLabel == other.canLabel &&
+          canAssign == other.canAssign &&
+          canSetState == other.canSetState;
+}
+
+class BridgeIssueEdit {
+  final String? title;
+  final String? body;
+  final List<String>? labels;
+  final List<String>? assignees;
+
+  const BridgeIssueEdit({this.title, this.body, this.labels, this.assignees});
+
+  @override
+  int get hashCode =>
+      title.hashCode ^ body.hashCode ^ labels.hashCode ^ assignees.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueEdit &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          body == other.body &&
+          labels == other.labels &&
+          assignees == other.assignees;
+}
+
+class BridgeIssueEvent {
+  final String id;
+  final String kind;
+  final String? actor;
+  final String at;
+  final String? detail;
+  final String? referenceUrl;
+
+  const BridgeIssueEvent({
+    required this.id,
+    required this.kind,
+    this.actor,
+    required this.at,
+    this.detail,
+    this.referenceUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      actor.hashCode ^
+      at.hashCode ^
+      detail.hashCode ^
+      referenceUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueEvent &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          actor == other.actor &&
+          at == other.at &&
+          detail == other.detail &&
+          referenceUrl == other.referenceUrl;
+}
+
+class BridgeIssueLinkedPullRequest {
+  final String repository;
+  final PlatformInt64 number;
+  final String title;
+  final String url;
+  final String state;
+  final bool draft;
+  final bool closes;
+
+  const BridgeIssueLinkedPullRequest({
+    required this.repository,
+    required this.number,
+    required this.title,
+    required this.url,
+    required this.state,
+    required this.draft,
+    required this.closes,
+  });
+
+  @override
+  int get hashCode =>
+      repository.hashCode ^
+      number.hashCode ^
+      title.hashCode ^
+      url.hashCode ^
+      state.hashCode ^
+      draft.hashCode ^
+      closes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueLinkedPullRequest &&
+          runtimeType == other.runtimeType &&
+          repository == other.repository &&
+          number == other.number &&
+          title == other.title &&
+          url == other.url &&
+          state == other.state &&
+          draft == other.draft &&
+          closes == other.closes;
 }
 
 class BridgeIssueListing {
   final List<BridgeIssueSummary> issues;
   final List<String> problems;
+  final List<BridgeIssueProject> projects;
+  final List<BridgeIssueScope> scopes;
 
-  const BridgeIssueListing({required this.issues, required this.problems});
+  const BridgeIssueListing({
+    required this.issues,
+    required this.problems,
+    required this.projects,
+    required this.scopes,
+  });
 
   @override
-  int get hashCode => issues.hashCode ^ problems.hashCode;
+  int get hashCode =>
+      issues.hashCode ^ problems.hashCode ^ projects.hashCode ^ scopes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -329,22 +627,57 @@ class BridgeIssueListing {
       other is BridgeIssueListing &&
           runtimeType == other.runtimeType &&
           issues == other.issues &&
-          problems == other.problems;
+          problems == other.problems &&
+          projects == other.projects &&
+          scopes == other.scopes;
+}
+
+class BridgeIssueProject {
+  final String id;
+  final String title;
+
+  const BridgeIssueProject({required this.id, required this.title});
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueProject &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title;
 }
 
 class BridgeIssueQuery {
   final String state;
   final String involvement;
   final String? query;
+  final List<String> labels;
+  final String? assignee;
+  final String? sort;
+  final List<String> hiddenProjects;
 
   const BridgeIssueQuery({
     required this.state,
     required this.involvement,
     this.query,
+    required this.labels,
+    this.assignee,
+    this.sort,
+    required this.hiddenProjects,
   });
 
   @override
-  int get hashCode => state.hashCode ^ involvement.hashCode ^ query.hashCode;
+  int get hashCode =>
+      state.hashCode ^
+      involvement.hashCode ^
+      query.hashCode ^
+      labels.hashCode ^
+      assignee.hashCode ^
+      sort.hashCode ^
+      hiddenProjects.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -353,16 +686,22 @@ class BridgeIssueQuery {
           runtimeType == other.runtimeType &&
           state == other.state &&
           involvement == other.involvement &&
-          query == other.query;
+          query == other.query &&
+          labels == other.labels &&
+          assignee == other.assignee &&
+          sort == other.sort &&
+          hiddenProjects == other.hiddenProjects;
 }
 
 class BridgeIssueRef {
+  final String projectId;
   final String tracker;
   final String host;
   final String scope;
   final String key;
 
   const BridgeIssueRef({
+    required this.projectId,
     required this.tracker,
     required this.host,
     required this.scope,
@@ -371,21 +710,55 @@ class BridgeIssueRef {
 
   @override
   int get hashCode =>
-      tracker.hashCode ^ host.hashCode ^ scope.hashCode ^ key.hashCode;
+      projectId.hashCode ^
+      tracker.hashCode ^
+      host.hashCode ^
+      scope.hashCode ^
+      key.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeIssueRef &&
           runtimeType == other.runtimeType &&
+          projectId == other.projectId &&
           tracker == other.tracker &&
           host == other.host &&
           scope == other.scope &&
           key == other.key;
 }
 
+class BridgeIssueScope {
+  final String projectId;
+  final String tracker;
+  final String host;
+  final String scope;
+
+  const BridgeIssueScope({
+    required this.projectId,
+    required this.tracker,
+    required this.host,
+    required this.scope,
+  });
+
+  @override
+  int get hashCode =>
+      projectId.hashCode ^ tracker.hashCode ^ host.hashCode ^ scope.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueScope &&
+          runtimeType == other.runtimeType &&
+          projectId == other.projectId &&
+          tracker == other.tracker &&
+          host == other.host &&
+          scope == other.scope;
+}
+
 class BridgeIssueSummary {
   final BridgeIssueRef reference;
+  final String projectTitle;
   final String displayKey;
   final String title;
   final String url;
@@ -399,6 +772,7 @@ class BridgeIssueSummary {
 
   const BridgeIssueSummary({
     required this.reference,
+    required this.projectTitle,
     required this.displayKey,
     required this.title,
     required this.url,
@@ -414,6 +788,7 @@ class BridgeIssueSummary {
   @override
   int get hashCode =>
       reference.hashCode ^
+      projectTitle.hashCode ^
       displayKey.hashCode ^
       title.hashCode ^
       url.hashCode ^
@@ -431,6 +806,7 @@ class BridgeIssueSummary {
       other is BridgeIssueSummary &&
           runtimeType == other.runtimeType &&
           reference == other.reference &&
+          projectTitle == other.projectTitle &&
           displayKey == other.displayKey &&
           title == other.title &&
           url == other.url &&
