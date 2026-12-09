@@ -327,8 +327,16 @@ pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
         let result = self.client.call("issues.list", payload(query)).await?;
-        let projects = self.shell_projects().await?;
-        Ok(listing_of(&result, projects))
+        match self.shell_projects().await {
+            Ok(projects) => Ok(listing_of(&result, projects)),
+            Err(error) => {
+                let mut listing = listing_of(&result, Vec::new());
+                listing
+                    .problems
+                    .push(format!("Could not read the projects: {error}"));
+                Ok(listing)
+            }
+        }
     }
 
     async fn shell_projects(&self) -> Result<Vec<(String, String)>, String> {

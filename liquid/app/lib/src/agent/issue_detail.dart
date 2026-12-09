@@ -40,8 +40,11 @@ class IssueDetailView extends StatefulWidget {
     super.key,
     required this.state,
     required this.detail,
+    required this.reads,
     required this.onChanged,
   });
+
+  final int reads;
 
   final SessionState state;
   final BridgeIssueDetail detail;
@@ -81,7 +84,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   @override
   void didUpdateWidget(IssueDetailView old) {
     super.didUpdateWidget(old);
-    if (!identical(old.detail, widget.detail)) {
+    if (old.reads != widget.reads) {
       _labels = _detail.labels;
       _people = _detail.assignees;
       _older.clear();
@@ -107,6 +110,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           widget.onChanged();
         } on Object catch (error) {
           widget.state.notify(NoticeLevel.error, '$failure. $error');
+          widget.onChanged();
         }
         if (mounted) setState(() => _busy = false);
       });

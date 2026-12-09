@@ -137,6 +137,8 @@ class _IssuesPageState extends State<IssuesPage> {
     });
   }
 
+  var _reads = 0;
+
   Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => widget
       .state
       .git
@@ -144,7 +146,10 @@ class _IssuesPageState extends State<IssuesPage> {
       .backend
       .issue(reference)
       .then<BridgeIssueDetail?>(
-        (detail) => detail,
+        (detail) {
+          _reads++;
+          return detail;
+        },
         onError: (Object error) {
           widget.state.notify(
             NoticeLevel.error,
@@ -502,6 +507,7 @@ class _IssuesPageState extends State<IssuesPage> {
         return IssueDetailView(
           state: widget.state,
           detail: detail,
+          reads: _reads,
           onChanged: () => unawaited(_refreshDetail()),
         );
       }

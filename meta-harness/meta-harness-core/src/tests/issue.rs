@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::fake_t3::{chunk, ok};
+use super::fake_t3::{chunk, fail, ok};
 use super::git::checkout_in;
 use crate::git::issue::{IssueEdit, IssueQuery, IssueRef};
 
@@ -227,4 +227,26 @@ async fn an_issue_takes_comments_edits_and_a_new_state_and_pages_older_comments(
             "scope": "owner/repo", "query": "an"})
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_issue_list_keeps_its_issues_when_the_projects_cannot_be_read() {
+    let mut entry = issue();
+    entry["projectId"] = json!("project-1");
+    entry["projectTitle"] = json!("repo");
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {},
+        "entries": [entry], "errors": []});
+    let (_, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![fail(id, json!("shell down"))],
+            "issues.list" => vec![ok(id, listing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git.issues(&IssueQuery::default()).await.unwrap();
+    assert_eq!(listed.issues.len(), 1);
+    assert!(listed.projects.is_empty());
+    assert_eq!(listed.problems.len(), 1, "{:?}", listed.problems);
 }

@@ -379,4 +379,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(git.calls.where((call) => call.contains(' comment ')).length, 1);
   });
+
+  testWidgets('a label edit the tracker refuses reads the issue again, so the '
+      'picker shows what the tracker holds', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueChoices = const BridgeIssueCandidates(
+        labels: [BridgeIssueChoice(value: 'perf', shown: 'perf')],
+        assignees: [],
+        truncated: false,
+      );
+    await tap(tester, find.text('Crash on start'));
+    git.failures['updateIssue'] = StateError('refused');
+    await tap(tester, find.byKey(const Key('issue labels')));
+    await tap(tester, find.text('perf').last);
+    expectOne(find.text('good<U+200D>first'));
+    expect(git.calls.where((call) => call == 'issue 7').length, 2);
+  });
 }
