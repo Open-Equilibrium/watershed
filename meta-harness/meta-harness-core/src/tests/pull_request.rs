@@ -441,8 +441,8 @@ fn open_pull(behind: bool) -> Value {
         "open",
         false,
         "mergeable",
-        &["merge", "close", "update-branch"],
-        &["merge", "close", "update-branch"],
+        &["merge", "close", "update-branch", "delete-branch"],
+        &["merge", "close", "update-branch", "delete-branch"],
         &json!([]),
     );
     pull["headSha"] = json!("abc123");

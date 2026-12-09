@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
@@ -28,6 +29,7 @@ void main() {
     List<BridgePullRequestFile> files = const [],
     List<BridgeTimelineEvent> timeline = const [],
     String? action,
+    BridgePullRequestDetail? detail,
   }) async {
     final git = FakeGit()
       ..changedFiles = [...files]
@@ -41,7 +43,7 @@ void main() {
         body: PullRequestView(
           state: state,
           pr: _pr,
-          detail: pullRequestDetailOf(action: action),
+          detail: detail ?? pullRequestDetailOf(action: action),
         ),
       ),
       size: const Size(800, 900),
@@ -155,5 +157,100 @@ void main() {
       ),
     );
     expect(git.calls, contains('pr 7 merge merge=squash'));
+  });
+
+  Future<void> openMore(WidgetTester tester) =>
+      tap(tester, find.byKey(const Key('pull request menu')));
+
+  testWidgets('a draft offers Ready for review; the … menu converts an open '
+      'one to a draft and copies its link and number', (tester) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        draft: true,
+        action: 'ready',
+        actions: ['ready', 'draft'],
+      ),
+    );
+    await tap(tester, find.text('Ready for review'));
+    expect(git.calls, contains('pr 7 ready merge=null'));
+
+    git = await pump(tester, detail: pullRequestDetailOf(actions: ['draft']));
+    await openMore(tester);
+    await tap(tester, find.text('Convert to draft'));
+    expect(git.calls, contains('pr 7 draft merge=null'));
+    await openMore(tester);
+    await tap(tester, find.text('Copy link'));
+    await openMore(tester);
+    await tap(tester, find.text('Copy PR number'));
+    expect(copied, ['https://github.com/o/r/pull/7', '#7']);
+  });
+
+  testWidgets('Close asks again in the menu, Confirm close?, and a closed one '
+      'reopens', (tester) async {
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(actions: ['close']),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Close pull request'));
+    expect(git.calls, isEmpty);
+    await tap(tester, find.text('Confirm close?'));
+    expect(git.calls, contains('pr 7 close merge=null'));
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(state: 'closed', actions: ['reopen']),
+    );
+    await openMore(tester);
+    expectNone(find.text('Close pull request'));
+    await tap(tester, find.text('Reopen pull request'));
+    expect(git.calls, contains('pr 7 reopen merge=null'));
+  });
+
+  testWidgets('Delete branch on a merged pull request asks first', (
+    tester,
+  ) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(state: 'merged', actions: ['delete-branch']),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Delete branch'));
+    expectOne(find.text('Delete branch feature?'));
+    expect(git.calls, isEmpty);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(ActionDialog),
+        matching: find.text('Delete branch'),
+      ),
+    );
+    expect(git.calls, contains('pr 7 delete-branch merge=null'));
+  });
+
+  testWidgets('a branch behind its base offers T3\'s Update branch and '
+      'Update with rebase', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        updateMethods: ['merge', 'rebase'],
+        behindBy: 2,
+      ),
+    );
+    await tap(tester, find.byKey(const Key('pull request behind')));
+    expectOne(find.text('This branch is out-of-date with main by 2 commits.'));
+    await tap(tester, find.text('Update with rebase'));
+    expect(git.calls, contains('pr 7 update-branch merge=null update=rebase'));
   });
 }

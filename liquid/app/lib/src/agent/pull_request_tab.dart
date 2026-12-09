@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
@@ -169,6 +170,8 @@ class _PullRequestViewState extends State<PullRequestView> {
                     onPressed: () =>
                         unawaited(openInBrowser(widget.state, pr.url)),
                   ),
+                  if (detail case final detail?)
+                    PullRequestMoreMenu(state: widget.state, detail: detail),
                 ],
               ),
               Row(
@@ -178,6 +181,8 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Text(presentation.label, style: muted),
                   if (detail case final detail?) ...[
                     Text(detail.base, style: numbers),
+                    if (detail.updateMethods.isNotEmpty)
+                      PullRequestBehind(state: widget.state, detail: detail),
                     Icon(LucideIcons.arrowLeft, size: 14, color: ws.textMuted),
                     Text(detail.head, style: numbers),
                   ],
@@ -209,6 +214,17 @@ class _PullRequestViewState extends State<PullRequestView> {
                       SecondaryButton(
                         label: 'Merge',
                         onPressed: () => unawaited(_merge(detail)),
+                      ),
+                    if (detail.action == 'ready')
+                      SecondaryButton(
+                        label: 'Ready for review',
+                        onPressed: () => unawaited(
+                          runPullRequestActionFor(
+                            widget.state,
+                            detail,
+                            'ready',
+                          ),
+                        ),
                       ),
                   ],
                 ),

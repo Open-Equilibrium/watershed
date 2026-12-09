@@ -751,8 +751,12 @@ fn abilities(pull: &Value, state: &str) -> PullRequestAbilities {
         && pull["baseComparison"] == "behind"
         && pull["mergeability"] == "mergeable";
     let review = &capabilities["review"];
+    let mut actions = granted("actions");
+    if capabilities["deleteBranch"] != true {
+        actions.retain(|action| action != "delete-branch");
+    }
     PullRequestAbilities {
-        actions: granted("actions"),
+        actions,
         update_methods: if behind {
             granted("updateMethods")
         } else {
