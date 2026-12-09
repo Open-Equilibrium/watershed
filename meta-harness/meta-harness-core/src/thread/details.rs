@@ -14,6 +14,12 @@ pub struct LocalServer {
     pub terminal: bool,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileShell {
+    pub folder: String,
+    pub reveal: Option<String>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct HostResources {
     pub cpu_utilization: Option<f64>,
@@ -376,6 +382,37 @@ impl Thread {
                 "shell.openInEditor",
                 json!({"cwd": self.folder(), "editor": editor}),
             )
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn file_shell(&self) -> Result<FileShell, String> {
+        let config = self.client.call("server.getConfig", json!({})).await?;
+        Ok(FileShell {
+            folder: self.folder(),
+            reveal: (config["shellRevealInFileManager"] == true)
+                .then(|| config["shellRevealInFileManagerKind"].as_str())
+                .flatten()
+                .map(str::to_owned),
+        })
+    }
+
+    pub async fn open_path(&self, path: &str, editor: &str, reveal: bool) -> Result<(), String> {
+        let relative = std::path::Path::new(path);
+        if path.is_empty()
+            || !relative
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(format!("{path} is not a path inside this thread's folder"));
+        }
+        let target = std::path::Path::new(&self.folder()).join(relative);
+        let mut payload = json!({"cwd": target.to_string_lossy(), "editor": editor});
+        if reveal {
+            payload["reveal"] = json!(true);
+        }
+        self.client
+            .call("shell.openInEditor", payload)
             .await
             .map(|_| ())
     }

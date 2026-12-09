@@ -23,8 +23,8 @@ mod terminal;
 
 pub(crate) use details::routine;
 pub use details::{
-    Automation, HostResources, LocalServer, Pace, RunStatus, Schedule, ScheduleKind, UsageLimits,
-    UsageWindow,
+    Automation, FileShell, HostResources, LocalServer, Pace, RunStatus, Schedule, ScheduleKind,
+    UsageLimits, UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};

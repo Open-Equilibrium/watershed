@@ -1329,6 +1329,21 @@ impl AgentSession {
         run(self.thread.read_file(&path)).map(BridgeFileContents::from)
     }
 
+    pub fn files_write(&self, path: String, contents: String) -> Result<(), String> {
+        run(self.thread.write_file(&path, &contents))
+    }
+
+    pub fn file_shell(&self) -> Result<crate::api::files::BridgeFileShell, String> {
+        run(self.thread.file_shell()).map(|shell| crate::api::files::BridgeFileShell {
+            folder: shell.folder,
+            reveal: shell.reveal,
+        })
+    }
+
+    pub fn open_path(&self, path: String, editor: String, reveal: bool) -> Result<(), String> {
+        run(self.thread.open_path(&path, &editor, reveal))
+    }
+
     pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
     }

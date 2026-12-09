@@ -265,6 +265,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<BridgeFileShell> fileShell();
+
   Future<BridgeFileAsset> filesAsset({required String path});
 
   Future<BridgeFileListing> filesList({String? directory});
@@ -280,6 +282,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required bool wholeWord,
     required bool regex,
   });
+
+  Future<void> filesWrite({required String path, required String contents});
 
   Future<String> fork({required PlatformInt64 turn});
 
@@ -311,6 +315,12 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<BridgeModelChoice?> model();
 
   Future<void> openInEditor({required String editor});
+
+  Future<void> openPath({
+    required String path,
+    required String editor,
+    required bool reveal,
+  });
 
   Future<void> previewClose();
 
