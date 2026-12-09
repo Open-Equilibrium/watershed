@@ -183,6 +183,9 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     ];
     if (changed.isEmpty) return;
     final before = {for (final path in changed) path: _viewed[path]};
+    final folded = {
+      for (final path in changed) path: _collapsed.contains(path),
+    };
     setState(() {
       _lastTicked = key;
       for (final path in changed) {
@@ -212,6 +215,11 @@ class _PullRequestCodeState extends State<PullRequestCode> {
             _viewed.remove(path);
           } else {
             _viewed[path] = state;
+          }
+          if (folded[path] == true) {
+            _collapsed.add(path);
+          } else {
+            _collapsed.remove(path);
           }
         }
       });

@@ -52,6 +52,7 @@ Future<void> runPullRequestActionFor(
   SessionState state,
   BridgePullRequestDetail detail,
   String action, {
+  required Future<void> Function() refresh,
   String? mergeMethod,
   String? updateMethod,
 }) async {
@@ -71,7 +72,7 @@ Future<void> runPullRequestActionFor(
       '${pullRequestActionFailed(action, singular)}. $error',
     );
   }
-  await git.readPullRequest();
+  await refresh();
 }
 
 String _host(String url) {
@@ -91,10 +92,12 @@ class PullRequestMoreMenu extends StatefulWidget {
     super.key,
     required this.state,
     required this.detail,
+    required this.refresh,
   });
 
   final SessionState state;
   final BridgePullRequestDetail detail;
+  final Future<void> Function() refresh;
 
   @override
   State<PullRequestMoreMenu> createState() => _PullRequestMoreMenuState();
@@ -124,8 +127,12 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
 
   bool _can(String action) => widget.detail.actions.contains(action);
 
-  Future<void> _run(String action) =>
-      runPullRequestActionFor(widget.state, widget.detail, action);
+  Future<void> _run(String action) => runPullRequestActionFor(
+    widget.state,
+    widget.detail,
+    action,
+    refresh: widget.refresh,
+  );
 
   Future<void> _copy(String text, String what) async {
     try {
@@ -177,8 +184,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         MenuRow(
           label: 'Refresh',
           icon: LucideIcons.refreshCw,
-          onTap: () =>
-              choose(() => unawaited(widget.state.git.value.readPullRequest())),
+          onTap: () => choose(() => unawaited(widget.refresh())),
         ),
         if (draftToggle) ...[
           MenuRow(
@@ -255,10 +261,12 @@ class PullRequestBehind extends StatelessWidget {
     super.key,
     required this.state,
     required this.detail,
+    required this.refresh,
   });
 
   final SessionState state;
   final BridgePullRequestDetail detail;
+  final Future<void> Function() refresh;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +287,7 @@ class PullRequestBehind extends StatelessWidget {
           detail,
           'update-branch',
           updateMethod: method,
+          refresh: refresh,
         ),
       ),
       entries: (choose) => [

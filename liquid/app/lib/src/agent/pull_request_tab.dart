@@ -69,11 +69,13 @@ class PullRequestView extends StatefulWidget {
     required this.state,
     required this.pr,
     required this.detail,
+    this.onRefresh,
   });
 
   final SessionState state;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<PullRequestView> createState() => _PullRequestViewState();
@@ -91,6 +93,9 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   GitBackend get _backend => widget.state.git.value.backend;
 
+  Future<void> _refresh() =>
+      (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
+
   String get _singular {
     final status = widget.state.git.value.status.value;
     return status == null ? 'pull request' : terminologyFor(status).singular;
@@ -98,13 +103,11 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
   _readFiles() async {
+    final viewed = _backend
+        .pullRequestViewed(widget.pr.number)
+        .catchError((Object _) => const <BridgeFileViewed>[]);
     final files = await _backend.pullRequestFiles(widget.pr.number);
-    final viewed = widget.detail?.viewedFiles == null
-        ? const <BridgeFileViewed>[]
-        : await _backend
-              .pullRequestViewed(widget.pr.number)
-              .catchError((Object _) => const <BridgeFileViewed>[]);
-    return (files, viewed);
+    return (files, await viewed);
   }
 
   void _reloadTimeline() => setState(() {
@@ -189,7 +192,11 @@ class _PullRequestViewState extends State<PullRequestView> {
                         unawaited(openInBrowser(widget.state, pr.url)),
                   ),
                   if (detail case final detail?)
-                    PullRequestMoreMenu(state: widget.state, detail: detail),
+                    PullRequestMoreMenu(
+                      state: widget.state,
+                      detail: detail,
+                      refresh: _refresh,
+                    ),
                 ],
               ),
               Row(
@@ -200,7 +207,11 @@ class _PullRequestViewState extends State<PullRequestView> {
                   if (detail case final detail?) ...[
                     Text(detail.base, style: numbers),
                     if (detail.updateMethods.isNotEmpty)
-                      PullRequestBehind(state: widget.state, detail: detail),
+                      PullRequestBehind(
+                        state: widget.state,
+                        detail: detail,
+                        refresh: _refresh,
+                      ),
                     Icon(LucideIcons.arrowLeft, size: 14, color: ws.textMuted),
                     Text(detail.head, style: numbers),
                   ],
@@ -241,6 +252,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                             widget.state,
                             detail,
                             'ready',
+                            refresh: _refresh,
                           ),
                         ),
                       ),

@@ -360,4 +360,32 @@ void main() {
     await tap(tester, find.text('Update with rebase'));
     expect(git.calls, contains('pr 7 update-branch merge=null update=rebase'));
   });
+
+  testWidgets('ticks the host keeps load once the detail arrives, and a tick '
+      'that fails to save is undone with its fold', (tester) async {
+    final git = FakeGit()
+      ..changedFiles = [aFile]
+      ..viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'viewed')];
+    final state = SessionState(FakeAgentHost(git: git))
+      ..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    Future<void> show(BridgePullRequestDetail? detail) => pumpApp(
+      tester,
+      Scaffold(
+        body: PullRequestView(state: state, pr: _pr, detail: detail),
+      ),
+      size: const Size(800, 900),
+    );
+    await show(null);
+    await tester.pumpAndSettle();
+    await show(pullRequestDetailOf(viewedFiles: 'host'));
+    await tester.pumpAndSettle();
+    expectOne(find.text('1 / 1 viewed'));
+    expectNone(find.text('new'));
+
+    git.failures['setPullRequestViewed'] = StateError('offline');
+    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
+    expectOne(find.text('1 / 1 viewed'));
+    expectNone(find.text('new'));
+  });
 }

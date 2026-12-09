@@ -93,4 +93,23 @@ void main() {
       expectOne(find.text('No results'));
     },
   );
+
+  testWidgets('an action taken in a pull request opened from the page reads '
+      'it again, so its menu follows its new state', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listed: [summaryOf(number: 7, title: 'Add a feature')],
+    );
+    git.detail = pullRequestDetailOf(actions: ['close', 'reopen']);
+    await tap(tester, find.text('Add a feature'));
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    await tap(tester, find.text('Close pull request'));
+    git.detail = pullRequestDetailOf(
+      state: 'closed',
+      actions: ['close', 'reopen'],
+    );
+    await tap(tester, find.text('Confirm close?'));
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    expectOne(find.text('Reopen pull request'));
+  });
 }
