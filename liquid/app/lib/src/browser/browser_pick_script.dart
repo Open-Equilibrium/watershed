@@ -150,7 +150,7 @@ const pickScript = r'''(function (palette) {
   }
   function onMove(event) {
     var element = event.target === host ? null : pickIn(document, event.clientX, event.clientY);
-    if (element) place(hover, element.getBoundingClientRect());
+    if (element) place(hover, visibleRect(element));
     else hover.style.display = 'none';
   }
   function onDown(event) {
