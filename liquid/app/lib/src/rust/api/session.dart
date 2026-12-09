@@ -302,6 +302,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeHostResources> hostResources();
 
+  Future<String> htmlRenderPage({
+    required String attachment,
+    required String title,
+  });
+
   Future<String> id();
 
   Stream<BridgeLineage> lineageEvents();

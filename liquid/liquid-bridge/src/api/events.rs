@@ -53,6 +53,21 @@ pub struct BridgeItem {
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,
     pub opening: BridgeOpening,
+    pub render: Option<BridgeHtmlRender>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHtmlRender {
+    pub attachment_id: String,
+    pub title: String,
+    pub height: i64,
+    pub heights: Vec<BridgeRenderHeight>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeRenderHeight {
+    pub width: i64,
+    pub height: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
