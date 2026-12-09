@@ -1124,10 +1124,13 @@ class FakeSession with CallHooks implements SessionBackend {
     return BridgeFileContents(
       path: path,
       text: text,
-      truncated: false,
-      readOnly: false,
+      truncated: truncatedFiles.contains(path),
+      readOnly: readOnlyFiles.contains(path),
     );
   }
+
+  final truncatedFiles = <String>{};
+  final readOnlyFiles = <String>{};
 
   @override
   Future<BridgeFileAsset> readAsset(String path) async {

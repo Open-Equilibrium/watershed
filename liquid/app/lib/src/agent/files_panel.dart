@@ -15,6 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'card_editor.dart';
+import 'file_editor.dart';
 import 'file_preview.dart';
 import 'notebook_preview.dart';
 
@@ -109,6 +110,9 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
+  final _unsaved = ValueNotifier(false);
+  Future<bool> _writes = Future.value(true);
+  VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
   late final Future<BridgeFileShell?> _shell = widget.session
@@ -142,6 +146,7 @@ class _FilesPanelState extends State<FilesPanel> {
   void dispose() {
     widget.files.removeListener(_opened);
     _code.dispose();
+    _unsaved.dispose();
     super.dispose();
   }
 
@@ -164,8 +169,12 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     if (path == null || !mounted) return;
     _pendingLine = widget.files.line;
+    _flushEditor?.call();
+    _unsaved.value = false;
     final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
-    final reading = binary ? null : widget.session.readFile(path);
+    final reading = binary
+        ? null
+        : _writes.then((_) => widget.session.readFile(path));
     final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
@@ -184,6 +193,20 @@ class _FilesPanelState extends State<FilesPanel> {
         widget.onError('Could not save $path: $error');
       }
     }
+  }
+
+  Future<bool> _write(String path, String text) {
+    final done = _writes.then((_) async {
+      try {
+        await widget.session.writeFile(path, text);
+        return true;
+      } on Object {
+        if (mounted) widget.onError('Could not save file. Please try again.');
+        return false;
+      }
+    });
+    _writes = done;
+    return done;
   }
 
   Future<void> _openPath(
@@ -436,7 +459,7 @@ class _FilesPanelState extends State<FilesPanel> {
               ),
               child: Row(
                 children: [
-                  Expanded(
+                  Flexible(
                     child: Text(
                       file.path,
                       maxLines: 1,
@@ -447,6 +470,24 @@ class _FilesPanelState extends State<FilesPanel> {
                       ),
                     ),
                   ),
+                  ValueListenableBuilder(
+                    valueListenable: _unsaved,
+                    builder: (context, unsaved, _) => unsaved
+                        ? Container(
+                            key: const Key('file unsaved'),
+                            margin: const EdgeInsets.only(
+                              left: WsMetrics.space2,
+                            ),
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: context.ws.textMuted,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const Spacer(),
                   GhostButton(
                     label: 'Save file',
                     icon: LucideIcons.download,
@@ -461,7 +502,17 @@ class _FilesPanelState extends State<FilesPanel> {
                       padding: const EdgeInsets.all(WsMetrics.space3),
                       child: MarkdownView(text: file.text, chat: true),
                     )
-                  : _codeView(context, file),
+                  : file.truncated || file.readOnly
+                  ? _codeView(context, file)
+                  : FileEditor(
+                      key: ValueKey(file),
+                      path: file.path,
+                      text: file.text,
+                      line: _takeLine(),
+                      write: (text) => _write(file.path, text),
+                      unsaved: _unsaved,
+                      register: (flush) => _flushEditor = flush,
+                    ),
             ),
           ],
         );
@@ -496,6 +547,12 @@ class _FilesPanelState extends State<FilesPanel> {
           );
         },
       );
+
+  int? _takeLine() {
+    final line = _pendingLine;
+    _pendingLine = null;
+    return line;
+  }
 
   Widget _codeView(BuildContext context, BridgeFileContents file) {
     final ws = context.ws;

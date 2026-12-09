@@ -20,6 +20,7 @@ Future<void> _pump(
   FakeSession session,
   FilesController files, {
   ValueChanged<String>? onSaved,
+  ValueChanged<String>? onError,
   bool local = true,
   ValueChanged<String>? onAddToChat,
   Widget? beside,
@@ -37,7 +38,7 @@ Future<void> _pump(
                 session: session,
                 files: files,
                 onSaved: onSaved ?? (_) {},
-                onError: (_) {},
+                onError: onError ?? (_) {},
                 local: local,
                 onAddToChat: onAddToChat,
               ),
@@ -263,6 +264,71 @@ void main() {
     await tester.tap(find.text('Show more cells (4 remaining)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Show more cells'), findsNothing);
+  });
+
+  testWidgets(
+    'typing in a code file saves it half a second after the last key, as '
+    'T3 does',
+    (tester) async {
+      final session = FakeSession()
+        ..files['lib/main.dart'] = 'void main() {}\n';
+      final errors = <String>[];
+      final files = FilesController();
+      await _pump(tester, session, files, onError: errors.add);
+      files.open('lib/main.dart');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('file editor')),
+        'void main() { run(); }\n',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('file unsaved')), findsOneWidget);
+      expect(session.calls, isNot(contains('write file lib/main.dart')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(session.calls, contains('write file lib/main.dart'));
+      expect(session.files['lib/main.dart'], 'void main() { run(); }\n');
+      expect(find.byKey(const Key('file unsaved')), findsNothing);
+
+      session.writeError = StateError('refused');
+      await tester.enterText(find.byKey(const Key('file editor')), 'broken');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(errors, ['Could not save file. Please try again.']);
+      expect(find.byKey(const Key('file unsaved')), findsOneWidget);
+    },
+  );
+
+  testWidgets('opening another file saves the edit at once', (tester) async {
+    final session = FakeSession()
+      ..files.addAll({'a.dart': 'a\n', 'b.dart': 'b\n'});
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('a.dart');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('file editor')), 'edited\n');
+    files.open('b.dart');
+    await tester.pumpAndSettle();
+    final calls = session.calls;
+    expect(
+      calls.indexOf('write file a.dart'),
+      lessThan(calls.lastIndexOf('read file b.dart')),
+    );
+    expect(session.files['a.dart'], 'edited\n');
+  });
+
+  testWidgets('a read-only or cut-off file cannot be edited', (tester) async {
+    final session = FakeSession()
+      ..files.addAll({'locked.txt': 'x\n', 'big.log': 'y\n'})
+      ..readOnlyFiles.add('locked.txt')
+      ..truncatedFiles.add('big.log');
+    final files = FilesController();
+    await _pump(tester, session, files);
+    for (final path in ['locked.txt', 'big.log']) {
+      files.open(path);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('file editor')), findsNothing, reason: path);
+    }
   });
 
   testWidgets('a PDF file is drawn page by page', (tester) async {
