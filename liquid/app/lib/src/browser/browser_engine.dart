@@ -286,7 +286,12 @@ class BrowserPage extends ChangeNotifier {
       _picking = false;
       _selection = null;
     }
-    _status = status;
+    _status = BrowserStatus(
+      url: status.url ?? _status.url,
+      loading: status.loading,
+      canGoBack: status.canGoBack,
+      canGoForward: status.canGoForward,
+    );
     notifyListeners();
     if (finished) {
       unawaited(_engine.zoom(_zoom));

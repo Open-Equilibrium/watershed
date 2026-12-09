@@ -308,6 +308,23 @@ void main() {
     expectNone(find.byKey(const Key('browser progress')));
   });
 
+  testWidgets('Stop before a page answers keeps the address it was asked for', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser refresh')));
+    engine.navigated(const BrowserStatus());
+    await tester.pumpAndSettle();
+    expect(page.status.url, Uri.parse('https://example.com'));
+    expect(
+      tester
+          .widget<LiquidIconButton>(find.byKey(const Key('browser refresh')))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
   testWidgets('while a page loads, the refresh glyph turns', (tester) async {
     await show(tester, motion: true);
     await page.load(Uri.parse('https://example.com'));
