@@ -38,6 +38,13 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
         8_000,
         "a comment keeps 8,000 UTF-16 units, marked as truncated"
     );
+    assert!(
+        record["comment"]
+            .as_str()
+            .unwrap()
+            .ends_with("\n… truncated …"),
+        "a comment carries T3's truncation marker"
+    );
     assert_eq!(record["label"], format!("{}…", "x".repeat(47)));
     assert_eq!(record["elementIds"].as_array().unwrap().len(), 50);
 

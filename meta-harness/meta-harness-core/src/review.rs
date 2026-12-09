@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::util::{clamp, collapse, prefix, truncated};
+use crate::util::{TRUNCATED, clamp, collapse, prefix, truncated};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -24,7 +24,6 @@ const FENCE_LANGUAGE_MAX: usize = 64;
 const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
 const SAFE_INTEGER_MAX: u64 = (1 << 53) - 1;
-const TRUNCATED: &str = "\n… truncated …";
 
 pub(crate) fn entry(comment: &ReviewComment) -> Result<(String, Value), String> {
     if comment.section_id.is_empty() || comment.file_path.is_empty() {

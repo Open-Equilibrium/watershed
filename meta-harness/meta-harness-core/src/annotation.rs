@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::util::{clamp, collapse, prefix, truncated, units};
+use crate::util::{TRUNCATED, clamp, collapse, prefix, truncated, units};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -39,7 +39,6 @@ const COMMENT_MAX: usize = 8_000;
 const HTML_MAX: usize = 4_000;
 const STYLES_MAX: usize = 4_000;
 const ELEMENTS_MAX: usize = 50;
-const TRUNCATED: &str = " … truncated …";
 
 pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
     let id = crate::t3::fresh_id("preview-annotation");

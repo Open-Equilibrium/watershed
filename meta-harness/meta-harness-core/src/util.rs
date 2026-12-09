@@ -44,6 +44,8 @@ pub(crate) fn clamp(text: &str, max: usize) -> String {
     }
 }
 
+pub(crate) const TRUNCATED: &str = "\n… truncated …";
+
 pub(crate) fn truncated(text: &str, max: usize, marker: &str) -> String {
     if units(text) <= max {
         text.to_owned()
