@@ -499,7 +499,26 @@ pub struct AgentProject {
     pub(crate) root: String,
 }
 
+fn outgoing_of(
+    attachments: Vec<BridgeAttachment>,
+    review_comments: Vec<BridgeReviewComment>,
+    preview_annotations: Vec<BridgePreviewAnnotation>,
+) -> Outgoing {
+    Outgoing {
+        attachments: attachments.into_iter().map(Attachment::from).collect(),
+        review_comments: review_comments
+            .into_iter()
+            .map(ReviewComment::from)
+            .collect(),
+        preview_annotations: preview_annotations
+            .into_iter()
+            .map(PreviewAnnotation::from)
+            .collect(),
+    }
+}
+
 impl AgentProject {
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &self,
         text: String,
@@ -508,6 +527,8 @@ impl AgentProject {
         worktree: Option<String>,
         permissions: BridgePermissions,
         attachments: Vec<BridgeAttachment>,
+        review_comments: Vec<BridgeReviewComment>,
+        preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -519,11 +540,12 @@ impl AgentProject {
             },
             permissions: permissions_of(permissions),
             message_id: None,
-            attachments: attachments.into_iter().map(Attachment::from).collect(),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn start_built_in(
         &self,
         text: String,
@@ -532,6 +554,8 @@ impl AgentProject {
         worktree: Option<String>,
         permissions: BridgePermissions,
         attachments: Vec<BridgeAttachment>,
+        review_comments: Vec<BridgeReviewComment>,
+        preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -541,6 +565,8 @@ impl AgentProject {
             worktree,
             permissions,
             attachments,
+            review_comments,
+            preview_annotations,
         )
     }
 
@@ -554,9 +580,20 @@ impl AgentProject {
         worktree: Option<String>,
         permissions: BridgePermissions,
         attachments: Vec<BridgeAttachment>,
+        review_comments: Vec<BridgeReviewComment>,
+        preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<AgentSession, String> {
         let created_worktree = base.is_some();
-        let session = self.start(text, model, base, worktree, permissions, attachments)?;
+        let session = self.start(
+            text,
+            model,
+            base,
+            worktree,
+            permissions,
+            attachments,
+            review_comments,
+            preview_annotations,
+        )?;
         if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
             let _ = self.delete(session.id(), created_worktree);
             return Err(error);
@@ -864,18 +901,11 @@ impl AgentSession {
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<(), String> {
-        let outgoing = Outgoing {
-            attachments: attachments.into_iter().map(Attachment::from).collect(),
-            review_comments: review_comments
-                .into_iter()
-                .map(ReviewComment::from)
-                .collect(),
-            preview_annotations: preview_annotations
-                .into_iter()
-                .map(PreviewAnnotation::from)
-                .collect(),
-        };
-        run(self.thread.send_with(&text, steer, outgoing))
+        run(self.thread.send_with(
+            &text,
+            steer,
+            outgoing_of(attachments, review_comments, preview_annotations),
+        ))
     }
 
     pub fn stop(&self) -> Result<(), String> {

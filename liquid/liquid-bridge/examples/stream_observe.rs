@@ -71,7 +71,7 @@ fn main() {
                 workspace: Workspace::Checkout,
                 permissions: Permissions::FullAccess,
                 message_id: None,
-                attachments: Vec::new(),
+                outgoing: Default::default(),
             }))
             .expect("thread starts");
         let session = AgentSession::follow(thread, repo.to_string_lossy().into_owned());

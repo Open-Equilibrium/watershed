@@ -13,7 +13,8 @@ use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPat
 use crate::api::session::RUNTIME;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgeModelFavorite,
-    BridgePermissions, BridgeThreadChange, BridgeThreadSummary,
+    BridgePermissions, BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 
@@ -125,6 +126,8 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Some("main".to_owned()),
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
+            Vec::new(),
             Vec::new(),
         )
         .expect("session starts")
@@ -251,6 +254,8 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
             None,
             BridgePermissions::FullAccess,
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
         )
         .expect("session starts");
     let ordinary = begin(&project, "ordinary");
@@ -276,6 +281,8 @@ fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
         None,
         None,
         BridgePermissions::FullAccess,
+        Vec::new(),
+        Vec::new(),
         Vec::new(),
     );
     assert!(failed.is_err());
@@ -522,6 +529,8 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Some(worktree.to_string_lossy().into_owned()),
             BridgePermissions::FullAccess,
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -552,12 +561,75 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             None,
             BridgePermissions::FullAccess,
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
     assert_eq!(checkout.worktree().expect("the worktree"), None);
     let forked = checkout.fork(1).expect("forked from the first turn");
     assert_ne!(forked, checkout.id(), "a fork is a session of its own");
+    stop(service);
+}
+
+#[test]
+fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_message() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let comment = BridgeReviewComment {
+        section_id: "turn:1".to_owned(),
+        section_title: "Turn 1".to_owned(),
+        file_path: "contract.txt".to_owned(),
+        start_index: 0,
+        end_index: 1,
+        range_label: "+1".to_owned(),
+        text: "Rename this.".to_owned(),
+        diff: "+first".to_owned(),
+        fence_language: Some("diff".to_owned()),
+    };
+    let annotation = BridgePreviewAnnotation {
+        page_url: "http://localhost:3000/".to_owned(),
+        page_title: Some("Home".to_owned()),
+        comment: "Make this larger.".to_owned(),
+        elements: Vec::new(),
+    };
+    let session = project
+        .start(
+            "Please fix it".to_owned(),
+            scripted(),
+            Some("main".to_owned()),
+            None,
+            BridgePermissions::FullAccess,
+            Vec::new(),
+            vec![comment],
+            vec![annotation],
+        )
+        .expect("session starts");
+    follow_turns(&session, 1);
+
+    let downloads = fixture.0.join("Downloads");
+    std::fs::create_dir_all(&downloads).expect("downloads");
+    let folder = session
+        .export_record_to(&downloads, "host", "2026-11-15")
+        .expect("exported");
+    let thread: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(folder.join("thread.json")).expect("thread"))
+            .expect("json");
+    let message = thread["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .find(|m| {
+            m["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("Please fix it"))
+        })
+        .expect("T3 stores the first message");
+    let records = message["context"]["records"].as_array().expect("records");
+    let kinds: Vec<&str> = records.iter().filter_map(|r| r["kind"].as_str()).collect();
+    assert_eq!(kinds, ["review-comment", "preview-annotation"]);
+    assert_eq!(records[1]["comment"], "Make this larger.");
     stop(service);
 }
 
@@ -777,6 +849,8 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Some("main".to_owned()),
             None,
             BridgePermissions::Supervised,
+            Vec::new(),
+            Vec::new(),
             Vec::new(),
         )
         .expect("session starts");

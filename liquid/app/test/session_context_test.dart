@@ -20,6 +20,18 @@ BridgePreviewAnnotation annotationOf(String comment) => BridgePreviewAnnotation(
   ],
 );
 
+BridgeReviewComment reviewOf(String text) => BridgeReviewComment(
+  sectionId: 'turn:1',
+  sectionTitle: 'Turn 1',
+  filePath: 'src/app.rs',
+  startIndex: 2,
+  endIndex: 3,
+  rangeLabel: '+3 to +4',
+  text: text,
+  diff: '+let a = 1;',
+  fenceLanguage: 'diff',
+);
+
 void main() {
   late FakeAgentHost project;
   late SessionState state;
@@ -49,6 +61,29 @@ void main() {
 
       expect(
         project.session.previewAnnotations.single.comment,
+        'Make this larger.',
+      );
+    },
+  );
+
+  test(
+    'a draft send carries browser annotations and diff comments to the thread it starts',
+    () async {
+      final draft = SessionState(project)..chooseStartRoot(acmeRoot);
+      await draft.loadStart();
+
+      expect(
+        await draft.send(
+          'Please fix it',
+          reviewComments: [reviewOf('Rename this.')],
+          previewAnnotations: [annotationOf('Make this larger.')],
+        ),
+        isTrue,
+      );
+
+      expect(project.startReviewComments.single.text, 'Rename this.');
+      expect(
+        project.startPreviewAnnotations.single.comment,
         'Make this larger.',
       );
     },
