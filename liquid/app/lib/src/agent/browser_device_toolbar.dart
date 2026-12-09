@@ -78,10 +78,14 @@ class BrowserDeviceToolbar extends StatefulWidget {
   const BrowserDeviceToolbar({
     super.key,
     required this.viewport,
+    required this.aspectRatio,
+    required this.onAspectRatioChanged,
     required this.onChanged,
   });
 
   final DeviceViewport viewport;
+  final double? aspectRatio;
+  final ValueChanged<double?> onAspectRatioChanged;
   final ValueChanged<DeviceViewport?> onChanged;
 
   @override
@@ -93,6 +97,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
   final _height = TextEditingController();
   final _widthFocus = FocusNode(debugLabel: 'viewport width');
   final _heightFocus = FocusNode(debugLabel: 'viewport height');
+  bool? _byWidth;
 
   @override
   void initState() {
@@ -105,7 +110,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
   @override
   void didUpdateWidget(BrowserDeviceToolbar old) {
     super.didUpdateWidget(old);
-    _show(force: false);
+    _show(force: old.viewport != widget.viewport);
   }
 
   @override
@@ -137,8 +142,37 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
     final width = int.tryParse(_width.text);
     final height = int.tryParse(_height.text);
     if (width == null || height == null) return null;
-    if (!deviceViewportFits(width, height)) return null;
-    return (width: width, height: height, preset: null);
+    if (!deviceDimensionFits(width) || !deviceDimensionFits(height)) {
+      return null;
+    }
+    final size = _lockedSize(width, height);
+    if (!deviceViewportFits(size.width, size.height)) return null;
+    return (width: size.width, height: size.height, preset: null);
+  }
+
+  DeviceSize _lockedSize(int width, int height) {
+    final ratio = widget.aspectRatio;
+    final byWidth = _byWidth;
+    if (ratio == null || byWidth == null) return (width: width, height: height);
+    return sizeAtAspectRatio(
+      (byWidth ? width : height).toDouble(),
+      ratio,
+      byWidth: byWidth,
+    );
+  }
+
+  void _typedSize({required bool byWidth}) {
+    _byWidth = byWidth;
+    final ratio = widget.aspectRatio;
+    final typed = int.tryParse((byWidth ? _width : _height).text);
+    if (ratio != null && typed != null && deviceDimensionFits(typed)) {
+      final fit = sizeAtAspectRatio(typed.toDouble(), ratio, byWidth: byWidth);
+      writeText(
+        byWidth ? _height : _width,
+        TextEditingValue(text: '${byWidth ? fit.height : fit.width}'),
+      );
+    }
+    setState(() {});
   }
 
   DeviceViewport? _pending() {
@@ -167,10 +201,22 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
       height: base.width,
       preset: base.preset,
     ));
+    final ratio = widget.aspectRatio;
+    if (ratio != null) widget.onAspectRatioChanged(1 / ratio);
+  }
+
+  void _toggleLock() {
+    if (widget.aspectRatio != null) {
+      widget.onAspectRatioChanged(null);
+      return;
+    }
+    final typed = _typed();
+    if (typed != null) widget.onAspectRatioChanged(typed.width / typed.height);
   }
 
   Widget _sizeField(String name, TextEditingController text, FocusNode focus) {
     final ws = context.ws;
+    final byWidth = name == 'width';
     final invalid = _typed() == null;
     return Semantics(
       label: 'Viewport $name',
@@ -183,7 +229,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
           focusNode: focus,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => _typedSize(byWidth: byWidth),
           onSubmitted: (_) => _commit(),
           style: monoStyle(context, color: invalid ? ws.danger : ws.text),
           decoration: InputDecoration(
@@ -245,19 +291,26 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                           onTap: () => choose(preset),
                         ),
                     ],
-                    onSelected: (preset) => widget.onChanged(
-                      preset == null
-                          ? (
-                              width: viewport.width,
-                              height: viewport.height,
-                              preset: null,
-                            )
-                          : (
-                              width: preset.width,
-                              height: preset.height,
-                              preset: preset,
-                            ),
-                    ),
+                    onSelected: (preset) {
+                      widget.onChanged(
+                        preset == null
+                            ? (
+                                width: viewport.width,
+                                height: viewport.height,
+                                preset: null,
+                              )
+                            : (
+                                width: preset.width,
+                                height: preset.height,
+                                preset: preset,
+                              ),
+                      );
+                      if (preset != null && widget.aspectRatio != null) {
+                        widget.onAspectRatioChanged(
+                          preset.width / preset.height,
+                        );
+                      }
+                    },
                     trigger: (open) => SecondaryButton(
                       label: viewport.preset?.label ?? 'Responsive',
                       onPressed: open,
@@ -273,6 +326,18 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                   ),
                   _sizeField('height', _height, _heightFocus),
                   LiquidIconButton(
+                    key: const Key('aspect ratio lock'),
+                    icon: widget.aspectRatio == null
+                        ? LucideIcons.unlink2
+                        : LucideIcons.link2,
+                    on: widget.aspectRatio != null,
+                    tooltip: widget.aspectRatio == null
+                        ? 'Lock aspect ratio'
+                        : 'Unlock aspect ratio',
+                    disabledReason: 'Enter a size from 240 to 3840 pixels.',
+                    onPressed: _typed() == null ? null : _toggleLock,
+                  ),
+                  LiquidIconButton(
                     icon: LucideIcons.rotateCw,
                     tooltip: 'Rotate viewport',
                     onPressed: _rotate,
@@ -284,7 +349,10 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Close device toolbar',
-            onPressed: () => widget.onChanged(null),
+            onPressed: () {
+              widget.onChanged(null);
+              widget.onAspectRatioChanged(null);
+            },
           ),
         ],
       ),

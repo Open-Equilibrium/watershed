@@ -838,4 +838,66 @@ void main() {
     );
     expectOne(find.byKey(const Key('browser device toolbar')));
   });
+
+  Future<void> typeField(WidgetTester tester, String key, String text) async {
+    await tap(tester, find.byKey(Key(key)));
+    await tester.enterText(find.byKey(Key(key)), text);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> showSized(
+    WidgetTester tester,
+    String width,
+    String height,
+  ) async {
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await typeField(tester, 'viewport width', width);
+    await typeField(tester, 'viewport height', height);
+  }
+
+  testWidgets(
+    'the aspect-ratio lock keeps the ratio when a typed width changes '
+    'the height',
+    (tester) async {
+      await show(tester);
+      await showSized(tester, '800', '600');
+      await tap(tester, find.byTooltip('Lock aspect ratio'));
+      await typeField(tester, 'viewport width', '400');
+      expect(fieldText(tester, 'viewport height'), '300');
+      expect(pageSize(tester), const Size(400, 300));
+    },
+  );
+
+  testWidgets('Rotate turns the locked ratio with the page', (tester) async {
+    await show(tester);
+    await showSized(tester, '800', '600');
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tap(tester, find.byTooltip('Rotate viewport'));
+    await typeField(tester, 'viewport width', '300');
+    expect(fieldText(tester, 'viewport height'), '400');
+  });
+
+  testWidgets('a preset chosen under the lock locks the preset\'s ratio', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Mini'));
+    await typeField(tester, 'viewport width', '300');
+    expect(fieldText(tester, 'viewport height'), '400');
+  });
+
+  testWidgets('hiding the device toolbar releases the lock', (tester) async {
+    await show(tester);
+    await showSized(tester, '800', '600');
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tap(tester, find.byTooltip('Close device toolbar'));
+    await showDeviceToolbar(tester);
+    expectOne(find.byTooltip('Lock aspect ratio'));
+  });
 }

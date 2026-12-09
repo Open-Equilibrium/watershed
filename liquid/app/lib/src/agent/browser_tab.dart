@@ -403,6 +403,8 @@ class _BrowserTabState extends State<BrowserTab> {
             BrowserDeviceToolbar(
               key: ObjectKey(widget.page),
               viewport: viewport,
+              aspectRatio: widget.page.aspectRatio,
+              onAspectRatioChanged: widget.page.setAspectRatio,
               onChanged: widget.page.setViewport,
             ),
           Expanded(

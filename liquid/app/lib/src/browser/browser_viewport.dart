@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 const deviceViewportMin = 240;
 const deviceViewportMax = 3840;
 
@@ -35,9 +37,53 @@ typedef DeviceViewport = ({int width, int height, DevicePreset? preset});
 
 const deviceViewportMaxArea = 3840 * 2160;
 
+bool deviceDimensionFits(int value) =>
+    value >= deviceViewportMin && value <= deviceViewportMax;
+
 bool deviceViewportFits(int width, int height) =>
-    width >= deviceViewportMin &&
-    width <= deviceViewportMax &&
-    height >= deviceViewportMin &&
-    height <= deviceViewportMax &&
+    deviceDimensionFits(width) &&
+    deviceDimensionFits(height) &&
     width * height <= deviceViewportMaxArea;
+
+typedef DeviceSize = ({int width, int height});
+
+DeviceSize sizeAtAspectRatio(
+  double desired,
+  double ratio, {
+  required bool byWidth,
+}) {
+  if (byWidth) {
+    final minimum = math
+        .max(deviceViewportMin * ratio, deviceViewportMin.toDouble())
+        .ceil();
+    final maximum = math
+        .min(
+          math.min(deviceViewportMax * ratio, deviceViewportMax.toDouble()),
+          math.sqrt(deviceViewportMaxArea * ratio),
+        )
+        .floor();
+    var width = math.min(maximum, math.max(minimum, desired.round()));
+    var height = (width / ratio).round();
+    while (width * height > deviceViewportMaxArea && width > minimum) {
+      width -= 1;
+      height = (width / ratio).round();
+    }
+    return (width: width, height: height);
+  }
+  final minimum = math
+      .max(deviceViewportMin / ratio, deviceViewportMin.toDouble())
+      .ceil();
+  final maximum = math
+      .min(
+        math.min(deviceViewportMax / ratio, deviceViewportMax.toDouble()),
+        math.sqrt(deviceViewportMaxArea / ratio),
+      )
+      .floor();
+  var height = math.min(maximum, math.max(minimum, desired.round()));
+  var width = (height * ratio).round();
+  while (width * height > deviceViewportMaxArea && height > minimum) {
+    height -= 1;
+    width = (height * ratio).round();
+  }
+  return (width: width, height: height);
+}

@@ -130,6 +130,8 @@ abstract final class LucideIcons {
   static const rotateCcw = IconData(0xe148, fontFamily: _family);
   static const rotateCw = IconData(0xe149, fontFamily: _family);
   static const link = IconData(0xe102, fontFamily: _family);
+  static const link2 = IconData(0xe103, fontFamily: _family);
+  static const unlink2 = IconData(0xe19d, fontFamily: _family);
   static const fileText = IconData(0xe0cc, fontFamily: _family);
   static const externalLink = IconData(0xe0b9, fontFamily: _family);
   static const fileSpreadsheet = IconData(0xe326, fontFamily: _family);
