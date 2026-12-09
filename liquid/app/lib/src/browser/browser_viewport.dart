@@ -109,13 +109,12 @@ DeviceSize resizeFreeform(
   DeviceSize start,
   Offset delta,
   DeviceResizeEdge edge, {
-  double zoom = 1,
   double? aspectRatio,
 }) {
   final horizontal = edge.sx * delta.dx;
   final vertical = edge.sy * delta.dy;
-  final desiredWidth = start.width.toDouble() + horizontal / zoom;
-  final desiredHeight = start.height.toDouble() + vertical / zoom;
+  final desiredWidth = start.width.toDouble() + horizontal;
+  final desiredHeight = start.height.toDouble() + vertical;
   if (aspectRatio != null) {
     final controlsWidth = horizontal != 0 || (edge.sx != 0 && edge.sy == 0);
     final controlsHeight = vertical != 0 || (edge.sy != 0 && edge.sx == 0);
@@ -164,11 +163,10 @@ DeviceSize resizeFromRail(
   Offset pointer,
   Size available,
   DeviceResizeEdge edge, {
-  double zoom = 1,
   double? aspectRatio,
 }) {
-  final startWidth = start.width.toDouble() * zoom;
-  final startHeight = start.height.toDouble() * zoom;
+  final startWidth = start.width.toDouble();
+  final startHeight = start.height.toDouble();
   final desiredWidth = edge.sx > 0
       ? _fromEnd(startWidth, pointer.dx, available.width)
       : edge.sx < 0
@@ -184,7 +182,6 @@ DeviceSize resizeFromRail(
       edge.sy * (desiredHeight - startHeight),
     ),
     edge,
-    zoom: zoom,
     aspectRatio: aspectRatio,
   );
 }

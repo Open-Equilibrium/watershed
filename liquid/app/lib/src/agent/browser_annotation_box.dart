@@ -151,22 +151,18 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
 }
 
 class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
-  BrowserAnnotationLayout(this.pageAnchor, this.viewport);
+  BrowserAnnotationLayout(this.pageAnchor, this.viewport, this.scroll);
 
   final Rect pageAnchor;
   final DeviceViewport? viewport;
+  final Offset scroll;
 
   Rect _panelAnchor(Size panel) {
     final device = viewport;
-    final DeviceFrameFit frame = device == null
-        ? (origin: Offset.zero, scale: 1.0)
-        : deviceFrameFit(device, panel);
-    return Rect.fromLTWH(
-      frame.origin.dx + pageAnchor.left * frame.scale,
-      frame.origin.dy + pageAnchor.top * frame.scale,
-      pageAnchor.width * frame.scale,
-      pageAnchor.height * frame.scale,
-    );
+    final origin = device == null
+        ? Offset.zero
+        : deviceFrameOrigin(device, panel) - scroll;
+    return pageAnchor.shift(origin);
   }
 
   @override
@@ -211,5 +207,7 @@ class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(BrowserAnnotationLayout old) =>
-      old.pageAnchor != pageAnchor || old.viewport != viewport;
+      old.pageAnchor != pageAnchor ||
+      old.viewport != viewport ||
+      old.scroll != scroll;
 }

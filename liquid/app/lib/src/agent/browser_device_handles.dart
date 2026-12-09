@@ -18,7 +18,6 @@ class DeviceResizeHandles extends StatefulWidget {
     super.key,
     required this.viewport,
     required this.drawn,
-    required this.scale,
     required this.area,
     required this.aspectRatio,
     required this.onChanged,
@@ -26,7 +25,6 @@ class DeviceResizeHandles extends StatefulWidget {
 
   final DeviceViewport viewport;
   final Rect drawn;
-  final double scale;
   final Size area;
   final double? aspectRatio;
   final ValueChanged<DeviceViewport> onChanged;
@@ -67,7 +65,6 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       details.globalPosition - drag.from,
       widget.area,
       drag.edge,
-      zoom: widget.scale > 0 ? widget.scale : 1,
       aspectRatio: widget.aspectRatio,
     );
     widget.onChanged(
@@ -108,6 +105,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
 
   @override
   Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
     children: [
       for (final edge in DeviceResizeEdge.values) _handle(context, edge),
       if (_drag != null || _stepping) _sizeBadge(context),

@@ -57,6 +57,7 @@ class _BrowserTabState extends State<BrowserTab> {
   final _findText = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'browser find');
   final _annotateFocus = FocusNode(debugLabel: 'browser annotate');
+  final _deviceScroll = DeviceScroll();
   final _bodyKey = GlobalKey();
   final _pageKey = GlobalKey();
   var _finding = false;
@@ -106,6 +107,7 @@ class _BrowserTabState extends State<BrowserTab> {
     _findText.dispose();
     _findFocus.dispose();
     _annotateFocus.dispose();
+    _deviceScroll.dispose();
     super.dispose();
   }
 
@@ -229,6 +231,7 @@ class _BrowserTabState extends State<BrowserTab> {
             viewport: viewport,
             aspectRatio: widget.page.aspectRatio,
             onChanged: widget.page.setViewport,
+            scroll: _deviceScroll,
             child: view,
           );
   }
@@ -429,10 +432,15 @@ class _BrowserTabState extends State<BrowserTab> {
                   Positioned.fill(
                     child: Offstage(
                       offstage: anchor == null,
-                      child: CustomSingleChildLayout(
-                        delegate: BrowserAnnotationLayout(
-                          anchor ?? Rect.zero,
-                          viewport,
+                      child: ListenableBuilder(
+                        listenable: _deviceScroll.changes,
+                        builder: (context, child) => CustomSingleChildLayout(
+                          delegate: BrowserAnnotationLayout(
+                            anchor ?? Rect.zero,
+                            viewport,
+                            _deviceScroll.offset,
+                          ),
+                          child: child,
                         ),
                         child: BrowserAnnotationBox(
                           enabled: anchor != null,

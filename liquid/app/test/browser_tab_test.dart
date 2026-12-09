@@ -718,7 +718,7 @@ void main() {
   });
 
   testWidgets(
-    'with the device toolbar on, the comment box sits beside the picked element at the preset\'s scale',
+    'with the device toolbar on, the comment box sits beside the picked element at the page\'s size',
     (tester) async {
       await show(tester);
       await typeAddress(tester, 'example.com');
@@ -750,18 +750,82 @@ void main() {
     },
   );
 
-  testWidgets('a device preset lays the page out at its size, drawn to fit '
-      'the panel, and Responsive keeps that size', (tester) async {
+  testWidgets('a preset larger than the panel is shown at its size and '
+      'scrolls, instead of scaling', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    expect(before.size, const Size(1024, 1366));
+    await tester.dragFrom(const Offset(800, 450), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    final scrolled = tester.getRect(find.byKey(const Key('browser view')));
+    expect(before.top - scrolled.top, closeTo(200, 20));
+    expect(scrolled.size, before.size);
+  });
+
+  testWidgets('the comment box follows a device frame that scrolls', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        elements: [
+          pickedElement(rect: {'x': 40, 'y': 300, 'width': 120, 'height': 40}),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pageBefore = tester.getTopLeft(find.byKey(const Key('browser view')));
+    final before = tester.getTopLeft(
+      find.byKey(const Key('browser annotation box')),
+    );
+    await tester.dragFrom(const Offset(800, 450), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    final pageAfter = tester.getTopLeft(find.byKey(const Key('browser view')));
+    final after = tester.getTopLeft(
+      find.byKey(const Key('browser annotation box')),
+    );
+    expect(pageBefore.dy - pageAfter.dy, greaterThan(50));
+    expect(before.dy - after.dy, closeTo(pageBefore.dy - pageAfter.dy, 0.5));
+    expect(after.dx, closeTo(before.dx, 0.5));
+  });
+
+  testWidgets('the resize handles stay on the frame edges while it scrolls', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    await tester.dragFrom(const Offset(800, 450), const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    final page = tester.getRect(find.byKey(const Key('browser view')));
+    expect(page.left, lessThan(before.left));
+    expect(
+      tester.getRect(find.byKey(const Key('viewport resize east rail'))).left,
+      closeTo(page.right, 0.5),
+    );
+  });
+
+  testWidgets('a device preset lays the page out at its size, and Responsive '
+      'keeps that size', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await showDeviceToolbar(tester);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPhone SE'));
     expect(pageSize(tester), const Size(375, 667));
-    expect(
-      tester.getRect(find.byKey(const Key('browser view'))).height,
-      lessThan(667),
-    );
+    expect(tester.getRect(find.byKey(const Key('browser view'))).height, 667);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('Responsive'));
     expect(pageSize(tester), const Size(375, 667));
@@ -965,7 +1029,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    await showSized(tester, '800', '600');
+    await showSized(tester, '640', '480');
     await tap(tester, find.byTooltip('Lock aspect ratio'));
     await tester.drag(
       find.byKey(const Key('viewport resize southEast')),
@@ -974,7 +1038,7 @@ void main() {
     await tester.pumpAndSettle();
     final width = int.parse(fieldText(tester, 'viewport width'));
     final height = int.parse(fieldText(tester, 'viewport height'));
-    expect(width, greaterThan(800));
+    expect(width, greaterThan(640));
     expect(width / height, closeTo(4 / 3, 0.01));
   });
 

@@ -29,23 +29,29 @@ Size _frameArea(Size panel) => Size(
   math.max(0.0, panel.height - _frameInset),
 );
 
-typedef DeviceFrameFit = ({Offset origin, double scale});
-
-DeviceFrameFit deviceFrameFit(DeviceViewport viewport, Size panel) {
+Offset deviceFrameOrigin(DeviceViewport viewport, Size panel) {
   final area = _frameArea(panel);
-  final scale = math.min(
-    1.0,
-    math.min(area.width / viewport.width, area.height / viewport.height),
+  return Offset(
+    _frameInset + math.max(0.0, (area.width - viewport.width) / 2),
+    math.max(0.0, (area.height - viewport.height) / 2),
   );
-  final drawnWidth = viewport.width * scale;
-  final drawnHeight = viewport.height * scale;
-  return (
-    origin: Offset(
-      _frameInset + (area.width - drawnWidth) / 2,
-      (area.height - drawnHeight) / 2,
-    ),
-    scale: scale,
+}
+
+class DeviceScroll {
+  final vertical = ScrollController();
+  final horizontal = ScrollController();
+
+  Listenable get changes => Listenable.merge([vertical, horizontal]);
+
+  Offset get offset => Offset(
+    horizontal.hasClients ? horizontal.offset : 0.0,
+    vertical.hasClients ? vertical.offset : 0.0,
   );
+
+  void dispose() {
+    vertical.dispose();
+    horizontal.dispose();
+  }
 }
 
 class DeviceViewportFrame extends StatelessWidget {
@@ -54,52 +60,75 @@ class DeviceViewportFrame extends StatelessWidget {
     required this.viewport,
     required this.aspectRatio,
     required this.onChanged,
+    required this.scroll,
     required this.child,
   });
 
   final DeviceViewport viewport;
   final double? aspectRatio;
   final ValueChanged<DeviceViewport> onChanged;
+  final DeviceScroll scroll;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final panel = box.biggest;
-      final fit = deviceFrameFit(viewport, panel);
+      final origin = deviceFrameOrigin(viewport, panel);
+      final width = viewport.width.toDouble();
+      final height = viewport.height.toDouble();
+      final contentWidth = math.max(
+        panel.width,
+        origin.dx + width + deviceHandleRail,
+      );
+      final contentHeight = math.max(
+        panel.height,
+        origin.dy + height + deviceHandleRail,
+      );
       return Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _frameInset,
-              0,
-              _frameInset,
-              _frameInset,
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
+          SingleChildScrollView(
+            controller: scroll.vertical,
+            child: SizedBox(
+              height: contentHeight,
+              child: SingleChildScrollView(
+                controller: scroll.horizontal,
+                scrollDirection: Axis.horizontal,
                 child: SizedBox(
-                  width: viewport.width.toDouble(),
-                  height: viewport.height.toDouble(),
-                  child: child,
+                  width: contentWidth,
+                  height: contentHeight,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: origin.dx,
+                        top: origin.dy,
+                        child: SizedBox(
+                          width: width,
+                          height: height,
+                          child: child,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           Positioned.fill(
-            child: DeviceResizeHandles(
-              viewport: viewport,
-              drawn: Rect.fromLTWH(
-                fit.origin.dx,
-                fit.origin.dy,
-                viewport.width * fit.scale,
-                viewport.height * fit.scale,
+            child: ListenableBuilder(
+              listenable: scroll.changes,
+              builder: (context, _) => DeviceResizeHandles(
+                viewport: viewport,
+                drawn: Rect.fromLTWH(
+                  origin.dx - scroll.offset.dx,
+                  origin.dy - scroll.offset.dy,
+                  width,
+                  height,
+                ),
+                area: _frameArea(panel),
+                aspectRatio: aspectRatio,
+                onChanged: onChanged,
               ),
-              scale: fit.scale,
-              area: _frameArea(panel),
-              aspectRatio: aspectRatio,
-              onChanged: onChanged,
             ),
           ),
         ],
