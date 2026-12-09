@@ -124,7 +124,15 @@ Map<String, Object?> pickedElement({
     'width': 200,
     'height': 40,
   },
-}) => {'tagName': tag, 'htmlPreview': '<$tag>Docs</$tag>', 'rect': rect};
+  Object? selector,
+  Object? styles,
+}) => {
+  'tagName': tag,
+  'htmlPreview': '<$tag>Docs</$tag>',
+  'rect': rect,
+  'selector': ?selector,
+  'styles': ?styles,
+};
 
 String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
     jsonEncode({
