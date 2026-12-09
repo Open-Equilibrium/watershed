@@ -60,8 +60,22 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
-  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId);
+  Future<void> answerWorkflow(
+    String runId,
+    String name,
+    String choice,
+    String? reason,
+  );
+  Future<void> resumeWorkflow(String runId);
+  Future<void> cancelWorkflow(String runId);
+  Future<BridgeWorkflowDefinitions> workflowDefinitions();
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+    String name,
+    String source,
+  );
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name);
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -563,10 +577,39 @@ class RustHostBackend implements HostBackend {
   @override
   Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
   @override
-  Future<List<BridgeWorkflowRun>> workflowRuns() => _host.workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   @override
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);
+  @override
+  Future<void> answerWorkflow(
+    String runId,
+    String name,
+    String choice,
+    String? reason,
+  ) => _host.answerWorkflow(
+    runId: runId,
+    name: name,
+    choice: choice,
+    reason: reason,
+  );
+  @override
+  Future<void> resumeWorkflow(String runId) =>
+      _host.resumeWorkflow(runId: runId);
+  @override
+  Future<void> cancelWorkflow(String runId) =>
+      _host.cancelWorkflow(runId: runId);
+  @override
+  Future<BridgeWorkflowDefinitions> workflowDefinitions() =>
+      _host.workflowDefinitions();
+  @override
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+    String name,
+    String source,
+  ) => _host.saveWorkflowDefinition(name: name, source: source);
+  @override
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name) =>
+      _host.deleteWorkflowDefinition(name: name);
   @override
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();

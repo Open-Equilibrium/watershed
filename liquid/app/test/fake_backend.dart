@@ -81,6 +81,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     worktreeOnDelete: false,
     worktreeOnMerge: false,
     worktreeUnchanged: false,
+    workflows: true,
   );
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -353,14 +354,28 @@ class FakeAgentHost with CallHooks implements HostBackend {
     problems: [],
   );
 
-  List<BridgeWorkflowRun> workflowList = [];
+  BridgeWorkflowInbox workflowInbox = const BridgeWorkflowInbox(
+    runs: [],
+    questions: [],
+  );
   BridgeWorkflowDetail? workflowDetail;
+  BridgeWorkflowDefinitions workflowFiles = const BridgeWorkflowDefinitions(
+    directory: '/home/.t3/workflows',
+    single: false,
+    files: [],
+    problems: [],
+  );
+  BridgeWorkflowWrite workflowWrite = const BridgeWorkflowWrite(
+    changed: true,
+    problems: [],
+  );
+  Object? workflowError;
 
   @override
-  Future<List<BridgeWorkflowRun>> workflowRuns() async {
+  Future<BridgeWorkflowInbox> workflowRuns() async {
     calls.add('workflows');
     await hook('workflows');
-    return workflowList;
+    return workflowInbox;
   }
 
   @override
@@ -368,6 +383,53 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('workflow $runId');
     await hook('workflow');
     return workflowDetail!;
+  }
+
+  @override
+  Future<void> answerWorkflow(
+    String runId,
+    String name,
+    String choice,
+    String? reason,
+  ) async {
+    calls.add(['answer $runId $name $choice', ?reason].join(' '));
+    await hook('answer');
+    if (workflowError case final error?) throw error;
+  }
+
+  @override
+  Future<void> resumeWorkflow(String runId) async {
+    calls.add('resume $runId');
+    if (workflowError case final error?) throw error;
+  }
+
+  @override
+  Future<void> cancelWorkflow(String runId) async {
+    calls.add('cancel $runId');
+    if (workflowError case final error?) throw error;
+  }
+
+  @override
+  Future<BridgeWorkflowDefinitions> workflowDefinitions() async {
+    calls.add('workflow files');
+    return workflowFiles;
+  }
+
+  @override
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+    String name,
+    String source,
+  ) async {
+    calls.add('save workflow $name');
+    if (workflowError case final error?) throw error;
+    return workflowWrite;
+  }
+
+  @override
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name) async {
+    calls.add('delete workflow $name');
+    if (workflowError case final error?) throw error;
+    return workflowWrite;
   }
 
   @override

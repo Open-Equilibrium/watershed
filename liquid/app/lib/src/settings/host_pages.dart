@@ -301,6 +301,41 @@ class _DaysFieldState extends State<_DaysField> {
   );
 }
 
+class LabsPane extends StatelessWidget {
+  const LabsPane({super.key, required this.host});
+
+  final HostBackend host;
+
+  @override
+  Widget build(BuildContext context) => HostSettingsPane(
+    host: host,
+    title: 'Labs',
+    builder: (context, settings, save) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SettingsSectionTitle('Beta'),
+        SettingRow.text(
+          workflowsText,
+          control: SettingSwitch(
+            key: const Key('workflows-enabled'),
+            value: settings.workflows,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+const workflowsText = SettingText(
+  'Workflows',
+  "Run multi-step workflows from files in the workflows folder of this server's T3 home. While off, nothing in that folder runs; runs wait until it is on again.",
+);
+
+const labsTexts = [workflowsText];
+
 const addProjectStartsInText = SettingText(
   'Add project starts in',
   'Leave empty to use "~/" when the Add Project browser opens.',

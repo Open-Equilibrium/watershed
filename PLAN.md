@@ -31,7 +31,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
 - Files: Office and notebook previews, editing, context menus, drag to the composer.
 - Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
-- Workflows: questions and answers, queue, resume, cancel, definition editor.
+- Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: limits, daily chart, prices.
 - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
 - Mermaid diagrams, once a renderer passes the [supply-chain check](SECURITY.md#supply-chain).

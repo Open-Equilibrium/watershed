@@ -33,6 +33,7 @@ enum SettingsSection {
   sourceControl('Source control & issues'),
   worktrees('Worktrees'),
   agentHosts('Agent hosts'),
+  labs('Labs'),
   archive('Archive');
 
   const SettingsSection(this.label);
@@ -64,7 +65,7 @@ const _groups = [
     ],
   ),
   ('Connections', [SettingsSection.agentHosts]),
-  ('More', [SettingsSection.archive]),
+  ('More', [SettingsSection.labs, SettingsSection.archive]),
 ];
 
 const _settingTexts = {
@@ -75,6 +76,7 @@ const _settingTexts = {
   SettingsSection.diffs: diffsTexts,
   SettingsSection.worktrees: worktreesTexts,
   SettingsSection.projects: projectsTexts,
+  SettingsSection.labs: labsTexts,
 };
 
 class SettingsPage extends StatefulWidget {
@@ -97,6 +99,7 @@ class SettingsPage extends StatefulWidget {
     this.worktrees,
     this.projects,
     this.agentHosts,
+    this.labs,
     this.archive,
     this.roles,
   });
@@ -123,6 +126,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? worktrees;
   final Widget? projects;
   final Widget? agentHosts;
+  final Widget? labs;
   final Widget? archive;
   final Widget? roles;
 
@@ -176,6 +180,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.worktrees => widget.worktrees,
     SettingsSection.projects => widget.projects,
     SettingsSection.agentHosts => widget.agentHosts,
+    SettingsSection.labs => widget.labs,
     SettingsSection.archive => widget.archive,
   };
 

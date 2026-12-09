@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../session/session_state.dart';
+import '../settings_page.dart';
 import 'issues_page.dart';
 import 'pull_requests_page.dart';
 import 'usage_page.dart';
@@ -14,17 +15,23 @@ class SidePage extends StatelessWidget {
     required this.page,
     required this.state,
     required this.onClose,
+    required this.onSettings,
   });
 
   final AgentPage page;
   final SessionState state;
   final VoidCallback onClose;
+  final ValueChanged<SettingsSection> onSettings;
 
   @override
   Widget build(BuildContext context) => switch (page) {
     AgentPage.pullRequests => PullRequestsPage(state: state, onClose: onClose),
     AgentPage.issues => IssuesPage(state: state, onClose: onClose),
-    AgentPage.workflows => WorkflowsPage(state: state, onClose: onClose),
+    AgentPage.workflows => WorkflowsPage(
+      state: state,
+      onClose: onClose,
+      onOpenLabs: () => onSettings(SettingsSection.labs),
+    ),
     AgentPage.usage => UsagePage(state: state, onClose: onClose),
   };
 }
