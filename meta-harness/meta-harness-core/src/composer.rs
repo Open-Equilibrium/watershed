@@ -13,7 +13,7 @@ pub(crate) fn message(
     let mut references = Vec::with_capacity(comments.len() + annotations.len());
     let mut records = Vec::with_capacity(comments.len() + annotations.len());
     for comment in comments {
-        let (reference, record) = review::entry(comment);
+        let (reference, record) = review::entry(comment)?;
         references.push(reference);
         records.push(record);
     }

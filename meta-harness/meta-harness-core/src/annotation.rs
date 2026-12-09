@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::util::{clamp, collapse, prefix, truncated, units};
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewAnnotation {
@@ -59,7 +61,7 @@ pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
         "annotationId": id,
         "pageUrl": clamp(&annotation.page_url, SHORT_MAX),
         "pageTitle": annotation.page_title.as_deref().map(|title| clamp(title, SHORT_MAX)),
-        "comment": truncated(annotation.comment.trim(), COMMENT_MAX),
+        "comment": truncated(annotation.comment.trim(), COMMENT_MAX, TRUNCATED),
         "targetSummary": summary(annotation.elements.len()),
         "styleChanges": [],
     });
@@ -129,42 +131,4 @@ fn summary(elements: usize) -> String {
 
 fn normalized(text: &str) -> String {
     text.replace("\r\n", "\n").trim_matches('\n').to_owned()
-}
-
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn units(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-fn prefix(text: &str, max: usize) -> &str {
-    let mut used = 0;
-    for (index, character) in text.char_indices() {
-        used += character.len_utf16();
-        if used > max {
-            return &text[..index];
-        }
-    }
-    text
-}
-
-fn clamp(text: &str, max: usize) -> String {
-    if units(text) <= max {
-        text.to_owned()
-    } else {
-        format!("{}…", prefix(text, max - 1))
-    }
-}
-
-fn truncated(text: &str, max: usize) -> String {
-    if units(text) <= max {
-        text.to_owned()
-    } else {
-        format!(
-            "{}{TRUNCATED}",
-            prefix(text, max - TRUNCATED.encode_utf16().count())
-        )
-    }
 }

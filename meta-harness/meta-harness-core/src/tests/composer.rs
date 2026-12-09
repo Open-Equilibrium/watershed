@@ -1,4 +1,4 @@
-use crate::{PreviewAnnotation, PreviewElement, PreviewRect, composer};
+use crate::{PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment, composer};
 
 fn element(id: usize, html: &str) -> PreviewElement {
     PreviewElement {
@@ -51,5 +51,68 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
     assert!(
         composer::message("", &[], &heavy).is_err(),
         "a message refuses more than 16,000,000 serialized characters of records"
+    );
+}
+
+#[test]
+fn a_review_comment_keeps_within_the_limits_t3_enforces() {
+    let long = ReviewComment {
+        section_id: "s".repeat(300),
+        section_title: "t".repeat(3_000),
+        file_path: "🦀".repeat(1_100),
+        start_index: 2,
+        end_index: 3,
+        range_label: "r".repeat(3_000),
+        text: "x".repeat(20_000),
+        diff: "y".repeat(40_000),
+        fence_language: Some("l".repeat(100)),
+    };
+    let (_, context) = composer::message("", std::slice::from_ref(&long), &[]).unwrap();
+    let record = &context.unwrap()["records"][0];
+    for (field, max) in [
+        ("sectionId", 255),
+        ("sectionTitle", 2_048),
+        ("filePath", 2_048),
+        ("rangeLabel", 2_048),
+        ("fenceLanguage", 64),
+        ("label", 200),
+        ("text", 16_000),
+        ("diff", 32_000),
+    ] {
+        let value = record[field].as_str().unwrap();
+        assert!(
+            value.encode_utf16().count() <= max,
+            "{field} keeps T3's limit of {max} UTF-16 units"
+        );
+    }
+    assert_eq!(
+        record["text"].as_str().unwrap().encode_utf16().count(),
+        16_000,
+        "a review text keeps its limit, marked as truncated"
+    );
+    assert!(
+        composer::message(
+            "",
+            &[ReviewComment {
+                start_index: 3,
+                end_index: 2,
+                ..long.clone()
+            }],
+            &[]
+        )
+        .is_err(),
+        "a review comment whose range ends before it starts is refused, not dropped by T3"
+    );
+    assert!(
+        composer::message(
+            "",
+            &[ReviewComment {
+                section_id: String::new(),
+                ..long
+            }],
+            &[]
+        )
+        .is_err(),
+        "a review comment without a section is refused, not dropped by T3"
     );
 }

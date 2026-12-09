@@ -71,3 +71,57 @@ async fn a_review_comment_rides_the_message_as_t3_stores_its_review_comment_reco
     );
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_over_long_review_comment_rides_the_message_within_t3_limits() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("Read the diff", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+
+    let comment = ReviewComment {
+        section_id: "turn:1".to_owned(),
+        section_title: "Turn 1".to_owned(),
+        file_path: "src/app.rs".to_owned(),
+        start_index: 2,
+        end_index: 3,
+        range_label: "+3 to +4".to_owned(),
+        text: "Rename this. ".repeat(2_000),
+        diff: "+let a = 1;\n".repeat(4_000),
+        fence_language: Some("diff".to_owned()),
+    };
+    thread
+        .send_with(
+            "Please fix it",
+            false,
+            &[],
+            std::slice::from_ref(&comment),
+            &[],
+        )
+        .await
+        .unwrap();
+    wait(&thread, completed(2)).await;
+
+    let record = thread.record().await.unwrap();
+    let message = record["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| {
+            m["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("Please fix it"))
+        })
+        .expect("T3 stores the message");
+    let records = message["context"]["records"].as_array().unwrap();
+    assert_eq!(
+        records.len(),
+        1,
+        "T3 keeps the over-long review comment with the message"
+    );
+    service.stop().await;
+}
