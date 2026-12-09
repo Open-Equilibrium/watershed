@@ -471,8 +471,7 @@ class _BrowserTabState extends State<BrowserTab> {
                       closeTooltip: 'Close find',
                       controller: _findText,
                       focusNode: _findFocus,
-                      hasMatches: (found?.matches ?? 0) > 0,
-                      noMatches: found != null && found.matches == 0,
+                      matches: found?.matches ?? 0,
                       label: found == null
                           ? ''
                           : '${found.active}/${found.matches}',

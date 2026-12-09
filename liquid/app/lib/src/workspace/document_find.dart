@@ -11,8 +11,7 @@ class DocumentFind extends StatelessWidget {
     super.key,
     this.hint = 'Find in the document',
     this.closeTooltip = 'Close',
-    this.hasMatches = true,
-    this.noMatches = false,
+    this.matches,
     this.controller,
     this.focusNode,
     required this.label,
@@ -25,9 +24,7 @@ class DocumentFind extends StatelessWidget {
 
   final String closeTooltip;
 
-  final bool hasMatches;
-
-  final bool noMatches;
+  final int? matches;
 
   final TextEditingController? controller;
 
@@ -44,6 +41,7 @@ class DocumentFind extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final steppable = matches == null || matches! > 0;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: DecoratedBox(
@@ -82,7 +80,7 @@ class DocumentFind extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: WsMetrics.fsCompact,
-                    color: noMatches ? ws.danger : ws.textMuted,
+                    color: matches == 0 ? ws.danger : ws.textMuted,
                   ),
                 ),
               ),
@@ -91,14 +89,14 @@ class DocumentFind extends StatelessWidget {
                 icon: LucideIcons.chevronUp,
                 tooltip: 'Previous match',
                 disabledReason: 'No matches.',
-                onPressed: hasMatches ? () => onStep(-1) : null,
+                onPressed: steppable ? () => onStep(-1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find next'),
                 icon: LucideIcons.chevronDown,
                 tooltip: 'Next match',
                 disabledReason: 'No matches.',
-                onPressed: hasMatches ? () => onStep(1) : null,
+                onPressed: steppable ? () => onStep(1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find close'),
