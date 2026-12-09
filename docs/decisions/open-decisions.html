@@ -136,6 +136,16 @@
         <p><strong>Recommendation:</strong> B, if the cross-area overview is still missing.</p>
       </details>
 
+      <details id="d-123" class="decision">
+        <summary><h3>D-123 - Previewing Office Files In Liquid's Files Tab</h3></summary>
+        <p><strong>Status:</strong> Open.</p>
+        <p><strong>Problem:</strong> T3 Code previews Word, Excel, PowerPoint, OpenDocument, RTF and EPUB files in its Files panel. Its renderer is <code>@betteroffice/docx</code>, <code>xlsx</code> and <code>pptx</code> 0.6.1: WebAssembly that draws each page into a canvas. ODF, RTF and EPUB use <code>jszip</code> and XML parsers. Liquid is Flutter and has none of these, so it shows T3's "No preview for this file" for them. Every option needs code Watershed does not have yet, so it needs the <a href="../../SECURITY.md#supply-chain">supply-chain check</a> and your approval. BetterOffice's license could not be confirmed.</p>
+        <p><strong>Question:</strong> How should Liquid preview Office files?</p>
+        <ul><li><strong>A:</strong> T3's renderer in a WebView. Pro: looks exactly like T3. Con: new JavaScript and WebAssembly packages with an unconfirmed license; the WebView exists on macOS only today.</li><li><strong>B:</strong> The operating system's own preview (Quick Look on macOS). Pro: no new package; the OS keeps the file parser in its own sandbox; very faithful. Con: looks like Finder's preview, not T3's; Linux and Android get nothing until each has its own.</li><li><strong>C:</strong> Rust crates in the bridge that read text, images and cell values, the level T3 itself reaches for OpenDocument. Pro: every platform. Con: several new crates parse untrusted files; Word and PowerPoint lose their layout.</li></ul>
+        <p><strong>Recommendation:</strong> B while Liquid ships on macOS only, as it adds no package; revisit before another platform ships.</p>
+        <p><strong>Acceptance criterion:</strong> a .docx, .xlsx, .pptx, .odt and .rtf from a thread's checkout shows its content in the Files tab, and any new package has passed the supply-chain check.</p>
+      </details>
+
       
 
     </div>

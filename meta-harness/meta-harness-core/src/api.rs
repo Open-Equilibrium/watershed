@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 10;
+pub const API_VERSION: u32 = 11;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -317,6 +317,16 @@ pub(crate) enum ThreadCall {
     PreviewClose,
     ListFiles(Option<String>),
     ReadFile(String),
+    WriteFile {
+        path: String,
+        contents: String,
+    },
+    FileShell,
+    OpenPath {
+        path: String,
+        editor: String,
+        reveal: bool,
+    },
     ReadAsset(String),
     SearchFiles(ContentQuery),
     SetAutomationEnabled {

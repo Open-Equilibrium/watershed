@@ -290,6 +290,17 @@ class _AgentShellState extends State<AgentShell> {
 
   void _sent() => _writeComposer(TextEditingValue.empty);
 
+  void _addToChat(String mention) {
+    final text = withMention(_composer.text, mention);
+    _writeComposer(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+    );
+    _composerFocus.requestFocus();
+  }
+
   void _applyDraft() {
     final state = widget.state!;
     final draft = state.draft.value;
@@ -1053,6 +1064,8 @@ class _AgentShellState extends State<AgentShell> {
                                     ),
                                     onError: (text) =>
                                         state.notify(NoticeLevel.error, text),
+                                    local: state.sessionAddress == null,
+                                    onAddToChat: _addToChat,
                                   ),
                                   null => const SizedBox.shrink(),
                                 },

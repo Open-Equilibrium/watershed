@@ -953,6 +953,15 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         }
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
+        ThreadCall::WriteFile { path, contents } => {
+            to(thread.files().write(&path, &contents).await?)
+        }
+        ThreadCall::FileShell => to(thread.file_shell().await?),
+        ThreadCall::OpenPath {
+            path,
+            editor,
+            reveal,
+        } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
         ThreadCall::SearchFiles(query) => to(thread.files().search(&query).await?),
         ThreadCall::SetAutomationEnabled { id, enabled } => {

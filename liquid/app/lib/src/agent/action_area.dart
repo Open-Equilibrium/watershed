@@ -25,6 +25,7 @@ import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
 import 'attachment_strip.dart';
 import 'composer_attachments.dart';
+import 'files_panel.dart';
 import 'mention_menu.dart';
 import 'handoff_notice.dart';
 import 'handoff_dialog.dart';
@@ -640,248 +641,265 @@ class _ComposerState extends State<Composer> {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    return DropTarget(
-      onDragDone: (details) => unawaited(_dropped(details)),
-      child: InputCard(
-        padding: const EdgeInsets.fromLTRB(
-          WsMetrics.space5,
-          WsMetrics.space4,
-          WsMetrics.space4,
-          WsMetrics.space4,
-        ),
-        child: ListenableBuilder(
-          listenable: Listenable.merge([
-            state.status,
-            state.items,
-            state.queued,
-            state.request,
-            state.agents.open,
-            state.annotations,
-            controller,
-            _attachments,
-          ]),
-          builder: (context, _) {
-            if (state.agents.earlier) {
-              return Row(
+    return DragTarget<FileMention>(
+      onWillAcceptWithDetails: (_) => !state.agents.earlier,
+      onAcceptWithDetails: (details) {
+        final text = withMention(controller.text, details.data.text);
+        writeText(
+          controller,
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          ),
+        );
+      },
+      builder: (context, hovering, _) => DropTarget(
+        onDragDone: (details) => unawaited(_dropped(details)),
+        child: InputCard(
+          ring: hovering.isEmpty ? null : ws.accent,
+          padding: const EdgeInsets.fromLTRB(
+            WsMetrics.space5,
+            WsMetrics.space4,
+            WsMetrics.space4,
+            WsMetrics.space4,
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              state.status,
+              state.items,
+              state.queued,
+              state.request,
+              state.agents.open,
+              state.annotations,
+              controller,
+              _attachments,
+            ]),
+            builder: (context, _) {
+              if (state.agents.earlier) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'An earlier thread of ${state.agents.open.value?.name}. '
+                        'It stays as it was.',
+                        style: TextStyle(color: ws.textMuted),
+                      ),
+                    ),
+                    GhostButton(
+                      label: 'Open current thread',
+                      onPressed: () => unawaited(
+                        state.agents.show(state.agents.open.value!),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              final busy = state.status.value != RunStatus.idle;
+              final sendable =
+                  (controller.text.trim().isNotEmpty ||
+                      _attachments.ready.isNotEmpty ||
+                      state.diff.comments.value.isNotEmpty ||
+                      state.annotations.value.isNotEmpty) &&
+                  _attachments.canSend;
+              final blocked = _attachments.uploading
+                  ? 'Wait for the uploads to finish'
+                  : _attachments.failed
+                  ? 'Retry or remove the failed uploads to send'
+                  : 'Type a message first';
+              final approving = state.request.value?.approval != null;
+              final queued = state.queued.value;
+              final editing = queued
+                  .where((turn) => turn.number == _editing?.number)
+                  .firstOrNull;
+              final starting = state.items.value.isEmpty;
+              final stopOnly = busy && !sendable && editing == null;
+              return Column(
                 children: [
+                  if (queued.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                      child: _Queue(
+                        state: state,
+                        turns: queued,
+                        editing: editing,
+                        onEdit: _edit,
+                        onCancelEdit: () => setState(() => _editing = null),
+                      ),
+                    ),
                   Expanded(
-                    child: Text(
-                      'An earlier thread of ${state.agents.open.value?.name}. '
-                      'It stays as it was.',
-                      style: TextStyle(color: ws.textMuted),
-                    ),
-                  ),
-                  GhostButton(
-                    label: 'Open current thread',
-                    onPressed: () =>
-                        unawaited(state.agents.show(state.agents.open.value!)),
-                  ),
-                ],
-              );
-            }
-            final busy = state.status.value != RunStatus.idle;
-            final sendable =
-                (controller.text.trim().isNotEmpty ||
-                    _attachments.ready.isNotEmpty ||
-                    state.diff.comments.value.isNotEmpty ||
-                    state.annotations.value.isNotEmpty) &&
-                _attachments.canSend;
-            final blocked = _attachments.uploading
-                ? 'Wait for the uploads to finish'
-                : _attachments.failed
-                ? 'Retry or remove the failed uploads to send'
-                : 'Type a message first';
-            final approving = state.request.value?.approval != null;
-            final queued = state.queued.value;
-            final editing = queued
-                .where((turn) => turn.number == _editing?.number)
-                .firstOrNull;
-            final starting = state.items.value.isEmpty;
-            final stopOnly = busy && !sendable && editing == null;
-            return Column(
-              children: [
-                if (queued.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-                    child: _Queue(
-                      state: state,
-                      turns: queued,
-                      editing: editing,
-                      onEdit: _edit,
-                      onCancelEdit: () => setState(() => _editing = null),
-                    ),
-                  ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      if (editing == null) ...[
-                        ValueListenableBuilder(
-                          valueListenable: state.diff.comments,
-                          builder: (context, comments, _) => comments.isEmpty
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: WsMetrics.space2,
-                                  ),
-                                  child: ChipRow(
-                                    items: comments,
-                                    label: reviewCommentLabel,
-                                    removeTooltip: 'Remove review comment',
-                                    maxWidth: double.infinity,
-                                    onRemove: (comment) => _keepReviews(
-                                      state,
-                                      comments,
-                                      removing: comment,
+                    child: Column(
+                      children: [
+                        if (editing == null) ...[
+                          ValueListenableBuilder(
+                            valueListenable: state.diff.comments,
+                            builder: (context, comments, _) => comments.isEmpty
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: WsMetrics.space2,
+                                    ),
+                                    child: ChipRow(
+                                      items: comments,
+                                      label: reviewCommentLabel,
+                                      removeTooltip: 'Remove review comment',
+                                      maxWidth: double.infinity,
+                                      onRemove: (comment) => _keepReviews(
+                                        state,
+                                        comments,
+                                        removing: comment,
+                                      ),
                                     ),
                                   ),
-                                ),
-                        ),
-                        ValueListenableBuilder(
-                          valueListenable: state.annotations,
-                          builder: (context, annotations, _) =>
-                              annotations.isEmpty
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: WsMetrics.space2,
+                          ),
+                          ValueListenableBuilder(
+                            valueListenable: state.annotations,
+                            builder: (context, annotations, _) =>
+                                annotations.isEmpty
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: WsMetrics.space2,
+                                    ),
+                                    child: ChipRow(
+                                      items: annotations,
+                                      label: browserAnnotationLabel,
+                                      removeTooltip: 'Remove annotation',
+                                      onRemove: (annotation) =>
+                                          state.removeAnnotations([annotation]),
+                                    ),
                                   ),
-                                  child: ChipRow(
-                                    items: annotations,
-                                    label: browserAnnotationLabel,
-                                    removeTooltip: 'Remove annotation',
-                                    onRemove: (annotation) =>
-                                        state.removeAnnotations([annotation]),
-                                  ),
+                          ),
+                          AttachmentStrip(attachments: _attachments),
+                        ],
+                        Expanded(
+                          child: CallbackShortcuts(
+                            bindings: keys.bind({
+                              Command.send: () =>
+                                  _send(steer: busy && steerFirst),
+                              Command.queue: () =>
+                                  _send(steer: busy && !steerFirst),
+                              Command.steerQueued: () => _sendQueuedNow(state),
+                              Command.sendInNewThread: () =>
+                                  _sendInNewThread(state),
+                              if (busy) Command.stop: state.stop,
+                            }),
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onKeyEvent: (node, event) =>
+                                  _menuKey(event) == KeyEventResult.handled
+                                  ? KeyEventResult.handled
+                                  : event is KeyRepeatEvent &&
+                                        [
+                                              Command.send,
+                                              Command.queue,
+                                              Command.stop,
+                                            ]
+                                            .expand(keys.bindings)
+                                            .any(
+                                              (held) => held.repeating.accepts(
+                                                event,
+                                                HardwareKeyboard.instance,
+                                              ),
+                                            )
+                                  ? KeyEventResult.handled
+                                  : KeyEventResult.ignored,
+                              child: AnchoredMenu(
+                                controller: _menu,
+                                height: MentionMenu.heightFor(_choices),
+                                menu: (context) => MentionMenu(
+                                  choices: _choices,
+                                  chosen: _chosen,
+                                  onChoose: _take,
+                                  onHover: (index) =>
+                                      setState(() => _chosen = index),
                                 ),
-                        ),
-                        AttachmentStrip(attachments: _attachments),
-                      ],
-                      Expanded(
-                        child: CallbackShortcuts(
-                          bindings: keys.bind({
-                            Command.send: () =>
-                                _send(steer: busy && steerFirst),
-                            Command.queue: () =>
-                                _send(steer: busy && !steerFirst),
-                            Command.steerQueued: () => _sendQueuedNow(state),
-                            Command.sendInNewThread: () =>
-                                _sendInNewThread(state),
-                            if (busy) Command.stop: state.stop,
-                          }),
-                          child: Focus(
-                            canRequestFocus: false,
-                            skipTraversal: true,
-                            onKeyEvent: (node, event) =>
-                                _menuKey(event) == KeyEventResult.handled
-                                ? KeyEventResult.handled
-                                : event is KeyRepeatEvent &&
-                                      [
-                                            Command.send,
-                                            Command.queue,
-                                            Command.stop,
-                                          ]
-                                          .expand(keys.bindings)
-                                          .any(
-                                            (held) => held.repeating.accepts(
-                                              event,
-                                              HardwareKeyboard.instance,
-                                            ),
-                                          )
-                                ? KeyEventResult.handled
-                                : KeyEventResult.ignored,
-                            child: AnchoredMenu(
-                              controller: _menu,
-                              height: MentionMenu.heightFor(_choices),
-                              menu: (context) => MentionMenu(
-                                choices: _choices,
-                                chosen: _chosen,
-                                onChoose: _take,
-                                onHover: (index) =>
-                                    setState(() => _chosen = index),
-                              ),
-                              child: composingField(
-                                controller,
-                                TextField(
-                                  key: const Key('composer'),
-                                  controller: controller,
-                                  focusNode: widget.focusNode,
-                                  maxLines: null,
-                                  expands: true,
-                                  style: Theme.of(context).textTheme.bodyLarge,
-                                  decoration: InputDecoration.collapsed(
-                                    hintText: approving
-                                        ? 'Send a message to decline and redirect the agent'
-                                        : state.agents.composing.value
-                                        ? 'Describe the agent’s job…'
-                                        : 'Ask anything. @ files, \$ skills, / commands',
-                                    hintStyle: TextStyle(color: ws.textFaint),
+                                child: composingField(
+                                  controller,
+                                  TextField(
+                                    key: const Key('composer'),
+                                    controller: controller,
+                                    focusNode: widget.focusNode,
+                                    maxLines: null,
+                                    expands: true,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyLarge,
+                                    decoration: InputDecoration.collapsed(
+                                      hintText: approving
+                                          ? 'Send a message to decline and redirect the agent'
+                                          : state.agents.composing.value
+                                          ? 'Describe the agent’s job…'
+                                          : 'Ask anything. @ files, \$ skills, / commands',
+                                      hintStyle: TextStyle(color: ws.textFaint),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (starting)
+                              Flexible(child: StartChips(state: state))
+                            else
+                              Flexible(child: _ThreadChips(state: state)),
+                          ],
+                        ),
                       ),
+                      LiquidIconButton(
+                        icon: LucideIcons.paperclip,
+                        tooltip: 'Attach files',
+                        onPressed: () => unawaited(_pickFiles()),
+                      ),
+                      const SizedBox(width: WsMetrics.space3),
+                      if (stopOnly)
+                        Tooltip(
+                          message: 'Interrupt',
+                          child: SecondaryButton(
+                            label: 'Stop generation',
+                            shortcut: keys.label(Command.stop),
+                            onPressed: state.stop,
+                          ),
+                        )
+                      else ...[
+                        if (busy) ...[
+                          Hint(
+                            keys.hint(
+                              Command.queue,
+                              steerFirst ? 'queue' : 'steer',
+                            ),
+                          ),
+                          const SizedBox(width: WsMetrics.space3),
+                        ],
+                        PrimaryButton(
+                          label: editing != null
+                              ? 'Update queued message'
+                              : busy && !steerFirst
+                              ? 'Queue'
+                              : busy
+                              ? 'Steer'
+                              : 'Submit message',
+                          shortcut: keys.label(Command.send),
+                          onPressed: sendable
+                              ? () => _send(steer: busy && steerFirst)
+                              : null,
+                          disabledReason: blocked,
+                        ),
+                      ],
                     ],
                   ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (starting)
-                            Flexible(child: StartChips(state: state))
-                          else
-                            Flexible(child: _ThreadChips(state: state)),
-                        ],
-                      ),
-                    ),
-                    LiquidIconButton(
-                      icon: LucideIcons.paperclip,
-                      tooltip: 'Attach files',
-                      onPressed: () => unawaited(_pickFiles()),
-                    ),
-                    const SizedBox(width: WsMetrics.space3),
-                    if (stopOnly)
-                      Tooltip(
-                        message: 'Interrupt',
-                        child: SecondaryButton(
-                          label: 'Stop generation',
-                          shortcut: keys.label(Command.stop),
-                          onPressed: state.stop,
-                        ),
-                      )
-                    else ...[
-                      if (busy) ...[
-                        Hint(
-                          keys.hint(
-                            Command.queue,
-                            steerFirst ? 'queue' : 'steer',
-                          ),
-                        ),
-                        const SizedBox(width: WsMetrics.space3),
-                      ],
-                      PrimaryButton(
-                        label: editing != null
-                            ? 'Update queued message'
-                            : busy && !steerFirst
-                            ? 'Queue'
-                            : busy
-                            ? 'Steer'
-                            : 'Submit message',
-                        shortcut: keys.label(Command.send),
-                        onPressed: sendable
-                            ? () => _send(steer: busy && steerFirst)
-                            : null,
-                        disabledReason: blocked,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

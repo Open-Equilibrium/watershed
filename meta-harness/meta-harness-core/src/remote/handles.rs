@@ -8,12 +8,12 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueDetail,
-    IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
-    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot,
-    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
-    TimelineEvent, Turn, UsageLimits, Watch,
+    FileShell, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueDetail, IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer,
+    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile,
+    PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest,
+    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent,
+    ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -448,6 +448,27 @@ impl Thread {
 
     pub async fn read_file(&self, path: &str) -> Result<FileContents, String> {
         self.call(ThreadCall::ReadFile(path.to_owned())).await
+    }
+
+    pub async fn write_file(&self, path: &str, contents: &str) -> Result<(), String> {
+        self.call(ThreadCall::WriteFile {
+            path: path.to_owned(),
+            contents: contents.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn file_shell(&self) -> Result<FileShell, String> {
+        self.call(ThreadCall::FileShell).await
+    }
+
+    pub async fn open_path(&self, path: &str, editor: &str, reveal: bool) -> Result<(), String> {
+        self.call(ThreadCall::OpenPath {
+            path: path.to_owned(),
+            editor: editor.to_owned(),
+            reveal,
+        })
+        .await
     }
 
     pub async fn read_asset(&self, path: &str) -> Result<FileAsset, String> {
