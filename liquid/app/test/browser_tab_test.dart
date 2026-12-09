@@ -412,7 +412,7 @@ void main() {
     await typeAddress(tester, 'example.com');
     await openMenu(tester);
     await tap(tester, find.byTooltip('Zoom in'));
-    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    engine.finished(BrowserStatus(url: Uri.parse('https://example.com')));
     await tester.pumpAndSettle();
     expect(engine.zooms, [1.1, 1.1]);
   });

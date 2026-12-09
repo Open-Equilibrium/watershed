@@ -71,7 +71,12 @@ class WebKitBrowserEngine implements BrowserEngine {
           onPageStarted: (url) => _changed(url: url, loading: true),
           onPageFinished: (url) {
             unawaited(_controller.runJavaScript(_shortcutScript));
-            unawaited(_changed(url: url));
+            unawaited(_changed(url: url, loading: false, finished: true));
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame ?? false) {
+              unawaited(_changed(loading: false, finished: true));
+            }
           },
           onUrlChange: (change) => _changed(url: change.url),
         ),
@@ -106,6 +111,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   final _controller = WebViewController();
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
+  var _loading = false;
 
   @override
   Widget get view => WebViewWidget(controller: _controller);
@@ -119,7 +125,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   @override
   Future<void> stop() async {
     await _controller.runJavaScript('window.stop()');
-    await _changed();
+    await _changed(loading: false);
   }
 
   @override
@@ -173,17 +179,23 @@ class WebKitBrowserEngine implements BrowserEngine {
       'rgba(${(color.r * 255).round()}, ${(color.g * 255).round()}, '
       '${(color.b * 255).round()}, ${color.a.toStringAsFixed(3)})';
 
-  Future<void> _changed({String? url, bool loading = false}) async {
+  Future<void> _changed({
+    String? url,
+    bool? loading,
+    bool finished = false,
+  }) async {
+    _loading = loading ?? _loading;
     final canGoBack = await _controller.canGoBack();
     final canGoForward = await _controller.canGoForward();
     final address = url ?? await _controller.currentUrl();
     _report(
       BrowserStatus(
         url: address == null ? null : Uri.tryParse(address),
-        loading: loading,
+        loading: _loading,
         canGoBack: canGoBack,
         canGoForward: canGoForward,
       ),
+      finished: finished,
     );
   }
 }

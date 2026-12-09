@@ -68,7 +68,7 @@ enum BrowserFindStep {
   final int delta;
 }
 
-typedef BrowserReport = void Function(BrowserStatus status);
+typedef BrowserReport = void Function(BrowserStatus status, {bool finished});
 
 typedef BrowserPickPalette = ({Color accent, Color onAccent});
 
@@ -270,9 +270,8 @@ class BrowserPage extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _report(BrowserStatus status) {
+  void _report(BrowserStatus status, {bool finished = false}) {
     if (_disposed) return;
-    final finished = _status.loading && !status.loading;
     if (status.loading) {
       _picking = false;
       _selection = null;

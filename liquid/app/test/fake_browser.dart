@@ -83,6 +83,8 @@ class FakeBrowserEngine implements BrowserEngine {
   void postFromPage(String message) => _pageMessages.add(message);
 
   void navigated(BrowserStatus status) => report(status);
+
+  void finished(BrowserStatus status) => report(status, finished: true);
 }
 
 const testPalette = (accent: Color(0xFF0064D2), onAccent: Color(0xFFFFFFFF));
