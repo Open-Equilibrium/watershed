@@ -8,6 +8,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import 'right_panel.dart';
@@ -137,6 +138,7 @@ class _AgentShellState extends State<AgentShell> {
   StreamSubscription<String>? _archived;
   late final _browsers = BrowserPages(
     widget.browserEngine ?? webKitBrowserEngine,
+    histories: browserHistories,
   );
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
