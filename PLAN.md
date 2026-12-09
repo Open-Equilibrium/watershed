@@ -28,7 +28,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
 - Browser: annotation regions, drawings, style changes and screenshots; the picked element's selector and computed styles; Capture screenshot and recording; Float preview over chat; the “…” menu's Appearance (System, Light, Dark), which needs a page color scheme `webview_flutter` does not offer.
   - Recently used pages kept across launches; voice input in the annotation editor; “Open separate preview window”; the “…” menu's move entry, to open on this computer or in another host's browser; agent-opened previews with their cursor.
-- Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
+- Pull request: Ask a question, Explain, Fix findings and Write guide in the “…” menu; auto-merge, Merge now and Revert changes; thread Fix in a thread, Add to chat and Edit comment; resolved threads grouped as “N resolved conversations”; diff options (Hide whitespace changes, Wrap lines, Split, Hide test files, one commit at a time) and Expand or Collapse all files; pending line comments kept across launches.
 - Files: Office and notebook previews, editing, context menus, drag to the composer.
 - Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
 - Workflows: questions and answers, queue, resume, cancel, definition editor.
