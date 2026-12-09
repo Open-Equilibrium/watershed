@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../theme/tokens.g.dart';
 const deviceHandleRail = 10.0;
 const _reach = 4.0;
 const _gripFade = Duration(milliseconds: 150);
+const _stepSettle = Duration(milliseconds: 150);
 
 class DeviceResizeHandles extends StatefulWidget {
   const DeviceResizeHandles({
@@ -37,6 +39,20 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   ({DeviceResizeEdge edge, Offset from, DeviceViewport start})? _drag;
   DeviceResizeEdge? _hovered;
   DeviceResizeEdge? _focused;
+  Timer? _stepEnd;
+  var _stepping = false;
+
+  @override
+  void dispose() {
+    _stepEnd?.cancel();
+    super.dispose();
+  }
+
+  void _stepped() {
+    _stepEnd?.cancel();
+    _stepEnd = Timer(_stepSettle, () => setState(() => _stepping = false));
+    setState(() => _stepping = true);
+  }
 
   void _start(DeviceResizeEdge edge, DragStartDetails details) => setState(() {
     _drag = (edge: edge, from: details.globalPosition, start: widget.viewport);
@@ -85,6 +101,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     );
     if (size.width != start.width || size.height != start.height) {
       widget.onChanged((width: size.width, height: size.height, preset: null));
+      _stepped();
     }
     return KeyEventResult.handled;
   }
@@ -93,7 +110,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   Widget build(BuildContext context) => Stack(
     children: [
       for (final edge in DeviceResizeEdge.values) _handle(context, edge),
-      if (_drag != null) _sizeBadge(context),
+      if (_drag != null || _stepping) _sizeBadge(context),
     ],
   );
 

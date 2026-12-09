@@ -931,13 +931,17 @@ void main() {
     await showDeviceToolbar(tester);
     await tabTo(tester, find.byKey(const Key('viewport resize east')));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(fieldText(tester, 'viewport width'), '890');
+    expectOne(find.text('890 × 514'));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(fieldText(tester, 'viewport width'), '840');
+    expectOne(find.text('840 × 514'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expectNone(find.text('840 × 514'));
   });
 
   testWidgets('a drag under the aspect-ratio lock keeps the ratio', (
