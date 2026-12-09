@@ -23,6 +23,26 @@ DeviceViewport responsiveDeviceViewport(Size panel) => (
 int _fitDimension(double value) =>
     math.min(deviceViewportMax, math.max(deviceViewportMin, value.round()));
 
+typedef DeviceFrameFit = ({Offset origin, double scale});
+
+DeviceFrameFit deviceFrameFit(DeviceViewport viewport, Size panel) {
+  final width = math.max(0.0, panel.width - 2 * _frameInset);
+  final height = math.max(0.0, panel.height - _frameInset);
+  final scale = math.min(
+    1.0,
+    math.min(width / viewport.width, height / viewport.height),
+  );
+  final drawnWidth = viewport.width * scale;
+  final drawnHeight = viewport.height * scale;
+  return (
+    origin: Offset(
+      _frameInset + (width - drawnWidth) / 2,
+      (height - drawnHeight) / 2,
+    ),
+    scale: scale,
+  );
+}
+
 class DeviceViewportFrame extends StatelessWidget {
   const DeviceViewportFrame({
     super.key,

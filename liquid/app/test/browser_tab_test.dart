@@ -682,6 +682,39 @@ void main() {
     expect(pageSize(tester), const Size(900, 562));
   });
 
+  testWidgets(
+    'with the device toolbar on, the comment box sits beside the picked element at the preset\'s scale',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      await showDeviceToolbar(tester);
+      await tap(tester, find.byKey(const Key('device preset')));
+      await tap(tester, find.text('iPhone 12 Pro'));
+      await tap(tester, find.byKey(const Key('browser annotate')));
+      engine.postPick(
+        pickSelection(
+          elements: [
+            pickedElement(rect: {'x': 40, 'y': 60, 'width': 120, 'height': 40}),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final view = tester.getRect(find.byKey(const Key('browser view')));
+      final scale = view.width / 390;
+      final element = Rect.fromLTWH(
+        view.left + 40 * scale,
+        view.top + 60 * scale,
+        120 * scale,
+        40 * scale,
+      );
+      final box = tester.getRect(
+        find.byKey(const Key('browser annotation box')),
+      );
+      expect(box.left, closeTo(element.right + 8, 0.5));
+      expect(box.top, closeTo(element.top, 0.5));
+    },
+  );
+
   testWidgets('a device preset lays the page out at its size, drawn to fit '
       'the panel, and Responsive keeps that size', (tester) async {
     await show(tester);

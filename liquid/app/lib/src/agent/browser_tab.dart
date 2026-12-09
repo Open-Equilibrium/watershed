@@ -423,7 +423,10 @@ class _BrowserTabState extends State<BrowserTab> {
                     child: Offstage(
                       offstage: anchor == null,
                       child: CustomSingleChildLayout(
-                        delegate: BrowserAnnotationLayout(anchor ?? Rect.zero),
+                        delegate: BrowserAnnotationLayout(
+                          anchor ?? Rect.zero,
+                          viewport,
+                        ),
                         child: BrowserAnnotationBox(
                           enabled: anchor != null,
                           onAttach: (comment) => widget.page.submitPick(

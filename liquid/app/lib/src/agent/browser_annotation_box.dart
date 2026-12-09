@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../browser/browser_pick.dart';
+import '../browser/browser_viewport.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_device_toolbar.dart';
 
 const _boxWidth = 360.0;
 const _gap = 8.0;
@@ -72,6 +74,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
         const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
       },
       child: Container(
+        key: const Key('browser annotation box'),
         padding: const EdgeInsets.all(WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.surface,
@@ -124,9 +127,23 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
 }
 
 class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
-  BrowserAnnotationLayout(this.anchor);
+  BrowserAnnotationLayout(this.pageAnchor, this.viewport);
 
-  final Rect anchor;
+  final Rect pageAnchor;
+  final DeviceViewport? viewport;
+
+  Rect _panelAnchor(Size panel) {
+    final device = viewport;
+    final DeviceFrameFit frame = device == null
+        ? (origin: Offset.zero, scale: 1.0)
+        : deviceFrameFit(device, panel);
+    return Rect.fromLTWH(
+      frame.origin.dx + pageAnchor.left * frame.scale,
+      frame.origin.dy + pageAnchor.top * frame.scale,
+      pageAnchor.width * frame.scale,
+      pageAnchor.height * frame.scale,
+    );
+  }
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
@@ -143,6 +160,7 @@ class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final anchor = _panelAnchor(size);
     final candidates = [
       Offset(anchor.right + _gap, anchor.top),
       Offset(anchor.left - childSize.width - _gap, anchor.top),
@@ -168,5 +186,6 @@ class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(BrowserAnnotationLayout old) => old.anchor != anchor;
+  bool shouldRelayout(BrowserAnnotationLayout old) =>
+      old.pageAnchor != pageAnchor || old.viewport != viewport;
 }

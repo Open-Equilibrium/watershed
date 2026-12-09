@@ -8,6 +8,7 @@ const pickScript = r'''(function (palette) {
   var host = document.createElement('div');
   host.popover = 'manual';
   host.style.cssText = 'position:fixed;inset:0;width:auto;height:auto;margin:0;border:0;padding:0;overflow:visible;background:transparent;pointer-events:none;z-index:2147483646';
+  host.style.zoom = String(1 / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1));
   var shadow = host.attachShadow({ mode: 'closed' });
   var fill = 'color-mix(in srgb, ' + palette.accent + ' 10%, transparent)';
   var hover = box(palette.accent, fill);

@@ -91,6 +91,16 @@ void main() {
     expect(page.picking, isTrue);
   });
 
+  test(
+    'zooming ends pick mode, because the overlay is drawn at the page zoom',
+    () async {
+      await page.startPick(testPalette);
+      await page.zoomIn();
+      expect(page.picking, isFalse);
+      expect(engine.stopPicks, 1);
+    },
+  );
+
   test('loading another page ends pick mode', () async {
     await page.startPick(testPalette);
     engine.navigated(

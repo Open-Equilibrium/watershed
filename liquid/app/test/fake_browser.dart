@@ -87,11 +87,15 @@ class FakeBrowserEngine implements BrowserEngine {
 
 const testPalette = (accent: Color(0xFF0064D2), onAccent: Color(0xFFFFFFFF));
 
-Map<String, Object?> pickedElement({String tag = 'h1'}) => {
-  'tagName': tag,
-  'htmlPreview': '<$tag>Docs</$tag>',
-  'rect': {'x': 8, 'y': 16, 'width': 200, 'height': 40},
-};
+Map<String, Object?> pickedElement({
+  String tag = 'h1',
+  Map<String, Object?> rect = const {
+    'x': 8,
+    'y': 16,
+    'width': 200,
+    'height': 40,
+  },
+}) => {'tagName': tag, 'htmlPreview': '<$tag>Docs</$tag>', 'rect': rect};
 
 String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
     jsonEncode({

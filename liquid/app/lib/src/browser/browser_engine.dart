@@ -182,6 +182,7 @@ class BrowserPage extends ChangeNotifier {
     if (_disposed || factor == _zoom) return;
     _zoom = factor;
     notifyListeners();
+    if (_picking) unawaited(cancelPick());
     if (_status.url != null) await _engine.zoom(factor);
   }
 
