@@ -51,6 +51,10 @@ fn issue_comment(comment: IssueComment) -> BridgeIssueComment {
     }
 }
 
+pub(crate) fn assignee_choice((_, login): (String, String)) -> BridgeIssueChoice {
+    choice(login)
+}
+
 fn choice(value: String) -> BridgeIssueChoice {
     BridgeIssueChoice {
         shown: visible_name(&value),
@@ -746,14 +750,7 @@ impl GitCheckout {
         ))?;
         Ok(BridgeIssueCandidates {
             labels: found.labels.into_iter().map(choice).collect(),
-            assignees: found
-                .assignees
-                .into_iter()
-                .map(|(id, login)| BridgeIssueChoice {
-                    value: id,
-                    shown: visible_name(&login),
-                })
-                .collect(),
+            assignees: found.assignees.into_iter().map(assignee_choice).collect(),
             truncated: found.truncated,
         })
     }

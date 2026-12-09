@@ -262,4 +262,22 @@ void main() {
     await pick(tester, 'issue views', ['Mine']);
     expect(git.calls.last, 'issues open assigned');
   });
+
+  testWidgets('a label picker whose choices cannot be read says so and asks '
+      'again when opened', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..failures['issueCandidates'] = StateError('no token');
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.byKey(const Key('issue labels')));
+    expectOne(find.text('The labels could not be read'));
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('issue labels')));
+    expect(git.calls.where((call) => call.startsWith('candidates')).length, 2);
+  });
 }

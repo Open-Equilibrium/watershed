@@ -1366,6 +1366,7 @@ class FakeGit with CallHooks implements GitBackend {
     String? query,
   }) async {
     calls.add('candidates ${scope.scope}');
+    await hook('issueCandidates');
     return issueChoices;
   }
 

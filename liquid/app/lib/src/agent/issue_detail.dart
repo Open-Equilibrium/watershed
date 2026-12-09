@@ -152,7 +152,13 @@ class _IssueDetailViewState extends State<IssueDetailView> {
         )
         .then<BridgeIssueCandidates?>(
           (choices) => choices,
-          onError: (Object _) => null,
+          onError: (Object error) {
+            widget.state.notify(
+              NoticeLevel.error,
+              'The tracker\'s labels and people could not be read. $error',
+            );
+            return null;
+          },
         );
   }
 
@@ -264,6 +270,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               onPick: (labels) =>
                   unawaited(_update(BridgeIssueEdit(labels: labels))),
               empty: 'This tracker has no labels.',
+              failed: 'The labels could not be read',
             ),
             _picker(
               key: const Key('issue assignees'),
@@ -278,6 +285,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               onPick: (people) =>
                   unawaited(_update(BridgeIssueEdit(assignees: people))),
               empty: 'Nobody can be assigned here.',
+              failed: 'The people could not be read',
             ),
           ],
         ),
@@ -459,6 +467,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     required List<BridgeIssueChoice> held,
     required ValueChanged<List<String>> onPick,
     required String empty,
+    required String failed,
   }) {
     if (!enabled) {
       return Tooltip(
@@ -477,6 +486,14 @@ class _IssueDetailViewState extends State<IssueDetailView> {
       builder: (context, snapshot) => MenuButton<String>(
         key: key,
         tooltip: tooltip,
+        onClose: () {
+          if (snapshot.connectionState == ConnectionState.done &&
+              snapshot.data == null) {
+            setState(() {
+              _choices = _readChoices();
+            });
+          }
+        },
         trigger: (open) => SecondaryButton(label: label, onPressed: open),
         onSelected: (picked) {
           final values = [for (final item in held) item.value];
@@ -491,6 +508,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
         },
         entries: (choose) {
           final choices = snapshot.data;
+          if (choices == null &&
+              snapshot.connectionState == ConnectionState.done) {
+            return [
+              MenuWidget(
+                Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  child: Text(failed),
+                ),
+              ),
+            ];
+          }
           if (choices == null) {
             return [
               MenuWidget(

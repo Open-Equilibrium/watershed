@@ -91,3 +91,13 @@ fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
     assert_eq!(detail.labels[0].shown, "good <U+200D> first");
     assert_eq!(detail.states[1].value, "Won\u{200d}t fix");
 }
+
+#[test]
+fn assignee_choices_carry_the_login_the_issue_holds() {
+    use crate::api::git::assignee_choice;
+    let choice = assignee_choice(("MDQ6VXNlcjE=".to_owned(), "ana".to_owned()));
+    assert_eq!(
+        (choice.value.as_str(), choice.shown.as_str()),
+        ("ana", "ana")
+    );
+}
