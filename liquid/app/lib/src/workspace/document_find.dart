@@ -10,6 +10,7 @@ class DocumentFind extends StatelessWidget {
   const DocumentFind({
     super.key,
     this.hint = 'Find in the document',
+    this.closeTooltip = 'Close',
     this.hasMatches = true,
     this.noMatches = false,
     this.controller,
@@ -21,6 +22,8 @@ class DocumentFind extends StatelessWidget {
   });
 
   final String hint;
+
+  final String closeTooltip;
 
   final bool hasMatches;
 
@@ -72,11 +75,15 @@ class DocumentFind extends StatelessWidget {
                   decoration: InputDecoration.collapsed(hintText: hint),
                 ),
               ),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: noMatches ? ws.danger : ws.textMuted,
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsCompact,
+                    color: noMatches ? ws.danger : ws.textMuted,
+                  ),
                 ),
               ),
               LiquidIconButton(
@@ -96,7 +103,7 @@ class DocumentFind extends StatelessWidget {
               LiquidIconButton(
                 key: const Key('document find close'),
                 icon: LucideIcons.x,
-                tooltip: 'Close',
+                tooltip: closeTooltip,
                 onPressed: onClose,
               ),
             ],

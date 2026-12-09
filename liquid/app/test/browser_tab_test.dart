@@ -577,10 +577,28 @@ void main() {
     await typeAddress(tester, 'example.com');
     engine.matchCount = 3;
     await openFind(tester);
+    expectOne(find.text('Find in page'));
+    expectOne(find.byTooltip('Close find'));
     await findFor(tester, 'needle');
     expectOne(find.byType(DocumentFind));
     expectOne(find.text('1/3'));
     expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
+  });
+
+  testWidgets('the find field is named Find in page, and its match count is '
+      'announced as it changes', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 3;
+    await openFind(tester);
+    expectOne(find.bySemanticsLabel('Find in page'));
+    await findFor(tester, 'needle');
+    expect(
+      tester.getSemantics(find.text('1/3')),
+      matchesSemantics(isLiveRegion: true),
+    );
+    semantics.dispose();
   });
 
   testWidgets('Enter steps to the next match and Shift+Enter to the previous '

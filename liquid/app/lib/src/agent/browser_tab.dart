@@ -459,7 +459,8 @@ class _BrowserTabState extends State<BrowserTab> {
                     top: WsMetrics.space4,
                     right: WsMetrics.space4,
                     child: DocumentFind(
-                      hint: 'Find on page',
+                      hint: 'Find in page',
+                      closeTooltip: 'Close find',
                       controller: _findText,
                       focusNode: _findFocus,
                       hasMatches: (found?.matches ?? 0) > 0,
