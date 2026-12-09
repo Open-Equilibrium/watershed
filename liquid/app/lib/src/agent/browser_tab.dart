@@ -24,6 +24,9 @@ const _noSession =
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
 
+void _endPickLater(BrowserPage page) =>
+    unawaited(Future.microtask(page.cancelPick));
+
 class BrowserTab extends StatefulWidget {
   const BrowserTab({
     super.key,
@@ -49,6 +52,7 @@ class _BrowserTabState extends State<BrowserTab> {
   final _focus = FocusNode(debugLabel: 'browser address');
   final _findText = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'browser find');
+  final _annotateFocus = FocusNode(debugLabel: 'browser annotate');
   final _bodyKey = GlobalKey();
   final _pageKey = GlobalKey();
   var _finding = false;
@@ -69,6 +73,7 @@ class _BrowserTabState extends State<BrowserTab> {
     if (!identical(old.page, widget.page)) {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
+      _endPickLater(old.page);
       _listenShortcuts();
       if (!_focus.hasFocus) _showPageAddress();
       if (_finding) {
@@ -87,12 +92,14 @@ class _BrowserTabState extends State<BrowserTab> {
   void dispose() {
     widget.page.removeListener(_pageChanged);
     unawaited(_shortcuts?.cancel());
+    _endPickLater(widget.page);
     if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
     _address.dispose();
     _focus.dispose();
     _findText.dispose();
     _findFocus.dispose();
+    _annotateFocus.dispose();
     super.dispose();
   }
 
@@ -172,6 +179,17 @@ class _BrowserTabState extends State<BrowserTab> {
     _shortcuts = widget.page.shortcuts.listen(_press);
   }
 
+  void _toggleAnnotate() {
+    final page = widget.page;
+    if (page.picking) {
+      unawaited(page.cancelPick());
+      return;
+    }
+    final ws = context.ws;
+    _annotateFocus.requestFocus();
+    unawaited(page.startPick((accent: ws.accent, onAccent: ws.onAccent)));
+  }
+
   void _press(BrowserShortcut shortcut) {
     switch (shortcut) {
       case BrowserShortcut.zoomIn:
@@ -241,6 +259,9 @@ class _BrowserTabState extends State<BrowserTab> {
         ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
         ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
         ...Fixed.browserFind.bind([_openFind]),
+        if (widget.page.picking)
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              unawaited(widget.page.cancelPick()),
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -309,6 +330,20 @@ class _BrowserTabState extends State<BrowserTab> {
                       onPressed: url == null
                           ? null
                           : () => widget.onOpenInBrowser(url),
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser annotate'),
+                      icon: LucideIcons.mousePointerClick,
+                      on: widget.page.picking,
+                      tooltip: widget.page.picking
+                          ? 'Cancel annotation (Esc)'
+                          : 'Annotate elements',
+                      semanticsLabel: widget.page.picking
+                          ? 'Cancel annotation'
+                          : 'Annotate preview',
+                      disabledReason: 'Open a page first.',
+                      focusNode: _annotateFocus,
+                      onPressed: url == null ? null : _toggleAnnotate,
                     ),
                     MenuButton<VoidCallback>(
                       key: const Key('browser menu'),

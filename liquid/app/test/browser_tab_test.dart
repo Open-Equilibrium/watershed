@@ -84,6 +84,52 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the Annotate button starts and stops pick mode', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    final annotate = find.byKey(const Key('browser annotate'));
+    expect(
+      tester.widget<LiquidIconButton>(annotate).tooltip,
+      'Annotate elements',
+    );
+    await tap(tester, annotate);
+    expect(engine.picks, hasLength(1));
+    expect(tester.widget<LiquidIconButton>(annotate).on, isTrue);
+    expect(
+      tester.widget<LiquidIconButton>(annotate).tooltip,
+      'Cancel annotation (Esc)',
+    );
+    await tap(tester, annotate);
+    expect(engine.stopPicks, 1);
+    expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+  });
+
+  testWidgets('Escape cancels pick mode, in the Browser and from the page', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    final annotate = find.byKey(const Key('browser annotate'));
+    await tap(tester, annotate);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(engine.stopPicks, 1);
+    expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+    await tap(tester, annotate);
+    engine.postPick('{"type":"cancel"}');
+    await tester.pumpAndSettle();
+    expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+  });
+
+  testWidgets('leaving the Browser ends pick mode', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(engine.stopPicks, 1);
+  });
+
   testWidgets('a refused address is a notice and loads nothing', (
     tester,
   ) async {

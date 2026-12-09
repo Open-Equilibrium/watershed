@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'browser_address.dart';
 import 'browser_engine.dart';
+import 'browser_pick_script.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
     WebKitBrowserEngine(report);
@@ -84,6 +85,14 @@ class WebKitBrowserEngine implements BrowserEngine {
         },
       ),
     );
+    unawaited(
+      _controller.addJavaScriptChannel(
+        'LiquidPick',
+        onMessageReceived: (message) {
+          if (!_pickMessages.isClosed) _pickMessages.add(message.message);
+        },
+      ),
+    );
   }
 
   static NavigationDecision _decide(NavigationRequest request) {
@@ -96,6 +105,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   final BrowserReport _report;
   final _controller = WebViewController();
   final _pageMessages = StreamController<String>.broadcast();
+  final _pickMessages = StreamController<String>.broadcast();
 
   @override
   Widget get view => WebViewWidget(controller: _controller);
@@ -139,7 +149,29 @@ class WebKitBrowserEngine implements BrowserEngine {
   Stream<String> get pageMessages => _pageMessages.stream;
 
   @override
-  void dispose() => unawaited(_pageMessages.close());
+  Future<void> startPick(BrowserPickPalette palette) =>
+      _controller.runJavaScript('($pickScript)(${jsonEncode(_css(palette))})');
+
+  @override
+  Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
+
+  @override
+  Stream<String> get pickMessages => _pickMessages.stream;
+
+  @override
+  void dispose() {
+    unawaited(_pageMessages.close());
+    unawaited(_pickMessages.close());
+  }
+
+  static Map<String, String> _css(BrowserPickPalette palette) => {
+    'accent': _rgba(palette.accent),
+    'onAccent': _rgba(palette.onAccent),
+  };
+
+  static String _rgba(Color color) =>
+      'rgba(${(color.r * 255).round()}, ${(color.g * 255).round()}, '
+      '${(color.b * 255).round()}, ${color.a.toStringAsFixed(3)})';
 
   Future<void> _changed({String? url, bool loading = false}) async {
     final canGoBack = await _controller.canGoBack();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -14,6 +15,9 @@ class FakeBrowserEngine implements BrowserEngine {
   var matchCount = 0;
   var _at = 0;
   final _pageMessages = StreamController<String>.broadcast();
+  final _pickMessages = StreamController<String>.broadcast();
+  final picks = <BrowserPickPalette>[];
+  var stopPicks = 0;
   var reloads = 0;
   var stops = 0;
   var backs = 0;
@@ -64,7 +68,34 @@ class FakeBrowserEngine implements BrowserEngine {
   @override
   Stream<String> get pageMessages => _pageMessages.stream;
 
+  @override
+  Future<void> startPick(BrowserPickPalette palette) async =>
+      picks.add(palette);
+
+  @override
+  Future<void> stopPick() async => stopPicks++;
+
+  @override
+  Stream<String> get pickMessages => _pickMessages.stream;
+
+  void postPick(String message) => _pickMessages.add(message);
+
   void postFromPage(String message) => _pageMessages.add(message);
 
   void navigated(BrowserStatus status) => report(status);
 }
+
+const testPalette = (accent: Color(0xFF0064D2), onAccent: Color(0xFFFFFFFF));
+
+Map<String, Object?> pickedElement({String tag = 'h1'}) => {
+  'tagName': tag,
+  'htmlPreview': '<$tag>Docs</$tag>',
+  'rect': {'x': 8, 'y': 16, 'width': 200, 'height': 40},
+};
+
+String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
+    jsonEncode({
+      'type': 'selection',
+      'pageTitle': pageTitle,
+      'elements': elements ?? [pickedElement()],
+    });

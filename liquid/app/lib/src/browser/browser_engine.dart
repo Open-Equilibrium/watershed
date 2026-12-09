@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../rust/api/session.dart';
+import 'browser_pick.dart';
 import 'browser_viewport.dart';
 
 const _zoomLevels = <double>[
@@ -68,6 +70,8 @@ enum BrowserFindStep {
 
 typedef BrowserReport = void Function(BrowserStatus status);
 
+typedef BrowserPickPalette = ({Color accent, Color onAccent});
+
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
 abstract interface class BrowserEngine {
@@ -91,23 +95,41 @@ abstract interface class BrowserEngine {
 
   Stream<String> get pageMessages;
 
+  Future<void> startPick(BrowserPickPalette palette);
+
+  Future<void> stopPick();
+
+  Stream<String> get pickMessages;
+
   void dispose();
 }
 
 class BrowserPage extends ChangeNotifier {
   BrowserPage(BrowserEngineFactory create) {
     _engine = create(_report);
+    _picks = _engine.pickMessages.listen(_pickMessage);
   }
 
   late final BrowserEngine _engine;
+  late final StreamSubscription<String> _picks;
+  final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   BrowserStatus _status = const BrowserStatus();
   var _zoom = 1.0;
   var _query = '';
   BrowserFind? _found;
   DeviceViewport? _viewport;
+  var _picking = false;
+  BrowserPickSelection? _selection;
   var _disposed = false;
 
   BrowserStatus get status => _status;
+
+  bool get picking => _picking;
+
+  List<BridgePreviewElement> get pickedElements =>
+      _selection?.elements ?? const [];
+
+  Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
   double get zoom => _zoom;
 
@@ -169,6 +191,59 @@ class BrowserPage extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> startPick(BrowserPickPalette palette) async {
+    if (_disposed || _picking || _status.url == null) return;
+    _picking = true;
+    notifyListeners();
+    await _engine.startPick(palette);
+  }
+
+  Future<void> cancelPick() async {
+    if (_disposed || !_picking) return;
+    _endPick();
+    await _engine.stopPick();
+  }
+
+  void submitPick({required String comment, required bool send}) {
+    final url = _status.url;
+    final selection = _selection;
+    if (_disposed ||
+        !_picking ||
+        url == null ||
+        selection == null ||
+        selection.elements.isEmpty ||
+        comment.length > browserCommentMax) {
+      return;
+    }
+    final annotation = BridgePreviewAnnotation(
+      pageUrl: url.toString(),
+      pageTitle: selection.pageTitle,
+      comment: comment.trim(),
+      elements: selection.elements,
+    );
+    _endPick();
+    unawaited(_engine.stopPick());
+    _annotations.add(BrowserPickSubmitted(annotation: annotation, send: send));
+  }
+
+  void _endPick() {
+    _picking = false;
+    _selection = null;
+    notifyListeners();
+  }
+
+  void _pickMessage(String message) {
+    if (_disposed || !_picking) return;
+    switch (parseBrowserPick(message)) {
+      case BrowserPickCancelled():
+        _endPick();
+      case final BrowserPickSelection selection:
+        _selection = selection;
+        notifyListeners();
+      case null:
+    }
+  }
+
   Future<void> search(String query) {
     _query = query;
     return query.isEmpty ? closeFind() : _find(BrowserFindStep.fresh);
@@ -197,6 +272,10 @@ class BrowserPage extends ChangeNotifier {
   void _report(BrowserStatus status) {
     if (_disposed) return;
     final finished = _status.loading && !status.loading;
+    if (status.loading) {
+      _picking = false;
+      _selection = null;
+    }
     _status = status;
     notifyListeners();
     if (finished) {
@@ -208,6 +287,8 @@ class BrowserPage extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_picks.cancel());
+    unawaited(_annotations.close());
     _engine.dispose();
     super.dispose();
   }
