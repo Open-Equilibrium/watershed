@@ -719,8 +719,8 @@ void main() {
     expectOne(find.text('Make this larger.'));
   });
 
-  testWidgets('Send in the comment box sends the annotation at once, with '
-      'the composer text', (tester) async {
+  testWidgets('Cmd-Enter in the comment box sends the annotation at once, '
+      'with the composer text', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await show(tester, browser: recording(engines));
     await openBrowser(tester);
@@ -733,7 +733,7 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'Make this larger.',
     );
-    await tap(tester, find.byKey(const Key('browser annotation send')));
+    await chord(tester, LogicalKeyboardKey.enter);
     expect(actions(), contains('send Please fix it'));
     expect(
       project.session.previewAnnotations.single.comment,

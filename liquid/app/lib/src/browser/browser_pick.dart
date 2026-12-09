@@ -7,6 +7,7 @@ const browserPickMessageMax = 300 * 1024;
 
 const _titleMax = 2048;
 const _tagMax = 255;
+const _excerptMax = 60;
 const _htmlMax = 4000;
 const _elementsMax = 50;
 
@@ -30,6 +31,16 @@ final class BrowserPickSubmitted {
 
   final BridgePreviewAnnotation annotation;
   final bool send;
+}
+
+String browserExcerpt(String html) {
+  final text = html
+      .replaceAll(RegExp('<[^>]*>'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return text.runes.length <= _excerptMax
+      ? text
+      : '${String.fromCharCodes(text.runes.take(_excerptMax - 1))}…';
 }
 
 BrowserPick? parseBrowserPick(String message) {

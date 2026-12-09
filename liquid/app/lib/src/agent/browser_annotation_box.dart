@@ -3,17 +3,20 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_pick.dart';
 import '../controls.dart';
+import '../rust/api/session.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 class BrowserAnnotationBox extends StatefulWidget {
   const BrowserAnnotationBox({
     super.key,
+    required this.elements,
     required this.onAttach,
     required this.onSend,
     required this.onCancel,
   });
 
+  final List<BridgePreviewElement> elements;
   final ValueChanged<String> onAttach;
   final ValueChanged<String> onSend;
   final VoidCallback onCancel;
@@ -66,6 +69,18 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final element in widget.elements)
+                      _ElementRow(element: element),
+                  ],
+                ),
+              ),
+            ),
             TextField(
               key: const Key('browser annotation comment'),
               controller: _comment,
@@ -83,24 +98,45 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: Wrap(
-                spacing: WsMetrics.space2,
-                children: [
-                  SecondaryButton(
-                    key: const Key('browser annotation send'),
-                    label: 'Send',
-                    onPressed: () => widget.onSend(_comment.text),
-                  ),
-                  PrimaryButton(
-                    key: const Key('browser annotation attach'),
-                    label: 'Attach',
-                    onPressed: () => widget.onAttach(_comment.text),
-                  ),
-                ],
+              child: Tooltip(
+                message: 'Attach annotation (Enter). Send with Cmd/Ctrl+Enter.',
+                child: PrimaryButton(
+                  key: const Key('browser annotation attach'),
+                  label: 'Attach',
+                  onPressed: () => widget.onAttach(_comment.text),
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ElementRow extends StatelessWidget {
+  const _ElementRow({required this.element});
+
+  final BridgePreviewElement element;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+      child: Row(
+        children: [
+          Text(element.tagName, style: monoStyle(context, color: ws.textMuted)),
+          const SizedBox(width: WsMetrics.space2),
+          Expanded(
+            child: Text(
+              browserExcerpt(element.htmlPreview),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ws.text),
+            ),
+          ),
+        ],
       ),
     );
   }

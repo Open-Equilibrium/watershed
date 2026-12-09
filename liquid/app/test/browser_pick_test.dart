@@ -92,6 +92,15 @@ void main() {
     expect(annotated.single.annotation.pageTitle, 'T' * 2048);
   });
 
+  test('an element is listed by its visible text, cut short', () {
+    expect(
+      browserExcerpt('<p>Hello <b>big</b>\n  world</p>'),
+      'Hello big world',
+    );
+    expect(browserExcerpt('<img src="a.png">'), isEmpty);
+    expect(browserExcerpt('<p>${'x' * 100}</p>'), '${'x' * 59}…');
+  });
+
   test('a new selection replaces the picked elements, and a page cancel ends pick mode', () async {
     await page.startPick(testPalette);
     engine.postPick(pickSelection());

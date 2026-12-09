@@ -170,15 +170,46 @@ void main() {
     expect(annotated.single.send, isTrue);
   });
 
-  testWidgets('the Send button sends the annotation at once', (tester) async {
+  testWidgets('the comment box offers Attach only, with T3\'s hint, and '
+      'lists each picked element by its tag and text', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
-    engine.postPick(pickSelection());
+    engine.postPick(
+      pickSelection(
+        elements: [
+          {
+            'tagName': 'button',
+            'htmlPreview': '<button class="primary">Save   changes</button>',
+            'rect': {'x': 8, 'y': 16, 'width': 90, 'height': 30},
+          },
+          pickedElement(tag: 'h1'),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('browser annotation send')));
-    expect(annotated.single.send, isTrue);
-    expect(engine.stopPicks, 1);
+    final box = find.byKey(const Key('browser annotation box'));
+    expectNone(
+      find.descendant(
+        of: box,
+        matching: find.byKey(const Key('browser annotation send')),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: box,
+        matching: find.byTooltip(
+          'Attach annotation (Enter). Send with Cmd/Ctrl+Enter.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    for (final text in ['button', 'Save changes', 'h1', 'Docs']) {
+      expect(
+        find.descendant(of: box, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('Escape in the comment box cancels pick mode', (tester) async {

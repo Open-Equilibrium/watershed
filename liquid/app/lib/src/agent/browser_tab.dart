@@ -446,6 +446,7 @@ class _BrowserTabState extends State<BrowserTab> {
                     right: WsMetrics.space3,
                     bottom: WsMetrics.space3,
                     child: BrowserAnnotationBox(
+                      elements: widget.page.pickedElements,
                       onAttach: (comment) =>
                           widget.page.submitPick(comment: comment, send: false),
                       onSend: (comment) =>
