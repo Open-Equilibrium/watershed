@@ -68,6 +68,25 @@ bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
 bool _isNotebook(String path) => path.toLowerCase().endsWith('.ipynb');
 
+const _officeExtensions = [
+  'docx',
+  'xlsx',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'rtf',
+  'epub',
+];
+
+String? _officeExtension(String path) {
+  final name = _baseName(path);
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0) return null;
+  final extension = name.substring(dot + 1);
+  return _officeExtensions.contains(extension.toLowerCase()) ? extension : null;
+}
+
 String _baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 int _byName(BridgePathEntry a, BridgePathEntry b) {
@@ -110,6 +129,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
+  String? _noPreview;
   final _unsaved = ValueNotifier(false);
   Future<bool> _writes = Future.value(true);
   VoidCallback? _flushEditor;
@@ -171,6 +191,15 @@ class _FilesPanelState extends State<FilesPanel> {
     _pendingLine = widget.files.line;
     _flushEditor?.call();
     _unsaved.value = false;
+    final office = _officeExtension(path);
+    if (office != null) {
+      setState(() {
+        _reading = null;
+        _asset = null;
+        _noPreview = office;
+      });
+      return;
+    }
     final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
     final reading = binary
         ? null
@@ -179,6 +208,7 @@ class _FilesPanelState extends State<FilesPanel> {
     setState(() {
       _reading = reading;
       _asset = asset;
+      _noPreview = null;
       _pdf = _isPdf(path);
       _notebook = _isNotebook(path);
     });
@@ -434,6 +464,9 @@ class _FilesPanelState extends State<FilesPanel> {
   Widget _preview(BuildContext context) {
     final reading = _reading;
     final asset = _asset;
+    if (_noPreview case final extension?) {
+      return _noPreviewFor(context, extension);
+    }
     if (asset != null) return _assetPreview(asset);
     if (reading == null) {
       return Center(
@@ -547,6 +580,34 @@ class _FilesPanelState extends State<FilesPanel> {
           );
         },
       );
+
+  Widget _noPreviewFor(BuildContext context, String extension) {
+    final ws = context.ws;
+    final path = widget.files.path;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: WsMetrics.space1,
+        children: [
+          Text(
+            'No preview for this file',
+            style: TextStyle(fontWeight: WsMetrics.fwMedium, color: ws.text),
+          ),
+          Text(
+            'Save it to open in an app that supports $extension files.',
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          ),
+          const SizedBox(height: WsMetrics.space2),
+          if (path != null)
+            SecondaryButton(
+              label: 'Save file',
+              icon: LucideIcons.download,
+              onPressed: () => unawaited(_save(path)),
+            ),
+        ],
+      ),
+    );
+  }
 
   int? _takeLine() {
     final line = _pendingLine;
