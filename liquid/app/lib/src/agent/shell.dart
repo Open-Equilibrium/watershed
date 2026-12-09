@@ -1011,6 +1011,8 @@ class _AgentShellState extends State<AgentShell> {
                                       state.notify(NoticeLevel.error, text),
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
+                                  onAnnotate: (pick) =>
+                                      state.annotate(pick.annotation),
                                 ),
                                 RightTab.terminal =>
                                   switch (_threadTerminals()) {

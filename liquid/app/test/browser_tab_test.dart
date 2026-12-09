@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_pick.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -16,6 +17,7 @@ void main() {
   late BrowserPage page;
   late List<String> errors;
   late List<Uri> opened;
+  late List<BrowserPickSubmitted> annotated;
 
   Future<void> show(
     WidgetTester tester, {
@@ -27,6 +29,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
     opened = [];
+    annotated = [];
     page = BrowserPage((report) => engine = FakeBrowserEngine(report));
     await pumpApp(
       tester,
@@ -40,6 +43,7 @@ void main() {
                 relay: relay,
                 onError: errors.add,
                 onOpenInBrowser: opened.add,
+                onAnnotate: annotated.add,
               ),
             ),
             ?beside,
@@ -121,6 +125,43 @@ void main() {
     expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
   });
 
+  testWidgets(
+    'a picked element opens a comment box, and Enter attaches the comment',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      await tap(tester, find.byKey(const Key('browser annotate')));
+      final comment = find.byKey(const Key('browser annotation comment'));
+      expect(comment, findsNothing);
+      engine.postPick(pickSelection());
+      await tester.pumpAndSettle();
+      expect(comment, findsOneWidget);
+      await tester.enterText(comment, 'Make this larger.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(annotated.single.annotation.comment, 'Make this larger.');
+      expect(annotated.single.send, isFalse);
+      expect(comment, findsNothing);
+    },
+  );
+
+  testWidgets('Escape in the comment box cancels pick mode', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Not this.',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(engine.stopPicks, 1);
+    expect(annotated, isEmpty);
+    expect(find.byKey(const Key('browser annotation comment')), findsNothing);
+  });
+
   testWidgets('leaving the Browser ends pick mode', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
@@ -156,6 +197,7 @@ void main() {
           relay: second,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -178,6 +220,7 @@ void main() {
           relay: FakeSession(id: 'thread-2'),
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -191,6 +234,7 @@ void main() {
           relay: back,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -366,6 +410,7 @@ void main() {
           remote: false,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -383,6 +428,7 @@ void main() {
           remote: false,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -480,6 +526,7 @@ void main() {
           remote: false,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -694,6 +741,7 @@ void main() {
           remote: false,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );
@@ -706,6 +754,7 @@ void main() {
           remote: false,
           onError: errors.add,
           onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
         ),
       ),
     );

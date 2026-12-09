@@ -587,4 +587,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(engines.first.disposed, isTrue);
   });
+
+  Future<void> attachPick(
+    WidgetTester tester,
+    List<FakeBrowserEngine> engines, {
+    required String comment,
+  }) async {
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      comment,
+    );
+    await tap(tester, find.byKey(const Key('browser annotation attach')));
+  }
+
+  testWidgets('a picked element with a comment attaches a chip above the '
+      'composer, which can be removed', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    expectOne(find.text('Make this larger.'));
+    await tap(tester, find.byTooltip('Remove Make this larger.'));
+    expectNone(find.text('Make this larger.'));
+  });
 }

@@ -11,6 +11,10 @@ extension SessionActions on SessionState {
   String? get composerAddress =>
       _session == null ? startAddress : sessionAddress;
 
+  void annotate(BridgePreviewAnnotation annotation) {
+    annotations.value = [...annotations.value, annotation];
+  }
+
   Future<BridgeAttachment> uploadAttachment(
     String? address,
     BridgeAttachmentKind kind,

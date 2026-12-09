@@ -1,0 +1,153 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../browser/browser_pick.dart';
+import '../controls.dart';
+import '../rust/api/session.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+
+const _boxWidth = 360.0;
+const _gap = 8.0;
+
+Rect? annotationAnchor(List<BridgePreviewElement> elements) {
+  if (elements.isEmpty) return null;
+  return elements
+      .map(
+        (element) => Rect.fromLTWH(
+          element.rect.x,
+          element.rect.y,
+          element.rect.width,
+          element.rect.height,
+        ),
+      )
+      .reduce((union, rect) => union.expandToInclude(rect));
+}
+
+class BrowserAnnotationBox extends StatefulWidget {
+  const BrowserAnnotationBox({
+    super.key,
+    required this.enabled,
+    required this.onAttach,
+    required this.onCancel,
+  });
+
+  final bool enabled;
+  final ValueChanged<String> onAttach;
+  final VoidCallback onCancel;
+
+  @override
+  State<BrowserAnnotationBox> createState() => _BrowserAnnotationBoxState();
+}
+
+class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
+  final _comment = TextEditingController();
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  void _attach() {
+    if (widget.enabled) widget.onAttach(_comment.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): _attach,
+        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+      },
+      child: Container(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        decoration: BoxDecoration(
+          color: ws.surface,
+          border: Border.all(color: ws.border),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('browser annotation comment'),
+              controller: _comment,
+              minLines: 1,
+              maxLines: 4,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(browserCommentMax),
+              ],
+              decoration: const InputDecoration(
+                hintText: 'Describe the change…',
+                isDense: true,
+                border: InputBorder.none,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: PrimaryButton(
+                key: const Key('browser annotation attach'),
+                label: 'Attach',
+                onPressed: widget.enabled ? _attach : null,
+                disabledReason: 'Pick an element first.',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class BrowserAnnotationLayout extends SingleChildLayoutDelegate {
+  BrowserAnnotationLayout(this.anchor);
+
+  final Rect anchor;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final width = math.max(
+      0.0,
+      math.min(_boxWidth, constraints.maxWidth - 2 * _gap),
+    );
+    return BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final candidates = [
+      Offset(anchor.right + _gap, anchor.top),
+      Offset(anchor.left - childSize.width - _gap, anchor.top),
+      Offset(anchor.right - childSize.width, anchor.bottom + _gap),
+      Offset(
+        anchor.right - childSize.width,
+        anchor.top - childSize.height - _gap,
+      ),
+    ];
+    double overflow(Offset at) =>
+        math.max(0.0, -at.dx) +
+        math.max(0.0, -at.dy) +
+        math.max(0.0, at.dx + childSize.width - size.width) +
+        math.max(0.0, at.dy + childSize.height - size.height);
+    final best = candidates.reduce(
+      (current, candidate) =>
+          overflow(candidate) < overflow(current) ? candidate : current,
+    );
+    return Offset(
+      best.dx.clamp(0.0, math.max(0.0, size.width - childSize.width)),
+      best.dy.clamp(0.0, math.max(0.0, size.height - childSize.height)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(BrowserAnnotationLayout old) => old.anchor != anchor;
+}

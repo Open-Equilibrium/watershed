@@ -175,6 +175,7 @@ class SessionState {
   final sessionBuiltIn = ValueNotifier(false);
 
   final draft = ValueNotifier<String?>(null);
+  final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);

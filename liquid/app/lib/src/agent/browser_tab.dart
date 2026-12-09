@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_pick.dart';
 import '../browser/browser_viewport.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -15,6 +16,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
+import 'browser_annotation_box.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_zoom.dart';
 
@@ -35,6 +37,7 @@ class BrowserTab extends StatefulWidget {
     this.relay,
     required this.onError,
     required this.onOpenInBrowser,
+    required this.onAnnotate,
   });
 
   final BrowserPage page;
@@ -42,6 +45,7 @@ class BrowserTab extends StatefulWidget {
   final SessionBackend? relay;
   final ValueChanged<String> onError;
   final ValueChanged<Uri> onOpenInBrowser;
+  final ValueChanged<BrowserPickSubmitted> onAnnotate;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -57,6 +61,7 @@ class _BrowserTabState extends State<BrowserTab> {
   final _pageKey = GlobalKey();
   var _finding = false;
   StreamSubscription<BrowserShortcut>? _shortcuts;
+  StreamSubscription<BrowserPickSubmitted>? _annotations;
 
   BrowserStatus get _status => widget.page.status;
 
@@ -64,7 +69,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void initState() {
     super.initState();
     widget.page.addListener(_pageChanged);
-    _listenShortcuts();
+    _listenPage();
   }
 
   @override
@@ -74,7 +79,7 @@ class _BrowserTabState extends State<BrowserTab> {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
       _endPickLater(old.page);
-      _listenShortcuts();
+      _listenPage();
       if (!_focus.hasFocus) _showPageAddress();
       if (_finding) {
         _finding = false;
@@ -92,6 +97,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void dispose() {
     widget.page.removeListener(_pageChanged);
     unawaited(_shortcuts?.cancel());
+    unawaited(_annotations?.cancel());
     _endPickLater(widget.page);
     if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
@@ -174,9 +180,13 @@ class _BrowserTabState extends State<BrowserTab> {
     );
   }
 
-  void _listenShortcuts() {
+  void _listenPage() {
     unawaited(_shortcuts?.cancel());
     _shortcuts = widget.page.shortcuts.listen(_press);
+    unawaited(_annotations?.cancel());
+    _annotations = widget.page.annotations.listen(
+      (pick) => widget.onAnnotate(pick),
+    );
   }
 
   void _toggleAnnotate() {
@@ -253,6 +263,7 @@ class _BrowserTabState extends State<BrowserTab> {
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
+    final anchor = annotationAnchor(widget.page.pickedElements);
     return CallbackShortcuts(
       bindings: {
         ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
@@ -407,6 +418,23 @@ class _BrowserTabState extends State<BrowserTab> {
                     zoom: widget.page.zoom,
                   ),
                 ),
+                if (widget.page.picking)
+                  Positioned.fill(
+                    child: Offstage(
+                      offstage: anchor == null,
+                      child: CustomSingleChildLayout(
+                        delegate: BrowserAnnotationLayout(anchor ?? Rect.zero),
+                        child: BrowserAnnotationBox(
+                          enabled: anchor != null,
+                          onAttach: (comment) => widget.page.submitPick(
+                            comment: comment,
+                            send: false,
+                          ),
+                          onCancel: () => unawaited(widget.page.cancelPick()),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_finding)
                   Positioned(
                     top: WsMetrics.space4,

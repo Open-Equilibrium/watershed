@@ -9,6 +9,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import '../controls.dart';
 import 'chat_settings.dart';
 import '../diff/review_comment_views.dart';
+import 'browser_annotation_chips.dart';
 import '../text.dart';
 import '../menu.dart';
 import '../rust/api/attachments.dart';
@@ -519,6 +520,16 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  void _keepAnnotations(
+    SessionState state,
+    List<BridgePreviewAnnotation> sent,
+  ) {
+    state.annotations.value = [
+      for (final annotation in state.annotations.value)
+        if (!sent.any((gone) => identical(gone, annotation))) annotation,
+    ];
+  }
+
   void _keepReviews(
     SessionState state,
     List<BridgeReviewComment> comments, {
@@ -701,6 +712,22 @@ class _ComposerState extends State<Composer> {
                                     comments,
                                     removing: comment,
                                   ),
+                                ),
+                              ),
+                      ),
+                      ValueListenableBuilder(
+                        valueListenable: state.annotations,
+                        builder: (context, annotations, _) =>
+                            annotations.isEmpty
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: WsMetrics.space2,
+                                ),
+                                child: BrowserAnnotationChips(
+                                  annotations: annotations,
+                                  onRemove: (annotation) =>
+                                      _keepAnnotations(state, [annotation]),
                                 ),
                               ),
                       ),
