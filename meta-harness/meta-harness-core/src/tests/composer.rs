@@ -47,6 +47,10 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
     );
     assert_eq!(record["label"], format!("{}…", "x".repeat(47)));
     assert_eq!(record["elementIds"].as_array().unwrap().len(), 50);
+    assert_eq!(
+        record["targetSummary"], "50 selected elements",
+        "the summary counts the elements the record keeps"
+    );
 
     let many = vec![annotation("", Vec::new()); 201];
     assert!(composer::message("", &[], &many).is_err());

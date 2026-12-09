@@ -61,7 +61,7 @@ pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
         "pageUrl": clamp(&annotation.page_url, SHORT_MAX),
         "pageTitle": annotation.page_title.as_deref().map(|title| clamp(title, SHORT_MAX)),
         "comment": truncated(annotation.comment.trim(), COMMENT_MAX, TRUNCATED),
-        "targetSummary": summary(annotation.elements.len()),
+        "targetSummary": summary(kept.len()),
         "styleChanges": [],
     });
     if !kept.is_empty() {
