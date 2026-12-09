@@ -197,6 +197,34 @@ void main() {
     },
   );
 
+  testWidgets('Enter attaches a comment a second after the comment box '
+      'appears, and after each later selection', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'First.',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(annotated.single.annotation.comment, 'First.');
+
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection(elements: [pickedElement(tag: 'p')]));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Second.',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(annotated.last.annotation.comment, 'Second.');
+    expect(annotated.last.annotation.elements.single.tagName, 'p');
+  });
+
   testWidgets('the comment box offers Attach only, with T3\'s hint, and '
       'lists each picked element by its tag and text', (tester) async {
     await show(tester);
