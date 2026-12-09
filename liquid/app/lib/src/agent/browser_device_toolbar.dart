@@ -44,13 +44,18 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
     super.initState();
     _widthFocus.addListener(_leftFields);
     _heightFocus.addListener(_leftFields);
-    _show(force: true);
+    _show();
   }
 
   @override
   void didUpdateWidget(BrowserDeviceToolbar old) {
     super.didUpdateWidget(old);
-    _show(force: old.viewport != widget.viewport);
+    final viewport = widget.viewport;
+    final before = old.viewport;
+    if ((before.width, before.height, before.preset) !=
+        (viewport.width, viewport.height, viewport.preset)) {
+      _show();
+    }
   }
 
   @override
@@ -64,14 +69,10 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
     super.dispose();
   }
 
-  void _show({required bool force}) {
+  void _show() {
     final viewport = widget.viewport;
-    if (force || !_widthFocus.hasFocus) {
-      writeText(_width, TextEditingValue(text: '${viewport.width}'));
-    }
-    if (force || !_heightFocus.hasFocus) {
-      writeText(_height, TextEditingValue(text: '${viewport.height}'));
-    }
+    writeText(_width, TextEditingValue(text: '${viewport.width}'));
+    writeText(_height, TextEditingValue(text: '${viewport.height}'));
   }
 
   void _leftFields() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -133,7 +134,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
   void _commit() {
     final next = _pending();
     if (next == null) {
-      _show(force: true);
+      _show();
     } else {
       widget.onChanged(next);
     }

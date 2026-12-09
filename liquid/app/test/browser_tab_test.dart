@@ -1004,6 +1004,18 @@ void main() {
     },
   );
 
+  testWidgets('the aspect-ratio lock keeps a typed width that is not applied '
+      'yet, and the ratio it locks uses that width', (tester) async {
+    await show(tester);
+    await showSized(tester, '800', '600');
+    await tap(tester, find.byKey(const Key('viewport width')));
+    await tester.enterText(find.byKey(const Key('viewport width')), '400');
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    expect(fieldText(tester, 'viewport width'), '400');
+    await typeField(tester, 'viewport height', '900');
+    expect(fieldText(tester, 'viewport width'), '600');
+  });
+
   testWidgets('Rotate turns the locked ratio with the page', (tester) async {
     await show(tester);
     await showSized(tester, '800', '600');
