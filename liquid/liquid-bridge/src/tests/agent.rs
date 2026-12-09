@@ -968,7 +968,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         BridgeReviewVerdict::RequestChanges,
     ] {
         assert!(
-            git.submit_pull_request_review(1, verdict, "Hi".to_owned())
+            git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new())
                 .is_err()
         );
     }

@@ -2,8 +2,8 @@ use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
     GitStatus, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
     PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
-    RequestId, Statistics, StepStatus, TaskStep, ThreadEvent, TimelineEvent, ToolCalls, TurnId,
-    TurnStatistics, Usage,
+    RequestId, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep, ThreadComment,
+    ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -12,8 +12,9 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestFile,
-    BridgePullRequestSummary, BridgeTimelineEvent,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgeLineSide, BridgePullRequestCheck,
+    BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition, BridgeTimelineEvent,
+    review_position,
 };
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
 use crate::convert;
@@ -410,6 +411,7 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
     assert_eq!(
         file,
         BridgePullRequestFile {
+            key: "src/\u{202e}a.rs".to_owned(),
             path: "src/<U+202E>a.rs".to_owned(),
             added: 2,
             removed: 1,
@@ -496,6 +498,8 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         checks_summary: "1 of 1 failing".to_owned(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
+        head_sha: None,
+        abilities: meta_harness_core::PullRequestAbilities::default(),
     });
     assert_eq!(
         (detail.number, detail.files, detail.added, detail.removed),
@@ -522,4 +526,57 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     assert!(detail.resolve_prompt.starts_with(
         "PR #42 (https://example.invalid/42) conflicts with its base branch `main`. Its branch `feature` is"
     ));
+}
+
+#[test]
+fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host_path() {
+    let thread = convert::review_thread(ReviewThread {
+        id: "t1".to_owned(),
+        path: "src/\u{202e}a.rs".to_owned(),
+        line: Some(7),
+        side: "right".to_owned(),
+        resolved: false,
+        outdated: false,
+        comments: vec![ThreadComment {
+            id: "c1".to_owned(),
+            author: Some("octo\u{200b}".to_owned()),
+            body: "Fix\u{202e} this".to_owned(),
+            at: "2026-12-01T10:00:00.000Z".to_owned(),
+        }],
+        comment_count: 1,
+        more: None,
+        can_resolve: true,
+    });
+    assert_eq!(thread.key, "src/\u{202e}a.rs");
+    assert_eq!(thread.path, "src/<U+202E>a.rs");
+    assert_eq!(thread.comments[0].author.as_deref(), Some("octo<U+200B>"));
+    assert_eq!(thread.comments[0].body, "Fix<U+202E> this");
+}
+
+#[test]
+fn a_line_comment_needs_the_line_numbers_its_side_has() {
+    let at = |side, old_line, new_line| BridgeReviewPosition {
+        side,
+        old_line,
+        new_line,
+    };
+    assert_eq!(
+        review_position(at(BridgeLineSide::Added, None, Some(4))),
+        Ok(ReviewPosition::Added { new_line: 4 })
+    );
+    assert_eq!(
+        review_position(at(BridgeLineSide::Context, Some(3), Some(4))),
+        Ok(ReviewPosition::Context {
+            old_line: 3,
+            new_line: 4,
+            side: "right".to_owned()
+        })
+    );
+    for refused in [
+        at(BridgeLineSide::Added, Some(4), None),
+        at(BridgeLineSide::Deleted, Some(0), None),
+        at(BridgeLineSide::Context, None, Some(4)),
+    ] {
+        assert!(review_position(refused).is_err());
+    }
 }

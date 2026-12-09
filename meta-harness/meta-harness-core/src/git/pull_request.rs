@@ -33,6 +33,132 @@ pub struct PullRequestDetail {
     pub checks_summary: String,
     pub action: Option<String>,
     pub merge_method: String,
+    pub head_sha: Option<String>,
+    pub abilities: PullRequestAbilities,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestAbilities {
+    pub actions: Vec<String>,
+    pub update_methods: Vec<String>,
+    pub behind_by: Option<u32>,
+    pub viewed_files: Option<String>,
+    pub inline_comment: bool,
+    pub range_comment: bool,
+    pub reply: bool,
+    pub resolve: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileViewed {
+    pub path: String,
+    pub state: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadComment {
+    pub id: String,
+    pub author: Option<String>,
+    pub body: String,
+    pub at: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ReviewThread {
+    pub id: String,
+    pub path: String,
+    pub line: Option<u32>,
+    pub side: String,
+    pub resolved: bool,
+    pub outdated: bool,
+    pub comments: Vec<ThreadComment>,
+    pub comment_count: u32,
+    pub more: Option<String>,
+    pub can_resolve: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub enum ReviewPosition {
+    Added {
+        new_line: u32,
+    },
+    Deleted {
+        old_line: u32,
+    },
+    Context {
+        old_line: u32,
+        new_line: u32,
+        side: String,
+    },
+}
+
+impl ReviewPosition {
+    fn to_t3(&self) -> Value {
+        match self {
+            Self::Added { new_line } => json!({"kind": "added", "newLine": new_line}),
+            Self::Deleted { old_line } => json!({"kind": "deleted", "oldLine": old_line}),
+            Self::Context {
+                old_line,
+                new_line,
+                side,
+            } => json!({"kind": "context", "oldLine": old_line, "newLine": new_line,
+                "side": side}),
+        }
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct LineComment {
+    pub path: String,
+    pub position: ReviewPosition,
+    pub start: Option<ReviewPosition>,
+    pub body: String,
+}
+
+const VIEWED_BATCH: usize = 500;
+
+fn thread_comment(comment: &Value) -> ThreadComment {
+    ThreadComment {
+        id: text(&comment["id"]),
+        author: comment["author"]["login"].as_str().map(str::to_owned),
+        body: text(&comment["body"]),
+        at: text(&comment["createdAt"]),
+    }
+}
+
+fn thread_comments(value: &Value) -> Vec<ThreadComment> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(thread_comment)
+        .collect()
+}
+
+pub(crate) fn threads_of(activity: &Value) -> Vec<ReviewThread> {
+    activity["reviewThreads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|thread| {
+            let comments = thread_comments(&thread["comments"]);
+            ReviewThread {
+                id: text(&thread["id"]),
+                path: text(&thread["path"]),
+                line: thread["line"].as_u64().and_then(|n| u32::try_from(n).ok()),
+                side: text(&thread["side"]),
+                resolved: thread["isResolved"] == true,
+                outdated: thread["isOutdated"] == true,
+                comment_count: thread["commentCount"].as_u64().map_or_else(
+                    || u32::try_from(comments.len()).unwrap_or(u32::MAX),
+                    |n| u32::try_from(n).unwrap_or(u32::MAX),
+                ),
+                comments,
+                more: thread["nextCommentsCursor"].as_str().map(str::to_owned),
+                can_resolve: thread["canResolve"] != false,
+            }
+        })
+        .collect()
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -248,16 +374,119 @@ impl Git {
         Ok(timeline_of(&activity))
     }
 
+    pub async fn pull_request_threads(&self, number: u64) -> Result<Vec<ReviewThread>, String> {
+        let reference = self.pull_request_reference(number).await?;
+        let activity = self.client.call("pullRequests.activity", reference).await?;
+        Ok(threads_of(&activity))
+    }
+
+    pub async fn pull_request_thread_comments(
+        &self,
+        number: u64,
+        thread: &str,
+        cursor: &str,
+    ) -> Result<(Vec<ThreadComment>, Option<String>), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["threadId"] = json!(thread);
+        payload["cursor"] = json!(cursor);
+        let page = self
+            .client
+            .call("pullRequests.threadComments", payload)
+            .await?;
+        Ok((
+            thread_comments(&page["comments"]),
+            page["nextCursor"].as_str().map(str::to_owned),
+        ))
+    }
+
+    pub async fn reply_to_thread(
+        &self,
+        number: u64,
+        thread: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["threadId"] = json!(thread);
+        payload["body"] = json!(body);
+        self.client
+            .call("pullRequests.replyToThread", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn resolve_thread(
+        &self,
+        number: u64,
+        thread: &str,
+        resolved: bool,
+    ) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["threadId"] = json!(thread);
+        payload["resolved"] = json!(resolved);
+        self.client
+            .call("pullRequests.setThreadResolution", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn pull_request_viewed(&self, number: u64) -> Result<Vec<FileViewed>, String> {
+        let reference = self.pull_request_reference(number).await?;
+        let result = self
+            .client
+            .call("pullRequests.filesViewed", reference)
+            .await?;
+        Ok(result["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|file| file["state"] != "unviewed")
+            .map(|file| FileViewed {
+                path: text(&file["path"]),
+                state: text(&file["state"]),
+            })
+            .collect())
+    }
+
+    pub async fn set_pull_request_viewed(
+        &self,
+        number: u64,
+        files: Vec<(String, bool)>,
+    ) -> Result<(), String> {
+        let reference = self.pull_request_reference(number).await?;
+        for batch in files.chunks(VIEWED_BATCH) {
+            let mut payload = reference.clone();
+            payload["files"] = batch
+                .iter()
+                .map(|(path, viewed)| json!({"path": path, "viewed": viewed}))
+                .collect();
+            self.client
+                .call("pullRequests.setFilesViewed", payload)
+                .await?;
+        }
+        Ok(())
+    }
+
     pub async fn submit_review(
         &self,
         number: u64,
         verdict: ReviewVerdict,
         body: &str,
+        comments: &[LineComment],
     ) -> Result<(), String> {
         let mut payload = self.pull_request_reference(number).await?;
         payload["verdict"] = json!(verdict);
         payload["body"] = json!(body);
-        payload["comments"] = json!([]);
+        payload["comments"] = comments
+            .iter()
+            .map(|comment| {
+                let mut draft = json!({"path": comment.path, "position": comment.position.to_t3(),
+                    "body": comment.body});
+                if let Some(start) = &comment.start {
+                    draft["startPosition"] = start.to_t3();
+                }
+                draft
+            })
+            .collect();
         self.client
             .call("pullRequests.submitReview", payload)
             .await
@@ -278,11 +507,15 @@ impl Git {
         number: u64,
         action: &str,
         merge_method: Option<&str>,
+        update_method: Option<&str>,
     ) -> Result<(), String> {
         let mut payload = self.pull_request_reference(number).await?;
         payload["action"] = json!(action);
         if let Some(method) = merge_method {
             payload["mergeMethod"] = json!(method);
+        }
+        if let Some(method) = update_method {
+            payload["updateMethod"] = json!(method);
         }
         self.client
             .call("pullRequests.runAction", payload)
@@ -463,6 +696,7 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
     } else {
         allowed.first().copied().unwrap_or("merge")
     };
+    let abilities = abilities(pull, &state);
     PullRequestDetail {
         number: pull["number"].as_u64().unwrap_or_default(),
         title: text(&pull["title"]),
@@ -483,6 +717,63 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
         checks: listed,
         action: action.map(str::to_owned),
         merge_method: merge_method.to_owned(),
+        head_sha: pull["headSha"].as_str().map(str::to_owned),
+        abilities,
+    }
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn abilities(pull: &Value, state: &str) -> PullRequestAbilities {
+    let capabilities = &pull["capabilities"];
+    let viewer = &pull["viewerPermissions"];
+    let granted = |field: &str| {
+        let offered = strings(&capabilities[field]);
+        if viewer[field].is_null() {
+            offered
+        } else {
+            let allowed = strings(&viewer[field]);
+            offered
+                .into_iter()
+                .filter(|item| allowed.contains(item))
+                .collect()
+        }
+    };
+    let behind = state == "open"
+        && pull["baseComparison"] == "behind"
+        && pull["mergeability"] == "mergeable";
+    let review = &capabilities["review"];
+    let mut actions = granted("actions");
+    if capabilities["deleteBranch"] != true {
+        actions.retain(|action| action != "delete-branch");
+    }
+    PullRequestAbilities {
+        actions,
+        update_methods: if behind {
+            granted("updateMethods")
+        } else {
+            Vec::new()
+        },
+        behind_by: if behind {
+            pull["behindBy"]
+                .as_u64()
+                .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        } else {
+            None
+        },
+        viewed_files: capabilities["viewedFiles"].as_str().map(str::to_owned),
+        inline_comment: review["inlineComment"] == true,
+        range_comment: review["rangeComment"] == true,
+        reply: review["reply"] == true,
+        resolve: review["resolve"] == true && viewer["resolve"] != false,
     }
 }
 

@@ -991,8 +991,14 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             number,
             action,
             merge_method,
+            update_method,
         } => to(git
-            .run_pull_request_action(number, &action, merge_method.as_deref())
+            .run_pull_request_action(
+                number,
+                &action,
+                merge_method.as_deref(),
+                update_method.as_deref(),
+            )
             .await?),
         GitCall::PullRequestFiles(number) => to(git.pull_request_files(number).await?),
         GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
@@ -1000,7 +1006,32 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             number,
             verdict,
             body,
-        } => to(git.submit_review(number, verdict, &body).await?),
+            comments,
+        } => to(git
+            .submit_review(number, verdict, &body, comments.as_slice())
+            .await?),
+        GitCall::PullRequestThreads(number) => to(git.pull_request_threads(number).await?),
+        GitCall::PullRequestThreadComments {
+            number,
+            thread,
+            cursor,
+        } => to(git
+            .pull_request_thread_comments(number, &thread, &cursor)
+            .await?),
+        GitCall::ReplyToThread {
+            number,
+            thread,
+            body,
+        } => to(git.reply_to_thread(number, &thread, &body).await?),
+        GitCall::ResolveThread {
+            number,
+            thread,
+            resolved,
+        } => to(git.resolve_thread(number, &thread, resolved).await?),
+        GitCall::PullRequestViewed(number) => to(git.pull_request_viewed(number).await?),
+        GitCall::SetPullRequestViewed { number, files } => {
+            to(git.set_pull_request_viewed(number, files).await?)
+        }
         GitCall::CommentOnPullRequest { number, body } => {
             to(git.comment_on_pull_request(number, &body).await?)
         }

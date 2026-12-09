@@ -88,18 +88,32 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
         draft: summary.draft,
         base: summary.base,
       );
-      _detail = widget.state.git.value.backend
-          .pullRequest(summary.number)
-          .then<BridgePullRequestDetail?>(
-            (detail) => detail,
-            onError: (Object error) {
-              widget.state.notify(
-                NoticeLevel.error,
-                'Could not read this pull request. $error',
-              );
-              return null;
-            },
+      _detail = _readDetail(summary.number);
+    });
+  }
+
+  Future<BridgePullRequestDetail?> _readDetail(int number) => widget
+      .state
+      .git
+      .value
+      .backend
+      .pullRequest(number)
+      .then<BridgePullRequestDetail?>(
+        (detail) => detail,
+        onError: (Object error) {
+          widget.state.notify(
+            NoticeLevel.error,
+            'Could not read this pull request. $error',
           );
+          return null;
+        },
+      );
+
+  Future<void> _refreshDetail(int number) async {
+    final read = _readDetail(number);
+    if (await read == null || !mounted) return;
+    setState(() {
+      _detail = read;
     });
   }
 
@@ -293,6 +307,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
             state: widget.state,
             pr: pr,
             detail: snapshot.data,
+            onRefresh: () => _refreshDetail(pr.number),
           );
         },
       );

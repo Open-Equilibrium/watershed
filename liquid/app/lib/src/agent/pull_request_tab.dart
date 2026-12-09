@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
@@ -68,11 +69,13 @@ class PullRequestView extends StatefulWidget {
     required this.state,
     required this.pr,
     required this.detail,
+    this.onRefresh,
   });
 
   final SessionState state;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<PullRequestView> createState() => _PullRequestViewState();
@@ -80,20 +83,45 @@ class PullRequestView extends StatefulWidget {
 
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
-  late final Future<List<BridgePullRequestFile>> _files = _backend
-      .pullRequestFiles(widget.pr.number);
+  late Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)> _files =
+      _readFiles();
+  late Future<List<BridgeReviewThread>> _threads = _backend.pullRequestThreads(
+    widget.pr.number,
+  );
   late Future<List<BridgeTimelineEvent>> _timeline = _backend
       .pullRequestTimeline(widget.pr.number);
 
   GitBackend get _backend => widget.state.git.value.backend;
+
+  Future<void> _refresh() async {
+    setState(() {
+      _files = _readFiles();
+      _threads = _backend.pullRequestThreads(widget.pr.number);
+      _timeline = _backend.pullRequestTimeline(widget.pr.number);
+    });
+    await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
+  }
 
   String get _singular {
     final status = widget.state.git.value.status.value;
     return status == null ? 'pull request' : terminologyFor(status).singular;
   }
 
+  Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
+  _readFiles() async {
+    final viewed = _backend
+        .pullRequestViewed(widget.pr.number)
+        .catchError((Object _) => const <BridgeFileViewed>[]);
+    final files = await _backend.pullRequestFiles(widget.pr.number);
+    return (files, await viewed);
+  }
+
   void _reloadTimeline() => setState(() {
     _timeline = _backend.pullRequestTimeline(widget.pr.number);
+  });
+
+  void _reloadThreads() => setState(() {
+    _threads = _backend.pullRequestThreads(widget.pr.number);
   });
 
   Future<void> _merge(BridgePullRequestDetail detail) async {
@@ -169,6 +197,12 @@ class _PullRequestViewState extends State<PullRequestView> {
                     onPressed: () =>
                         unawaited(openInBrowser(widget.state, pr.url)),
                   ),
+                  if (detail case final detail?)
+                    PullRequestMoreMenu(
+                      state: widget.state,
+                      detail: detail,
+                      refresh: _refresh,
+                    ),
                 ],
               ),
               Row(
@@ -178,6 +212,12 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Text(presentation.label, style: muted),
                   if (detail case final detail?) ...[
                     Text(detail.base, style: numbers),
+                    if (detail.updateMethods.isNotEmpty)
+                      PullRequestBehind(
+                        state: widget.state,
+                        detail: detail,
+                        refresh: _refresh,
+                      ),
                     Icon(LucideIcons.arrowLeft, size: 14, color: ws.textMuted),
                     Text(detail.head, style: numbers),
                   ],
@@ -210,6 +250,18 @@ class _PullRequestViewState extends State<PullRequestView> {
                         label: 'Merge',
                         onPressed: () => unawaited(_merge(detail)),
                       ),
+                    if (detail.action == 'ready')
+                      SecondaryButton(
+                        label: 'Ready for review',
+                        onPressed: () => unawaited(
+                          runPullRequestActionFor(
+                            widget.state,
+                            detail,
+                            'ready',
+                            refresh: _refresh,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               Segments<_PullRequestTab>(
@@ -231,7 +283,18 @@ class _PullRequestViewState extends State<PullRequestView> {
             child: switch (_tab) {
               _PullRequestTab.code => _Loaded(
                 future: _files,
-                builder: (files) => PullRequestCode(files: files),
+                builder: (read) => FutureBuilder<List<BridgeReviewThread>>(
+                  future: _threads,
+                  builder: (context, threads) => PullRequestCode(
+                    state: widget.state,
+                    number: pr.number,
+                    detail: detail,
+                    files: read.$1,
+                    viewed: read.$2,
+                    threads: threads.data ?? const [],
+                    onThreadsChanged: _reloadThreads,
+                  ),
+                ),
               ),
               _PullRequestTab.summary => _summary(detail, muted),
               _PullRequestTab.timeline => _Loaded(
@@ -244,7 +307,10 @@ class _PullRequestViewState extends State<PullRequestView> {
         PullRequestComposer(
           state: widget.state,
           number: pr.number,
-          onSent: _reloadTimeline,
+          onSent: () {
+            _reloadTimeline();
+            _reloadThreads();
+          },
         ),
       ],
     );

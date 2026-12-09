@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -177,37 +176,8 @@ class _DiffViewState extends State<DiffView> {
     if (_visible.contains(change)) _scrollToFile(change);
   }
 
-  void _scrollToFile(BridgeFileChange change, {bool wrapped = false}) {
-    final context = _keys[change.path]?.currentContext;
-    if (context != null) {
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 150),
-        ),
-      );
-      return;
-    }
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    final pixels = position.pixels;
-    final next = math.min(
-      pixels + position.viewportDimension,
-      position.maxScrollExtent,
-    );
-    var again = wrapped;
-    if (next > pixels) {
-      _scroll.jumpTo(next);
-    } else if (!wrapped) {
-      _scroll.jumpTo(0);
-      again = true;
-    } else {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scrollToFile(change, wrapped: again);
-    });
-  }
+  void _scrollToFile(BridgeFileChange change) =>
+      scrollToFile(this, _scroll, _keys, change.path);
 
   void _move(int step) {
     final files = _visible;

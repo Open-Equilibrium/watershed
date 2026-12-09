@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
+import '../rust/api/session.dart';
 import 'backend.dart';
 
 typedef Terminology = ({String singular, String short});
@@ -28,6 +29,11 @@ class QuickAction {
 enum MenuItem { commit, push, createPullRequest }
 
 typedef GitResult = ({String title, String? description});
+
+typedef PendingLineComment = ({
+  BridgeReviewComment shown,
+  BridgeLineComment sent,
+});
 
 typedef GitRunning = ({String label, String? output, DateTime since});
 
@@ -71,6 +77,16 @@ class GitState {
   final problem = ValueNotifier<String?>(null);
   final running = ValueNotifier<GitRunning?>(null);
   final result = ValueNotifier<GitResult?>(null);
+  final reviewDrafts = ValueNotifier<Map<int, List<PendingLineComment>>>(
+    const {},
+  );
+
+  void setReviewDrafts(int number, List<PendingLineComment> drafts) =>
+      reviewDrafts.value = {
+        for (final MapEntry(:key, :value) in reviewDrafts.value.entries)
+          if (key != number) key: value,
+        if (drafts.isNotEmpty) number: drafts,
+      };
   late final pullRequest = _PullRequestDetail(
     onWatched: () => unawaited(readPullRequest()),
     onUnwatched: () {
@@ -545,6 +561,7 @@ class NoCheckout implements GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async => _unanswered();
   @override
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
@@ -556,7 +573,37 @@ class NoCheckout implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async => _unanswered();
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
+      _unanswered();
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async => _unanswered();
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
     String body,
+  ) async => _unanswered();
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async => _unanswered();
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async =>
+      _unanswered();
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
   ) async => _unanswered();
   @override
   Future<void> commentOnPullRequest(int number, String body) async =>
