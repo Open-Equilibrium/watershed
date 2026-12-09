@@ -58,40 +58,34 @@ DeviceSize sizeAtAspectRatio(
   double ratio, {
   required bool byWidth,
 }) {
-  if (byWidth) {
-    final minimum = math
-        .max(deviceViewportMin * ratio, deviceViewportMin.toDouble())
-        .ceil();
-    final maximum = math
-        .min(
-          math.min(deviceViewportMax * ratio, deviceViewportMax.toDouble()),
-          math.sqrt(deviceViewportMaxArea * ratio),
-        )
-        .floor();
-    var width = math.min(maximum, math.max(minimum, desired.round()));
-    var height = (width / ratio).round();
-    while (width * height > deviceViewportMaxArea && width > minimum) {
-      width -= 1;
-      height = (width / ratio).round();
-    }
-    return (width: width, height: height);
-  }
+  double primaryOf(double secondary) =>
+      byWidth ? secondary * ratio : secondary / ratio;
+  num secondaryOf(num primary) =>
+      byWidth ? primary / ratio : primary.toDouble() * ratio;
   final minimum = math
-      .max(deviceViewportMin / ratio, deviceViewportMin.toDouble())
+      .max(
+        deviceViewportMin.toDouble(),
+        primaryOf(deviceViewportMin.toDouble()),
+      )
       .ceil();
   final maximum = math
       .min(
-        math.min(deviceViewportMax / ratio, deviceViewportMax.toDouble()),
-        math.sqrt(deviceViewportMaxArea / ratio),
+        math.min(
+          deviceViewportMax.toDouble(),
+          primaryOf(deviceViewportMax.toDouble()),
+        ),
+        math.sqrt(primaryOf(deviceViewportMaxArea.toDouble())),
       )
       .floor();
-  var height = math.min(maximum, math.max(minimum, desired.round()));
-  var width = (height * ratio).round();
-  while (width * height > deviceViewportMaxArea && height > minimum) {
-    height -= 1;
-    width = (height * ratio).round();
+  var primary = math.min(maximum, math.max(minimum, desired.round()));
+  var secondary = secondaryOf(primary).round();
+  while (primary * secondary > deviceViewportMaxArea && primary > minimum) {
+    primary -= 1;
+    secondary = secondaryOf(primary).round();
   }
-  return (width: width, height: height);
+  return byWidth
+      ? (width: primary, height: secondary)
+      : (width: secondary, height: primary);
 }
 
 enum DeviceResizeEdge {
