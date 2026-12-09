@@ -7,7 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 String questionKey(BridgeWorkflowQuestion question) =>
-    '${question.runId}\u0000${question.name}';
+    '${question.runId}\u0000${question.name}\u0000${question.asked}';
 
 class WorkflowQuestionCard extends StatefulWidget {
   const WorkflowQuestionCard({

@@ -222,6 +222,33 @@ void main() {
     expectOne(find.text('Workflows are off'));
   });
 
+  testWidgets('a question asked again after its answer can be answered again', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      runs: [runOf('run-1', 'waiting')],
+      questions: [questionOf('run-1')],
+    );
+    await tap(tester, find.text('Needs you'));
+    host.workflowInbox = BridgeWorkflowInbox(
+      runs: [runOf('run-1', 'waiting')],
+      questions: [
+        BridgeWorkflowQuestion(
+          runId: 'run-1',
+          name: 'approve',
+          title: 'Ship it?',
+          choices: questionOf('run-1').choices,
+          asked: '2026-12-06T09:40:00.000Z',
+        ),
+      ],
+    );
+    await tap(tester, find.text('yes'));
+    expectOne(find.text('Answered yes. The run goes on without you.'));
+    expectOne(find.text('Click a choice.'));
+    expectNone(find.text('Queue clear.'));
+  });
+
   testWidgets('Needs you with no question says nothing waits on you', (
     tester,
   ) async {
