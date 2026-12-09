@@ -440,7 +440,7 @@ class _BrowserTabState extends State<BrowserTab> {
                             anchor ?? Rect.zero,
                             viewport,
                             _deviceScroll.offset,
-                            _deviceScroll.slackFor(viewport),
+                            _deviceScroll.roomFor(viewport).left,
                           ),
                           child: child,
                         ),

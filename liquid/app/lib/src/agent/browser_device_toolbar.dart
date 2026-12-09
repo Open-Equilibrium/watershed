@@ -62,20 +62,24 @@ class DeviceViewportFrame extends StatelessWidget {
     builder: (context, _) => LayoutBuilder(
       builder: (context, box) {
         final panel = box.biggest;
-        final origin = deviceFrameOrigin(
-          viewport,
-          panel,
-          scroll.slackFor(viewport),
-        );
+        final room = scroll.roomFor(viewport);
+        final area = _frameArea(panel);
+        final origin = deviceFrameOrigin(viewport, panel, room.left);
         final width = viewport.width.toDouble();
         final height = viewport.height.toDouble();
         final contentWidth = math.max(
           panel.width,
-          origin.dx + width + deviceHandleRail,
+          origin.dx +
+              width +
+              deviceHandleRail +
+              (width > area.width ? room.right : 0.0),
         );
         final contentHeight = math.max(
           panel.height,
-          origin.dy + height + deviceHandleRail,
+          origin.dy +
+              height +
+              deviceHandleRail +
+              (height > area.height ? room.bottom : 0.0),
         );
         return Stack(
           children: [

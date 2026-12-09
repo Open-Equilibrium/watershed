@@ -141,6 +141,9 @@ DeviceSize resizeFreeform(
   return (width: width, height: height);
 }
 
+double trailingFollow(double trailing, double grown) =>
+    math.max(0.0, trailing - grown);
+
 ({double slack, double scroll}) westFollow({
   required double slack,
   required double scroll,

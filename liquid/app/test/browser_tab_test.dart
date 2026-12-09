@@ -1120,6 +1120,46 @@ void main() {
     expect(box.top, closeTo(element.top, 0.5));
   });
 
+  testWidgets('an inward east drag at the far end of a scrolled frame moves '
+      'its east edge with the pointer', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    await tester.dragFrom(const Offset(800, 450), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    final east = tester.getRect(
+      find.byKey(const Key('viewport resize east rail')),
+    );
+    await tester.dragFrom(Offset(east.center.dx, 300), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    final after = tester.getRect(find.byKey(const Key('browser view')));
+    expect(after.right - before.right, closeTo(-60, 0.5));
+    expect(after.left, closeTo(before.left, 0.5));
+  });
+
+  testWidgets('an inward south drag at the far end of a scrolled frame moves '
+      'its south edge with the pointer', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    await tester.dragFrom(const Offset(800, 450), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    final south = tester.getRect(
+      find.byKey(const Key('viewport resize south rail')),
+    );
+    await tester.dragFrom(south.center, const Offset(0, -60));
+    await tester.pumpAndSettle();
+    final after = tester.getRect(find.byKey(const Key('browser view')));
+    expect(after.bottom - before.bottom, closeTo(-60, 0.5));
+    expect(after.top, closeTo(before.top, 0.5));
+  });
+
   testWidgets('an east drag on a frame larger than the panel moves its east '
       'edge with the pointer', (tester) async {
     await show(tester);
