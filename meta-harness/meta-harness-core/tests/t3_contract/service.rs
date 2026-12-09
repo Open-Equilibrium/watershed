@@ -95,6 +95,7 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             worktree_on_delete: false,
             worktree_on_merge: false,
             worktree_unchanged: false,
+            workflows: false,
         }
     );
     let patch = HostSettingsPatch {
@@ -134,6 +135,7 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             worktree_on_delete: false,
             worktree_on_merge: false,
             worktree_unchanged: false,
+            workflows: false,
         }
     );
     let saved: serde_json::Value = serde_json::from_str(

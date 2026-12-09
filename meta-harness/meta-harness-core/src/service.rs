@@ -675,6 +675,23 @@ impl Session {
             HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
+            HostCall::AnswerWorkflow {
+                run_id,
+                name,
+                choice,
+                reason,
+            } => to(host
+                .answer_workflow(&run_id, &name, &choice, reason.as_deref())
+                .await?),
+            HostCall::ResumeWorkflow(run_id) => to(host.resume_workflow(&run_id).await?),
+            HostCall::CancelWorkflow(run_id) => to(host.cancel_workflow(&run_id).await?),
+            HostCall::WorkflowDefinitions => to(host.workflow_definitions().await?),
+            HostCall::SaveWorkflowDefinition { name, source } => {
+                to(host.save_workflow_definition(&name, &source).await?)
+            }
+            HostCall::DeleteWorkflowDefinition(name) => {
+                to(host.delete_workflow_definition(&name).await?)
+            }
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }
