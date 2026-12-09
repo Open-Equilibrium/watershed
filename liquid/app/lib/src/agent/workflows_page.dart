@@ -84,7 +84,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   }
 
   void _settingsChanged() {
-    if (widget.settings?.value == null && _on == false) unawaited(_start());
+    if (widget.settings?.value == null) unawaited(_start());
   }
 
   Future<void> _start() async {

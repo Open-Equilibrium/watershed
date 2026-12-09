@@ -207,6 +207,21 @@ void main() {
     },
   );
 
+  testWidgets('turning Workflows off in Settings turns the open page off', (
+    tester,
+  ) async {
+    final host = await pumpPage(tester, runs: [runOf('run-1', 'running')]);
+    expectOne(find.text('Triage run-1'));
+    settings.value = 'labs';
+    host.hostSettingsValue = applyHostSettingsPatch(
+      host.hostSettingsValue,
+      const BridgeHostSettingsPatch(settleAfterOff: false, workflows: false),
+    );
+    settings.value = null;
+    await tester.pumpAndSettle();
+    expectOne(find.text('Workflows are off'));
+  });
+
   testWidgets('Needs you with no question says nothing waits on you', (
     tester,
   ) async {
