@@ -1315,6 +1315,7 @@ class FakeGit with CallHooks implements GitBackend {
     scopes: [],
   );
   BridgeIssueDetail? issueDetail;
+  final issueDetails = <String, BridgeIssueDetail>{};
   BridgeIssueCommentPage issuePage = const BridgeIssueCommentPage(comments: []);
   BridgeIssueCandidates issueChoices = const BridgeIssueCandidates(
     labels: [],
@@ -1393,7 +1394,7 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
     calls.add('issue ${reference.key}');
     await hook('issue');
-    return issueDetail!;
+    return issueDetails[reference.key] ?? issueDetail!;
   }
 
   @override

@@ -163,7 +163,7 @@ class _IssuesPageState extends State<IssuesPage> {
     final open = _open;
     if (open == null) return;
     final read = _readDetail(open);
-    if (await read == null || !mounted) return;
+    if (await read == null || !mounted || _open != open) return;
     setState(() {
       _detail = read;
     });
@@ -505,6 +505,7 @@ class _IssuesPageState extends State<IssuesPage> {
     builder: (context, snapshot) {
       if (snapshot.data case final detail?) {
         return IssueDetailView(
+          key: ValueKey(detail.summary.reference),
           state: widget.state,
           detail: detail,
           reads: _reads,

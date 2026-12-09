@@ -400,4 +400,47 @@ void main() {
     expectOne(find.text('good<U+200D>first'));
     expect(git.calls.where((call) => call == 'issue 7').length, 2);
   });
+
+  testWidgets('a refresh of an issue that finishes after another one opened '
+      'leaves the open issue on screen', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([
+        issueOf(number: 7, title: 'Crash on start'),
+        issueOf(number: 9, title: 'Slow search'),
+      ]),
+    );
+    final other = detailOf();
+    git
+      ..issueDetail = detailOf()
+      ..issueDetails['9'] = BridgeIssueDetail(
+        summary: issueOf(number: 9, title: 'Slow search'),
+        body: 'Search takes seconds.',
+        comments: const [],
+        commentsUnavailable: false,
+        events: const [],
+        linked: const [],
+        states: other.states,
+        rawTitle: 'Slow search',
+        rawBody: 'Search takes seconds.',
+        labels: const [],
+        assignees: const [],
+        canComment: true,
+        canEdit: true,
+        canLabel: true,
+        canAssign: true,
+        canSetState: true,
+      );
+    await tap(tester, find.text('Crash on start'));
+    final late = Completer<void>();
+    git.gates['issue'] = late;
+    await tester.tap(find.byTooltip('Refresh issue'));
+    await tester.pump();
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.text('Slow search'));
+    late.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Search takes seconds.'));
+    expectNone(find.text('It crashes when the app starts.'));
+  });
 }
