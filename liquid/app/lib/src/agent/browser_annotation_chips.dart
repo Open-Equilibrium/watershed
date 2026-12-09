@@ -6,14 +6,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-const _labelMax = 48;
-
 String browserAnnotationLabel(BridgePreviewAnnotation annotation) {
   final comment = annotation.comment.trim().replaceAll(RegExp(r'\s+'), ' ');
-  if (comment.isNotEmpty) {
-    if (comment.length <= _labelMax) return comment;
-    return '${String.fromCharCodes(comment.runes.take(_labelMax - 1))}…';
-  }
+  if (comment.isNotEmpty) return comment;
   final title = annotation.pageTitle?.trim();
   return title == null || title.isEmpty ? 'Preview annotation' : title;
 }

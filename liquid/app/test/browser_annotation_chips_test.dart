@@ -13,12 +13,22 @@ BridgePreviewAnnotation annotationOf({
 );
 
 void main() {
-  test('a chip is labelled with the comment, else the page title, else as T3 labels it', () {
+  test('a chip is labelled with the collapsed comment, else the page title, else Preview annotation', () {
     expect(
       browserAnnotationLabel(
         annotationOf(comment: '  Make\n this   larger. ', title: 'Docs'),
       ),
       'Make this larger.',
+    );
+    expect(
+      browserAnnotationLabel(
+        annotationOf(comment: '[Fix] 🚀 this', title: 'Docs'),
+      ),
+      '[Fix] 🚀 this',
+    );
+    expect(
+      browserAnnotationLabel(annotationOf(comment: 'x' * 60, title: 'Docs')),
+      'x' * 60,
     );
     expect(
       browserAnnotationLabel(annotationOf(comment: '', title: 'Docs')),
@@ -27,10 +37,6 @@ void main() {
     expect(
       browserAnnotationLabel(annotationOf(comment: '', title: null)),
       'Preview annotation',
-    );
-    expect(
-      browserAnnotationLabel(annotationOf(comment: 'x' * 60, title: 'Docs')),
-      '${'x' * 47}…',
     );
   });
 }
