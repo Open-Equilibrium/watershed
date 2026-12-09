@@ -65,21 +65,26 @@ class _IssuesPageState extends State<IssuesPage> {
     if (mounted) setState(() {});
   }
 
-  Future<BridgeIssueListing?> _read() => widget.state.git.value.backend
-      .issues(_filters.bridgeQuery)
-      .then<BridgeIssueListing?>(
-        (listed) {
-          _last = listed;
-          return listed;
-        },
-        onError: (Object error) {
-          widget.state.notify(
-            NoticeLevel.error,
-            'Could not list issues. $error',
-          );
-          return null;
-        },
-      );
+  var _listReads = 0;
+
+  Future<BridgeIssueListing?> _read() {
+    final read = ++_listReads;
+    return widget.state.git.value.backend
+        .issues(_filters.bridgeQuery)
+        .then<BridgeIssueListing?>(
+          (listed) {
+            if (read == _listReads) _last = listed;
+            return listed;
+          },
+          onError: (Object error) {
+            widget.state.notify(
+              NoticeLevel.error,
+              'Could not list issues. $error',
+            );
+            return null;
+          },
+        );
+  }
 
   Future<void> _readChoices() async {
     final scopes = _last?.scopes ?? const <BridgeIssueScope>[];

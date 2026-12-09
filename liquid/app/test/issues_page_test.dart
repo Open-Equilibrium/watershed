@@ -443,4 +443,59 @@ void main() {
     expectOne(find.text('Search takes seconds.'));
     expectNone(find.text('It crashes when the app starts.'));
   });
+
+  testWidgets('a slow, older listing does not replace the projects of the '
+      'newer one', (tester) async {
+    final git = await pumpPage(tester);
+    final slow = Completer<void>();
+    git.gates['issues'] = slow;
+    await pick(tester, 'issue filters', ['State', 'Closed']);
+    final newer = listingOf(const []);
+    git.issueListing = BridgeIssueListing(
+      issues: const [],
+      problems: const [],
+      projects: [
+        ...newer.projects,
+        const BridgeIssueProject(id: 'project-3', title: 'mobile'),
+      ],
+      scopes: newer.scopes,
+    );
+    await pick(tester, 'issue filters', ['State', 'All']);
+    slow.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('issue projects')));
+    expectOne(find.text('mobile'));
+  });
+
+  testWidgets('older comments stay after a comment is posted, and Load older '
+      'comments works while a write runs', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf(cursor: 'older')
+      ..issuePage = const BridgeIssueCommentPage(
+        comments: [
+          BridgeIssueComment(
+            id: 'c0',
+            author: 'cy',
+            body: 'First report.',
+            at: '2026-11-14T10:00:00.000Z',
+            internal: false,
+          ),
+        ],
+      );
+    await tap(tester, find.text('Crash on start'));
+    final posting = Completer<void>();
+    git.gates['commentOnIssue'] = posting;
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tester.tap(find.text('Comment'));
+    await tester.pump();
+    await tap(tester, find.text('Load older comments'));
+    expect(git.calls, contains('issue 7 older older'));
+    posting.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('First report.'));
+  });
 }

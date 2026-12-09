@@ -1386,8 +1386,9 @@ class FakeGit with CallHooks implements GitBackend {
           'hidden=${query.hiddenProjects.join(',')}',
       ].whereType<String>().join(' '),
     );
+    final listed = issueListing;
     await hook('issues');
-    return issueListing;
+    return listed;
   }
 
   @override

@@ -63,6 +63,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   var _editingTitle = false;
   var _editingBody = false;
   var _busy = false;
+  var _loadingOlder = false;
   Future<BridgeIssueCandidates?>? _choices;
 
   BridgeIssueDetail get _detail => widget.detail;
@@ -87,8 +88,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     if (old.reads != widget.reads) {
       _labels = _detail.labels;
       _people = _detail.assignees;
-      _older.clear();
-      _cursor = _detail.commentsCursor;
+      if (_older.isEmpty) _cursor = _detail.commentsCursor;
     }
   }
 
@@ -117,8 +117,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   Future<void> _loadOlder() async {
     final cursor = _cursor;
-    if (cursor == null || _busy) return;
-    setState(() => _busy = true);
+    if (cursor == null || _loadingOlder) return;
+    setState(() => _loadingOlder = true);
     try {
       final page = await _git.issueComments(_reference, cursor);
       if (mounted) {
@@ -133,7 +133,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
         'Older comments could not be read. $error',
       );
     }
-    if (mounted) setState(() => _busy = false);
+    if (mounted) setState(() => _loadingOlder = false);
   }
 
   Future<void> _send() async {
@@ -402,7 +402,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           Align(
             alignment: Alignment.centerLeft,
             child: GhostButton(
-              label: _busy ? 'Loading…' : 'Load older comments',
+              label: _loadingOlder ? 'Loading…' : 'Load older comments',
               onPressed: () => unawaited(_loadOlder()),
             ),
           ),
