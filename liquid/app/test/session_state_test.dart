@@ -161,6 +161,31 @@ void main() {
     });
   });
 
+  group('a thread that is archived or deleted', () {
+    BridgePreviewAnnotation annotation() => BridgePreviewAnnotation(
+      pageUrl: 'https://example.com',
+      pageTitle: null,
+      comment: 'Make this larger.',
+      elements: const [],
+    );
+
+    test('drops the Browser annotations it has not sent', () async {
+      await open();
+      state.annotate(annotation(), send: false);
+      await state.archive('thread-1', root: acmeRoot, archived: true);
+      expect(state.annotations.value, isEmpty);
+    });
+
+    test('forgets the Browser annotations it has not sent', () async {
+      await open();
+      state.annotate(annotation(), send: false);
+      await state.delete('thread-1', worktree: false, root: acmeRoot);
+      await state.open('thread-1', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.annotations.value, isEmpty);
+    });
+  });
+
   group('the Diff panel', () {
     test('the Uncommitted scope re-reads when the status changes', () async {
       await open();

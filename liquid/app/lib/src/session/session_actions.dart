@@ -289,6 +289,7 @@ extension SessionActions on SessionState {
         await newSession();
       }
       await _connected(address).delete(root, id, worktree: worktree);
+      _setPending(id, const []);
       threadDeleted.value = id;
       await loadStart();
       return true;
@@ -383,7 +384,10 @@ extension SessionActions on SessionState {
     required bool archived,
   }) => _act(() async {
     await _connected(address).archive(root, id, archived: archived);
-    if (archived) _archived.add(id);
+    if (archived) {
+      _setPending(id, const []);
+      _archived.add(id);
+    }
     await loadStart();
   }, archived ? 'archive the thread' : 'restore the thread');
 
