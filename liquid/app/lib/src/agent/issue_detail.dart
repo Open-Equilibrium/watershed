@@ -85,11 +85,24 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   @override
   void didUpdateWidget(IssueDetailView old) {
     super.didUpdateWidget(old);
-    if (old.reads != widget.reads) {
+    final changed = !identical(old.detail, widget.detail);
+    if (old.reads != widget.reads || changed) {
       _labels = _detail.labels;
       _people = _detail.assignees;
-      if (_older.isEmpty) _cursor = _detail.commentsCursor;
     }
+    if (!changed) return;
+    if (_older.isEmpty) {
+      _cursor = _detail.commentsCursor;
+      return;
+    }
+    final fresh = {for (final comment in _detail.comments) comment.id};
+    final kept = {
+      for (final comment in [..._older, ...old.detail.comments])
+        if (!fresh.contains(comment.id)) comment.id: comment,
+    };
+    _older
+      ..clear()
+      ..addAll(kept.values);
   }
 
   @override
@@ -189,7 +202,10 @@ class _IssueDetailViewState extends State<IssueDetailView> {
       color: ws.text,
     );
     final activity = [
-      for (final comment in [..._older, ..._detail.comments])
+      for (final comment in {
+        for (final comment in [..._older, ..._detail.comments])
+          comment.id: comment,
+      }.values)
         (at: comment.at, comment: comment, event: null),
       for (final event in _detail.events)
         (at: event.at, comment: null, event: event),

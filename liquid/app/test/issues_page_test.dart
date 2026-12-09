@@ -498,4 +498,59 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('First report.'));
   });
+
+  testWidgets('a comment pushed off the first page stays in Activity after '
+      'a refresh, and picking a view cancels a pending search', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    BridgeIssueComment comment(String id, String body) => BridgeIssueComment(
+      id: id,
+      author: 'bo',
+      body: body,
+      at: '2026-11-15T1$id:00:00.000Z',
+      internal: false,
+    );
+    final first = detailOf(cursor: 'older');
+    git
+      ..issueDetail = first
+      ..issuePage = BridgeIssueCommentPage(comments: [comment('0', 'Zero.')]);
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.text('Load older comments'));
+    git.issueDetail = BridgeIssueDetail(
+      summary: first.summary,
+      body: first.body,
+      comments: [comment('2', 'On it.')],
+      commentsCursor: 'newer-cursor',
+      commentsUnavailable: false,
+      events: const [],
+      linked: const [],
+      states: first.states,
+      rawTitle: first.rawTitle,
+      rawBody: first.rawBody,
+      labels: first.labels,
+      assignees: first.assignees,
+      canComment: true,
+      canEdit: true,
+      canLabel: true,
+      canAssign: true,
+      canSetState: true,
+    );
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tap(tester, find.text('Comment'));
+    expectOne(find.text('Zero.'));
+    expectOne(find.text('Same here.'));
+    expectOne(find.text('On it.'));
+
+    await tap(tester, find.byTooltip('Back to the list'));
+    issueViews.value = const [
+      (name: 'Closed ones', filters: IssueFilters(state: 'closed')),
+    ];
+    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
+    await pick(tester, 'issue views', ['Closed ones']);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(git.calls.last, 'issues closed all');
+  });
 }

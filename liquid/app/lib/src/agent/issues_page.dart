@@ -151,10 +151,7 @@ class _IssuesPageState extends State<IssuesPage> {
       .backend
       .issue(reference)
       .then<BridgeIssueDetail?>(
-        (detail) {
-          _reads++;
-          return detail;
-        },
+        (detail) => detail,
         onError: (Object error) {
           widget.state.notify(
             NoticeLevel.error,
@@ -170,6 +167,7 @@ class _IssuesPageState extends State<IssuesPage> {
     final read = _readDetail(open);
     if (await read == null || !mounted || _open != open) return;
     setState(() {
+      _reads++;
       _detail = read;
     });
   }
@@ -453,6 +451,7 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   void writeSearch(String query) {
+    _search?.cancel();
     _searchText.text = query;
   }
 
