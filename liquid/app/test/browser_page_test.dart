@@ -40,6 +40,16 @@ void main() {
     },
   );
 
+  test('a pick that fails after its page is disposed ends quietly', () async {
+    late FakeBrowserEngine shown;
+    final disposed = BrowserPage((report) => shown = FakeBrowserEngine(report));
+    await disposed.load(docs);
+    shown.pickError = StateError('no document');
+    final start = disposed.startPick(testPalette);
+    disposed.dispose();
+    await expectLater(start, completes);
+  });
+
   test('a find result is read only as two non-negative counts', () {
     expect(browserFindOf('[2,3]').active, 2);
     expect(browserFindOf('[2,3]').matches, 3);

@@ -271,6 +271,7 @@ class BrowserPage extends ChangeNotifier {
   }
 
   void _endPick() {
+    if (_disposed) return;
     _picking = false;
     _selection = null;
     notifyListeners();
