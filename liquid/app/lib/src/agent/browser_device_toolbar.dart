@@ -124,7 +124,7 @@ class DeviceViewportFrame extends StatelessWidget {
                   height,
                 ),
                 scroll: scroll,
-                area: _frameArea(panel),
+                area: area,
                 onChanged: onChanged,
               ),
             ),
