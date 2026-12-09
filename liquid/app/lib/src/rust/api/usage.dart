@@ -4,23 +4,79 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `tokens`, `usage_model`, `usage_provider`, `usage_report`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `point`, `provider_limits`, `split`, `tokens`, `usage_model`, `usage_provider`, `usage_report`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeProviderLimits {
+  final String provider;
+  final BridgeUsageLimits limits;
+
+  const BridgeProviderLimits({required this.provider, required this.limits});
+
+  @override
+  int get hashCode => provider.hashCode ^ limits.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProviderLimits &&
+          runtimeType == other.runtimeType &&
+          provider == other.provider &&
+          limits == other.limits;
+}
+
+class BridgeTokenSplit {
+  final PlatformInt64 uncached;
+  final PlatformInt64 cached;
+  final PlatformInt64 cacheCreation;
+  final PlatformInt64 output;
+
+  const BridgeTokenSplit({
+    required this.uncached,
+    required this.cached,
+    required this.cacheCreation,
+    required this.output,
+  });
+
+  @override
+  int get hashCode =>
+      uncached.hashCode ^
+      cached.hashCode ^
+      cacheCreation.hashCode ^
+      output.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTokenSplit &&
+          runtimeType == other.runtimeType &&
+          uncached == other.uncached &&
+          cached == other.cached &&
+          cacheCreation == other.cacheCreation &&
+          output == other.output;
+}
 
 class BridgeUsageModel {
   final String model;
   final double costUsd;
   final PlatformInt64 totalTokens;
   final bool unpriced;
+  final PlatformInt64 records;
+  final PlatformInt64 unpricedRecords;
+  final BridgeTokenSplit split;
 
   const BridgeUsageModel({
     required this.model,
     required this.costUsd,
     required this.totalTokens,
     required this.unpriced,
+    required this.records,
+    required this.unpricedRecords,
+    required this.split,
   });
 
   @override
@@ -28,7 +84,10 @@ class BridgeUsageModel {
       model.hashCode ^
       costUsd.hashCode ^
       totalTokens.hashCode ^
-      unpriced.hashCode;
+      unpriced.hashCode ^
+      records.hashCode ^
+      unpricedRecords.hashCode ^
+      split.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -38,7 +97,38 @@ class BridgeUsageModel {
           model == other.model &&
           costUsd == other.costUsd &&
           totalTokens == other.totalTokens &&
-          unpriced == other.unpriced;
+          unpriced == other.unpriced &&
+          records == other.records &&
+          unpricedRecords == other.unpricedRecords &&
+          split == other.split;
+}
+
+class BridgeUsagePoint {
+  final String at;
+  final String provider;
+  final double costUsd;
+  final PlatformInt64 totalTokens;
+
+  const BridgeUsagePoint({
+    required this.at,
+    required this.provider,
+    required this.costUsd,
+    required this.totalTokens,
+  });
+
+  @override
+  int get hashCode =>
+      at.hashCode ^ provider.hashCode ^ costUsd.hashCode ^ totalTokens.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeUsagePoint &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          provider == other.provider &&
+          costUsd == other.costUsd &&
+          totalTokens == other.totalTokens;
 }
 
 class BridgeUsageProvider {
@@ -46,12 +136,14 @@ class BridgeUsageProvider {
   final double costUsd;
   final PlatformInt64 totalTokens;
   final List<BridgeUsageModel> models;
+  final PlatformInt64 sessions;
 
   const BridgeUsageProvider({
     required this.provider,
     required this.costUsd,
     required this.totalTokens,
     required this.models,
+    required this.sessions,
   });
 
   @override
@@ -59,7 +151,8 @@ class BridgeUsageProvider {
       provider.hashCode ^
       costUsd.hashCode ^
       totalTokens.hashCode ^
-      models.hashCode;
+      models.hashCode ^
+      sessions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -69,7 +162,8 @@ class BridgeUsageProvider {
           provider == other.provider &&
           costUsd == other.costUsd &&
           totalTokens == other.totalTokens &&
-          models == other.models;
+          models == other.models &&
+          sessions == other.sessions;
 }
 
 class BridgeUsageReport {
@@ -77,12 +171,28 @@ class BridgeUsageReport {
   final PlatformInt64 totalTokens;
   final List<BridgeUsageProvider> providers;
   final List<String> problems;
+  final PlatformInt64 sessions;
+  final PlatformInt64 records;
+  final PlatformInt64 unpricedRecords;
+  final BridgeTokenSplit split;
+  final double cacheSavingsUsd;
+  final List<BridgeUsagePoint> points;
+  final String? pricingSource;
+  final PlatformInt64? pricedAtMs;
 
   const BridgeUsageReport({
     required this.costUsd,
     required this.totalTokens,
     required this.providers,
     required this.problems,
+    required this.sessions,
+    required this.records,
+    required this.unpricedRecords,
+    required this.split,
+    required this.cacheSavingsUsd,
+    required this.points,
+    this.pricingSource,
+    this.pricedAtMs,
   });
 
   @override
@@ -90,7 +200,15 @@ class BridgeUsageReport {
       costUsd.hashCode ^
       totalTokens.hashCode ^
       providers.hashCode ^
-      problems.hashCode;
+      problems.hashCode ^
+      sessions.hashCode ^
+      records.hashCode ^
+      unpricedRecords.hashCode ^
+      split.hashCode ^
+      cacheSavingsUsd.hashCode ^
+      points.hashCode ^
+      pricingSource.hashCode ^
+      pricedAtMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -100,5 +218,13 @@ class BridgeUsageReport {
           costUsd == other.costUsd &&
           totalTokens == other.totalTokens &&
           providers == other.providers &&
-          problems == other.problems;
+          problems == other.problems &&
+          sessions == other.sessions &&
+          records == other.records &&
+          unpricedRecords == other.unpricedRecords &&
+          split == other.split &&
+          cacheSavingsUsd == other.cacheSavingsUsd &&
+          points == other.points &&
+          pricingSource == other.pricingSource &&
+          pricedAtMs == other.pricedAtMs;
 }

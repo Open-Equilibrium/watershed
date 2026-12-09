@@ -32,7 +32,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Files: Office and notebook previews, editing, context menus, drag to the composer.
 - Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
 - Workflows: questions and answers, queue, resume, cancel, definition editor.
-- Usage: limits, daily chart, prices.
+- Usage: environment and provider filters, the Day/Hour breakdown table and the model dialog, type and speed share bars, custom model prices (“Custom model prices”), reset credits and ChatGPT shared usage, the partial-scan notice, and remembering the last tab and window.
 - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
 - Mermaid diagrams, once a renderer passes the [supply-chain check](SECURITY.md#supply-chain).
 

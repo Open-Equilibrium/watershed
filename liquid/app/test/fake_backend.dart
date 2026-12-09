@@ -346,12 +346,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
 
-  BridgeUsageReport usageReport = const BridgeUsageReport(
-    costUsd: 0,
-    totalTokens: 0,
-    providers: [],
-    problems: [],
-  );
+  BridgeUsageReport usageReport = usageReportOf();
+  List<BridgeProviderLimits> limitsList = [];
+
+  @override
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) async {
+    calls.add('limits $fresh');
+    await hook('usageLimits');
+    return limitsList;
+  }
 
   List<BridgeWorkflowRun> workflowList = [];
   BridgeWorkflowDetail? workflowDetail;
@@ -1786,3 +1789,34 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
   flushTable();
   return pasted;
 }
+
+const noSplit = BridgeTokenSplit(
+  uncached: 0,
+  cached: 0,
+  cacheCreation: 0,
+  output: 0,
+);
+
+BridgeUsageReport usageReportOf({
+  double cost = 0,
+  int tokens = 0,
+  List<BridgeUsageProvider> providers = const [],
+  List<String> problems = const [],
+  int sessions = 0,
+  int records = 0,
+  int unpricedRecords = 0,
+  BridgeTokenSplit split = noSplit,
+  double cacheSavings = 0,
+  List<BridgeUsagePoint> points = const [],
+}) => BridgeUsageReport(
+  costUsd: cost,
+  totalTokens: tokens,
+  providers: providers,
+  problems: problems,
+  sessions: sessions,
+  records: records,
+  unpricedRecords: unpricedRecords,
+  split: split,
+  cacheSavingsUsd: cacheSavings,
+  points: points,
+);

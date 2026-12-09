@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::host::usage::{report, window};
+use crate::host::usage::{TokenSplit, UsagePoint, host_limits, report, window};
 
 const NOW: u64 = 1_796_644_800_000;
 
@@ -17,14 +17,17 @@ fn totals(uncached: u64, cached: u64, creation: u64, output: u64) -> serde_json:
 fn summary() -> serde_json::Value {
     json!({
         "buckets": [
-            {"provider": "claude", "model": "opus", "totals": totals(10, 20, 5, 65), "costUsd": 1.5, "unpricedRecords": 0},
-            {"provider": "claude", "model": "opus", "totals": totals(0, 0, 0, 35), "costUsd": 0.5, "unpricedRecords": 0},
-            {"provider": "codex", "model": "gpt", "totals": totals(0, 0, 0, 7), "costUsd": 0.0, "unpricedRecords": 2},
+            {"day": "2026-12-07", "provider": "claude", "model": "opus", "totals": totals(10, 20, 5, 65), "costUsd": 1.5, "cacheSavingsUsd": 0.25, "records": 3, "unpricedRecords": 0},
+            {"day": "2026-12-08", "provider": "claude", "model": "opus", "totals": totals(0, 0, 0, 35), "costUsd": 0.5, "cacheSavingsUsd": 0.0, "records": 2, "unpricedRecords": 1},
+            {"day": "2026-12-08", "provider": "codex", "model": "gpt", "totals": totals(0, 0, 0, 7), "costUsd": 0.0, "cacheSavingsUsd": 0.0, "records": 2, "unpricedRecords": 2},
         ],
         "sources": [
-            {"status": "ok", "message": null},
-            {"status": "failed", "message": "Could not read the Codex folder."},
+            {"status": "ok", "message": null, "distinctSessions": 4,
+                "fingerprint": {"provider": "claude"}},
+            {"status": "failed", "message": "Could not read the Codex folder.", "distinctSessions": 1,
+                "fingerprint": {"provider": "codex"}},
         ],
+        "pricing": {"status": "cached", "source": "LiteLLM", "fetchedAt": "2026-12-08T10:00:00.000Z", "knownModels": 900},
     })
 }
 
@@ -51,9 +54,84 @@ fn a_summary_adds_each_provider_and_model_with_its_tokens_and_cost_and_names_fai
     assert_eq!(report.providers[0].cost_usd, 2.0);
     assert_eq!(report.providers[0].total_tokens, 135);
     assert_eq!(report.providers[0].models[0].model, "opus");
-    assert!(!report.providers[0].models[0].unpriced);
+    assert!(
+        !report.providers[0].models[0].unpriced,
+        "one priced record keeps the model priced, as in T3"
+    );
     assert_eq!(report.providers[1].provider, "codex");
     assert_eq!(report.providers[1].total_tokens, 7);
     assert!(report.providers[1].models[0].unpriced);
     assert_eq!(report.problems, ["Could not read the Codex folder."]);
+}
+
+#[test]
+fn a_summary_keeps_t3s_sessions_records_token_split_savings_daily_points_and_price_source() {
+    let report = report(&summary());
+    assert_eq!(report.sessions, 5);
+    assert_eq!(report.providers[0].sessions, 4);
+    assert_eq!((report.records, report.unpriced_records), (7, 3));
+    assert_eq!(
+        report.split,
+        TokenSplit {
+            uncached: 10,
+            cached: 20,
+            cache_creation: 5,
+            output: 107,
+        }
+    );
+    assert_eq!(report.cache_savings_usd, 0.25);
+    assert_eq!(
+        report.points,
+        vec![
+            UsagePoint {
+                at: "2026-12-07".to_owned(),
+                provider: "claude".to_owned(),
+                cost_usd: 1.5,
+                total_tokens: 100,
+            },
+            UsagePoint {
+                at: "2026-12-08".to_owned(),
+                provider: "claude".to_owned(),
+                cost_usd: 0.5,
+                total_tokens: 35,
+            },
+            UsagePoint {
+                at: "2026-12-08".to_owned(),
+                provider: "codex".to_owned(),
+                cost_usd: 0.0,
+                total_tokens: 7,
+            },
+        ]
+    );
+    assert_eq!(report.pricing_source.as_deref(), Some("LiteLLM"));
+    assert_eq!(report.priced_at_ms, Some(1_796_724_000_000));
+}
+
+#[test]
+fn the_host_lists_every_provider_that_reports_limits_with_how_much_of_each_window_is_left() {
+    let config = json!({"providers": [
+        {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
+            {"label": "5-hour", "usedPercent": 40, "windowDurationMins": 300,
+                "resetsAt": "2026-12-08T17:00:00.000Z"},
+        ]}},
+        {"instanceId": "codex", "displayName": "Codex", "usageLimits": null},
+        {"instanceId": "cursor", "displayName": "Cursor",
+            "usageLimits": {"windows": [], "unavailable": {"reason": "unsupported"}}},
+    ]});
+    let now = 1_796_724_000_000 + 4 * 3_600_000;
+    let limits = host_limits(&config, now);
+    assert_eq!(
+        limits
+            .iter()
+            .map(|l| l.provider.as_str())
+            .collect::<Vec<_>>(),
+        ["Claude", "Cursor"]
+    );
+    let window = &limits[0].limits.windows[0];
+    assert_eq!(window.remaining_percent, 60);
+    assert_eq!(window.window_left_percent, Some(60));
+    assert_eq!(
+        limits[1].limits.notice.as_deref(),
+        Some("This account has no subscription limits.")
+    );
 }

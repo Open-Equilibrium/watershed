@@ -673,6 +673,7 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
+            HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),

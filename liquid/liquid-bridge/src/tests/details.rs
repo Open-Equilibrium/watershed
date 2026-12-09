@@ -75,6 +75,7 @@ fn usage_limits_cross_with_remaining_room_pace_and_their_notice() {
             remaining_percent: 60,
             resets_at_ms: Some(2_000),
             pace: Some(Pace::Ahead),
+            window_left_percent: Some(40),
         }],
     });
     assert_eq!(
@@ -86,6 +87,7 @@ fn usage_limits_cross_with_remaining_room_pace_and_their_notice() {
                 remaining_percent: 60,
                 resets_at_ms: Some(2_000),
                 pace: Some(BridgePace::Ahead),
+                window_left_percent: Some(40),
             }],
         }
     );

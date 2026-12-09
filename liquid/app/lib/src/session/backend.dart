@@ -60,6 +60,7 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh});
   Future<List<BridgeWorkflowRun>> workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId);
   Future<BridgeModelChoice?> textGenerationModel();
@@ -562,6 +563,9 @@ class RustHostBackend implements HostBackend {
       _host.providerStatuses();
   @override
   Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
+  @override
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) =>
+      _host.usageLimitsOfHost(fresh: fresh);
   @override
   Future<List<BridgeWorkflowRun>> workflowRuns() => _host.workflowRuns();
   @override
