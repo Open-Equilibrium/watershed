@@ -29,6 +29,7 @@ class FakeBrowserEngine implements BrowserEngine {
   var inspectable = false;
   Object? findError;
   Object? pickError;
+  Object? inspectError;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -76,7 +77,10 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> clearCookies() async => cookieClears++;
 
   @override
-  Future<void> inspect() async => inspectable = true;
+  Future<void> inspect() async {
+    if (inspectError case final error?) throw error;
+    inspectable = true;
+  }
 
   @override
   void dispose() => disposed = true;

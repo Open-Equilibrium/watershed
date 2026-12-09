@@ -214,7 +214,7 @@ class BrowserPage extends ChangeNotifier {
   Future<void> clearCookies() =>
       _call('clear the cookies', _engine.clearCookies);
 
-  Future<void> inspect() => _call('open DevTools', _engine.inspect);
+  Future<bool> inspect() => _call('open DevTools', _engine.inspect);
 
   Future<void> stop() => _call('stop the load', _engine.stop);
 
@@ -358,16 +358,18 @@ class BrowserPage extends ChangeNotifier {
     }
   }
 
-  Future<void> _call(
+  Future<bool> _call(
     String what,
     Future<void> Function() action, {
     void Function()? onFailure,
   }) async {
     try {
       await action();
+      return true;
     } on Object catch (error) {
       if (!_failures.isClosed) _failures.add('Could not $what: $error');
       onFailure?.call();
+      return false;
     }
   }
 

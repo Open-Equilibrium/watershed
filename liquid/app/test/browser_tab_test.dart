@@ -147,6 +147,11 @@ void main() {
     await tap(tester, find.text('Open DevTools'));
     expect(engine.inspectable, isTrue);
     expect(notes.single, contains("Safari's Develop menu"));
+    engine.inspectError = UnsupportedError('macOS 13.2');
+    await openMenu(tester);
+    await tap(tester, find.text('Open DevTools'));
+    expect(notes, hasLength(1));
+    expect(errors.single, startsWith('Could not open DevTools'));
   });
 
   testWidgets('⌘R reloads and ⌘L selects the address, from the Browser and '

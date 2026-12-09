@@ -24,7 +24,10 @@ void main() {
     await kit.show(
       tester,
       [
-        TablePart(expenses, fields: [expenseFields.first, host, ...expenseFields.skip(1)]),
+        TablePart(
+          expenses,
+          fields: [expenseFields.first, host, ...expenseFields.skip(1)],
+        ),
       ],
       before: () {
         kit.fake.databases['people'] = const BridgeDatabase(

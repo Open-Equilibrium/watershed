@@ -505,7 +505,8 @@ class BoardSurfaceState extends State<BoardSurface> {
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
           when board.selected.isNotEmpty:
         unawaited(board.edit(remove: [...board.selected]));
-      case LogicalKeyboardKey.keyC when meta && tools.tool == BoardTool.selectText:
+      case LogicalKeyboardKey.keyC
+          when meta && tools.tool == BoardTool.selectText:
         final text = board.pages?.selectedText ?? '';
         if (text.isNotEmpty) {
           unawaited(Clipboard.setData(ClipboardData(text: text)));

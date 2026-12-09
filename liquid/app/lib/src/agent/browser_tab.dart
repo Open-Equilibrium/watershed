@@ -284,8 +284,9 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _inspect() async {
-    await widget.page.inspect();
-    if (mounted) widget.onInfo(browserInspectHint);
+    if (await widget.page.inspect() && mounted) {
+      widget.onInfo(browserInspectHint);
+    }
   }
 
   void _toggleDeviceToolbar() {

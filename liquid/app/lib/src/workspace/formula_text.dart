@@ -149,7 +149,8 @@ List<String?> tokenNames(
       continue;
     }
     final ids = token.substring(1, token.length - 1).split('.');
-    final link = previous != null && match.start == end + 1 && formula[end] == '.'
+    final link =
+        previous != null && match.start == end + 1 && formula[end] == '.'
         ? previous
         : null;
     names.add(name(ids, link));

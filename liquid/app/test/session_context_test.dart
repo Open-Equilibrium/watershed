@@ -66,28 +66,22 @@ void main() {
     },
   );
 
-  test(
-    'a draft send carries browser annotations and diff comments to the thread it starts',
-    () async {
-      final draft = SessionState(project)..chooseStartRoot(acmeRoot);
-      await draft.loadStart();
+  test('a draft send carries browser annotations and diff comments to the thread it starts', () async {
+    final draft = SessionState(project)..chooseStartRoot(acmeRoot);
+    await draft.loadStart();
 
-      expect(
-        await draft.send(
-          'Please fix it',
-          reviewComments: [reviewOf('Rename this.')],
-          previewAnnotations: [annotationOf('Make this larger.')],
-        ),
-        isTrue,
-      );
+    expect(
+      await draft.send(
+        'Please fix it',
+        reviewComments: [reviewOf('Rename this.')],
+        previewAnnotations: [annotationOf('Make this larger.')],
+      ),
+      isTrue,
+    );
 
-      expect(project.startReviewComments.single.text, 'Rename this.');
-      expect(
-        project.startPreviewAnnotations.single.comment,
-        'Make this larger.',
-      );
-    },
-  );
+    expect(project.startReviewComments.single.text, 'Rename this.');
+    expect(project.startPreviewAnnotations.single.comment, 'Make this larger.');
+  });
 
   test('a browser annotation does not go to another agent', () async {
     expect(
