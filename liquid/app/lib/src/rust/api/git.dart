@@ -8,7 +8,7 @@ import 'events.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `changed_files`, `core_ref`, `file_patch`, `issue_comment`, `issue_ref`, `issue_summary`, `new`
+// These functions are ignored because they are not marked as `pub`: `changed_files`, `choice`, `core_ref`, `file_patch`, `issue_comment`, `issue_detail`, `issue_ref`, `issue_summary`, `new`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
@@ -322,8 +322,8 @@ class BridgeGitStatus {
 }
 
 class BridgeIssueCandidates {
-  final List<String> labels;
-  final List<BridgeIssuePerson> assignees;
+  final List<BridgeIssueChoice> labels;
+  final List<BridgeIssueChoice> assignees;
   final bool truncated;
 
   const BridgeIssueCandidates({
@@ -343,6 +343,24 @@ class BridgeIssueCandidates {
           labels == other.labels &&
           assignees == other.assignees &&
           truncated == other.truncated;
+}
+
+class BridgeIssueChoice {
+  final String value;
+  final String shown;
+
+  const BridgeIssueChoice({required this.value, required this.shown});
+
+  @override
+  int get hashCode => value.hashCode ^ shown.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueChoice &&
+          runtimeType == other.runtimeType &&
+          value == other.value &&
+          shown == other.shown;
 }
 
 class BridgeIssueComment {
@@ -406,7 +424,11 @@ class BridgeIssueDetail {
   final bool commentsUnavailable;
   final List<BridgeIssueEvent> events;
   final List<BridgeIssueLinkedPullRequest> linked;
-  final List<String> states;
+  final List<BridgeIssueChoice> states;
+  final String rawTitle;
+  final String rawBody;
+  final List<BridgeIssueChoice> labels;
+  final List<BridgeIssueChoice> assignees;
   final bool canComment;
   final bool canEdit;
   final bool canLabel;
@@ -422,6 +444,10 @@ class BridgeIssueDetail {
     required this.events,
     required this.linked,
     required this.states,
+    required this.rawTitle,
+    required this.rawBody,
+    required this.labels,
+    required this.assignees,
     required this.canComment,
     required this.canEdit,
     required this.canLabel,
@@ -439,6 +465,10 @@ class BridgeIssueDetail {
       events.hashCode ^
       linked.hashCode ^
       states.hashCode ^
+      rawTitle.hashCode ^
+      rawBody.hashCode ^
+      labels.hashCode ^
+      assignees.hashCode ^
       canComment.hashCode ^
       canEdit.hashCode ^
       canLabel.hashCode ^
@@ -458,6 +488,10 @@ class BridgeIssueDetail {
           events == other.events &&
           linked == other.linked &&
           states == other.states &&
+          rawTitle == other.rawTitle &&
+          rawBody == other.rawBody &&
+          labels == other.labels &&
+          assignees == other.assignees &&
           canComment == other.canComment &&
           canEdit == other.canEdit &&
           canLabel == other.canLabel &&
@@ -596,24 +630,6 @@ class BridgeIssueListing {
           problems == other.problems &&
           projects == other.projects &&
           scopes == other.scopes;
-}
-
-class BridgeIssuePerson {
-  final String id;
-  final String login;
-
-  const BridgeIssuePerson({required this.id, required this.login});
-
-  @override
-  int get hashCode => id.hashCode ^ login.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeIssuePerson &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          login == other.login;
 }
 
 class BridgeIssueProject {

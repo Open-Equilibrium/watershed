@@ -195,7 +195,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                 onPressed: () {
                   final title = _title.text.trim();
                   setState(() => _editingTitle = false);
-                  if (title.isNotEmpty && title != summary.title) {
+                  if (title.isNotEmpty && title != _detail.rawTitle) {
                     unawaited(_update(BridgeIssueEdit(title: title)));
                   }
                 },
@@ -211,7 +211,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                   icon: LucideIcons.pencil,
                   tooltip: 'Edit title',
                   onPressed: () => setState(() {
-                    _title.text = summary.title;
+                    _title.text = _detail.rawTitle;
                     _editingTitle = true;
                   }),
                 ),
@@ -241,8 +241,11 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                 ),
                 entries: (choose) => [
                   for (final state in _detail.states)
-                    if (state != summary.stateName)
-                      MenuRow(label: state, onTap: () => choose(state)),
+                    if (state.shown != summary.stateName)
+                      MenuRow(
+                        label: state.shown,
+                        onTap: () => choose(state.value),
+                      ),
                 ],
               )
             else
@@ -257,7 +260,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               disabledReason:
                   'Changing labels needs triage access on this tracker.',
               options: (choices) => choices.labels,
-              held: summary.labels,
+              held: _detail.labels,
               onPick: (labels) =>
                   unawaited(_update(BridgeIssueEdit(labels: labels))),
               empty: 'This tracker has no labels.',
@@ -270,10 +273,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               tooltip: 'Change assignees',
               enabled: _detail.canAssign,
               disabledReason: 'You cannot assign people here.',
-              options: (choices) => [
-                for (final person in choices.assignees) person.login,
-              ],
-              held: summary.assignees,
+              options: (choices) => choices.assignees,
+              held: _detail.assignees,
               onPick: (people) =>
                   unawaited(_update(BridgeIssueEdit(assignees: people))),
               empty: 'Nobody can be assigned here.',
@@ -319,7 +320,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               child: GhostButton(
                 label: 'Edit description',
                 onPressed: () => setState(() {
-                  _body.text = _detail.body;
+                  _body.text = _detail.rawBody;
                   _editingBody = true;
                 }),
               ),
@@ -453,8 +454,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     required String tooltip,
     required bool enabled,
     required String disabledReason,
-    required List<String> Function(BridgeIssueCandidates choices) options,
-    required List<String> held,
+    required List<BridgeIssueChoice> Function(BridgeIssueCandidates choices)
+    options,
+    required List<BridgeIssueChoice> held,
     required ValueChanged<List<String>> onPick,
     required String empty,
   }) {
@@ -476,14 +478,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
         key: key,
         tooltip: tooltip,
         trigger: (open) => SecondaryButton(label: label, onPressed: open),
-        onSelected: (picked) => onPick(
-          held.contains(picked)
-              ? [
-                  for (final item in held)
-                    if (item != picked) item,
-                ]
-              : [...held, picked],
-        ),
+        onSelected: (picked) {
+          final values = [for (final item in held) item.value];
+          onPick(
+            values.contains(picked)
+                ? [
+                    for (final value in values)
+                      if (value != picked) value,
+                  ]
+                : [...values, picked],
+          );
+        },
         entries: (choose) {
           final choices = snapshot.data;
           if (choices == null) {
@@ -496,7 +501,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               ),
             ];
           }
-          final all = {...options(choices), ...held}.toList();
+          final all = {
+            for (final item in [...held, ...options(choices)]) item.value: item,
+          }.values.toList();
           if (all.isEmpty) {
             return [
               MenuWidget(
@@ -510,9 +517,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           return [
             for (final option in all)
               MenuRow(
-                label: option,
-                checked: held.contains(option),
-                onTap: () => choose(option),
+                label: option.shown,
+                checked: held.any((item) => item.value == option.value),
+                onTap: () => choose(option.value),
               ),
           ];
         },

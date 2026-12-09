@@ -1,7 +1,7 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
-    GitAction, GitActionRequest, GitProgress, IssueComment, IssueEdit, IssueQuery, IssueRef,
-    IssueScope, IssueSummary, PullRequestQuery, ReviewVerdict, visible, visible_lines,
+    GitAction, GitActionRequest, GitProgress, IssueComment, IssueDetail, IssueEdit, IssueQuery,
+    IssueRef, IssueScope, IssueSummary, PullRequestQuery, ReviewVerdict, visible, visible_lines,
     visible_name,
 };
 
@@ -48,6 +48,61 @@ fn issue_comment(comment: IssueComment) -> BridgeIssueComment {
         body: visible_lines(&comment.body),
         at: comment.at,
         internal: comment.internal,
+    }
+}
+
+fn choice(value: String) -> BridgeIssueChoice {
+    BridgeIssueChoice {
+        shown: visible_name(&value),
+        value,
+    }
+}
+
+pub(crate) fn issue_detail(detail: IssueDetail) -> BridgeIssueDetail {
+    let raw_title = detail.summary.title.clone();
+    let labels = detail.summary.labels.clone();
+    let assignees = detail.summary.assignees.clone();
+    BridgeIssueDetail {
+        summary: issue_summary(detail.summary),
+        body: visible_lines(&detail.body),
+        raw_title,
+        raw_body: detail.body,
+        labels: labels.into_iter().map(choice).collect(),
+        assignees: assignees.into_iter().map(choice).collect(),
+        comments: detail.comments.into_iter().map(issue_comment).collect(),
+        comments_cursor: detail.comments_cursor,
+        comments_unavailable: detail.comments_unavailable,
+        events: detail
+            .events
+            .into_iter()
+            .map(|event| BridgeIssueEvent {
+                id: event.id,
+                kind: event.kind,
+                actor: event.actor.as_deref().map(visible_name),
+                at: event.at,
+                detail: event.detail.as_deref().map(visible_name),
+                reference_url: event.reference_url,
+            })
+            .collect(),
+        linked: detail
+            .linked
+            .into_iter()
+            .map(|pull| BridgeIssueLinkedPullRequest {
+                repository: visible_name(&pull.repository),
+                number: i64::try_from(pull.number).unwrap_or_default(),
+                title: visible_name(&pull.title),
+                url: pull.url,
+                state: pull.state,
+                draft: pull.draft,
+                closes: pull.closes,
+            })
+            .collect(),
+        states: detail.states.into_iter().map(choice).collect(),
+        can_comment: detail.can.comment,
+        can_edit: detail.can.edit,
+        can_label: detail.can.labels,
+        can_assign: detail.can.assignees,
+        can_set_state: detail.can.set_state,
     }
 }
 
@@ -146,15 +201,15 @@ pub struct BridgeIssueEdit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssuePerson {
-    pub id: String,
-    pub login: String,
+pub struct BridgeIssueChoice {
+    pub value: String,
+    pub shown: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueCandidates {
-    pub labels: Vec<String>,
-    pub assignees: Vec<BridgeIssuePerson>,
+    pub labels: Vec<BridgeIssueChoice>,
+    pub assignees: Vec<BridgeIssueChoice>,
     pub truncated: bool,
 }
 
@@ -200,7 +255,11 @@ pub struct BridgeIssueDetail {
     pub comments_unavailable: bool,
     pub events: Vec<BridgeIssueEvent>,
     pub linked: Vec<BridgeIssueLinkedPullRequest>,
-    pub states: Vec<String>,
+    pub states: Vec<BridgeIssueChoice>,
+    pub raw_title: String,
+    pub raw_body: String,
+    pub labels: Vec<BridgeIssueChoice>,
+    pub assignees: Vec<BridgeIssueChoice>,
     pub can_comment: bool,
     pub can_edit: bool,
     pub can_label: bool,
@@ -632,49 +691,7 @@ impl GitCheckout {
     }
 
     pub fn issue(&self, reference: BridgeIssueRef) -> Result<BridgeIssueDetail, String> {
-        let detail = run(self.git.issue(&core_ref(reference)))?;
-        Ok(BridgeIssueDetail {
-            summary: issue_summary(detail.summary),
-            body: visible_lines(&detail.body),
-            comments: detail.comments.into_iter().map(issue_comment).collect(),
-            comments_cursor: detail.comments_cursor,
-            comments_unavailable: detail.comments_unavailable,
-            events: detail
-                .events
-                .into_iter()
-                .map(|event| BridgeIssueEvent {
-                    id: event.id,
-                    kind: event.kind,
-                    actor: event.actor.as_deref().map(visible_name),
-                    at: event.at,
-                    detail: event.detail.as_deref().map(visible_name),
-                    reference_url: event.reference_url,
-                })
-                .collect(),
-            linked: detail
-                .linked
-                .into_iter()
-                .map(|pull| BridgeIssueLinkedPullRequest {
-                    repository: visible_name(&pull.repository),
-                    number: i64::try_from(pull.number).unwrap_or_default(),
-                    title: visible_name(&pull.title),
-                    url: pull.url,
-                    state: pull.state,
-                    draft: pull.draft,
-                    closes: pull.closes,
-                })
-                .collect(),
-            states: detail
-                .states
-                .iter()
-                .map(|state| visible_name(state))
-                .collect(),
-            can_comment: detail.can.comment,
-            can_edit: detail.can.edit,
-            can_label: detail.can.labels,
-            can_assign: detail.can.assignees,
-            can_set_state: detail.can.set_state,
-        })
+        Ok(issue_detail(run(self.git.issue(&core_ref(reference)))?))
     }
 
     pub fn issue_comments(
@@ -728,11 +745,14 @@ impl GitCheckout {
             query.as_deref(),
         ))?;
         Ok(BridgeIssueCandidates {
-            labels: found.labels,
+            labels: found.labels.into_iter().map(choice).collect(),
             assignees: found
                 .assignees
                 .into_iter()
-                .map(|(id, login)| BridgeIssuePerson { id, login })
+                .map(|(id, login)| BridgeIssueChoice {
+                    value: id,
+                    shown: visible_name(&login),
+                })
                 .collect(),
             truncated: found.truncated,
         })

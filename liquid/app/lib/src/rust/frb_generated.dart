@@ -12160,9 +12160,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 3)
       throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeIssueCandidates(
-      labels: dco_decode_list_String(arr[0]),
-      assignees: dco_decode_list_bridge_issue_person(arr[1]),
+      labels: dco_decode_list_bridge_issue_choice(arr[0]),
+      assignees: dco_decode_list_bridge_issue_choice(arr[1]),
       truncated: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeIssueChoice dco_decode_bridge_issue_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeIssueChoice(
+      value: dco_decode_String(arr[0]),
+      shown: dco_decode_String(arr[1]),
     );
   }
 
@@ -12197,8 +12209,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeIssueDetail dco_decode_bridge_issue_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return BridgeIssueDetail(
       summary: dco_decode_bridge_issue_summary(arr[0]),
       body: dco_decode_String(arr[1]),
@@ -12207,12 +12219,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       commentsUnavailable: dco_decode_bool(arr[4]),
       events: dco_decode_list_bridge_issue_event(arr[5]),
       linked: dco_decode_list_bridge_issue_linked_pull_request(arr[6]),
-      states: dco_decode_list_String(arr[7]),
-      canComment: dco_decode_bool(arr[8]),
-      canEdit: dco_decode_bool(arr[9]),
-      canLabel: dco_decode_bool(arr[10]),
-      canAssign: dco_decode_bool(arr[11]),
-      canSetState: dco_decode_bool(arr[12]),
+      states: dco_decode_list_bridge_issue_choice(arr[7]),
+      rawTitle: dco_decode_String(arr[8]),
+      rawBody: dco_decode_String(arr[9]),
+      labels: dco_decode_list_bridge_issue_choice(arr[10]),
+      assignees: dco_decode_list_bridge_issue_choice(arr[11]),
+      canComment: dco_decode_bool(arr[12]),
+      canEdit: dco_decode_bool(arr[13]),
+      canLabel: dco_decode_bool(arr[14]),
+      canAssign: dco_decode_bool(arr[15]),
+      canSetState: dco_decode_bool(arr[16]),
     );
   }
 
@@ -12276,18 +12292,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       problems: dco_decode_list_String(arr[1]),
       projects: dco_decode_list_bridge_issue_project(arr[2]),
       scopes: dco_decode_list_bridge_issue_scope(arr[3]),
-    );
-  }
-
-  @protected
-  BridgeIssuePerson dco_decode_bridge_issue_person(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return BridgeIssuePerson(
-      id: dco_decode_String(arr[0]),
-      login: dco_decode_String(arr[1]),
     );
   }
 
@@ -14568,6 +14572,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeIssueChoice> dco_decode_list_bridge_issue_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_issue_choice).toList();
+  }
+
+  @protected
   List<BridgeIssueComment> dco_decode_list_bridge_issue_comment(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_issue_comment).toList();
@@ -14586,12 +14596,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return (raw as List<dynamic>)
         .map(dco_decode_bridge_issue_linked_pull_request)
         .toList();
-  }
-
-  @protected
-  List<BridgeIssuePerson> dco_decode_list_bridge_issue_person(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_bridge_issue_person).toList();
   }
 
   @protected
@@ -17923,14 +17927,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_labels = sse_decode_list_String(deserializer);
-    var var_assignees = sse_decode_list_bridge_issue_person(deserializer);
+    var var_labels = sse_decode_list_bridge_issue_choice(deserializer);
+    var var_assignees = sse_decode_list_bridge_issue_choice(deserializer);
     var var_truncated = sse_decode_bool(deserializer);
     return BridgeIssueCandidates(
       labels: var_labels,
       assignees: var_assignees,
       truncated: var_truncated,
     );
+  }
+
+  @protected
+  BridgeIssueChoice sse_decode_bridge_issue_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_value = sse_decode_String(deserializer);
+    var var_shown = sse_decode_String(deserializer);
+    return BridgeIssueChoice(value: var_value, shown: var_shown);
   }
 
   @protected
@@ -17976,7 +17990,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_linked = sse_decode_list_bridge_issue_linked_pull_request(
       deserializer,
     );
-    var var_states = sse_decode_list_String(deserializer);
+    var var_states = sse_decode_list_bridge_issue_choice(deserializer);
+    var var_rawTitle = sse_decode_String(deserializer);
+    var var_rawBody = sse_decode_String(deserializer);
+    var var_labels = sse_decode_list_bridge_issue_choice(deserializer);
+    var var_assignees = sse_decode_list_bridge_issue_choice(deserializer);
     var var_canComment = sse_decode_bool(deserializer);
     var var_canEdit = sse_decode_bool(deserializer);
     var var_canLabel = sse_decode_bool(deserializer);
@@ -17991,6 +18009,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       events: var_events,
       linked: var_linked,
       states: var_states,
+      rawTitle: var_rawTitle,
+      rawBody: var_rawBody,
+      labels: var_labels,
+      assignees: var_assignees,
       canComment: var_canComment,
       canEdit: var_canEdit,
       canLabel: var_canLabel,
@@ -18071,16 +18093,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       projects: var_projects,
       scopes: var_scopes,
     );
-  }
-
-  @protected
-  BridgeIssuePerson sse_decode_bridge_issue_person(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_id = sse_decode_String(deserializer);
-    var var_login = sse_decode_String(deserializer);
-    return BridgeIssuePerson(id: var_id, login: var_login);
   }
 
   @protected
@@ -21001,6 +21013,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeIssueChoice> sse_decode_list_bridge_issue_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeIssueChoice>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_issue_choice(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeIssueComment> sse_decode_list_bridge_issue_comment(
     SseDeserializer deserializer,
   ) {
@@ -21039,20 +21065,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeIssueLinkedPullRequest>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_issue_linked_pull_request(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<BridgeIssuePerson> sse_decode_list_bridge_issue_person(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <BridgeIssuePerson>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_bridge_issue_person(deserializer));
     }
     return ans_;
   }
@@ -25073,9 +25085,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_String(self.labels, serializer);
-    sse_encode_list_bridge_issue_person(self.assignees, serializer);
+    sse_encode_list_bridge_issue_choice(self.labels, serializer);
+    sse_encode_list_bridge_issue_choice(self.assignees, serializer);
     sse_encode_bool(self.truncated, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_issue_choice(
+    BridgeIssueChoice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.value, serializer);
+    sse_encode_String(self.shown, serializer);
   }
 
   @protected
@@ -25114,7 +25136,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.commentsUnavailable, serializer);
     sse_encode_list_bridge_issue_event(self.events, serializer);
     sse_encode_list_bridge_issue_linked_pull_request(self.linked, serializer);
-    sse_encode_list_String(self.states, serializer);
+    sse_encode_list_bridge_issue_choice(self.states, serializer);
+    sse_encode_String(self.rawTitle, serializer);
+    sse_encode_String(self.rawBody, serializer);
+    sse_encode_list_bridge_issue_choice(self.labels, serializer);
+    sse_encode_list_bridge_issue_choice(self.assignees, serializer);
     sse_encode_bool(self.canComment, serializer);
     sse_encode_bool(self.canEdit, serializer);
     sse_encode_bool(self.canLabel, serializer);
@@ -25173,16 +25199,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.problems, serializer);
     sse_encode_list_bridge_issue_project(self.projects, serializer);
     sse_encode_list_bridge_issue_scope(self.scopes, serializer);
-  }
-
-  @protected
-  void sse_encode_bridge_issue_person(
-    BridgeIssuePerson self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.id, serializer);
-    sse_encode_String(self.login, serializer);
   }
 
   @protected
@@ -27451,6 +27467,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_issue_choice(
+    List<BridgeIssueChoice> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_issue_choice(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_issue_comment(
     List<BridgeIssueComment> self,
     SseSerializer serializer,
@@ -27483,18 +27511,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_issue_linked_pull_request(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_bridge_issue_person(
-    List<BridgeIssuePerson> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_bridge_issue_person(item, serializer);
     }
   }
 

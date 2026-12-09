@@ -22,6 +22,8 @@ const _involvements = [
   ('mentioned', 'Mentioning me'),
 ];
 
+const _choiceScopes = 10;
+
 const _sorts = [('updated', 'Recently updated'), ('created', 'Newest')];
 
 class IssuesPage extends StatefulWidget {
@@ -82,11 +84,27 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _readChoices() async {
     final scopes = _last?.scopes ?? const <BridgeIssueScope>[];
     if (scopes.isEmpty) return;
+    final backend = widget.state.git.value.backend;
     try {
-      final choices = await widget.state.git.value.backend.issueCandidates(
-        scopes.first,
-      );
-      if (mounted) _choices.value = choices;
+      final read = await Future.wait([
+        for (final scope in scopes.take(_choiceScopes))
+          backend.issueCandidates(scope),
+      ]);
+      final labels = {
+        for (final choices in read)
+          for (final label in choices.labels) label.value: label,
+      };
+      final people = {
+        for (final choices in read)
+          for (final person in choices.assignees) person.value: person,
+      };
+      if (mounted) {
+        _choices.value = BridgeIssueCandidates(
+          labels: labels.values.toList(),
+          assignees: people.values.toList(),
+          truncated: read.any((choices) => choices.truncated),
+        );
+      }
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,
@@ -277,12 +295,15 @@ class _IssuesPageState extends State<IssuesPage> {
                 MenuRow.submenu(
                   label: 'Labels',
                   submenu: [
-                    for (final label in {
-                      ...?_choices.value?.labels,
-                      ..._filters.labels,
-                    })
+                    for (final (label, shown) in {
+                      for (final choice
+                          in _choices.value?.labels ??
+                              const <BridgeIssueChoice>[])
+                        choice.value: choice.shown,
+                      for (final held in _filters.labels) held: held,
+                    }.entries.map((entry) => (entry.key, entry.value)))
                       MenuRow(
-                        label: label,
+                        label: shown,
                         checked: _filters.labels.contains(label),
                         onTap: () => choose(
                           _filters.copyWith(
@@ -308,12 +329,12 @@ class _IssuesPageState extends State<IssuesPage> {
                     ),
                     for (final person
                         in _choices.value?.assignees ??
-                            const <BridgeIssuePerson>[])
+                            const <BridgeIssueChoice>[])
                       MenuRow(
-                        label: person.login,
-                        checked: _filters.assignee == person.login,
+                        label: person.shown,
+                        checked: _filters.assignee == person.value,
                         onTap: () => choose(
-                          _filters.copyWith(assignee: () => person.login),
+                          _filters.copyWith(assignee: () => person.value),
                         ),
                       ),
                   ],

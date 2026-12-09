@@ -88,7 +88,16 @@ BridgeIssueDetail detailOf({String? cursor}) => BridgeIssueDetail(
       closes: true,
     ),
   ],
-  states: const ['Open', 'Closed'],
+  states: const [
+    BridgeIssueChoice(value: 'Open', shown: 'Open'),
+    BridgeIssueChoice(value: 'Closed', shown: 'Closed'),
+  ],
+  rawTitle: 'Crash on start',
+  rawBody: 'It crashes when the app starts.',
+  labels: const [
+    BridgeIssueChoice(value: 'good\u200dfirst', shown: 'good<U+200D>first'),
+  ],
+  assignees: const [],
   canComment: true,
   canEdit: true,
   canLabel: true,
@@ -135,8 +144,11 @@ void main() {
       listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
     );
     git.issueChoices = const BridgeIssueCandidates(
-      labels: ['bug', 'perf'],
-      assignees: [BridgeIssuePerson(id: 'ana', login: 'ana')],
+      labels: [
+        BridgeIssueChoice(value: 'bug', shown: 'bug'),
+        BridgeIssueChoice(value: 'perf', shown: 'perf'),
+      ],
+      assignees: [BridgeIssueChoice(value: 'ana', shown: 'ana')],
       truncated: false,
     );
     expect(git.calls.first, 'issues open all');
@@ -196,7 +208,7 @@ void main() {
         ],
       )
       ..issueChoices = const BridgeIssueCandidates(
-        labels: ['bug', 'perf'],
+        labels: [BridgeIssueChoice(value: 'perf', shown: 'perf')],
         assignees: [],
         truncated: false,
       );
@@ -229,7 +241,11 @@ void main() {
 
     await tap(tester, find.byKey(const Key('issue labels')));
     await tap(tester, find.text('perf').last);
-    expect(git.calls, contains('issue 7 update labels=bug,perf'));
+    expect(
+      git.calls,
+      contains('issue 7 update labels=good\u200dfirst,perf'),
+      reason: 'labels go back to the tracker raw, not as shown',
+    );
   });
 
   testWidgets('a saved view keeps the filters on this device and brings them '

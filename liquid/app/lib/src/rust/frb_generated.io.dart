@@ -751,6 +751,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueCandidates dco_decode_bridge_issue_candidates(dynamic raw);
 
   @protected
+  BridgeIssueChoice dco_decode_bridge_issue_choice(dynamic raw);
+
+  @protected
   BridgeIssueComment dco_decode_bridge_issue_comment(dynamic raw);
 
   @protected
@@ -772,9 +775,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueListing dco_decode_bridge_issue_listing(dynamic raw);
-
-  @protected
-  BridgeIssuePerson dco_decode_bridge_issue_person(dynamic raw);
 
   @protected
   BridgeIssueProject dco_decode_bridge_issue_project(dynamic raw);
@@ -1382,6 +1382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeHostThread> dco_decode_list_bridge_host_thread(dynamic raw);
 
   @protected
+  List<BridgeIssueChoice> dco_decode_list_bridge_issue_choice(dynamic raw);
+
+  @protected
   List<BridgeIssueComment> dco_decode_list_bridge_issue_comment(dynamic raw);
 
   @protected
@@ -1390,9 +1393,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<BridgeIssueLinkedPullRequest>
   dco_decode_list_bridge_issue_linked_pull_request(dynamic raw);
-
-  @protected
-  List<BridgeIssuePerson> dco_decode_list_bridge_issue_person(dynamic raw);
 
   @protected
   List<BridgeIssueProject> dco_decode_list_bridge_issue_project(dynamic raw);
@@ -2704,6 +2704,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeIssueChoice sse_decode_bridge_issue_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeIssueComment sse_decode_bridge_issue_comment(
     SseDeserializer deserializer,
   );
@@ -2731,11 +2736,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueListing sse_decode_bridge_issue_listing(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeIssuePerson sse_decode_bridge_issue_person(
     SseDeserializer deserializer,
   );
 
@@ -3525,6 +3525,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeIssueChoice> sse_decode_list_bridge_issue_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeIssueComment> sse_decode_list_bridge_issue_comment(
     SseDeserializer deserializer,
   );
@@ -3537,11 +3542,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   List<BridgeIssueLinkedPullRequest>
   sse_decode_list_bridge_issue_linked_pull_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssuePerson> sse_decode_list_bridge_issue_person(
     SseDeserializer deserializer,
   );
 
@@ -5282,6 +5282,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_issue_choice(
+    BridgeIssueChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_issue_comment(
     BridgeIssueComment self,
     SseSerializer serializer,
@@ -5320,12 +5326,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_issue_listing(
     BridgeIssueListing self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_person(
-    BridgeIssuePerson self,
     SseSerializer serializer,
   );
 
@@ -6377,6 +6377,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_issue_choice(
+    List<BridgeIssueChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_issue_comment(
     List<BridgeIssueComment> self,
     SseSerializer serializer,
@@ -6391,12 +6397,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_issue_linked_pull_request(
     List<BridgeIssueLinkedPullRequest> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_person(
-    List<BridgeIssuePerson> self,
     SseSerializer serializer,
   );
 
