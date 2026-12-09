@@ -145,6 +145,23 @@ void main() {
     },
   );
 
+  testWidgets('the comment box takes focus when the first element is picked', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    final field = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(const Key('browser annotation comment')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(field.focusNode.hasFocus, isTrue);
+  });
+
   testWidgets('Cmd-Enter in the comment box sends the annotation at once', (
     tester,
   ) async {

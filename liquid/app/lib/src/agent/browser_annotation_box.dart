@@ -48,10 +48,33 @@ class BrowserAnnotationBox extends StatefulWidget {
 
 class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
   final _comment = TextEditingController();
+  final _commentFocus = FocusNode(debugLabel: 'browser annotation comment');
+  var _focusedOnce = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusWhenFirstEnabled();
+  }
+
+  @override
+  void didUpdateWidget(BrowserAnnotationBox old) {
+    super.didUpdateWidget(old);
+    _focusWhenFirstEnabled();
+  }
+
+  void _focusWhenFirstEnabled() {
+    if (!widget.enabled || _focusedOnce) return;
+    _focusedOnce = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _commentFocus.requestFocus();
+    });
+  }
 
   @override
   void dispose() {
     _comment.dispose();
+    _commentFocus.dispose();
     super.dispose();
   }
 
@@ -88,6 +111,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
             TextField(
               key: const Key('browser annotation comment'),
               controller: _comment,
+              focusNode: _commentFocus,
               minLines: 1,
               maxLines: 4,
               inputFormatters: [
