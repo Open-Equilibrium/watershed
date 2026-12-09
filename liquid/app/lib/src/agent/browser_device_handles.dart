@@ -277,6 +277,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     return Positioned.fromRect(
       rect: _rect(edge).inflate(_reach),
       child: Semantics(
+        button: true,
         label: '${_label(edge)}. Use arrow keys to resize.',
         child: MouseRegion(
           cursor: _cursor(edge),

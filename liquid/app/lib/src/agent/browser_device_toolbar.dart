@@ -14,6 +14,7 @@ import 'browser_device_handles.dart';
 
 const _frameInset = deviceHandleRail;
 const _toolbarHeight = 38.0;
+const _dimensionsMinWidth = 560.0;
 
 DeviceViewport responsiveDeviceViewport(Size panel) => (
   width: _fitDimension(panel.width - 2 * _frameInset),
@@ -315,7 +316,16 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Browser device toolbar',
+      child: _bar(context, withDimensions: box.maxWidth >= _dimensionsMinWidth),
+    ),
+  );
+
+  Widget _bar(BuildContext context, {required bool withDimensions}) {
     final ws = context.ws;
     final viewport = widget.viewport;
     return Container(
@@ -333,13 +343,14 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
               child: Row(
                 spacing: WsMetrics.space2,
                 children: [
-                  Text(
-                    'Dimensions',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
+                  if (withDimensions)
+                    Text(
+                      'Dimensions',
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.textMuted,
+                      ),
                     ),
-                  ),
                   MenuButton<DevicePreset?>(
                     key: const Key('device preset'),
                     width: 220,
@@ -380,6 +391,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                     },
                     trigger: (open) => SecondaryButton(
                       label: viewport.preset?.label ?? 'Responsive',
+                      semanticsLabel: 'Browser device preset',
                       onPressed: open,
                     ),
                   ),
@@ -401,6 +413,9 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                     tooltip: viewport.aspectRatio == null
                         ? 'Lock aspect ratio'
                         : 'Unlock aspect ratio',
+                    semanticsLabel: viewport.aspectRatio == null
+                        ? 'Lock viewport aspect ratio'
+                        : 'Unlock viewport aspect ratio',
                     disabledReason: 'Enter a size from 240 to 3840 pixels.',
                     onPressed: _typed() == null ? null : _toggleLock,
                   ),
