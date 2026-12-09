@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -204,6 +206,63 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(dropped, '@README.md');
+  });
+
+  testWidgets('a notebook shows its cells and saved outputs, 20 at a time', (
+    tester,
+  ) async {
+    final cells = [
+      {'cell_type': 'markdown', 'source': '# Analysis'},
+      {
+        'cell_type': 'code',
+        'source': 'print(41 + 1)',
+        'outputs': [
+          {'output_type': 'stream', 'text': '42\n'},
+        ],
+      },
+      for (var i = 0; i < 22; i++) {'cell_type': 'raw', 'source': 'raw $i'},
+    ];
+    final text = jsonEncode({
+      'nbformat': 4,
+      'metadata': {
+        'kernelspec': {'language': 'python'},
+      },
+      'cells': cells,
+    });
+    final session = FakeSession()
+      ..assets['analysis.ipynb'] = BridgeFileAsset(
+        mimeType: 'application/x-ipynb+json',
+        bytes: utf8.encode(text),
+      );
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('analysis.ipynb');
+    await tester.pumpAndSettle();
+    expect(session.calls, contains('read asset analysis.ipynb'));
+    expect(
+      find.text('24 cells · python · ${formatBytes(utf8.encode(text).length)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Saved outputs only. Code is never executed.'),
+      findsOneWidget,
+    );
+    expect(find.text('markdown · 1'), findsOneWidget);
+    expect(find.text('python · 2'), findsOneWidget);
+    expect(find.textContaining('42'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Show more cells (4 remaining)'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('notebook cells')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Show more cells (4 remaining)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Show more cells'), findsNothing);
   });
 
   testWidgets('a PDF file is drawn page by page', (tester) async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'card_editor.dart';
 import 'file_preview.dart';
+import 'notebook_preview.dart';
 
 @immutable
 class FileMention {
@@ -63,6 +65,8 @@ bool _isImage(String path) {
 
 bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
+bool _isNotebook(String path) => path.toLowerCase().endsWith('.ipynb');
+
 String _baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 int _byName(BridgePathEntry a, BridgePathEntry b) {
@@ -104,6 +108,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<BridgeFileContents>? _reading;
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
+  bool _notebook = false;
   int? _pendingLine;
   bool _unavailable = false;
   late final Future<BridgeFileShell?> _shell = widget.session
@@ -159,13 +164,14 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     if (path == null || !mounted) return;
     _pendingLine = widget.files.line;
-    final binary = _isImage(path) || _isPdf(path);
+    final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
     final reading = binary ? null : widget.session.readFile(path);
     final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
       _asset = asset;
       _pdf = _isPdf(path);
+      _notebook = _isNotebook(path);
     });
   }
 
@@ -471,6 +477,13 @@ class _FilesPanelState extends State<FilesPanel> {
           final file = snapshot.data;
           if (file == null) return const Center(child: LoadingRow());
           if (_pdf) return PdfPreview(bytes: file.bytes);
+          if (_notebook) {
+            return NotebookPreview(
+              key: ValueKey(file),
+              text: utf8.decode(file.bytes, allowMalformed: true),
+              size: file.bytes.length,
+            );
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(WsMetrics.space3),
             child: Image.memory(
