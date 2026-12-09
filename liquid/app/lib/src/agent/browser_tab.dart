@@ -430,6 +430,10 @@ class _BrowserTabState extends State<BrowserTab> {
                             comment: comment,
                             send: false,
                           ),
+                          onSend: (comment) => widget.page.submitPick(
+                            comment: comment,
+                            send: true,
+                          ),
                           onCancel: () => unawaited(widget.page.cancelPick()),
                         ),
                       ),

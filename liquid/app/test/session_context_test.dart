@@ -37,7 +37,7 @@ void main() {
   });
 
   test(
-    'send passes preview annotations to the agent with the message',
+    'send passes browser annotations to the agent with the message',
     () async {
       expect(
         await state.send(
@@ -54,7 +54,7 @@ void main() {
     },
   );
 
-  test('a preview annotation does not go to another agent', () async {
+  test('a browser annotation does not go to another agent', () async {
     expect(
       await state.send(
         '@release-watch is main green?',

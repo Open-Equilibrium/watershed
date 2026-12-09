@@ -5,6 +5,7 @@ import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
@@ -613,5 +614,54 @@ void main() {
     expectOne(find.text('Make this larger.'));
     await tap(tester, find.byTooltip('Remove Make this larger.'));
     expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('the attached annotation goes out with the next message', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('Send in the comment box sends the annotation at once, with '
+      'the composer text', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Make this larger.',
+    );
+    await tap(tester, find.byKey(const Key('browser annotation send')));
+    expect(actions(), contains('send Please fix it'));
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('with an empty composer, a sent annotation goes out with the '
+      'attachment prompt, as review comments do', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tap(tester, find.text('Submit message'));
+    expect(actions().last, 'send $attachmentOnlyPrompt');
+    expect(project.session.previewAnnotations, hasLength(1));
   });
 }

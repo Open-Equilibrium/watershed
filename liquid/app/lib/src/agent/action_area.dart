@@ -249,6 +249,7 @@ class _ComposerState extends State<Composer> {
     widget.controller.addListener(_offer);
     widget.state.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
+    widget.state.annotationSend.addListener(_sendAnnotated);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
@@ -337,6 +338,7 @@ class _ComposerState extends State<Composer> {
     widget.chatSettings?.removeListener(_settingsChanged);
     widget.state.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
+    widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _attachments.dispose();
@@ -489,11 +491,18 @@ class _ComposerState extends State<Composer> {
     ).key(event);
   }
 
+  void _sendAnnotated() =>
+      _send(steer: widget.state.status.value != RunStatus.idle && steerFirst);
+
   void _send({required bool steer}) {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
-    if ((typed.isEmpty && files.isEmpty && reviews.isEmpty) ||
+    final annotations = widget.state.annotations.value;
+    if ((typed.isEmpty &&
+            files.isEmpty &&
+            reviews.isEmpty &&
+            annotations.isEmpty) ||
         !_attachmentsCanSend()) {
       return;
     }
@@ -515,6 +524,7 @@ class _ComposerState extends State<Composer> {
           draft: draft,
           attachments: files,
           reviewComments: reviews,
+          previewAnnotations: annotations,
         ),
       );
     }
@@ -550,12 +560,14 @@ class _ComposerState extends State<Composer> {
     required TextEditingValue draft,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     final sent = await widget.state.send(
       text,
       steer: steer,
       attachments: attachments,
       reviewComments: reviewComments,
+      previewAnnotations: previewAnnotations,
     );
     if (sent) _attachments.clear();
     if (sent && reviewComments.isNotEmpty) {
@@ -564,6 +576,9 @@ class _ComposerState extends State<Composer> {
         widget.state.diff.comments.value,
         sent: reviewComments,
       );
+    }
+    if (sent && previewAnnotations.isNotEmpty) {
+      _keepAnnotations(widget.state, previewAnnotations);
     }
     if (sent || !mounted) return;
     final typed = widget.controller.text;
@@ -641,6 +656,7 @@ class _ComposerState extends State<Composer> {
             state.queued,
             state.request,
             state.agents.open,
+            state.annotations,
             controller,
             _attachments,
           ]),
@@ -667,7 +683,8 @@ class _ComposerState extends State<Composer> {
             final sendable =
                 (controller.text.trim().isNotEmpty ||
                     _attachments.ready.isNotEmpty ||
-                    state.diff.comments.value.isNotEmpty) &&
+                    state.diff.comments.value.isNotEmpty ||
+                    state.annotations.value.isNotEmpty) &&
                 _attachments.canSend;
             final blocked = _attachments.uploading
                 ? 'Wait for the uploads to finish'

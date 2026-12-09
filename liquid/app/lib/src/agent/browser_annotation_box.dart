@@ -31,11 +31,13 @@ class BrowserAnnotationBox extends StatefulWidget {
     super.key,
     required this.enabled,
     required this.onAttach,
+    required this.onSend,
     required this.onCancel,
   });
 
   final bool enabled;
   final ValueChanged<String> onAttach;
+  final ValueChanged<String> onSend;
   final VoidCallback onCancel;
 
   @override
@@ -55,12 +57,18 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
     if (widget.enabled) widget.onAttach(_comment.text);
   }
 
+  void _send() {
+    if (widget.enabled) widget.onSend(_comment.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): _attach,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
         const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
       },
       child: Container(
@@ -90,11 +98,22 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: PrimaryButton(
-                key: const Key('browser annotation attach'),
-                label: 'Attach',
-                onPressed: widget.enabled ? _attach : null,
-                disabledReason: 'Pick an element first.',
+              child: Wrap(
+                spacing: WsMetrics.space2,
+                children: [
+                  SecondaryButton(
+                    key: const Key('browser annotation send'),
+                    label: 'Send',
+                    onPressed: widget.enabled ? _send : null,
+                    disabledReason: 'Pick an element first.',
+                  ),
+                  PrimaryButton(
+                    key: const Key('browser annotation attach'),
+                    label: 'Attach',
+                    onPressed: widget.enabled ? _attach : null,
+                    disabledReason: 'Pick an element first.',
+                  ),
+                ],
               ),
             ),
           ],

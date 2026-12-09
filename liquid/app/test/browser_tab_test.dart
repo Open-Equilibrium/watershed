@@ -145,6 +145,34 @@ void main() {
     },
   );
 
+  testWidgets('Cmd-Enter in the comment box sends the annotation at once', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Make this larger.',
+    );
+    await sendCommand(tester, LogicalKeyboardKey.enter);
+    expect(annotated.single.annotation.comment, 'Make this larger.');
+    expect(annotated.single.send, isTrue);
+  });
+
+  testWidgets('the Send button sends the annotation at once', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('browser annotation send')));
+    expect(annotated.single.send, isTrue);
+    expect(engine.stopPicks, 1);
+  });
+
   testWidgets('Escape in the comment box cancels pick mode', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');

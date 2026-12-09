@@ -5,14 +5,15 @@ const _mentionsTakeNoAttachments =
 const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoAnnotations =
-    'Preview annotations do not go to another agent yet. Remove them to send.';
+    'Browser annotations do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
   String? get composerAddress =>
       _session == null ? startAddress : sessionAddress;
 
-  void annotate(BridgePreviewAnnotation annotation) {
+  void annotate(BridgePreviewAnnotation annotation, {required bool send}) {
     annotations.value = [...annotations.value, annotation];
+    if (send) annotationSend.value++;
   }
 
   Future<BridgeAttachment> uploadAttachment(
