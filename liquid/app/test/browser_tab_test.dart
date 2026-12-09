@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -280,6 +282,66 @@ void main() {
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(back.calls, ['preview open 3000', 'preview open 3000']);
     expect(engine.loads, hasLength(3));
+  });
+
+  testWidgets('a relay that opens after its thread was left is closed, and '
+      'the page does not load in the thread it went to', (tester) async {
+    final first = FakeSession();
+    await show(tester, remote: true, relay: first);
+    final left = engine;
+    final opening = Completer<void>();
+    first.gates['preview open'] = opening;
+    await typeAddress(tester, 'localhost:3000');
+    FakeBrowserEngine? other;
+    final next = BrowserPage((report) => other = FakeBrowserEngine(report));
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Column(
+          children: [
+            Expanded(
+              child: BrowserTab(
+                page: next,
+                remote: true,
+                relay: FakeSession(id: 'thread-2'),
+                onError: errors.add,
+                onOpenInBrowser: opened.add,
+                onAnnotate: annotated.add,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    opening.complete();
+    await tester.pumpAndSettle();
+    expect(first.calls, ['preview open 3000', 'preview close']);
+    expect(left.loads, isEmpty);
+    expect(other!.loads, isEmpty);
+  });
+
+  testWidgets('leaving and re-entering the Browser tab reopens the relay of a '
+      'loopback page before it loads again', (tester) async {
+    final first = FakeSession();
+    await show(tester, remote: true, relay: first);
+    await typeAddress(tester, 'localhost:3000');
+    await tester.pumpWidget(const SizedBox());
+    final back = FakeSession();
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: true,
+          relay: back,
+          onError: errors.add,
+          onOpenInBrowser: opened.add,
+          onAnnotate: annotated.add,
+        ),
+      ),
+    );
+    expect(back.calls, ['preview open 3000']);
+    expect(engine.loads, hasLength(2));
   });
 
   testWidgets('while a page loads, Refresh becomes Stop under a progress line, '

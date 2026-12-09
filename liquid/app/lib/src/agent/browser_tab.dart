@@ -73,6 +73,8 @@ class _BrowserTabState extends State<BrowserTab> {
     super.initState();
     widget.page.addListener(_pageChanged);
     _listenPage();
+    final url = _status.url;
+    if (widget.relay != null && url != null && _viaRelay(url)) _open(url);
   }
 
   @override
@@ -123,15 +125,22 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _openRelay(SessionBackend relay, Uri address) async {
+    final page = widget.page;
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
       widget.onError('Could not open $address: $error');
       return;
     }
-    if (!mounted) return _closeOn(relay);
+    if (!mounted ||
+        !identical(page, widget.page) ||
+        !identical(relay, widget.relay)) {
+      _closeOn(relay);
+      return;
+    }
+    if (!identical(_relayed, relay)) _closeRelay();
     _relayed = relay;
-    await widget.page.load(address);
+    await page.load(address);
   }
 
   void _pageChanged() {
