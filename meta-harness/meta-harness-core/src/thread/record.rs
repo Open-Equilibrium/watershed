@@ -235,22 +235,32 @@ const T3_SERVERS: [&str; 5] = [
 const RENDER_MIN: f64 = 80.0;
 const RENDER_MAX: f64 = 2000.0;
 
-fn renders(tool: &str) -> bool {
+fn t3_tool(tool: &str, wanted: &str) -> bool {
     let tool = tool.trim();
-    if tool == "execute" || tool == "html_render" {
+    if tool == "execute" || tool == wanted {
         return true;
     }
     if let Some(rest) = tool.strip_prefix("mcp__")
         && let Some((server, name)) = rest.split_once("__")
     {
-        return name == "html_render" && T3_SERVERS.contains(&server.to_lowercase().as_str());
+        return name == wanted && T3_SERVERS.contains(&server.to_lowercase().as_str());
     }
     [" · ", ".", ":", "/"].iter().any(|separator| {
         tool.split_once(separator).is_some_and(|(server, name)| {
-            name.trim() == "html_render"
-                && T3_SERVERS.contains(&server.trim().to_lowercase().as_str())
+            name.trim() == wanted && T3_SERVERS.contains(&server.trim().to_lowercase().as_str())
         })
     })
+}
+
+fn sent_message(item: &Value) -> Option<String> {
+    if item["status"] != "completed"
+        || !t3_tool(item["toolName"].as_str()?, "send_to_user")
+        || item["output"]["isError"] == true
+    {
+        return None;
+    }
+    let text = item["output"]["sentMessage"].as_str()?;
+    (!text.trim().is_empty() && text.encode_utf16().count() <= 4000).then(|| text.to_owned())
 }
 
 fn render_height(value: f64) -> u32 {
@@ -258,7 +268,7 @@ fn render_height(value: f64) -> u32 {
 }
 
 fn html_render(item: &Value) -> Option<crate::event::HtmlRender> {
-    if item["status"] != "completed" || !renders(item["toolName"].as_str()?) {
+    if item["status"] != "completed" || !t3_tool(item["toolName"].as_str()?, "html_render") {
         return None;
     }
     let output = &item["output"];
@@ -346,6 +356,12 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
                         },
                     })
                     .collect(),
+            },
+        ),
+        "dynamic_tool" if sent_message(item).is_some() => (
+            ItemKind::DynamicToolCall,
+            ItemDetail::Sent {
+                text: sent_message(item)?,
             },
         ),
         "dynamic_tool" if html_render(item).is_some() => (

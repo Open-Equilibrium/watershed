@@ -54,6 +54,7 @@ pub struct BridgeItem {
     pub routine: Option<String>,
     pub opening: BridgeOpening,
     pub render: Option<BridgeHtmlRender>,
+    pub sent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -45,7 +45,8 @@ extension SessionEvents on SessionState {
           opening: item.opening,
         )
         ..steps.value = item.steps
-        ..render.value = item.render;
+        ..render.value = item.render
+        ..sent.value = item.sent;
 
   void _setTurns(List<BridgeTurn> read) {
     turns.value = read;
@@ -161,7 +162,8 @@ extension SessionEvents on SessionState {
       case BridgeEventKind.itemUpdated:
         _byId[event.item!.id]
           ?..steps.value = event.item!.steps
-          ..render.value = event.item!.render;
+          ..render.value = event.item!.render
+          ..sent.value = event.item!.sent;
       case BridgeEventKind.itemCompleted:
         final view = _byId[event.item!.id];
         if (view != null) {

@@ -77,7 +77,8 @@ fn item(
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
-        | ItemDetail::HtmlRender(_) => (None, None),
+        | ItemDetail::HtmlRender(_)
+        | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
         ItemDetail::Routine { task } => Some(task.clone()),
@@ -118,6 +119,10 @@ fn item(
         }),
         _ => None,
     };
+    let sent = match detail {
+        ItemDetail::Sent { text } => Some(text.clone()),
+        _ => None,
+    };
     BridgeItem {
         id: int(id.0),
         kind: item_kind(kind),
@@ -130,6 +135,7 @@ fn item(
         routine,
         opening,
         render,
+        sent,
     }
 }
 

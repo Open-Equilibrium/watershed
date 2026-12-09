@@ -14436,6 +14436,7 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_opening = <crate::api::events::BridgeOpening>::sse_decode(deserializer);
         let mut var_render =
             <Option<crate::api::events::BridgeHtmlRender>>::sse_decode(deserializer);
+        let mut var_sent = <Option<String>>::sse_decode(deserializer);
         return crate::api::events::BridgeItem {
             id: var_id,
             kind: var_kind,
@@ -14448,6 +14449,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             routine: var_routine,
             opening: var_opening,
             render: var_render,
+            sent: var_sent,
         };
     }
 }
@@ -23704,6 +23706,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.routine.into_into_dart().into_dart(),
             self.opening.into_into_dart().into_dart(),
             self.render.into_into_dart().into_dart(),
+            self.sent.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -29414,6 +29417,7 @@ impl SseEncode for crate::api::events::BridgeItem {
         <Option<String>>::sse_encode(self.routine, serializer);
         <crate::api::events::BridgeOpening>::sse_encode(self.opening, serializer);
         <Option<crate::api::events::BridgeHtmlRender>>::sse_encode(self.render, serializer);
+        <Option<String>>::sse_encode(self.sent, serializer);
     }
 }
 

@@ -93,3 +93,30 @@ async fn a_render_page_is_asked_of_t3_as_an_inline_html_attachment() {
         ]
     );
 }
+
+#[test]
+fn a_send_to_user_call_is_the_agents_own_words() {
+    let sent = |output: Value| {
+        json!({"id": "s1", "runId": "r1", "type": "dynamic_tool", "title": "Send",
+               "toolName": "mcp__t3-code__send_to_user", "status": "completed", "output": output})
+    };
+    assert_eq!(
+        describe(&sent(json!({"sentMessage": "## Draft\nHere it is."}))),
+        Some((
+            ItemKind::DynamicToolCall,
+            ItemDetail::Sent {
+                text: "## Draft\nHere it is.".to_owned()
+            }
+        ))
+    );
+    for output in [
+        json!({"sentMessage": "   "}),
+        json!({"sentMessage": "x".repeat(4001)}),
+        json!({"isError": true, "sentMessage": "hi"}),
+    ] {
+        assert!(matches!(
+            describe(&sent(output)),
+            Some((_, ItemDetail::Tool { .. }))
+        ));
+    }
+}

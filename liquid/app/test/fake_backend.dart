@@ -1601,6 +1601,7 @@ BridgeItem item(
   String? routine,
   BridgeOpening opening = BridgeOpening.none,
   BridgeHtmlRender? render,
+  String? sent,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -1613,6 +1614,7 @@ BridgeItem item(
   routine: routine,
   opening: opening,
   render: render,
+  sent: sent,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>

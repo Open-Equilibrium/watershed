@@ -37,6 +37,8 @@ class ItemView {
 
   final ValueNotifier<BridgeHtmlRender?> render = ValueNotifier(null);
 
+  final ValueNotifier<String?> sent = ValueNotifier(null);
+
   final ValueNotifier<List<BridgeTaskStep>> steps = ValueNotifier(const []);
 }
 

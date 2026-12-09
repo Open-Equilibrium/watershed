@@ -205,6 +205,7 @@ class BridgeItem {
   final String? routine;
   final BridgeOpening opening;
   final BridgeHtmlRender? render;
+  final String? sent;
 
   const BridgeItem({
     required this.id,
@@ -218,6 +219,7 @@ class BridgeItem {
     this.routine,
     required this.opening,
     this.render,
+    this.sent,
   });
 
   @override
@@ -232,7 +234,8 @@ class BridgeItem {
       steps.hashCode ^
       routine.hashCode ^
       opening.hashCode ^
-      render.hashCode;
+      render.hashCode ^
+      sent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -249,7 +252,8 @@ class BridgeItem {
           steps == other.steps &&
           routine == other.routine &&
           opening == other.opening &&
-          render == other.render;
+          render == other.render &&
+          sent == other.sent;
 }
 
 enum BridgeItemKind {

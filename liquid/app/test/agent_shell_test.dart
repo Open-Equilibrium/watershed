@@ -923,4 +923,37 @@ void main() {
     expect(project.session.calls, contains('render page thread-1-abc-html'));
     expectOne(find.text('<p>Sales</p>'));
   });
+
+  testWidgets('a send_to_user message shows as T3 Code words in the chat', (
+    tester,
+  ) async {
+    await show(tester, turns: [running(1)]);
+    await emit(
+      tester,
+      (sequence) => event(
+        BridgeEventKind.itemStarted,
+        sequence,
+        turn: 1,
+        item: item(
+          8,
+          BridgeItemKind.dynamicToolCall,
+          tool: 'mcp__t3-code__send_to_user',
+        ),
+      ),
+    );
+    await emit(
+      tester,
+      (sequence) => event(
+        BridgeEventKind.itemUpdated,
+        sequence,
+        item: item(
+          8,
+          BridgeItemKind.dynamicToolCall,
+          sent: 'Here is the draft you asked for.',
+        ),
+      ),
+    );
+    expectOne(find.text('T3 Code'));
+    expectOne(find.textContaining('Here is the draft you asked for.'));
+  });
 }
