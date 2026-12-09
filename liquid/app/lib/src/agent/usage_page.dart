@@ -368,6 +368,7 @@ class _UsagePageState extends State<UsagePage> {
           ],
           cost: cost,
           hourly: hourly,
+          days: _days,
           format: (value) =>
               cost ? _usd.format(value) : formatTokens(value.round()),
         ),

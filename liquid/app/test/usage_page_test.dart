@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
@@ -199,5 +200,44 @@ void main() {
     await tap(tester, find.text('90 days'));
     expect(host.calls.last, 'usage 90');
     expectOne(find.textContaining('Could not read usage.'));
+  });
+
+  testWidgets('the chart spans every day of the window, idle days at zero', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    String day(int ago) =>
+        DateFormat('yyyy-MM-dd')
+            .format(DateTime.now().subtract(Duration(days: ago)));
+    await pumpPage(
+      tester,
+      report: usageReportOf(
+        cost: 2,
+        tokens: 10,
+        providers: [providerOf('claude', cost: 2, tokens: 10)],
+        points: [
+          BridgeUsagePoint(
+            at: day(6),
+            provider: 'claude',
+            costUsd: 1,
+            totalTokens: 5,
+          ),
+          BridgeUsagePoint(
+            at: day(0),
+            provider: 'claude',
+            costUsd: 1,
+            totalTokens: 5,
+          ),
+        ],
+      ),
+    );
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('7 days'));
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^Daily cost by provider')))
+        .label;
+    expect(';'.allMatches(label).length, 6, reason: label);
+    expect(label, contains(r'Claude Code $0.00'));
+    semantics.dispose();
   });
 }

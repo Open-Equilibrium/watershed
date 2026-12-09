@@ -13,6 +13,14 @@ const _axisWidth = 56.0;
 
 typedef UsageSeries = ({String provider, String name, Color color});
 
+double slotX(int index, int count, double axis, double plot) =>
+    axis + (count < 2 ? plot / 2 : plot * index / (count - 1));
+
+String _hourKey(DateTime at) {
+  final utc = at.toUtc();
+  return DateTime.utc(utc.year, utc.month, utc.day, utc.hour).toIso8601String();
+}
+
 ({double max, List<double> ticks}) niceScale(double peak, int count) {
   if (peak <= 0) return (max: 0, ticks: const [0]);
   final raw = peak / count;
@@ -44,8 +52,11 @@ class UsageChart extends StatefulWidget {
     required this.series,
     required this.cost,
     required this.hourly,
+    required this.days,
     required this.format,
   });
+
+  final int days;
 
   final String heading;
   final List<BridgeUsagePoint> points;
@@ -62,9 +73,24 @@ class _UsageChartState extends State<UsageChart> {
   int? _hover;
 
   List<String> get _slots {
-    final slots = {for (final point in widget.points) point.at}.toList()
-      ..sort();
-    return slots;
+    final now = DateTime.now();
+    if (widget.hourly) {
+      return [
+        for (var ago = 23; ago >= 0; ago--)
+          _hourKey(now.subtract(Duration(hours: ago))),
+      ];
+    }
+    final format = DateFormat('yyyy-MM-dd');
+    return [
+      for (var ago = widget.days - 1; ago >= 0; ago--)
+        format.format(now.subtract(Duration(days: ago))),
+    ];
+  }
+
+  String _keyOf(BridgeUsagePoint point) {
+    if (!widget.hourly) return point.at;
+    final at = DateTime.tryParse(point.at);
+    return at == null ? point.at : _hourKey(at);
   }
 
   double _value(BridgeUsagePoint point) =>
@@ -75,7 +101,7 @@ class _UsageChartState extends State<UsageChart> {
       series.provider: [
         for (final slot in slots)
           widget.points
-              .where((p) => p.at == slot && p.provider == series.provider)
+              .where((p) => _keyOf(p) == slot && p.provider == series.provider)
               .fold(0.0, (sum, p) => sum + _value(p)),
       ],
   };
@@ -163,10 +189,7 @@ class _UsageChartState extends State<UsageChart> {
                         if (hover != null && hover < slots.length)
                           Positioned(
                             left: math.min(
-                              _axisWidth +
-                                  (slots.length < 2
-                                      ? 0
-                                      : plot * hover / (slots.length - 1)) +
+                              slotX(hover, slots.length, _axisWidth, plot) +
                                   WsMetrics.space3,
                               box.maxWidth - 180,
                             ),
@@ -287,8 +310,7 @@ class _ChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final plot = size.width - axis;
     final height = size.height - 8;
-    double x(int index) =>
-        axis + (slots < 2 ? plot / 2 : plot * index / (slots - 1));
+    double x(int index) => slotX(index, slots, axis, plot);
     double y(double value) => max == 0 ? height : height * (1 - value / max);
     final gridPaint = Paint()
       ..color = grid
