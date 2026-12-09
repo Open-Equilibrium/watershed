@@ -181,6 +181,7 @@ class SessionState {
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final annotationSend = ValueNotifier<int>(0);
+  final attachPaths = ValueNotifier<List<String>>(const []);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);

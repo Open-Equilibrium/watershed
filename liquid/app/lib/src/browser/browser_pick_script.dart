@@ -61,6 +61,32 @@ const pickScript = r'''(function (palette) {
     var classes = typeof element.className === 'string' ? element.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(function (name) { return '.' + name; }).join('') : '';
     return element.tagName.toLowerCase() + id + classes;
   }
+  var STYLE_NAMES = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'flex-direction', 'gap', 'justify-content', 'align-items', 'z-index'];
+  function unique(selector) {
+    try { return document.querySelectorAll(selector).length === 1; } catch (error) { return false; }
+  }
+  function selectorOf(element) {
+    if (element.id && unique('#' + CSS.escape(element.id))) return '#' + CSS.escape(element.id);
+    var parts = [];
+    var node = element;
+    while (node && node.nodeType === 1 && node !== document.documentElement) {
+      var part = node.tagName.toLowerCase();
+      var parent = node.parentElement;
+      if (parent) {
+        var same = Array.prototype.filter.call(parent.children, function (child) { return child.tagName === node.tagName; });
+        if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(node) + 1) + ')';
+      }
+      parts.unshift(part);
+      var selector = parts.join(' > ');
+      if (unique(selector)) return selector.slice(0, 2048);
+      node = parent;
+    }
+    return parts.join(' > ').slice(0, 2048) || null;
+  }
+  function stylesOf(element) {
+    var computed = getComputedStyle(element);
+    return STYLE_NAMES.map(function (name) { return name + ': ' + computed.getPropertyValue(name) + ';'; }).join('\n').slice(0, 4000);
+  }
   function preview(html) {
     var cut = HTML_MAX;
     var before = html.charCodeAt(cut - 1);
@@ -82,7 +108,7 @@ const pickScript = r'''(function (palette) {
         pageTitle: document.title.trim() || null,
         elements: selected.map(function (item) {
           var r = item.element.getBoundingClientRect();
-          return { tagName: item.element.tagName.toLowerCase(), htmlPreview: preview(item.element.outerHTML), rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
+          return { tagName: item.element.tagName.toLowerCase(), htmlPreview: preview(item.element.outerHTML), selector: selectorOf(item.element), styles: stylesOf(item.element), rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
         })
       });
     });

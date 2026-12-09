@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
@@ -196,6 +197,24 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   @override
   Stream<String> get pickMessages => _pickMessages.stream;
+
+  static const _native = MethodChannel('liquid/browser');
+
+  int get _id => switch (_controller.platform) {
+    final WebKitWebViewController webKit => webKit.webViewIdentifier,
+    _ => throw UnsupportedError('This browser has no WebKit view.'),
+  };
+
+  @override
+  Future<void> appearance(BrowserAppearance appearance) => _native
+      .invokeMethod<void>('appearance', {'id': _id, 'scheme': appearance.name});
+
+  @override
+  Future<Uint8List> snapshot() async {
+    final png = await _native.invokeMethod<Uint8List>('snapshot', {'id': _id});
+    if (png == null) throw StateError('WebKit returned no picture.');
+    return png;
+  }
 
   @override
   void dispose() {

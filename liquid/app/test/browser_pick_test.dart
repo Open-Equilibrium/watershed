@@ -206,4 +206,25 @@ void main() {
       expectOne(find.byType(ChipRow<BridgePreviewAnnotation>));
     },
   );
+
+  test('a picked element carries its selector and computed styles within '
+      'their limits', () {
+    final kept = parseBrowserPick(
+      pickSelection(
+        elements: [
+          pickedElement(selector: 'main > h1', styles: 'display: block;'),
+        ],
+      ),
+    );
+    final element = (kept! as BrowserPickSelection).elements.single;
+    expect(element.selector, 'main > h1');
+    expect(element.styles, 'display: block;');
+    for (final element in [
+      pickedElement(selector: 's' * 2049),
+      pickedElement(styles: 's' * 4001),
+      pickedElement(selector: 42),
+    ]) {
+      expect(parseBrowserPick(pickSelection(elements: [element])), isNull);
+    }
+  });
 }
