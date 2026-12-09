@@ -36,6 +36,9 @@ const double actionAreaHeight = 150;
 bool _asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
+const browserAnnotationsWhileEditing =
+    'Finish editing the queued message before sending a Browser annotation.';
+
 class ActionArea extends StatefulWidget {
   const ActionArea({
     super.key,
@@ -491,8 +494,13 @@ class _ComposerState extends State<Composer> {
     ).key(event);
   }
 
-  void _sendAnnotated() =>
-      _send(steer: widget.state.status.value != RunStatus.idle && steerFirst);
+  void _sendAnnotated() {
+    if (_editing != null) {
+      widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
+      return;
+    }
+    _send(steer: widget.state.status.value != RunStatus.idle && steerFirst);
+  }
 
   void _send({required bool steer}) {
     final typed = widget.controller.text.trim();
@@ -706,46 +714,48 @@ class _ComposerState extends State<Composer> {
                 Expanded(
                   child: Column(
                     children: [
-                      ValueListenableBuilder(
-                        valueListenable: state.diff.comments,
-                        builder: (context, comments, _) => comments.isEmpty
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: WsMetrics.space2,
-                                ),
-                                child: ChipRow(
-                                  items: comments,
-                                  label: reviewCommentLabel,
-                                  removeTooltip: 'Remove review comment',
-                                  maxWidth: double.infinity,
-                                  onRemove: (comment) => _keepReviews(
-                                    state,
-                                    comments,
-                                    removing: comment,
+                      if (editing == null) ...[
+                        ValueListenableBuilder(
+                          valueListenable: state.diff.comments,
+                          builder: (context, comments, _) => comments.isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: WsMetrics.space2,
+                                  ),
+                                  child: ChipRow(
+                                    items: comments,
+                                    label: reviewCommentLabel,
+                                    removeTooltip: 'Remove review comment',
+                                    maxWidth: double.infinity,
+                                    onRemove: (comment) => _keepReviews(
+                                      state,
+                                      comments,
+                                      removing: comment,
+                                    ),
                                   ),
                                 ),
-                              ),
-                      ),
-                      ValueListenableBuilder(
-                        valueListenable: state.annotations,
-                        builder: (context, annotations, _) =>
-                            annotations.isEmpty
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: WsMetrics.space2,
+                        ),
+                        ValueListenableBuilder(
+                          valueListenable: state.annotations,
+                          builder: (context, annotations, _) =>
+                              annotations.isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: WsMetrics.space2,
+                                  ),
+                                  child: ChipRow(
+                                    items: annotations,
+                                    label: browserAnnotationLabel,
+                                    removeTooltip: 'Remove annotation',
+                                    onRemove: (annotation) =>
+                                        state.removeAnnotations([annotation]),
+                                  ),
                                 ),
-                                child: ChipRow(
-                                  items: annotations,
-                                  label: browserAnnotationLabel,
-                                  removeTooltip: 'Remove annotation',
-                                  onRemove: (annotation) =>
-                                      state.removeAnnotations([annotation]),
-                                ),
-                              ),
-                      ),
-                      AttachmentStrip(attachments: _attachments),
+                        ),
+                        AttachmentStrip(attachments: _attachments),
+                      ],
                       Expanded(
                         child: CallbackShortcuts(
                           bindings: keys.bind({

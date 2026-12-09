@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/action_area.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
@@ -806,6 +807,35 @@ void main() {
       'Make this larger.',
     );
     expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('Cmd-Enter in the comment box while a queued message is '
+      'edited keeps the queued message and the annotation', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(
+      tester,
+      browser: recording(engines),
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+      ],
+    );
+    await tap(tester, find.text('Edit'));
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Make this larger.',
+    );
+    await chord(tester, LogicalKeyboardKey.enter);
+    expect(actions().where((action) => action.startsWith('edit ')), isEmpty);
+    expectOne(find.text(browserAnnotationsWhileEditing));
+    await tap(tester, find.text('Cancel'));
+    expectOne(find.text('Make this larger.'));
   });
 
   testWidgets('with an empty composer, a sent annotation goes out with the '
