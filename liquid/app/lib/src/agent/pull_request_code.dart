@@ -117,6 +117,11 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     super.initState();
     _drafts.addListener(_redraw);
     _read();
+    _seed();
+  }
+
+  void _seed() {
+    _viewed.clear();
     for (final file in widget.viewed) {
       _viewed[file.key] = file.state;
       if (file.state == 'viewed') _collapsed.add(file.key);
@@ -127,6 +132,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   void didUpdateWidget(PullRequestCode old) {
     super.didUpdateWidget(old);
     if (!identical(old.files, widget.files)) _read();
+    if (!identical(old.viewed, widget.viewed)) _seed();
   }
 
   late final _drafts = _git.reviewDrafts;

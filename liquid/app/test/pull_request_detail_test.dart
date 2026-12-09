@@ -388,4 +388,23 @@ void main() {
     expectOne(find.text('1 / 1 viewed'));
     expectNone(find.text('new'));
   });
+
+  testWidgets('Refresh reads the files, Viewed ticks and threads again', (
+    tester,
+  ) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      detail: pullRequestDetailOf(viewedFiles: 'host'),
+    );
+    git
+      ..changedFiles = [aFile, fileOf('src/b.rs')]
+      ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
+      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('src/b.rs'));
+    expectOne(find.text('1 / 2 viewed'));
+    expectOne(find.text('Rename it'));
+  });
 }

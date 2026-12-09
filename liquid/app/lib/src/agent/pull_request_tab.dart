@@ -83,8 +83,8 @@ class PullRequestView extends StatefulWidget {
 
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
-  late final Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
-  _files = _readFiles();
+  late Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)> _files =
+      _readFiles();
   late Future<List<BridgeReviewThread>> _threads = _backend.pullRequestThreads(
     widget.pr.number,
   );
@@ -93,8 +93,14 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   GitBackend get _backend => widget.state.git.value.backend;
 
-  Future<void> _refresh() =>
-      (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
+  Future<void> _refresh() async {
+    setState(() {
+      _files = _readFiles();
+      _threads = _backend.pullRequestThreads(widget.pr.number);
+      _timeline = _backend.pullRequestTimeline(widget.pr.number);
+    });
+    await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
+  }
 
   String get _singular {
     final status = widget.state.git.value.status.value;
