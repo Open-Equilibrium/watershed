@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -30,6 +31,9 @@ class FakeBrowserEngine implements BrowserEngine {
   Object? findError;
   Object? pickError;
   Object? inspectError;
+  final appearances = <BrowserAppearance>[];
+  Object? snapshotError;
+  var snapshots = 0;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -80,6 +84,17 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> inspect() async {
     if (inspectError case final error?) throw error;
     inspectable = true;
+  }
+
+  @override
+  Future<void> appearance(BrowserAppearance appearance) async =>
+      appearances.add(appearance);
+
+  @override
+  Future<Uint8List> snapshot() async {
+    if (snapshotError case final error?) throw error;
+    snapshots++;
+    return Uint8List.fromList([137, 80, 78, 71]);
   }
 
   @override

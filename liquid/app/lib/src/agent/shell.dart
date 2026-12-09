@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -1041,6 +1042,11 @@ class _AgentShellState extends State<AgentShell> {
                                       state.notify(NoticeLevel.info, text),
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
+                                  onAttach: (path) => state.attachPaths.value =
+                                      [...state.attachPaths.value, path],
+                                  onReveal: (path) => unawaited(
+                                    Process.run('open', ['-R', path]),
+                                  ),
                                   onAnnotate: (pick) => state.annotate(
                                     pick.annotation,
                                     send: pick.send,

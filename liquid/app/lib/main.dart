@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
+import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/workspaces.dart';
@@ -87,6 +88,7 @@ Future<void> main() async {
   browserHistories
     ..restore(browserSaved.value)
     ..saveTo = browserSaved.change;
+  browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   runApp(
     LiquidApp(

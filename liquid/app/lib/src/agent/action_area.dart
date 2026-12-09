@@ -254,6 +254,7 @@ class _ComposerState extends State<Composer> {
     widget.state.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
+    widget.state.attachPaths.addListener(_attachRequested);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
@@ -288,6 +289,19 @@ class _ComposerState extends State<Composer> {
   }
 
   Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
+
+  void _attachRequested() {
+    final paths = widget.state.attachPaths.value;
+    if (paths.isEmpty) return;
+    widget.state.attachPaths.value = const [];
+    unawaited(
+      Future.wait([
+        for (final path in paths)
+          MediaPlatform.fileSize(path)
+              .then((size) => MediaSource.file(_nameOf(path), path, size)),
+      ]).then(_addFiles),
+    );
+  }
 
   bool _attachmentsCanSend() {
     if (_attachments.elsewhere(widget.state.composerAddress)) {
@@ -343,6 +357,7 @@ class _ComposerState extends State<Composer> {
     widget.state.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
+    widget.state.attachPaths.removeListener(_attachRequested);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _attachments.dispose();
