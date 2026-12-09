@@ -6,13 +6,13 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
-use crate::Attachment;
 use crate::event::{
     AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
     TurnId,
 };
 use crate::handoff::{Handoff, HandoffOption};
 use crate::t3::{Client, Projection, fresh_id};
+use crate::{Attachment, Outgoing};
 
 pub(crate) mod details;
 pub(crate) mod lineage;
@@ -300,20 +300,29 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, &[], &[], &[]).await
+        self.send_with(text, steer, Outgoing::default()).await
     }
 
     pub async fn send_with(
         &self,
         text: &str,
         steer: bool,
-        attachments: &[Attachment],
-        review_comments: &[crate::ReviewComment],
-        preview_annotations: &[crate::PreviewAnnotation],
+        outgoing: Outgoing,
     ) -> Result<(), String> {
-        let (text, context) = crate::composer::message(text, review_comments, preview_annotations)?;
-        self.post(&fresh_id("msg"), &text, steer, false, attachments, context)
-            .await
+        let (text, context) = crate::composer::message(
+            text,
+            &outgoing.review_comments,
+            &outgoing.preview_annotations,
+        )?;
+        self.post(
+            &fresh_id("msg"),
+            &text,
+            steer,
+            false,
+            &outgoing.attachments,
+            context,
+        )
+        .await
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {

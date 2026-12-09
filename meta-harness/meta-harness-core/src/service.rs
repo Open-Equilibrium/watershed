@@ -887,18 +887,8 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::Send {
             text,
             steer,
-            attachments,
-            review_comments,
-            preview_annotations,
-        } => to(thread
-            .send_with(
-                &text,
-                steer,
-                &attachments,
-                &review_comments,
-                &preview_annotations,
-            )
-            .await?),
+            outgoing,
+        } => to(thread.send_with(&text, steer, outgoing).await?),
         ThreadCall::Stop => to(thread.stop().await?),
         ThreadCall::Diff {
             from,

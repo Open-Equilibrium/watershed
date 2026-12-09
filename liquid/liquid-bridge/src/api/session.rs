@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, PreviewAnnotation,
-    PreviewElement, PreviewRect, ProviderStatusKey, ReviewComment, StartThread, ThreadChange,
-    ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible_name,
+    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
+    PreviewAnnotation, PreviewElement, PreviewRect, ProviderStatusKey, ReviewComment, StartThread,
+    ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace, default_home,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -863,22 +864,18 @@ impl AgentSession {
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<(), String> {
-        let attachments: Vec<Attachment> = attachments.into_iter().map(Attachment::from).collect();
-        let review_comments: Vec<ReviewComment> = review_comments
-            .into_iter()
-            .map(ReviewComment::from)
-            .collect();
-        let preview_annotations: Vec<PreviewAnnotation> = preview_annotations
-            .into_iter()
-            .map(PreviewAnnotation::from)
-            .collect();
-        run(self.thread.send_with(
-            &text,
-            steer,
-            &attachments,
-            &review_comments,
-            &preview_annotations,
-        ))
+        let outgoing = Outgoing {
+            attachments: attachments.into_iter().map(Attachment::from).collect(),
+            review_comments: review_comments
+                .into_iter()
+                .map(ReviewComment::from)
+                .collect(),
+            preview_annotations: preview_annotations
+                .into_iter()
+                .map(PreviewAnnotation::from)
+                .collect(),
+        };
+        run(self.thread.send_with(&text, steer, outgoing))
     }
 
     pub fn stop(&self) -> Result<(), String> {

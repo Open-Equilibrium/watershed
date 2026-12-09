@@ -32,6 +32,7 @@ pub use agents::{
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect};
 pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
+pub use composer::Outgoing;
 pub use config::{
     Action, Blocks, Change, Current, Difference, Direction, LogEntry, McpServer, Proposal,
     Proposed, diff_blocks,

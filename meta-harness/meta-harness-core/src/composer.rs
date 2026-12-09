@@ -1,9 +1,18 @@
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{PreviewAnnotation, ReviewComment, annotation, review};
+use crate::{Attachment, PreviewAnnotation, ReviewComment, annotation, review};
 
 const RECORDS_MAX: usize = 200;
 const SERIALIZED_MAX: usize = 16_000_000;
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+pub struct Outgoing {
+    pub attachments: Vec<Attachment>,
+    pub review_comments: Vec<ReviewComment>,
+    pub preview_annotations: Vec<PreviewAnnotation>,
+}
 
 pub(crate) fn message(
     text: &str,
