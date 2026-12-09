@@ -1333,6 +1333,10 @@ impl AgentSession {
         run(self.thread.write_file(&path, &contents))
     }
 
+    pub fn html_render_page(&self, attachment: String, title: String) -> Result<String, String> {
+        run(self.thread.html_render_page(&attachment, &title))
+    }
+
     pub fn file_shell(&self) -> Result<crate::api::files::BridgeFileShell, String> {
         run(self.thread.file_shell()).map(|shell| crate::api::files::BridgeFileShell {
             folder: shell.folder,

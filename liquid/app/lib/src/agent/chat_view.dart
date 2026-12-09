@@ -18,6 +18,8 @@ import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'agent_cards.dart';
 import 'chat_settings.dart';
+import 'html_render.dart';
+import 'html_render_webkit.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'plan_card.dart';
@@ -447,6 +449,7 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
 
 bool _isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&
+    item.render.value == null &&
     switch (item.kind) {
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
@@ -696,14 +699,28 @@ class ItemTile extends StatelessWidget {
   final ItemView item;
   final SessionState state;
 
+  static HtmlRenderView renderView = webKitHtmlRenderView;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final prose = Theme.of(context).textTheme.bodyLarge;
     return ListenableBuilder(
-      listenable: Listenable.merge([item.text, item.outcome]),
+      listenable: Listenable.merge([item.text, item.outcome, item.render]),
       builder: (context, _) {
         final text = item.text.value;
+        if (item.render.value case final render?) {
+          return HtmlRenderRow(
+            key: ValueKey(render.attachmentId),
+            render: render,
+            load: () async {
+              final session = state.session;
+              if (session == null) throw StateError('No thread is open.');
+              return session.htmlRenderPage(render.attachmentId, render.title);
+            },
+            view: renderView,
+          );
+        }
         if (item.opening != BridgeOpening.none && text.isEmpty) {
           return OpeningLine(state: state, item: item);
         }

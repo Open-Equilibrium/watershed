@@ -957,6 +957,9 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             to(thread.files().write(&path, &contents).await?)
         }
         ThreadCall::FileShell => to(thread.file_shell().await?),
+        ThreadCall::HtmlRenderPage { attachment, title } => {
+            to(thread.html_render_page(&attachment, &title).await?)
+        }
         ThreadCall::OpenPath {
             path,
             editor,

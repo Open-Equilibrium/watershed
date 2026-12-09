@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/action_area.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
@@ -875,5 +876,51 @@ void main() {
     await tap(tester, find.text('Submit message'));
     expect(actions().last, 'send $attachmentOnlyPrompt');
     expect(project.session.previewAnnotations, hasLength(1));
+  });
+
+  testWidgets('a finished html_render call shows its page in the chat', (
+    tester,
+  ) async {
+    final pages = <String>[];
+    ItemTile.renderView = (page) {
+      pages.add(page.html);
+      return Text(page.html);
+    };
+    addTearDown(() => ItemTile.renderView = webKitHtmlRenderView);
+    await show(tester, turns: [running(1)]);
+    project.session.renderPages['thread-1-abc-html'] = '<p>Sales</p>';
+    await emit(
+      tester,
+      (sequence) => event(
+        BridgeEventKind.itemStarted,
+        sequence,
+        turn: 1,
+        item: item(
+          7,
+          BridgeItemKind.dynamicToolCall,
+          tool: 'mcp__t3-code__html_render',
+        ),
+      ),
+    );
+    expectNone(find.text('<p>Sales</p>'));
+    await emit(
+      tester,
+      (sequence) => event(
+        BridgeEventKind.itemUpdated,
+        sequence,
+        item: item(
+          7,
+          BridgeItemKind.dynamicToolCall,
+          render: const BridgeHtmlRender(
+            attachmentId: 'thread-1-abc-html',
+            title: 'Sales',
+            height: 300,
+            heights: [],
+          ),
+        ),
+      ),
+    );
+    expect(project.session.calls, contains('render page thread-1-abc-html'));
+    expectOne(find.text('<p>Sales</p>'));
   });
 }

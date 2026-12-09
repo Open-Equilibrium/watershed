@@ -1191,6 +1191,15 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   Object? writeError;
+  final renderPages = <String, String>{};
+
+  @override
+  Future<String> htmlRenderPage(String attachment, String title) async {
+    calls.add('render page $attachment');
+    final page = renderPages[attachment];
+    if (page == null) throw Exception('$attachment is not stored');
+    return page;
+  }
 
   @override
   Future<void> writeFile(String path, String contents) async {
@@ -1591,6 +1600,7 @@ BridgeItem item(
   List<BridgeTaskStep> steps = const [],
   String? routine,
   BridgeOpening opening = BridgeOpening.none,
+  BridgeHtmlRender? render,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -1602,6 +1612,7 @@ BridgeItem item(
   steps: steps,
   routine: routine,
   opening: opening,
+  render: render,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>

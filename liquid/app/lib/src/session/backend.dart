@@ -263,6 +263,7 @@ abstract interface class SessionBackend {
     required bool regex,
   });
   Future<String> saveFile(String path);
+  Future<String> htmlRenderPage(String attachment, String title);
 
   void close();
 }
@@ -876,6 +877,9 @@ class RustSessionBackend implements SessionBackend {
   );
   @override
   Future<String> saveFile(String path) => _session.filesSave(path: path);
+  @override
+  Future<String> htmlRenderPage(String attachment, String title) =>
+      _session.htmlRenderPage(attachment: attachment, title: title);
 
   @override
   void close() => _session.dispose();

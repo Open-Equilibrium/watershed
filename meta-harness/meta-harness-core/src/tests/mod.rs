@@ -14,6 +14,7 @@ mod homes;
 mod host;
 mod host_settings;
 mod hosts;
+mod html_render;
 mod issue;
 mod lineage;
 mod listener;

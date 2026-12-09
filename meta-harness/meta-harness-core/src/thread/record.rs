@@ -225,6 +225,88 @@ pub(crate) fn duration(item: &Value) -> Option<u64> {
     millis(&item["completedAt"])?.checked_sub(millis(&item["startedAt"])?)
 }
 
+const T3_SERVERS: [&str; 5] = [
+    "t3-code",
+    "t3_code",
+    "t3code",
+    "t3-code-direct",
+    "t3_code_direct",
+];
+const RENDER_MIN: f64 = 80.0;
+const RENDER_MAX: f64 = 2000.0;
+
+fn renders(tool: &str) -> bool {
+    let tool = tool.trim();
+    if tool == "execute" || tool == "html_render" {
+        return true;
+    }
+    if let Some(rest) = tool.strip_prefix("mcp__")
+        && let Some((server, name)) = rest.split_once("__")
+    {
+        return name == "html_render" && T3_SERVERS.contains(&server.to_lowercase().as_str());
+    }
+    [" · ", ".", ":", "/"].iter().any(|separator| {
+        tool.split_once(separator).is_some_and(|(server, name)| {
+            name.trim() == "html_render"
+                && T3_SERVERS.contains(&server.trim().to_lowercase().as_str())
+        })
+    })
+}
+
+fn render_height(value: f64) -> u32 {
+    value.round().clamp(RENDER_MIN, RENDER_MAX) as u32
+}
+
+fn html_render(item: &Value) -> Option<crate::event::HtmlRender> {
+    if item["status"] != "completed" || !renders(item["toolName"].as_str()?) {
+        return None;
+    }
+    let output = &item["output"];
+    if output["isError"] == true {
+        return None;
+    }
+    let reference = &output["htmlRender"];
+    let attachment = reference["attachmentId"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 256)?;
+    let height = reference["height"].as_f64().filter(|h| h.is_finite())?;
+    let title: String = reference["title"]
+        .as_str()?
+        .trim()
+        .chars()
+        .take(200)
+        .collect();
+    let heights = reference["heights"]
+        .as_array()
+        .filter(|entries| !entries.is_empty() && entries.len() <= 24)
+        .and_then(|entries| {
+            entries
+                .iter()
+                .map(|entry| {
+                    let width = entry[0].as_u64().filter(|w| (1..=10_000).contains(w))?;
+                    let height = entry[1].as_f64().filter(|h| h.is_finite())?;
+                    Some((u32::try_from(width).ok()?, render_height(height)))
+                })
+                .collect::<Option<Vec<_>>>()
+                .filter(|heights| heights.len() == entries.len())
+        })
+        .map(|mut heights| {
+            heights.sort_by_key(|(width, _)| *width);
+            heights
+        })
+        .unwrap_or_default();
+    Some(crate::event::HtmlRender {
+        attachment_id: attachment.to_owned(),
+        title: if title.is_empty() {
+            "HTML".to_owned()
+        } else {
+            title
+        },
+        height: render_height(height),
+        heights,
+    })
+}
+
 pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     let line = |key: &str| {
         item[key]
@@ -265,6 +347,10 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
                     })
                     .collect(),
             },
+        ),
+        "dynamic_tool" if html_render(item).is_some() => (
+            ItemKind::DynamicToolCall,
+            ItemDetail::HtmlRender(html_render(item)?),
         ),
         "dynamic_tool" | "file_search" | "web_search" => (
             ItemKind::DynamicToolCall,

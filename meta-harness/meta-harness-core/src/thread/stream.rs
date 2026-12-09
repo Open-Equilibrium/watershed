@@ -100,7 +100,13 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                     kind,
                     detail,
                 }),
-                Some((_, old)) if old != detail && matches!(detail, ItemDetail::Tasks { .. }) => {
+                Some((_, old))
+                    if old != detail
+                        && matches!(
+                            detail,
+                            ItemDetail::Tasks { .. } | ItemDetail::HtmlRender(_)
+                        ) =>
+                {
                     events.push(AgentEvent::ItemUpdated { item, detail });
                 }
                 Some(_) => {}

@@ -16,7 +16,7 @@ use crate::{Attachment, Outgoing};
 
 pub(crate) mod details;
 pub(crate) mod lineage;
-mod record;
+pub(crate) mod record;
 pub(crate) mod repositories;
 mod stream;
 mod terminal;

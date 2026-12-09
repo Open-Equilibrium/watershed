@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -162,6 +162,37 @@ class BridgeFileChange {
           removed == other.removed;
 }
 
+class BridgeHtmlRender {
+  final String attachmentId;
+  final String title;
+  final PlatformInt64 height;
+  final List<BridgeRenderHeight> heights;
+
+  const BridgeHtmlRender({
+    required this.attachmentId,
+    required this.title,
+    required this.height,
+    required this.heights,
+  });
+
+  @override
+  int get hashCode =>
+      attachmentId.hashCode ^
+      title.hashCode ^
+      height.hashCode ^
+      heights.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHtmlRender &&
+          runtimeType == other.runtimeType &&
+          attachmentId == other.attachmentId &&
+          title == other.title &&
+          height == other.height &&
+          heights == other.heights;
+}
+
 class BridgeItem {
   final PlatformInt64 id;
   final BridgeItemKind kind;
@@ -173,6 +204,7 @@ class BridgeItem {
   final List<BridgeTaskStep> steps;
   final String? routine;
   final BridgeOpening opening;
+  final BridgeHtmlRender? render;
 
   const BridgeItem({
     required this.id,
@@ -185,6 +217,7 @@ class BridgeItem {
     required this.steps,
     this.routine,
     required this.opening,
+    this.render,
   });
 
   @override
@@ -198,7 +231,8 @@ class BridgeItem {
       durationMs.hashCode ^
       steps.hashCode ^
       routine.hashCode ^
-      opening.hashCode;
+      opening.hashCode ^
+      render.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -214,7 +248,8 @@ class BridgeItem {
           durationMs == other.durationMs &&
           steps == other.steps &&
           routine == other.routine &&
-          opening == other.opening;
+          opening == other.opening &&
+          render == other.render;
 }
 
 enum BridgeItemKind {
@@ -272,6 +307,24 @@ class BridgeQuestion {
           descriptions == other.descriptions &&
           multiSelect == other.multiSelect &&
           custom == other.custom;
+}
+
+class BridgeRenderHeight {
+  final PlatformInt64 width;
+  final PlatformInt64 height;
+
+  const BridgeRenderHeight({required this.width, required this.height});
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRenderHeight &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height;
 }
 
 class BridgeRequest {

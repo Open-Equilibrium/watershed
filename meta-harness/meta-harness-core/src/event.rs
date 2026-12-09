@@ -24,6 +24,15 @@ pub enum ItemDetail {
     Tasks { steps: Vec<TaskStep> },
     Routine { task: String },
     Opening { handoff: bool },
+    HtmlRender(HtmlRender),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct HtmlRender {
+    pub attachment_id: String,
+    pub title: String,
+    pub height: u32,
+    pub heights: Vec<(u32, u32)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

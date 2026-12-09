@@ -1,14 +1,14 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
-    GitStatus, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
+    GitStatus, HtmlRender, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
     PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
     RequestId, Statistics, StepStatus, TaskStep, ThreadEvent, TimelineEvent, ToolCalls, TurnId,
     TurnStatistics, Usage,
 };
 
 use crate::api::events::{
-    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeItemKind,
-    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
+    BridgeItemKind, BridgeRenderHeight, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -522,4 +522,33 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     assert!(detail.resolve_prompt.starts_with(
         "PR #42 (https://example.invalid/42) conflicts with its base branch `main`. Its branch `feature` is"
     ));
+}
+
+#[test]
+fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
+    let updated = sequenced(
+        3,
+        AgentEvent::ItemUpdated {
+            item: ItemId(7),
+            detail: ItemDetail::HtmlRender(HtmlRender {
+                attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
+                title: "Sales\u{200b}".to_owned(),
+                height: 420,
+                heights: vec![(728, 400)],
+            }),
+        },
+    );
+    assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
+    assert_eq!(
+        updated.item.expect("the render item").render,
+        Some(BridgeHtmlRender {
+            attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
+            title: "Sales<U+200B>".to_owned(),
+            height: 420,
+            heights: vec![BridgeRenderHeight {
+                width: 728,
+                height: 400
+            }],
+        })
+    );
 }

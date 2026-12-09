@@ -16,8 +16,8 @@ use crate::api::details::{
 };
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
-    BridgeFileChange, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion, BridgeRequest,
-    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
+    BridgeRenderHeight, BridgeRequest, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -76,7 +76,8 @@ fn item(
         ItemDetail::None
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
-        | ItemDetail::Opening { .. } => (None, None),
+        | ItemDetail::Opening { .. }
+        | ItemDetail::HtmlRender(_) => (None, None),
     };
     let routine = match detail {
         ItemDetail::Routine { task } => Some(task.clone()),
@@ -101,6 +102,22 @@ fn item(
             .collect(),
         _ => Vec::new(),
     };
+    let render = match detail {
+        ItemDetail::HtmlRender(render) => Some(BridgeHtmlRender {
+            attachment_id: render.attachment_id.clone(),
+            title: visible_name(&render.title),
+            height: i64::from(render.height),
+            heights: render
+                .heights
+                .iter()
+                .map(|&(width, height)| BridgeRenderHeight {
+                    width: i64::from(width),
+                    height: i64::from(height),
+                })
+                .collect(),
+        }),
+        _ => None,
+    };
     BridgeItem {
         id: int(id.0),
         kind: item_kind(kind),
@@ -112,6 +129,7 @@ fn item(
         steps,
         routine,
         opening,
+        render,
     }
 }
 

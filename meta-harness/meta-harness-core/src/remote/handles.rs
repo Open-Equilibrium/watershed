@@ -458,6 +458,14 @@ impl Thread {
         .await
     }
 
+    pub async fn html_render_page(&self, attachment: &str, title: &str) -> Result<String, String> {
+        self.call(ThreadCall::HtmlRenderPage {
+            attachment: attachment.to_owned(),
+            title: title.to_owned(),
+        })
+        .await
+    }
+
     pub async fn file_shell(&self) -> Result<FileShell, String> {
         self.call(ThreadCall::FileShell).await
     }
