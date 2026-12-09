@@ -399,13 +399,7 @@ class _BrowserTabState extends State<BrowserTab> {
                         MenuRow(
                           key: const Key('browser find'),
                           label: 'Find on page',
-                          trailing: Text(
-                            Fixed.browserFind.display,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.textFaint,
-                            ),
-                          ),
+                          detail: Fixed.browserFind.display,
                           disabledReason: 'Open a page first.',
                           onTap: url == null ? null : () => choose(_openFind),
                         ),
