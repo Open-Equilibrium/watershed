@@ -12,7 +12,7 @@ extension SessionActions on SessionState {
       _session == null ? startAddress : sessionAddress;
 
   void annotate(BridgePreviewAnnotation annotation, {required bool send}) {
-    annotations.value = [...annotations.value, annotation];
+    _setPending(_session?.id, [...annotations.value, annotation]);
     if (send) annotationSend.value++;
   }
 

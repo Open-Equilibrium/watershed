@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -643,6 +645,78 @@ void main() {
       'Make this larger.',
     );
     expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a chip made in one thread stays in that thread', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    final first = project.session;
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    expectNone(find.text('Make this larger.'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.previewAnnotations, isEmpty);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('a sent chip leaves the composer at once, so it cannot be sent '
+      'twice', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expectNone(find.text('Make this larger.'));
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a send that fails brings its chips back into their thread', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    project.session.sendError = StateError('offline');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('a chip made on a draft moves to the thread the draft starts', (
+    tester,
+  ) async {
+    await show(tester);
+    await state.newSession();
+    await tester.pumpAndSettle();
+    state.annotate(
+      BridgePreviewAnnotation(
+        pageUrl: 'https://example.com',
+        pageTitle: null,
+        comment: 'Make this larger.',
+        elements: const [],
+      ),
+      send: false,
+    );
+    await tester.pumpAndSettle();
+    state.threadStarted.value = 'thread-3';
+    project.session = FakeSession(id: 'thread-3');
+    await state.open('thread-3', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Make this larger.'));
   });
 
   testWidgets('Send in the comment box sends the annotation at once, with '

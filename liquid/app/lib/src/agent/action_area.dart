@@ -530,16 +530,6 @@ class _ComposerState extends State<Composer> {
     }
   }
 
-  void _keepAnnotations(
-    SessionState state,
-    List<BridgePreviewAnnotation> sent,
-  ) {
-    state.annotations.value = [
-      for (final annotation in state.annotations.value)
-        if (!sent.any((gone) => identical(gone, annotation))) annotation,
-    ];
-  }
-
   void _keepReviews(
     SessionState state,
     List<BridgeReviewComment> comments, {
@@ -562,6 +552,8 @@ class _ComposerState extends State<Composer> {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
+    final thread = widget.state.session?.id;
+    widget.state.removeAnnotations(previewAnnotations);
     final sent = await widget.state.send(
       text,
       steer: steer,
@@ -577,8 +569,8 @@ class _ComposerState extends State<Composer> {
         sent: reviewComments,
       );
     }
-    if (sent && previewAnnotations.isNotEmpty) {
-      _keepAnnotations(widget.state, previewAnnotations);
+    if (!sent && previewAnnotations.isNotEmpty) {
+      widget.state.restoreAnnotations(thread, previewAnnotations);
     }
     if (sent || !mounted) return;
     final typed = widget.controller.text;
@@ -744,7 +736,7 @@ class _ComposerState extends State<Composer> {
                                 child: BrowserAnnotationChips(
                                   annotations: annotations,
                                   onRemove: (annotation) =>
-                                      _keepAnnotations(state, [annotation]),
+                                      state.removeAnnotations([annotation]),
                                 ),
                               ),
                       ),

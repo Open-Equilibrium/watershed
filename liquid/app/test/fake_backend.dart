@@ -735,6 +735,7 @@ class FakeSession with CallHooks implements SessionBackend {
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
+    await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
     this.previewAnnotations.addAll(previewAnnotations);
