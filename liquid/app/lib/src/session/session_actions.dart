@@ -381,6 +381,7 @@ extension SessionActions on SessionState {
     required bool archived,
   }) => _act(() async {
     await _connected(address).archive(root, id, archived: archived);
+    if (archived) threadArchived.value = id;
     await loadStart();
   }, archived ? 'archive the thread' : 'restore the thread');
 

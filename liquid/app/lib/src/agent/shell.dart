@@ -8,6 +8,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import 'right_panel.dart';
 import '../text.dart';
@@ -133,7 +134,9 @@ class _AgentShellState extends State<AgentShell> {
   final _rightTab = ValueNotifier<RightTab?>(null);
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
-  final _browsers = <String?, BrowserPage>{};
+  late final _browsers = BrowserPages(
+    widget.browserEngine ?? webKitBrowserEngine,
+  );
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -203,6 +206,7 @@ class _AgentShellState extends State<AgentShell> {
       state.request.addListener(_requestChanged);
       state.skillsOffer.addListener(_offeredSkills);
       state.threadDeleted.addListener(_threadDeleted);
+      state.threadArchived.addListener(_threadArchived);
       state.threadStarted.addListener(_threadStarted);
       unawaited(state.loadStart());
     }
@@ -344,15 +348,14 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.skillsOffer.removeListener(_offeredSkills);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
+    widget.state?.threadArchived.removeListener(_threadArchived);
     widget.state?.threadStarted.removeListener(_threadStarted);
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
     _page.dispose();
     _terminals?.dispose();
-    for (final page in _browsers.values) {
-      page.dispose();
-    }
+    _browsers.disposeAll();
     _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
@@ -420,21 +423,23 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  BrowserPage _browserPage() => _browsers.putIfAbsent(
-    widget.state?.session?.id,
-    () => BrowserPage(widget.browserEngine ?? webKitBrowserEngine),
-  );
+  BrowserPage _browserPage() => _browsers.pageOf(widget.state?.session?.id);
 
   void _threadDeleted() {
     final id = widget.state?.threadDeleted.value;
-    if (id != null) _browsers.remove(id)?.dispose();
+    if (id != null) _browsers.discard(id);
+  }
+
+  void _threadArchived() {
+    final id = widget.state?.threadArchived.value;
+    if (id == null) return;
+    _browsers.discard(id);
+    setState(() {});
   }
 
   void _threadStarted() {
     final id = widget.state?.threadStarted.value;
-    if (id == null) return;
-    final draft = _browsers.remove(null);
-    if (draft != null) _browsers[id] = draft;
+    if (id != null) _browsers.move(null, id);
   }
 
   void _selectRight(RightTab tab) {

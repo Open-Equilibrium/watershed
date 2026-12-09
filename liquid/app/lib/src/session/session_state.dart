@@ -204,6 +204,7 @@ class SessionState {
 
   final recent = ValueNotifier<List<HostThread>>(const []);
   final threadDeleted = ValueNotifier<String?>(null);
+  final threadArchived = ValueNotifier<String?>(null);
   final threadStarted = ValueNotifier<String?>(null);
   final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);

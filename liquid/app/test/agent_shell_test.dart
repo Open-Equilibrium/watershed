@@ -589,6 +589,19 @@ void main() {
     expect(engines.first.disposed, isTrue);
   });
 
+  testWidgets('archiving a thread disposes its Browser page', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    final second = engines.last;
+
+    await state.archive('thread-2', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(second.disposed, isTrue);
+  });
+
   Future<void> attachPick(
     WidgetTester tester,
     List<FakeBrowserEngine> engines, {
