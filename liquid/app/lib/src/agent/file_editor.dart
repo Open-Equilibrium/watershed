@@ -18,6 +18,7 @@ class FileEditor extends StatefulWidget {
     required this.path,
     required this.text,
     required this.line,
+    required this.opens,
     required this.write,
     required this.unsaved,
     required this.register,
@@ -27,6 +28,7 @@ class FileEditor extends StatefulWidget {
   final String path;
   final String text;
   final int? line;
+  final int opens;
   final Future<FileWrite> Function(String text, String baseline) write;
   final ValueNotifier<bool> unsaved;
   final ValueChanged<VoidCallback> register;
@@ -52,6 +54,16 @@ class _FileEditorState extends State<FileEditor> {
     super.initState();
     _text.addListener(_changed);
     widget.register(_flush);
+    _jumpLater();
+  }
+
+  @override
+  void didUpdateWidget(FileEditor old) {
+    super.didUpdateWidget(old);
+    if (widget.opens != old.opens) _jumpLater();
+  }
+
+  void _jumpLater() {
     final line = widget.line;
     if (line != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _jump(line));

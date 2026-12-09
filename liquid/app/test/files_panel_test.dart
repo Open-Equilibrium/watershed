@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -386,6 +387,32 @@ void main() {
     expect(errors, isEmpty);
     expect(session.files['a.dart'], 'AB\n');
     expect(find.text('AB\n'), findsOneWidget);
+  });
+
+  testWidgets('opening the open file at a line scrolls the editor there', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..files['long.dart'] = [for (var i = 1; i <= 200; i++) 'line $i']
+          .join('\n');
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('long.dart');
+    await tester.pumpAndSettle();
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(FileEditor),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    expect(position().pixels, 0);
+    files.open('long.dart', line: 120);
+    await tester.pumpAndSettle();
+    expect(position().pixels, greaterThan(0));
   });
 
   testWidgets('a read-only or cut-off file cannot be edited', (tester) async {

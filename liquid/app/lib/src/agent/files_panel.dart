@@ -44,10 +44,12 @@ String revealLabel(String kind) => switch (kind) {
 class FilesController extends ChangeNotifier {
   String? path;
   int? line;
+  int opens = 0;
 
   void open(String path, {int? line}) {
     this.path = path;
     this.line = line;
+    opens++;
     notifyListeners();
   }
 }
@@ -556,7 +558,10 @@ class _FilesPanelState extends State<FilesPanel> {
                       key: ValueKey(file),
                       path: file.path,
                       text: file.text,
-                      line: _takeLine(),
+                      line: file.path == widget.files.path
+                          ? widget.files.line
+                          : null,
+                      opens: widget.files.opens,
                       write: (text, baseline) =>
                           _write(file.path, text, baseline),
                       unsaved: _unsaved,
@@ -626,12 +631,6 @@ class _FilesPanelState extends State<FilesPanel> {
         ],
       ),
     );
-  }
-
-  int? _takeLine() {
-    final line = _pendingLine;
-    _pendingLine = null;
-    return line;
   }
 
   Widget _codeView(BuildContext context, BridgeFileContents file) {

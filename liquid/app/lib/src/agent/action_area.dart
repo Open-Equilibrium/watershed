@@ -642,6 +642,7 @@ class _ComposerState extends State<Composer> {
     final controller = widget.controller;
     final keys = Keymap.of(context);
     return DragTarget<FileMention>(
+      onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
         writeText(
