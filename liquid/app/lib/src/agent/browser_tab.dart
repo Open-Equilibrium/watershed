@@ -286,7 +286,6 @@ class _BrowserTabState extends State<BrowserTab> {
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
-    final anchor = annotationAnchor(widget.page.pickedElements);
     return CallbackShortcuts(
       bindings: {
         ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
@@ -441,34 +440,17 @@ class _BrowserTabState extends State<BrowserTab> {
                     zoom: widget.page.zoom,
                   ),
                 ),
-                if (widget.page.picking)
-                  Positioned.fill(
-                    child: Offstage(
-                      offstage: anchor == null,
-                      child: ListenableBuilder(
-                        listenable: _deviceScroll,
-                        builder: (context, child) => CustomSingleChildLayout(
-                          delegate: BrowserAnnotationLayout(
-                            anchor ?? Rect.zero,
-                            viewport,
-                            _deviceScroll.offset,
-                            _deviceScroll.roomFor(viewport).left,
-                          ),
-                          child: child,
-                        ),
-                        child: BrowserAnnotationBox(
-                          enabled: anchor != null,
-                          onAttach: (comment) => widget.page.submitPick(
-                            comment: comment,
-                            send: false,
-                          ),
-                          onSend: (comment) => widget.page.submitPick(
-                            comment: comment,
-                            send: true,
-                          ),
-                          onCancel: () => unawaited(widget.page.cancelPick()),
-                        ),
-                      ),
+                if (widget.page.pickedElements.isNotEmpty)
+                  Positioned(
+                    left: WsMetrics.space3,
+                    right: WsMetrics.space3,
+                    bottom: WsMetrics.space3,
+                    child: BrowserAnnotationBox(
+                      onAttach: (comment) =>
+                          widget.page.submitPick(comment: comment, send: false),
+                      onSend: (comment) =>
+                          widget.page.submitPick(comment: comment, send: true),
+                      onCancel: () => unawaited(widget.page.cancelPick()),
                     ),
                   ),
                 if (_finding)

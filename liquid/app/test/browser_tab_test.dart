@@ -738,39 +738,6 @@ void main() {
     expect(pageSize(tester), const Size(900, 562));
   });
 
-  testWidgets(
-    'with the device toolbar on, the comment box sits beside the picked element at the page\'s size',
-    (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      await showDeviceToolbar(tester);
-      await tap(tester, find.byKey(const Key('device preset')));
-      await tap(tester, find.text('iPhone 12 Pro'));
-      await tap(tester, find.byKey(const Key('browser annotate')));
-      engine.postPick(
-        pickSelection(
-          elements: [
-            pickedElement(rect: {'x': 40, 'y': 60, 'width': 120, 'height': 40}),
-          ],
-        ),
-      );
-      await tester.pumpAndSettle();
-      final view = tester.getRect(find.byKey(const Key('browser view')));
-      final scale = view.width / 390;
-      final element = Rect.fromLTWH(
-        view.left + 40 * scale,
-        view.top + 60 * scale,
-        120 * scale,
-        40 * scale,
-      );
-      final box = tester.getRect(
-        find.byKey(const Key('browser annotation box')),
-      );
-      expect(box.left, closeTo(element.right + 8, 0.5));
-      expect(box.top, closeTo(element.top, 0.5));
-    },
-  );
-
   testWidgets('a preset larger than the panel is shown at its size and '
       'scrolls, instead of scaling', (tester) async {
     await show(tester);
@@ -787,36 +754,60 @@ void main() {
     expect(scrolled.size, before.size);
   });
 
-  testWidgets('the comment box follows a device frame that scrolls', (
-    tester,
-  ) async {
+  testWidgets('the comment box is docked at the foot of the Browser, and a '
+      'picked element does not move it', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
     await tap(tester, find.byKey(const Key('browser annotate')));
     engine.postPick(
       pickSelection(
         elements: [
-          pickedElement(rect: {'x': 40, 'y': 300, 'width': 120, 'height': 40}),
+          pickedElement(rect: {'x': 40, 'y': 60, 'width': 120, 'height': 40}),
         ],
       ),
     );
     await tester.pumpAndSettle();
-    final pageBefore = tester.getTopLeft(find.byKey(const Key('browser view')));
-    final before = tester.getTopLeft(
+    final first = tester.getRect(
       find.byKey(const Key('browser annotation box')),
     );
-    await tester.dragFrom(const Offset(800, 450), const Offset(0, -100));
+    engine.postPick(
+      pickSelection(
+        elements: [
+          pickedElement(rect: {'x': 600, 'y': 20, 'width': 200, 'height': 40}),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
-    final pageAfter = tester.getTopLeft(find.byKey(const Key('browser view')));
-    final after = tester.getTopLeft(
+    final view = tester.getRect(find.byKey(const Key('browser view')));
+    final moved = tester.getRect(
       find.byKey(const Key('browser annotation box')),
     );
-    expect(pageBefore.dy - pageAfter.dy, greaterThan(50));
-    expect(before.dy - after.dy, closeTo(pageBefore.dy - pageAfter.dy, 0.5));
-    expect(after.dx, closeTo(before.dx, 0.5));
+    expect(moved.topLeft, first.topLeft);
+    expect(moved.bottom, closeTo(view.bottom, 16));
+    expect(moved.width, closeTo(view.width, 32));
+  });
+
+  testWidgets('the docked comment box stays put while a device frame is '
+      'resized', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    final before = tester.getRect(
+      find.byKey(const Key('browser annotation box')),
+    );
+    await tester.drag(
+      find.byKey(const Key('viewport resize east')),
+      const Offset(200, 0),
+    );
+    await tester.pumpAndSettle();
+    final after = tester.getRect(
+      find.byKey(const Key('browser annotation box')),
+    );
+    expect(after.topLeft, before.topLeft);
+    expect(after.size, before.size);
   });
 
   testWidgets('the resize handles stay on the frame edges while it scrolls', (
@@ -1119,38 +1110,6 @@ void main() {
     final height = int.parse(fieldText(tester, 'viewport height'));
     expect(width, greaterThan(640));
     expect(width / height, closeTo(4 / 3, 0.01));
-  });
-
-  testWidgets('after a drag resizes the page, the comment box still sits '
-      'beside the picked element', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    engine.postPick(
-      pickSelection(
-        elements: [
-          pickedElement(rect: {'x': 40, 'y': 60, 'width': 120, 'height': 40}),
-        ],
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(
-      find.byKey(const Key('viewport resize east')),
-      const Offset(200, 0),
-    );
-    await tester.pumpAndSettle();
-    final view = tester.getRect(find.byKey(const Key('browser view')));
-    final scale = view.width / 1080;
-    final element = Rect.fromLTWH(
-      view.left + 40 * scale,
-      view.top + 60 * scale,
-      120 * scale,
-      40 * scale,
-    );
-    final box = tester.getRect(find.byKey(const Key('browser annotation box')));
-    expect(box.left, closeTo(element.right + 8, 0.5));
-    expect(box.top, closeTo(element.top, 0.5));
   });
 
   testWidgets('an inward east drag at the far end of a scrolled frame moves '
