@@ -2835,6 +2835,10 @@ fn wire__crate__api__session__AgentProject_start_impl(
                 <crate::api::session::BridgePermissions>::sse_decode(&mut deserializer);
             let api_attachments =
                 <Vec<crate::api::attachments::BridgeAttachment>>::sse_decode(&mut deserializer);
+            let api_review_comments =
+                <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
+            let api_preview_annotations =
+                <Vec<crate::api::session::BridgePreviewAnnotation>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -2860,6 +2864,8 @@ fn wire__crate__api__session__AgentProject_start_impl(
                         api_worktree,
                         api_permissions,
                         api_attachments,
+                        api_review_comments,
+                        api_preview_annotations,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -2900,6 +2906,10 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
                 <crate::api::session::BridgePermissions>::sse_decode(&mut deserializer);
             let api_attachments =
                 <Vec<crate::api::attachments::BridgeAttachment>>::sse_decode(&mut deserializer);
+            let api_review_comments =
+                <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
+            let api_preview_annotations =
+                <Vec<crate::api::session::BridgePreviewAnnotation>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -2925,6 +2935,8 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
                         api_worktree,
                         api_permissions,
                         api_attachments,
+                        api_review_comments,
+                        api_preview_annotations,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

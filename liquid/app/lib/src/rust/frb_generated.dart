@@ -385,6 +385,8 @@ abstract class RustLibApi extends BaseApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   });
 
   Future<AgentSession> crateApiSessionAgentProjectStartBuiltIn({
@@ -395,6 +397,8 @@ abstract class RustLibApi extends BaseApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   });
 
   Future<void> crateApiSessionAgentSessionAnswer({
@@ -3307,6 +3311,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -3322,6 +3328,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(worktree, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
+          sse_encode_list_bridge_review_comment(reviewComments, serializer);
+          sse_encode_list_bridge_preview_annotation(
+            previewAnnotations,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3343,6 +3354,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           worktree,
           permissions,
           attachments,
+          reviewComments,
+          previewAnnotations,
         ],
         apiImpl: this,
       ),
@@ -3360,6 +3373,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "worktree",
           "permissions",
           "attachments",
+          "reviewComments",
+          "previewAnnotations",
         ],
       );
 
@@ -3372,6 +3387,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -3387,6 +3404,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(worktree, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
+          sse_encode_list_bridge_review_comment(reviewComments, serializer);
+          sse_encode_list_bridge_preview_annotation(
+            previewAnnotations,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3408,6 +3430,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           worktree,
           permissions,
           attachments,
+          reviewComments,
+          previewAnnotations,
         ],
         apiImpl: this,
       ),
@@ -3425,6 +3449,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "worktree",
           "permissions",
           "attachments",
+          "reviewComments",
+          "previewAnnotations",
         ],
       );
 
@@ -28621,6 +28647,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStart(
     that: this,
     text: text,
@@ -28629,6 +28657,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     worktree: worktree,
     permissions: permissions,
     attachments: attachments,
+    reviewComments: reviewComments,
+    previewAnnotations: previewAnnotations,
   );
 
   Future<AgentSession> startBuiltIn({
@@ -28638,6 +28668,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStartBuiltIn(
     that: this,
     text: text,
@@ -28646,6 +28678,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     worktree: worktree,
     permissions: permissions,
     attachments: attachments,
+    reviewComments: reviewComments,
+    previewAnnotations: previewAnnotations,
   );
 }
 

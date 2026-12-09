@@ -4,7 +4,7 @@ use crate::config::Change;
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
-    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions,
+    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
     ThreadSummary,
 };
@@ -240,12 +240,8 @@ pub(crate) enum ThreadCall {
     Send {
         text: String,
         steer: bool,
-        #[serde(default)]
-        attachments: Vec<crate::Attachment>,
-        #[serde(default)]
-        review_comments: Vec<crate::ReviewComment>,
-        #[serde(default)]
-        preview_annotations: Vec<crate::PreviewAnnotation>,
+        #[serde(flatten)]
+        outgoing: Outgoing,
     },
     Stop,
     Diff {

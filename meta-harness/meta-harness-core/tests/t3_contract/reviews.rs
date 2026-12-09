@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::ReviewComment;
+use meta_harness_core::{Outgoing, ReviewComment};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_review_comment_rides_the_message_as_t3_stores_its_review_comment_record() {
@@ -27,9 +27,10 @@ async fn a_review_comment_rides_the_message_as_t3_stores_its_review_comment_reco
         .send_with(
             "Please fix it",
             false,
-            &[],
-            std::slice::from_ref(&comment),
-            &[],
+            Outgoing {
+                review_comments: vec![comment.clone()],
+                ..Outgoing::default()
+            },
         )
         .await
         .unwrap();
@@ -98,9 +99,10 @@ async fn an_over_long_review_comment_rides_the_message_within_t3_limits() {
         .send_with(
             "Please fix it",
             false,
-            &[],
-            std::slice::from_ref(&comment),
-            &[],
+            Outgoing {
+                review_comments: vec![comment],
+                ..Outgoing::default()
+            },
         )
         .await
         .unwrap();

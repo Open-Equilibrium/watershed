@@ -66,7 +66,10 @@ pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
     });
     if !kept.is_empty() {
         record["elements"] = kept.iter().map(|(_, details)| details.clone()).collect();
-        record["elementIds"] = kept.iter().map(|(element, _)| element.id.clone()).collect();
+        record["elementIds"] = kept
+            .iter()
+            .map(|(element, _)| clamp(&element.id, SHORT_MAX))
+            .collect();
     }
     (reference, record)
 }

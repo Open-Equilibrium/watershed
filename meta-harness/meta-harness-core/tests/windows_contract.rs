@@ -67,7 +67,7 @@ fn config(home: &Path) -> ServiceConfig {
 fn start(text: &str) -> StartThread {
     StartThread {
         message_id: None,
-        attachments: Vec::new(),
+        outgoing: Default::default(),
         text: text.to_owned(),
         model: ModelChoice {
             instance: AGENT.to_owned(),

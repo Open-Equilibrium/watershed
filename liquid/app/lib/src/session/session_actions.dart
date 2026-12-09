@@ -90,6 +90,8 @@ extension SessionActions on SessionState {
           permissions: mode,
           builtIn: nextBuiltIn.value,
           attachments: attachments,
+          reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
         );
       } on Object {
         if (!project) await discardFolder(target.root);

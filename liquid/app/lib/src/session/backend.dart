@@ -35,6 +35,8 @@ abstract interface class HostBackend {
     required BridgePermissions permissions,
     bool builtIn = false,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   });
   Future<SessionBackend> open(String root, String id);
 
@@ -465,6 +467,8 @@ class RustHostBackend implements HostBackend {
     required BridgePermissions permissions,
     bool builtIn = false,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async => RustSessionBackend.of(
     await _projects.use(
       root,
@@ -476,6 +480,8 @@ class RustHostBackend implements HostBackend {
               worktree: worktree,
               permissions: permissions,
               attachments: attachments,
+              reviewComments: reviewComments,
+              previewAnnotations: previewAnnotations,
             )
           : project.start(
               text: text,
@@ -484,6 +490,8 @@ class RustHostBackend implements HostBackend {
               worktree: worktree,
               permissions: permissions,
               attachments: attachments,
+              reviewComments: reviewComments,
+              previewAnnotations: previewAnnotations,
             ),
     ),
   );

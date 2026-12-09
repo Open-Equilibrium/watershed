@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment};
+use meta_harness_core::{Outgoing, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment};
 use serde_json::Value;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -52,9 +52,11 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         .send_with(
             "Please fix it",
             false,
-            &[],
-            std::slice::from_ref(&comment),
-            &[annotation, bare],
+            Outgoing {
+                review_comments: vec![comment],
+                preview_annotations: vec![annotation, bare],
+                ..Outgoing::default()
+            },
         )
         .await
         .unwrap();

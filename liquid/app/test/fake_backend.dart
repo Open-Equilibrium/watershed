@@ -93,6 +93,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String root = '/work/acme-api';
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
+  final startReviewComments = <BridgeReviewComment>[];
+  final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
@@ -131,11 +133,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
     required BridgePermissions permissions,
     bool builtIn = false,
     List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     startRoots.add(root);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
     );
+    startReviewComments.addAll(reviewComments);
+    startPreviewAnnotations.addAll(previewAnnotations);
     final gate = hold;
     final next = session;
     if (openError case final error?) throw error;
