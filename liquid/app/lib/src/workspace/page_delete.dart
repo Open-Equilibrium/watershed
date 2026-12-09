@@ -11,17 +11,14 @@ Future<void> deletePageAsked(
 ) async {
   final subpages = state.branchOf(area, page).length - 1;
   if (subpages > 0) {
-    final title = state
-        .pages(area)
-        .value
+    final title = state.pages(area).value
         .where((known) => known.id == page)
         .firstOrNull
         ?.title;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => DangerDialog(
-        title:
-            'Delete the Page “${title?.isEmpty ?? true ? 'Untitled' : title}”?',
+        title: 'Delete the Page “${title?.isEmpty ?? true ? 'Untitled' : title}”?',
         action: 'Delete Page',
         children: [
           Text(

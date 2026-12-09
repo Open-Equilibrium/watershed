@@ -125,11 +125,8 @@ extension _FakePages on FakeWorkspace {
         final parent = mutation.parent;
         if (parent != null &&
             (parent == mutation.page ||
-                _below(
-                  tree,
-                  tree.firstWhere((page) => page.id == parent),
-                  mutation.page!,
-                ))) {
+                _below(tree, tree.firstWhere((page) => page.id == parent),
+                    mutation.page!))) {
           throw 'a Page cannot move inside itself';
         }
         final moved = tree.sublist(from, end);
