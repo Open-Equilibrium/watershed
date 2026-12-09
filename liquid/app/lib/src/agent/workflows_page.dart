@@ -62,6 +62,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   int _detailReads = 0;
   bool _busy = false;
   String? _file;
+  final _editing = ValueNotifier(false);
   final _answered =
       <String, ({BridgeWorkflowQuestion question, String choice})>{};
 
@@ -71,6 +72,30 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   void initState() {
     super.initState();
     unawaited(_start());
+  }
+
+  @override
+  void dispose() {
+    _editing.dispose();
+    super.dispose();
+  }
+
+  Future<void> _leave(VoidCallback then) async {
+    if (_editing.value) {
+      final leave =
+          await showDialog<bool>(
+            context: context,
+            builder: (context) => const DangerDialog(
+              title:
+                  'Leave without saving? Your changes to this file are lost.',
+              action: 'Leave',
+              children: [],
+            ),
+          ) ??
+          false;
+      if (!leave || !mounted) return;
+    }
+    then();
   }
 
   Future<void> _start() async {
@@ -265,7 +290,11 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
               onPressed: _closeRun,
             ),
           if (editing) ...[
-            _Crumb('Workflows', style: crumb, onTap: () => _show(_View.runs)),
+            _Crumb(
+              'Workflows',
+              style: crumb,
+              onTap: () => _leave(() => _show(_View.runs)),
+            ),
             Text('/', style: crumb),
             if (file == null)
               Text('Definitions', style: title)
@@ -273,7 +302,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
               _Crumb(
                 'Definitions',
                 style: crumb,
-                onTap: () => setState(() => _file = null),
+                onTap: () => _leave(() => setState(() => _file = null)),
               ),
               Text('/', style: crumb),
               Flexible(
@@ -309,7 +338,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Close',
-            onPressed: widget.onClose,
+            onPressed: () => _leave(widget.onClose),
           ),
         ],
       ),
@@ -327,6 +356,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
         host: host,
         file: _file,
         onOpen: (file) => setState(() => _file = file),
+        dirty: _editing,
       );
     }
     if (_open != null) return _detailView(context);

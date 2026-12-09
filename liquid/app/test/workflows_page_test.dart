@@ -374,5 +374,48 @@ void main() {
       ]);
       expectOne(find.text('New file'));
     });
+
+    testWidgets(
+      'a delete that went through but did not reload says so on the list',
+      (tester) async {
+        final host = await pumpPage(tester)
+          ..workflowFiles = files
+          ..workflowWrite = const BridgeWorkflowWrite(
+            changed: true,
+            problems: [BridgeWorkflowProblem(message: 'Still loading')],
+          );
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('ship.ts'));
+        await tap(tester, find.text('Delete'));
+        await tap(tester, find.text('Delete file'));
+        expect(host.calls, contains('delete workflow ship.ts'));
+        expectOne(find.text('Deleted, but what runs has not caught up yet.'));
+        expectOne(find.text('Still loading'));
+      },
+    );
+
+    testWidgets('leaving an edited file asks before its changes are lost', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await tap(tester, find.text('Definitions'));
+      await tap(tester, find.text('New file'));
+      await tester.enterText(
+        find.byKey(const ValueKey('workflow file name')),
+        'deploy',
+      );
+      await tap(tester, find.text('Create'));
+      await tester.enterText(
+        find.byKey(const ValueKey('workflow source')),
+        'export default deploy;\n',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Definitions'));
+      expectOne(
+        find.text('Leave without saving? Your changes to this file are lost.'),
+      );
+      await tap(tester, find.text('Leave'));
+      expectOne(find.text('New file'));
+    });
   });
 }

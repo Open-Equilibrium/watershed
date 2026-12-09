@@ -19,11 +19,13 @@ class WorkflowDefinitionsView extends StatefulWidget {
     required this.host,
     required this.file,
     required this.onOpen,
+    required this.dirty,
   });
 
   final HostBackend host;
   final String? file;
   final ValueChanged<String?> onOpen;
+  final ValueNotifier<bool> dirty;
 
   @override
   State<WorkflowDefinitionsView> createState() =>
@@ -167,12 +169,13 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
               name: name,
               source: shown?.source ?? '',
               onDisk: shown?.problems ?? const [],
+              dirty: widget.dirty,
               onSave: (source) => _save(name, source),
               onDelete: files.single || shown == null
                   ? null
                   : () async {
                       final gone = await _delete(shown);
-                      if (gone && mounted) _open(null);
+                      if (gone && mounted) widget.onOpen(null);
                     },
             ),
           ),
@@ -342,8 +345,10 @@ class _Editor extends StatefulWidget {
     required this.onDisk,
     required this.onSave,
     required this.onDelete,
+    required this.dirty,
   });
 
+  final ValueNotifier<bool> dirty;
   final String name;
   final String source;
   final List<BridgeWorkflowProblem> onDisk;
@@ -367,11 +372,17 @@ class _EditorState extends State<_Editor> {
   @override
   void initState() {
     super.initState();
-    _text.addListener(() => setState(() {}));
+    _text.addListener(_changed);
+  }
+
+  void _changed() {
+    setState(() {});
+    widget.dirty.value = _dirty;
   }
 
   @override
   void dispose() {
+    widget.dirty.value = false;
     _text.dispose();
     super.dispose();
   }
@@ -396,6 +407,7 @@ class _EditorState extends State<_Editor> {
           _savedOnce = true;
         }
       });
+      widget.dirty.value = _dirty;
     } on Object catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {
