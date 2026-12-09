@@ -224,6 +224,16 @@ Shared storage: the WebView uses the package's default WebKit data store of the 
 
 Accepted risks: a page reaches this computer's loopback services as any browser page does, a relayed page reaches its host's named port the same way (ADR-0352), and a web page cannot send Meta-Harness's bearer token. An attached or sent annotation gives the agent the selected elements' HTML, selectors and computed styles and the page title as context, so page text there is a prompt-injection surface that the person accepts by attaching. Pages run JavaScript, which WebKit's engine updates with macOS. Liquid adds no handler for popups, downloads, permission requests or certificate prompts, so the package's defaults decide them.
 
+## Liquid HTML renders
+
+An HTML render (GLOSSARY) is a page an agent wrote with T3 Code's `html_render` tool. Meta-Harness reads it from T3 Code's asset route as an inline `text/html` attachment of at most 25 MiB (`ThreadCall::HtmlRenderPage`), and Liquid shows it in its own WebKit view of `webview_flutter_wkwebview`. Implemented:
+
+- The page loads as a string with no base address, so it runs in an opaque origin (`about:blank`, origin `null`): WebKit refuses its `localStorage` and IndexedDB with `SecurityError` and gives it no cookies, so it cannot reach the Browser tab's data or Liquid's own. Checked natively with `WKWebView.loadHTMLString(_:baseURL: nil)`, the call the plugin makes for a load without a base URL.
+- Every navigation after the first load is refused, so links, forms and redirects go nowhere; Liquid handles no popup, download or permission request.
+- The page's only channel to Liquid, `LiquidRenderSize`, carries a height; Liquid accepts a finite height up to 1,000,000 pixels and nothing else. Liquid sends the page its theme as T3 Code's `host-context-changed` message.
+
+Accepted risks: the page runs JavaScript and may fetch from the network, as T3 Code's renders may; it sees no Liquid or T3 Code credential. An agent can show misleading content there, as it can in its reply.
+
 ## Supply chain
 
 Dependency hygiene: committed lockfiles, exact pins and minimal dependencies; CI runs `cargo audit` (RustSec advisories), `cargo deny` (license/bans/sources/advisory policy via `deny.toml`) and `pnpm audit`. Rust reduces but does not eliminate supply-chain risk (`build.rs`/proc-macros run at build time); future isolated runtimes must limit blast radius regardless of language.

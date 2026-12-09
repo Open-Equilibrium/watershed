@@ -34,7 +34,8 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: limits, daily chart, prices.
 - Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
-- Mermaid diagrams, once a renderer passes the [supply-chain check](SECURITY.md#supply-chain).
+- Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
+- HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 
 ## Milestones
 
