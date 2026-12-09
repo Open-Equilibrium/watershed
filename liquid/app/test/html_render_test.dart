@@ -97,8 +97,12 @@ void main() {
       expectOne(find.text('125%'));
       await tap(tester, find.byTooltip('Reset zoom'));
       expectOne(find.text('100%'));
+      final dialogHeight = reportHeight;
       await tap(tester, find.byTooltip('Close'));
       expectNone(find.text('100%'));
+      dialogHeight(500);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
   });
 }

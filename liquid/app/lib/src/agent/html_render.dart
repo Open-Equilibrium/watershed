@@ -262,7 +262,9 @@ class _HtmlRenderDialogState extends State<_HtmlRenderDialog> {
                       html: widget.html,
                       theme: htmlRenderTheme(context),
                       zoom: _zoom,
-                      onHeight: (height) => setState(() => _content = height),
+                      onHeight: (height) {
+                        if (mounted) setState(() => _content = height);
+                      },
                     ),
                   ),
                 ),
