@@ -118,7 +118,7 @@ class SessionState {
 
   final handoff = ValueNotifier<BridgeHandoff?>(null);
 
-  final workflowDrafts = <String, String>{};
+  final workflowDrafts = Expando<Map<String, String>>();
 
   String Function(String? address)? hostLabel;
 

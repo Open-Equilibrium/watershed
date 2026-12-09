@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -39,11 +40,13 @@ class WorkflowsPage extends StatefulWidget {
     required this.state,
     required this.onClose,
     this.onOpenLabs,
+    this.settings,
   });
 
   final SessionState state;
   final VoidCallback onClose;
   final VoidCallback? onOpenLabs;
+  final ValueListenable<Object?>? settings;
 
   @override
   State<WorkflowsPage> createState() => _WorkflowsPageState();
@@ -65,12 +68,23 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   final _answered =
       <String, ({BridgeWorkflowQuestion question, String choice})>{};
 
-  HostBackend? get _host => widget.state.startHost;
+  late final HostBackend? _host = widget.state.startHost;
 
   @override
   void initState() {
     super.initState();
+    widget.settings?.addListener(_settingsChanged);
     unawaited(_start());
+  }
+
+  @override
+  void dispose() {
+    widget.settings?.removeListener(_settingsChanged);
+    super.dispose();
+  }
+
+  void _settingsChanged() {
+    if (widget.settings?.value == null && _on == false) unawaited(_start());
   }
 
   Future<void> _start() async {
@@ -327,7 +341,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
         host: host,
         file: _file,
         onOpen: (file) => setState(() => _file = file),
-        drafts: widget.state.workflowDrafts,
+        drafts: widget.state.workflowDrafts[host] ??= {},
       );
     }
     if (_open != null) return _detailView(context);

@@ -1111,6 +1111,7 @@ class _AgentShellState extends State<AgentShell> {
                             state: state,
                             onClose: _closePage,
                             onSettings: (section) => _settings.value = section,
+                            settings: _settings,
                           ),
                         ),
                       if (_filePicker.value)

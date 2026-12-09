@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../session/session_state.dart';
@@ -16,12 +17,14 @@ class SidePage extends StatelessWidget {
     required this.state,
     required this.onClose,
     required this.onSettings,
+    required this.settings,
   });
 
   final AgentPage page;
   final SessionState state;
   final VoidCallback onClose;
   final ValueChanged<SettingsSection> onSettings;
+  final ValueListenable<SettingsSection?> settings;
 
   @override
   Widget build(BuildContext context) => switch (page) {
@@ -31,6 +34,7 @@ class SidePage extends StatelessWidget {
       state: state,
       onClose: onClose,
       onOpenLabs: () => onSettings(SettingsSection.labs),
+      settings: settings,
     ),
     AgentPage.usage => UsagePage(state: state, onClose: onClose),
   };

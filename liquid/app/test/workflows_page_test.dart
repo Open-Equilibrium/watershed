@@ -72,6 +72,7 @@ BridgeWorkflowQuestion questionOf(String runId) => BridgeWorkflowQuestion(
 
 void main() {
   late bool labsOpened;
+  late ValueNotifier<Object?> settings;
 
   Future<FakeAgentHost> pumpPage(
     WidgetTester tester, {
@@ -80,6 +81,8 @@ void main() {
     bool on = true,
   }) async {
     labsOpened = false;
+    settings = ValueNotifier(null);
+    addTearDown(settings.dispose);
     final host = FakeAgentHost()
       ..workflowInbox = BridgeWorkflowInbox(runs: runs, questions: questions)
       ..hostSettingsValue = applyHostSettingsPatch(
@@ -95,6 +98,7 @@ void main() {
           state: state,
           onClose: () {},
           onOpenLabs: () => labsOpened = true,
+          settings: settings,
         ),
       ),
     );
@@ -145,6 +149,15 @@ void main() {
       expect(host.calls, isNot(contains('workflows')));
       await tap(tester, find.text('Settings → Labs'));
       expect(labsOpened, isTrue);
+      settings.value = 'labs';
+      host.hostSettingsValue = applyHostSettingsPatch(
+        host.hostSettingsValue,
+        const BridgeHostSettingsPatch(settleAfterOff: false, workflows: true),
+      );
+      settings.value = null;
+      await tester.pumpAndSettle();
+      expectNone(find.text('Workflows are off'));
+      expect(host.calls, contains('workflows'));
     },
   );
 
@@ -393,6 +406,39 @@ void main() {
         expectOne(find.text('Still loading'));
       },
     );
+
+    testWidgets('a draft stays with the host whose file was edited', (
+      tester,
+    ) async {
+      await pumpPage(tester).then((host) => host.workflowFiles = files);
+      final state = tester
+          .widget<WorkflowsPage>(find.byType(WorkflowsPage))
+          .state;
+      await tap(tester, find.text('Definitions'));
+      await tap(tester, find.text('ship.ts'));
+      await tester.enterText(
+        find.byKey(const ValueKey('workflow source')),
+        'export default draft;\n',
+      );
+      await tester.pumpAndSettle();
+      final other = FakeAgentHost()..workflowFiles = files;
+      await state.addHost('other', other);
+      state.chooseStartRoot(acmeRoot, address: 'other');
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: WorkflowsPage(
+            key: const ValueKey('other host'),
+            state: state,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tap(tester, find.text('Definitions'));
+      await tap(tester, find.text('ship.ts'));
+      expectOne(find.text('export default ship;\n'));
+      expectNone(find.text('Unsaved changes'));
+    });
 
     testWidgets('an edited file keeps its draft after leaving it', (
       tester,
