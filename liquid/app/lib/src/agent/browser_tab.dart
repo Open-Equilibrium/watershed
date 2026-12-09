@@ -74,14 +74,16 @@ class _BrowserTabState extends State<BrowserTab> {
     super.initState();
     widget.page.addListener(_pageChanged);
     _listenPage();
-    final url = _status.url;
-    if (widget.relay != null && url != null && _viaRelay(url)) _open(url);
+    _showPageAddress();
+    _resume(relayChanged: true);
   }
 
   @override
   void didUpdateWidget(BrowserTab old) {
     super.didUpdateWidget(old);
-    if (!identical(old.page, widget.page)) {
+    final pageChanged = !identical(old.page, widget.page);
+    final relayChanged = !identical(old.relay, widget.relay);
+    if (pageChanged) {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
       _endPickLater(old.page);
@@ -92,11 +94,8 @@ class _BrowserTabState extends State<BrowserTab> {
         unawaited(old.page.closeFind());
       }
     }
-    if (!identical(old.relay, widget.relay)) {
-      _closeRelay();
-      final url = _status.url;
-      if (widget.relay != null && url != null && _viaRelay(url)) _open(url);
-    }
+    if (relayChanged) _closeRelay();
+    if (pageChanged || relayChanged) _resume(relayChanged: relayChanged);
   }
 
   @override
@@ -167,6 +166,14 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
+
+  void _resume({required bool relayChanged}) {
+    final url = _status.url;
+    if (url == null || (_viaRelay(url) && widget.relay == null)) return;
+    if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
+      _open(url);
+    }
+  }
 
   void _open(Uri address) {
     if (!_viaRelay(address)) {

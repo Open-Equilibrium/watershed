@@ -35,7 +35,7 @@ void main() {
     expect(again, isNot(same(first)));
     expect(again.status.url, Uri.parse('https://example.com/0'));
     expect(again.zoom, 1.1);
-    expect(engines.last.loads, [Uri.parse('https://example.com/0')]);
+    expect(engines.last.loads, isEmpty);
   });
 
   test('a page shown again is evicted last', () {

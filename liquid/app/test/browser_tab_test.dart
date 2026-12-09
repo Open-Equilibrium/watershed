@@ -291,6 +291,40 @@ void main() {
     expect(engine.loads, hasLength(4));
   });
 
+  testWidgets('a revived Browser page opens its loopback address through its '
+      'thread relay, and its own localhost is not reached first', (
+    tester,
+  ) async {
+    await show(tester);
+    final opening = Completer<void>();
+    final relay = FakeSession()..gates['preview open'] = opening;
+    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    revived.restore((url: Uri.parse('http://localhost:3000'), zoom: 1.0));
+    await showTab(tester, revived, remote: true, relay: relay);
+    expect(engine.loads, isEmpty);
+    opening.complete();
+    await tester.pumpAndSettle();
+    expect(relay.calls, ['preview open 3000']);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+  });
+
+  testWidgets('a revived Browser page loads its address when its tab opens', (
+    tester,
+  ) async {
+    await show(tester);
+    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    revived.restore((url: Uri.parse('https://example.com'), zoom: 1.0));
+    await showTab(tester, revived);
+    expect(engine.loads, [Uri.parse('https://example.com')]);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('browser address')))
+          .controller!
+          .text,
+      'https://example.com',
+    );
+  });
+
   testWidgets('a relay that opens after its thread was left is closed, and '
       'the page does not load in the thread it went to', (tester) async {
     final first = FakeSession();

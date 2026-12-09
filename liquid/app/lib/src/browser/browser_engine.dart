@@ -143,6 +143,7 @@ class BrowserPage extends ChangeNotifier {
   DeviceViewport? _viewport;
   var _picking = false;
   BrowserPickSelection? _selection;
+  Uri? _unloaded;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -156,10 +157,12 @@ class BrowserPage extends ChangeNotifier {
 
   BrowserMemo get memo => (url: _status.url, zoom: _zoom);
 
+  Uri? get unloadedUrl => _unloaded;
+
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
-    final url = memo.url;
-    if (url != null) unawaited(load(url));
+    _status = BrowserStatus(url: memo.url);
+    _unloaded = memo.url;
   }
 
   Stream<String> get failures => _failures.stream;
@@ -178,6 +181,7 @@ class BrowserPage extends ChangeNotifier {
   Widget get view => _engine.view;
 
   Future<void> load(Uri url) {
+    _unloaded = null;
     _report(
       BrowserStatus(
         url: url,
