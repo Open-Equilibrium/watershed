@@ -8,7 +8,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 
 import '../controls.dart';
 import 'chat_settings.dart';
-import '../diff/review_comment_views.dart';
+import '../diff/review_comments.dart';
 import 'browser_annotation_chips.dart';
 import '../text.dart';
 import '../menu.dart';
@@ -714,8 +714,9 @@ class _ComposerState extends State<Composer> {
                                 padding: const EdgeInsets.only(
                                   bottom: WsMetrics.space2,
                                 ),
-                                child: ReviewCommentChips(
-                                  comments: comments,
+                                child: ChipRow(
+                                  items: comments,
+                                  label: reviewCommentLabel,
                                   onRemove: (comment) => _keepReviews(
                                     state,
                                     comments,
@@ -733,8 +734,9 @@ class _ComposerState extends State<Composer> {
                                 padding: const EdgeInsets.only(
                                   bottom: WsMetrics.space2,
                                 ),
-                                child: BrowserAnnotationChips(
-                                  annotations: annotations,
+                                child: ChipRow(
+                                  items: annotations,
+                                  label: browserAnnotationLabel,
                                   onRemove: (annotation) =>
                                       state.removeAnnotations([annotation]),
                                 ),

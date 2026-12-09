@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_annotation_chips.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
 
 import 'focus_kit.dart';
@@ -51,14 +52,15 @@ void main() {
         Scaffold(
           body: SizedBox(
             width: 120,
-            child: BrowserAnnotationChips(
-              annotations: [annotationOf(comment: 'x' * 48, title: null)],
+            child: ChipRow(
+              items: [annotationOf(comment: 'x' * 48, title: null)],
+              label: browserAnnotationLabel,
               onRemove: (_) {},
             ),
           ),
         ),
       );
-      expectOne(find.byType(BrowserAnnotationChips));
+      expectOne(find.byType(ChipRow<BridgePreviewAnnotation>));
     },
   );
 }

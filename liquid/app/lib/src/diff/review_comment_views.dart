@@ -7,7 +7,6 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_comments.dart';
 
 class ReviewCommentBlock extends StatelessWidget {
   const ReviewCommentBlock({
@@ -146,47 +145,6 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class ReviewCommentChips extends StatelessWidget {
-  const ReviewCommentChips({
-    super.key,
-    required this.comments,
-    required this.onRemove,
-  });
-
-  final List<BridgeReviewComment> comments;
-  final ValueChanged<BridgeReviewComment> onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
-      children: [
-        for (final comment in comments)
-          Container(
-            padding: const EdgeInsets.only(left: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(reviewCommentLabel(comment)),
-                LiquidIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: 'Remove ${reviewCommentLabel(comment)}',
-                  onPressed: () => onRemove(comment),
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

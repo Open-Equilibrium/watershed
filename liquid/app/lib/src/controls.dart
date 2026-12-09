@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
+import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -890,6 +891,58 @@ class _Segment extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class ChipRow<T> extends StatelessWidget {
+  const ChipRow({
+    super.key,
+    required this.items,
+    required this.label,
+    required this.onRemove,
+  });
+
+  final List<T> items;
+  final String Function(T item) label;
+  final ValueChanged<T> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Wrap(
+      spacing: WsMetrics.space2,
+      runSpacing: WsMetrics.space2,
+      children: [
+        for (final item in items)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: Container(
+              padding: const EdgeInsets.only(left: WsMetrics.space3),
+              decoration: BoxDecoration(
+                color: ws.subtle,
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Remove ${label(item)}',
+                    onPressed: () => onRemove(item),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
