@@ -139,10 +139,14 @@ class _FilesPanelState extends State<FilesPanel> {
   VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
-  late final Future<BridgeFileShell?> _shell = widget.session
+  late Future<BridgeFileShell?> _shell = _readShell();
+  late Future<List<String>> _editors = _readEditors();
+
+  Future<BridgeFileShell?> _readShell() => widget.session
       .fileShell()
       .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
-  late final Future<List<String>> _editors = widget.local
+
+  Future<List<String>> _readEditors() => widget.local
       ? widget.session.editors().then(
           (editors) => editors,
           onError: (Object _) => const <String>[],
@@ -163,6 +167,10 @@ class _FilesPanelState extends State<FilesPanel> {
     if (old.files != widget.files) {
       old.files.removeListener(_opened);
       widget.files.addListener(_opened);
+    }
+    if (old.session != widget.session || old.local != widget.local) {
+      _shell = _readShell();
+      _editors = _readEditors();
     }
     if (old.session != widget.session) {
       _flushEditor?.call();

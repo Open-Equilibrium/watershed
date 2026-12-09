@@ -173,6 +173,43 @@ void main() {
     },
   );
 
+  testWidgets('the menu reads the folder and editors of the thread shown', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    final remote = FakeSession()..files['README.md'] = '# Notes\n';
+    final local = FakeSession(id: 'thread-2')
+      ..files['README.md'] = '# Notes\n'
+      ..editorList = const ['vscode']
+      ..fileShellValue = const BridgeFileShell(
+        folder: '/work/other',
+        reveal: 'finder',
+      );
+    final files = FilesController();
+    await _pump(tester, remote, files, local: false);
+    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await _pump(tester, local, files);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Open with'), findsOneWidget);
+    await tester.tap(find.text('Copy path'));
+    await tester.pumpAndSettle();
+    expect(copied, ['/work/other/README.md']);
+  });
+
   testWidgets('a thread on another host offers no Open, Reveal or Open with', (
     tester,
   ) async {
