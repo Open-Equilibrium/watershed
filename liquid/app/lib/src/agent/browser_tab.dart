@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
 import 'browser_annotation_box.dart';
+import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_zoom.dart';
@@ -302,7 +303,7 @@ class _BrowserTabState extends State<BrowserTab> {
           Stack(
             children: [
               Container(
-                height: 38,
+                height: browserToolbarHeight,
                 padding: const EdgeInsets.symmetric(
                   horizontal: WsMetrics.space2,
                 ),

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
+const browserToolbarHeight = 38.0;
+
 const deviceViewportMin = 240;
 const deviceViewportMax = 3840;
 
