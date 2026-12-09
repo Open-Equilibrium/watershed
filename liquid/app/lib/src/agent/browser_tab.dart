@@ -64,6 +64,7 @@ class _BrowserTabState extends State<BrowserTab> {
   var _finding = false;
   StreamSubscription<BrowserShortcut>? _shortcuts;
   StreamSubscription<BrowserPickSubmitted>? _annotations;
+  StreamSubscription<String>? _failures;
 
   BrowserStatus get _status => widget.page.status;
 
@@ -100,6 +101,7 @@ class _BrowserTabState extends State<BrowserTab> {
     widget.page.removeListener(_pageChanged);
     unawaited(_shortcuts?.cancel());
     unawaited(_annotations?.cancel());
+    unawaited(_failures?.cancel());
     _endPickLater(widget.page);
     if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
@@ -189,6 +191,10 @@ class _BrowserTabState extends State<BrowserTab> {
     unawaited(_annotations?.cancel());
     _annotations = widget.page.annotations.listen(
       (pick) => widget.onAnnotate(pick),
+    );
+    unawaited(_failures?.cancel());
+    _failures = widget.page.failures.listen(
+      (message) => widget.onError(message),
     );
   }
 

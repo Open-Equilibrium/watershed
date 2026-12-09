@@ -520,6 +520,17 @@ void main() {
     },
   );
 
+  testWidgets('a page action the engine fails is shown as an error', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.findError = StateError('no document');
+    await openFind(tester);
+    await findFor(tester, 'needle');
+    expect(errors.single, startsWith('Could not find on the page'));
+  });
+
   testWidgets('Escape closes the find bar and clears its match', (
     tester,
   ) async {
