@@ -47,7 +47,7 @@ const _clearFindScript = r'''(function () {
   window.getSelection().removeAllRanges();
 })()''';
 
-const _shortcutScript = r'''(function () {
+const shortcutScript = r'''(function () {
   if (window.__liquidShortcuts) return;
   window.__liquidShortcuts = true;
   window.addEventListener('keydown', function (event) {
@@ -70,7 +70,7 @@ class WebKitBrowserEngine implements BrowserEngine {
           onNavigationRequest: _decide,
           onPageStarted: (url) => _changed(url: url, loading: true),
           onPageFinished: (url) {
-            unawaited(_controller.runJavaScript(_shortcutScript));
+            unawaited(_controller.runJavaScript(shortcutScript));
             unawaited(_changed(url: url, loading: false, finished: true));
           },
           onWebResourceError: (error) {

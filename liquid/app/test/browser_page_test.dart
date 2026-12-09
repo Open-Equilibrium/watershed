@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_webkit.dart';
+import 'package:liquid/src/shortcuts/keymap.dart';
 
 import 'fake_browser.dart';
 
@@ -52,6 +54,21 @@ void main() {
     ]) {
       expect(browserFindOf(result).matches, 0, reason: result);
       expect(browserFindOf(result).active, 0, reason: result);
+    }
+  });
+
+  test('the page keys script answers each browser key the keymap binds', () {
+    for (final (fixed, message) in [
+      (Fixed.browserZoomIn, 'zoom-in'),
+      (Fixed.browserZoomOut, 'zoom-out'),
+      (Fixed.browserResetZoom, 'reset-zoom'),
+      (Fixed.browserFind, 'find'),
+    ]) {
+      for (final keys in fixed.keys) {
+        final char = keys.shift ? '+' : keys.key.keyLabel.toLowerCase();
+        expect(shortcutScript, contains("'$char'"), reason: fixed.name);
+        expect(shortcutScript, contains("'$message'"), reason: fixed.name);
+      }
     }
   });
 
