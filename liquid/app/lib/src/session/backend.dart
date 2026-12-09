@@ -54,6 +54,14 @@ abstract interface class HostBackend {
   Future<void> rename(String root, String id, {required String title});
   Future<void> changeThread(String root, String id, BridgeThreadChange change);
   Future<void> snoozeThread(String root, String id, {required int untilMs});
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  });
+  Future<void> moveThread(String root, String id, String? target);
   Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
@@ -534,6 +542,25 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> rename(String root, String id, {required String title}) =>
       _projects.use(root, (project) => project.rename(id: id, title: title));
+  @override
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  }) => _projects.use(
+    root,
+    (project) => project.reorderThread(
+      id: id,
+      pinned: pinned,
+      before: before,
+      after: after,
+    ),
+  );
+  @override
+  Future<void> moveThread(String root, String id, String? target) => _projects
+      .use(root, (project) => project.moveThread(id: id, root: target));
   @override
   Future<void> changeThread(
     String root,

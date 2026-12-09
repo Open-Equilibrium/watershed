@@ -241,6 +241,7 @@ pub struct BridgeThreadSummary {
     pub visited_ms: Option<i64>,
     pub state: Option<BridgeThreadState>,
     pub placement: BridgeThreadPlacement,
+    pub regenerating_title: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -256,6 +257,7 @@ pub struct BridgeThreadPlacement {
     pub snoozed_until_ms: Option<i64>,
     pub raised_hand: bool,
     pub completed_run: bool,
+    pub active_order_key: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,6 +268,7 @@ pub enum BridgeThreadChange {
     Unsettle,
     Unsnooze,
     MarkUnread,
+    RegenerateTitle,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -639,6 +642,25 @@ impl AgentProject {
 
     pub fn change_thread(&self, id: String, change: BridgeThreadChange) -> Result<(), String> {
         run(self.project.change(&id, &convert::thread_change(change)))
+    }
+
+    pub fn reorder_thread(
+        &self,
+        id: String,
+        pinned: bool,
+        before: Option<String>,
+        after: Option<String>,
+    ) -> Result<(), String> {
+        let change = if pinned {
+            ThreadChange::ReorderPinned { before, after }
+        } else {
+            ThreadChange::ReorderActive { before, after }
+        };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn move_thread(&self, id: String, root: Option<String>) -> Result<(), String> {
+        run(self.project.move_thread(&id, root.as_deref()))
     }
 
     pub fn snooze_thread(&self, id: String, until_ms: i64) -> Result<(), String> {

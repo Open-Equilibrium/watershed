@@ -425,6 +425,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         visited_ms: thread.visited_ms.map(int),
         state: thread.state.map(thread_state),
         placement: placement(thread.placement),
+        regenerating_title: thread.regenerating_title,
     }
 }
 
@@ -436,6 +437,7 @@ pub(crate) fn thread_change(change: BridgeThreadChange) -> ThreadChange {
         BridgeThreadChange::Unsettle => ThreadChange::Unsettle,
         BridgeThreadChange::Unsnooze => ThreadChange::Unsnooze,
         BridgeThreadChange::MarkUnread => ThreadChange::MarkUnread,
+        BridgeThreadChange::RegenerateTitle => ThreadChange::RegenerateTitle,
     }
 }
 
@@ -451,6 +453,7 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
         settled_ms: placement.settled_ms.map(int),
         snoozed_until_ms: placement.snoozed_until_ms.map(int),
         raised_hand: placement.raised_hand,
+        active_order_key: placement.active_order_key,
         completed_run: placement.completed_run,
     }
 }

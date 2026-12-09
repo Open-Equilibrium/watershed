@@ -299,7 +299,7 @@ extension SessionActions on SessionState {
     }
   }
 
-  Future<void> changeThread({
+  Future<bool> changeThread({
     required String? address,
     required String root,
     required String id,
@@ -319,6 +319,39 @@ extension SessionActions on SessionState {
         .snoozeThread(root, id, untilMs: until.millisecondsSinceEpoch);
     await loadStart();
   }, 'snooze the thread');
+
+  Future<bool> reorderThread({
+    required String? address,
+    required String root,
+    required String id,
+    required bool pinned,
+    String? before,
+    String? after,
+  }) => _act(() async {
+    await _connected(address)
+        .reorderThread(root, id, pinned: pinned, before: before, after: after);
+    await loadStart();
+  }, pinned ? 'reorder pinned threads' : 'reorder active threads');
+
+  Future<List<BridgeHostProject>> hostProjectsOf(String? address) =>
+      _connected(address).hostProjects();
+
+  Future<bool> moveThread({
+    required String? address,
+    required String root,
+    required String id,
+    required String? target,
+  }) async {
+    try {
+      await _connected(address).moveThread(root, id, target);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not change the workspace. $error');
+      return false;
+    }
+    notify(NoticeLevel.info, 'Thread workspace updated');
+    await loadStart();
+    return true;
+  }
 
   Future<void> toggleOpenPin() => _changeOpen(
     (placement) =>
@@ -438,11 +471,13 @@ extension SessionActions on SessionState {
   Future<void> stopSubagent(String id) =>
       _act(() => _session!.stopSubagent(id), 'stop subagent');
 
-  Future<void> _act(Future<void> Function() action, String what) async {
+  Future<bool> _act(Future<void> Function() action, String what) async {
     try {
       await action();
+      return true;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not $what: $error');
+      return false;
     }
   }
 }

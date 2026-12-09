@@ -415,6 +415,8 @@ pub struct HostThread {
     pub thread: ThreadSummary,
 }
 
+const NO_ROOM: &str = "There is no room to place this thread there.";
+
 fn thread_summary(t: &Value) -> ThreadSummary {
     ThreadSummary {
         id: text(&t["id"]),
@@ -427,6 +429,7 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
         state: thread_state::of(t),
         placement: thread_placement::of(t),
+        regenerating_title: !t["titleRegeneration"].is_null(),
     }
 }
 
@@ -477,6 +480,8 @@ pub struct ThreadSummary {
     pub state: Option<ThreadState>,
     #[serde(default)]
     pub placement: Placement,
+    #[serde(default)]
+    pub regenerating_title: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -486,9 +491,20 @@ pub enum ThreadChange {
     Unpin,
     Settle,
     Unsettle,
-    Snooze { until_ms: u64 },
+    Snooze {
+        until_ms: u64,
+    },
     Unsnooze,
     MarkUnread,
+    RegenerateTitle,
+    ReorderPinned {
+        before: Option<String>,
+        after: Option<String>,
+    },
+    ReorderActive {
+        before: Option<String>,
+        after: Option<String>,
+    },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -664,6 +680,32 @@ impl Project {
             .await
     }
 
+    pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {
+        let target = match root {
+            None => json!({"type": "scratch"}),
+            Some(root) => {
+                let snapshot = shell_snapshot(&self.client).await?;
+                let id = snapshot["snapshot"]["projects"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|p| p["deletedAt"].is_null())
+                    .find(|p| p["workspaceRoot"] == root)
+                    .and_then(|p| p["id"].as_str())
+                    .ok_or("T3 has no project at that folder")?
+                    .to_owned();
+                json!({"type": "project", "projectId": id})
+            }
+        };
+        self.client
+            .call(
+                "threads.moveWorkspace",
+                json!({"threadId": thread, "target": target}),
+            )
+            .await
+            .map(|_| ())
+    }
+
     pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
         self.client
             .dispatch(json!({"type": "thread.metadata.update", "threadId": thread, "title": title}))
@@ -698,6 +740,27 @@ impl Project {
                 json!({"type": "thread.unsnooze", "threadId": thread, "reason": "user"})
             }
             ThreadChange::MarkUnread => json!({"type": "thread.mark-unread", "threadId": thread}),
+            ThreadChange::RegenerateTitle => json!({
+                "type": "thread.metadata.update",
+                "threadId": thread,
+                "regenerateTitle": true,
+            }),
+            ThreadChange::ReorderPinned { before, after } => json!({
+                "type": "thread.pin.reorder",
+                "threadId": thread,
+                "orderKey": thread_placement::key_within(before.as_deref(), after.as_deref(), None)
+                    .ok_or(NO_ROOM)?,
+            }),
+            ThreadChange::ReorderActive { before, after } => json!({
+                "type": "thread.active.reorder",
+                "threadId": thread,
+                "orderKey": thread_placement::key_within(
+                    before.as_deref(),
+                    after.as_deref(),
+                    Some(thread_placement::active_key_at(crate::store::now_ms())),
+                )
+                .ok_or(NO_ROOM)?,
+            }),
         };
         self.client.dispatch(command).await
     }
