@@ -31,6 +31,31 @@ const pickScript = r'''(function (palette) {
     node.style.height = rect.height + 'px';
     node.style.display = 'block';
   }
+  function visibleRect(element) {
+    var rect = element.getBoundingClientRect();
+    var left = Math.max(0, rect.left);
+    var top = Math.max(0, rect.top);
+    var right = Math.min(document.documentElement.clientWidth, rect.right);
+    var bottom = Math.min(document.documentElement.clientHeight, rect.bottom);
+    if (getComputedStyle(element).position !== 'fixed') {
+      for (var ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        if (ancestor === document.body || ancestor === document.documentElement) break;
+        var style = getComputedStyle(ancestor);
+        var bounds = ancestor.getBoundingClientRect();
+        var clipLeft = bounds.left + ancestor.clientLeft;
+        var clipTop = bounds.top + ancestor.clientTop;
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, clipLeft);
+          right = Math.min(right, clipLeft + ancestor.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, clipTop);
+          bottom = Math.min(bottom, clipTop + ancestor.clientHeight);
+        }
+      }
+    }
+    return { left: left, top: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  }
   function describe(element) {
     var id = element.id ? '#' + element.id : '';
     var classes = typeof element.className === 'string' ? element.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(function (name) { return '.' + name; }).join('') : '';
@@ -70,7 +95,12 @@ const pickScript = r'''(function (palette) {
       return false;
     });
     selected.forEach(function (item) {
-      var r = item.element.getBoundingClientRect();
+      var r = visibleRect(item.element);
+      if (r.width <= 0 || r.height <= 0) {
+        item.outline.style.display = 'none';
+        item.label.style.display = 'none';
+        return;
+      }
       place(item.outline, r);
       item.label.textContent = describe(item.element);
       item.label.style.left = Math.max(4, r.left) + 'px';
