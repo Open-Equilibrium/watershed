@@ -107,7 +107,7 @@ enum DeviceResizeEdge {
   final double sy;
 }
 
-int _clampDimension(double value) =>
+int clampDeviceDimension(double value) =>
     math.min(deviceViewportMax, math.max(deviceViewportMin, value.round()));
 
 DeviceSize resizeFreeform(
@@ -133,8 +133,8 @@ DeviceSize resizeFreeform(
       byWidth: byWidth,
     );
   }
-  var width = _clampDimension(desiredWidth);
-  var height = _clampDimension(desiredHeight);
+  var width = clampDeviceDimension(desiredWidth);
+  var height = clampDeviceDimension(desiredHeight);
   if (width * height <= deviceViewportMaxArea) {
     return (width: width, height: height);
   }

@@ -17,8 +17,8 @@ const _toolbarHeight = 38.0;
 const _dimensionsMinWidth = 560.0;
 
 DeviceViewport responsiveDeviceViewport(Size panel) => (
-  width: _fitDimension(panel.width - 2 * _frameInset),
-  height: _fitDimension(panel.height - _toolbarHeight - _frameInset),
+  width: clampDeviceDimension(panel.width - 2 * _frameInset),
+  height: clampDeviceDimension(panel.height - _toolbarHeight - _frameInset),
   preset: null,
   aspectRatio: null,
 );
@@ -29,9 +29,6 @@ DeviceViewport _withRatio(DeviceViewport viewport, double? ratio) => (
   preset: viewport.preset,
   aspectRatio: ratio,
 );
-
-int _fitDimension(double value) =>
-    math.min(deviceViewportMax, math.max(deviceViewportMin, value.round()));
 
 Size _frameArea(Size panel) => Size(
   math.max(0.0, panel.width - 2 * _frameInset),
