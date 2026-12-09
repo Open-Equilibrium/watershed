@@ -591,17 +591,54 @@ void main() {
     expect(engines.first.disposed, isTrue);
   });
 
-  testWidgets('archiving a thread disposes its Browser page', (tester) async {
+  testWidgets('archiving a thread disposes its Browser page, and archiving it '
+      'again after a restore disposes the page it has then', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await showTwoThreads(tester, engines);
+    final first = project.session;
     await openBrowser(tester);
     project.session = FakeSession(id: 'thread-2');
     await tap(tester, find.text('Add tests'));
+    await browseTo(tester, 'example.com');
     final second = engines.last;
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
 
     await state.archive('thread-2', root: acmeRoot, archived: true);
     await tester.pumpAndSettle();
     expect(second.disposed, isTrue);
+
+    await state.archive('thread-2', root: acmeRoot, archived: false);
+    project.session = FakeSession(id: 'thread-2');
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await browseTo(tester, 'example.com');
+    final third = engines.last;
+    expect(third, isNot(same(second)));
+    project.session = first;
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+
+    await state.archive('thread-2', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(third.disposed, isTrue);
+  });
+
+  testWidgets('archiving the thread on screen keeps its Browser page', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    final shown = engines.last;
+    shown.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pumpAndSettle();
+
+    await state.archive('thread-1', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(shown.disposed, isFalse);
+    expect(addressText(tester), 'https://example.com');
   });
 
   Future<void> attachPick(

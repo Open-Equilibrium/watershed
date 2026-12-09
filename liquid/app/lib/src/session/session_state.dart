@@ -206,7 +206,8 @@ class SessionState {
 
   final recent = ValueNotifier<List<HostThread>>(const []);
   final threadDeleted = ValueNotifier<String?>(null);
-  final threadArchived = ValueNotifier<String?>(null);
+  final _archived = StreamController<String>.broadcast(sync: true);
+  Stream<String> get threadArchived => _archived.stream;
   final threadStarted = ValueNotifier<String?>(null);
   final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
@@ -321,6 +322,7 @@ class SessionState {
 
   Future<void> dispose() async {
     _recoveryTimer?.cancel();
+    unawaited(_archived.close());
     await _detach();
     git.value.dispose();
     _agents.closeAll();

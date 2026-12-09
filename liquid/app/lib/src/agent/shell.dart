@@ -134,6 +134,7 @@ class _AgentShellState extends State<AgentShell> {
   final _rightTab = ValueNotifier<RightTab?>(null);
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
+  StreamSubscription<String>? _archived;
   late final _browsers = BrowserPages(
     widget.browserEngine ?? webKitBrowserEngine,
   );
@@ -206,7 +207,7 @@ class _AgentShellState extends State<AgentShell> {
       state.request.addListener(_requestChanged);
       state.skillsOffer.addListener(_offeredSkills);
       state.threadDeleted.addListener(_threadDeleted);
-      state.threadArchived.addListener(_threadArchived);
+      _archived = state.threadArchived.listen(_threadArchived);
       state.threadStarted.addListener(_threadStarted);
       unawaited(state.loadStart());
     }
@@ -348,7 +349,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.skillsOffer.removeListener(_offeredSkills);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
-    widget.state?.threadArchived.removeListener(_threadArchived);
+    unawaited(_archived?.cancel());
     widget.state?.threadStarted.removeListener(_threadStarted);
     _composer.dispose();
     _composerFocus.dispose();
@@ -430,10 +431,8 @@ class _AgentShellState extends State<AgentShell> {
     if (id != null) _browsers.discard(id);
   }
 
-  void _threadArchived() {
-    final id = widget.state?.threadArchived.value;
-    if (id == null) return;
-    _browsers.discard(id);
+  void _threadArchived(String id) {
+    if (id != widget.state?.session?.id) _browsers.discard(id);
     setState(() {});
   }
 
