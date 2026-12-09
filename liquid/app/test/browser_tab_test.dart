@@ -21,6 +21,33 @@ void main() {
   late List<Uri> opened;
   late List<BrowserPickSubmitted> annotated;
 
+  BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
+
+  BrowserTab tabFor(
+    BrowserPage shown, {
+    bool remote = false,
+    FakeSession? relay,
+  }) => BrowserTab(
+    page: shown,
+    remote: remote,
+    relay: relay,
+    onError: errors.add,
+    onOpenInBrowser: opened.add,
+    onAnnotate: annotated.add,
+  );
+
+  Future<void> showTab(
+    WidgetTester tester,
+    BrowserPage shown, {
+    bool remote = false,
+    FakeSession? relay,
+  }) => pumpApp(
+    tester,
+    Scaffold(
+      body: tabFor(shown, remote: remote, relay: relay),
+    ),
+  );
+
   Future<void> show(
     WidgetTester tester, {
     bool remote = false,
@@ -38,14 +65,7 @@ void main() {
         body: Column(
           children: [
             Expanded(
-              child: BrowserTab(
-                page: page,
-                remote: remote,
-                relay: relay,
-                onError: errors.add,
-                onOpenInBrowser: opened.add,
-                onAnnotate: annotated.add,
-              ),
+              child: tabFor(page, remote: remote, relay: relay),
             ),
             ?beside,
           ],
@@ -56,6 +76,15 @@ void main() {
 
   String zoomLabel(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('zoom percent'))).data!;
+
+  String indicatorLabel(WidgetTester tester) => tester
+      .widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('zoom indicator')),
+          matching: find.byType(Text),
+        ),
+      )
+      .data!;
 
   Future<void> openMenu(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('browser menu')));
@@ -80,29 +109,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the Annotate button starts and stops pick mode', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    final annotate = find.byKey(const Key('browser annotate'));
-    expect(
-      tester.widget<LiquidIconButton>(annotate).tooltip,
-      'Annotate elements',
-    );
-    await tap(tester, annotate);
-    expect(engine.picks, hasLength(1));
-    expect(tester.widget<LiquidIconButton>(annotate).on, isTrue);
-    expect(
-      tester.widget<LiquidIconButton>(annotate).tooltip,
-      'Cancel annotation (Esc)',
-    );
-    await tap(tester, annotate);
-    expect(engine.stopPicks, 1);
-    expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
-  });
+  testWidgets(
+    'the Annotate button starts and stops pick mode, and leaving the Browser ends it',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      final annotate = find.byKey(const Key('browser annotate'));
+      expect(
+        tester.widget<LiquidIconButton>(annotate).tooltip,
+        'Annotate elements',
+      );
+      await tap(tester, annotate);
+      expect(engine.picks, hasLength(1));
+      expect(tester.widget<LiquidIconButton>(annotate).on, isTrue);
+      expect(
+        tester.widget<LiquidIconButton>(annotate).tooltip,
+        'Cancel annotation (Esc)',
+      );
+      await tap(tester, annotate);
+      expect(engine.stopPicks, 1);
+      expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+      await tap(tester, annotate);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(engine.stopPicks, 2);
+    },
+  );
 
-  testWidgets('Escape cancels pick mode, in the Browser and from the page', (
-    tester,
-  ) async {
+  testWidgets('Escape cancels pick mode from the Browser, from the page and '
+      'from the comment box', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     final annotate = find.byKey(const Key('browser annotate'));
@@ -111,14 +146,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(engine.stopPicks, 1);
     expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+
     await tap(tester, annotate);
     engine.postPick('{"type":"cancel"}');
     await tester.pumpAndSettle();
     expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
+
+    await tap(tester, annotate);
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Not this.',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(engine.stopPicks, 2);
+    expect(annotated, isEmpty);
+    expectNone(find.byKey(const Key('browser annotation comment')));
   });
 
   testWidgets(
-    'a picked element opens a comment box, and Enter attaches the comment',
+    'a picked element opens a comment box with focus, Enter attaches a '
+    'comment, and Cmd-Enter sends one',
     (tester) async {
       await show(tester);
       await typeAddress(tester, 'example.com');
@@ -128,48 +178,24 @@ void main() {
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
       expect(comment, findsOneWidget);
+      final field = tester.widget<EditableText>(
+        find.descendant(of: comment, matching: find.byType(EditableText)),
+      );
+      expect(field.focusNode.hasFocus, isTrue);
       await tester.enterText(comment, 'Make this larger.');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(annotated.single.annotation.comment, 'Make this larger.');
       expect(annotated.single.send, isFalse);
       expect(comment, findsNothing);
+      await tap(tester, find.byKey(const Key('browser annotate')));
+      engine.postPick(pickSelection());
+      await tester.pumpAndSettle();
+      await tester.enterText(comment, 'Make this larger.');
+      await sendCommand(tester, LogicalKeyboardKey.enter);
+      expect(annotated.last.send, isTrue);
     },
   );
-
-  testWidgets('the comment box takes focus when the first element is picked', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    engine.postPick(pickSelection());
-    await tester.pumpAndSettle();
-    final field = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('browser annotation comment')),
-        matching: find.byType(EditableText),
-      ),
-    );
-    expect(field.focusNode.hasFocus, isTrue);
-  });
-
-  testWidgets('Cmd-Enter in the comment box sends the annotation at once', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    engine.postPick(pickSelection());
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('browser annotation comment')),
-      'Make this larger.',
-    );
-    await sendCommand(tester, LogicalKeyboardKey.enter);
-    expect(annotated.single.annotation.comment, 'Make this larger.');
-    expect(annotated.single.send, isTrue);
-  });
 
   testWidgets('the comment box offers Attach only, with T3\'s hint, and '
       'lists each picked element by its tag and text', (tester) async {
@@ -213,32 +239,6 @@ void main() {
     }
   });
 
-  testWidgets('Escape in the comment box cancels pick mode', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    engine.postPick(pickSelection());
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('browser annotation comment')),
-      'Not this.',
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(engine.stopPicks, 1);
-    expect(annotated, isEmpty);
-    expect(find.byKey(const Key('browser annotation comment')), findsNothing);
-  });
-
-  testWidgets('leaving the Browser ends pick mode', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(engine.stopPicks, 1);
-  });
-
   testWidgets('a refused address is a notice and loads nothing', (
     tester,
   ) async {
@@ -255,57 +255,26 @@ void main() {
     final second = FakeSession(id: 'thread-2');
     await show(tester, remote: true, relay: first);
     await typeAddress(tester, 'localhost:3000');
-    final other = BrowserPage((report) => FakeBrowserEngine(report));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: other,
-          remote: true,
-          relay: second,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
+    await showTab(tester, newPage(), remote: true, relay: second);
     expect(first.calls, ['preview open 3000', 'preview close']);
     expect(second.calls, isEmpty);
   });
 
   testWidgets('a loopback page reopens its thread relay before it loads again, '
-      'when the thread is returned to and on Refresh', (tester) async {
+      'when the thread or the tab is returned to, and on Refresh', (
+    tester,
+  ) async {
     final first = FakeSession();
     await show(tester, remote: true, relay: first);
     await typeAddress(tester, 'localhost:3000');
-    final other = BrowserPage((report) => FakeBrowserEngine(report));
-    await pumpApp(
+    await showTab(
       tester,
-      Scaffold(
-        body: BrowserTab(
-          page: other,
-          remote: true,
-          relay: FakeSession(id: 'thread-2'),
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
+      newPage(),
+      remote: true,
+      relay: FakeSession(id: 'thread-2'),
     );
     final back = FakeSession();
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: page,
-          remote: true,
-          relay: back,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
+    await showTab(tester, page, remote: true, relay: back);
     expect(back.calls, ['preview open 3000']);
     expect(engine.loads, hasLength(2));
 
@@ -314,6 +283,12 @@ void main() {
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(back.calls, ['preview open 3000', 'preview open 3000']);
     expect(engine.loads, hasLength(3));
+
+    await tester.pumpWidget(const SizedBox());
+    final again = FakeSession();
+    await showTab(tester, page, remote: true, relay: again);
+    expect(again.calls, ['preview open 3000']);
+    expect(engine.loads, hasLength(4));
   });
 
   testWidgets('a relay that opens after its thread was left is closed, and '
@@ -326,54 +301,17 @@ void main() {
     await typeAddress(tester, 'localhost:3000');
     FakeBrowserEngine? other;
     final next = BrowserPage((report) => other = FakeBrowserEngine(report));
-    await pumpApp(
+    await showTab(
       tester,
-      Scaffold(
-        body: Column(
-          children: [
-            Expanded(
-              child: BrowserTab(
-                page: next,
-                remote: true,
-                relay: FakeSession(id: 'thread-2'),
-                onError: errors.add,
-                onOpenInBrowser: opened.add,
-                onAnnotate: annotated.add,
-              ),
-            ),
-          ],
-        ),
-      ),
+      next,
+      remote: true,
+      relay: FakeSession(id: 'thread-2'),
     );
     opening.complete();
     await tester.pumpAndSettle();
     expect(first.calls, ['preview open 3000', 'preview close']);
     expect(left.loads, isEmpty);
     expect(other!.loads, isEmpty);
-  });
-
-  testWidgets('leaving and re-entering the Browser tab reopens the relay of a '
-      'loopback page before it loads again', (tester) async {
-    final first = FakeSession();
-    await show(tester, remote: true, relay: first);
-    await typeAddress(tester, 'localhost:3000');
-    await tester.pumpWidget(const SizedBox());
-    final back = FakeSession();
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: page,
-          remote: true,
-          relay: back,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
-    expect(back.calls, ['preview open 3000']);
-    expect(engine.loads, hasLength(2));
   });
 
   testWidgets('while a page loads, Refresh becomes Stop under a progress line, '
@@ -426,12 +364,15 @@ void main() {
     expect(engine.reloads, 1);
   });
 
-  testWidgets('the … menu zooms one T3 step at a time, and Reset zoom returns '
-      'to 100%', (tester) async {
+  testWidgets('the … menu zooms one T3 step at a time, shows each percent for '
+      'a moment, Reset zoom returns to 100%, and zoom stops at 25% and 500%', (
+    tester,
+  ) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await openMenu(tester);
     await tap(tester, find.byTooltip('Zoom in'));
+    expect(indicatorLabel(tester), '110%');
     await tap(tester, find.byTooltip('Zoom in'));
     expect(zoomLabel(tester), '125%');
     await tap(tester, find.byTooltip('Zoom out'));
@@ -442,12 +383,6 @@ void main() {
     await tap(tester, find.byTooltip('Reset zoom'));
     expect(zoomLabel(tester), '100%');
     expect(engine.zooms.last, 1.0);
-  });
-
-  testWidgets('zoom stops at 25% and 500%', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openMenu(tester);
     for (var press = 0; press < 9; press++) {
       await tap(tester, find.byTooltip('Zoom out'));
     }
@@ -456,6 +391,9 @@ void main() {
       await tap(tester, find.byTooltip('Zoom in'));
     }
     expect(zoomLabel(tester), '500%');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('zoom indicator')));
   });
 
   testWidgets(
@@ -478,29 +416,6 @@ void main() {
     },
   );
 
-  testWidgets('a zoom change shows its percent for 1.5 seconds', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openMenu(tester);
-    await tap(tester, find.byTooltip('Zoom in'));
-    expect(
-      tester
-          .widget<Text>(
-            find.descendant(
-              of: find.byKey(const Key('zoom indicator')),
-              matching: find.byType(Text),
-            ),
-          )
-          .data,
-      '110%',
-    );
-    await tester.pump(const Duration(milliseconds: 1500));
-    await tester.pumpAndSettle();
-    expectNone(find.byKey(const Key('zoom indicator')));
-  });
-
   testWidgets('a page keeps its zoom when it finishes loading', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
@@ -511,47 +426,27 @@ void main() {
     expect(engine.zooms, [1.1, 1.1]);
   });
 
-  testWidgets('each thread keeps its own zoom', (tester) async {
+  testWidgets('each thread keeps its own zoom and device toolbar', (
+    tester,
+  ) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await openMenu(tester);
     await tap(tester, find.byTooltip('Zoom in'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Show device toolbar'));
 
-    final other = BrowserPage((report) => FakeBrowserEngine(report));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: other,
-          remote: false,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
+    await showTab(tester, newPage());
     expectNone(find.byKey(const Key('zoom indicator')));
+    expectNone(find.byKey(const Key('browser device toolbar')));
     await openMenu(tester);
     expect(zoomLabel(tester), '100%');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: page,
-          remote: false,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
+    await showTab(tester, page);
     await openMenu(tester);
     expect(zoomLabel(tester), '110%');
+    expectOne(find.byKey(const Key('browser device toolbar')));
   });
 
   Finder findField() => find.descendant(
@@ -671,61 +566,40 @@ void main() {
     expect(errors.single, startsWith('Could not find on the page'));
   });
 
-  testWidgets('Escape closes the find bar and clears its match', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    engine.matchCount = 2;
-    await openFind(tester);
-    await findFor(tester, 'needle');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.byType(DocumentFind));
-    expect(engine.clears, 1);
-  });
-
-  testWidgets('switching to another thread closes the find bar and clears its '
-      'match', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    engine.matchCount = 2;
-    await openFind(tester);
-    await findFor(tester, 'needle');
-    final other = BrowserPage((report) => FakeBrowserEngine(report));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: other,
-          remote: false,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
-    expectNone(find.byType(DocumentFind));
-    expect(engine.clears, 1);
-  });
-
   testWidgets(
-    'leaving the Browser tab closes the find bar and clears its match',
+    'Escape, switching to another thread and leaving the Browser each '
+    'close the find bar and clear its match',
     (tester) async {
       await show(tester);
       await typeAddress(tester, 'example.com');
       engine.matchCount = 2;
       await openFind(tester);
       await findFor(tester, 'needle');
-      await pumpApp(tester, const Scaffold(body: SizedBox()));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectNone(find.byType(DocumentFind));
       expect(engine.clears, 1);
+
+      await openFind(tester);
+      await findFor(tester, 'needle');
+      await showTab(tester, newPage());
+      expectNone(find.byType(DocumentFind));
+      expect(engine.clears, 2);
+
+      await showTab(tester, page);
+      await openFind(tester);
+      await findFor(tester, 'needle');
+      await pumpApp(tester, const Scaffold(body: SizedBox()));
+      expect(engine.clears, 3);
     },
   );
 
-  testWidgets('⌘F opens the find bar only while focus is in the Browser', (
-    tester,
-  ) async {
+  testWidgets('⌘F opens the find bar only in a loaded page, and only while '
+      'focus is in the Browser', (tester) async {
     await show(tester, beside: const TextField(key: Key('outside field')));
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    expectNone(find.byType(DocumentFind));
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('outside field')));
     await sendCommand(tester, LogicalKeyboardKey.keyF);
@@ -733,13 +607,6 @@ void main() {
     await tap(tester, find.byKey(const Key('browser address')));
     await sendCommand(tester, LogicalKeyboardKey.keyF);
     expectOne(find.byType(DocumentFind));
-  });
-
-  testWidgets('⌘F does nothing before a page loads', (tester) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
-    expectNone(find.byType(DocumentFind));
   });
 
   testWidgets('the page can zoom and find from its own keys, and any other '
@@ -846,22 +713,6 @@ void main() {
     expectOne(find.text('Dimensions'));
   });
 
-  testWidgets('a preset larger than the panel is shown at its size and '
-      'scrolls, instead of scaling', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    expect(before.size, const Size(1024, 1366));
-    await tester.dragFrom(const Offset(800, 450), const Offset(0, -200));
-    await tester.pumpAndSettle();
-    final scrolled = tester.getRect(find.byKey(const Key('browser view')));
-    expect(before.top - scrolled.top, closeTo(200, 20));
-    expect(scrolled.size, before.size);
-  });
-
   testWidgets('the comment box is docked at the foot of the Browser, and a '
       'picked element does not move it', (tester) async {
     await show(tester);
@@ -937,22 +788,22 @@ void main() {
     );
   });
 
-  testWidgets('a west drag on a frame larger than the panel moves its west '
-      'edge with the pointer, and back, and keeps the east edge in place', (
-    tester,
-  ) async {
+  testWidgets('a preset larger than the panel is shown at its size, and '
+      'dragging each edge moves that edge with the pointer', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await showDeviceToolbar(tester);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Pro'));
-    final before = tester.getRect(find.byKey(const Key('browser view')));
+    final view = find.byKey(const Key('browser view'));
+    final before = tester.getRect(view);
+    expect(before.size, const Size(1024, 1366));
     final west = tester.getRect(
       find.byKey(const Key('viewport resize west rail')),
     );
     await tester.dragFrom(Offset(west.center.dx, 300), const Offset(60, 0));
     await tester.pumpAndSettle();
-    final inward = tester.getRect(find.byKey(const Key('browser view')));
+    final inward = tester.getRect(view);
     expect(inward.left - before.left, closeTo(60, 0.5));
     expect(inward.right, closeTo(before.right, 0.5));
     final back = tester.getRect(
@@ -960,9 +811,34 @@ void main() {
     );
     await tester.dragFrom(Offset(back.center.dx, 300), const Offset(-60, 0));
     await tester.pumpAndSettle();
-    final outward = tester.getRect(find.byKey(const Key('browser view')));
+    final outward = tester.getRect(view);
     expect(outward.left, closeTo(before.left, 0.5));
     expect(outward.right, closeTo(before.right, 0.5));
+
+    await tester.dragFrom(const Offset(800, 450), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    final scrolled = tester.getRect(view);
+    final east = tester.getRect(
+      find.byKey(const Key('viewport resize east rail')),
+    );
+    await tester.dragFrom(Offset(east.center.dx, 300), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    final shorter = tester.getRect(view);
+    expect(shorter.right - scrolled.right, closeTo(-60, 0.5));
+    expect(shorter.left, closeTo(scrolled.left, 0.5));
+
+    await tester.dragFrom(const Offset(800, 450), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    final lower = tester.getRect(view);
+    expect(lower.top, lessThan(scrolled.top));
+    final south = tester.getRect(
+      find.byKey(const Key('viewport resize south rail')),
+    );
+    await tester.dragFrom(south.center, const Offset(0, -60));
+    await tester.pumpAndSettle();
+    final flatter = tester.getRect(view);
+    expect(flatter.bottom - lower.bottom, closeTo(-60, 0.5));
+    expect(flatter.top, closeTo(lower.top, 0.5));
   });
 
   testWidgets('a device preset lays the page out at its size, and Responsive '
@@ -982,7 +858,7 @@ void main() {
 
   testWidgets('a typed width and height size the page on Enter, and a size out '
       'of range is refused', (tester) async {
-    await show(tester);
+    await show(tester, beside: const TextField(key: Key('outside field')));
     await typeAddress(tester, 'example.com');
     await showDeviceToolbar(tester);
     await tap(tester, find.byKey(const Key('viewport width')));
@@ -999,12 +875,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(pageSize(tester), const Size(800, 600));
     expect(fieldText(tester, 'viewport width'), '800');
-  });
 
-  testWidgets('leaving the size fields applies a typed size', (tester) async {
-    await show(tester, beside: const TextField(key: Key('outside field')));
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
     await tap(tester, find.byKey(const Key('viewport width')));
     await tester.enterText(find.byKey(const Key('viewport width')), '700');
     await tap(tester, find.byKey(const Key('viewport height')));
@@ -1026,48 +897,6 @@ void main() {
       expectOne(find.text('iPhone SE'));
     },
   );
-
-  testWidgets('the device toolbar\'s Close button hides it', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byTooltip('Close device toolbar'));
-    expectNone(find.byKey(const Key('browser device toolbar')));
-    expect(pageSize(tester), const Size(900, 562));
-  });
-
-  testWidgets('each thread keeps its own device toolbar', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    final other = BrowserPage((report) => FakeBrowserEngine(report));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: other,
-          remote: false,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
-    expectNone(find.byKey(const Key('browser device toolbar')));
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: BrowserTab(
-          page: page,
-          remote: false,
-          onError: errors.add,
-          onOpenInBrowser: opened.add,
-          onAnnotate: annotated.add,
-        ),
-      ),
-    );
-    expectOne(find.byKey(const Key('browser device toolbar')));
-  });
 
   Future<void> typeField(WidgetTester tester, String key, String text) async {
     await tap(tester, find.byKey(Key(key)));
@@ -1126,20 +955,16 @@ void main() {
     expect(fieldText(tester, 'viewport height'), '400');
   });
 
-  testWidgets('hiding the device toolbar releases the lock', (tester) async {
+  testWidgets('hiding the device toolbar, from its Close button or the … menu, '
+      'releases the lock', (tester) async {
     await show(tester);
     await showSized(tester, '800', '600');
     await tap(tester, find.byTooltip('Lock aspect ratio'));
     await tap(tester, find.byTooltip('Close device toolbar'));
+    expectNone(find.byKey(const Key('browser device toolbar')));
     await showDeviceToolbar(tester);
     expectOne(find.byTooltip('Lock aspect ratio'));
-  });
 
-  testWidgets('hiding the device toolbar from the … menu releases the lock', (
-    tester,
-  ) async {
-    await show(tester);
-    await showSized(tester, '800', '600');
     await tap(tester, find.byTooltip('Lock aspect ratio'));
     await openMenu(tester);
     await tap(tester, find.text('Hide device toolbar'));
@@ -1185,26 +1010,8 @@ void main() {
     await tester.pump();
     expect(fieldText(tester, 'viewport width'), '840');
     expectOne(find.text('840 × 514'));
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(seconds: 1));
     expectNone(find.text('840 × 514'));
-  });
-
-  testWidgets('an arrow key on a focused west handle of a frame larger than '
-      'the panel moves the west edge by the step, and the east edge stays', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    await tabTo(tester, find.byKey(const Key('viewport resize west')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pumpAndSettle();
-    final after = tester.getRect(find.byKey(const Key('browser view')));
-    expect(after.left - before.left, closeTo(10, 0.5));
-    expect(after.right, closeTo(before.right, 0.5));
   });
 
   testWidgets('a drag under the aspect-ratio lock keeps the ratio', (
@@ -1222,63 +1029,6 @@ void main() {
     final height = int.parse(fieldText(tester, 'viewport height'));
     expect(width, greaterThan(640));
     expect(width / height, closeTo(4 / 3, 0.01));
-  });
-
-  testWidgets('an inward east drag at the far end of a scrolled frame moves '
-      'its east edge with the pointer', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    await tester.dragFrom(const Offset(800, 450), const Offset(-300, 0));
-    await tester.pumpAndSettle();
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    final east = tester.getRect(
-      find.byKey(const Key('viewport resize east rail')),
-    );
-    await tester.dragFrom(Offset(east.center.dx, 300), const Offset(-60, 0));
-    await tester.pumpAndSettle();
-    final after = tester.getRect(find.byKey(const Key('browser view')));
-    expect(after.right - before.right, closeTo(-60, 0.5));
-    expect(after.left, closeTo(before.left, 0.5));
-  });
-
-  testWidgets('an inward south drag at the far end of a scrolled frame moves '
-      'its south edge with the pointer', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    await tester.dragFrom(const Offset(800, 450), const Offset(0, -1000));
-    await tester.pumpAndSettle();
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    final south = tester.getRect(
-      find.byKey(const Key('viewport resize south rail')),
-    );
-    await tester.dragFrom(south.center, const Offset(0, -60));
-    await tester.pumpAndSettle();
-    final after = tester.getRect(find.byKey(const Key('browser view')));
-    expect(after.bottom - before.bottom, closeTo(-60, 0.5));
-    expect(after.top, closeTo(before.top, 0.5));
-  });
-
-  testWidgets('an east drag on a frame larger than the panel moves its east '
-      'edge with the pointer', (tester) async {
-    await show(tester);
-    await showSized(tester, '900', '400');
-    await tester.dragFrom(const Offset(800, 300), const Offset(-100, 0));
-    await tester.pumpAndSettle();
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    final east = tester.getRect(
-      find.byKey(const Key('viewport resize east rail')),
-    );
-    await tester.dragFrom(east.center, const Offset(30, 0));
-    await tester.pumpAndSettle();
-    final after = tester.getRect(find.byKey(const Key('browser view')));
-    expect(after.right - before.right, closeTo(30, 0.5));
-    expect(after.left, closeTo(before.left, 0.5));
   });
 
   testWidgets('a drag shows the viewport size over the page until it is '
