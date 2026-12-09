@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -27,32 +28,53 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   var _verdict = BridgeReviewVerdict.comment;
   var _busy = false;
 
+  late final _drafts = widget.state.git.value.reviewDrafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts.addListener(_redraw);
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _drafts.removeListener(_redraw);
     _text.dispose();
     super.dispose();
   }
 
+  List<PendingLineComment> get _pending =>
+      widget.state.git.value.reviewDrafts.value[widget.number] ?? const [];
+
   Future<void> _send() async {
     final body = _text.text.trim();
-    if (_busy || (body.isEmpty && _verdict == BridgeReviewVerdict.comment)) {
-      return;
-    }
-    final backend = widget.state.git.value.backend;
+    final pending = _pending;
+    final review =
+        pending.isNotEmpty || _verdict != BridgeReviewVerdict.comment;
+    if (_busy || (body.isEmpty && !review)) return;
+    final git = widget.state.git.value;
     setState(() => _busy = true);
     try {
-      if (_verdict == BridgeReviewVerdict.comment) {
-        await backend.commentOnPullRequest(widget.number, body);
+      if (!review) {
+        await git.backend.commentOnPullRequest(widget.number, body);
       } else {
-        await backend.submitPullRequestReview(widget.number, _verdict, body);
+        await git.backend.submitPullRequestReview(
+          widget.number,
+          _verdict,
+          body,
+          comments: [for (final entry in pending) entry.sent],
+        );
+        git.setReviewDrafts(widget.number, const []);
       }
       _text.clear();
       widget.onSent();
       widget.state.notify(
         NoticeLevel.info,
-        _verdict == BridgeReviewVerdict.comment
-            ? 'Comment added.'
-            : 'Review submitted.',
+        review ? 'Review submitted.' : 'Comment added.',
       );
     } on Object catch (error) {
       widget.state.notify(
@@ -66,6 +88,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final pending = _pending;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
@@ -74,12 +97,15 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
         spacing: WsMetrics.space2,
         children: [
           TextField(
+            key: const Key('pull request composer'),
             controller: _text,
             minLines: 1,
             maxLines: 4,
             style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
             decoration: InputDecoration.collapsed(
-              hintText: 'Leave a comment…',
+              hintText: pending.isEmpty
+                  ? 'Leave a comment…'
+                  : 'Summarize your review or add line comments',
               hintStyle: TextStyle(color: ws.textMuted),
             ),
           ),
@@ -98,7 +124,21 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
                   onSelect: (verdict) => setState(() => _verdict = verdict),
                 ),
               ),
-              PrimaryButton(label: 'Send', onPressed: _send),
+              if (pending.isNotEmpty)
+                LiquidIconButton(
+                  icon: LucideIcons.trash,
+                  tooltip: 'Discard pending line comments',
+                  onPressed: () => widget.state.git.value.setReviewDrafts(
+                    widget.number,
+                    const [],
+                  ),
+                ),
+              PrimaryButton(
+                label: pending.isEmpty
+                    ? 'Send'
+                    : 'Submit review (${pending.length})',
+                onPressed: _send,
+              ),
             ],
           ),
         ],

@@ -81,8 +81,11 @@ class PullRequestView extends StatefulWidget {
 
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
-  late final Future<List<BridgePullRequestFile>> _files = _backend
-      .pullRequestFiles(widget.pr.number);
+  late final Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
+  _files = _readFiles();
+  late Future<List<BridgeReviewThread>> _threads = _backend.pullRequestThreads(
+    widget.pr.number,
+  );
   late Future<List<BridgeTimelineEvent>> _timeline = _backend
       .pullRequestTimeline(widget.pr.number);
 
@@ -93,8 +96,23 @@ class _PullRequestViewState extends State<PullRequestView> {
     return status == null ? 'pull request' : terminologyFor(status).singular;
   }
 
+  Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
+  _readFiles() async {
+    final files = await _backend.pullRequestFiles(widget.pr.number);
+    final viewed = widget.detail?.viewedFiles == null
+        ? const <BridgeFileViewed>[]
+        : await _backend
+              .pullRequestViewed(widget.pr.number)
+              .catchError((Object _) => const <BridgeFileViewed>[]);
+    return (files, viewed);
+  }
+
   void _reloadTimeline() => setState(() {
     _timeline = _backend.pullRequestTimeline(widget.pr.number);
+  });
+
+  void _reloadThreads() => setState(() {
+    _threads = _backend.pullRequestThreads(widget.pr.number);
   });
 
   Future<void> _merge(BridgePullRequestDetail detail) async {
@@ -247,7 +265,18 @@ class _PullRequestViewState extends State<PullRequestView> {
             child: switch (_tab) {
               _PullRequestTab.code => _Loaded(
                 future: _files,
-                builder: (files) => PullRequestCode(files: files),
+                builder: (read) => FutureBuilder<List<BridgeReviewThread>>(
+                  future: _threads,
+                  builder: (context, threads) => PullRequestCode(
+                    state: widget.state,
+                    number: pr.number,
+                    detail: detail,
+                    files: read.$1,
+                    viewed: read.$2,
+                    threads: threads.data ?? const [],
+                    onThreadsChanged: _reloadThreads,
+                  ),
+                ),
               ),
               _PullRequestTab.summary => _summary(detail, muted),
               _PullRequestTab.timeline => _Loaded(
@@ -260,7 +289,10 @@ class _PullRequestViewState extends State<PullRequestView> {
         PullRequestComposer(
           state: widget.state,
           number: pr.number,
-          onSent: _reloadTimeline,
+          onSent: () {
+            _reloadTimeline();
+            _reloadThreads();
+          },
         ),
       ],
     );

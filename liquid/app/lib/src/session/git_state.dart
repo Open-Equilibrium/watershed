@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
+import '../rust/api/session.dart';
 import 'backend.dart';
 
 typedef Terminology = ({String singular, String short});
@@ -28,6 +29,11 @@ class QuickAction {
 enum MenuItem { commit, push, createPullRequest }
 
 typedef GitResult = ({String title, String? description});
+
+typedef PendingLineComment = ({
+  BridgeReviewComment shown,
+  BridgeLineComment sent,
+});
 
 typedef GitRunning = ({String label, String? output, DateTime since});
 
@@ -71,6 +77,16 @@ class GitState {
   final problem = ValueNotifier<String?>(null);
   final running = ValueNotifier<GitRunning?>(null);
   final result = ValueNotifier<GitResult?>(null);
+  final reviewDrafts = ValueNotifier<Map<int, List<PendingLineComment>>>(
+    const {},
+  );
+
+  void setReviewDrafts(int number, List<PendingLineComment> drafts) =>
+      reviewDrafts.value = {
+        for (final MapEntry(:key, :value) in reviewDrafts.value.entries)
+          if (key != number) key: value,
+        if (drafts.isNotEmpty) number: drafts,
+      };
   late final pullRequest = _PullRequestDetail(
     onWatched: () => unawaited(readPullRequest()),
     onUnwatched: () {

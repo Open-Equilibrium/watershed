@@ -19,6 +19,46 @@ import 'diff_settings.dart';
 
 typedef FilePatch = ({List<DiffLine> lines, String? note});
 
+void scrollToFile(
+  State state,
+  ScrollController scroll,
+  Map<String, GlobalKey> keys,
+  String path, {
+  bool wrapped = false,
+}) {
+  final context = keys[path]?.currentContext;
+  if (context != null) {
+    unawaited(
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 150),
+      ),
+    );
+    return;
+  }
+  if (!scroll.hasClients) return;
+  final position = scroll.position;
+  final pixels = position.pixels;
+  final next = math.min(
+    pixels + position.viewportDimension,
+    position.maxScrollExtent,
+  );
+  var again = wrapped;
+  if (next > pixels) {
+    scroll.jumpTo(next);
+  } else if (!wrapped) {
+    scroll.jumpTo(0);
+    again = true;
+  } else {
+    return;
+  }
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (state.mounted) {
+      scrollToFile(state, scroll, keys, path, wrapped: again);
+    }
+  });
+}
+
 class DiffComments {
   const DiffComments({
     required this.comments,
@@ -29,7 +69,12 @@ class DiffComments {
     required this.onCancel,
     required this.onSubmit,
     required this.onDelete,
+    this.submitLabel = 'Comment',
+    this.note,
   });
+
+  final String submitLabel;
+  final String? note;
 
   final List<BridgeReviewComment> comments;
   final ReviewDraft? draft;
@@ -55,7 +100,15 @@ class StackedDiff extends StatefulWidget {
     required this.keys,
     required this.controller,
     this.comments,
+    this.headerTrailing,
+    this.below,
+    this.footer,
   });
+
+  final Widget? Function(BridgeFileChange change)? headerTrailing;
+  final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
+  below;
+  final Widget? footer;
 
   final List<BridgeFileChange> files;
   final int generation;
@@ -130,7 +183,7 @@ class _StackedDiffState extends State<StackedDiff> {
   );
 
   int _rowCount() {
-    var count = 0;
+    var count = widget.footer == null ? 0 : 1;
     for (final change in widget.files) {
       count += 1 + _bodyCount(change);
     }
@@ -155,13 +208,14 @@ class _StackedDiffState extends State<StackedDiff> {
           change: change,
           collapsed: widget.collapsed.contains(change.path),
           onTap: () => widget.onToggle(change.path),
+          trailing: widget.headerTrailing?.call(change),
         );
       }
       final body = _bodyCount(change);
       if (at <= body) return _body(context, change, at - 1);
       at -= body + 1;
     }
-    return const SizedBox.shrink();
+    return widget.footer ?? const SizedBox.shrink();
   }
 
   Widget _body(BuildContext context, BridgeFileChange change, int at) {
@@ -183,6 +237,7 @@ class _StackedDiffState extends State<StackedDiff> {
       at: at,
       settings: widget.settings,
       comments: widget.comments,
+      below: widget.below,
     );
   }
 
@@ -217,6 +272,7 @@ class _Row extends StatelessWidget {
     required this.at,
     required this.settings,
     this.comments,
+    this.below,
   });
 
   final BridgeFileChange change;
@@ -224,6 +280,8 @@ class _Row extends StatelessWidget {
   final int at;
   final DiffSettings settings;
   final DiffComments? comments;
+  final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
+  below;
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +308,10 @@ class _Row extends StatelessWidget {
             ),
           ),
           for (final line in {row.left, row.right})
-            if (line != null) ..._commentsEndingAt(patch.indexes[line]!),
+            if (line != null) ...[
+              ..._commentsEndingAt(patch.indexes[line]!),
+              ...?below?.call(change, line),
+            ],
         ],
       );
     }
@@ -272,6 +333,7 @@ class _Row extends StatelessWidget {
             ),
           ),
           ..._commentsEndingAt(at),
+          ...?below?.call(change, line),
         ],
       ),
     );
@@ -305,6 +367,7 @@ class _Row extends StatelessWidget {
         padding: const EdgeInsets.all(WsMetrics.space3),
         child: ReviewCommentBlock(
           comment: comment,
+          note: shared.note,
           onDelete: () => shared.onDelete(comment),
         ),
       );
@@ -325,6 +388,7 @@ class _Row extends StatelessWidget {
           end: range.end,
           text: '',
         ).rangeLabel,
+        submitLabel: shared.submitLabel,
         onCancel: shared.onCancel,
         onComment: (text) => shared.onSubmit(
           reviewCommentOf(
@@ -348,11 +412,13 @@ class _Header extends StatelessWidget {
     required this.change,
     required this.collapsed,
     required this.onTap,
+    this.trailing,
   });
 
   final BridgeFileChange change;
   final bool collapsed;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -392,6 +458,7 @@ class _Header extends StatelessWidget {
                   fontSize: WsMetrics.fsSmall,
                 ),
               ),
+              ?trailing,
             ],
           ),
         ),
