@@ -277,4 +277,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.calls.last, 'settle three');
   });
+
+  testWidgets('a settled card dragged into Active is un-settled there, and a '
+      'drop whose pin fails moves nothing', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        placement: placementOf(pinned: true, pinOrderKey: 'h'),
+      ),
+      threadOf('two', title: 'Add tests'),
+      threadOf(
+        'three',
+        title: 'Ship it',
+        placement: placementOf(settled: true),
+      ),
+    ]);
+    await tap(tester, find.byKey(const Key('shelf-settled')));
+    await tester.drag(
+      find.byKey(const Key('drag three')),
+      tester.getTopLeft(find.byKey(const Key('session-two'))) -
+          tester.getCenter(find.byKey(const Key('drag three'))) +
+          const Offset(20, 4),
+    );
+    await tester.pumpAndSettle();
+    expect(host.calls.first, 'unsettle three');
+    expect(host.calls.last, startsWith('reorder three active null '));
+
+    host
+      ..calls.clear()
+      ..failures['changeThread'] = StateError('offline');
+    await tester.drag(
+      find.byKey(const Key('drag two')),
+      tester.getTopLeft(find.byKey(const Key('session-one'))) -
+          tester.getCenter(find.byKey(const Key('drag two'))) +
+          const Offset(20, 4),
+    );
+    await tester.pumpAndSettle();
+    expect(host.calls, isEmpty);
+  });
 }

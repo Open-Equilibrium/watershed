@@ -22,6 +22,7 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'custom_snooze_dialog.dart';
+import 'statistics_chart.dart';
 import 'move_thread_dialog.dart';
 import 'session_menus.dart';
 import '../settings/snooze_options.dart';
@@ -680,7 +681,7 @@ class _ThreadListState extends State<_ThreadList> {
           onTap: () => _toggle(ThreadSection.snoozed),
         ),
         for (final listed in shelf(ThreadSection.snoozed, list.snoozed))
-          card(listed),
+          _dragSource(listed, card(listed)),
       ],
       DragTarget<HostThread>(
         onWillAcceptWithDetails: (details) =>
@@ -700,9 +701,9 @@ class _ThreadListState extends State<_ThreadList> {
       ),
       if (_collapsed.contains(ThreadSection.settled))
         for (final listed in shelf(ThreadSection.settled, list.settled))
-          card(listed)
+          _dragSource(listed, card(listed))
       else ...[
-        for (final listed in settled) card(listed),
+        for (final listed in settled) _dragSource(listed, card(listed)),
         if (hiddenSettled > 0)
           _ShowMore(
             label:
@@ -713,7 +714,7 @@ class _ThreadListState extends State<_ThreadList> {
     ];
   }
 
-  Future<void> _changeFor(HostThread listed, BridgeThreadChange change) =>
+  Future<bool> _changeFor(HostThread listed, BridgeThreadChange change) =>
       widget.state.changeThread(
         address: listed.address,
         root: listed.root,
@@ -745,15 +746,14 @@ class _ThreadListState extends State<_ThreadList> {
     final now = widget.state.clock().millisecondsSinceEpoch;
     final snoozed =
         (placement.snoozedUntilMs ?? 0) > now && !placement.raisedHand;
-    if (placement.settled) {
-      await _changeFor(dragged, BridgeThreadChange.unsettle);
-    }
-    if (snoozed) await _changeFor(dragged, BridgeThreadChange.unsnooze);
-    if (pinned != placement.pinned) {
-      await _changeFor(
-        dragged,
+    final steps = [
+      if (placement.settled) BridgeThreadChange.unsettle,
+      if (snoozed) BridgeThreadChange.unsnooze,
+      if (pinned != placement.pinned)
         pinned ? BridgeThreadChange.pin : BridgeThreadChange.unpin,
-      );
+    ];
+    for (final step in steps) {
+      if (!await _changeFor(dragged, step)) return;
     }
     await widget.state.reorderThread(
       address: dragged.address,
@@ -765,21 +765,31 @@ class _ThreadListState extends State<_ThreadList> {
     );
   }
 
+  Widget _dragSource(HostThread listed, Widget card, {Widget? child}) =>
+      Draggable<HostThread>(
+        key: Key('drag ${listed.thread.id}'),
+        data: listed,
+        affinity: Axis.vertical,
+        feedback: Material(
+          color: Colors.transparent,
+          child: SizedBox(
+            width: 240,
+            child: Opacity(opacity: 0.85, child: card),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.4, child: card),
+        child: child ?? card,
+      );
+
   Widget _dragRow(
     HostThread listed,
     Widget card,
     List<HostThread> rows,
     int index, {
     required bool pinned,
-  }) => Draggable<HostThread>(
-    key: Key('drag ${listed.thread.id}'),
-    data: listed,
-    affinity: Axis.vertical,
-    feedback: Material(
-      color: Colors.transparent,
-      child: SizedBox(width: 240, child: Opacity(opacity: 0.85, child: card)),
-    ),
-    childWhenDragging: Opacity(opacity: 0.4, child: card),
+  }) => _dragSource(
+    listed,
+    card,
     child: DragTarget<HostThread>(
       onWillAcceptWithDetails: (details) =>
           details.data.thread.id != listed.thread.id ||
@@ -1212,6 +1222,8 @@ class _ThreadCard extends StatelessWidget {
       builder: (context, menu, shown) => Tooltip(
         waitDuration: const Duration(milliseconds: 600),
         preferBelow: false,
+        decoration: statisticsTipDecoration(context.ws),
+        padding: statisticsTipPadding,
         richMessage: _hoverCard(context, project),
         child: Semantics(
           selected: selected,
@@ -1324,12 +1336,14 @@ class _ThreadCard extends StatelessWidget {
 
   TextSpan _hoverCard(BuildContext context, String project) {
     final ws = context.ws;
-    final faint = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    final style = statisticsTipStyle(ws).copyWith(height: 1.4);
+    final faint = style.copyWith(color: ws.canvas.withValues(alpha: 0.72));
     return TextSpan(
+      style: style,
       children: [
         TextSpan(
           text: thread.title,
-          style: TextStyle(fontWeight: WsMetrics.fwSemibold, color: ws.text),
+          style: style.copyWith(fontWeight: WsMetrics.fwSemibold),
         ),
         TextSpan(text: '\n$project', style: faint),
         TextSpan(text: '\n${state.hostNameOf(listed.address)}', style: faint),

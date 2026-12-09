@@ -299,7 +299,7 @@ extension SessionActions on SessionState {
     }
   }
 
-  Future<void> changeThread({
+  Future<bool> changeThread({
     required String? address,
     required String root,
     required String id,
@@ -320,7 +320,7 @@ extension SessionActions on SessionState {
     await loadStart();
   }, 'snooze the thread');
 
-  Future<void> reorderThread({
+  Future<bool> reorderThread({
     required String? address,
     required String root,
     required String id,
@@ -471,11 +471,13 @@ extension SessionActions on SessionState {
   Future<void> stopSubagent(String id) =>
       _act(() => _session!.stopSubagent(id), 'stop subagent');
 
-  Future<void> _act(Future<void> Function() action, String what) async {
+  Future<bool> _act(Future<void> Function() action, String what) async {
     try {
       await action();
+      return true;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not $what: $error');
+      return false;
     }
   }
 }

@@ -256,6 +256,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String id,
     BridgeThreadChange change,
   ) async {
+    await hook('changeThread');
     calls.add('${change.name} $id');
     _rebuild(id, change: change);
   }
