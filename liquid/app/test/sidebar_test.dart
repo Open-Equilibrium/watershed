@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -148,5 +150,131 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(inSidebar('the token expired'));
     expect(host.calls, contains('search token'));
+  });
+
+  testWidgets('Regenerate title asks T3 for a new title and reads '
+      'Regenerating… while T3 writes it', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+      threadOf('two', title: 'Add tests', regeneratingTitle: true),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Regenerate title'));
+    expect(host.calls, ['regenerateTitle one']);
+    await openMenu(tester, 'Add tests');
+    expectOne(find.text('Regenerating…'));
+  });
+
+  testWidgets('Move to project… moves the thread into another project of its '
+      'host, or out of every project', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    host.projectList = const [
+      BridgeHostProject(root: acmeRoot, title: 'acme-api'),
+      BridgeHostProject(root: '/work/web', title: 'web'),
+    ];
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Move to project…'));
+    expectOne(find.text('Move thread to project'));
+    expectOne(
+      find.text(
+        'The conversation stays with the thread. Files stay in their current '
+        'folder.',
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('move project search')), 'zz');
+    await tester.pumpAndSettle();
+    expectOne(find.text('No matching projects.'));
+    await tester.enterText(find.byKey(const Key('move project search')), 'we');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('web'));
+    await tap(tester, find.text('Move thread'));
+    expect(host.calls, ['move one /work/web']);
+  });
+
+  testWidgets('Snooze ▸ Custom… snoozes for a chosen duration', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Snooze'));
+    await tap(tester, find.text('Custom…'));
+    expectOne(find.text('Custom snooze'));
+    await tap(tester, find.text('Duration'));
+    await tester.enterText(find.byKey(const Key('snooze amount')), '3');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Snooze'));
+    final until = int.parse(host.calls.single.split(' ').last);
+    final expected = DateTime.now().add(const Duration(hours: 3));
+    expect(
+      (until - expected.millisecondsSinceEpoch).abs(),
+      lessThan(60 * 1000),
+    );
+  });
+
+  testWidgets('a card names its state in T3 Code\'s words, and its hover '
+      'card shows the branch and worktree', (tester) async {
+    await showThreads(tester, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        state: BridgeThreadState.pendingApproval,
+      ),
+      threadOf(
+        'two',
+        title: 'Add tests',
+        state: BridgeThreadState.awaitingInput,
+      ),
+      threadOf(
+        'three',
+        title: 'Ship it',
+        state: BridgeThreadState.completed,
+        branch: 'feature/ship',
+        worktree: '/work/wt/ship',
+      ),
+    ]);
+    expectOne(find.text('Pending Approval'));
+    expectOne(find.text('Awaiting Input'));
+    expectOne(find.text('Completed'));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.text('Ship it')));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('feature/ship', findRichText: true));
+    expectOne(find.textContaining('/work/wt/ship', findRichText: true));
+  });
+
+  testWidgets('a pinned thread dragged above another takes the place between '
+      'them, and an active one dropped on Settled settles', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        placement: placementOf(pinned: true, pinOrderKey: 'h'),
+      ),
+      threadOf(
+        'two',
+        title: 'Add tests',
+        placement: placementOf(pinned: true, pinOrderKey: 'n'),
+      ),
+      threadOf('three', title: 'Ship it'),
+    ]);
+    await tester.drag(
+      find.byKey(const Key('drag two')),
+      tester.getTopLeft(find.byKey(const Key('session-one'))) -
+          tester.getCenter(find.byKey(const Key('drag two'))) +
+          const Offset(20, 4),
+    );
+    await tester.pumpAndSettle();
+    expect(host.calls, ['reorder two pinned null h']);
+    await tester.drag(
+      find.byKey(const Key('drag three')),
+      tester.getCenter(find.byKey(const Key('shelf-settled'))) -
+          tester.getCenter(find.byKey(const Key('drag three'))),
+    );
+    await tester.pumpAndSettle();
+    expect(host.calls.last, 'settle three');
   });
 }

@@ -21,6 +21,8 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'custom_snooze_dialog.dart';
+import 'move_thread_dialog.dart';
 import 'session_menus.dart';
 import '../settings/snooze_options.dart';
 import 'thread_list.dart';
@@ -654,8 +656,10 @@ class _ThreadListState extends State<_ThreadList> {
     Widget card(HostThread listed) => _card(listed, now: now, open: open);
 
     return [
-      for (final listed in list.pinned) card(listed),
-      for (final listed in list.active) card(listed),
+      for (final (index, listed) in list.pinned.indexed)
+        _dragRow(listed, card(listed), list.pinned, index, pinned: true),
+      for (final (index, listed) in list.active.indexed)
+        _dragRow(listed, card(listed), list.active, index, pinned: false),
       if (list.working.isNotEmpty) ...[
         _ShelfHeader(
           key: const Key('shelf-working'),
@@ -678,12 +682,21 @@ class _ThreadListState extends State<_ThreadList> {
         for (final listed in shelf(ThreadSection.snoozed, list.snoozed))
           card(listed),
       ],
-      _ShelfHeader(
-        key: const Key('shelf-settled'),
-        label: 'Settled',
-        count: list.settled.length,
-        expanded: !_collapsed.contains(ThreadSection.settled),
-        onTap: () => _toggle(ThreadSection.settled),
+      DragTarget<HostThread>(
+        onWillAcceptWithDetails: (details) =>
+            !details.data.thread.placement.settled,
+        onAcceptWithDetails: (details) =>
+            unawaited(_changeFor(details.data, BridgeThreadChange.settle)),
+        builder: (context, candidates, _) => _DropLine(
+          shown: candidates.isNotEmpty,
+          child: _ShelfHeader(
+            key: const Key('shelf-settled'),
+            label: 'Settled',
+            count: list.settled.length,
+            expanded: !_collapsed.contains(ThreadSection.settled),
+            onTap: () => _toggle(ThreadSection.settled),
+          ),
+        ),
       ),
       if (_collapsed.contains(ThreadSection.settled))
         for (final listed in shelf(ThreadSection.settled, list.settled))
@@ -699,6 +712,84 @@ class _ThreadListState extends State<_ThreadList> {
       ],
     ];
   }
+
+  Future<void> _changeFor(HostThread listed, BridgeThreadChange change) =>
+      widget.state.changeThread(
+        address: listed.address,
+        root: listed.root,
+        id: listed.thread.id,
+        change: change,
+      );
+
+  String _keyOf(HostThread listed, {required bool pinned}) => pinned
+      ? listed.thread.placement.pinOrderKey ?? ''
+      : listed.thread.placement.activeOrderKey;
+
+  Future<void> _drop(
+    HostThread dragged,
+    List<HostThread> rows,
+    int index, {
+    required bool pinned,
+  }) async {
+    final others = [
+      for (final row in rows)
+        if (row.thread.id != dragged.thread.id ||
+            row.address != dragged.address)
+          row,
+    ];
+    final target = rows[index];
+    final at = others.indexOf(target);
+    final before = at > 0 ? _keyOf(others[at - 1], pinned: pinned) : null;
+    final after = _keyOf(target, pinned: pinned);
+    final placement = dragged.thread.placement;
+    final now = widget.state.clock().millisecondsSinceEpoch;
+    final snoozed =
+        (placement.snoozedUntilMs ?? 0) > now && !placement.raisedHand;
+    if (placement.settled) {
+      await _changeFor(dragged, BridgeThreadChange.unsettle);
+    }
+    if (snoozed) await _changeFor(dragged, BridgeThreadChange.unsnooze);
+    if (pinned != placement.pinned) {
+      await _changeFor(
+        dragged,
+        pinned ? BridgeThreadChange.pin : BridgeThreadChange.unpin,
+      );
+    }
+    await widget.state.reorderThread(
+      address: dragged.address,
+      root: dragged.root,
+      id: dragged.thread.id,
+      pinned: pinned,
+      before: before == '' ? null : before,
+      after: after == '' ? null : after,
+    );
+  }
+
+  Widget _dragRow(
+    HostThread listed,
+    Widget card,
+    List<HostThread> rows,
+    int index, {
+    required bool pinned,
+  }) => Draggable<HostThread>(
+    key: Key('drag ${listed.thread.id}'),
+    data: listed,
+    affinity: Axis.vertical,
+    feedback: Material(
+      color: Colors.transparent,
+      child: SizedBox(width: 240, child: Opacity(opacity: 0.85, child: card)),
+    ),
+    childWhenDragging: Opacity(opacity: 0.4, child: card),
+    child: DragTarget<HostThread>(
+      onWillAcceptWithDetails: (details) =>
+          details.data.thread.id != listed.thread.id ||
+          details.data.address != listed.address,
+      onAcceptWithDetails: (details) =>
+          unawaited(_drop(details.data, rows, index, pinned: pinned)),
+      builder: (context, candidates, _) =>
+          _DropLine(shown: candidates.isNotEmpty, child: card),
+    ),
+  );
 
   Widget _card(
     HostThread listed, {
@@ -772,6 +863,26 @@ class _NoThreads extends StatelessWidget {
         fontSize: WsMetrics.fsSmall,
       ),
     ),
+  );
+}
+
+class _DropLine extends StatelessWidget {
+  const _DropLine({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(
+          color: shown ? context.ws.accent : Colors.transparent,
+          width: 2,
+        ),
+      ),
+    ),
+    child: child,
   );
 }
 
@@ -952,6 +1063,17 @@ class _ThreadCard extends StatelessWidget {
     onShow?.call();
   }
 
+  Future<void> _customSnooze(BuildContext context) async {
+    final wake = await showCustomSnooze(context, now);
+    if (wake == null) return;
+    await state.snoozeThread(
+      address: listed.address,
+      root: listed.root,
+      id: thread.id,
+      until: wake,
+    );
+  }
+
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
@@ -960,7 +1082,9 @@ class _ThreadCard extends StatelessWidget {
       state.snoozePresets.value ?? defaultSnoozePresets,
       now,
     );
-    final waiting = thread.state == BridgeThreadState.pendingApproval;
+    final waiting =
+        thread.state == BridgeThreadState.pendingApproval ||
+        thread.state == BridgeThreadState.awaitingInput;
     return [
       RowAction(
         placement.pinned ? 'Unpin thread' : 'Pin thread',
@@ -1000,11 +1124,25 @@ class _ThreadCard extends StatelessWidget {
               ),
               detail: preset.when.isEmpty ? null : preset.when,
             ),
+          null,
+          RowAction('Custom…', () => unawaited(_customSnooze(context))),
         ]),
       null,
       RowAction('Rename thread', _rename),
+      RowAction(
+        thread.regeneratingTitle ? 'Regenerating…' : 'Regenerate title',
+        () => _change(BridgeThreadChange.regenerateTitle),
+        enabled: !thread.regeneratingTitle,
+        disabledReason: 'T3 is writing a new title for this thread.',
+      ),
       if (placement.completedRun && !thread.running)
         RowAction('Mark unread', () => _change(BridgeThreadChange.markUnread)),
+      RowAction(
+        'Move to project…',
+        () => unawaited(moveThreadToProject(context, state, listed)),
+        enabled: !thread.running,
+        disabledReason: 'Stop the thread before moving it to a project.',
+      ),
       RowAction('Continue on another agent host…', () => onMove?.call(listed)),
       null,
       RowAction.submenu('Copy', [
@@ -1043,12 +1181,12 @@ class _ThreadCard extends StatelessWidget {
     final word = _stateWord(state, listed);
     return switch (word) {
       _StateWord.working => ('Working', ws.accent),
-      _StateWord.approval => ('Approval', ws.warning),
-      _StateWord.input => ('Input', ws.warning),
-      _StateWord.settingUp => ('Setting up', ws.textMuted),
+      _StateWord.approval => ('Pending Approval', ws.warning),
+      _StateWord.input => ('Awaiting Input', ws.warning),
+      _StateWord.settingUp => ('Connecting', ws.textMuted),
       _StateWord.waiting => ('Waiting', ws.textMuted),
       _StateWord.failed => ('Failed', ws.danger),
-      _StateWord.done => ('Done', ws.success),
+      _StateWord.done => ('Completed', ws.success),
       _StateWord.none when _snoozed => (
         snoozeWakeLabel(placement.snoozedUntilMs!, now),
         ws.textFaint,
@@ -1071,111 +1209,135 @@ class _ThreadCard extends StatelessWidget {
         : projectName(listed.root);
     return RowMenu(
       actions: _actions(context),
-      builder: (context, menu, shown) => Semantics(
-        selected: selected,
-        child: Shortcuts(
-          shortcuts: activateKeys,
-          child: InkWell(
-            key: Key('session-${thread.id}'),
-            onTap: () {
-              if (state.session?.id != thread.id ||
-                  state.sessionAddress != listed.address) {
-                unawaited(
-                  state.open(
-                    thread.id,
-                    address: listed.address,
-                    root: listed.root,
-                  ),
-                );
-              }
-              onShow?.call();
-            },
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            child: Ink(
-              decoration: BoxDecoration(
-                color: selected ? ws.hover : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  WsMetrics.space3,
-                  WsMetrics.space2,
-                  WsMetrics.space3,
-                  WsMetrics.space2,
+      builder: (context, menu, shown) => Tooltip(
+        waitDuration: const Duration(milliseconds: 600),
+        preferBelow: false,
+        richMessage: _hoverCard(context, project),
+        child: Semantics(
+          selected: selected,
+          child: Shortcuts(
+            shortcuts: activateKeys,
+            child: InkWell(
+              key: Key('session-${thread.id}'),
+              onTap: () {
+                if (state.session?.id != thread.id ||
+                    state.sessionAddress != listed.address) {
+                  unawaited(
+                    state.open(
+                      thread.id,
+                      address: listed.address,
+                      root: listed.root,
+                    ),
+                  );
+                }
+                onShow?.call();
+              },
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: selected ? ws.hover : null,
+                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            project,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    WsMetrics.space3,
+                    WsMetrics.space2,
+                    WsMetrics.space3,
+                    WsMetrics.space2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              project,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ws.textFaint,
+                                fontSize: WsMetrics.fsSmall,
+                              ),
                             ),
                           ),
-                        ),
-                        Flexible(
-                          child: Stack(
-                            alignment: Alignment.centerRight,
-                            children: [
-                              Opacity(
-                                opacity: shown ? 0 : 1,
-                                child: Text(
-                                  text,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: color,
-                                    fontSize: WsMetrics.fsSmall,
+                          Flexible(
+                            child: Stack(
+                              alignment: Alignment.centerRight,
+                              children: [
+                                Opacity(
+                                  opacity: shown ? 0 : 1,
+                                  child: Text(
+                                    text,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontSize: WsMetrics.fsSmall,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              menu,
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      thread.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Row(
-                      children: [
-                        if (snippet == null) ...[
-                          MachineIcon(
-                            listed.machine ?? 'server',
-                            name: state.hostNameOf(listed.address),
-                          ),
-                          const SizedBox(width: WsMetrics.space2),
-                        ],
-                        Expanded(
-                          child: Text(
-                            snippet ?? state.hostNameOf(listed.address),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                              height: WsMetrics.lhSmall / WsMetrics.fsSmall,
+                                menu,
+                              ],
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                      Text(
+                        thread.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Row(
+                        children: [
+                          if (snippet == null) ...[
+                            MachineIcon(
+                              listed.machine ?? 'server',
+                              name: state.hostNameOf(listed.address),
+                            ),
+                            const SizedBox(width: WsMetrics.space2),
+                          ],
+                          Expanded(
+                            child: Text(
+                              snippet ?? state.hostNameOf(listed.address),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ws.textFaint,
+                                fontSize: WsMetrics.fsSmall,
+                                height: WsMetrics.lhSmall / WsMetrics.fsSmall,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  TextSpan _hoverCard(BuildContext context, String project) {
+    final ws = context.ws;
+    final faint = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    return TextSpan(
+      children: [
+        TextSpan(
+          text: thread.title,
+          style: TextStyle(fontWeight: WsMetrics.fwSemibold, color: ws.text),
+        ),
+        TextSpan(text: '\n$project', style: faint),
+        TextSpan(text: '\n${state.hostNameOf(listed.address)}', style: faint),
+        if (thread.branch case final branch?)
+          TextSpan(text: '\n$branch', style: faint),
+        if (thread.worktree case final worktree?)
+          TextSpan(text: '\n$worktree', style: faint),
+      ],
     );
   }
 }

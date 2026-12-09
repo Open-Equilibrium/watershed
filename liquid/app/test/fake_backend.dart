@@ -301,6 +301,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
             visitedMs: thread.visitedMs,
             state: thread.state,
             placement: _placed(thread.placement, change, snoozedUntilMs),
+            regeneratingTitle: thread.regeneratingTitle,
           ),
     ];
   }
@@ -331,7 +332,24 @@ class FakeAgentHost with CallHooks implements HostBackend {
         : snoozedUntilMs ?? placement.snoozedUntilMs,
     raisedHand: placement.raisedHand,
     completedRun: placement.completedRun,
+    activeOrderKey: placement.activeOrderKey,
   );
+
+  @override
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  }) async {
+    calls.add('reorder $id ${pinned ? 'pinned' : 'active'} $before $after');
+  }
+
+  @override
+  Future<void> moveThread(String root, String id, String? target) async {
+    calls.add('move $id $target');
+  }
 
   @override
   GitBackend git(String root) => gitBackend;
@@ -1416,9 +1434,13 @@ BridgeThreadSummary threadOf(
   int? visitedMs,
   BridgeThreadState? state,
   BridgeThreadPlacement? placement,
+  bool regeneratingTitle = false,
+  String? branch,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
+  branch: branch,
+  regeneratingTitle: regeneratingTitle,
   worktree: worktree,
   running: running,
   archived: archived,
@@ -1440,7 +1462,9 @@ BridgeThreadPlacement placementOf({
   int? snoozedUntilMs,
   bool raisedHand = false,
   bool completedRun = false,
+  String? activeOrderKey,
 }) => BridgeThreadPlacement(
+  activeOrderKey: activeOrderKey ?? impliedActiveKey(inboxMs ?? createdMs ?? 0),
   pinned: pinned,
   pinOrderKey: pinOrderKey,
   createdMs: createdMs,
@@ -1785,4 +1809,15 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
   }
   flushTable();
   return pasted;
+}
+
+String impliedActiveKey(int ms) {
+  const width = 10;
+  var value = 141167095653375 - ms.clamp(0, 141167095653375);
+  final digits = List.filled(width, 'a');
+  for (var index = width - 1; index >= 0; index--) {
+    digits[index] = String.fromCharCode(97 + value % 26);
+    value ~/= 26;
+  }
+  return '0${digits.join()}n';
 }

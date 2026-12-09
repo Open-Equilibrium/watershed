@@ -706,6 +706,9 @@ impl Session {
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
             ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
             ProjectCall::Search { query } => to(project.search(&query).await?),
+            ProjectCall::MoveThread { thread, root } => {
+                to(project.move_thread(&thread, root.as_deref()).await?)
+            }
         }
     }
 

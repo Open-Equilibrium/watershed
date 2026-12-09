@@ -102,6 +102,14 @@ impl Project {
         .await
     }
 
+    pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {
+        self.call(ProjectCall::MoveThread {
+            thread: thread.to_owned(),
+            root: root.map(str::to_owned),
+        })
+        .await
+    }
+
     pub async fn rename(&self, thread: &str, title: &str) -> Result<(), String> {
         self.call(ProjectCall::Rename {
             thread: thread.to_owned(),

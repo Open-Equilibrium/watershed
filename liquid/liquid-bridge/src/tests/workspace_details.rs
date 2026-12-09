@@ -201,6 +201,7 @@ fn every_thread_state_and_transcript_kind_keeps_its_own_name_across_the_bridge()
             visited_ms: None,
             state: Some(state),
             placement: Placement::default(),
+            regenerating_title: false,
         });
         assert_eq!(summary.state, Some(expected));
     }

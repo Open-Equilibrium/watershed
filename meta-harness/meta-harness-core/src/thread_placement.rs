@@ -16,6 +16,7 @@ pub struct Placement {
     pub snoozed_until_ms: Option<u64>,
     pub raised_hand: bool,
     pub completed_run: bool,
+    pub active_order_key: String,
 }
 
 pub(crate) fn of(thread: &Value) -> Placement {
@@ -95,7 +96,42 @@ pub(crate) fn of(thread: &Value) -> Placement {
         raised_hand: approval || question || guest || failed,
         completed_run: !thread["latestRunCompletedAt"].is_null()
             && !matches!(thread["status"].as_str(), Some("interrupted" | "cancelled")),
+        active_order_key: thread["activeOrderKey"].as_str().map_or_else(
+            || {
+                active_key_at(
+                    created
+                        .unwrap_or(0)
+                        .max(millis(&thread["unsettledAt"]).unwrap_or(0)),
+                )
+            },
+            str::to_owned,
+        ),
     }
+}
+
+const IMPLIED_WIDTH: u32 = 10;
+
+pub(crate) fn active_key_at(ms: u64) -> String {
+    let max = 26u64.pow(IMPLIED_WIDTH) - 1;
+    let mut value = max - ms.min(max);
+    let mut digits = vec![0u8; IMPLIED_WIDTH as usize];
+    for slot in digits.iter_mut().rev() {
+        *slot = PIN_DIGITS[(value % 26) as usize];
+        value /= 26;
+    }
+    format!("{TIER}{}n", String::from_utf8(digits).unwrap_or_default())
+}
+
+pub(crate) fn key_within(
+    before: Option<&str>,
+    after: Option<&str>,
+    top: Option<String>,
+) -> Option<String> {
+    let lower = match (before, top) {
+        (None, Some(top)) if after.is_none_or(|after| top.as_str() < after) => Some(top),
+        (before, _) => before.map(str::to_owned),
+    };
+    key_between(lower.as_deref(), after)
 }
 
 const PIN_DIGITS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
@@ -326,7 +362,32 @@ mod tests {
 
 #[cfg(test)]
 mod pin_order_tests {
-    use super::{key_between, top_of_pinned_run};
+    use super::{active_key_at, key_between, key_within, of, top_of_pinned_run};
+    use serde_json::json;
+
+    #[test]
+    fn an_unarranged_active_thread_takes_t3s_implied_key_from_its_newest_anchor() {
+        assert_eq!(active_key_at(0), "0zzzzzzzzzzn");
+        assert_eq!(active_key_at(1_765_270_800_000), "0zrofpkdystn");
+        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z",
+            "unsettledAt": "1970-01-01T00:00:00Z"}));
+        assert_eq!(implied.active_order_key, "0zrofpkdystn");
+        let arranged = of(&json!({"createdAt": "2025-12-09T09:00:00Z",
+            "activeOrderKey": "0m"}));
+        assert_eq!(arranged.active_order_key, "0m");
+    }
+
+    #[test]
+    fn a_drop_at_the_top_of_active_leaves_room_above_for_threads_that_return() {
+        let top = active_key_at(1_765_270_800_000);
+        let first = active_key_at(1_765_000_000_000);
+        let key = key_within(None, Some(&first), Some(top.clone())).unwrap();
+        assert!(top < key && key < first, "{top} < {key} < {first}");
+        assert_eq!(
+            key_within(Some("0h"), Some("0n"), Some(top)),
+            key_between(Some("0h"), Some("0n"))
+        );
+    }
 
     #[test]
     fn a_key_between_two_neighbours_sorts_between_them_and_a_disordered_pair_has_none() {

@@ -320,6 +320,39 @@ extension SessionActions on SessionState {
     await loadStart();
   }, 'snooze the thread');
 
+  Future<void> reorderThread({
+    required String? address,
+    required String root,
+    required String id,
+    required bool pinned,
+    String? before,
+    String? after,
+  }) => _act(() async {
+    await _connected(address)
+        .reorderThread(root, id, pinned: pinned, before: before, after: after);
+    await loadStart();
+  }, pinned ? 'reorder pinned threads' : 'reorder active threads');
+
+  Future<List<BridgeHostProject>> hostProjectsOf(String? address) =>
+      _connected(address).hostProjects();
+
+  Future<bool> moveThread({
+    required String? address,
+    required String root,
+    required String id,
+    required String? target,
+  }) async {
+    try {
+      await _connected(address).moveThread(root, id, target);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not change the workspace. $error');
+      return false;
+    }
+    notify(NoticeLevel.info, 'Thread workspace updated');
+    await loadStart();
+    return true;
+  }
+
   Future<void> toggleOpenPin() => _changeOpen(
     (placement) =>
         placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
