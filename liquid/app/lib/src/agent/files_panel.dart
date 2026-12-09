@@ -131,7 +131,7 @@ class _FilesPanelState extends State<FilesPanel> {
   bool _notebook = false;
   String? _noPreview;
   final _unsaved = ValueNotifier(false);
-  Future<bool> _writes = Future.value(true);
+  Future<Object?> _writes = Future.value();
   VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
@@ -225,14 +225,24 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
-  Future<bool> _write(String path, String text) {
-    final done = _writes.then((_) async {
+  Future<FileWrite> _write(String path, String text, String baseline) {
+    final done = _writes.then<FileWrite>((_) async {
       try {
+        final current = await widget.session.readFile(path);
+        if (current.text != baseline) {
+          if (mounted) {
+            widget.onError(
+              '$path changed on disk, so it shows the new version. Your last '
+              'edits were not saved.',
+            );
+          }
+          return (written: false, disk: current.text);
+        }
         await widget.session.writeFile(path, text);
-        return true;
+        return (written: true, disk: null);
       } on Object {
         if (mounted) widget.onError('Could not save file. Please try again.');
-        return false;
+        return (written: false, disk: null);
       }
     });
     _writes = done;
@@ -542,9 +552,13 @@ class _FilesPanelState extends State<FilesPanel> {
                       path: file.path,
                       text: file.text,
                       line: _takeLine(),
-                      write: (text) => _write(file.path, text),
+                      write: (text, baseline) =>
+                          _write(file.path, text, baseline),
                       unsaved: _unsaved,
                       register: (flush) => _flushEditor = flush,
+                      unregister: (flush) {
+                        if (_flushEditor == flush) _flushEditor = null;
+                      },
                     ),
             ),
           ],

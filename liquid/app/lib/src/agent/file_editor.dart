@@ -8,6 +8,8 @@ import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
 
 const _saveAfter = Duration(milliseconds: 500);
+
+typedef FileWrite = ({bool written, String? disk});
 const _gutter = 44.0;
 
 class FileEditor extends StatefulWidget {
@@ -19,14 +21,16 @@ class FileEditor extends StatefulWidget {
     required this.write,
     required this.unsaved,
     required this.register,
+    required this.unregister,
   });
 
   final String path;
   final String text;
   final int? line;
-  final Future<bool> Function(String text) write;
+  final Future<FileWrite> Function(String text, String baseline) write;
   final ValueNotifier<bool> unsaved;
-  final void Function(VoidCallback? flush) register;
+  final ValueChanged<VoidCallback> register;
+  final ValueChanged<VoidCallback> unregister;
 
   @override
   State<FileEditor> createState() => _FileEditorState();
@@ -57,7 +61,7 @@ class _FileEditorState extends State<FileEditor> {
   @override
   void dispose() {
     _flush();
-    widget.register(null);
+    widget.unregister(_flush);
     _text.dispose();
     _vertical.dispose();
     super.dispose();
@@ -86,9 +90,21 @@ class _FileEditorState extends State<FileEditor> {
     if (text == _sent) return;
     _sent = text;
     unawaited(
-      widget.write(text).then((written) {
-        if (written) {
+      widget.write(text, _saved).then((result) {
+        if (result.written) {
           _saved = text;
+        } else if (result.disk case final disk?) {
+          _saved = disk;
+          _sent = disk;
+          if (mounted) {
+            _seen = disk;
+            _text.value = TextEditingValue(
+              text: disk,
+              selection: TextSelection.collapsed(
+                offset: _text.selection.baseOffset.clamp(0, disk.length),
+              ),
+            );
+          }
         } else if (_sent == text) {
           _sent = _saved;
         }

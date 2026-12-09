@@ -317,6 +317,56 @@ void main() {
     expect(session.files['a.dart'], 'edited\n');
   });
 
+  testWidgets('every switch between edited files saves the edit first', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..files.addAll({'a.dart': 'a\n', 'b.dart': 'b\n'});
+    final files = FilesController();
+    await _pump(tester, session, files);
+    for (final (path, next) in [
+      ('a.dart', 'b.dart'),
+      ('b.dart', 'a.dart'),
+      ('a.dart', 'b.dart'),
+    ]) {
+      files.open(path);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('file editor')), '$path!\n');
+      files.open(next);
+      await tester.pumpAndSettle();
+      expect(session.files[path], '$path!\n', reason: path);
+      expect(
+        session.calls.lastIndexOf('write file $path'),
+        lessThan(session.calls.lastIndexOf('read file $next')),
+        reason: path,
+      );
+    }
+  });
+
+  testWidgets(
+    'a file changed on disk since it was read is shown again, not overwritten',
+    (tester) async {
+      final session = FakeSession()..files['a.dart'] = 'a\n';
+      final errors = <String>[];
+      final files = FilesController();
+      await _pump(tester, session, files, onError: errors.add);
+      files.open('a.dart');
+      await tester.pumpAndSettle();
+      session.files['a.dart'] = 'agent\n';
+      await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(session.calls, isNot(contains('write file a.dart')));
+      expect(session.files['a.dart'], 'agent\n');
+      expect(find.text('agent\n'), findsOneWidget);
+      expect(find.byKey(const Key('file unsaved')), findsNothing);
+      expect(errors, [
+        'a.dart changed on disk, so it shows the new version. Your last '
+            'edits were not saved.',
+      ]);
+    },
+  );
+
   testWidgets('a read-only or cut-off file cannot be edited', (tester) async {
     final session = FakeSession()
       ..files.addAll({'locked.txt': 'x\n', 'big.log': 'y\n'})
