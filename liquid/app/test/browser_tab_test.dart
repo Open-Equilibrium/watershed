@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
 import 'fake_backend.dart';
@@ -597,6 +598,34 @@ void main() {
     expect(
       tester.getSemantics(find.text('1/3')),
       matchesSemantics(isLiveRegion: true),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('the … menu is named Preview menu, with a vertical ellipsis, '
+      'and its Find on page row shows ⌘F without an icon', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    expectOne(find.bySemanticsLabel('Preview menu'));
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byKey(const Key('browser menu')),
+              matching: find.byType(Icon),
+            ),
+          )
+          .icon,
+      LucideIcons.ellipsisVertical,
+    );
+    await openMenu(tester);
+    expectOne(find.text('⌘F'));
+    expectNone(
+      find.descendant(
+        of: find.byKey(const Key('browser find')),
+        matching: find.byType(Icon),
+      ),
     );
     semantics.dispose();
   });

@@ -381,7 +381,8 @@ class _BrowserTabState extends State<BrowserTab> {
                     MenuButton<VoidCallback>(
                       key: const Key('browser menu'),
                       tooltip: 'More',
-                      icon: LucideIcons.ellipsis,
+                      semanticsLabel: 'Preview menu',
+                      icon: LucideIcons.ellipsisVertical,
                       end: true,
                       width: 220,
                       listenable: widget.page,
@@ -389,8 +390,14 @@ class _BrowserTabState extends State<BrowserTab> {
                       entries: (choose) => [
                         MenuRow(
                           key: const Key('browser find'),
-                          icon: LucideIcons.search,
                           label: 'Find on page',
+                          trailing: Text(
+                            Fixed.browserFind.display,
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
+                              color: ws.textFaint,
+                            ),
+                          ),
                           disabledReason: 'Open a page first.',
                           onTap: url == null ? null : () => choose(_openFind),
                         ),

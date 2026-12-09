@@ -542,6 +542,7 @@ class MenuButton<T> extends StatefulWidget {
     this.icon,
     this.trigger,
     this.tooltip,
+    this.semanticsLabel,
     this.enabled = true,
     this.width = 200,
     this.end = false,
@@ -557,6 +558,7 @@ class MenuButton<T> extends StatefulWidget {
   final List<MenuEntry> Function(ValueChanged<T> choose) entries;
   final ValueChanged<T>? onSelected;
   final String? tooltip;
+  final String? semanticsLabel;
   final bool enabled;
   final double width;
   final bool end;
@@ -614,6 +616,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
       trigger = LiquidIconButton(
         icon: icon,
         tooltip: widget.tooltip ?? '',
+        semanticsLabel: widget.semanticsLabel,
         onPressed: onTap,
         focusNode: _trigger,
       );

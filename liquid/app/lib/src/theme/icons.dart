@@ -39,6 +39,7 @@ abstract final class LucideIcons {
   static const gitPullRequest = IconData(0xe0e5, fontFamily: _family);
   static const undo2 = IconData(0xe2a1, fontFamily: _family);
   static const ellipsis = IconData(0xe0b6, fontFamily: _family);
+  static const ellipsisVertical = IconData(0xe0b7, fontFamily: _family);
   static const file = IconData(0xe0c0, fontFamily: _family);
   static const table = IconData(0xe17d, fontFamily: _family);
   static const appWindow = IconData(0xe426, fontFamily: _family);
