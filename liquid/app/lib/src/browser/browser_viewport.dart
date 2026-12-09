@@ -141,6 +141,14 @@ DeviceSize resizeFreeform(
   return (width: width, height: height);
 }
 
+({double slack, double scroll}) westFollow({
+  required double slack,
+  required double scroll,
+  required double inward,
+}) => inward >= 0
+    ? (slack: slack + inward, scroll: scroll)
+    : (slack: slack, scroll: scroll - inward);
+
 double _fromEnd(double start, double pointer, double available) {
   final startEdge = start < available ? (available + start) / 2 : start;
   final targetEdge = startEdge + pointer;

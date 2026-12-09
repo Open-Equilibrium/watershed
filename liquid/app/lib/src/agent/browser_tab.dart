@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
 import 'browser_annotation_box.dart';
+import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_zoom.dart';
 
@@ -433,12 +434,13 @@ class _BrowserTabState extends State<BrowserTab> {
                     child: Offstage(
                       offstage: anchor == null,
                       child: ListenableBuilder(
-                        listenable: _deviceScroll.changes,
+                        listenable: _deviceScroll,
                         builder: (context, child) => CustomSingleChildLayout(
                           delegate: BrowserAnnotationLayout(
                             anchor ?? Rect.zero,
                             viewport,
                             _deviceScroll.offset,
+                            _deviceScroll.slackFor(viewport),
                           ),
                           child: child,
                         ),

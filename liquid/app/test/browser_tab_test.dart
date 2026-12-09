@@ -817,6 +817,34 @@ void main() {
     );
   });
 
+  testWidgets('a west drag on a frame larger than the panel moves its west '
+      'edge with the pointer, and back, and keeps the east edge in place', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    final west = tester.getRect(
+      find.byKey(const Key('viewport resize west rail')),
+    );
+    await tester.dragFrom(Offset(west.center.dx, 300), const Offset(60, 0));
+    await tester.pumpAndSettle();
+    final inward = tester.getRect(find.byKey(const Key('browser view')));
+    expect(inward.left - before.left, closeTo(60, 0.5));
+    expect(inward.right, closeTo(before.right, 0.5));
+    final back = tester.getRect(
+      find.byKey(const Key('viewport resize west rail')),
+    );
+    await tester.dragFrom(Offset(back.center.dx, 300), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    final outward = tester.getRect(find.byKey(const Key('browser view')));
+    expect(outward.left, closeTo(before.left, 0.5));
+    expect(outward.right, closeTo(before.right, 0.5));
+  });
+
   testWidgets('a device preset lays the page out at its size, and Responsive '
       'keeps that size', (tester) async {
     await show(tester);
@@ -1025,6 +1053,24 @@ void main() {
     expectNone(find.text('840 × 514'));
   });
 
+  testWidgets('an arrow key on a focused west handle of a frame larger than '
+      'the panel moves the west edge by the step, and the east edge stays', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tap(tester, find.byKey(const Key('device preset')));
+    await tap(tester, find.text('iPad Pro'));
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    await tabTo(tester, find.byKey(const Key('viewport resize west')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final after = tester.getRect(find.byKey(const Key('browser view')));
+    expect(after.left - before.left, closeTo(10, 0.5));
+    expect(after.right, closeTo(before.right, 0.5));
+  });
+
   testWidgets('a drag under the aspect-ratio lock keeps the ratio', (
     tester,
   ) async {
@@ -1072,6 +1118,23 @@ void main() {
     final box = tester.getRect(find.byKey(const Key('browser annotation box')));
     expect(box.left, closeTo(element.right + 8, 0.5));
     expect(box.top, closeTo(element.top, 0.5));
+  });
+
+  testWidgets('an east drag on a frame larger than the panel moves its east '
+      'edge with the pointer', (tester) async {
+    await show(tester);
+    await showSized(tester, '900', '400');
+    await tester.dragFrom(const Offset(800, 300), const Offset(-100, 0));
+    await tester.pumpAndSettle();
+    final before = tester.getRect(find.byKey(const Key('browser view')));
+    final east = tester.getRect(
+      find.byKey(const Key('viewport resize east rail')),
+    );
+    await tester.dragFrom(east.center, const Offset(30, 0));
+    await tester.pumpAndSettle();
+    final after = tester.getRect(find.byKey(const Key('browser view')));
+    expect(after.right - before.right, closeTo(30, 0.5));
+    expect(after.left, closeTo(before.left, 0.5));
   });
 
   Future<void> tabToWithoutSettling(WidgetTester tester, Finder target) async {

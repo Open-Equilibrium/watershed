@@ -13,11 +13,52 @@ const _reach = 4.0;
 const _gripFade = Duration(milliseconds: 150);
 const _stepSettle = Duration(milliseconds: 150);
 
+class DeviceScroll extends ChangeNotifier {
+  DeviceScroll() {
+    vertical.addListener(notifyListeners);
+    horizontal.addListener(notifyListeners);
+  }
+
+  final vertical = ScrollController();
+  final horizontal = ScrollController();
+  DeviceViewport? _slackOf;
+  var _slack = 0.0;
+
+  Offset get offset => Offset(
+    horizontal.hasClients ? horizontal.offset : 0.0,
+    vertical.hasClients ? vertical.offset : 0.0,
+  );
+
+  double slackFor(DeviceViewport? viewport) =>
+      viewport != null && viewport == _slackOf ? _slack : 0.0;
+
+  void place(
+    DeviceViewport viewport, {
+    required double slack,
+    required double scroll,
+  }) {
+    _slackOf = viewport;
+    _slack = slack;
+    notifyListeners();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (horizontal.hasClients) horizontal.jumpTo(scroll);
+    });
+  }
+
+  @override
+  void dispose() {
+    vertical.dispose();
+    horizontal.dispose();
+    super.dispose();
+  }
+}
+
 class DeviceResizeHandles extends StatefulWidget {
   const DeviceResizeHandles({
     super.key,
     required this.viewport,
     required this.drawn,
+    required this.scroll,
     required this.area,
     required this.aspectRatio,
     required this.onChanged,
@@ -25,6 +66,7 @@ class DeviceResizeHandles extends StatefulWidget {
 
   final DeviceViewport viewport;
   final Rect drawn;
+  final DeviceScroll scroll;
   final Size area;
   final double? aspectRatio;
   final ValueChanged<DeviceViewport> onChanged;
@@ -34,7 +76,14 @@ class DeviceResizeHandles extends StatefulWidget {
 }
 
 class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
-  ({DeviceResizeEdge edge, Offset from, DeviceViewport start})? _drag;
+  ({
+    DeviceResizeEdge edge,
+    Offset from,
+    DeviceViewport start,
+    double slack,
+    double scroll,
+  })?
+  _drag;
   DeviceResizeEdge? _hovered;
   DeviceResizeEdge? _focused;
   Timer? _stepEnd;
@@ -53,7 +102,13 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   }
 
   void _start(DeviceResizeEdge edge, DragStartDetails details) => setState(() {
-    _drag = (edge: edge, from: details.globalPosition, start: widget.viewport);
+    _drag = (
+      edge: edge,
+      from: details.globalPosition,
+      start: widget.viewport,
+      slack: widget.scroll.slackFor(widget.viewport),
+      scroll: widget.scroll.offset.dx,
+    );
   });
 
   void _update(DragUpdateDetails details) {
@@ -67,11 +122,32 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       drag.edge,
       aspectRatio: widget.aspectRatio,
     );
-    widget.onChanged(
+    _resized(
+      drag.edge,
+      start,
       size.width == start.width && size.height == start.height
           ? start
           : (width: size.width, height: size.height, preset: null),
+      drag.slack,
+      drag.scroll,
     );
+  }
+
+  void _resized(
+    DeviceResizeEdge edge,
+    DeviceViewport start,
+    DeviceViewport next,
+    double slack,
+    double scroll,
+  ) {
+    widget.onChanged(next);
+    if (edge.sx >= 0 || start.width <= widget.area.width) return;
+    final moved = westFollow(
+      slack: slack,
+      scroll: scroll,
+      inward: (start.width - next.width).toDouble(),
+    );
+    widget.scroll.place(next, slack: moved.slack, scroll: moved.scroll);
   }
 
   void _finish() => setState(() => _drag = null);
@@ -97,7 +173,13 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       aspectRatio: widget.aspectRatio,
     );
     if (size.width != start.width || size.height != start.height) {
-      widget.onChanged((width: size.width, height: size.height, preset: null));
+      _resized(
+        edge,
+        start,
+        (width: size.width, height: size.height, preset: null),
+        widget.scroll.slackFor(start),
+        widget.scroll.offset.dx,
+      );
       _stepped();
     }
     return KeyEventResult.handled;

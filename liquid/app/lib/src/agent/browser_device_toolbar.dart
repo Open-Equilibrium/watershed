@@ -29,29 +29,15 @@ Size _frameArea(Size panel) => Size(
   math.max(0.0, panel.height - _frameInset),
 );
 
-Offset deviceFrameOrigin(DeviceViewport viewport, Size panel) {
+Offset deviceFrameOrigin(DeviceViewport viewport, Size panel, double slack) {
   final area = _frameArea(panel);
   return Offset(
-    _frameInset + math.max(0.0, (area.width - viewport.width) / 2),
+    _frameInset +
+        (viewport.width > area.width
+            ? slack
+            : math.max(0.0, (area.width - viewport.width) / 2)),
     math.max(0.0, (area.height - viewport.height) / 2),
   );
-}
-
-class DeviceScroll {
-  final vertical = ScrollController();
-  final horizontal = ScrollController();
-
-  Listenable get changes => Listenable.merge([vertical, horizontal]);
-
-  Offset get offset => Offset(
-    horizontal.hasClients ? horizontal.offset : 0.0,
-    vertical.hasClients ? vertical.offset : 0.0,
-  );
-
-  void dispose() {
-    vertical.dispose();
-    horizontal.dispose();
-  }
 }
 
 class DeviceViewportFrame extends StatelessWidget {
@@ -71,53 +57,57 @@ class DeviceViewportFrame extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final panel = box.biggest;
-      final origin = deviceFrameOrigin(viewport, panel);
-      final width = viewport.width.toDouble();
-      final height = viewport.height.toDouble();
-      final contentWidth = math.max(
-        panel.width,
-        origin.dx + width + deviceHandleRail,
-      );
-      final contentHeight = math.max(
-        panel.height,
-        origin.dy + height + deviceHandleRail,
-      );
-      return Stack(
-        children: [
-          SingleChildScrollView(
-            controller: scroll.vertical,
-            child: SizedBox(
-              height: contentHeight,
-              child: SingleChildScrollView(
-                controller: scroll.horizontal,
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: contentWidth,
-                  height: contentHeight,
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: origin.dx,
-                        top: origin.dy,
-                        child: SizedBox(
-                          width: width,
-                          height: height,
-                          child: child,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: scroll,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, box) {
+        final panel = box.biggest;
+        final origin = deviceFrameOrigin(
+          viewport,
+          panel,
+          scroll.slackFor(viewport),
+        );
+        final width = viewport.width.toDouble();
+        final height = viewport.height.toDouble();
+        final contentWidth = math.max(
+          panel.width,
+          origin.dx + width + deviceHandleRail,
+        );
+        final contentHeight = math.max(
+          panel.height,
+          origin.dy + height + deviceHandleRail,
+        );
+        return Stack(
+          children: [
+            SingleChildScrollView(
+              controller: scroll.vertical,
+              child: SizedBox(
+                height: contentHeight,
+                child: SingleChildScrollView(
+                  controller: scroll.horizontal,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: contentWidth,
+                    height: contentHeight,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: origin.dx,
+                          top: origin.dy,
+                          child: SizedBox(
+                            width: width,
+                            height: height,
+                            child: child,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: ListenableBuilder(
-              listenable: scroll.changes,
-              builder: (context, _) => DeviceResizeHandles(
+            Positioned.fill(
+              child: DeviceResizeHandles(
                 viewport: viewport,
                 drawn: Rect.fromLTWH(
                   origin.dx - scroll.offset.dx,
@@ -125,15 +115,16 @@ class DeviceViewportFrame extends StatelessWidget {
                   width,
                   height,
                 ),
+                scroll: scroll,
                 area: _frameArea(panel),
                 aspectRatio: aspectRatio,
                 onChanged: onChanged,
               ),
             ),
-          ),
-        ],
-      );
-    },
+          ],
+        );
+      },
+    ),
   );
 }
 
