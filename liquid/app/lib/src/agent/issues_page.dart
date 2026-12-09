@@ -85,30 +85,40 @@ class _IssuesPageState extends State<IssuesPage> {
     final scopes = _last?.scopes ?? const <BridgeIssueScope>[];
     if (scopes.isEmpty) return;
     final backend = widget.state.git.value.backend;
-    try {
-      final read = await Future.wait([
-        for (final scope in scopes.take(_choiceScopes))
-          backend.issueCandidates(scope),
-      ]);
-      final labels = {
-        for (final choices in read)
-          for (final label in choices.labels) label.value: label,
-      };
-      final people = {
-        for (final choices in read)
-          for (final person in choices.assignees) person.value: person,
-      };
-      if (mounted) {
-        _choices.value = BridgeIssueCandidates(
-          labels: labels.values.toList(),
-          assignees: people.values.toList(),
-          truncated: read.any((choices) => choices.truncated),
-        );
-      }
-    } on Object catch (error) {
+    Object? failed;
+    final answers = await Future.wait([
+      for (final scope in scopes.take(_choiceScopes))
+        backend
+            .issueCandidates(scope)
+            .then<BridgeIssueCandidates?>(
+              (choices) => choices,
+              onError: (Object error) {
+                failed = error;
+                return null;
+              },
+            ),
+    ]);
+    final read = answers.whereType<BridgeIssueCandidates>().toList();
+    if (read.isEmpty && failed != null) {
       widget.state.notify(
         NoticeLevel.error,
-        'The labels could not be read. $error',
+        'The labels could not be read. $failed',
+      );
+      return;
+    }
+    final labels = {
+      for (final choices in read)
+        for (final label in choices.labels) label.value: label,
+    };
+    final people = {
+      for (final choices in read)
+        for (final person in choices.assignees) person.value: person,
+    };
+    if (mounted) {
+      _choices.value = BridgeIssueCandidates(
+        labels: labels.values.toList(),
+        assignees: people.values.toList(),
+        truncated: read.any((choices) => choices.truncated),
       );
     }
   }

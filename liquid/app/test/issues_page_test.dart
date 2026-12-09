@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_views.dart';
@@ -279,5 +281,60 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('issue labels')));
     expect(git.calls.where((call) => call.startsWith('candidates')).length, 2);
+  });
+
+  testWidgets('an edit saved while a comment is posting still reaches the '
+      'tracker', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueDetail = detailOf();
+    final posting = Completer<void>();
+    git.gates['commentOnIssue'] = posting;
+    await tap(tester, find.text('Crash on start'));
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tester.tap(find.text('Comment'));
+    await tester.pump();
+    await tap(tester, find.byTooltip('Edit title'));
+    await tester.enterText(find.byKey(const Key('issue title')), 'Crash');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    posting.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls, contains('issue 7 comment On it.'));
+    expect(git.calls, contains('issue 7 update title=Crash'));
+  });
+
+  testWidgets('filter choices merge the trackers that answer and skip one '
+      'that fails', (tester) async {
+    final listing = listingOf([issueOf(number: 7, title: 'Crash on start')]);
+    final git = await pumpPage(
+      tester,
+      listing: BridgeIssueListing(
+        issues: listing.issues,
+        problems: const [],
+        projects: listing.projects,
+        scopes: [
+          ...listing.scopes,
+          const BridgeIssueScope(
+            projectId: 'project-2',
+            tracker: 'github',
+            host: 'github.com',
+            scope: 'owner/web',
+          ),
+        ],
+      ),
+    );
+    git
+      ..issueChoices = const BridgeIssueCandidates(
+        labels: [BridgeIssueChoice(value: 'perf', shown: 'perf')],
+        assignees: [],
+        truncated: false,
+      )
+      ..failures['issueCandidates'] = StateError('no token');
+    await tap(tester, find.byKey(const Key('issue filters')));
+    await tap(tester, find.text('Labels'));
+    expectOne(find.text('perf'));
   });
 }

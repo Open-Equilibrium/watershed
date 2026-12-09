@@ -92,17 +92,19 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() call, String failure) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await call();
-      widget.onChanged();
-    } on Object catch (error) {
-      widget.state.notify(NoticeLevel.error, '$failure. $error');
-    }
-    if (mounted) setState(() => _busy = false);
-  }
+  Future<void> _queue = Future.value();
+
+  Future<void> _run(Future<void> Function() call, String failure) =>
+      _queue = _queue.then((_) async {
+        if (mounted) setState(() => _busy = true);
+        try {
+          await call();
+          widget.onChanged();
+        } on Object catch (error) {
+          widget.state.notify(NoticeLevel.error, '$failure. $error');
+        }
+        if (mounted) setState(() => _busy = false);
+      });
 
   Future<void> _loadOlder() async {
     final cursor = _cursor;
