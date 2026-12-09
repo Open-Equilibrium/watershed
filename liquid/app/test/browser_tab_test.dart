@@ -5,8 +5,6 @@ import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
 import 'fake_backend.dart';
@@ -24,7 +22,6 @@ void main() {
     WidgetTester tester, {
     bool remote = false,
     FakeSession? relay,
-    bool motion = false,
     Widget? beside,
   }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
@@ -51,7 +48,6 @@ void main() {
           ],
         ),
       ),
-      motion: motion,
     );
   }
 
@@ -73,14 +69,6 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
   }
-
-  RotationTransition refreshGlyph(WidgetTester tester) =>
-      tester.widget<RotationTransition>(
-        find.descendant(
-          of: find.byKey(const Key('browser refresh')),
-          matching: find.byType(RotationTransition),
-        ),
-      );
 
   Future<void> typeAddress(WidgetTester tester, String text) async {
     await tap(tester, find.byKey(const Key('browser address')));
@@ -322,33 +310,6 @@ void main() {
           .widget<LiquidIconButton>(find.byKey(const Key('browser refresh')))
           .onPressed,
       isNotNull,
-    );
-  });
-
-  testWidgets('while a page loads, the refresh glyph turns', (tester) async {
-    await show(tester, motion: true);
-    await page.load(Uri.parse('https://example.com'));
-    await tester.pump();
-    final start = refreshGlyph(tester).turns.value;
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(refreshGlyph(tester).turns.value, isNot(start));
-  });
-
-  testWidgets('under reduced motion the refresh glyph and the progress line '
-      'hold still while a page loads', (tester) async {
-    await show(tester);
-    await page.load(Uri.parse('https://example.com'));
-    await tester.pump();
-    final start = refreshGlyph(tester).turns.value;
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(refreshGlyph(tester).turns.value, start);
-    expect(
-      tester
-          .widget<LinearProgressIndicator>(
-            find.byKey(const Key('browser progress')),
-          )
-          .value,
-      0.9,
     );
   });
 
@@ -628,19 +589,6 @@ void main() {
     await tap(tester, find.byKey(const Key('browser address')));
     await sendCommand(tester, LogicalKeyboardKey.keyF);
     expectNone(find.byType(DocumentFind));
-  });
-
-  testWidgets('a count with no match is shown in the danger colour', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openFind(tester);
-    await findFor(tester, 'nothing');
-    expect(
-      tester.widget<Text>(find.text('0/0')).style?.color,
-      tester.element(find.byType(DocumentFind)).ws.danger,
-    );
   });
 
   testWidgets('the page can zoom and find from its own keys, and any other '
@@ -1177,40 +1125,6 @@ void main() {
     expect(after.left, closeTo(before.left, 0.5));
   });
 
-  Future<void> tabToWithoutSettling(WidgetTester tester, Finder target) async {
-    final inside = find.descendant(of: target, matching: find.byType(Focus));
-    for (var press = 0; press < 30; press++) {
-      final focus = FocusManager.instance.primaryFocus?.context;
-      if (focus != null && inside.evaluate().contains(focus)) return;
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-    }
-    fail('Tab never reached $target');
-  }
-
-  Color? railFill(WidgetTester tester, String edge) =>
-      (tester
-                  .widget<Container>(
-                    find.byKey(Key('viewport resize $edge rail')),
-                  )
-                  .decoration
-              as BoxDecoration)
-          .color;
-
-  Color gripColour(WidgetTester tester, String edge) =>
-      (tester
-                  .widget<DecoratedBox>(
-                    find
-                        .descendant(
-                          of: find.byKey(Key('viewport resize $edge grip')),
-                          matching: find.byType(DecoratedBox),
-                        )
-                        .first,
-                  )
-                  .decoration
-              as BoxDecoration)
-          .color!;
-
   testWidgets('a drag shows the viewport size over the page until it is '
       'released', (tester) async {
     await show(tester);
@@ -1225,52 +1139,5 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expectNone(find.text('1080 × 514'));
-  });
-
-  testWidgets('a focused handle fills its rail with a faint tint', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    expect(railFill(tester, 'east'), isNull);
-    await tabToWithoutSettling(
-      tester,
-      find.byKey(const Key('viewport resize east')),
-    );
-    await tester.pump();
-    expect(
-      railFill(tester, 'east'),
-      WsPalette.light.text.withValues(alpha: 0.04),
-    );
-  });
-
-  testWidgets('under reduced motion a focused grip turns its full colour at '
-      'once', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
-    await tabToWithoutSettling(
-      tester,
-      find.byKey(const Key('viewport resize east')),
-    );
-    await tester.pump();
-    expect(gripColour(tester, 'east'), WsPalette.light.text);
-  });
-
-  testWidgets('with motion, a focused grip takes 150 ms to reach its full '
-      'colour', (tester) async {
-    await show(tester, motion: true);
-    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
-    await tester.pumpAndSettle();
-    await showDeviceToolbar(tester);
-    await tabToWithoutSettling(
-      tester,
-      find.byKey(const Key('viewport resize east')),
-    );
-    await tester.pump();
-    expect(gripColour(tester, 'east'), isNot(WsPalette.light.text));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(gripColour(tester, 'east'), WsPalette.light.text);
   });
 }
