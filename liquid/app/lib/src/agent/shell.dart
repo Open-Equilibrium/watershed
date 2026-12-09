@@ -8,6 +8,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import 'right_panel.dart';
 import '../text.dart';
@@ -133,7 +134,10 @@ class _AgentShellState extends State<AgentShell> {
   final _rightTab = ValueNotifier<RightTab?>(null);
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
-  BrowserPage? _browser;
+  StreamSubscription<String>? _archived;
+  late final _browsers = BrowserPages(
+    widget.browserEngine ?? webKitBrowserEngine,
+  );
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -202,6 +206,9 @@ class _AgentShellState extends State<AgentShell> {
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.skillsOffer.addListener(_offeredSkills);
+      state.threadDeleted.addListener(_threadDeleted);
+      _archived = state.threadArchived.listen(_threadArchived);
+      state.threadStarted.addListener(_threadStarted);
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
@@ -341,12 +348,15 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.skillsOffer.removeListener(_offeredSkills);
+    widget.state?.threadDeleted.removeListener(_threadDeleted);
+    unawaited(_archived?.cancel());
+    widget.state?.threadStarted.removeListener(_threadStarted);
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
     _page.dispose();
     _terminals?.dispose();
-    _browser?.dispose();
+    _browsers.disposeAll();
     _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
@@ -414,8 +424,22 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  BrowserPage _browserPage() =>
-      _browser ??= BrowserPage(widget.browserEngine ?? webKitBrowserEngine);
+  BrowserPage _browserPage() => _browsers.pageOf(widget.state?.session?.id);
+
+  void _threadDeleted() {
+    final id = widget.state?.threadDeleted.value;
+    if (id != null) _browsers.discard(id);
+  }
+
+  void _threadArchived(String id) {
+    if (id != widget.state?.session?.id) _browsers.discard(id);
+    setState(() {});
+  }
+
+  void _threadStarted() {
+    final id = widget.state?.threadStarted.value;
+    if (id != null) _browsers.move(null, id);
+  }
 
   void _selectRight(RightTab tab) {
     _showSession();
@@ -943,7 +967,11 @@ class _AgentShellState extends State<AgentShell> {
             children: [
               Positioned.fill(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([_rightTab, state.readingChat]),
+                  listenable: Listenable.merge([
+                    _rightTab,
+                    state.readingChat,
+                    state.threadId,
+                  ]),
                   builder: (context, _) {
                     final tab = _rightTab.value;
                     final input = KeyedSubtree(
@@ -987,6 +1015,10 @@ class _AgentShellState extends State<AgentShell> {
                                       state.notify(NoticeLevel.error, text),
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
+                                  onAnnotate: (pick) => state.annotate(
+                                    pick.annotation,
+                                    send: pick.send,
+                                  ),
                                 ),
                                 RightTab.terminal =>
                                   switch (_threadTerminals()) {

@@ -385,6 +385,8 @@ abstract class RustLibApi extends BaseApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   });
 
   Future<AgentSession> crateApiSessionAgentProjectStartBuiltIn({
@@ -395,6 +397,8 @@ abstract class RustLibApi extends BaseApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   });
 
   Future<void> crateApiSessionAgentSessionAnswer({
@@ -591,6 +595,7 @@ abstract class RustLibApi extends BaseApi {
     required bool steer,
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   });
 
   Future<void> crateApiSessionAgentSessionSendQueuedNow({
@@ -3306,6 +3311,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -3321,6 +3328,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(worktree, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
+          sse_encode_list_bridge_review_comment(reviewComments, serializer);
+          sse_encode_list_bridge_preview_annotation(
+            previewAnnotations,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3342,6 +3354,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           worktree,
           permissions,
           attachments,
+          reviewComments,
+          previewAnnotations,
         ],
         apiImpl: this,
       ),
@@ -3359,6 +3373,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "worktree",
           "permissions",
           "attachments",
+          "reviewComments",
+          "previewAnnotations",
         ],
       );
 
@@ -3371,6 +3387,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -3386,6 +3404,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(worktree, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
+          sse_encode_list_bridge_review_comment(reviewComments, serializer);
+          sse_encode_list_bridge_preview_annotation(
+            previewAnnotations,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3407,6 +3430,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           worktree,
           permissions,
           attachments,
+          reviewComments,
+          previewAnnotations,
         ],
         apiImpl: this,
       ),
@@ -3424,6 +3449,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "worktree",
           "permissions",
           "attachments",
+          "reviewComments",
+          "previewAnnotations",
         ],
       );
 
@@ -4981,6 +5008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required bool steer,
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4994,6 +5022,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_bool(steer, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
           sse_encode_list_bridge_review_comment(reviewComments, serializer);
+          sse_encode_list_bridge_preview_annotation(
+            previewAnnotations,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5006,7 +5038,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionSendConstMeta,
-        argValues: [that, text, steer, attachments, reviewComments],
+        argValues: [
+          that,
+          text,
+          steer,
+          attachments,
+          reviewComments,
+          previewAnnotations,
+        ],
         apiImpl: this,
       ),
     );
@@ -5015,7 +5054,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentSessionSendConstMeta =>
       const TaskConstMeta(
         debugName: "AgentSession_send",
-        argNames: ["that", "text", "steer", "attachments", "reviewComments"],
+        argNames: [
+          "that",
+          "text",
+          "steer",
+          "attachments",
+          "reviewComments",
+          "previewAnnotations",
+        ],
       );
 
   @override
@@ -12474,6 +12520,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgePreviewAnnotation(
+      pageUrl: dco_decode_String(arr[0]),
+      pageTitle: dco_decode_opt_String(arr[1]),
+      comment: dco_decode_String(arr[2]),
+      elements: dco_decode_list_bridge_preview_element(arr[3]),
+    );
+  }
+
+  @protected
+  BridgePreviewElement dco_decode_bridge_preview_element(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return BridgePreviewElement(
+      id: dco_decode_String(arr[0]),
+      selector: dco_decode_opt_String(arr[1]),
+      tagName: dco_decode_String(arr[2]),
+      htmlPreview: dco_decode_String(arr[3]),
+      styles: dco_decode_String(arr[4]),
+      rect: dco_decode_bridge_preview_rect(arr[5]),
+    );
+  }
+
+  @protected
+  BridgePreviewRect dco_decode_bridge_preview_rect(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgePreviewRect(
+      x: dco_decode_f_64(arr[0]),
+      y: dco_decode_f_64(arr[1]),
+      width: dco_decode_f_64(arr[2]),
+      height: dco_decode_f_64(arr[3]),
+    );
+  }
+
+  @protected
   BridgeProjectAction dco_decode_bridge_project_action(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -14209,6 +14299,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgePathEntry> dco_decode_list_bridge_path_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_path_entry).toList();
+  }
+
+  @protected
+  List<BridgePreviewAnnotation> dco_decode_list_bridge_preview_annotation(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_preview_annotation)
+        .toList();
+  }
+
+  @protected
+  List<BridgePreviewElement> dco_decode_list_bridge_preview_element(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_preview_element)
+        .toList();
   }
 
   @protected
@@ -18098,6 +18208,61 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgePreviewAnnotation sse_decode_bridge_preview_annotation(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pageUrl = sse_decode_String(deserializer);
+    var var_pageTitle = sse_decode_opt_String(deserializer);
+    var var_comment = sse_decode_String(deserializer);
+    var var_elements = sse_decode_list_bridge_preview_element(deserializer);
+    return BridgePreviewAnnotation(
+      pageUrl: var_pageUrl,
+      pageTitle: var_pageTitle,
+      comment: var_comment,
+      elements: var_elements,
+    );
+  }
+
+  @protected
+  BridgePreviewElement sse_decode_bridge_preview_element(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_selector = sse_decode_opt_String(deserializer);
+    var var_tagName = sse_decode_String(deserializer);
+    var var_htmlPreview = sse_decode_String(deserializer);
+    var var_styles = sse_decode_String(deserializer);
+    var var_rect = sse_decode_bridge_preview_rect(deserializer);
+    return BridgePreviewElement(
+      id: var_id,
+      selector: var_selector,
+      tagName: var_tagName,
+      htmlPreview: var_htmlPreview,
+      styles: var_styles,
+      rect: var_rect,
+    );
+  }
+
+  @protected
+  BridgePreviewRect sse_decode_bridge_preview_rect(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_x = sse_decode_f_64(deserializer);
+    var var_y = sse_decode_f_64(deserializer);
+    var var_width = sse_decode_f_64(deserializer);
+    var var_height = sse_decode_f_64(deserializer);
+    return BridgePreviewRect(
+      x: var_x,
+      y: var_y,
+      width: var_width,
+      height: var_height,
+    );
+  }
+
+  @protected
   BridgeProjectAction sse_decode_bridge_project_action(
     SseDeserializer deserializer,
   ) {
@@ -20476,6 +20641,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgePathEntry>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_path_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgePreviewAnnotation> sse_decode_list_bridge_preview_annotation(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgePreviewAnnotation>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_preview_annotation(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgePreviewElement> sse_decode_list_bridge_preview_element(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgePreviewElement>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_preview_element(deserializer));
     }
     return ans_;
   }
@@ -24692,6 +24885,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_preview_annotation(
+    BridgePreviewAnnotation self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.pageUrl, serializer);
+    sse_encode_opt_String(self.pageTitle, serializer);
+    sse_encode_String(self.comment, serializer);
+    sse_encode_list_bridge_preview_element(self.elements, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_preview_element(
+    BridgePreviewElement self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_opt_String(self.selector, serializer);
+    sse_encode_String(self.tagName, serializer);
+    sse_encode_String(self.htmlPreview, serializer);
+    sse_encode_String(self.styles, serializer);
+    sse_encode_bridge_preview_rect(self.rect, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_preview_rect(
+    BridgePreviewRect self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self.x, serializer);
+    sse_encode_f_64(self.y, serializer);
+    sse_encode_f_64(self.width, serializer);
+    sse_encode_f_64(self.height, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_project_action(
     BridgeProjectAction self,
     SseSerializer serializer,
@@ -26606,6 +26837,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_preview_annotation(
+    List<BridgePreviewAnnotation> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_preview_annotation(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_preview_element(
+    List<BridgePreviewElement> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_preview_element(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_project_action(
     List<BridgeProjectAction> self,
     SseSerializer serializer,
@@ -28392,6 +28647,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStart(
     that: this,
     text: text,
@@ -28400,6 +28657,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     worktree: worktree,
     permissions: permissions,
     attachments: attachments,
+    reviewComments: reviewComments,
+    previewAnnotations: previewAnnotations,
   );
 
   Future<AgentSession> startBuiltIn({
@@ -28409,6 +28668,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStartBuiltIn(
     that: this,
     text: text,
@@ -28417,6 +28678,8 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     worktree: worktree,
     permissions: permissions,
     attachments: attachments,
+    reviewComments: reviewComments,
+    previewAnnotations: previewAnnotations,
   );
 }
 
@@ -28625,12 +28888,14 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
     required bool steer,
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentSessionSend(
     that: this,
     text: text,
     steer: steer,
     attachments: attachments,
     reviewComments: reviewComments,
+    previewAnnotations: previewAnnotations,
   );
 
   Future<void> sendQueuedNow({required PlatformInt64 turn}) => RustLib

@@ -30,10 +30,22 @@ void expectOne(Finder finder) => expect(finder, findsOneWidget);
 
 void expectNone(Finder finder) => expect(finder, findsNothing);
 
-Future<void> pumpApp(WidgetTester tester, Widget home, {Size? size}) async {
+Future<void> pumpApp(
+  WidgetTester tester,
+  Widget home, {
+  Size? size,
+  bool motion = false,
+}) async {
   if (size != null) await tester.binding.setSurfaceSize(size);
   await tester.pumpWidget(
-    MaterialApp(theme: liquidTheme(Brightness.light), home: home),
+    MaterialApp(
+      theme: liquidTheme(Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: home,
+    ),
   );
   await tester.pumpAndSettle();
 }

@@ -39,7 +39,7 @@ async fn an_uploaded_attachment_is_stored_by_t3_and_rides_the_first_message() {
     );
 
     let mut start = start("Read the picture", worktree(), Permissions::FullAccess);
-    start.attachments = vec![attachment];
+    start.outgoing.attachments = vec![attachment];
     let thread = project.start(start).await.unwrap();
     wait(&thread, completed(1)).await;
     service.stop().await;

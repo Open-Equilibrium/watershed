@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/action_area.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
@@ -24,6 +29,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'fake_backend.dart';
+import 'fake_browser.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -484,5 +490,361 @@ void main() {
       first.calls.where((call) => call.startsWith('terminal write')),
       isEmpty,
     );
+  });
+
+  BrowserEngineFactory recording(List<FakeBrowserEngine> engines) => (report) {
+    final engine = FakeBrowserEngine(report);
+    engines.add(engine);
+    return engine;
+  };
+
+  Future<void> showTwoThreads(
+    WidgetTester tester,
+    List<FakeBrowserEngine> engines,
+  ) => show(
+    tester,
+    browser: recording(engines),
+    threads: [
+      threadOf('thread-1', title: 'Fix login'),
+      threadOf('thread-2', title: 'Add tests'),
+    ],
+  );
+
+  Future<void> openBrowser(WidgetTester tester) async {
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    await tap(tester, find.byKey(const Key('right panel tab Browser')));
+  }
+
+  Future<void> browseTo(WidgetTester tester, String address) async {
+    await tap(tester, find.byKey(const Key('browser address')));
+    await tester.enterText(find.byKey(const Key('browser address')), address);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
+
+  String addressText(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('browser address')))
+      .controller!
+      .text;
+
+  testWidgets('each thread has its own Browser page, so a page loaded in one '
+      'thread is not shown in another', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    final first = project.session;
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    expect(engines.single.loads, [Uri.parse('https://example.com')]);
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    expect(addressText(tester), isEmpty);
+    expect(engines.last.loads, isEmpty);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    expect(addressText(tester), 'https://example.com');
+  });
+
+  testWidgets('a draft\'s Browser page moves to the thread the draft starts', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    await browseTo(tester, 'example.com');
+    engines.last.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com')),
+    );
+    await tester.pump();
+    expect(addressText(tester), 'https://example.com');
+    project.session = FakeSession(id: 'thread-3');
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    expect(addressText(tester), 'https://example.com');
+    expect(engines, hasLength(2));
+  });
+
+  testWidgets('deleting a thread disposes its Browser page, which then drops '
+      'late reports, and leaving the shell disposes the rest', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    final second = engines.last;
+    expect(second.disposed, isFalse);
+
+    await state.delete('thread-2', worktree: false, root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(second.disposed, isTrue);
+    expect(
+      () => second.navigated(
+        BrowserStatus(url: Uri.parse('https://late.example'), loading: true),
+      ),
+      returnsNormally,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(engines.first.disposed, isTrue);
+  });
+
+  testWidgets('archiving a thread disposes its Browser page, and archiving it '
+      'again after a restore disposes the page it has then', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    final first = project.session;
+    await openBrowser(tester);
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    await browseTo(tester, 'example.com');
+    final second = engines.last;
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+
+    await state.archive('thread-2', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(second.disposed, isTrue);
+
+    await state.archive('thread-2', root: acmeRoot, archived: false);
+    project.session = FakeSession(id: 'thread-2');
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await browseTo(tester, 'example.com');
+    final third = engines.last;
+    expect(third, isNot(same(second)));
+    project.session = first;
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+
+    await state.archive('thread-2', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(third.disposed, isTrue);
+  });
+
+  testWidgets('archiving the thread on screen keeps its Browser page', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    final shown = engines.last;
+    shown.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pumpAndSettle();
+
+    await state.archive('thread-1', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(shown.disposed, isFalse);
+    expect(addressText(tester), 'https://example.com');
+  });
+
+  Future<void> attachPick(
+    WidgetTester tester,
+    List<FakeBrowserEngine> engines, {
+    required String comment,
+  }) async {
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      comment,
+    );
+    await tap(tester, find.byKey(const Key('browser annotation attach')));
+  }
+
+  testWidgets('a picked element with a comment attaches a chip above the '
+      'composer, which can be removed', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    expectOne(find.text('Make this larger.'));
+    await tap(tester, find.byTooltip('Remove annotation'));
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a review comment chip names its remove button, and its line '
+      'range is not cut', (tester) async {
+    await show(tester);
+    state.diff.comments.value = [
+      BridgeReviewComment(
+        sectionId: 'section-1',
+        sectionTitle: 'Browser',
+        filePath: 'lib/src/browser/browser_tab_with_long_name.dart',
+        startIndex: 0,
+        endIndex: 3,
+        rangeLabel: '120 to 180',
+        text: 'Rename this.',
+        diff: '',
+        fenceLanguage: 'diff',
+      ),
+    ];
+    await tester.pumpAndSettle();
+    expectOne(find.byTooltip('Remove review comment'));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.textContaining('120 to 180', findRichText: true),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
+  });
+
+  testWidgets('the attached annotation goes out with the next message', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a chip made in one thread stays in that thread', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    final first = project.session;
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    expectNone(find.text('Make this larger.'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.previewAnnotations, isEmpty);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('a sent chip leaves the composer at once, so it cannot be sent '
+      'twice', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expectNone(find.text('Make this larger.'));
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a send that fails brings its chips back into their thread', (
+    tester,
+  ) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    project.session.sendError = StateError('offline');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('a chip made on a draft moves to the thread the draft starts', (
+    tester,
+  ) async {
+    await show(tester);
+    await state.newSession();
+    await tester.pumpAndSettle();
+    state.annotate(
+      BridgePreviewAnnotation(
+        pageUrl: 'https://example.com',
+        pageTitle: null,
+        comment: 'Make this larger.',
+        elements: const [],
+      ),
+      send: false,
+    );
+    await tester.pumpAndSettle();
+    state.threadStarted.value = 'thread-3';
+    project.session = FakeSession(id: 'thread-3');
+    await state.open('thread-3', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('Cmd-Enter in the comment box sends the annotation at once, '
+      'with the composer text', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Make this larger.',
+    );
+    await chord(tester, LogicalKeyboardKey.enter);
+    expect(actions(), contains('send Please fix it'));
+    expect(
+      project.session.previewAnnotations.single.comment,
+      'Make this larger.',
+    );
+    expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('Cmd-Enter in the comment box while a queued message is '
+      'edited keeps the queued message and the annotation', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(
+      tester,
+      browser: recording(engines),
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+      ],
+    );
+    await tap(tester, find.text('Edit'));
+    await openBrowser(tester);
+    await browseTo(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      'Make this larger.',
+    );
+    await chord(tester, LogicalKeyboardKey.enter);
+    expect(actions().where((action) => action.startsWith('edit ')), isEmpty);
+    expectOne(find.text(browserAnnotationsWhileEditing));
+    await tap(tester, find.text('Cancel'));
+    expectOne(find.text('Make this larger.'));
+  });
+
+  testWidgets('with an empty composer, a sent annotation goes out with the '
+      'attachment prompt, as review comments do', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tap(tester, find.text('Submit message'));
+    expect(actions().last, 'send $attachmentOnlyPrompt');
+    expect(project.session.previewAnnotations, hasLength(1));
   });
 }

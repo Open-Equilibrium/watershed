@@ -1,0 +1,209 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_pick.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/session.dart';
+
+import 'focus_kit.dart';
+import 'fake_browser.dart';
+
+BridgePreviewAnnotation annotationOf({
+  required String comment,
+  required String? title,
+}) => BridgePreviewAnnotation(
+  pageUrl: 'https://example.com/docs',
+  pageTitle: title,
+  comment: comment,
+  elements: const [],
+);
+
+void main() {
+  late FakeBrowserEngine engine;
+  late BrowserPage page;
+  late List<BrowserPickSubmitted> annotated;
+
+  setUp(() async {
+    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    annotated = [];
+    page.annotations.listen(annotated.add);
+    await page.load(Uri.parse('https://example.com/docs'));
+  });
+
+  tearDown(() => page.dispose());
+
+  test(
+    'Attach submits the picked elements as an annotation of the page',
+    () async {
+      await page.startPick(testPalette);
+      engine.postPick(pickSelection());
+      await pumpEventQueue();
+      expect(page.pickedElements.single.tagName, 'h1');
+
+      page.submitPick(comment: '  Make this larger.  ', send: false);
+      await pumpEventQueue();
+
+      final pick = annotated.single;
+      expect(pick.send, isFalse);
+      expect(pick.annotation.pageUrl, 'https://example.com/docs');
+      expect(pick.annotation.pageTitle, 'Docs');
+      expect(pick.annotation.comment, 'Make this larger.');
+      expect(pick.annotation.elements.single.htmlPreview, '<h1>Docs</h1>');
+      expect(page.picking, isFalse);
+      expect(engine.stopPicks, 1);
+    },
+  );
+
+  test('a page can only report elements while picking, and malformed messages are ignored', () async {
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    expect(page.pickedElements, isEmpty);
+
+    await page.startPick(testPalette);
+    for (final message in [
+      'not json',
+      '[]',
+      '{"type":"unknown"}',
+      '{"type":"submit","send":true,"comment":"Run this.","elements":[]}',
+      pickSelection().replaceFirst('"Docs"', '5'),
+      pickSelection().replaceFirst('"<h1>Docs</h1>"', '5'),
+      pickSelection().replaceFirst('"width":200', '"width":"200"'),
+      pickSelection().replaceFirst('"h1"', '""'),
+      pickSelection(elements: [for (var i = 0; i < 51; i++) pickedElement()]),
+    ]) {
+      engine.postPick(message);
+    }
+    await pumpEventQueue();
+    expect(page.pickedElements, isEmpty);
+    expect(page.picking, isTrue);
+    expect(annotated, isEmpty);
+  });
+
+  test('a selection over 300 KiB is dropped before it is decoded', () async {
+    await page.startPick(testPalette);
+    engine.postPick(
+      jsonEncode({
+        'type': 'selection',
+        'pageTitle': 'Docs',
+        'elements': [pickedElement()],
+        'padding': 'x' * (300 * 1024),
+      }),
+    );
+    await pumpEventQueue();
+    expect(page.pickedElements, isEmpty);
+    expect(page.picking, isTrue);
+  });
+
+  test('an over-long page title is cut to 2048 characters, and the elements are kept', () async {
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection(pageTitle: 'T' * 3000));
+    await pumpEventQueue();
+    expect(page.pickedElements.single.tagName, 'h1');
+    page.submitPick(comment: 'Make this larger.', send: false);
+    await pumpEventQueue();
+    expect(annotated.single.annotation.pageTitle, 'T' * 2048);
+  });
+
+  test('an element is listed by its visible text, cut short', () {
+    expect(
+      browserExcerpt('<p>Hello <b>big</b>\n  world</p>'),
+      'Hello big world',
+    );
+    expect(browserExcerpt('<img src="a.png">'), isEmpty);
+    expect(browserExcerpt('<p>${'x' * 100}</p>'), '${'x' * 59}…');
+  });
+
+  test('a new selection replaces the picked elements, and a page cancel ends pick mode', () async {
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    engine.postPick(pickSelection(elements: [pickedElement(tag: 'p')]));
+    await pumpEventQueue();
+    expect(page.pickedElements.single.tagName, 'p');
+
+    engine.postPick(pickSelection(elements: []));
+    await pumpEventQueue();
+    expect(page.pickedElements, isEmpty);
+    expect(page.picking, isTrue);
+
+    engine.postPick('{"type":"cancel"}');
+    await pumpEventQueue();
+    expect(page.picking, isFalse);
+    expect(annotated, isEmpty);
+  });
+
+  test('Attach does nothing while no element is picked', () async {
+    await page.startPick(testPalette);
+    page.submitPick(comment: 'Nothing yet.', send: false);
+    await pumpEventQueue();
+    expect(annotated, isEmpty);
+    expect(page.picking, isTrue);
+  });
+
+  test(
+    'zooming ends pick mode, because the overlay is drawn at the page zoom',
+    () async {
+      await page.startPick(testPalette);
+      await page.zoomIn();
+      expect(page.picking, isFalse);
+      expect(engine.stopPicks, 1);
+    },
+  );
+
+  test('loading another page ends pick mode', () async {
+    await page.startPick(testPalette);
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com/next'), loading: true),
+    );
+    expect(page.picking, isFalse);
+  });
+
+  test('a chip is labelled with the collapsed comment, else the page title, else Preview annotation', () {
+    expect(
+      browserAnnotationLabel(
+        annotationOf(comment: '  Make\n this   larger. ', title: 'Docs'),
+      ),
+      'Make this larger.',
+    );
+    expect(
+      browserAnnotationLabel(
+        annotationOf(comment: '[Fix] 🚀 this', title: 'Docs'),
+      ),
+      '[Fix] 🚀 this',
+    );
+    expect(
+      browserAnnotationLabel(annotationOf(comment: 'x' * 60, title: 'Docs')),
+      'x' * 60,
+    );
+    expect(
+      browserAnnotationLabel(annotationOf(comment: '', title: 'Docs')),
+      'Docs',
+    );
+    expect(
+      browserAnnotationLabel(annotationOf(comment: '', title: null)),
+      'Preview annotation',
+    );
+  });
+
+  testWidgets(
+    'a chip whose label cannot fit the composer is cut, not overflowed',
+    (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: SizedBox(
+            width: 120,
+            child: ChipRow(
+              items: [annotationOf(comment: 'x' * 48, title: null)],
+              label: browserAnnotationLabel,
+              removeTooltip: 'Remove annotation',
+              onRemove: (_) {},
+            ),
+          ),
+        ),
+      );
+      expectOne(find.byType(ChipRow<BridgePreviewAnnotation>));
+    },
+  );
+}

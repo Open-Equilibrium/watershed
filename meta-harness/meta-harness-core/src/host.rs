@@ -544,7 +544,8 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
-    pub attachments: Vec<crate::Attachment>,
+    #[serde(flatten)]
+    pub outgoing: crate::Outgoing,
 }
 
 #[derive(Clone)]
@@ -567,6 +568,11 @@ impl Project {
         start: StartThread,
         title: String,
     ) -> Result<Thread, String> {
+        let (text, context) = crate::composer::message(
+            &start.text,
+            &start.outgoing.review_comments,
+            &start.outgoing.preview_annotations,
+        )?;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
             Workspace::NewWorktree { base } => json!({"type": "worktree", "baseRef": base}),
@@ -591,7 +597,7 @@ impl Project {
                     "runtimeMode": start.permissions.mode(),
                     "interactionMode": "default",
                     "workspaceStrategy": strategy,
-                    "initialMessage": initial_message(&start),
+                    "initialMessage": initial_message(&start, &text, context),
                 }),
             )
             .await?;
@@ -763,10 +769,13 @@ pub(crate) fn write_settings(home: &Path, agents: &[AcpAgent]) -> Result<(), Str
         .map_err(|e| format!("Could not write T3's settings: {e}"))
 }
 
-fn initial_message(start: &StartThread) -> Value {
-    let mut message = json!({"text": start.text, "attachments": start.attachments});
+fn initial_message(start: &StartThread, text: &str, context: Option<Value>) -> Value {
+    let mut message = json!({"text": text, "attachments": start.outgoing.attachments});
     if let Some(id) = &start.message_id {
         message["messageId"] = json!(id);
+    }
+    if let Some(context) = context {
+        message["context"] = context;
     }
     message
 }

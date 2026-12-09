@@ -4,7 +4,7 @@ use crate::config::Change;
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
-    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Permissions,
+    GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
     ThreadSummary,
 };
@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 4;
+pub const API_VERSION: u32 = 5;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -240,10 +240,8 @@ pub(crate) enum ThreadCall {
     Send {
         text: String,
         steer: bool,
-        #[serde(default)]
-        attachments: Vec<crate::Attachment>,
-        #[serde(default)]
-        review_comments: Vec<crate::ReviewComment>,
+        #[serde(flatten)]
+        outgoing: Outgoing,
     },
     Stop,
     Diff {

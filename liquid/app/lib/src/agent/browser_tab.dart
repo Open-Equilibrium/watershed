@@ -5,18 +5,31 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_pick.dart';
+import '../browser/browser_viewport.dart';
 import '../controls.dart';
+import '../menu.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/document_find.dart';
+import 'browser_annotation_box.dart';
+import 'browser_device_frame.dart';
+import 'browser_device_handles.dart';
+import 'browser_device_toolbar.dart';
+import 'browser_zoom.dart';
 
 const _noSession =
     "A localhost address runs on another agent host, which can't open without its thread.";
 
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
+
+void _endPickLater(BrowserPage page) =>
+    unawaited(Future.microtask(page.cancelPick));
 
 class BrowserTab extends StatefulWidget {
   const BrowserTab({
@@ -26,6 +39,7 @@ class BrowserTab extends StatefulWidget {
     this.relay,
     required this.onError,
     required this.onOpenInBrowser,
+    required this.onAnnotate,
   });
 
   final BrowserPage page;
@@ -33,6 +47,7 @@ class BrowserTab extends StatefulWidget {
   final SessionBackend? relay;
   final ValueChanged<String> onError;
   final ValueChanged<Uri> onOpenInBrowser;
+  final ValueChanged<BrowserPickSubmitted> onAnnotate;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -41,6 +56,16 @@ class BrowserTab extends StatefulWidget {
 class _BrowserTabState extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
+  final _findText = TextEditingController();
+  final _findFocus = FocusNode(debugLabel: 'browser find');
+  final _annotateFocus = FocusNode(debugLabel: 'browser annotate');
+  final _deviceScroll = DeviceScroll();
+  final _bodyKey = GlobalKey();
+  final _pageKey = GlobalKey();
+  var _finding = false;
+  StreamSubscription<BrowserShortcut>? _shortcuts;
+  StreamSubscription<BrowserPickSubmitted>? _annotations;
+  StreamSubscription<String>? _failures;
 
   BrowserStatus get _status => widget.page.status;
 
@@ -48,24 +73,46 @@ class _BrowserTabState extends State<BrowserTab> {
   void initState() {
     super.initState();
     widget.page.addListener(_pageChanged);
+    _listenPage();
+    _showPageAddress();
+    _resume(relayChanged: true);
   }
 
   @override
   void didUpdateWidget(BrowserTab old) {
     super.didUpdateWidget(old);
-    if (!identical(old.page, widget.page)) {
+    final pageChanged = !identical(old.page, widget.page);
+    final relayChanged = !identical(old.relay, widget.relay);
+    if (pageChanged) {
       old.page.removeListener(_pageChanged);
       widget.page.addListener(_pageChanged);
+      _endPickLater(old.page);
+      _listenPage();
+      if (!_focus.hasFocus) _showPageAddress();
+      if (_finding) {
+        _finding = false;
+        unawaited(old.page.closeFind());
+      }
     }
-    if (!identical(old.relay, widget.relay)) _closeRelay();
+    if (relayChanged) _closeRelay();
+    if (pageChanged || relayChanged) _resume(relayChanged: relayChanged);
   }
 
   @override
   void dispose() {
     widget.page.removeListener(_pageChanged);
+    unawaited(_shortcuts?.cancel());
+    unawaited(_annotations?.cancel());
+    unawaited(_failures?.cancel());
+    _endPickLater(widget.page);
+    if (_finding) unawaited(widget.page.closeFind());
     _closeRelay();
     _address.dispose();
     _focus.dispose();
+    _findText.dispose();
+    _findFocus.dispose();
+    _annotateFocus.dispose();
+    _deviceScroll.dispose();
     super.dispose();
   }
 
@@ -78,15 +125,22 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _openRelay(SessionBackend relay, Uri address) async {
+    final page = widget.page;
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
       widget.onError('Could not open $address: $error');
       return;
     }
-    if (!mounted) return _closeOn(relay);
+    if (!mounted ||
+        !identical(page, widget.page) ||
+        !identical(relay, widget.relay)) {
+      _closeOn(relay);
+      return;
+    }
+    if (!identical(_relayed, relay)) _closeRelay();
     _relayed = relay;
-    await widget.page.load(address);
+    await page.load(address);
   }
 
   void _pageChanged() {
@@ -108,16 +162,119 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     if (address == null) return;
     _focus.unfocus();
-    if (widget.remote && browserIsLoopback(address)) {
-      final relay = widget.relay;
-      if (relay == null) {
-        widget.onError(_noSession);
-        return;
-      }
-      unawaited(_openRelay(relay, address));
+    _open(address);
+  }
+
+  bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
+
+  void _resume({required bool relayChanged}) {
+    final url = _status.url;
+    if (url == null || (_viaRelay(url) && widget.relay == null)) return;
+    if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
+      _open(url);
+    }
+  }
+
+  void _open(Uri address) {
+    if (!_viaRelay(address)) {
+      unawaited(widget.page.load(address));
       return;
     }
-    unawaited(widget.page.load(address));
+    final relay = widget.relay;
+    if (relay == null) {
+      widget.onError(_noSession);
+      return;
+    }
+    unawaited(_openRelay(relay, address));
+  }
+
+  void _openFind() {
+    if (widget.page.status.url == null) return;
+    if (!_finding) {
+      _findText.clear();
+      setState(() => _finding = true);
+      return;
+    }
+    _findFocus.requestFocus();
+    _findText.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _findText.text.length,
+    );
+  }
+
+  void _listenPage() {
+    unawaited(_shortcuts?.cancel());
+    _shortcuts = widget.page.shortcuts.listen(_press);
+    unawaited(_annotations?.cancel());
+    _annotations = widget.page.annotations.listen(
+      (pick) => widget.onAnnotate(pick),
+    );
+    unawaited(_failures?.cancel());
+    _failures = widget.page.failures.listen(
+      (message) => widget.onError(message),
+    );
+  }
+
+  void _toggleAnnotate() {
+    final page = widget.page;
+    if (page.picking) {
+      unawaited(page.cancelPick());
+      return;
+    }
+    final ws = context.ws;
+    _annotateFocus.requestFocus();
+    unawaited(page.startPick((accent: ws.accent, onAccent: ws.onAccent)));
+  }
+
+  void _press(BrowserShortcut shortcut) {
+    switch (shortcut) {
+      case BrowserShortcut.zoomIn:
+        unawaited(widget.page.zoomIn());
+      case BrowserShortcut.zoomOut:
+        unawaited(widget.page.zoomOut());
+      case BrowserShortcut.resetZoom:
+        unawaited(widget.page.resetZoom());
+      case BrowserShortcut.find:
+        _openFind();
+    }
+  }
+
+  void _toggleDeviceToolbar() {
+    final viewport = widget.page.viewport;
+    final body = _bodyKey.currentContext?.size ?? const Size(1024, 768);
+    widget.page.setViewport(
+      viewport == null ? responsiveDeviceViewport(body) : null,
+    );
+  }
+
+  Widget _page(DeviceViewport? viewport) {
+    final view = KeyedSubtree(key: _pageKey, child: widget.page.view);
+    return viewport == null
+        ? view
+        : DeviceViewportFrame(
+            viewport: viewport,
+            onChanged: widget.page.setViewport,
+            scroll: _deviceScroll,
+            child: view,
+          );
+  }
+
+  void _closeFind() {
+    setState(() => _finding = false);
+    unawaited(widget.page.closeFind());
+  }
+
+  void _search(String query) => unawaited(widget.page.search(query));
+
+  void _step(int by) => unawaited(widget.page.stepFind(forward: by > 0));
+
+  void _refresh() {
+    final url = _status.url;
+    if (url != null && _viaRelay(url)) {
+      _open(url);
+      return;
+    }
+    unawaited(widget.page.reload());
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -134,68 +291,221 @@ class _BrowserTabState extends State<BrowserTab> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final url = _status.url;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.border)),
-          ),
-          child: Row(
+    final loading = _status.loading;
+    final found = widget.page.found;
+    final viewport = widget.page.viewport;
+    return CallbackShortcuts(
+      bindings: {
+        ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
+        ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
+        ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
+        ...Fixed.browserFind.bind([_openFind]),
+        if (widget.page.picking)
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              unawaited(widget.page.cancelPick()),
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
             children: [
-              LiquidIconButton(
-                key: const Key('browser back'),
-                icon: LucideIcons.arrowLeft,
-                tooltip: 'Back',
-                disabledReason: 'No earlier page in this tab.',
-                onPressed: _status.canGoBack ? widget.page.back : null,
-              ),
-              LiquidIconButton(
-                key: const Key('browser forward'),
-                icon: LucideIcons.arrowRight,
-                tooltip: 'Forward',
-                disabledReason: 'No later page in this tab.',
-                onPressed: _status.canGoForward ? widget.page.forward : null,
-              ),
-              LiquidIconButton(
-                key: const Key('browser refresh'),
-                icon: LucideIcons.refreshCw,
-                tooltip: 'Refresh',
-                disabledReason: 'Open a page first.',
-                onPressed: url == null ? null : widget.page.reload,
-              ),
-              Expanded(
-                child: Focus(
-                  onKeyEvent: _key,
-                  child: TextField(
-                    key: const Key('browser address'),
-                    controller: _address,
-                    focusNode: _focus,
-                    textInputAction: TextInputAction.go,
-                    onSubmitted: _submit,
-                    decoration: const InputDecoration.collapsed(
-                      hintText: 'Search or enter URL',
+              Container(
+                height: browserToolbarHeight,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space2,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: ws.border)),
+                ),
+                child: Row(
+                  children: [
+                    LiquidIconButton(
+                      key: const Key('browser back'),
+                      icon: LucideIcons.arrowLeft,
+                      tooltip: 'Back',
+                      disabledReason: 'No earlier page in this tab.',
+                      onPressed: _status.canGoBack ? widget.page.back : null,
                     ),
-                    style: TextStyle(color: ws.text),
-                  ),
+                    LiquidIconButton(
+                      key: const Key('browser forward'),
+                      icon: LucideIcons.arrowRight,
+                      tooltip: 'Forward',
+                      disabledReason: 'No later page in this tab.',
+                      onPressed: _status.canGoForward
+                          ? widget.page.forward
+                          : null,
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser refresh'),
+                      icon: LucideIcons.refreshCw,
+                      spinning: loading,
+                      tooltip: loading ? 'Stop' : 'Refresh',
+                      disabledReason: 'Open a page first.',
+                      onPressed: loading
+                          ? widget.page.stop
+                          : url == null
+                          ? null
+                          : _refresh,
+                    ),
+                    Expanded(
+                      child: Focus(
+                        onKeyEvent: _key,
+                        child: TextField(
+                          key: const Key('browser address'),
+                          controller: _address,
+                          focusNode: _focus,
+                          textInputAction: TextInputAction.go,
+                          onSubmitted: _submit,
+                          decoration: const InputDecoration.collapsed(
+                            hintText: 'Search or enter URL',
+                          ),
+                          style: TextStyle(color: ws.text),
+                        ),
+                      ),
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser open'),
+                      icon: LucideIcons.externalLink,
+                      tooltip: 'Open in system browser',
+                      disabledReason: 'Open a page first.',
+                      onPressed: url == null
+                          ? null
+                          : () => widget.onOpenInBrowser(url),
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser annotate'),
+                      icon: LucideIcons.mousePointerClick,
+                      on: widget.page.picking,
+                      tooltip: widget.page.picking
+                          ? 'Cancel annotation (Esc)'
+                          : 'Annotate elements',
+                      semanticsLabel: widget.page.picking
+                          ? 'Cancel annotation'
+                          : 'Annotate preview',
+                      disabledReason: 'Open a page first.',
+                      focusNode: _annotateFocus,
+                      onPressed: url == null ? null : _toggleAnnotate,
+                    ),
+                    MenuButton<VoidCallback>(
+                      key: const Key('browser menu'),
+                      tooltip: 'More',
+                      semanticsLabel: 'Preview menu',
+                      icon: LucideIcons.ellipsisVertical,
+                      end: true,
+                      width: 220,
+                      listenable: widget.page,
+                      onSelected: (run) => run(),
+                      entries: (choose) => [
+                        MenuRow(
+                          key: const Key('browser find'),
+                          label: 'Find on page',
+                          detail: Fixed.browserFind.display,
+                          disabledReason: 'Open a page first.',
+                          onTap: url == null ? null : () => choose(_openFind),
+                        ),
+                        MenuRow(
+                          label: viewport == null
+                              ? 'Show device toolbar'
+                              : 'Hide device toolbar',
+                          disabledReason: 'Open a page first.',
+                          onTap: url == null
+                              ? null
+                              : () => choose(_toggleDeviceToolbar),
+                        ),
+                        const MenuDivider(),
+                        MenuWidget(
+                          ZoomRow(page: widget.page, enabled: url != null),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              LiquidIconButton(
-                key: const Key('browser open'),
-                icon: LucideIcons.externalLink,
-                tooltip: 'Open in system browser',
-                disabledReason: 'Open a page first.',
-                onPressed: url == null
-                    ? null
-                    : () => widget.onOpenInBrowser(url),
-              ),
+              if (loading)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _LoadingLine(),
+                ),
             ],
           ),
-        ),
-        Expanded(child: url == null ? const _Empty() : widget.page.view),
-      ],
+          if (viewport != null)
+            BrowserDeviceToolbar(
+              key: ObjectKey(widget.page),
+              viewport: viewport,
+              onChanged: widget.page.setViewport,
+            ),
+          Expanded(
+            child: Stack(
+              key: _bodyKey,
+              children: [
+                url == null ? const _Empty() : _page(viewport),
+                Positioned(
+                  top: WsMetrics.space4,
+                  right: WsMetrics.space4,
+                  child: ZoomIndicator(
+                    key: ObjectKey(widget.page),
+                    zoom: widget.page.zoom,
+                  ),
+                ),
+                if (widget.page.pickedElements.isNotEmpty)
+                  Positioned(
+                    right: WsMetrics.space3,
+                    bottom: WsMetrics.space3,
+                    child: BrowserAnnotationBox(
+                      elements: widget.page.pickedElements,
+                      onAttach: (comment) =>
+                          widget.page.submitPick(comment: comment, send: false),
+                      onSend: (comment) =>
+                          widget.page.submitPick(comment: comment, send: true),
+                      onCancel: () => unawaited(widget.page.cancelPick()),
+                    ),
+                  ),
+                if (_finding)
+                  Positioned(
+                    top: WsMetrics.space4,
+                    right: WsMetrics.space4,
+                    child: DocumentFind(
+                      hint: 'Find in page',
+                      closeTooltip: 'Close find',
+                      controller: _findText,
+                      focusNode: _findFocus,
+                      matches: found?.matches ?? 0,
+                      label: found == null
+                          ? ''
+                          : '${found.active}/${found.matches}',
+                      onQuery: _search,
+                      onStep: _step,
+                      onClose: _closeFind,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoadingLine extends StatelessWidget {
+  const _LoadingLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: still ? 0.9 : 0.04, end: 0.9),
+      duration: still ? Duration.zero : const Duration(milliseconds: 5300),
+      curve: const Cubic(0.1, 0.5, 0.2, 1),
+      builder: (context, value, _) => LinearProgressIndicator(
+        key: const Key('browser progress'),
+        value: value,
+        minHeight: 2,
+        color: context.ws.accent,
+        backgroundColor: Colors.transparent,
+      ),
     );
   }
 }

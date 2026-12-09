@@ -1,6 +1,8 @@
 mod agents;
+mod annotation;
 pub mod api;
 mod attachments;
+mod composer;
 mod config;
 mod context;
 mod event;
@@ -27,8 +29,10 @@ pub use agents::{
     AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
     NewRoutine,
 };
+pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect};
 pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
+pub use composer::Outgoing;
 pub use config::{
     Action, Blocks, Change, Current, Difference, Direction, LogEntry, McpServer, Proposal,
     Proposed, diff_blocks,

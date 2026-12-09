@@ -87,6 +87,8 @@ extension SessionLifecycle on SessionState {
           return;
         }
         _session = next;
+        _showPending();
+        threadId.value = next.id;
         readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;
@@ -163,6 +165,8 @@ extension SessionLifecycle on SessionState {
     limits.value = null;
     hostName.value = null;
     _session = null;
+    _showPending();
+    threadId.value = null;
     _updateSessionProblem();
     _sequence = 0;
     _applied = 0;

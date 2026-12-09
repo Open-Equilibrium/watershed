@@ -1,6 +1,8 @@
-use meta_harness_core::ReviewComment;
+use meta_harness_core::{PreviewAnnotation, ReviewComment};
 
-use crate::api::session::{BridgeReviewComment, run};
+use crate::api::session::{
+    BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeReviewComment, run,
+};
 
 #[test]
 fn a_review_comment_keeps_its_location_and_clamps_negative_lines_to_zero() {
@@ -18,6 +20,32 @@ fn a_review_comment_keeps_its_location_and_clamps_negative_lines_to_zero() {
     assert_eq!((comment.start_index, comment.end_index), (0, 12));
     assert_eq!(comment.file_path, "src/lib.rs");
     assert_eq!(comment.fence_language.as_deref(), Some("rust"));
+}
+
+#[test]
+fn a_preview_annotation_keeps_its_page_comment_and_elements_through_the_bridge() {
+    let annotation = PreviewAnnotation::from(BridgePreviewAnnotation {
+        page_url: "http://localhost:3000/".to_owned(),
+        page_title: Some("Home".to_owned()),
+        comment: "Make this larger.".to_owned(),
+        elements: vec![BridgePreviewElement {
+            id: "element-1".to_owned(),
+            selector: Some("h1".to_owned()),
+            tag_name: "h1".to_owned(),
+            html_preview: "<h1>Hi</h1>".to_owned(),
+            styles: "color: red".to_owned(),
+            rect: BridgePreviewRect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 40.0,
+            },
+        }],
+    });
+    assert_eq!(annotation.page_title.as_deref(), Some("Home"));
+    assert_eq!(annotation.comment, "Make this larger.");
+    assert_eq!(annotation.elements[0].id, "element-1");
+    assert_eq!(annotation.elements[0].rect.width, 100.0);
 }
 
 #[test]

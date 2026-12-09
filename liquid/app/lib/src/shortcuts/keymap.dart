@@ -187,7 +187,7 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page, table }
+enum Area { app, input, question, diff, page, table, browser }
 
 enum Fixed {
   newLine('New line', Area.input, '⇧⏎', [
@@ -234,6 +234,19 @@ enum Fixed {
   deleteBlock('Delete the selected Block', Area.page, '⌫', [
     Keys(LogicalKeyboardKey.backspace),
     Keys(LogicalKeyboardKey.delete),
+  ], repeats: false),
+  browserZoomIn('Zoom in', Area.browser, '⌘=', [
+    Keys(LogicalKeyboardKey.equal, meta: true),
+    Keys(LogicalKeyboardKey.equal, meta: true, shift: true),
+  ], repeats: false),
+  browserZoomOut('Zoom out', Area.browser, '⌘-', [
+    Keys(LogicalKeyboardKey.minus, meta: true),
+  ], repeats: false),
+  browserResetZoom('Reset zoom', Area.browser, '⌘0', [
+    Keys(LogicalKeyboardKey.digit0, meta: true),
+  ], repeats: false),
+  browserFind('Find on page', Area.browser, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
   ], repeats: false),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),

@@ -88,6 +88,7 @@ class SessionState {
        projects = projects ?? ProjectList() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
+    threadStarted.addListener(_threadStartedAnnotations);
   }
 
   final _agents = AgentHostSet();
@@ -175,6 +176,9 @@ class SessionState {
   final sessionBuiltIn = ValueNotifier(false);
 
   final draft = ValueNotifier<String?>(null);
+  final _pending = <String?, List<BridgePreviewAnnotation>>{};
+  final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
+  final annotationSend = ValueNotifier<int>(0);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
@@ -201,6 +205,11 @@ class SessionState {
   final scrollChatTo = ValueNotifier<int?>(null);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
+  final threadDeleted = ValueNotifier<String?>(null);
+  final _archived = StreamController<String>.broadcast(sync: true);
+  Stream<String> get threadArchived => _archived.stream;
+  final threadStarted = ValueNotifier<String?>(null);
+  final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
@@ -261,6 +270,34 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
+  void _showPending() => annotations.value = _pending[_session?.id] ?? const [];
+
+  void _setPending(String? thread, List<BridgePreviewAnnotation> next) {
+    if (next.isEmpty) {
+      _pending.remove(thread);
+    } else {
+      _pending[thread] = next;
+    }
+    if (thread == _session?.id) annotations.value = next;
+  }
+
+  void _threadStartedAnnotations() {
+    final id = threadStarted.value;
+    final draft = _pending.remove(null);
+    if (id == null || draft == null) return;
+    _pending[id] = [...?_pending[id], ...draft];
+    _showPending();
+  }
+
+  void removeAnnotations(List<BridgePreviewAnnotation> gone) =>
+      _setPending(_session?.id, [
+        for (final annotation in annotations.value)
+          if (!gone.any((sent) => identical(sent, annotation))) annotation,
+      ]);
+
+  void restoreAnnotations(String? thread, List<BridgePreviewAnnotation> back) =>
+      _setPending(thread, [...back, ...?_pending[thread]]);
+
   void hideSkillsNotice() {
     if (notice.value?.review == null) return;
     notice.value = null;
@@ -285,6 +322,7 @@ class SessionState {
 
   Future<void> dispose() async {
     _recoveryTimer?.cancel();
+    unawaited(_archived.close());
     await _detach();
     git.value.dispose();
     _agents.closeAll();

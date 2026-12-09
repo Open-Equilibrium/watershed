@@ -1,13 +1,65 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'browser_address.dart';
 import 'browser_engine.dart';
+import 'browser_pick_script.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
     WebKitBrowserEngine(report);
+
+const _findScript = r'''(function (query, step) {
+  var state = window.__liquidFind;
+  if (!state || state.query !== query || step === 0) {
+    state = window.__liquidFind = { query: query, ranges: [], index: 0 };
+    if (query) {
+      var pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      var walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentNode && /^(SCRIPT|STYLE)$/.test(node.parentNode.nodeName)) continue;
+        for (var match = pattern.exec(node.data); match; match = pattern.exec(node.data)) {
+          var range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          state.ranges.push(range);
+        }
+      }
+    }
+  } else if (state.ranges.length) {
+    state.index = (state.index + step + state.ranges.length) % state.ranges.length;
+  }
+  var total = state.ranges.length;
+  if (total) {
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(state.ranges[state.index]);
+    var element = state.ranges[state.index].startContainer.parentElement;
+    if (element) element.scrollIntoView({ block: 'center' });
+  }
+  return JSON.stringify([total ? state.index + 1 : 0, total]);
+})''';
+
+const _clearFindScript = r'''(function () {
+  window.__liquidFind = null;
+  window.getSelection().removeAllRanges();
+})()''';
+
+const shortcutScript = r'''(function () {
+  if (window.__liquidShortcuts) return;
+  window.__liquidShortcuts = true;
+  window.addEventListener('keydown', function (event) {
+    if (event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey || !window.LiquidKeys) return;
+    var message = null;
+    if (event.key === '=' || event.key === '+') message = 'zoom-in';
+    else if (event.key === '-' && !event.shiftKey) message = 'zoom-out';
+    else if (event.key === '0' && !event.shiftKey) message = 'reset-zoom';
+    else if (event.key === 'f' && !event.shiftKey) message = 'find';
+    if (message) window.LiquidKeys.postMessage(message);
+  });
+})()''';
 
 class WebKitBrowserEngine implements BrowserEngine {
   WebKitBrowserEngine(this._report) {
@@ -17,9 +69,33 @@ class WebKitBrowserEngine implements BrowserEngine {
         NavigationDelegate(
           onNavigationRequest: _decide,
           onPageStarted: (url) => _changed(url: url, loading: true),
-          onPageFinished: (url) => _changed(url: url),
+          onPageFinished: (url) {
+            unawaited(_controller.runJavaScript(shortcutScript));
+            unawaited(_changed(url: url, loading: false, finished: true));
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame ?? false) {
+              unawaited(_changed(loading: false, finished: true));
+            }
+          },
           onUrlChange: (change) => _changed(url: change.url),
         ),
+      ),
+    );
+    unawaited(
+      _controller.addJavaScriptChannel(
+        'LiquidKeys',
+        onMessageReceived: (message) {
+          if (!_pageMessages.isClosed) _pageMessages.add(message.message);
+        },
+      ),
+    );
+    unawaited(
+      _controller.addJavaScriptChannel(
+        'LiquidPick',
+        onMessageReceived: (message) {
+          if (!_pickMessages.isClosed) _pickMessages.add(message.message);
+        },
       ),
     );
   }
@@ -33,6 +109,9 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   final BrowserReport _report;
   final _controller = WebViewController();
+  final _pageMessages = StreamController<String>.broadcast();
+  final _pickMessages = StreamController<String>.broadcast();
+  var _loading = false;
 
   @override
   Widget get view => WebViewWidget(controller: _controller);
@@ -44,25 +123,78 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> reload() => _controller.reload();
 
   @override
+  Future<void> stop() async {
+    await _controller.runJavaScript('window.stop()');
+    await _changed(loading: false);
+  }
+
+  @override
   Future<void> back() => _controller.goBack();
 
   @override
   Future<void> forward() => _controller.goForward();
 
   @override
-  void dispose() {}
+  Future<void> zoom(double factor) => _controller.runJavaScript(
+    'document.documentElement.style.zoom = "$factor"',
+  );
 
-  Future<void> _changed({String? url, bool loading = false}) async {
+  @override
+  Future<BrowserFind> find(String query, BrowserFindStep step) async {
+    final result = await _controller.runJavaScriptReturningResult(
+      '($_findScript)(${jsonEncode(query)}, ${step.delta})',
+    );
+    return browserFindOf('$result');
+  }
+
+  @override
+  Future<void> clearFind() => _controller.runJavaScript(_clearFindScript);
+
+  @override
+  Stream<String> get pageMessages => _pageMessages.stream;
+
+  @override
+  Future<void> startPick(BrowserPickPalette palette) =>
+      _controller.runJavaScript('($pickScript)(${jsonEncode(_css(palette))})');
+
+  @override
+  Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
+
+  @override
+  Stream<String> get pickMessages => _pickMessages.stream;
+
+  @override
+  void dispose() {
+    unawaited(_pageMessages.close());
+    unawaited(_pickMessages.close());
+  }
+
+  static Map<String, String> _css(BrowserPickPalette palette) => {
+    'accent': _rgba(palette.accent),
+    'onAccent': _rgba(palette.onAccent),
+  };
+
+  static String _rgba(Color color) =>
+      'rgba(${(color.r * 255).round()}, ${(color.g * 255).round()}, '
+      '${(color.b * 255).round()}, ${color.a.toStringAsFixed(3)})';
+
+  Future<void> _changed({
+    String? url,
+    bool? loading,
+    bool finished = false,
+  }) async {
+    _loading = loading ?? _loading;
     final canGoBack = await _controller.canGoBack();
     final canGoForward = await _controller.canGoForward();
     final address = url ?? await _controller.currentUrl();
     _report(
       BrowserStatus(
         url: address == null ? null : Uri.tryParse(address),
-        loading: loading,
+        loading: _loading,
         canGoBack: canGoBack,
         canGoForward: canGoForward,
       ),
+      finished: finished,
     );
   }
 }

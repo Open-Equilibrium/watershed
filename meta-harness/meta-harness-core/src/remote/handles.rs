@@ -7,10 +7,10 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Attachment, Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents,
-    FileEntry, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    IssueDetail, IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer,
-    ModelChoice, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
+    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueDetail,
+    IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer, ModelChoice,
+    Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
     PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewVerdict, Snapshot,
     StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent, ThreadMatch, ThreadSummary,
     TimelineEvent, Turn, UsageLimits, Watch,
@@ -247,21 +247,19 @@ impl Thread {
     }
 
     pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, &[], &[]).await
+        self.send_with(text, steer, Outgoing::default()).await
     }
 
     pub async fn send_with(
         &self,
         text: &str,
         steer: bool,
-        attachments: &[Attachment],
-        review_comments: &[crate::ReviewComment],
+        outgoing: Outgoing,
     ) -> Result<(), String> {
         self.call(ThreadCall::Send {
             text: text.to_owned(),
             steer,
-            attachments: attachments.to_vec(),
-            review_comments: review_comments.to_vec(),
+            outgoing,
         })
         .await
     }

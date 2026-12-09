@@ -886,6 +886,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
+  BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw);
+
+  @protected
+  BridgePreviewElement dco_decode_bridge_preview_element(dynamic raw);
+
+  @protected
+  BridgePreviewRect dco_decode_bridge_preview_rect(dynamic raw);
+
+  @protected
   BridgeProjectAction dco_decode_bridge_project_action(dynamic raw);
 
   @protected
@@ -1396,6 +1405,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePathEntry> dco_decode_list_bridge_path_entry(dynamic raw);
+
+  @protected
+  List<BridgePreviewAnnotation> dco_decode_list_bridge_preview_annotation(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgePreviewElement> dco_decode_list_bridge_preview_element(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeProjectAction> dco_decode_list_bridge_project_action(dynamic raw);
@@ -2788,6 +2807,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
+  BridgePreviewAnnotation sse_decode_bridge_preview_annotation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePreviewElement sse_decode_bridge_preview_element(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePreviewRect sse_decode_bridge_preview_rect(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeProjectAction sse_decode_bridge_project_action(
     SseDeserializer deserializer,
   );
@@ -3474,6 +3508,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePathEntry> sse_decode_list_bridge_path_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgePreviewAnnotation> sse_decode_list_bridge_preview_annotation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgePreviewElement> sse_decode_list_bridge_preview_element(
     SseDeserializer deserializer,
   );
 
@@ -5317,6 +5361,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_preview_annotation(
+    BridgePreviewAnnotation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_preview_element(
+    BridgePreviewElement self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_preview_rect(
+    BridgePreviewRect self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_project_action(
     BridgeProjectAction self,
     SseSerializer serializer,
@@ -6231,6 +6293,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_path_entry(
     List<BridgePathEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_preview_annotation(
+    List<BridgePreviewAnnotation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_preview_element(
+    List<BridgePreviewElement> self,
     SseSerializer serializer,
   );
 

@@ -3,6 +3,7 @@ mod agents;
 mod attachments;
 mod carry;
 mod client;
+mod composer;
 mod config;
 mod details;
 mod fake_t3;

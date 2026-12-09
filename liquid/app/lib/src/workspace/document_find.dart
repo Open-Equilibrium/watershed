@@ -9,11 +9,26 @@ import '../theme/tokens.g.dart';
 class DocumentFind extends StatelessWidget {
   const DocumentFind({
     super.key,
+    this.hint = 'Find in the document',
+    this.closeTooltip = 'Close',
+    this.matches,
+    this.controller,
+    this.focusNode,
     required this.label,
     required this.onQuery,
     required this.onStep,
     required this.onClose,
   });
+
+  final String hint;
+
+  final String closeTooltip;
+
+  final int? matches;
+
+  final TextEditingController? controller;
+
+  final FocusNode? focusNode;
 
   final String label;
 
@@ -26,6 +41,7 @@ class DocumentFind extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final steppable = matches == null || matches! > 0;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: DecoratedBox(
@@ -46,39 +62,46 @@ class DocumentFind extends StatelessWidget {
                 width: 180,
                 child: TextField(
                   key: const Key('document find field'),
+                  controller: controller,
+                  focusNode: focusNode,
                   autofocus: true,
                   onChanged: onQuery,
-                  onSubmitted: (_) => onStep(1),
+                  onSubmitted: (_) =>
+                      onStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1),
                   onEditingComplete: () {},
                   style: TextStyle(fontSize: WsMetrics.fsCompact),
-                  decoration: const InputDecoration.collapsed(
-                    hintText: 'Find in the document',
-                  ),
+                  decoration: InputDecoration.collapsed(hintText: hint),
                 ),
               ),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsCompact,
+                    color: matches == 0 ? ws.danger : ws.textMuted,
+                  ),
                 ),
               ),
               LiquidIconButton(
                 key: const Key('document find previous'),
                 icon: LucideIcons.chevronUp,
                 tooltip: 'Previous match',
-                onPressed: () => onStep(-1),
+                disabledReason: 'No matches.',
+                onPressed: steppable ? () => onStep(-1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find next'),
                 icon: LucideIcons.chevronDown,
                 tooltip: 'Next match',
-                onPressed: () => onStep(1),
+                disabledReason: 'No matches.',
+                onPressed: steppable ? () => onStep(1) : null,
               ),
               LiquidIconButton(
                 key: const Key('document find close'),
                 icon: LucideIcons.x,
-                tooltip: 'Close',
+                tooltip: closeTooltip,
                 onPressed: onClose,
               ),
             ],

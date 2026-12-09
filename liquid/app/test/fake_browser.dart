@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 
@@ -6,12 +9,25 @@ class FakeBrowserEngine implements BrowserEngine {
 
   final BrowserReport report;
   final loads = <Uri>[];
+  final zooms = <double>[];
+  final finds = <(String, BrowserFindStep)>[];
+  var clears = 0;
+  var matchCount = 0;
+  var _at = 0;
+  final _pageMessages = StreamController<String>.broadcast();
+  final _pickMessages = StreamController<String>.broadcast();
+  final picks = <BrowserPickPalette>[];
+  var stopPicks = 0;
   var reloads = 0;
+  var stops = 0;
   var backs = 0;
   var forwards = 0;
+  var disposed = false;
+  Object? findError;
+  Object? pickError;
 
   @override
-  Widget get view => const SizedBox(key: Key('browser view'));
+  Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
   Future<void> load(Uri url) async => loads.add(url);
@@ -20,13 +36,77 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> reload() async => reloads++;
 
   @override
+  Future<void> stop() async => stops++;
+
+  @override
   Future<void> back() async => backs++;
 
   @override
   Future<void> forward() async => forwards++;
 
   @override
-  void dispose() {}
+  Future<void> zoom(double factor) async => zooms.add(factor);
+
+  @override
+  Future<BrowserFind> find(String query, BrowserFindStep step) async {
+    if (findError case final error?) throw error;
+    finds.add((query, step));
+    if (step == BrowserFindStep.fresh) {
+      _at = 0;
+    } else if (matchCount > 0) {
+      _at = (_at + step.delta + matchCount) % matchCount;
+    }
+    return BrowserFind(
+      active: matchCount == 0 ? 0 : _at + 1,
+      matches: matchCount,
+    );
+  }
+
+  @override
+  Future<void> clearFind() async => clears++;
+
+  @override
+  void dispose() => disposed = true;
+
+  @override
+  Stream<String> get pageMessages => _pageMessages.stream;
+
+  @override
+  Future<void> startPick(BrowserPickPalette palette) async {
+    if (pickError case final error?) throw error;
+    picks.add(palette);
+  }
+
+  @override
+  Future<void> stopPick() async => stopPicks++;
+
+  @override
+  Stream<String> get pickMessages => _pickMessages.stream;
+
+  void postPick(String message) => _pickMessages.add(message);
+
+  void postFromPage(String message) => _pageMessages.add(message);
 
   void navigated(BrowserStatus status) => report(status);
+
+  void finished(BrowserStatus status) => report(status, finished: true);
 }
+
+const testPalette = (accent: Color(0xFF0064D2), onAccent: Color(0xFFFFFFFF));
+
+Map<String, Object?> pickedElement({
+  String tag = 'h1',
+  Map<String, Object?> rect = const {
+    'x': 8,
+    'y': 16,
+    'width': 200,
+    'height': 40,
+  },
+}) => {'tagName': tag, 'htmlPreview': '<$tag>Docs</$tag>', 'rect': rect};
+
+String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
+    jsonEncode({
+      'type': 'selection',
+      'pageTitle': pageTitle,
+      'elements': elements ?? [pickedElement()],
+    });

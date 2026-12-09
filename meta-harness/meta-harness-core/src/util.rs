@@ -21,6 +21,43 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+pub(crate) fn prefix(text: &str, max: usize) -> &str {
+    let mut used = 0;
+    for (index, character) in text.char_indices() {
+        used += character.len_utf16();
+        if used > max {
+            return &text[..index];
+        }
+    }
+    text
+}
+
+pub(crate) fn clamp(text: &str, max: usize) -> String {
+    if units(text) <= max {
+        text.to_owned()
+    } else {
+        format!("{}…", prefix(text, max - 1))
+    }
+}
+
+pub(crate) const TRUNCATED: &str = "\n… truncated …";
+
+pub(crate) fn truncated(text: &str, max: usize, marker: &str) -> String {
+    if units(text) <= max {
+        text.to_owned()
+    } else {
+        format!("{}{marker}", prefix(text, max - units(marker)))
+    }
+}
+
+pub(crate) fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub fn rfc3339_millis(text: &str) -> Option<i64> {
     let (date, time) = text.split_once('T')?;
     let [year, month, day] = date.split('-').collect::<Vec<_>>()[..] else {

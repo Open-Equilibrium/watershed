@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
+import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -639,6 +640,7 @@ class LiquidIconButton extends StatefulWidget {
     this.semanticsLabel,
     this.caption,
     this.on = false,
+    this.spinning = false,
     this.disabledReason,
     this.focusNode,
   }) : assert(
@@ -652,6 +654,7 @@ class LiquidIconButton extends StatefulWidget {
   final String? semanticsLabel;
   final String? caption;
   final bool on;
+  final bool spinning;
   final String? disabledReason;
   final FocusNode? focusNode;
 
@@ -667,6 +670,11 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
     final ws = context.ws;
     final enabled = widget.onPressed != null;
     final on = widget.on;
+    final glyph = Icon(
+      widget.icon,
+      size: WsMetrics.iconMd,
+      color: on ? ws.accent : ws.textMuted,
+    );
     final button = Semantics(
       button: true,
       enabled: enabled,
@@ -693,11 +701,7 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(
-                  widget.icon,
-                  size: WsMetrics.iconMd,
-                  color: on ? ws.accent : ws.textMuted,
-                ),
+                widget.spinning ? _Spin(child: glyph) : glyph,
                 if (widget.caption case final caption?)
                   Positioned(
                     right: 0,
@@ -722,6 +726,42 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
     );
     return enabled ? tip : Opacity(opacity: 0.45, child: tip);
   }
+}
+
+class _Spin extends StatefulWidget {
+  const _Spin({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Spin> createState() => _SpinState();
+}
+
+class _SpinState extends State<_Spin> with SingleTickerProviderStateMixin {
+  late final _turns = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _turns.value = 0;
+    } else {
+      _turns.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _turns.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RotationTransition(turns: _turns, child: widget.child);
 }
 
 class InputCard extends StatelessWidget {
@@ -851,6 +891,62 @@ class _Segment extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class ChipRow<T> extends StatelessWidget {
+  const ChipRow({
+    super.key,
+    required this.items,
+    required this.label,
+    required this.removeTooltip,
+    required this.onRemove,
+    this.maxWidth = 240,
+  });
+
+  final List<T> items;
+  final String Function(T item) label;
+  final String removeTooltip;
+  final ValueChanged<T> onRemove;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Wrap(
+      spacing: WsMetrics.space2,
+      runSpacing: WsMetrics.space2,
+      children: [
+        for (final item in items)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: Container(
+              padding: const EdgeInsets.only(left: WsMetrics.space3),
+              decoration: BoxDecoration(
+                color: ws.subtle,
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: removeTooltip,
+                    onPressed: () => onRemove(item),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
