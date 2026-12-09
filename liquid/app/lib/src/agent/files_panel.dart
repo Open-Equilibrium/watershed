@@ -132,6 +132,7 @@ class _FilesPanelState extends State<FilesPanel> {
   String? _noPreview;
   final _unsaved = ValueNotifier(false);
   Future<Object?> _writes = Future.value();
+  final _written = <String, String>{};
   VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
@@ -191,6 +192,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _pendingLine = widget.files.line;
     _flushEditor?.call();
     _unsaved.value = false;
+    _writes = _writes.then((_) => _written.remove(path));
     final office = _officeExtension(path);
     if (office != null) {
       setState(() {
@@ -229,7 +231,8 @@ class _FilesPanelState extends State<FilesPanel> {
     final done = _writes.then<FileWrite>((_) async {
       try {
         final current = await widget.session.readFile(path);
-        if (current.text != baseline) {
+        if (current.text != (_written[path] ?? baseline)) {
+          _written[path] = current.text;
           if (mounted) {
             widget.onError(
               '$path changed on disk, so it shows the new version. Your last '
@@ -239,6 +242,7 @@ class _FilesPanelState extends State<FilesPanel> {
           return (written: false, disk: current.text);
         }
         await widget.session.writeFile(path, text);
+        _written[path] = text;
         return (written: true, disk: null);
       } on Object {
         if (mounted) widget.onError('Could not save file. Please try again.');
@@ -401,6 +405,7 @@ class _FilesPanelState extends State<FilesPanel> {
         final (:entry, :depth) = rows[index];
         final name = _baseName(entry.path);
         return Draggable<FileMention>(
+          affinity: Axis.horizontal,
           data: FileMention(fileMention(entry.path)),
           feedback: Material(
             color: ws.surface,

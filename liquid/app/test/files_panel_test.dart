@@ -367,6 +367,27 @@ void main() {
     },
   );
 
+  testWidgets('a save queued behind a slow save is not taken for a change on '
+      'disk', (tester) async {
+    final session = FakeSession()..files['a.dart'] = 'a\n';
+    final errors = <String>[];
+    final files = FilesController();
+    await _pump(tester, session, files, onError: errors.add);
+    files.open('a.dart');
+    await tester.pumpAndSettle();
+    final slow = Completer<void>();
+    session.gates['write'] = slow;
+    await tester.enterText(find.byKey(const Key('file editor')), 'A\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(find.byKey(const Key('file editor')), 'AB\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(errors, isEmpty);
+    expect(session.files['a.dart'], 'AB\n');
+    expect(find.text('AB\n'), findsOneWidget);
+  });
+
   testWidgets('a read-only or cut-off file cannot be edited', (tester) async {
     final session = FakeSession()
       ..files.addAll({'locked.txt': 'x\n', 'big.log': 'y\n'})
