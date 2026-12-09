@@ -12,7 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_device_handles.dart';
 
-const _frameInset = WsMetrics.space3;
+const _frameInset = deviceHandleRail;
 const _toolbarHeight = 38.0;
 
 DeviceViewport responsiveDeviceViewport(Size panel) => (

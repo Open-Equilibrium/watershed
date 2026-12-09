@@ -6,6 +6,7 @@ import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
 import 'fake_backend.dart';
@@ -692,7 +693,7 @@ void main() {
     await typeAddress(tester, 'example.com');
     await showDeviceToolbar(tester);
     expectOne(find.byKey(const Key('browser device toolbar')));
-    expect(pageSize(tester), const Size(884, 516));
+    expect(pageSize(tester), const Size(880, 514));
     await openMenu(tester);
     await tap(tester, find.text('Hide device toolbar'));
     expectNone(find.byKey(const Key('browser device toolbar')));
@@ -931,12 +932,12 @@ void main() {
     await tabTo(tester, find.byKey(const Key('viewport resize east')));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(fieldText(tester, 'viewport width'), '894');
+    expect(fieldText(tester, 'viewport width'), '890');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
-    expect(fieldText(tester, 'viewport width'), '844');
+    expect(fieldText(tester, 'viewport width'), '840');
   });
 
   testWidgets('a drag under the aspect-ratio lock keeps the ratio', (
@@ -976,7 +977,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final view = tester.getRect(find.byKey(const Key('browser view')));
-    final scale = view.width / 1084;
+    final scale = view.width / 1080;
     final element = Rect.fromLTWH(
       view.left + 40 * scale,
       view.top + 60 * scale,
@@ -986,5 +987,102 @@ void main() {
     final box = tester.getRect(find.byKey(const Key('browser annotation box')));
     expect(box.left, closeTo(element.right + 8, 0.5));
     expect(box.top, closeTo(element.top, 0.5));
+  });
+
+  Future<void> tabToWithoutSettling(WidgetTester tester, Finder target) async {
+    final inside = find.descendant(of: target, matching: find.byType(Focus));
+    for (var press = 0; press < 30; press++) {
+      final focus = FocusManager.instance.primaryFocus?.context;
+      if (focus != null && inside.evaluate().contains(focus)) return;
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    fail('Tab never reached $target');
+  }
+
+  Color? railFill(WidgetTester tester, String edge) =>
+      (tester
+                  .widget<Container>(
+                    find.byKey(Key('viewport resize $edge rail')),
+                  )
+                  .decoration
+              as BoxDecoration)
+          .color;
+
+  Color gripColour(WidgetTester tester, String edge) =>
+      (tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: find.byKey(Key('viewport resize $edge grip')),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration)
+          .color!;
+
+  testWidgets('a drag shows the viewport size over the page until it is '
+      'released', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('viewport resize east'))),
+    );
+    await gesture.moveBy(const Offset(200, 0));
+    await tester.pump();
+    expectOne(find.text('1080 × 514'));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expectNone(find.text('1080 × 514'));
+  });
+
+  testWidgets('a focused handle fills its rail with a faint tint', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    expect(railFill(tester, 'east'), isNull);
+    await tabToWithoutSettling(
+      tester,
+      find.byKey(const Key('viewport resize east')),
+    );
+    await tester.pump();
+    expect(
+      railFill(tester, 'east'),
+      WsPalette.light.text.withValues(alpha: 0.04),
+    );
+  });
+
+  testWidgets('under reduced motion a focused grip turns its full colour at '
+      'once', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await showDeviceToolbar(tester);
+    await tabToWithoutSettling(
+      tester,
+      find.byKey(const Key('viewport resize east')),
+    );
+    await tester.pump();
+    expect(gripColour(tester, 'east'), WsPalette.light.text);
+  });
+
+  testWidgets('with motion, a focused grip takes 150 ms to reach its full '
+      'colour', (tester) async {
+    await show(tester, motion: true);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pumpAndSettle();
+    await showDeviceToolbar(tester);
+    await tabToWithoutSettling(
+      tester,
+      find.byKey(const Key('viewport resize east')),
+    );
+    await tester.pump();
+    expect(gripColour(tester, 'east'), isNot(WsPalette.light.text));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(gripColour(tester, 'east'), WsPalette.light.text);
   });
 }

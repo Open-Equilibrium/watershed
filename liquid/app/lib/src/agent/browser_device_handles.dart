@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_viewport.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 
-const _rail = 10.0;
+const deviceHandleRail = 10.0;
 const _reach = 4.0;
+const _gripFade = Duration(milliseconds: 150);
 
 class DeviceResizeHandles extends StatefulWidget {
   const DeviceResizeHandles({
@@ -91,8 +93,46 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   Widget build(BuildContext context) => Stack(
     children: [
       for (final edge in DeviceResizeEdge.values) _handle(context, edge),
+      if (_drag != null) _sizeBadge(context),
     ],
   );
+
+  Widget _sizeBadge(BuildContext context) {
+    final ws = context.ws;
+    final viewport = widget.viewport;
+    return Positioned(
+      left: widget.drawn.center.dx,
+      top: widget.drawn.top + deviceHandleRail,
+      child: FractionalTranslation(
+        translation: const Offset(-0.5, 0),
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: ws.surface,
+              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              border: Border.all(color: ws.border),
+              boxShadow: ws.shadow,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WsMetrics.space3,
+                vertical: WsMetrics.space1,
+              ),
+              child: Text(
+                '${viewport.width} × ${viewport.height}',
+                style: TextStyle(
+                  fontSize: WsMetrics.fsCaption,
+                  fontWeight: WsMetrics.fwMedium,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: ws.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _handle(BuildContext context, DeviceResizeEdge edge) {
     final ws = context.ws;
@@ -102,6 +142,9 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
         : _hovered == edge
         ? ws.text.withValues(alpha: 0.85)
         : ws.textMuted.withValues(alpha: 0.55);
+    final fade = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _gripFade;
     return Positioned.fromRect(
       rect: _rect(edge).inflate(_reach),
       child: Semantics(
@@ -130,7 +173,16 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
               onKeyEvent: (_, event) => _key(edge, event),
               child: Padding(
                 padding: const EdgeInsets.all(_reach),
-                child: Center(child: _glyph(edge, color)),
+                child: Container(
+                  key: Key('viewport resize ${edge.name} rail'),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _focused == edge
+                        ? ws.text.withValues(alpha: 0.04)
+                        : null,
+                  ),
+                  child: _glyph(edge, color, fade),
+                ),
               ),
             ),
           ),
@@ -143,13 +195,13 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     final drawn = widget.drawn;
     return Rect.fromLTWH(
       edge.sx < 0
-          ? drawn.left - _rail
+          ? drawn.left - deviceHandleRail
           : edge.sx > 0
           ? drawn.right
           : drawn.left,
       edge.sy > 0 ? drawn.bottom : drawn.top,
-      edge.sx == 0 ? drawn.width : _rail,
-      edge.sy == 0 ? drawn.height : _rail,
+      edge.sx == 0 ? drawn.width : deviceHandleRail,
+      edge.sy == 0 ? drawn.height : deviceHandleRail,
     );
   }
 
@@ -171,8 +223,10 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       'Resize browser viewport from bottom-right corner',
   };
 
-  Widget _glyph(DeviceResizeEdge edge, Color color) {
-    Widget bar(double width, double height) => Container(
+  Widget _glyph(DeviceResizeEdge edge, Color color, Duration fade) {
+    final key = Key('viewport resize ${edge.name} grip');
+    Widget bar(double width, double height) => AnimatedContainer(
+      duration: fade,
       width: width,
       height: height,
       decoration: BoxDecoration(
@@ -182,6 +236,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     );
     if (edge.sy == 0) {
       return Row(
+        key: key,
         mainAxisSize: MainAxisSize.min,
         spacing: 1,
         children: [bar(1, 24), bar(1, 24)],
@@ -189,12 +244,14 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     }
     if (edge.sx == 0) {
       return Column(
+        key: key,
         mainAxisSize: MainAxisSize.min,
         spacing: 1,
         children: [bar(24, 1), bar(24, 1)],
       );
     }
     final corner = SizedBox(
+      key: key,
       width: 12,
       height: 12,
       child: Stack(
