@@ -104,6 +104,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   late List<BridgeFileChange> _changes;
   late Map<String, List<DiffLine>> _lines;
   String? _lastTicked;
+  var _generation = 0;
   String? _selected;
   ReviewDraft? _draft;
 
@@ -149,6 +150,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _read() {
+    _generation++;
+    _draft = null;
     _changes = [
       for (final file in widget.files)
         BridgeFileChange(
@@ -460,7 +463,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     }
     final stack = StackedDiff(
       files: _changes,
-      generation: 0,
+      generation: _generation,
       load: (change) async =>
           (lines: _lines[change.path] ?? const <DiffLine>[], note: null),
       settings: const DiffSettings(),

@@ -398,12 +398,14 @@ void main() {
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
     git
-      ..changedFiles = [aFile, fileOf('src/b.rs')]
+      ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
-      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+      ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
     await openMore(tester);
     await tap(tester, find.text('Refresh'));
     expectOne(find.text('src/b.rs'));
+    expectOne(find.text('line of src/a.rs'));
+    expectNone(find.text('old'));
     expectOne(find.text('1 / 2 viewed'));
     expectOne(find.text('Rename it'));
   });
