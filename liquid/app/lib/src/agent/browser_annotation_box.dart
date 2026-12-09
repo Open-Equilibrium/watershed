@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 const _boxWidth = 352.0;
+const browserAnnotationArmDelay = Duration(milliseconds: 300);
 
 class BrowserAnnotationBox extends StatefulWidget {
   const BrowserAnnotationBox({
@@ -30,17 +33,41 @@ class BrowserAnnotationBox extends StatefulWidget {
 class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
   final _comment = TextEditingController();
   final _commentFocus = FocusNode(debugLabel: 'browser annotation comment');
+  Timer? _arming;
+  bool _armed = false;
 
   @override
   void initState() {
     super.initState();
+    _arm();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _commentFocus.requestFocus();
     });
   }
 
   @override
+  void didUpdateWidget(BrowserAnnotationBox old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.elements, widget.elements)) _arm();
+  }
+
+  void _arm() {
+    _armed = false;
+    _arming?.cancel();
+    _arming = Timer(browserAnnotationArmDelay, () => _armed = true);
+  }
+
+  void _attach() {
+    if (_armed) widget.onAttach(_comment.text);
+  }
+
+  void _send() {
+    if (_armed) widget.onSend(_comment.text);
+  }
+
+  @override
   void dispose() {
+    _arming?.cancel();
     _comment.dispose();
     _commentFocus.dispose();
     super.dispose();
@@ -51,12 +78,9 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
     final ws = context.ws;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): () =>
-            widget.onAttach(_comment.text),
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
-            widget.onSend(_comment.text),
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () =>
-            widget.onSend(_comment.text),
+        const SingleActivator(LogicalKeyboardKey.enter): _attach,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
         const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
       },
       child: Container(
@@ -106,7 +130,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
                 child: PrimaryButton(
                   key: const Key('browser annotation attach'),
                   label: 'Attach',
-                  onPressed: () => widget.onAttach(_comment.text),
+                  onPressed: _attach,
                 ),
               ),
             ),

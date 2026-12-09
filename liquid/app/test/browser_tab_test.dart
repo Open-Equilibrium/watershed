@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
@@ -197,29 +198,37 @@ void main() {
     },
   );
 
-  testWidgets('Enter attaches a comment a second after the comment box '
-      'appears, and after each later selection', (tester) async {
+  testWidgets('the comment box ignores Attach and Enter until it has been '
+      'shown for a moment, and again after each new selection', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
     engine.postPick(pickSelection());
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('browser annotation comment')),
       'First.',
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.tap(find.byKey(const Key('browser annotation attach')));
+    expect(annotated, isEmpty);
+
+    await tester.pump(browserAnnotationArmDelay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(annotated.single.annotation.comment, 'First.');
 
     await tap(tester, find.byKey(const Key('browser annotate')));
     engine.postPick(pickSelection(elements: [pickedElement(tag: 'p')]));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
     await tester.enterText(
       find.byKey(const Key('browser annotation comment')),
       'Second.',
     );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(annotated, hasLength(1));
+    await tester.pump(browserAnnotationArmDelay);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(annotated.last.annotation.comment, 'Second.');
     expect(annotated.last.annotation.elements.single.tagName, 'p');
