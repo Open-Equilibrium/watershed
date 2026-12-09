@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -37,11 +38,13 @@ class BrowserMiniPlayer extends StatefulWidget {
     required this.page,
     required this.onDock,
     required this.onClose,
+    required this.onError,
   });
 
   final BrowserPage page;
   final VoidCallback onDock;
   final VoidCallback onClose;
+  final ValueChanged<String> onError;
 
   @override
   State<BrowserMiniPlayer> createState() => _BrowserMiniPlayerState();
@@ -49,6 +52,28 @@ class BrowserMiniPlayer extends StatefulWidget {
 
 class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   Rect? _frame;
+  late StreamSubscription<String> _failures;
+
+  @override
+  void initState() {
+    super.initState();
+    _failures = widget.page.failures.listen(widget.onError);
+  }
+
+  @override
+  void didUpdateWidget(BrowserMiniPlayer old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.page, widget.page)) {
+      unawaited(_failures.cancel());
+      _failures = widget.page.failures.listen(widget.onError);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_failures.cancel());
+    super.dispose();
+  }
 
   Rect _fit(Rect frame, Size area) {
     final width = frame.width.clamp(

@@ -8,15 +8,18 @@ import 'focus_kit.dart';
 
 void main() {
   late BrowserPage page;
+  late FakeBrowserEngine engine;
   late int docks;
   late int closes;
+  late List<String> errors;
 
   Future<void> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 700));
-    page = BrowserPage(FakeBrowserEngine.new);
+    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
     addTearDown(page.dispose);
     docks = 0;
     closes = 0;
+    errors = [];
     await pumpApp(
       tester,
       Scaffold(
@@ -26,6 +29,7 @@ void main() {
               page: page,
               onDock: () => docks++,
               onClose: () => closes++,
+              onError: errors.add,
             ),
           ],
         ),
@@ -68,5 +72,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(frame(tester).size, const Size(240, 150));
+  });
+
+  testWidgets('a floating page reports its failures', (tester) async {
+    await show(tester);
+    engine.snapshotError = StateError('gone');
+    await page.capture();
+    await tester.pumpAndSettle();
+    expect(errors.single, startsWith('Could not capture a screenshot'));
   });
 }

@@ -1379,4 +1379,29 @@ void main() {
     await tap(tester, find.byTooltip('Float preview over chat'));
     expect(floats, 1);
   });
+
+  testWidgets('a page through the preview relay does not float', (
+    tester,
+  ) async {
+    floats = 0;
+    await show(tester, remote: true, relay: FakeSession());
+    await page.load(Uri.parse('http://localhost:5173/'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('browser float')));
+    expect(floats, 0);
+  });
+
+  testWidgets('a screenshot notice stays with the page it was taken of', (
+    tester,
+  ) async {
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Capture screenshot'));
+    expectOne(find.text('Screenshot saved'));
+    final other = newPage();
+    addTearDown(other.dispose);
+    await showTab(tester, other);
+    expectNone(find.text('Screenshot saved'));
+  });
 }

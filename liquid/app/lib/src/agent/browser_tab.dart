@@ -111,6 +111,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void didUpdateWidget(BrowserTab old) {
     super.didUpdateWidget(old);
     final pageChanged = !identical(old.page, widget.page);
+    if (pageChanged) _captured = null;
     final relayChanged = !identical(old.relay, widget.relay);
     if (pageChanged) {
       old.page.removeListener(_pageChanged);
@@ -298,8 +299,9 @@ class _BrowserTabState extends State<BrowserTab> {
 
   Future<void> _capture(Uri url) async {
     if (_capturing) return;
+    final page = widget.page;
     setState(() => _capturing = true);
-    final png = await widget.page.capture();
+    final png = await page.capture();
     String? path;
     if (png != null) {
       try {
@@ -309,6 +311,10 @@ class _BrowserTabState extends State<BrowserTab> {
       }
     }
     if (!mounted) return;
+    if (!identical(page, widget.page)) {
+      setState(() => _capturing = false);
+      return;
+    }
     setState(() {
       _capturing = false;
       if (path != null) _captured = path;
@@ -490,8 +496,13 @@ class _BrowserTabState extends State<BrowserTab> {
                           key: const Key('browser float'),
                           icon: LucideIcons.pictureInPicture2,
                           tooltip: 'Float preview over chat',
-                          disabledReason: 'Open a page first.',
-                          onPressed: url == null ? null : float,
+                          disabledReason: url == null
+                              ? 'Open a page first.'
+                              : 'A page through the preview relay stays in '
+                                    'the right panel.',
+                          onPressed: url == null || _viaRelay(url)
+                              ? null
+                              : float,
                         ),
                       MenuButton<VoidCallback>(
                         key: const Key('browser menu'),
