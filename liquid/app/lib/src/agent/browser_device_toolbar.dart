@@ -89,12 +89,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
     }
     final size = _lockedSize(width, height);
     if (!deviceViewportFits(size.width, size.height)) return null;
-    return (
-      width: size.width,
-      height: size.height,
-      preset: null,
-      aspectRatio: widget.viewport.aspectRatio,
-    );
+    return withSize(widget.viewport, size.width, size.height);
   }
 
   DeviceSize _lockedSize(int width, int height) {
@@ -255,11 +250,10 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                       final ratio = viewport.aspectRatio;
                       widget.onChanged(
                         preset == null
-                            ? (
-                                width: viewport.width,
-                                height: viewport.height,
-                                preset: null,
-                                aspectRatio: ratio,
+                            ? withSize(
+                                viewport,
+                                viewport.width,
+                                viewport.height,
                               )
                             : (
                                 width: preset.width,

@@ -130,12 +130,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       start,
       size.width == start.width && size.height == start.height
           ? start
-          : (
-              width: size.width,
-              height: size.height,
-              preset: null,
-              aspectRatio: start.aspectRatio,
-            ),
+          : withSize(start, size.width, size.height),
       drag.room,
       drag.scroll,
     );
@@ -204,12 +199,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       _resized(
         edge,
         start,
-        (
-          width: size.width,
-          height: size.height,
-          preset: null,
-          aspectRatio: start.aspectRatio,
-        ),
+        withSize(start, size.width, size.height),
         widget.scroll.roomFor(start),
         widget.scroll.offset.dx,
       );

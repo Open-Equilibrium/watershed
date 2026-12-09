@@ -53,6 +53,9 @@ bool deviceViewportFits(int width, int height) =>
 
 typedef DeviceSize = ({int width, int height});
 
+DeviceViewport withSize(DeviceViewport base, int width, int height) =>
+    (width: width, height: height, preset: null, aspectRatio: base.aspectRatio);
+
 DeviceSize sizeAtAspectRatio(
   double desired,
   double ratio, {
@@ -60,8 +63,7 @@ DeviceSize sizeAtAspectRatio(
 }) {
   double primaryOf(double secondary) =>
       byWidth ? secondary * ratio : secondary / ratio;
-  num secondaryOf(num primary) =>
-      byWidth ? primary / ratio : primary.toDouble() * ratio;
+  num secondaryOf(num primary) => byWidth ? primary / ratio : primary * ratio;
   final minimum = math
       .max(
         deviceViewportMin.toDouble(),
