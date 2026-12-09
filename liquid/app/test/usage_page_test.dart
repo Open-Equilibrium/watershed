@@ -240,4 +240,40 @@ void main() {
     expect(label, contains(r'Claude Code $0.00'));
     semantics.dispose();
   });
+
+  testWidgets('Past 24h charts every clock hour the window touches', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final oldest = DateTime.now().toUtc().subtract(const Duration(hours: 24));
+    await pumpPage(
+      tester,
+      report: usageReportOf(
+        cost: 1,
+        tokens: 5,
+        providers: [providerOf('claude', cost: 1, tokens: 5)],
+        points: [
+          BridgeUsagePoint(
+            at: DateTime.utc(
+              oldest.year,
+              oldest.month,
+              oldest.day,
+              oldest.hour,
+            ).toIso8601String(),
+            provider: 'claude',
+            costUsd: 1,
+            totalTokens: 5,
+          ),
+        ],
+      ),
+    );
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('Past 24h'));
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^Hourly cost by provider')))
+        .label;
+    expect(';'.allMatches(label).length, 24, reason: label);
+    expect(label, contains(r'Claude Code $1.00'));
+    semantics.dispose();
+  });
 }

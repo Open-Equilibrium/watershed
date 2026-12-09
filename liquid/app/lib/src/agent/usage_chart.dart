@@ -76,14 +76,14 @@ class _UsageChartState extends State<UsageChart> {
     final now = DateTime.now();
     if (widget.hourly) {
       return [
-        for (var ago = 23; ago >= 0; ago--)
+        for (var ago = 24; ago >= 0; ago--)
           _hourKey(now.subtract(Duration(hours: ago))),
       ];
     }
     final format = DateFormat('yyyy-MM-dd');
     return [
       for (var ago = widget.days - 1; ago >= 0; ago--)
-        format.format(now.subtract(Duration(days: ago))),
+        format.format(DateTime(now.year, now.month, now.day - ago)),
     ];
   }
 
