@@ -398,6 +398,22 @@ void main() {
     expectNone(find.byKey(const Key('browser progress')));
   });
 
+  testWidgets('under reduced motion, a loading page holds its progress line '
+      'at 90% and its Refresh does not spin', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    final progress = find.byKey(const Key('browser progress'));
+    final spin = find.descendant(
+      of: find.byKey(const Key('browser refresh')),
+      matching: find.byType(RotationTransition),
+    );
+    for (var pass = 0; pass < 2; pass++) {
+      expect(tester.widget<LinearProgressIndicator>(progress).value, 0.9);
+      expect(tester.widget<RotationTransition>(spin).turns.value, 0);
+      await tester.pump(const Duration(seconds: 2));
+    }
+  });
+
   testWidgets('Stop before a page answers keeps the address it was asked for', (
     tester,
   ) async {
