@@ -394,28 +394,28 @@ void main() {
       },
     );
 
-    testWidgets('leaving an edited file asks before its changes are lost', (
+    testWidgets('an edited file keeps its draft after leaving it', (
       tester,
     ) async {
-      await pumpPage(tester);
+      final host = await pumpPage(tester)
+        ..workflowFiles = files;
       await tap(tester, find.text('Definitions'));
-      await tap(tester, find.text('New file'));
-      await tester.enterText(
-        find.byKey(const ValueKey('workflow file name')),
-        'deploy',
-      );
-      await tap(tester, find.text('Create'));
+      await tap(tester, find.text('ship.ts'));
       await tester.enterText(
         find.byKey(const ValueKey('workflow source')),
-        'export default deploy;\n',
+        'export default draft;\n',
       );
       await tester.pumpAndSettle();
+      await tap(tester, find.text('Workflows'));
       await tap(tester, find.text('Definitions'));
-      expectOne(
-        find.text('Leave without saving? Your changes to this file are lost.'),
-      );
-      await tap(tester, find.text('Leave'));
-      expectOne(find.text('New file'));
+      await tap(tester, find.text('ship.ts'));
+      expectOne(find.text('export default draft;\n'));
+      expectOne(find.text('Unsaved changes'));
+      await tap(tester, find.text('Save'));
+      expect(host.calls, contains('save workflow ship.ts'));
+      await tap(tester, find.text('Definitions'));
+      await tap(tester, find.text('ship.ts'));
+      expectOne(find.text('export default ship;\n'));
     });
   });
 }

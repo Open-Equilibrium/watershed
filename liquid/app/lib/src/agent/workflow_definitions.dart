@@ -19,13 +19,13 @@ class WorkflowDefinitionsView extends StatefulWidget {
     required this.host,
     required this.file,
     required this.onOpen,
-    required this.dirty,
+    required this.drafts,
   });
 
   final HostBackend host;
   final String? file;
   final ValueChanged<String?> onOpen;
-  final ValueNotifier<bool> dirty;
+  final Map<String, String> drafts;
 
   @override
   State<WorkflowDefinitionsView> createState() =>
@@ -110,7 +110,10 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
                 problems: deleted.problems,
               ),
       );
-      if (deleted.changed) unawaited(_read());
+      if (deleted.changed) {
+        widget.drafts.remove(file.name);
+        unawaited(_read());
+      }
       return deleted.changed;
     } on Object catch (error) {
       if (mounted) {
@@ -169,7 +172,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
               name: name,
               source: shown?.source ?? '',
               onDisk: shown?.problems ?? const [],
-              dirty: widget.dirty,
+              drafts: widget.drafts,
               onSave: (source) => _save(name, source),
               onDelete: files.single || shown == null
                   ? null
@@ -345,10 +348,10 @@ class _Editor extends StatefulWidget {
     required this.onDisk,
     required this.onSave,
     required this.onDelete,
-    required this.dirty,
+    required this.drafts,
   });
 
-  final ValueNotifier<bool> dirty;
+  final Map<String, String> drafts;
   final String name;
   final String source;
   final List<BridgeWorkflowProblem> onDisk;
@@ -360,7 +363,9 @@ class _Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<_Editor> {
-  late final _text = TextEditingController(text: widget.source);
+  late final _text = TextEditingController(
+    text: widget.drafts[widget.name] ?? widget.source,
+  );
   late String _baseline = widget.source;
   bool _saving = false;
   bool _deleting = false;
@@ -377,12 +382,19 @@ class _EditorState extends State<_Editor> {
 
   void _changed() {
     setState(() {});
-    widget.dirty.value = _dirty;
+    _keepDraft();
+  }
+
+  void _keepDraft() {
+    if (_dirty) {
+      widget.drafts[widget.name] = _text.text;
+    } else {
+      widget.drafts.remove(widget.name);
+    }
   }
 
   @override
   void dispose() {
-    widget.dirty.value = false;
     _text.dispose();
     super.dispose();
   }
@@ -407,7 +419,7 @@ class _EditorState extends State<_Editor> {
           _savedOnce = true;
         }
       });
-      widget.dirty.value = _dirty;
+      _keepDraft();
     } on Object catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {
