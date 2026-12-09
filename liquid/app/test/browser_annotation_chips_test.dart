@@ -1,6 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_annotation_chips.dart';
 import 'package:liquid/src/rust/api/session.dart';
+
+import 'focus_kit.dart';
 
 BridgePreviewAnnotation annotationOf({
   required String comment,
@@ -33,4 +36,23 @@ void main() {
       '${'x' * 47}…',
     );
   });
+
+  testWidgets(
+    'a chip whose label cannot fit the composer is cut, not overflowed',
+    (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: SizedBox(
+            width: 120,
+            child: BrowserAnnotationChips(
+              annotations: [annotationOf(comment: 'x' * 48, title: null)],
+              onRemove: (_) {},
+            ),
+          ),
+        ),
+      );
+      expectOne(find.byType(BrowserAnnotationChips));
+    },
+  );
 }

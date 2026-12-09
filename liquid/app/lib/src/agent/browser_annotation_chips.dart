@@ -7,6 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 const _labelMax = 48;
+const _chipMax = 240.0;
 
 String browserAnnotationLabel(BridgePreviewAnnotation annotation) {
   final comment = annotation.comment.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -36,22 +37,31 @@ class BrowserAnnotationChips extends StatelessWidget {
       runSpacing: WsMetrics.space2,
       children: [
         for (final annotation in annotations)
-          Container(
-            padding: const EdgeInsets.only(left: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(browserAnnotationLabel(annotation)),
-                LiquidIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: 'Remove ${browserAnnotationLabel(annotation)}',
-                  onPressed: () => onRemove(annotation),
-                ),
-              ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _chipMax),
+            child: Container(
+              padding: const EdgeInsets.only(left: WsMetrics.space3),
+              decoration: BoxDecoration(
+                color: ws.subtle,
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      browserAnnotationLabel(annotation),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Remove ${browserAnnotationLabel(annotation)}',
+                    onPressed: () => onRemove(annotation),
+                  ),
+                ],
+              ),
             ),
           ),
       ],
