@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
@@ -21,6 +23,9 @@ void main() {
   late List<String> errors;
   late List<Uri> opened;
   late List<BrowserPickSubmitted> annotated;
+  late List<String> notes;
+  late BrowserHistory history;
+  final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
 
   BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
 
@@ -32,7 +37,10 @@ void main() {
     page: shown,
     remote: remote,
     relay: relay,
+    history: history,
+    servers: servers,
     onError: errors.add,
+    onInfo: notes.add,
     onOpenInBrowser: opened.add,
     onAnnotate: annotated.add,
   );
@@ -57,8 +65,11 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
+    notes = [];
     opened = [];
     annotated = [];
+    history = BrowserHistory();
+    servers.value = const [];
     page = BrowserPage((report) => engine = FakeBrowserEngine(report));
     await pumpApp(
       tester,
@@ -109,6 +120,129 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the … menu hard reloads past the cache, and clears cookies '
+      'and the cache without reloading', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.text('Hard reload'));
+    expect((engine.cacheClears, engine.reloads), (1, 1));
+    await openMenu(tester);
+    await tap(tester, find.text('Clear cookies'));
+    await openMenu(tester);
+    await tap(tester, find.text('Clear cache'));
+    expect(
+      (engine.cookieClears, engine.cacheClears, engine.reloads),
+      (1, 2, 1),
+    );
+  });
+
+  testWidgets('Open DevTools lets Safari inspect the page and says where', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.text('Open DevTools'));
+    expect(engine.inspectable, isTrue);
+    expect(notes.single, contains("Safari's Develop menu"));
+  });
+
+  testWidgets('⌘R reloads and ⌘L selects the address, from the Browser and '
+      'from the page', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com/docs');
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyR);
+    expect(engine.reloads, 1);
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect(engine.reloads, 2);
+    final address = tester.widget<TextField>(
+      find.byKey(const Key('browser address')),
+    );
+    address.focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    engine.postFromPage('address');
+    await tester.pumpAndSettle();
+    expect(address.focusNode!.hasFocus, isTrue);
+    expect(
+      address.controller!.selection,
+      TextSelection(
+        baseOffset: 0,
+        extentOffset: address.controller!.text.length,
+      ),
+    );
+  });
+
+  testWidgets('a page that cannot load shows T3\'s This site can\'t be '
+      'reached with the host and reason, and Reload asks for it again', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'localhost:3000');
+    final url = Uri.parse('http://localhost:3000');
+    engine.failed(url, code: -1004, description: 'Could not connect');
+    await tester.pumpAndSettle();
+    expectOne(find.text('This site can’t be reached'));
+    expectOne(find.text('localhost:3000: Connection refused.'));
+    expectOne(find.text('ERR_CONNECTION_REFUSED'));
+    expectNone(find.text('Confirming the dev server is running'));
+    await tap(tester, find.text('Details'));
+    expectOne(find.text('Confirming the dev server is running'));
+    await tap(tester, find.text('Reload'));
+    expect(engine.loads, [url, url]);
+    engine.navigated(BrowserStatus(url: url, loading: true));
+    await tester.pumpAndSettle();
+    expectNone(find.text('This site can’t be reached'));
+  });
+
+  testWidgets('the empty Browser lists recently used pages and the thread\'s '
+      'local servers, and opens or forgets one', (tester) async {
+    await show(tester);
+    expectOne(
+      find.text(
+        'Type a URL above, or run a dev script. Local servers this thread '
+        'starts will show up here automatically.',
+      ),
+    );
+    history
+      ..visit(Uri.parse('https://example.com/docs'), 'Docs', DateTime.now())
+      ..visit(Uri.parse('https://example.com/'), null, DateTime.now());
+    servers.value = const [
+      BridgeLocalServer(
+        host: 'localhost',
+        port: 5173,
+        url: 'http://localhost:5173/',
+        process: 'vite',
+        terminal: true,
+      ),
+    ];
+    await tester.pumpAndSettle();
+    expectOne(find.text('Recently used'));
+    expectOne(find.text('Docs'));
+    expectOne(find.text('example.com'));
+    expectOne(find.text('Local servers'));
+    expectOne(find.text('vite'));
+    expectOne(find.text('localhost:5173'));
+    await tap(tester, find.byTooltip('Remove example.com from history'));
+    expectNone(find.text('example.com'));
+    await tap(tester, find.text('vite'));
+    expect(engine.loads, [Uri.parse('http://localhost:5173/')]);
+  });
+
+  testWidgets('a page that finishes loading is remembered as recently used', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com/docs');
+    final docs = Uri.parse('https://example.com/docs');
+    engine.finished(BrowserStatus(url: docs, title: 'Docs'));
+    await tester.pumpAndSettle();
+    expect(history.recent.single.url, docs);
+    expect(history.recent.single.title, 'Docs');
+  });
 
   testWidgets(
     'the Annotate button starts and stops pick mode, and leaving the Browser ends it',

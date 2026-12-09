@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/browser/browser_pages.dart';
 
 import 'fake_browser.dart';
@@ -85,4 +86,19 @@ void main() {
       expect(engines.last.loads, isEmpty);
     },
   );
+
+  test('each project keeps its own recently used pages, the latest first, '
+      'up to T3\'s 50, of which the Browser shows 8', () {
+    final history = pages.historyOf('host|/a');
+    final at = DateTime(2026);
+    for (var index = 0; index < browserHistoryMax + 1; index++) {
+      history.visit(Uri.parse('https://example.com/$index'), null, at);
+    }
+    history.visit(Uri.parse('https://example.com/3'), 'Three', at);
+    expect(history.recent, hasLength(browserRecentShown));
+    expect(history.recent.first.title, 'Three');
+    expect(history.length, browserHistoryMax);
+    expect(pages.historyOf('host|/b').recent, isEmpty);
+    expect(pages.historyOf('host|/a'), same(history));
+  });
 }

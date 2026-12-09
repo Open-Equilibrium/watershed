@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_failure.dart';
 
 class FakeBrowserEngine implements BrowserEngine {
   FakeBrowserEngine(this.report);
@@ -23,6 +24,9 @@ class FakeBrowserEngine implements BrowserEngine {
   var backs = 0;
   var forwards = 0;
   var disposed = false;
+  var cacheClears = 0;
+  var cookieClears = 0;
+  var inspectable = false;
   Object? findError;
   Object? pickError;
 
@@ -66,6 +70,15 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> clearFind() async => clears++;
 
   @override
+  Future<void> clearCache() async => cacheClears++;
+
+  @override
+  Future<void> clearCookies() async => cookieClears++;
+
+  @override
+  Future<void> inspect() async => inspectable = true;
+
+  @override
   void dispose() => disposed = true;
 
   @override
@@ -90,6 +103,11 @@ class FakeBrowserEngine implements BrowserEngine {
   void navigated(BrowserStatus status) => report(status);
 
   void finished(BrowserStatus status) => report(status, finished: true);
+
+  void failed(Uri url, {required int code, String description = ''}) => report(
+    BrowserStatus(url: url, failure: browserFailureOf(code, description)),
+    finished: true,
+  );
 }
 
 const testPalette = (accent: Color(0xFF0064D2), onAccent: Color(0xFFFFFFFF));

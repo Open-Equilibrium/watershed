@@ -1,6 +1,8 @@
 import 'browser_engine.dart';
+import 'browser_history.dart';
 
 const browserLivePages = 8;
+const browserHistoryProjects = 20;
 
 class BrowserPages {
   BrowserPages(this._create);
@@ -8,6 +10,16 @@ class BrowserPages {
   final BrowserEngineFactory _create;
   final _live = <String?, BrowserPage>{};
   final _parked = <String?, BrowserMemo>{};
+  final _histories = <String, BrowserHistory>{};
+
+  BrowserHistory historyOf(String project) {
+    final history = _histories.remove(project) ?? BrowserHistory();
+    _histories[project] = history;
+    while (_histories.length > browserHistoryProjects) {
+      _histories.remove(_histories.keys.first);
+    }
+    return history;
+  }
 
   BrowserPage pageOf(String? thread) {
     final page = _live.remove(thread) ?? _revive(thread);
@@ -39,6 +51,7 @@ class BrowserPages {
     }
     _live.clear();
     _parked.clear();
+    _histories.clear();
   }
 
   BrowserPage _revive(String? thread) {

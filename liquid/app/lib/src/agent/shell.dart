@@ -559,6 +559,12 @@ class _AgentShellState extends State<AgentShell> {
         _finding.value = true;
       },
       Command.focusInput: () {
+        final focused = FocusManager.instance.primaryFocus?.context;
+        if (focused != null &&
+            Actions.maybeFind<FocusBrowserAddressIntent>(focused) != null) {
+          Actions.invoke(focused, const FocusBrowserAddressIntent());
+          return;
+        }
         _showSession();
         unawaited(
           WidgetsBinding.instance.endOfFrame.then(
@@ -1011,8 +1017,14 @@ class _AgentShellState extends State<AgentShell> {
                                   page: _browserPage(),
                                   remote: state.sessionAddress != null,
                                   relay: state.session,
+                                  history: _browsers.historyOf(
+                                    '${state.sessionAddress}|${state.sessionRoot}',
+                                  ),
+                                  servers: state.servers,
                                   onError: (text) =>
                                       state.notify(NoticeLevel.error, text),
+                                  onInfo: (text) =>
+                                      state.notify(NoticeLevel.info, text),
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
                                   onAnnotate: (pick) => state.annotate(

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_webkit.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 
@@ -73,6 +74,7 @@ void main() {
       (Fixed.browserZoomOut, 'zoom-out'),
       (Fixed.browserResetZoom, 'reset-zoom'),
       (Fixed.browserFind, 'find'),
+      (Fixed.browserReload, 'reload'),
     ]) {
       for (final keys in fixed.keys) {
         final char = keys.shift ? '+' : keys.key.keyLabel.toLowerCase();
@@ -104,5 +106,17 @@ void main() {
     expect(page.status.loading, isTrue);
     engine.finished(BrowserStatus(url: docs));
     expect(page.status.loading, isFalse);
+  });
+
+  test('a cancelled or handed-off load is no failure, and an unknown one '
+      'keeps WebKit\'s words', () {
+    expect(browserFailureOf(-999, 'cancelled'), isNull);
+    expect(browserFailureOf(102, 'Frame load interrupted'), isNull);
+    final unknown = browserFailureOf(-1100, 'The file does not exist.')!;
+    expect(
+      (unknown.name, unknown.reason),
+      ('ERR_1100', 'The file does not exist.'),
+    );
+    expect(browserFailureOf(-1, '')!.reason, 'Network error');
   });
 }

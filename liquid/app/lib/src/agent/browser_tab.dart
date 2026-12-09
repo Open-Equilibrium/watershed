@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_history.dart';
 import '../browser/browser_pick.dart';
 import '../browser/browser_viewport.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/details.dart';
 import '../session/backend.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
@@ -20,6 +23,8 @@ import 'browser_annotation_box.dart';
 import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
+import 'browser_empty.dart';
+import 'browser_unreachable.dart';
 import 'browser_zoom.dart';
 
 const _noSession =
@@ -28,8 +33,16 @@ const _noSession =
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
 
+const browserInspectHint =
+    "Inspect this page from Safari's Develop menu. Turn the menu on in "
+    'Safari Settings › Advanced.';
+
 void _endPickLater(BrowserPage page) =>
     unawaited(Future.microtask(page.cancelPick));
+
+class FocusBrowserAddressIntent extends Intent {
+  const FocusBrowserAddressIntent();
+}
 
 class BrowserTab extends StatefulWidget {
   const BrowserTab({
@@ -37,7 +50,10 @@ class BrowserTab extends StatefulWidget {
     required this.page,
     required this.remote,
     this.relay,
+    required this.history,
+    required this.servers,
     required this.onError,
+    required this.onInfo,
     required this.onOpenInBrowser,
     required this.onAnnotate,
   });
@@ -45,7 +61,10 @@ class BrowserTab extends StatefulWidget {
   final BrowserPage page;
   final bool remote;
   final SessionBackend? relay;
+  final BrowserHistory history;
+  final ValueListenable<List<BridgeLocalServer>> servers;
   final ValueChanged<String> onError;
+  final ValueChanged<String> onInfo;
   final ValueChanged<Uri> onOpenInBrowser;
   final ValueChanged<BrowserPickSubmitted> onAnnotate;
 
@@ -145,6 +164,14 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _pageChanged() {
     if (!_focus.hasFocus) _showPageAddress();
+    final status = _status;
+    final url = status.url;
+    if (url != null &&
+        !status.loading &&
+        status.failure == null &&
+        browserMayShow(url)) {
+      widget.history.visit(url, status.title, DateTime.now());
+    }
     setState(() {});
   }
 
@@ -236,7 +263,29 @@ class _BrowserTabState extends State<BrowserTab> {
         unawaited(widget.page.resetZoom());
       case BrowserShortcut.find:
         _openFind();
+      case BrowserShortcut.reload:
+        if (_status.url != null) _refresh();
+      case BrowserShortcut.address:
+        _focusAddress();
     }
+  }
+
+  void _focusAddress() {
+    _focus.requestFocus();
+    _address.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _address.text.length,
+    );
+  }
+
+  Future<void> _hardReload() async {
+    await widget.page.clearCache();
+    if (mounted) _refresh();
+  }
+
+  Future<void> _inspect() async {
+    await widget.page.inspect();
+    if (mounted) widget.onInfo(browserInspectHint);
   }
 
   void _toggleDeviceToolbar() {
@@ -270,7 +319,7 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _refresh() {
     final url = _status.url;
-    if (url != null && _viaRelay(url)) {
+    if (url != null && (_viaRelay(url) || _status.failure != null)) {
       _open(url);
       return;
     }
@@ -294,196 +343,251 @@ class _BrowserTabState extends State<BrowserTab> {
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
-    return CallbackShortcuts(
-      bindings: {
-        ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
-        ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
-        ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
-        ...Fixed.browserFind.bind([_openFind]),
-        if (widget.page.picking)
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              unawaited(widget.page.cancelPick()),
+    final failure = _status.failure;
+    return Actions(
+      actions: {
+        FocusBrowserAddressIntent: CallbackAction<FocusBrowserAddressIntent>(
+          onInvoke: (_) => _focusAddress(),
+        ),
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
-            children: [
-              Container(
-                height: browserToolbarHeight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ws.border)),
-                ),
-                child: Row(
-                  children: [
-                    LiquidIconButton(
-                      key: const Key('browser back'),
-                      icon: LucideIcons.arrowLeft,
-                      tooltip: 'Back',
-                      disabledReason: 'No earlier page in this tab.',
-                      onPressed: _status.canGoBack ? widget.page.back : null,
-                    ),
-                    LiquidIconButton(
-                      key: const Key('browser forward'),
-                      icon: LucideIcons.arrowRight,
-                      tooltip: 'Forward',
-                      disabledReason: 'No later page in this tab.',
-                      onPressed: _status.canGoForward
-                          ? widget.page.forward
-                          : null,
-                    ),
-                    LiquidIconButton(
-                      key: const Key('browser refresh'),
-                      icon: LucideIcons.refreshCw,
-                      spinning: loading,
-                      tooltip: loading ? 'Stop' : 'Refresh',
-                      disabledReason: 'Open a page first.',
-                      onPressed: loading
-                          ? widget.page.stop
-                          : url == null
-                          ? null
-                          : _refresh,
-                    ),
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: _key,
-                        child: TextField(
-                          key: const Key('browser address'),
-                          controller: _address,
-                          focusNode: _focus,
-                          textInputAction: TextInputAction.go,
-                          onSubmitted: _submit,
-                          decoration: const InputDecoration.collapsed(
-                            hintText: 'Search or enter URL',
+      child: CallbackShortcuts(
+        bindings: {
+          ...Fixed.browserZoomIn.bind([widget.page.zoomIn, widget.page.zoomIn]),
+          ...Fixed.browserZoomOut.bind([widget.page.zoomOut]),
+          ...Fixed.browserResetZoom.bind([widget.page.resetZoom]),
+          ...Fixed.browserFind.bind([_openFind]),
+          if (url != null) ...Fixed.browserReload.bind([_refresh]),
+          if (widget.page.picking)
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                unawaited(widget.page.cancelPick()),
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                Container(
+                  height: browserToolbarHeight,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space2,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: ws.border)),
+                  ),
+                  child: Row(
+                    children: [
+                      LiquidIconButton(
+                        key: const Key('browser back'),
+                        icon: LucideIcons.arrowLeft,
+                        tooltip: 'Back',
+                        disabledReason: 'No earlier page in this tab.',
+                        onPressed: _status.canGoBack ? widget.page.back : null,
+                      ),
+                      LiquidIconButton(
+                        key: const Key('browser forward'),
+                        icon: LucideIcons.arrowRight,
+                        tooltip: 'Forward',
+                        disabledReason: 'No later page in this tab.',
+                        onPressed: _status.canGoForward
+                            ? widget.page.forward
+                            : null,
+                      ),
+                      LiquidIconButton(
+                        key: const Key('browser refresh'),
+                        icon: LucideIcons.refreshCw,
+                        spinning: loading,
+                        tooltip: loading ? 'Stop' : 'Refresh',
+                        disabledReason: 'Open a page first.',
+                        onPressed: loading
+                            ? widget.page.stop
+                            : url == null
+                            ? null
+                            : _refresh,
+                      ),
+                      Expanded(
+                        child: Focus(
+                          onKeyEvent: _key,
+                          child: TextField(
+                            key: const Key('browser address'),
+                            controller: _address,
+                            focusNode: _focus,
+                            textInputAction: TextInputAction.go,
+                            onSubmitted: _submit,
+                            decoration: const InputDecoration.collapsed(
+                              hintText: 'Search or enter URL',
+                            ),
+                            style: TextStyle(color: ws.text),
                           ),
-                          style: TextStyle(color: ws.text),
                         ),
                       ),
-                    ),
-                    LiquidIconButton(
-                      key: const Key('browser open'),
-                      icon: LucideIcons.externalLink,
-                      tooltip: 'Open in system browser',
-                      disabledReason: 'Open a page first.',
-                      onPressed: url == null
-                          ? null
-                          : () => widget.onOpenInBrowser(url),
-                    ),
-                    LiquidIconButton(
-                      key: const Key('browser annotate'),
-                      icon: LucideIcons.mousePointerClick,
-                      on: widget.page.picking,
-                      tooltip: widget.page.picking
-                          ? 'Cancel annotation (Esc)'
-                          : 'Annotate elements',
-                      semanticsLabel: widget.page.picking
-                          ? 'Cancel annotation'
-                          : 'Annotate preview',
-                      disabledReason: 'Open a page first.',
-                      focusNode: _annotateFocus,
-                      onPressed: url == null ? null : _toggleAnnotate,
-                    ),
-                    MenuButton<VoidCallback>(
-                      key: const Key('browser menu'),
-                      tooltip: 'More',
-                      semanticsLabel: 'Preview menu',
-                      icon: LucideIcons.ellipsisVertical,
-                      end: true,
-                      width: 220,
-                      listenable: widget.page,
-                      onSelected: (run) => run(),
-                      entries: (choose) => [
-                        MenuRow(
-                          key: const Key('browser find'),
-                          label: 'Find on page',
-                          detail: Fixed.browserFind.display,
-                          disabledReason: 'Open a page first.',
-                          onTap: url == null ? null : () => choose(_openFind),
-                        ),
-                        MenuRow(
-                          label: viewport == null
-                              ? 'Show device toolbar'
-                              : 'Hide device toolbar',
-                          disabledReason: 'Open a page first.',
-                          onTap: url == null
-                              ? null
-                              : () => choose(_toggleDeviceToolbar),
-                        ),
-                        const MenuDivider(),
-                        MenuWidget(
-                          ZoomRow(page: widget.page, enabled: url != null),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (loading)
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _LoadingLine(),
-                ),
-            ],
-          ),
-          if (viewport != null)
-            BrowserDeviceToolbar(
-              key: ObjectKey(widget.page),
-              viewport: viewport,
-              onChanged: widget.page.setViewport,
-            ),
-          Expanded(
-            child: Stack(
-              key: _bodyKey,
-              children: [
-                url == null ? const _Empty() : _page(viewport),
-                Positioned(
-                  top: WsMetrics.space4,
-                  right: WsMetrics.space4,
-                  child: ZoomIndicator(
-                    key: ObjectKey(widget.page),
-                    zoom: widget.page.zoom,
+                      LiquidIconButton(
+                        key: const Key('browser open'),
+                        icon: LucideIcons.externalLink,
+                        tooltip: 'Open in system browser',
+                        disabledReason: 'Open a page first.',
+                        onPressed: url == null
+                            ? null
+                            : () => widget.onOpenInBrowser(url),
+                      ),
+                      LiquidIconButton(
+                        key: const Key('browser annotate'),
+                        icon: LucideIcons.mousePointerClick,
+                        on: widget.page.picking,
+                        tooltip: widget.page.picking
+                            ? 'Cancel annotation (Esc)'
+                            : 'Annotate elements',
+                        semanticsLabel: widget.page.picking
+                            ? 'Cancel annotation'
+                            : 'Annotate preview',
+                        disabledReason: 'Open a page first.',
+                        focusNode: _annotateFocus,
+                        onPressed: url == null ? null : _toggleAnnotate,
+                      ),
+                      MenuButton<VoidCallback>(
+                        key: const Key('browser menu'),
+                        tooltip: 'More',
+                        semanticsLabel: 'Preview menu',
+                        icon: LucideIcons.ellipsisVertical,
+                        end: true,
+                        width: 220,
+                        listenable: widget.page,
+                        onSelected: (run) => run(),
+                        entries: (choose) => [
+                          MenuRow(
+                            key: const Key('browser find'),
+                            label: 'Find on page',
+                            detail: Fixed.browserFind.display,
+                            disabledReason: 'Open a page first.',
+                            onTap: url == null ? null : () => choose(_openFind),
+                          ),
+                          MenuRow(
+                            label: 'Hard reload',
+                            disabledReason: 'Open a page first.',
+                            onTap: url == null
+                                ? null
+                                : () => choose(() => unawaited(_hardReload())),
+                          ),
+                          MenuRow(
+                            label: 'Open DevTools',
+                            disabledReason: 'Open a page first.',
+                            onTap: url == null
+                                ? null
+                                : () => choose(() => unawaited(_inspect())),
+                          ),
+                          MenuRow(
+                            label: viewport == null
+                                ? 'Show device toolbar'
+                                : 'Hide device toolbar',
+                            disabledReason: 'Open a page first.',
+                            onTap: url == null
+                                ? null
+                                : () => choose(_toggleDeviceToolbar),
+                          ),
+                          const MenuDivider(),
+                          MenuWidget(
+                            ZoomRow(page: widget.page, enabled: url != null),
+                          ),
+                          const MenuDivider(),
+                          MenuRow(
+                            label: 'Clear cookies',
+                            onTap: () => choose(
+                              () => unawaited(widget.page.clearCookies()),
+                            ),
+                          ),
+                          MenuRow(
+                            label: 'Clear cache',
+                            onTap: () => choose(
+                              () => unawaited(widget.page.clearCache()),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                if (widget.page.pickedElements.isNotEmpty)
-                  Positioned(
-                    right: WsMetrics.space3,
-                    bottom: WsMetrics.space3,
-                    child: BrowserAnnotationBox(
-                      elements: widget.page.pickedElements,
-                      onAttach: (comment) =>
-                          widget.page.submitPick(comment: comment, send: false),
-                      onSend: (comment) =>
-                          widget.page.submitPick(comment: comment, send: true),
-                      onCancel: () => unawaited(widget.page.cancelPick()),
-                    ),
-                  ),
-                if (_finding)
-                  Positioned(
-                    top: WsMetrics.space4,
-                    right: WsMetrics.space4,
-                    child: DocumentFind(
-                      hint: 'Find in page',
-                      closeTooltip: 'Close find',
-                      controller: _findText,
-                      focusNode: _findFocus,
-                      matches: found?.matches ?? 0,
-                      label: found == null
-                          ? ''
-                          : '${found.active}/${found.matches}',
-                      onQuery: _search,
-                      onStep: _step,
-                      onClose: _closeFind,
-                    ),
+                if (loading)
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _LoadingLine(),
                   ),
               ],
             ),
-          ),
-        ],
+            if (viewport != null)
+              BrowserDeviceToolbar(
+                key: ObjectKey(widget.page),
+                viewport: viewport,
+                onChanged: widget.page.setViewport,
+              ),
+            Expanded(
+              child: Stack(
+                key: _bodyKey,
+                children: [
+                  if (url == null)
+                    BrowserEmpty(
+                      history: widget.history,
+                      servers: widget.servers,
+                      onOpen: _open,
+                    )
+                  else
+                    _page(viewport),
+                  if (url != null && failure != null && !loading)
+                    Positioned.fill(
+                      child: BrowserUnreachable(
+                        url: url,
+                        failure: failure,
+                        onReload: _refresh,
+                      ),
+                    ),
+                  Positioned(
+                    top: WsMetrics.space4,
+                    right: WsMetrics.space4,
+                    child: ZoomIndicator(
+                      key: ObjectKey(widget.page),
+                      zoom: widget.page.zoom,
+                    ),
+                  ),
+                  if (widget.page.pickedElements.isNotEmpty)
+                    Positioned(
+                      right: WsMetrics.space3,
+                      bottom: WsMetrics.space3,
+                      child: BrowserAnnotationBox(
+                        elements: widget.page.pickedElements,
+                        onAttach: (comment) => widget.page.submitPick(
+                          comment: comment,
+                          send: false,
+                        ),
+                        onSend: (comment) => widget.page.submitPick(
+                          comment: comment,
+                          send: true,
+                        ),
+                        onCancel: () => unawaited(widget.page.cancelPick()),
+                      ),
+                    ),
+                  if (_finding)
+                    Positioned(
+                      top: WsMetrics.space4,
+                      right: WsMetrics.space4,
+                      child: DocumentFind(
+                        hint: 'Find in page',
+                        closeTooltip: 'Close find',
+                        controller: _findText,
+                        focusNode: _findFocus,
+                        matches: found?.matches ?? 0,
+                        label: found == null
+                            ? ''
+                            : '${found.active}/${found.matches}',
+                        onQuery: _search,
+                        onStep: _step,
+                        onClose: _closeFind,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -505,34 +609,6 @@ class _LoadingLine extends StatelessWidget {
         minHeight: 2,
         color: context.ws.accent,
         backgroundColor: Colors.transparent,
-      ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'No preview yet',
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
-            ),
-            Text(
-              'Type a URL above, or run a dev script.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ws.textMuted),
-            ),
-          ],
-        ),
       ),
     );
   }
