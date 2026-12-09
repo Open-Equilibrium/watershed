@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -17,20 +18,30 @@ Future<void> _pump(
   FakeSession session,
   FilesController files, {
   ValueChanged<String>? onSaved,
+  bool local = true,
+  ValueChanged<String>? onAddToChat,
+  Widget? beside,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(Brightness.light),
       home: Scaffold(
-        body: SizedBox(
-          width: 900,
-          height: 600,
-          child: FilesPanel(
-            session: session,
-            files: files,
-            onSaved: onSaved ?? (_) {},
-            onError: (_) {},
-          ),
+        body: Row(
+          children: [
+            SizedBox(
+              width: 600,
+              height: 600,
+              child: FilesPanel(
+                session: session,
+                files: files,
+                onSaved: onSaved ?? (_) {},
+                onError: (_) {},
+                local: local,
+                onAddToChat: onAddToChat,
+              ),
+            ),
+            ?beside,
+          ],
         ),
       ),
     ),
@@ -86,6 +97,114 @@ void main() {
       expect(saved, '/Downloads/README.md');
     },
   );
+
+  test('a mention is added to the end of the composer after a space', () {
+    expect(fileMention('lib/main.dart'), '@lib/main.dart');
+    expect(withMention('', '@a.md'), '@a.md ');
+    expect(withMention('Look at', '@a.md'), 'Look at @a.md ');
+    expect(withMention('Look at ', '@a.md'), 'Look at @a.md ');
+  });
+
+  testWidgets(
+    'a right-click on a file on this Mac opens, reveals, opens with an '
+    'editor, copies and adds it to the chat',
+    (tester) async {
+      final session = FakeSession()
+        ..files['README.md'] = '# Notes\n'
+        ..editorList = const ['vscode', 'file-manager'];
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      final added = <String>[];
+      await _pump(tester, session, FilesController(), onAddToChat: added.add);
+      Future<void> menu(String entry) async {
+        await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(entry));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      for (final entry in [
+        'Open',
+        'Reveal in Finder',
+        'Open with',
+        'Download',
+        'Copy path',
+        'Copy mention',
+        'Add to chat',
+      ]) {
+        expect(find.text(entry), findsOneWidget, reason: entry);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await menu('Open');
+      await menu('Reveal in Finder');
+      await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open with'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VS Code'));
+      await tester.pumpAndSettle();
+      expect(session.calls.where((call) => call.startsWith('open path')), [
+        'open path README.md file-manager',
+        'open path README.md file-manager reveal',
+        'open path README.md vscode',
+      ]);
+      await menu('Copy path');
+      await menu('Copy mention');
+      await menu('Add to chat');
+      expect(copied, ['/work/acme/README.md', '@README.md']);
+      expect(added, ['@README.md']);
+      await menu('Download');
+      expect(session.calls, contains('save file README.md'));
+    },
+  );
+
+  testWidgets('a thread on another host offers no Open, Reveal or Open with', (
+    tester,
+  ) async {
+    final session = FakeSession()..files['README.md'] = '# Notes\n';
+    await _pump(tester, session, FilesController(), local: false);
+    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy path'), findsOneWidget);
+    expect(find.text('Open'), findsNothing);
+    expect(find.text('Reveal in Finder'), findsNothing);
+    expect(find.text('Open with'), findsNothing);
+  });
+
+  testWidgets('a file dragged from the tree carries its mention', (
+    tester,
+  ) async {
+    final session = FakeSession()..files['README.md'] = '# Notes\n';
+    String? dropped;
+    await _pump(
+      tester,
+      session,
+      FilesController(),
+      beside: DragTarget<FileMention>(
+        onAcceptWithDetails: (details) => dropped = details.data.text,
+        builder: (context, _, _) =>
+            const SizedBox(key: Key('drop'), width: 100, height: 100),
+      ),
+    );
+    await tester.drag(
+      find.text('README.md'),
+      tester.getCenter(find.byKey(const Key('drop'))) -
+          tester.getCenter(find.text('README.md')),
+    );
+    await tester.pumpAndSettle();
+    expect(dropped, '@README.md');
+  });
 
   testWidgets('a PDF file is drawn page by page', (tester) async {
     final page = (await tester.runAsync(() {

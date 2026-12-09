@@ -1185,6 +1185,32 @@ class FakeSession with CallHooks implements SessionBackend {
     calls.add('save file $path');
     return '/Downloads/${path.split('/').last}';
   }
+
+  Object? writeError;
+
+  @override
+  Future<void> writeFile(String path, String contents) async {
+    calls.add('write file $path');
+    await hook('write');
+    if (writeError case final error?) throw error;
+    files[path] = contents;
+  }
+
+  BridgeFileShell fileShellValue = const BridgeFileShell(
+    folder: '/work/acme',
+    reveal: 'finder',
+  );
+
+  @override
+  Future<BridgeFileShell> fileShell() async => fileShellValue;
+
+  @override
+  Future<void> openPath(
+    String path,
+    String editor, {
+    required bool reveal,
+  }) async =>
+      calls.add(['open path $path $editor', if (reveal) 'reveal'].join(' '));
 }
 
 class FakeGit with CallHooks implements GitBackend {

@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../highlight.dart';
+import '../menu.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -11,7 +13,30 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'card_editor.dart';
 import 'file_preview.dart';
+
+@immutable
+class FileMention {
+  const FileMention(this.text);
+
+  final String text;
+}
+
+String fileMention(String path) => '@$path';
+
+String withMention(String typed, String mention) {
+  final boundary = typed.isEmpty || typed.endsWith(' ') || typed.endsWith('\n')
+      ? ''
+      : ' ';
+  return '$typed$boundary$mention ';
+}
+
+String revealLabel(String kind) => switch (kind) {
+  'finder' => 'Reveal in Finder',
+  'file-explorer' => 'Reveal in File Explorer',
+  _ => 'Reveal in Files',
+};
 
 class FilesController extends ChangeNotifier {
   String? path;
@@ -54,12 +79,16 @@ class FilesPanel extends StatefulWidget {
     required this.files,
     required this.onSaved,
     required this.onError,
+    this.local = false,
+    this.onAddToChat,
   });
 
   final SessionBackend session;
   final FilesController files;
   final ValueChanged<String> onSaved;
   final ValueChanged<String> onError;
+  final bool local;
+  final ValueChanged<String>? onAddToChat;
 
   @override
   State<FilesPanel> createState() => _FilesPanelState();
@@ -77,6 +106,15 @@ class _FilesPanelState extends State<FilesPanel> {
   bool _pdf = false;
   int? _pendingLine;
   bool _unavailable = false;
+  late final Future<BridgeFileShell?> _shell = widget.session
+      .fileShell()
+      .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
+  late final Future<List<String>> _editors = widget.local
+      ? widget.session.editors().then(
+          (editors) => editors,
+          onError: (Object _) => const <String>[],
+        )
+      : Future.value(const <String>[]);
 
   @override
   void initState() {
@@ -142,6 +180,105 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
+  Future<void> _openPath(
+    String path,
+    String editor,
+    String failure, {
+    bool reveal = false,
+  }) async {
+    try {
+      await widget.session.openPath(path, editor, reveal: reveal);
+    } on Object catch (error) {
+      if (mounted) widget.onError('$failure. $error');
+    }
+  }
+
+  Future<void> _copy(String text, String failure) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on Object {
+      if (mounted) widget.onError(failure);
+    }
+  }
+
+  Future<void> _menu(BridgePathEntry entry, Offset at) async {
+    final shell = await _shell;
+    final editors = await _editors;
+    if (!mounted) return;
+    final path = entry.path;
+    final manager = editors.contains('file-manager');
+    final others = [...editors.where((editor) => editor != 'file-manager')];
+    final reveal = widget.local ? shell?.reveal : null;
+    final opens =
+        widget.local && (manager || others.isNotEmpty) || reveal != null;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        if (widget.local && manager)
+          MenuRow(
+            label: 'Open',
+            onTap: () => choose(
+              () => _openPath(path, 'file-manager', 'Could not open file'),
+            ),
+          ),
+        if (reveal != null)
+          MenuRow(
+            label: revealLabel(reveal),
+            onTap: () => choose(
+              () => _openPath(
+                path,
+                'file-manager',
+                'Unable to reveal file',
+                reveal: true,
+              ),
+            ),
+          ),
+        if (widget.local && others.isNotEmpty)
+          MenuRow.submenu(
+            label: 'Open with',
+            submenu: [
+              for (final editor in others)
+                MenuRow(
+                  label: editorName(editor),
+                  onTap: () => choose(
+                    () => _openPath(
+                      path,
+                      editor,
+                      'Could not open in ${editorName(editor)}',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (opens) const MenuDivider(),
+        if (!entry.directory)
+          MenuRow(
+            label: 'Download',
+            onTap: () => choose(() => unawaited(_save(path))),
+          ),
+        if (shell != null)
+          MenuRow(
+            label: 'Copy path',
+            onTap: () => choose(
+              () => _copy('${shell.folder}/$path', 'Failed to copy path'),
+            ),
+          ),
+        MenuRow(
+          label: 'Copy mention',
+          onTap: () =>
+              choose(() => _copy(fileMention(path), 'Failed to copy mention')),
+        ),
+        if (widget.onAddToChat case final add?)
+          MenuRow(
+            label: 'Add to chat',
+            onTap: () => choose(() => add(fileMention(path))),
+          ),
+      ],
+    );
+    chosen?.call();
+  }
+
   void _toggle(BridgePathEntry folder) {
     if (_open.remove(folder.path)) {
       setState(() {});
@@ -193,52 +330,75 @@ class _FilesPanelState extends State<FilesPanel> {
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final (:entry, :depth) = rows[index];
-        final selected = !entry.directory && entry.path == widget.files.path;
         final name = _baseName(entry.path);
-        return InkWell(
-          onTap: () =>
-              entry.directory ? _toggle(entry) : widget.files.open(entry.path),
-          child: Container(
-            height: WsMetrics.rowMenu,
-            padding: EdgeInsets.only(
-              left: WsMetrics.space3 + depth * _indent,
-              right: WsMetrics.space3,
+        return Draggable<FileMention>(
+          data: FileMention(fileMention(entry.path)),
+          feedback: Material(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            child: Padding(
+              padding: const EdgeInsets.all(WsMetrics.space2),
+              child: Text(name, style: TextStyle(color: ws.text)),
             ),
-            color: selected ? ws.selected : null,
-            child: Row(
-              children: [
-                if (entry.directory)
-                  Icon(
-                    _open.contains(entry.path)
-                        ? LucideIcons.chevronDown
-                        : LucideIcons.chevronRight,
-                    size: WsMetrics.iconMd,
-                    color: ws.textFaint,
-                  )
-                else
-                  const SizedBox(width: WsMetrics.iconMd),
-                const SizedBox(width: WsMetrics.space2),
-                Icon(
-                  entry.directory ? LucideIcons.folder : LucideIcons.file,
-                  size: WsMetrics.iconMd,
-                  color: ws.textMuted,
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: entry.ignored ? ws.textFaint : ws.text,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          ),
+          child: GestureDetector(
+            onSecondaryTapUp: (details) =>
+                unawaited(_menu(entry, details.globalPosition)),
+            child: _row(context, entry, depth, name),
           ),
         );
       },
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    BridgePathEntry entry,
+    int depth,
+    String name,
+  ) {
+    final ws = context.ws;
+    final selected = !entry.directory && entry.path == widget.files.path;
+    return InkWell(
+      onTap: () =>
+          entry.directory ? _toggle(entry) : widget.files.open(entry.path),
+      child: Container(
+        height: WsMetrics.rowMenu,
+        padding: EdgeInsets.only(
+          left: WsMetrics.space3 + depth * _indent,
+          right: WsMetrics.space3,
+        ),
+        color: selected ? ws.selected : null,
+        child: Row(
+          children: [
+            if (entry.directory)
+              Icon(
+                _open.contains(entry.path)
+                    ? LucideIcons.chevronDown
+                    : LucideIcons.chevronRight,
+                size: WsMetrics.iconMd,
+                color: ws.textFaint,
+              )
+            else
+              const SizedBox(width: WsMetrics.iconMd),
+            const SizedBox(width: WsMetrics.space2),
+            Icon(
+              entry.directory ? LucideIcons.folder : LucideIcons.file,
+              size: WsMetrics.iconMd,
+              color: ws.textMuted,
+            ),
+            const SizedBox(width: WsMetrics.space2),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
