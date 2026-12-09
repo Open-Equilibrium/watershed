@@ -230,7 +230,6 @@ class _BrowserTabState extends State<BrowserTab> {
         ? view
         : DeviceViewportFrame(
             viewport: viewport,
-            aspectRatio: widget.page.aspectRatio,
             onChanged: widget.page.setViewport,
             scroll: _deviceScroll,
             child: view,
@@ -412,8 +411,6 @@ class _BrowserTabState extends State<BrowserTab> {
             BrowserDeviceToolbar(
               key: ObjectKey(widget.page),
               viewport: viewport,
-              aspectRatio: widget.page.aspectRatio,
-              onAspectRatioChanged: widget.page.setAspectRatio,
               onChanged: widget.page.setViewport,
             ),
           Expanded(

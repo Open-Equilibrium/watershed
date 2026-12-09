@@ -118,7 +118,6 @@ class BrowserPage extends ChangeNotifier {
   var _query = '';
   BrowserFind? _found;
   DeviceViewport? _viewport;
-  double? _aspectRatio;
   var _picking = false;
   BrowserPickSelection? _selection;
   var _disposed = false;
@@ -137,8 +136,6 @@ class BrowserPage extends ChangeNotifier {
   BrowserFind? get found => _found;
 
   DeviceViewport? get viewport => _viewport;
-
-  double? get aspectRatio => _aspectRatio;
 
   Stream<BrowserShortcut> get shortcuts => _engine.pageMessages
       .map(browserShortcutOf)
@@ -192,12 +189,6 @@ class BrowserPage extends ChangeNotifier {
   void setViewport(DeviceViewport? viewport) {
     if (_disposed || viewport == _viewport) return;
     _viewport = viewport;
-    notifyListeners();
-  }
-
-  void setAspectRatio(double? ratio) {
-    if (_disposed || ratio == _aspectRatio) return;
-    _aspectRatio = ratio;
     notifyListeners();
   }
 

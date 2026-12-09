@@ -64,7 +64,6 @@ class DeviceResizeHandles extends StatefulWidget {
     required this.drawn,
     required this.scroll,
     required this.area,
-    required this.aspectRatio,
     required this.onChanged,
   });
 
@@ -72,7 +71,6 @@ class DeviceResizeHandles extends StatefulWidget {
   final Rect drawn;
   final DeviceScroll scroll;
   final Size area;
-  final double? aspectRatio;
   final ValueChanged<DeviceViewport> onChanged;
 
   @override
@@ -124,14 +122,19 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       details.globalPosition - drag.from,
       widget.area,
       drag.edge,
-      aspectRatio: widget.aspectRatio,
+      aspectRatio: start.aspectRatio,
     );
     _resized(
       drag.edge,
       start,
       size.width == start.width && size.height == start.height
           ? start
-          : (width: size.width, height: size.height, preset: null),
+          : (
+              width: size.width,
+              height: size.height,
+              preset: null,
+              aspectRatio: start.aspectRatio,
+            ),
       drag.room,
       drag.scroll,
     );
@@ -194,13 +197,18 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       (width: start.width, height: start.height),
       delta,
       edge,
-      aspectRatio: widget.aspectRatio,
+      aspectRatio: start.aspectRatio,
     );
     if (size.width != start.width || size.height != start.height) {
       _resized(
         edge,
         start,
-        (width: size.width, height: size.height, preset: null),
+        (
+          width: size.width,
+          height: size.height,
+          preset: null,
+          aspectRatio: start.aspectRatio,
+        ),
         widget.scroll.roomFor(start),
         widget.scroll.offset.dx,
       );

@@ -34,7 +34,12 @@ const devicePresets = <DevicePreset>[
   DevicePreset('Nest Hub Max', 1280, 800),
 ];
 
-typedef DeviceViewport = ({int width, int height, DevicePreset? preset});
+typedef DeviceViewport = ({
+  int width,
+  int height,
+  DevicePreset? preset,
+  double? aspectRatio,
+});
 
 const deviceViewportMaxArea = 3840 * 2160;
 

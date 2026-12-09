@@ -959,6 +959,18 @@ void main() {
     expectOne(find.byTooltip('Lock aspect ratio'));
   });
 
+  testWidgets('hiding the device toolbar from the … menu releases the lock', (
+    tester,
+  ) async {
+    await show(tester);
+    await showSized(tester, '800', '600');
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await openMenu(tester);
+    await tap(tester, find.text('Hide device toolbar'));
+    await showDeviceToolbar(tester);
+    expectOne(find.byTooltip('Lock aspect ratio'));
+  });
+
   testWidgets('dragging an edge resizes the page within 240 to 3840 pixels, '
       'and the preset becomes Responsive', (tester) async {
     await show(tester);
