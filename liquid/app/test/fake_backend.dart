@@ -1119,6 +1119,7 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeFileContents> readFile(String path) async {
     calls.add('read file $path');
+    await hook('read');
     final text = files[path];
     if (text == null) throw Exception('$path is not in the checkout');
     return BridgeFileContents(

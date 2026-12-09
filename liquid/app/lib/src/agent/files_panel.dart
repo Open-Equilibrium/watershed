@@ -127,7 +127,7 @@ class _FilesPanelState extends State<FilesPanel> {
   final _children = <String, List<BridgePathEntry>>{};
   final _open = <String>{};
   final _code = ScrollController();
-  Future<BridgeFileContents>? _reading;
+  Future<({SessionBackend from, BridgeFileContents file})>? _reading;
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
@@ -135,6 +135,7 @@ class _FilesPanelState extends State<FilesPanel> {
   final _unsaved = ValueNotifier(false);
   Future<Object?> _writes = Future.value();
   final _written = <String, String>{};
+  late SessionBackend _readFrom = widget.session;
   VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
@@ -162,6 +163,17 @@ class _FilesPanelState extends State<FilesPanel> {
     if (old.files != widget.files) {
       old.files.removeListener(_opened);
       widget.files.addListener(_opened);
+    }
+    if (old.session != widget.session) {
+      _flushEditor?.call();
+      _children.clear();
+      _open.clear();
+      _written.clear();
+      _reading = null;
+      _asset = null;
+      _noPreview = null;
+      unawaited(_load(''));
+      if (widget.files.path != null) _opened();
     }
   }
 
@@ -195,6 +207,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _flushEditor?.call();
     _unsaved.value = false;
     _writes = _writes.then((_) => _written.remove(path));
+    _readFrom = widget.session;
     final office = _officeExtension(path);
     if (office != null) {
       setState(() {
@@ -205,9 +218,12 @@ class _FilesPanelState extends State<FilesPanel> {
       return;
     }
     final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
+    final from = widget.session;
     final reading = binary
         ? null
-        : _writes.then((_) => widget.session.readFile(path));
+        : _writes.then(
+            (_) async => (from: from, file: await from.readFile(path)),
+          );
     final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
@@ -229,12 +245,17 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
-  Future<FileWrite> _write(String path, String text, String baseline) {
+  Future<FileWrite> _write(
+    SessionBackend session,
+    String path,
+    String text,
+    String baseline,
+  ) {
     final done = _writes.then<FileWrite>((_) async {
       try {
-        final current = await widget.session.readFile(path);
+        final current = await session.readFile(path);
         if (current.text != (_written[path] ?? baseline)) {
-          _written[path] = current.text;
+          _written.remove(path);
           if (mounted) {
             widget.onError(
               '$path changed on disk, so it shows the new version. Your last '
@@ -243,8 +264,8 @@ class _FilesPanelState extends State<FilesPanel> {
           }
           return (written: false, disk: current.text);
         }
-        await widget.session.writeFile(path, text);
-        _written[path] = text;
+        await session.writeFile(path, text);
+        if (identical(session, _readFrom)) _written[path] = text;
         return (written: true, disk: null);
       } on Object {
         if (mounted) widget.onError('Could not save file. Please try again.');
@@ -493,12 +514,13 @@ class _FilesPanelState extends State<FilesPanel> {
         ),
       );
     }
-    return FutureBuilder<BridgeFileContents>(
+    return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
       future: reading,
       builder: (context, snapshot) {
         if (snapshot.hasError) return unavailableFilePreview(context);
-        final file = snapshot.data;
-        if (file == null) return const Center(child: LoadingRow());
+        final read = snapshot.data;
+        if (read == null) return const Center(child: LoadingRow());
+        final (:from, :file) = read;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -563,7 +585,7 @@ class _FilesPanelState extends State<FilesPanel> {
                           : null,
                       opens: widget.files.opens,
                       write: (text, baseline) =>
-                          _write(file.path, text, baseline),
+                          _write(from, file.path, text, baseline),
                       unsaved: _unsaved,
                       register: (flush) => _flushEditor = flush,
                       unregister: (flush) {

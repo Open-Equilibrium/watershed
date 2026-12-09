@@ -415,6 +415,43 @@ void main() {
     expect(position().pixels, greaterThan(0));
   });
 
+  testWidgets('a save queued behind one that found a change on disk is '
+      'dropped too', (tester) async {
+    final session = FakeSession()..files['a.dart'] = 'a\n';
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('a.dart');
+    await tester.pumpAndSettle();
+    session.files['a.dart'] = 'agent\n';
+    final slow = Completer<void>();
+    session.gates['read'] = slow;
+    await tester.enterText(find.byKey(const Key('file editor')), 'X\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(find.byKey(const Key('file editor')), 'XY\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(session.calls, isNot(contains('write file a.dart')));
+    expect(session.files['a.dart'], 'agent\n');
+  });
+
+  testWidgets('an edit pending when the thread changes is saved to its own '
+      'thread', (tester) async {
+    final first = FakeSession()..files['a.dart'] = 'a\n';
+    final second = FakeSession(id: 'thread-2')..files['a.dart'] = 'a\n';
+    final files = FilesController();
+    await _pump(tester, first, files);
+    files.open('a.dart');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+    await _pump(tester, second, files);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(first.files['a.dart'], 'mine\n');
+    expect(second.calls, isNot(contains('write file a.dart')));
+    expect(second.calls, contains('read file a.dart'));
+  });
+
   testWidgets('a read-only or cut-off file cannot be edited', (tester) async {
     final session = FakeSession()
       ..files.addAll({'locked.txt': 'x\n', 'big.log': 'y\n'})
