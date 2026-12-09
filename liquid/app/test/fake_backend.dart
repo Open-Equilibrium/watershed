@@ -1285,8 +1285,10 @@ class FakeGit with CallHooks implements GitBackend {
   }) async => patches[path] ?? '';
 
   @override
-  Future<BridgePullRequestDetail> pullRequest(int number) async =>
-      detail ?? pullRequestDetailOf(number: number);
+  Future<BridgePullRequestDetail> pullRequest(int number) async {
+    await hook('pullRequest');
+    return detail ?? pullRequestDetailOf(number: number);
+  }
 
   List<BridgePullRequestSummary> listed = [];
 

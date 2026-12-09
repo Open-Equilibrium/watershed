@@ -112,4 +112,19 @@ void main() {
     await tap(tester, find.byKey(const Key('pull request menu')));
     expectOne(find.text('Reopen pull request'));
   });
+
+  testWidgets('a refresh that fails keeps the pull request on screen', (
+    tester,
+  ) async {
+    final git = await pumpPage(
+      tester,
+      listed: [summaryOf(number: 7, title: 'Add a feature')],
+    );
+    await tap(tester, find.text('Add a feature'));
+    git.failures['pullRequest'] = StateError('offline');
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.byType(PullRequestView));
+    expectNone(find.text('Could not read this pull request.'));
+  });
 }
