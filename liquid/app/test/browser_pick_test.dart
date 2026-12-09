@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
@@ -63,6 +65,31 @@ void main() {
     expect(page.pickedElements, isEmpty);
     expect(page.picking, isTrue);
     expect(annotated, isEmpty);
+  });
+
+  test('a selection over 300 KiB is dropped before it is decoded', () async {
+    await page.startPick(testPalette);
+    engine.postPick(
+      jsonEncode({
+        'type': 'selection',
+        'pageTitle': 'Docs',
+        'elements': [pickedElement()],
+        'padding': 'x' * (300 * 1024),
+      }),
+    );
+    await pumpEventQueue();
+    expect(page.pickedElements, isEmpty);
+    expect(page.picking, isTrue);
+  });
+
+  test('an over-long page title is cut to 2048 characters, and the elements are kept', () async {
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection(pageTitle: 'T' * 3000));
+    await pumpEventQueue();
+    expect(page.pickedElements.single.tagName, 'h1');
+    page.submitPick(comment: 'Make this larger.', send: false);
+    await pumpEventQueue();
+    expect(annotated.single.annotation.pageTitle, 'T' * 2048);
   });
 
   test('a new selection replaces the picked elements, and a page cancel ends pick mode', () async {

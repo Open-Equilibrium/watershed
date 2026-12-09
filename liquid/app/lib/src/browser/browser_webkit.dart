@@ -144,8 +144,7 @@ class WebKitBrowserEngine implements BrowserEngine {
     final result = await _controller.runJavaScriptReturningResult(
       '($_findScript)(${jsonEncode(query)}, ${step.delta})',
     );
-    final counts = jsonDecode('$result') as List<Object?>;
-    return BrowserFind(active: counts[0] as int, matches: counts[1] as int);
+    return browserFindOf('$result');
   }
 
   @override

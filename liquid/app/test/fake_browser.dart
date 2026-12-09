@@ -23,6 +23,8 @@ class FakeBrowserEngine implements BrowserEngine {
   var backs = 0;
   var forwards = 0;
   var disposed = false;
+  Object? findError;
+  Object? pickError;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -47,6 +49,7 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<BrowserFind> find(String query, BrowserFindStep step) async {
+    if (findError case final error?) throw error;
     finds.add((query, step));
     if (step == BrowserFindStep.fresh) {
       _at = 0;
@@ -69,8 +72,10 @@ class FakeBrowserEngine implements BrowserEngine {
   Stream<String> get pageMessages => _pageMessages.stream;
 
   @override
-  Future<void> startPick(BrowserPickPalette palette) async =>
-      picks.add(palette);
+  Future<void> startPick(BrowserPickPalette palette) async {
+    if (pickError case final error?) throw error;
+    picks.add(palette);
+  }
 
   @override
   Future<void> stopPick() async => stopPicks++;

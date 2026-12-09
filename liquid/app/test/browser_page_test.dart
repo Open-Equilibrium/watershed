@@ -6,15 +6,59 @@ import 'fake_browser.dart';
 void main() {
   late FakeBrowserEngine engine;
   late BrowserPage page;
+  late List<String> failures;
   final docs = Uri.parse('https://example.com/docs');
   final landed = Uri.parse('https://example.com/landed');
 
   setUp(() async {
     page = BrowserPage((report) => engine = FakeBrowserEngine(report));
     await page.load(docs);
+    failures = [];
+    page.failures.listen(failures.add);
   });
 
   tearDown(() => page.dispose());
+
+  test('a failed find is reported, and shows no match', () async {
+    engine.findError = StateError('no document');
+    await page.search('needle');
+    await pumpEventQueue();
+    expect(page.found, isNull);
+    expect(failures.single, startsWith('Could not find on the page'));
+  });
+
+  test(
+    'a pick that cannot start leaves pick mode off and reports why',
+    () async {
+      engine.pickError = StateError('no document');
+      await page.startPick(testPalette);
+      await pumpEventQueue();
+      expect(page.picking, isFalse);
+      expect(failures.single, startsWith('Could not start annotating'));
+    },
+  );
+
+  test('a find result is read only as two non-negative counts', () {
+    expect(browserFindOf('[2,3]').active, 2);
+    expect(browserFindOf('[2,3]').matches, 3);
+    for (final result in [
+      '[-1,3]',
+      '[1]',
+      '[1,2,3]',
+      '["1",3]',
+      '[1.5,3]',
+      'null',
+      'not json',
+    ]) {
+      expect(browserFindOf(result).matches, 0, reason: result);
+      expect(browserFindOf(result).active, 0, reason: result);
+    }
+  });
+
+  test('a shortcut message longer than its names is ignored', () {
+    expect(browserShortcutOf('zoom-in'), BrowserShortcut.zoomIn);
+    expect(browserShortcutOf('zoom-in${' ' * 10}'), isNull);
+  });
 
   test('a redirect keeps the zoom and find of the page it lands on', () async {
     await page.zoomIn();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -43,19 +44,38 @@ class BrowserStatus {
 
 enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find }
 
-BrowserShortcut? browserShortcutOf(String message) => switch (message) {
-  'zoom-in' => BrowserShortcut.zoomIn,
-  'zoom-out' => BrowserShortcut.zoomOut,
-  'reset-zoom' => BrowserShortcut.resetZoom,
-  'find' => BrowserShortcut.find,
-  _ => null,
-};
+const _shortcutMessageMax = 16;
+
+BrowserShortcut? browserShortcutOf(String message) {
+  if (message.length > _shortcutMessageMax) return null;
+  return switch (message) {
+    'zoom-in' => BrowserShortcut.zoomIn,
+    'zoom-out' => BrowserShortcut.zoomOut,
+    'reset-zoom' => BrowserShortcut.resetZoom,
+    'find' => BrowserShortcut.find,
+    _ => null,
+  };
+}
 
 class BrowserFind {
   const BrowserFind({this.active = 0, this.matches = 0});
 
   final int active;
   final int matches;
+}
+
+BrowserFind browserFindOf(String result) {
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(result);
+  } on FormatException {
+    return const BrowserFind();
+  }
+  return switch (decoded) {
+    [final int active, final int matches] when active >= 0 && matches >= 0 =>
+      BrowserFind(active: active, matches: matches),
+    _ => const BrowserFind(),
+  };
 }
 
 enum BrowserFindStep {
@@ -113,6 +133,7 @@ class BrowserPage extends ChangeNotifier {
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
+  final _failures = StreamController<String>.broadcast();
   BrowserStatus _status = const BrowserStatus();
   var _zoom = 1.0;
   var _query = '';
@@ -130,6 +151,8 @@ class BrowserPage extends ChangeNotifier {
       _selection?.elements ?? const [];
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
+
+  Stream<String> get failures => _failures.stream;
 
   double get zoom => _zoom;
 
@@ -153,16 +176,16 @@ class BrowserPage extends ChangeNotifier {
         canGoForward: _status.canGoForward,
       ),
     );
-    return _engine.load(url);
+    return _call('load the page', () => _engine.load(url));
   }
 
-  Future<void> reload() => _engine.reload();
+  Future<void> reload() => _call('reload the page', _engine.reload);
 
-  Future<void> stop() => _engine.stop();
+  Future<void> stop() => _call('stop the load', _engine.stop);
 
-  Future<void> back() => _engine.back();
+  Future<void> back() => _call('go back', _engine.back);
 
-  Future<void> forward() => _engine.forward();
+  Future<void> forward() => _call('go forward', _engine.forward);
 
   Future<void> zoomIn() => _zoomTo(_zoomStep(1));
 
@@ -183,7 +206,8 @@ class BrowserPage extends ChangeNotifier {
     _zoom = factor;
     notifyListeners();
     if (_picking) unawaited(cancelPick());
-    if (_status.url != null) await _engine.zoom(factor);
+    if (_status.url == null) return;
+    await _call('zoom the page', () => _engine.zoom(factor));
   }
 
   void setViewport(DeviceViewport? viewport) {
@@ -196,13 +220,17 @@ class BrowserPage extends ChangeNotifier {
     if (_disposed || _picking || _status.url == null) return;
     _picking = true;
     notifyListeners();
-    await _engine.startPick(palette);
+    await _call(
+      'start annotating',
+      () => _engine.startPick(palette),
+      onFailure: _endPick,
+    );
   }
 
   Future<void> cancelPick() async {
     if (_disposed || !_picking) return;
     _endPick();
-    await _engine.stopPick();
+    await _call('end annotating', _engine.stopPick);
   }
 
   void submitPick({required String comment, required bool send}) {
@@ -223,7 +251,7 @@ class BrowserPage extends ChangeNotifier {
       elements: selection.elements,
     );
     _endPick();
-    unawaited(_engine.stopPick());
+    unawaited(_call('end annotating', _engine.stopPick));
     _annotations.add(BrowserPickSubmitted(annotation: annotation, send: send));
   }
 
@@ -258,13 +286,16 @@ class BrowserPage extends ChangeNotifier {
     _query = '';
     _found = null;
     notifyListeners();
-    await _engine.clearFind();
+    await _call('end the find', _engine.clearFind);
   }
 
   Future<void> _find(BrowserFindStep step) async {
     final query = _query;
     if (_disposed || query.isEmpty) return;
-    final found = await _engine.find(query, step);
+    BrowserFind? found;
+    await _call('find on the page', () async {
+      found = await _engine.find(query, step);
+    });
     if (_disposed || query != _query) return;
     _found = found;
     notifyListeners();
@@ -284,8 +315,21 @@ class BrowserPage extends ChangeNotifier {
     );
     notifyListeners();
     if (finished) {
-      unawaited(_engine.zoom(_zoom));
+      unawaited(_call('zoom the page', () => _engine.zoom(_zoom)));
       if (_query.isNotEmpty) unawaited(_find(BrowserFindStep.fresh));
+    }
+  }
+
+  Future<void> _call(
+    String what,
+    Future<void> Function() action, {
+    void Function()? onFailure,
+  }) async {
+    try {
+      await action();
+    } on Object catch (error) {
+      if (!_failures.isClosed) _failures.add('Could not $what: $error');
+      onFailure?.call();
     }
   }
 
@@ -294,6 +338,7 @@ class BrowserPage extends ChangeNotifier {
     _disposed = true;
     unawaited(_picks.cancel());
     unawaited(_annotations.close());
+    unawaited(_failures.close());
     _engine.dispose();
     super.dispose();
   }

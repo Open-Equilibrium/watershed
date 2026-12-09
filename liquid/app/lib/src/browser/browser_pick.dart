@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../rust/api/session.dart';
 
 const browserCommentMax = 8000;
+const browserPickMessageMax = 300 * 1024;
 
 const _titleMax = 2048;
 const _tagMax = 255;
@@ -32,6 +33,7 @@ final class BrowserPickSubmitted {
 }
 
 BrowserPick? parseBrowserPick(String message) {
+  if (message.length > browserPickMessageMax) return null;
   final Object? decoded;
   try {
     decoded = jsonDecode(message);
@@ -49,9 +51,7 @@ BrowserPick? parseBrowserPick(String message) {
 BrowserPickSelection? _selection(Map<String, Object?> message) {
   final title = message['pageTitle'];
   final elements = message['elements'];
-  if (title != null && (title is! String || title.length > _titleMax)) {
-    return null;
-  }
+  if (title != null && title is! String) return null;
   if (elements is! List || elements.length > _elementsMax) return null;
   final picked = <BridgePreviewElement>[];
   for (final (index, element) in elements.indexed) {
@@ -59,12 +59,16 @@ BrowserPickSelection? _selection(Map<String, Object?> message) {
     if (parsed == null) return null;
     picked.add(parsed);
   }
-  final trimmed = title is String ? title.trim() : null;
+  final trimmed = title is String ? _clampTitle(title).trim() : null;
   return BrowserPickSelection(
     pageTitle: trimmed == null || trimmed.isEmpty ? null : trimmed,
     elements: picked,
   );
 }
+
+String _clampTitle(String title) => title.length <= _titleMax
+    ? title
+    : String.fromCharCodes(title.runes.take(_titleMax));
 
 BridgePreviewElement? _element(Object? raw, int index) {
   if (raw is! Map<String, Object?>) return null;
