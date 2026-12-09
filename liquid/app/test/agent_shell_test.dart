@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
@@ -664,8 +665,36 @@ void main() {
     await show(tester, browser: recording(engines));
     await attachPick(tester, engines, comment: 'Make this larger.');
     expectOne(find.text('Make this larger.'));
-    await tap(tester, find.byTooltip('Remove Make this larger.'));
+    await tap(tester, find.byTooltip('Remove annotation'));
     expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a review comment chip names its remove button, and its line '
+      'range is not cut', (tester) async {
+    await show(tester);
+    state.diff.comments.value = [
+      BridgeReviewComment(
+        sectionId: 'section-1',
+        sectionTitle: 'Browser',
+        filePath: 'lib/src/browser/browser_tab_with_long_name.dart',
+        startIndex: 0,
+        endIndex: 3,
+        rangeLabel: '120 to 180',
+        text: 'Rename this.',
+        diff: '',
+        fenceLanguage: 'diff',
+      ),
+    ];
+    await tester.pumpAndSettle();
+    expectOne(find.byTooltip('Remove review comment'));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.textContaining('120 to 180', findRichText: true),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('the attached annotation goes out with the next message', (

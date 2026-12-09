@@ -717,6 +717,8 @@ class _ComposerState extends State<Composer> {
                                 child: ChipRow(
                                   items: comments,
                                   label: reviewCommentLabel,
+                                  removeTooltip: 'Remove review comment',
+                                  maxWidth: double.infinity,
                                   onRemove: (comment) => _keepReviews(
                                     state,
                                     comments,
@@ -737,6 +739,7 @@ class _ComposerState extends State<Composer> {
                                 child: ChipRow(
                                   items: annotations,
                                   label: browserAnnotationLabel,
+                                  removeTooltip: 'Remove annotation',
                                   onRemove: (annotation) =>
                                       state.removeAnnotations([annotation]),
                                 ),

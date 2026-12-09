@@ -197,6 +197,7 @@ void main() {
             child: ChipRow(
               items: [annotationOf(comment: 'x' * 48, title: null)],
               label: browserAnnotationLabel,
+              removeTooltip: 'Remove annotation',
               onRemove: (_) {},
             ),
           ),

@@ -900,12 +900,16 @@ class ChipRow<T> extends StatelessWidget {
     super.key,
     required this.items,
     required this.label,
+    required this.removeTooltip,
     required this.onRemove,
+    this.maxWidth = 240,
   });
 
   final List<T> items;
   final String Function(T item) label;
+  final String removeTooltip;
   final ValueChanged<T> onRemove;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -916,7 +920,7 @@ class ChipRow<T> extends StatelessWidget {
       children: [
         for (final item in items)
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Container(
               padding: const EdgeInsets.only(left: WsMetrics.space3),
               decoration: BoxDecoration(
@@ -935,7 +939,7 @@ class ChipRow<T> extends StatelessWidget {
                   ),
                   LiquidIconButton(
                     icon: LucideIcons.x,
-                    tooltip: 'Remove ${label(item)}',
+                    tooltip: removeTooltip,
                     onPressed: () => onRemove(item),
                   ),
                 ],
