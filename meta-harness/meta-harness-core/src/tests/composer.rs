@@ -62,6 +62,24 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
 }
 
 #[test]
+fn an_element_id_keeps_within_t3s_short_string_limit() {
+    let mut target = element(0, "<div></div>");
+    target.id = "e".repeat(3_000);
+    let (_, context) =
+        composer::message("", &[], std::slice::from_ref(&annotation("", vec![target]))).unwrap();
+    let id = context.unwrap()["records"][0]["elementIds"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        id.encode_utf16().count(),
+        2_048,
+        "an element ID keeps T3's short string limit of 2,048 UTF-16 units, marked as truncated"
+    );
+    assert!(id.ends_with('…'));
+}
+
+#[test]
 fn a_review_comment_keeps_within_the_limits_t3_enforces() {
     let long = ReviewComment {
         section_id: "s".repeat(300),
