@@ -43,6 +43,13 @@ String browserExcerpt(String html) {
       : '${String.fromCharCodes(text.runes.take(_excerptMax - 1))}…';
 }
 
+String browserAnnotationLabel(BridgePreviewAnnotation annotation) {
+  final comment = annotation.comment.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (comment.isNotEmpty) return comment;
+  final title = annotation.pageTitle?.trim();
+  return title == null || title.isEmpty ? 'Preview annotation' : title;
+}
+
 BrowserPick? parseBrowserPick(String message) {
   if (message.length > browserPickMessageMax) return null;
   final Object? decoded;

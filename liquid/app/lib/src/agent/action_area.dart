@@ -9,7 +9,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import '../controls.dart';
 import 'chat_settings.dart';
 import '../diff/review_comments.dart';
-import 'browser_annotation_chips.dart';
+import '../browser/browser_pick.dart';
 import '../text.dart';
 import '../menu.dart';
 import '../rust/api/attachments.dart';
