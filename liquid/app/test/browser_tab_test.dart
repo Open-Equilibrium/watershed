@@ -783,8 +783,8 @@ void main() {
     expectOne(find.text('Dimensions'));
   });
 
-  testWidgets('the comment box is docked at the foot of the Browser, and a '
-      'picked element does not move it', (tester) async {
+  testWidgets('the comment box is docked at the bottom right of the Browser, '
+      '352 points wide, and a picked element does not move it', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
@@ -812,8 +812,9 @@ void main() {
       find.byKey(const Key('browser annotation box')),
     );
     expect(moved.topLeft, first.topLeft);
-    expect(moved.bottom, closeTo(view.bottom, 16));
-    expect(moved.width, closeTo(view.width, 32));
+    expect(moved.width, 352);
+    expect(moved.right, view.right - 8);
+    expect(moved.bottom, view.bottom - 8);
   });
 
   testWidgets('the docked comment box stays put while a device frame is '

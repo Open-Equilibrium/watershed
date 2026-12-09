@@ -457,7 +457,6 @@ class _BrowserTabState extends State<BrowserTab> {
                 ),
                 if (widget.page.pickedElements.isNotEmpty)
                   Positioned(
-                    left: WsMetrics.space3,
                     right: WsMetrics.space3,
                     bottom: WsMetrics.space3,
                     child: BrowserAnnotationBox(

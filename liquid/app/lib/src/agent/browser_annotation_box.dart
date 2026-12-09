@@ -7,6 +7,8 @@ import '../rust/api/session.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
+const _boxWidth = 352.0;
+
 class BrowserAnnotationBox extends StatefulWidget {
   const BrowserAnnotationBox({
     super.key,
@@ -59,6 +61,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
       },
       child: Container(
         key: const Key('browser annotation box'),
+        width: _boxWidth,
         padding: const EdgeInsets.all(WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.surface,
