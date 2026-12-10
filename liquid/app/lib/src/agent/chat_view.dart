@@ -450,6 +450,7 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
 bool _isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&
     item.render.value == null &&
+    item.sent.value == null &&
     switch (item.kind) {
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
@@ -706,9 +707,31 @@ class ItemTile extends StatelessWidget {
     final ws = context.ws;
     final prose = Theme.of(context).textTheme.bodyLarge;
     return ListenableBuilder(
-      listenable: Listenable.merge([item.text, item.outcome, item.render]),
+      listenable: Listenable.merge([
+        item.text,
+        item.outcome,
+        item.render,
+        item.sent,
+      ]),
       builder: (context, _) {
         final text = item.text.value;
+        if (item.sent.value case final sent?) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: WsMetrics.space1,
+            children: [
+              Text(
+                'T3 Code',
+                style: TextStyle(
+                  fontSize: WsMetrics.fsSmall,
+                  fontWeight: WsMetrics.fwMedium,
+                  color: ws.textMuted,
+                ),
+              ),
+              MarkdownView(text: sent, chat: true),
+            ],
+          );
+        }
         if (item.render.value case final render?) {
           return HtmlRenderRow(
             key: ValueKey(render.attachmentId),

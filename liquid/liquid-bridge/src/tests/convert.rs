@@ -552,3 +552,20 @@ fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
         })
     );
 }
+
+#[test]
+fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
+    let updated = sequenced(
+        4,
+        AgentEvent::ItemUpdated {
+            item: ItemId(8),
+            detail: ItemDetail::Sent {
+                text: "## Draft".to_owned(),
+            },
+        },
+    );
+    assert_eq!(
+        updated.item.expect("the sent item").sent.as_deref(),
+        Some("## Draft")
+    );
+}

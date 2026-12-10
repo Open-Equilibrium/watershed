@@ -25,6 +25,7 @@ pub enum ItemDetail {
     Routine { task: String },
     Opening { handoff: bool },
     HtmlRender(HtmlRender),
+    Sent { text: String },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
