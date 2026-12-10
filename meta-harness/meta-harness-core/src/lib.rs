@@ -39,8 +39,8 @@ pub use config::{
 };
 pub use context::Context;
 pub use event::{
-    AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Question,
-    Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
+    AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
+    PendingRequest, Question, Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
 };
 pub use files::{
     ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
@@ -62,7 +62,10 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
 pub use host::usage::{UsageModel, UsageProvider, UsageReport, local_time_zone};
-pub use host::workflows::{WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry};
+pub use host::workflows::{
+    WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,
+    WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite,
+};
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
     ModelOption, Permissions, Project, Provider, ProviderSkill, SlashCommand, StartThread,
@@ -80,9 +83,10 @@ pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
 pub use thread::{
-    Automation, ChatItem, Group, HostResources, Lineage, LineageChanges, LineageRow, LocalServer,
-    Pace, ProjectScript, Relation, Repository, RunStatus, Schedule, ScheduleKind, Snapshot,
-    TerminalEvent, Thread, ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
+    Automation, ChatItem, FileShell, Group, HostResources, Lineage, LineageChanges, LineageRow,
+    LocalServer, Pace, ProjectScript, Relation, Repository, RunStatus, Schedule, ScheduleKind,
+    Snapshot, TerminalEvent, Thread, ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits,
+    UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_state::ThreadState;

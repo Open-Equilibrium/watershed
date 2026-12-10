@@ -4,6 +4,8 @@ import FlutterMacOS
 import PDFKit
 import ServiceManagement
 import Vision
+import WebKit
+import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -29,6 +31,14 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
+    FlutterMethodChannel(
+      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler { [weak flutterViewController] call, result in
+      guard let registry = flutterViewController else {
+        return result(FlutterError(code: "gone", message: "The window closed.", details: nil))
+      }
+      browserCall(call, registry: registry, result: result)
+    }
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -506,5 +516,41 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
   if let title = arguments?["title"] as? String { panel.message = title }
   panel.begin { response in
     result(response == .OK ? panel.urls.map { $0.path } : nil)
+  }
+}
+
+private func browserCall(
+  _ call: FlutterMethodCall, registry: FlutterPluginRegistry, result: @escaping FlutterResult
+) {
+  guard let args = call.arguments as? [String: Any], let id = args["id"] as? Int64,
+    let webView = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+      forIdentifier: id, withPluginRegistry: registry)
+  else {
+    return result(FlutterError(code: "no-view", message: "The page has no view.", details: nil))
+  }
+  switch call.method {
+  case "appearance":
+    switch args["scheme"] as? String {
+    case "light": webView.appearance = NSAppearance(named: .aqua)
+    case "dark": webView.appearance = NSAppearance(named: .darkAqua)
+    default: webView.appearance = nil
+    }
+    result(nil)
+  case "snapshot":
+    webView.takeSnapshot(with: nil) { image, error in
+      guard let image, let tiff = image.tiffRepresentation,
+        let bitmap = NSBitmapImageRep(data: tiff),
+        let png = bitmap.representation(using: .png, properties: [:])
+      else {
+        return result(
+          FlutterError(
+            code: "snapshot",
+            message: error?.localizedDescription ?? "WebKit returned no picture.",
+            details: nil))
+      }
+      result(FlutterStandardTypedData(bytes: png))
+    }
+  default:
+    result(FlutterMethodNotImplemented)
   }
 }

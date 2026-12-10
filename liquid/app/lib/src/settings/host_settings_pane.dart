@@ -45,6 +45,7 @@ BridgeHostSettings applyHostSettingsPatch(
   worktreeOnDelete: patch.worktreeOnDelete ?? settings.worktreeOnDelete,
   worktreeOnMerge: patch.worktreeOnMerge ?? settings.worktreeOnMerge,
   worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
+  workflows: patch.workflows ?? settings.workflows,
 );
 
 class HostSettingsPane extends StatefulWidget {

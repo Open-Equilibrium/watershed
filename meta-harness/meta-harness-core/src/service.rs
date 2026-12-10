@@ -675,6 +675,23 @@ impl Session {
             HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
+            HostCall::AnswerWorkflow {
+                run_id,
+                name,
+                choice,
+                reason,
+            } => to(host
+                .answer_workflow(&run_id, &name, &choice, reason.as_deref())
+                .await?),
+            HostCall::ResumeWorkflow(run_id) => to(host.resume_workflow(&run_id).await?),
+            HostCall::CancelWorkflow(run_id) => to(host.cancel_workflow(&run_id).await?),
+            HostCall::WorkflowDefinitions => to(host.workflow_definitions().await?),
+            HostCall::SaveWorkflowDefinition { name, source } => {
+                to(host.save_workflow_definition(&name, &source).await?)
+            }
+            HostCall::DeleteWorkflowDefinition(name) => {
+                to(host.delete_workflow_definition(&name).await?)
+            }
             HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
         }
     }
@@ -936,6 +953,18 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         }
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
+        ThreadCall::WriteFile { path, contents } => {
+            to(thread.files().write(&path, &contents).await?)
+        }
+        ThreadCall::FileShell => to(thread.file_shell().await?),
+        ThreadCall::HtmlRenderPage { attachment, title } => {
+            to(thread.html_render_page(&attachment, &title).await?)
+        }
+        ThreadCall::OpenPath {
+            path,
+            editor,
+            reveal,
+        } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
         ThreadCall::SearchFiles(query) => to(thread.files().search(&query).await?),
         ThreadCall::SetAutomationEnabled { id, enabled } => {
