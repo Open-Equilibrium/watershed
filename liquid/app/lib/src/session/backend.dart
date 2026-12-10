@@ -60,8 +60,22 @@ abstract interface class HostBackend {
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
-  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId);
+  Future<void> answerWorkflow(
+    String runId,
+    String name,
+    String choice,
+    String? reason,
+  );
+  Future<void> resumeWorkflow(String runId);
+  Future<void> cancelWorkflow(String runId);
+  Future<BridgeWorkflowDefinitions> workflowDefinitions();
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+    String name,
+    String source,
+  );
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name);
   Future<BridgeModelChoice?> textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model);
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -239,6 +253,9 @@ abstract interface class SessionBackend {
   Future<BridgeFileListing> listFiles(String? directory);
   Future<BridgeFileContents> readFile(String path);
   Future<BridgeFileAsset> readAsset(String path);
+  Future<void> writeFile(String path, String contents);
+  Future<BridgeFileShell> fileShell();
+  Future<void> openPath(String path, String editor, {required bool reveal});
   Future<BridgeContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
@@ -246,6 +263,7 @@ abstract interface class SessionBackend {
     required bool regex,
   });
   Future<String> saveFile(String path);
+  Future<String> htmlRenderPage(String attachment, String title);
 
   void close();
 }
@@ -582,10 +600,39 @@ class RustHostBackend implements HostBackend {
   @override
   Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
   @override
-  Future<List<BridgeWorkflowRun>> workflowRuns() => _host.workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   @override
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);
+  @override
+  Future<void> answerWorkflow(
+    String runId,
+    String name,
+    String choice,
+    String? reason,
+  ) => _host.answerWorkflow(
+    runId: runId,
+    name: name,
+    choice: choice,
+    reason: reason,
+  );
+  @override
+  Future<void> resumeWorkflow(String runId) =>
+      _host.resumeWorkflow(runId: runId);
+  @override
+  Future<void> cancelWorkflow(String runId) =>
+      _host.cancelWorkflow(runId: runId);
+  @override
+  Future<BridgeWorkflowDefinitions> workflowDefinitions() =>
+      _host.workflowDefinitions();
+  @override
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+    String name,
+    String source,
+  ) => _host.saveWorkflowDefinition(name: name, source: source);
+  @override
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name) =>
+      _host.deleteWorkflowDefinition(name: name);
   @override
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();
@@ -827,6 +874,14 @@ class RustSessionBackend implements SessionBackend {
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
   @override
+  Future<void> writeFile(String path, String contents) =>
+      _session.filesWrite(path: path, contents: contents);
+  @override
+  Future<BridgeFileShell> fileShell() => _session.fileShell();
+  @override
+  Future<void> openPath(String path, String editor, {required bool reveal}) =>
+      _session.openPath(path: path, editor: editor, reveal: reveal);
+  @override
   Future<BridgeContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
@@ -841,6 +896,9 @@ class RustSessionBackend implements SessionBackend {
   );
   @override
   Future<String> saveFile(String path) => _session.filesSave(path: path);
+  @override
+  Future<String> htmlRenderPage(String attachment, String title) =>
+      _session.htmlRenderPage(attachment: attachment, title: title);
 
   @override
   void close() => _session.dispose();

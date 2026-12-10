@@ -8,7 +8,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
     ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderStatus,
-    UsageReport, WorkflowRunDetail, WorkflowRunSummary,
+    UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -159,13 +159,62 @@ impl Host {
         .await
     }
 
-    pub async fn workflow_runs(&self) -> Result<Vec<WorkflowRunSummary>, String> {
+    pub async fn workflow_runs(&self) -> Result<WorkflowInbox, String> {
         self.call(Call::Host(HostCall::Workflows)).await
     }
 
     pub async fn workflow_run(&self, run_id: &str) -> Result<WorkflowRunDetail, String> {
         self.call(Call::Host(HostCall::WorkflowRun(run_id.to_owned())))
             .await
+    }
+
+    pub async fn answer_workflow(
+        &self,
+        run_id: &str,
+        name: &str,
+        choice: &str,
+        reason: Option<&str>,
+    ) -> Result<(), String> {
+        self.call(Call::Host(HostCall::AnswerWorkflow {
+            run_id: run_id.to_owned(),
+            name: name.to_owned(),
+            choice: choice.to_owned(),
+            reason: reason.map(str::to_owned),
+        }))
+        .await
+    }
+
+    pub async fn resume_workflow(&self, run_id: &str) -> Result<(), String> {
+        self.call(Call::Host(HostCall::ResumeWorkflow(run_id.to_owned())))
+            .await
+    }
+
+    pub async fn cancel_workflow(&self, run_id: &str) -> Result<(), String> {
+        self.call(Call::Host(HostCall::CancelWorkflow(run_id.to_owned())))
+            .await
+    }
+
+    pub async fn workflow_definitions(&self) -> Result<WorkflowDefinitions, String> {
+        self.call(Call::Host(HostCall::WorkflowDefinitions)).await
+    }
+
+    pub async fn save_workflow_definition(
+        &self,
+        name: &str,
+        source: &str,
+    ) -> Result<WorkflowWrite, String> {
+        self.call(Call::Host(HostCall::SaveWorkflowDefinition {
+            name: name.to_owned(),
+            source: source.to_owned(),
+        }))
+        .await
+    }
+
+    pub async fn delete_workflow_definition(&self, name: &str) -> Result<WorkflowWrite, String> {
+        self.call(Call::Host(HostCall::DeleteWorkflowDefinition(
+            name.to_owned(),
+        )))
+        .await
     }
 
     pub async fn config(&self) -> Result<Current, String> {

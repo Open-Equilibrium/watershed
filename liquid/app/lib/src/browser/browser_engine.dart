@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -99,7 +100,22 @@ typedef BrowserReport = void Function(BrowserStatus status, {bool finished});
 
 typedef BrowserPickPalette = ({Color accent, Color onAccent});
 
-typedef BrowserMemo = ({Uri? url, double zoom, DeviceViewport? viewport});
+typedef BrowserMemo = ({
+  Uri? url,
+  double zoom,
+  DeviceViewport? viewport,
+  BrowserAppearance appearance,
+});
+
+enum BrowserAppearance {
+  system('System'),
+  light('Light'),
+  dark('Dark');
+
+  const BrowserAppearance(this.label);
+
+  final String label;
+}
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
@@ -134,6 +150,10 @@ abstract interface class BrowserEngine {
 
   Future<void> stopPick();
 
+  Future<void> appearance(BrowserAppearance appearance);
+
+  Future<Uint8List> snapshot();
+
   Stream<String> get pickMessages;
 
   void dispose();
@@ -154,6 +174,7 @@ class BrowserPage extends ChangeNotifier {
   var _query = '';
   BrowserFind? _found;
   DeviceViewport? _viewport;
+  var _appearance = BrowserAppearance.system;
   var _picking = false;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
@@ -168,13 +189,23 @@ class BrowserPage extends ChangeNotifier {
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
-  BrowserMemo get memo => (url: _status.url, zoom: _zoom, viewport: _viewport);
+  BrowserMemo get memo => (
+    url: _status.url,
+    zoom: _zoom,
+    viewport: _viewport,
+    appearance: _appearance,
+  );
+
+  BrowserAppearance get appearance => _appearance;
 
   Uri? get unloadedUrl => _unloaded;
 
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
     _viewport = memo.viewport;
+    if (memo.appearance != BrowserAppearance.system) {
+      unawaited(setAppearance(memo.appearance));
+    }
     _status = BrowserStatus(url: memo.url);
     _unloaded = memo.url;
   }
@@ -208,6 +239,23 @@ class BrowserPage extends ChangeNotifier {
   }
 
   Future<void> reload() => _call('reload the page', _engine.reload);
+
+  Future<void> setAppearance(BrowserAppearance appearance) async {
+    _appearance = appearance;
+    notifyListeners();
+    await _call('set the appearance', () => _engine.appearance(appearance));
+  }
+
+  Future<Uint8List?> capture() async {
+    try {
+      return await _engine.snapshot();
+    } on Object catch (error) {
+      if (!_failures.isClosed) {
+        _failures.add('Could not capture a screenshot: $error');
+      }
+      return null;
+    }
+  }
 
   Future<void> clearCache() => _call('clear the cache', _engine.clearCache);
 

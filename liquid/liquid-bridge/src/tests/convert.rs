@@ -1,14 +1,14 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
-    GitStatus, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
+    GitStatus, HtmlRender, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
     PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
     RequestId, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep, ThreadComment,
     ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
-    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeItemKind,
-    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
+    BridgeItemKind, BridgeRenderHeight, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -579,4 +579,50 @@ fn a_line_comment_needs_the_line_numbers_its_side_has() {
     ] {
         assert!(review_position(refused).is_err());
     }
+}
+
+#[test]
+fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
+    let updated = sequenced(
+        3,
+        AgentEvent::ItemUpdated {
+            item: ItemId(7),
+            detail: ItemDetail::HtmlRender(HtmlRender {
+                attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
+                title: "Sales\u{200b}".to_owned(),
+                height: 420,
+                heights: vec![(728, 400)],
+            }),
+        },
+    );
+    assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
+    assert_eq!(
+        updated.item.expect("the render item").render,
+        Some(BridgeHtmlRender {
+            attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
+            title: "Sales<U+200B>".to_owned(),
+            height: 420,
+            heights: vec![BridgeRenderHeight {
+                width: 728,
+                height: 400
+            }],
+        })
+    );
+}
+
+#[test]
+fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
+    let updated = sequenced(
+        4,
+        AgentEvent::ItemUpdated {
+            item: ItemId(8),
+            detail: ItemDetail::Sent {
+                text: "## Draft".to_owned(),
+            },
+        },
+    );
+    assert_eq!(
+        updated.item.expect("the sent item").sent.as_deref(),
+        Some("## Draft")
+    );
 }

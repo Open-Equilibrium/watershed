@@ -104,8 +104,8 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
   );
 }
 
-class _CodeText extends TextEditingController {
-  _CodeText.fromValue(super.value, this.language) : super.fromValue();
+class CodeText extends TextEditingController {
+  CodeText.fromValue(super.value, this.language) : super.fromValue();
 
   final String Function() language;
 
@@ -144,7 +144,7 @@ class CodeBlock extends StatefulWidget {
 }
 
 class _CodeBlockState extends State<CodeBlock> {
-  late TextEditingController _text = _CodeText.fromValue(
+  late TextEditingController _text = CodeText.fromValue(
     TextEditingValue.empty,
     () => _language,
   );
@@ -532,7 +532,7 @@ class _CodeBlockState extends State<CodeBlock> {
       _text = adoptController(
         _text,
         listener: _typed,
-        create: (value) => _CodeText.fromValue(value, () => _language),
+        create: (value) => CodeText.fromValue(value, () => _language),
       );
     }
     final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);

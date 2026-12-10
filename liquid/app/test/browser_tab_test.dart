@@ -25,6 +25,9 @@ void main() {
   late List<BrowserPickSubmitted> annotated;
   late List<String> notes;
   late BrowserHistory history;
+  late List<String> attached;
+  late List<(int, Uri)> captured;
+  var floats = 0;
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
 
   BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
@@ -43,6 +46,12 @@ void main() {
     onInfo: notes.add,
     onOpenInBrowser: opened.add,
     onAnnotate: annotated.add,
+    saveCapture: (bytes, url) async {
+      captured.add((bytes.length, url));
+      return '/app/browser-artifacts/browser-screenshot-${url.host}.png';
+    },
+    onAttach: attached.add,
+    onFloat: () => floats++,
   );
 
   Future<void> showTab(
@@ -66,6 +75,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(900, 600));
     errors = [];
     notes = [];
+    attached = [];
+    captured = [];
     opened = [];
     annotated = [];
     history = BrowserHistory();
@@ -482,6 +493,7 @@ void main() {
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
+      appearance: BrowserAppearance.system,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     expect(engine.loads, isEmpty);
@@ -500,6 +512,7 @@ void main() {
       url: Uri.parse('https://example.com'),
       zoom: 1.0,
       viewport: null,
+      appearance: BrowserAppearance.system,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -1295,5 +1308,100 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expectNone(find.text('1080 × 514'));
+  });
+
+  testWidgets(
+    'Capture screenshot saves the page and offers Attach to chat and Copy path',
+    (tester) async {
+      await show(tester);
+      await page.load(Uri.parse('https://example.com/docs'));
+      await tester.pumpAndSettle();
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      await tap(tester, find.byTooltip('Capture screenshot'));
+      expect(engine.snapshots, 1);
+      expect(captured, [(4, Uri.parse('https://example.com/docs'))]);
+      expectOne(find.text('Screenshot saved'));
+      await tap(tester, find.text('Copy path'));
+      expect(copied, [
+        '/app/browser-artifacts/browser-screenshot-example.com.png',
+      ]);
+      expectOne(find.text('Copied!'));
+      await tap(tester, find.text('Attach to chat'));
+      expect(attached, [
+        '/app/browser-artifacts/browser-screenshot-example.com.png',
+      ]);
+    },
+  );
+
+  testWidgets('a failed capture says so', (tester) async {
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    engine.snapshotError = StateError('no view');
+    await tap(tester, find.byTooltip('Capture screenshot'));
+    expect(errors.single, startsWith('Could not capture a screenshot'));
+    expectNone(find.text('Screenshot saved'));
+  });
+
+  testWidgets('Appearance sets the page to System, Light or Dark and keeps it '
+      'for a parked page', (tester) async {
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('More'));
+    await tap(tester, find.text('Appearance'));
+    await tap(tester, find.text('Dark'));
+    expect(engine.appearances, [BrowserAppearance.dark]);
+    expect(page.appearance, BrowserAppearance.dark);
+    expect(page.memo.appearance, BrowserAppearance.dark);
+    final again = BrowserPage((report) => engine = FakeBrowserEngine(report))
+      ..restore(page.memo);
+    addTearDown(again.dispose);
+    expect(engine.appearances, [BrowserAppearance.dark]);
+  });
+
+  testWidgets('Float preview over chat hands the page to the floating player', (
+    tester,
+  ) async {
+    floats = 0;
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Float preview over chat'));
+    expect(floats, 1);
+  });
+
+  testWidgets('a page through the preview relay does not float', (
+    tester,
+  ) async {
+    floats = 0;
+    await show(tester, remote: true, relay: FakeSession());
+    await page.load(Uri.parse('http://localhost:5173/'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('browser float')));
+    expect(floats, 0);
+  });
+
+  testWidgets('a screenshot notice stays with the page it was taken of', (
+    tester,
+  ) async {
+    await show(tester);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Capture screenshot'));
+    expectOne(find.text('Screenshot saved'));
+    final other = newPage();
+    addTearDown(other.dispose);
+    await showTab(tester, other);
+    expectNone(find.text('Screenshot saved'));
   });
 }

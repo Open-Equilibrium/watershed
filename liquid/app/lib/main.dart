@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
+import 'src/browser/browser_capture.dart';
+import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
@@ -77,6 +79,16 @@ Future<void> main() async {
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
+  final browserFile = SettingsFile(File('$settings/browser_history.json'));
+  final browserSaved = SavedSettings<Map<String, Object?>>(
+    await browserFile.load() ?? const {},
+    browserFile.save,
+    'the recently used pages',
+  );
+  browserHistories
+    ..restore(browserSaved.value)
+    ..saveTo = browserSaved.change;
+  browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   runApp(
     LiquidApp(
