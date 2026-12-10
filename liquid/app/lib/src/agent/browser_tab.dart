@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
+import '../browser/browser_capture.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pick.dart';
@@ -20,6 +21,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
 import 'browser_annotation_box.dart';
+import 'browser_capture_toast.dart';
 import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
@@ -56,6 +58,10 @@ class BrowserTab extends StatefulWidget {
     required this.onInfo,
     required this.onOpenInBrowser,
     required this.onAnnotate,
+    this.saveCapture = saveBrowserCapture,
+    this.onAttach,
+    this.onReveal,
+    this.onFloat,
   });
 
   final BrowserPage page;
@@ -67,6 +73,10 @@ class BrowserTab extends StatefulWidget {
   final ValueChanged<String> onInfo;
   final ValueChanged<Uri> onOpenInBrowser;
   final ValueChanged<BrowserPickSubmitted> onAnnotate;
+  final Future<String> Function(Uint8List png, Uri url) saveCapture;
+  final ValueChanged<String>? onAttach;
+  final ValueChanged<String>? onReveal;
+  final VoidCallback? onFloat;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -101,6 +111,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void didUpdateWidget(BrowserTab old) {
     super.didUpdateWidget(old);
     final pageChanged = !identical(old.page, widget.page);
+    if (pageChanged) _captured = null;
     final relayChanged = !identical(old.relay, widget.relay);
     if (pageChanged) {
       old.page.removeListener(_pageChanged);
@@ -283,6 +294,33 @@ class _BrowserTabState extends State<BrowserTab> {
     if (mounted) _refresh();
   }
 
+  String? _captured;
+  var _capturing = false;
+
+  Future<void> _capture(Uri url) async {
+    if (_capturing) return;
+    final page = widget.page;
+    setState(() => _capturing = true);
+    final png = await page.capture();
+    String? path;
+    if (png != null) {
+      try {
+        path = await widget.saveCapture(png, url);
+      } on Object catch (error) {
+        widget.onError('Could not save the screenshot: $error');
+      }
+    }
+    if (!mounted) return;
+    if (!identical(page, widget.page)) {
+      setState(() => _capturing = false);
+      return;
+    }
+    setState(() {
+      _capturing = false;
+      if (path != null) _captured = path;
+    });
+  }
+
   Future<void> _inspect() async {
     if (await widget.page.inspect() && mounted) {
       widget.onInfo(browserInspectHint);
@@ -444,6 +482,28 @@ class _BrowserTabState extends State<BrowserTab> {
                         focusNode: _annotateFocus,
                         onPressed: url == null ? null : _toggleAnnotate,
                       ),
+                      LiquidIconButton(
+                        key: const Key('browser capture'),
+                        icon: LucideIcons.camera,
+                        tooltip: 'Capture screenshot',
+                        disabledReason: 'Open a page first.',
+                        onPressed: url == null || _capturing
+                            ? null
+                            : () => unawaited(_capture(url)),
+                      ),
+                      if (widget.onFloat case final float?)
+                        LiquidIconButton(
+                          key: const Key('browser float'),
+                          icon: LucideIcons.pictureInPicture2,
+                          tooltip: 'Float preview over chat',
+                          disabledReason: url == null
+                              ? 'Open a page first.'
+                              : 'A page through the preview relay stays in '
+                                    'the right panel.',
+                          onPressed: url == null || _viaRelay(url)
+                              ? null
+                              : float,
+                        ),
                       MenuButton<VoidCallback>(
                         key: const Key('browser menu'),
                         tooltip: 'More',
@@ -483,6 +543,24 @@ class _BrowserTabState extends State<BrowserTab> {
                             onTap: url == null
                                 ? null
                                 : () => choose(_toggleDeviceToolbar),
+                          ),
+                          MenuRow.submenu(
+                            label: 'Appearance',
+                            disabledReason: url == null
+                                ? 'Open a page first.'
+                                : null,
+                            submenu: [
+                              for (final appearance in BrowserAppearance.values)
+                                MenuRow(
+                                  label: appearance.label,
+                                  checked: widget.page.appearance == appearance,
+                                  onTap: () => choose(
+                                    () => unawaited(
+                                      widget.page.setAppearance(appearance),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           const MenuDivider(),
                           MenuWidget(
@@ -564,6 +642,25 @@ class _BrowserTabState extends State<BrowserTab> {
                           send: true,
                         ),
                         onCancel: () => unawaited(widget.page.cancelPick()),
+                      ),
+                    ),
+                  if (_captured case final path?)
+                    Positioned(
+                      left: WsMetrics.space3,
+                      bottom: WsMetrics.space3,
+                      child: BrowserCaptureToast(
+                        key: ValueKey(path),
+                        path: path,
+                        onAttach: widget.onAttach == null
+                            ? null
+                            : () {
+                                widget.onAttach!(path);
+                                setState(() => _captured = null);
+                              },
+                        onReveal: widget.onReveal == null
+                            ? null
+                            : () => widget.onReveal!(path),
+                        onClose: () => setState(() => _captured = null),
                       ),
                     ),
                   if (_finding)

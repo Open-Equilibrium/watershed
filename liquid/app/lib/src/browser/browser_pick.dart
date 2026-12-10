@@ -9,6 +9,8 @@ const _titleMax = 2048;
 const _tagMax = 255;
 const _excerptMax = 60;
 const _htmlMax = 4000;
+const _selectorMax = 2048;
+const _stylesMax = 4000;
 const _elementsMax = 50;
 
 sealed class BrowserPick {
@@ -97,6 +99,15 @@ BridgePreviewElement? _element(Object? raw, int index) {
     return null;
   }
   if (html is! String || html.length > _htmlMax) return null;
+  final selector = raw['selector'];
+  final styles = raw['styles'];
+  if (selector != null &&
+      (selector is! String || selector.length > _selectorMax)) {
+    return null;
+  }
+  if (styles != null && (styles is! String || styles.length > _stylesMax)) {
+    return null;
+  }
   if (rect is! Map<String, Object?>) return null;
   final x = rect['x'];
   final y = rect['y'];
@@ -106,10 +117,10 @@ BridgePreviewElement? _element(Object? raw, int index) {
   if (![x, y, width, height].every((value) => value.isFinite)) return null;
   return BridgePreviewElement(
     id: 'element-${index + 1}',
-    selector: null,
+    selector: selector as String?,
     tagName: tagName,
     htmlPreview: html,
-    styles: '',
+    styles: styles as String? ?? '',
     rect: BridgePreviewRect(
       x: x.toDouble(),
       y: y.toDouble(),

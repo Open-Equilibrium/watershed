@@ -136,6 +136,16 @@ impl Files {
         })
     }
 
+    pub async fn write(&self, path: &str, contents: &str) -> Result<(), String> {
+        self.client
+            .call(
+                "projects.writeFile",
+                json!({"cwd": self.cwd, "relativePath": path, "contents": contents}),
+            )
+            .await
+            .map(|_| ())
+    }
+
     pub async fn search(&self, query: &ContentQuery) -> Result<ContentSearch, String> {
         let result = self
             .client

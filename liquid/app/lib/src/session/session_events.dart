@@ -34,15 +34,19 @@ extension SessionEvents on SessionState {
     return view;
   }
 
-  ItemView _view(BridgeItem item, int turn) => ItemView(
-    id: item.id,
-    kind: item.kind,
-    turn: turn,
-    tool: item.tool,
-    target: item.target,
-    routine: item.routine,
-    opening: item.opening,
-  )..steps.value = item.steps;
+  ItemView _view(BridgeItem item, int turn) =>
+      ItemView(
+          id: item.id,
+          kind: item.kind,
+          turn: turn,
+          tool: item.tool,
+          target: item.target,
+          routine: item.routine,
+          opening: item.opening,
+        )
+        ..steps.value = item.steps
+        ..render.value = item.render
+        ..sent.value = item.sent;
 
   void _setTurns(List<BridgeTurn> read) {
     turns.value = read;
@@ -156,7 +160,10 @@ extension SessionEvents on SessionState {
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
       case BridgeEventKind.itemUpdated:
-        _byId[event.item!.id]?.steps.value = event.item!.steps;
+        _byId[event.item!.id]
+          ?..steps.value = event.item!.steps
+          ..render.value = event.item!.render
+          ..sent.value = event.item!.sent;
       case BridgeEventKind.itemCompleted:
         final view = _byId[event.item!.id];
         if (view != null) {

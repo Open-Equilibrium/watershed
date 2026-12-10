@@ -36,6 +36,7 @@ class BridgeHostSettings {
   final bool worktreeOnDelete;
   final bool worktreeOnMerge;
   final bool worktreeUnchanged;
+  final bool workflows;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -62,6 +63,7 @@ class BridgeHostSettings {
     required this.worktreeOnDelete,
     required this.worktreeOnMerge,
     required this.worktreeUnchanged,
+    required this.workflows,
   });
 
   @override
@@ -89,7 +91,8 @@ class BridgeHostSettings {
       worktreeSettledAfter.hashCode ^
       worktreeOnDelete.hashCode ^
       worktreeOnMerge.hashCode ^
-      worktreeUnchanged.hashCode;
+      worktreeUnchanged.hashCode ^
+      workflows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,7 +122,8 @@ class BridgeHostSettings {
           worktreeSettledAfter == other.worktreeSettledAfter &&
           worktreeOnDelete == other.worktreeOnDelete &&
           worktreeOnMerge == other.worktreeOnMerge &&
-          worktreeUnchanged == other.worktreeUnchanged;
+          worktreeUnchanged == other.worktreeUnchanged &&
+          workflows == other.workflows;
 }
 
 class BridgeHostSettingsPatch {
@@ -148,6 +152,7 @@ class BridgeHostSettingsPatch {
   final bool? worktreeOnDelete;
   final bool? worktreeOnMerge;
   final bool? worktreeUnchanged;
+  final bool? workflows;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -175,6 +180,7 @@ class BridgeHostSettingsPatch {
     this.worktreeOnDelete,
     this.worktreeOnMerge,
     this.worktreeUnchanged,
+    this.workflows,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -206,7 +212,8 @@ class BridgeHostSettingsPatch {
       worktreeSettledAfter.hashCode ^
       worktreeOnDelete.hashCode ^
       worktreeOnMerge.hashCode ^
-      worktreeUnchanged.hashCode;
+      worktreeUnchanged.hashCode ^
+      workflows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -237,7 +244,8 @@ class BridgeHostSettingsPatch {
           worktreeSettledAfter == other.worktreeSettledAfter &&
           worktreeOnDelete == other.worktreeOnDelete &&
           worktreeOnMerge == other.worktreeOnMerge &&
-          worktreeUnchanged == other.worktreeUnchanged;
+          worktreeUnchanged == other.worktreeUnchanged &&
+          workflows == other.workflows;
 }
 
 enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }
