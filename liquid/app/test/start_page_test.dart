@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -235,6 +236,18 @@ void main() {
     );
     await tap(tester, inSettings(find.byKey(const Key('snooze-remove-0'))));
     expect(project.hostSettingsValue.snoozePresets, hasLength(5));
+  });
+
+  testWidgets('Labs turns Workflows on, saved to T3 Code', (tester) async {
+    await show(tester);
+    project.hostSettingsValue = applyHostSettingsPatch(
+      project.hostSettingsValue,
+      const BridgeHostSettingsPatch(settleAfterOff: false, workflows: false),
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Labs')));
+    await tap(tester, inSettings(find.byKey(const Key('workflows-enabled'))));
+    expect(project.hostSettingsValue.workflows, isTrue);
   });
 
   testWidgets('a setting T3 Code refuses shows a notice and keeps its value', (

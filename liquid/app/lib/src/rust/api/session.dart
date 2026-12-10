@@ -81,10 +81,19 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<void> answerWorkflow({
+    required String runId,
+    required String name,
+    required String choice,
+    String? reason,
+  });
+
   Future<void> bringConfiguration({
     required AgentHost from,
     required BridgeConfigChanges shown,
   });
+
+  Future<void> cancelWorkflow({required String runId});
 
   Future<BridgeCatalog> catalog({
     required String cwd,
@@ -105,6 +114,8 @@ abstract class AgentHost implements RustOpaqueInterface {
       .instance
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
+
+  Future<BridgeWorkflowWrite> deleteWorkflowDefinition({required String name});
 
   Future<void> discardAttachment({required String id});
 
@@ -127,6 +138,13 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeProviderStatus>> providerStatuses();
 
   Future<List<BridgeProvider>> providers();
+
+  Future<void> resumeWorkflow({required String runId});
+
+  Future<BridgeWorkflowWrite> saveWorkflowDefinition({
+    required String name,
+    required String source,
+  });
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
 
@@ -158,9 +176,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeProviderLimits>> usageLimitsOfHost({required bool fresh});
 
+  Future<BridgeWorkflowDefinitions> workflowDefinitions();
+
   Future<BridgeWorkflowDetail> workflowRun({required String runId});
 
-  Future<List<BridgeWorkflowRun>> workflowRuns();
+  Future<BridgeWorkflowInbox> workflowRuns();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>>
@@ -247,6 +267,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<BridgeFileShell> fileShell();
+
   Future<BridgeFileAsset> filesAsset({required String path});
 
   Future<BridgeFileListing> filesList({String? directory});
@@ -262,6 +284,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required bool wholeWord,
     required bool regex,
   });
+
+  Future<void> filesWrite({required String path, required String contents});
 
   Future<String> fork({required PlatformInt64 turn});
 
@@ -280,6 +304,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeHostResources> hostResources();
 
+  Future<String> htmlRenderPage({
+    required String attachment,
+    required String title,
+  });
+
   Future<String> id();
 
   Stream<BridgeLineage> lineageEvents();
@@ -293,6 +322,12 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<BridgeModelChoice?> model();
 
   Future<void> openInEditor({required String editor});
+
+  Future<void> openPath({
+    required String path,
+    required String editor,
+    required bool reveal,
+  });
 
   Future<void> previewClose();
 

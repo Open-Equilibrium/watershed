@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import 'right_panel.dart';
@@ -22,6 +24,7 @@ import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
+import 'browser_mini_player.dart';
 import 'browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
@@ -132,11 +135,13 @@ class _AgentShellState extends State<AgentShell> {
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
+  final _floating = ValueNotifier<String?>(null);
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
   StreamSubscription<String>? _archived;
   late final _browsers = BrowserPages(
     widget.browserEngine ?? webKitBrowserEngine,
+    histories: browserHistories,
   );
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
@@ -290,6 +295,17 @@ class _AgentShellState extends State<AgentShell> {
 
   void _sent() => _writeComposer(TextEditingValue.empty);
 
+  void _addToChat(String mention) {
+    final text = withMention(_composer.text, mention);
+    _writeComposer(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+    );
+    _composerFocus.requestFocus();
+  }
+
   void _applyDraft() {
     final state = widget.state!;
     final draft = state.draft.value;
@@ -354,6 +370,7 @@ class _AgentShellState extends State<AgentShell> {
     _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
+    _floating.dispose();
     _page.dispose();
     _terminals?.dispose();
     _browsers.disposeAll();
@@ -443,6 +460,7 @@ class _AgentShellState extends State<AgentShell> {
 
   void _selectRight(RightTab tab) {
     _showSession();
+    if (tab == RightTab.browser) _floating.value = null;
     _rightTab.value = tab;
     final terminals = tab == RightTab.terminal ? _threadTerminals() : null;
     if (terminals != null && terminals.terminals.isEmpty) {
@@ -855,6 +873,7 @@ class _AgentShellState extends State<AgentShell> {
                     ? null
                     : SourceControlPane(host: host),
                 worktrees: host == null ? null : WorktreesPane(host: host),
+                labs: host == null ? null : LabsPane(host: host),
                 general: switch (widget.workspace) {
                   final workspace? => WorkspaceGeneralPane(
                     state: workspace,
@@ -1027,6 +1046,15 @@ class _AgentShellState extends State<AgentShell> {
                                       state.notify(NoticeLevel.info, text),
                                   onOpenInBrowser: (url) =>
                                       openInBrowser(state, url.toString()),
+                                  onAttach: (path) => state.attachPaths.value =
+                                      [...state.attachPaths.value, path],
+                                  onReveal: (path) => unawaited(
+                                    Process.run('open', ['-R', path]),
+                                  ),
+                                  onFloat: () {
+                                    _floating.value = state.session?.id;
+                                    _rightTab.value = null;
+                                  },
                                   onAnnotate: (pick) => state.annotate(
                                     pick.annotation,
                                     send: pick.send,
@@ -1052,6 +1080,8 @@ class _AgentShellState extends State<AgentShell> {
                                     ),
                                     onError: (text) =>
                                         state.notify(NoticeLevel.error, text),
+                                    local: state.sessionAddress == null,
+                                    onAddToChat: _addToChat,
                                   ),
                                   null => const SizedBox.shrink(),
                                 },
@@ -1109,6 +1139,8 @@ class _AgentShellState extends State<AgentShell> {
                             page: page,
                             state: state,
                             onClose: _closePage,
+                            onSettings: (section) => _settings.value = section,
+                            settings: _settings,
                           ),
                         ),
                       if (_filePicker.value)
@@ -1132,6 +1164,23 @@ class _AgentShellState extends State<AgentShell> {
                     ],
                   ),
                 ),
+              ),
+              ListenableBuilder(
+                listenable: Listenable.merge([_floating, state.threadId]),
+                builder: (context, _) {
+                  final thread = _floating.value;
+                  if (thread == null || thread != state.session?.id) {
+                    return const SizedBox.shrink();
+                  }
+                  final page = _browserPage();
+                  if (page.unloadedUrl != null) return const SizedBox.shrink();
+                  return BrowserMiniPlayer(
+                    page: page,
+                    onDock: () => _selectRight(RightTab.browser),
+                    onClose: () => _floating.value = null,
+                    onError: (text) => state.notify(NoticeLevel.error, text),
+                  );
+                },
               ),
             ],
           ),

@@ -62,6 +62,12 @@ pub struct BridgeFileContents {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFileShell {
+    pub folder: String,
+    pub reveal: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFileAsset {
     pub mime_type: String,
     pub bytes: Vec<u8>,

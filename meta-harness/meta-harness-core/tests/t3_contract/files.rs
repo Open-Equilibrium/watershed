@@ -22,6 +22,21 @@ async fn a_thread_lists_and_reads_its_checkout_files_as_t3_does() {
     assert_eq!(file.path, "README.md");
     assert_eq!(file.text, "contract\n");
     assert!(!file.truncated);
+
+    thread
+        .write_file("README.md", "edited in Liquid\n")
+        .await
+        .unwrap();
+    assert_eq!(
+        thread.read_file("README.md").await.unwrap().text,
+        "edited in Liquid\n"
+    );
+    let shell = thread.file_shell().await.unwrap();
+    assert!(
+        std::path::Path::new(&shell.folder)
+            .join("README.md")
+            .is_file()
+    );
     service.stop().await;
 }
 

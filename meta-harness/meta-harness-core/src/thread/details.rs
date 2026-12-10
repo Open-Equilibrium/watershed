@@ -14,6 +14,14 @@ pub struct LocalServer {
     pub terminal: bool,
 }
 
+const PAGE_MAX: usize = 25 * 1024 * 1024;
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileShell {
+    pub folder: String,
+    pub reveal: Option<String>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct HostResources {
     pub cpu_utilization: Option<f64>,
@@ -384,6 +392,77 @@ impl Thread {
                 "shell.openInEditor",
                 json!({"cwd": self.folder(), "editor": editor}),
             )
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn html_render_page(&self, attachment: &str, title: &str) -> Result<String, String> {
+        let name: String = title
+            .chars()
+            .map(|c| {
+                if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(120)
+            .collect();
+        let name = name.trim();
+        let created = self
+            .client
+            .call(
+                "assets.createUrl",
+                json!({"resource": {"_tag": "attachment", "attachmentId": attachment,
+                    "fileName": format!("{}.html", if name.is_empty() { "Page" } else { name }),
+                    "mimeType": "text/html", "disposition": "inline"}}),
+            )
+            .await?;
+        let url = created["relativeUrl"]
+            .as_str()
+            .ok_or("T3 gave no address for the page")?;
+        let page = self.client.get(url).await?;
+        if !page.mime_type.starts_with("text/html") {
+            return Err(format!("T3 sent {} instead of a page", page.mime_type));
+        }
+        if page.bytes.len() > PAGE_MAX {
+            return Err("The page is larger than 25 MiB.".to_owned());
+        }
+        Ok(String::from_utf8_lossy(&page.bytes).into_owned())
+    }
+
+    pub async fn file_shell(&self) -> Result<FileShell, String> {
+        let config = self.client.call("server.getConfig", json!({})).await?;
+        Ok(FileShell {
+            folder: self.folder(),
+            reveal: (config["shellRevealInFileManager"] == true)
+                .then(|| config["shellRevealInFileManagerKind"].as_str())
+                .flatten()
+                .map(str::to_owned),
+        })
+    }
+
+    pub async fn open_path(&self, path: &str, editor: &str, reveal: bool) -> Result<(), String> {
+        let relative = std::path::Path::new(path);
+        if path.is_empty()
+            || !relative
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(format!("{path} is not a path inside this thread's folder"));
+        }
+        let target = std::path::Path::new(&self.folder()).join(relative);
+        let mut payload = json!({"cwd": target.to_string_lossy(), "editor": editor});
+        if reveal {
+            payload["reveal"] = json!(true);
+        }
+        self.client
+            .call("shell.openInEditor", payload)
             .await
             .map(|_| ())
     }

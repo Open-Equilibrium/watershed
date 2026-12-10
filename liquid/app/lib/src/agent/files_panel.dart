@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../highlight.dart';
+import '../menu.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -11,15 +14,42 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'card_editor.dart';
+import 'file_editor.dart';
 import 'file_preview.dart';
+import 'notebook_preview.dart';
+
+@immutable
+class FileMention {
+  const FileMention(this.text);
+
+  final String text;
+}
+
+String fileMention(String path) => '@$path';
+
+String withMention(String typed, String mention) {
+  final boundary = typed.isEmpty || typed.endsWith(' ') || typed.endsWith('\n')
+      ? ''
+      : ' ';
+  return '$typed$boundary$mention ';
+}
+
+String revealLabel(String kind) => switch (kind) {
+  'finder' => 'Reveal in Finder',
+  'file-explorer' => 'Reveal in File Explorer',
+  _ => 'Reveal in Files',
+};
 
 class FilesController extends ChangeNotifier {
   String? path;
   int? line;
+  int opens = 0;
 
   void open(String path, {int? line}) {
     this.path = path;
     this.line = line;
+    opens++;
     notifyListeners();
   }
 }
@@ -38,6 +68,27 @@ bool _isImage(String path) {
 
 bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
+bool _isNotebook(String path) => path.toLowerCase().endsWith('.ipynb');
+
+const _officeExtensions = [
+  'docx',
+  'xlsx',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'rtf',
+  'epub',
+];
+
+String? _officeExtension(String path) {
+  final name = _baseName(path);
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0) return null;
+  final extension = name.substring(dot + 1);
+  return _officeExtensions.contains(extension.toLowerCase()) ? extension : null;
+}
+
 String _baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 int _byName(BridgePathEntry a, BridgePathEntry b) {
@@ -54,12 +105,16 @@ class FilesPanel extends StatefulWidget {
     required this.files,
     required this.onSaved,
     required this.onError,
+    this.local = false,
+    this.onAddToChat,
   });
 
   final SessionBackend session;
   final FilesController files;
   final ValueChanged<String> onSaved;
   final ValueChanged<String> onError;
+  final bool local;
+  final ValueChanged<String>? onAddToChat;
 
   @override
   State<FilesPanel> createState() => _FilesPanelState();
@@ -72,11 +127,31 @@ class _FilesPanelState extends State<FilesPanel> {
   final _children = <String, List<BridgePathEntry>>{};
   final _open = <String>{};
   final _code = ScrollController();
-  Future<BridgeFileContents>? _reading;
+  Future<({SessionBackend from, BridgeFileContents file})>? _reading;
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
+  bool _notebook = false;
+  String? _noPreview;
+  final _unsaved = ValueNotifier(false);
+  Future<Object?> _writes = Future.value();
+  final _written = <String, String>{};
+  late SessionBackend _readFrom = widget.session;
+  VoidCallback? _flushEditor;
   int? _pendingLine;
   bool _unavailable = false;
+  late Future<BridgeFileShell?> _shell = _readShell();
+  late Future<List<String>> _editors = _readEditors();
+
+  Future<BridgeFileShell?> _readShell() => widget.session
+      .fileShell()
+      .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
+
+  Future<List<String>> _readEditors() => widget.local
+      ? widget.session.editors().then(
+          (editors) => editors,
+          onError: (Object _) => const <String>[],
+        )
+      : Future.value(const <String>[]);
 
   @override
   void initState() {
@@ -93,12 +168,28 @@ class _FilesPanelState extends State<FilesPanel> {
       old.files.removeListener(_opened);
       widget.files.addListener(_opened);
     }
+    if (old.session != widget.session || old.local != widget.local) {
+      _shell = _readShell();
+      _editors = _readEditors();
+    }
+    if (old.session != widget.session) {
+      _flushEditor?.call();
+      _children.clear();
+      _open.clear();
+      _written.clear();
+      _reading = null;
+      _asset = null;
+      _noPreview = null;
+      unawaited(_load(''));
+      if (widget.files.path != null) _opened();
+    }
   }
 
   @override
   void dispose() {
     widget.files.removeListener(_opened);
     _code.dispose();
+    _unsaved.dispose();
     super.dispose();
   }
 
@@ -121,13 +212,33 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     if (path == null || !mounted) return;
     _pendingLine = widget.files.line;
-    final binary = _isImage(path) || _isPdf(path);
-    final reading = binary ? null : widget.session.readFile(path);
+    _flushEditor?.call();
+    _unsaved.value = false;
+    _writes = _writes.then((_) => _written.remove(path));
+    _readFrom = widget.session;
+    final office = _officeExtension(path);
+    if (office != null) {
+      setState(() {
+        _reading = null;
+        _asset = null;
+        _noPreview = office;
+      });
+      return;
+    }
+    final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
+    final from = widget.session;
+    final reading = binary
+        ? null
+        : _writes.then(
+            (_) async => (from: from, file: await from.readFile(path)),
+          );
     final asset = binary ? widget.session.readAsset(path) : null;
     setState(() {
       _reading = reading;
       _asset = asset;
+      _noPreview = null;
       _pdf = _isPdf(path);
+      _notebook = _isNotebook(path);
     });
   }
 
@@ -140,6 +251,136 @@ class _FilesPanelState extends State<FilesPanel> {
         widget.onError('Could not save $path: $error');
       }
     }
+  }
+
+  Future<FileWrite> _write(
+    SessionBackend session,
+    String path,
+    String text,
+    String baseline,
+  ) {
+    final done = _writes.then<FileWrite>((_) async {
+      try {
+        final current = await session.readFile(path);
+        if (current.text != (_written[path] ?? baseline)) {
+          _written.remove(path);
+          if (mounted) {
+            widget.onError(
+              '$path changed on disk, so it shows the new version. Your last '
+              'edits were not saved.',
+            );
+          }
+          return (written: false, disk: current.text);
+        }
+        await session.writeFile(path, text);
+        if (identical(session, _readFrom)) _written[path] = text;
+        return (written: true, disk: null);
+      } on Object {
+        if (mounted) widget.onError('Could not save file. Please try again.');
+        return (written: false, disk: null);
+      }
+    });
+    _writes = done;
+    return done;
+  }
+
+  Future<void> _openPath(
+    String path,
+    String editor,
+    String failure, {
+    bool reveal = false,
+  }) async {
+    try {
+      await widget.session.openPath(path, editor, reveal: reveal);
+    } on Object catch (error) {
+      if (mounted) widget.onError('$failure. $error');
+    }
+  }
+
+  Future<void> _copy(String text, String failure) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on Object {
+      if (mounted) widget.onError(failure);
+    }
+  }
+
+  Future<void> _menu(BridgePathEntry entry, Offset at) async {
+    final shell = await _shell;
+    final editors = await _editors;
+    if (!mounted) return;
+    final path = entry.path;
+    final manager = editors.contains('file-manager');
+    final others = [...editors.where((editor) => editor != 'file-manager')];
+    final reveal = widget.local ? shell?.reveal : null;
+    final opens =
+        widget.local && (manager || others.isNotEmpty) || reveal != null;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        if (widget.local && manager)
+          MenuRow(
+            label: 'Open',
+            onTap: () => choose(
+              () => _openPath(path, 'file-manager', 'Could not open file'),
+            ),
+          ),
+        if (reveal != null)
+          MenuRow(
+            label: revealLabel(reveal),
+            onTap: () => choose(
+              () => _openPath(
+                path,
+                'file-manager',
+                'Unable to reveal file',
+                reveal: true,
+              ),
+            ),
+          ),
+        if (widget.local && others.isNotEmpty)
+          MenuRow.submenu(
+            label: 'Open with',
+            submenu: [
+              for (final editor in others)
+                MenuRow(
+                  label: editorName(editor),
+                  onTap: () => choose(
+                    () => _openPath(
+                      path,
+                      editor,
+                      'Could not open in ${editorName(editor)}',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (opens) const MenuDivider(),
+        if (!entry.directory)
+          MenuRow(
+            label: 'Download',
+            onTap: () => choose(() => unawaited(_save(path))),
+          ),
+        if (shell != null)
+          MenuRow(
+            label: 'Copy path',
+            onTap: () => choose(
+              () => _copy('${shell.folder}/$path', 'Failed to copy path'),
+            ),
+          ),
+        MenuRow(
+          label: 'Copy mention',
+          onTap: () =>
+              choose(() => _copy(fileMention(path), 'Failed to copy mention')),
+        ),
+        if (widget.onAddToChat case final add?)
+          MenuRow(
+            label: 'Add to chat',
+            onTap: () => choose(() => add(fileMention(path))),
+          ),
+      ],
+    );
+    chosen?.call();
   }
 
   void _toggle(BridgePathEntry folder) {
@@ -193,58 +434,85 @@ class _FilesPanelState extends State<FilesPanel> {
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final (:entry, :depth) = rows[index];
-        final selected = !entry.directory && entry.path == widget.files.path;
         final name = _baseName(entry.path);
-        return InkWell(
-          onTap: () =>
-              entry.directory ? _toggle(entry) : widget.files.open(entry.path),
-          child: Container(
-            height: WsMetrics.rowMenu,
-            padding: EdgeInsets.only(
-              left: WsMetrics.space3 + depth * _indent,
-              right: WsMetrics.space3,
+        return Draggable<FileMention>(
+          affinity: Axis.horizontal,
+          data: FileMention(fileMention(entry.path)),
+          feedback: Material(
+            color: ws.surface,
+            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            child: Padding(
+              padding: const EdgeInsets.all(WsMetrics.space2),
+              child: Text(name, style: TextStyle(color: ws.text)),
             ),
-            color: selected ? ws.selected : null,
-            child: Row(
-              children: [
-                if (entry.directory)
-                  Icon(
-                    _open.contains(entry.path)
-                        ? LucideIcons.chevronDown
-                        : LucideIcons.chevronRight,
-                    size: WsMetrics.iconMd,
-                    color: ws.textFaint,
-                  )
-                else
-                  const SizedBox(width: WsMetrics.iconMd),
-                const SizedBox(width: WsMetrics.space2),
-                Icon(
-                  entry.directory ? LucideIcons.folder : LucideIcons.file,
-                  size: WsMetrics.iconMd,
-                  color: ws.textMuted,
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: entry.ignored ? ws.textFaint : ws.text,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          ),
+          child: GestureDetector(
+            onSecondaryTapUp: (details) =>
+                unawaited(_menu(entry, details.globalPosition)),
+            child: _row(context, entry, depth, name),
           ),
         );
       },
     );
   }
 
+  Widget _row(
+    BuildContext context,
+    BridgePathEntry entry,
+    int depth,
+    String name,
+  ) {
+    final ws = context.ws;
+    final selected = !entry.directory && entry.path == widget.files.path;
+    return InkWell(
+      onTap: () =>
+          entry.directory ? _toggle(entry) : widget.files.open(entry.path),
+      child: Container(
+        height: WsMetrics.rowMenu,
+        padding: EdgeInsets.only(
+          left: WsMetrics.space3 + depth * _indent,
+          right: WsMetrics.space3,
+        ),
+        color: selected ? ws.selected : null,
+        child: Row(
+          children: [
+            if (entry.directory)
+              Icon(
+                _open.contains(entry.path)
+                    ? LucideIcons.chevronDown
+                    : LucideIcons.chevronRight,
+                size: WsMetrics.iconMd,
+                color: ws.textFaint,
+              )
+            else
+              const SizedBox(width: WsMetrics.iconMd),
+            const SizedBox(width: WsMetrics.space2),
+            Icon(
+              entry.directory ? LucideIcons.folder : LucideIcons.file,
+              size: WsMetrics.iconMd,
+              color: ws.textMuted,
+            ),
+            const SizedBox(width: WsMetrics.space2),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _preview(BuildContext context) {
     final reading = _reading;
     final asset = _asset;
+    if (_noPreview case final extension?) {
+      return _noPreviewFor(context, extension);
+    }
     if (asset != null) return _assetPreview(asset);
     if (reading == null) {
       return Center(
@@ -254,12 +522,13 @@ class _FilesPanelState extends State<FilesPanel> {
         ),
       );
     }
-    return FutureBuilder<BridgeFileContents>(
+    return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
       future: reading,
       builder: (context, snapshot) {
         if (snapshot.hasError) return unavailableFilePreview(context);
-        final file = snapshot.data;
-        if (file == null) return const Center(child: LoadingRow());
+        final read = snapshot.data;
+        if (read == null) return const Center(child: LoadingRow());
+        final (:from, :file) = read;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -270,7 +539,7 @@ class _FilesPanelState extends State<FilesPanel> {
               ),
               child: Row(
                 children: [
-                  Expanded(
+                  Flexible(
                     child: Text(
                       file.path,
                       maxLines: 1,
@@ -281,6 +550,24 @@ class _FilesPanelState extends State<FilesPanel> {
                       ),
                     ),
                   ),
+                  ValueListenableBuilder(
+                    valueListenable: _unsaved,
+                    builder: (context, unsaved, _) => unsaved
+                        ? Container(
+                            key: const Key('file unsaved'),
+                            margin: const EdgeInsets.only(
+                              left: WsMetrics.space2,
+                            ),
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: context.ws.textMuted,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const Spacer(),
                   GhostButton(
                     label: 'Save file',
                     icon: LucideIcons.download,
@@ -295,7 +582,24 @@ class _FilesPanelState extends State<FilesPanel> {
                       padding: const EdgeInsets.all(WsMetrics.space3),
                       child: MarkdownView(text: file.text, chat: true),
                     )
-                  : _codeView(context, file),
+                  : file.truncated || file.readOnly
+                  ? _codeView(context, file)
+                  : FileEditor(
+                      key: ValueKey(file),
+                      path: file.path,
+                      text: file.text,
+                      line: file.path == widget.files.path
+                          ? widget.files.line
+                          : null,
+                      opens: widget.files.opens,
+                      write: (text, baseline) =>
+                          _write(from, file.path, text, baseline),
+                      unsaved: _unsaved,
+                      register: (flush) => _flushEditor = flush,
+                      unregister: (flush) {
+                        if (_flushEditor == flush) _flushEditor = null;
+                      },
+                    ),
             ),
           ],
         );
@@ -311,6 +615,13 @@ class _FilesPanelState extends State<FilesPanel> {
           final file = snapshot.data;
           if (file == null) return const Center(child: LoadingRow());
           if (_pdf) return PdfPreview(bytes: file.bytes);
+          if (_notebook) {
+            return NotebookPreview(
+              key: ValueKey(file),
+              text: utf8.decode(file.bytes, allowMalformed: true),
+              size: file.bytes.length,
+            );
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(WsMetrics.space3),
             child: Image.memory(
@@ -323,6 +634,34 @@ class _FilesPanelState extends State<FilesPanel> {
           );
         },
       );
+
+  Widget _noPreviewFor(BuildContext context, String extension) {
+    final ws = context.ws;
+    final path = widget.files.path;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: WsMetrics.space1,
+        children: [
+          Text(
+            'No preview for this file',
+            style: TextStyle(fontWeight: WsMetrics.fwMedium, color: ws.text),
+          ),
+          Text(
+            'Save it to open in an app that supports $extension files.',
+            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          ),
+          const SizedBox(height: WsMetrics.space2),
+          if (path != null)
+            SecondaryButton(
+              label: 'Save file',
+              icon: LucideIcons.download,
+              onPressed: () => unawaited(_save(path)),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _codeView(BuildContext context, BridgeFileContents file) {
     final ws = context.ws;

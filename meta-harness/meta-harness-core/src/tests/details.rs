@@ -255,3 +255,86 @@ async fn the_editors_the_server_offers_open_the_thread_folder_and_the_host_load_
     assert_eq!((load.cpu_count, load.total_memory_bytes), (8, 16));
     assert_eq!(load.disk_free_bytes, Some(100));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_folder() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, Value)>::new()));
+    let seen = calls.clone();
+    let (_fake, thread) =
+        follow_answering(
+            projection(json!({})),
+            1,
+            move |tag, payload, id| match tag {
+                "server.getConfig" => vec![ok(
+                    id,
+                    json!({"availableEditors": ["vscode", "file-manager"],
+                       "shellRevealInFileManager": true, "shellRevealInFileManagerKind": "finder"}),
+                )],
+                "shell.openInEditor" | "projects.writeFile" => {
+                    seen.lock().unwrap().push((tag.to_owned(), payload.clone()));
+                    vec![ok(id, json!({"relativePath": "notes.md"}))]
+                }
+                _ => vec![ok(id, json!({}))],
+            },
+        )
+        .await;
+    let shell = thread.file_shell().await.unwrap();
+    assert_eq!(shell.folder, thread.folder());
+    assert_eq!(shell.reveal.as_deref(), Some("finder"));
+    thread.files().write("notes.md", "# Notes\n").await.unwrap();
+    thread
+        .open_path("src/main.rs", "vscode", false)
+        .await
+        .unwrap();
+    thread
+        .open_path("src/main.rs", "file-manager", true)
+        .await
+        .unwrap();
+    assert!(
+        thread
+            .open_path("../outside", "vscode", false)
+            .await
+            .is_err()
+    );
+    assert!(
+        thread
+            .open_path("/etc/hosts", "vscode", false)
+            .await
+            .is_err()
+    );
+    let target = std::path::Path::new(&thread.folder())
+        .join("src/main.rs")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        calls.lock().unwrap().as_slice(),
+        [
+            (
+                "projects.writeFile".to_owned(),
+                json!({"cwd": thread.folder(), "relativePath": "notes.md", "contents": "# Notes\n"})
+            ),
+            (
+                "shell.openInEditor".to_owned(),
+                json!({"cwd": target, "editor": "vscode"})
+            ),
+            (
+                "shell.openInEditor".to_owned(),
+                json!({"cwd": target, "editor": "file-manager", "reveal": true})
+            ),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_without_reveal_offers_no_file_manager_kind() {
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
+        "server.getConfig" => vec![ok(
+            id,
+            json!({"availableEditors": [], "shellRevealInFileManager": false,
+                   "shellRevealInFileManagerKind": "finder"}),
+        )],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    assert_eq!(thread.file_shell().await.unwrap().reveal, None);
+}
