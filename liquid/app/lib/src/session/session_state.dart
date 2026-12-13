@@ -24,6 +24,7 @@ import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
 import 'git_state.dart';
+import 'review_drafts.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
@@ -84,8 +85,10 @@ class SessionState {
     String? startsOn,
     ProjectList? projects,
     this.folders,
+    ReviewDrafts? reviewDrafts,
   }) : _startAddress = startsOn,
-       projects = projects ?? ProjectList() {
+       projects = projects ?? ProjectList(),
+       reviewDrafts = reviewDrafts ?? ReviewDrafts() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
@@ -181,18 +184,12 @@ class SessionState {
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
   final _shots = Expando<Uint8List>();
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final reviewDrafts = ValueNotifier<Map<String, List<PendingLineComment>>>(
-    const {},
-  );
+  final ReviewDrafts reviewDrafts;
 
   final replyDrafts = <String, String>{};
 
   void setReviewDrafts(String url, List<PendingLineComment> drafts) =>
-      reviewDrafts.value = {
-        for (final MapEntry(:key, :value) in reviewDrafts.value.entries)
-          if (key != url) key: value,
-        if (drafts.isNotEmpty) url: drafts,
-      };
+      reviewDrafts.set(url, drafts);
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);

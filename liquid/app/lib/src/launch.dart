@@ -8,6 +8,7 @@ import 'settings_file.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
 import 'session/projects.dart';
+import 'session/review_drafts.dart';
 import 'session/session_state.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
@@ -39,6 +40,7 @@ Launch launchFromEnvironment(
       null,
       startsOn: startAddress,
       projects: projects ?? ProjectList(first: first),
+      reviewDrafts: pullRequestDrafts,
       folders: home == null
           ? null
           : ThreadFolders('$home/Documents/Liquid/Threads'),
