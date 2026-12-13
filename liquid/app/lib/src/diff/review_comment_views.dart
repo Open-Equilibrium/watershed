@@ -13,10 +13,12 @@ class ReviewCommentBlock extends StatelessWidget {
     super.key,
     required this.comment,
     required this.onDelete,
+    this.note,
   });
 
   final BridgeReviewComment comment;
   final VoidCallback onDelete;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +37,15 @@ class ReviewCommentBlock extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (note case final note?)
+                  Text(
+                    note,
+                    style: TextStyle(
+                      color: ws.textMuted,
+                      fontSize: WsMetrics.fsSmall,
+                      fontWeight: WsMetrics.fwMedium,
+                    ),
+                  ),
                 Text(comment.text),
                 Text(
                   comment.rangeLabel,
@@ -48,7 +59,7 @@ class ReviewCommentBlock extends StatelessWidget {
           ),
           LiquidIconButton(
             icon: LucideIcons.trash,
-            tooltip: 'Delete comment',
+            tooltip: note == null ? 'Delete comment' : 'Discard this comment',
             onPressed: onDelete,
           ),
         ],
@@ -63,9 +74,14 @@ class ReviewCommentBox extends StatefulWidget {
     required this.rangeLabel,
     required this.onCancel,
     required this.onComment,
+    this.submitLabel = 'Comment',
+    this.text,
   });
 
+  final TextEditingController? text;
+
   final String rangeLabel;
+  final String submitLabel;
   final VoidCallback onCancel;
   final ValueChanged<String> onComment;
 
@@ -74,11 +90,13 @@ class ReviewCommentBox extends StatefulWidget {
 }
 
 class _ReviewCommentBoxState extends State<ReviewCommentBox> {
-  final _text = TextEditingController();
+  final _own = TextEditingController();
+
+  TextEditingController get _text => widget.text ?? _own;
 
   @override
   void dispose() {
-    _text.dispose();
+    _own.dispose();
     super.dispose();
   }
 
@@ -139,7 +157,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
                   ),
                 ),
                 GhostButton(label: 'Cancel', onPressed: widget.onCancel),
-                PrimaryButton(label: 'Comment', onPressed: _send),
+                PrimaryButton(label: widget.submitLabel, onPressed: _send),
               ],
             ),
           ],

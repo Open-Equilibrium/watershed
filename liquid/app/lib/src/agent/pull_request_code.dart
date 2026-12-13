@@ -1,151 +1,607 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../diff/diff_model.dart';
+import '../diff/diff_settings.dart';
+import '../diff/file_tile.dart';
+import '../diff/review_comment_views.dart';
+import '../diff/review_comments.dart';
+import '../diff/stacked_diff.dart';
+import '../rust/api/events.dart';
 import '../rust/api/git.dart';
-import '../theme/icons.dart';
+import '../rust/api/session.dart';
+import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'pull_request_thread.dart';
 
-typedef _Row = ({BridgePullRequestFile file, DiffLine? line});
+const pendingReviewNote = 'Pending. Sent when you submit the review';
+
+var _treeShown = false;
+
+BridgeChangeStatus _statusOf(String patch) {
+  final added = patch.contains('\nnew file mode');
+  final deleted = patch.contains('\ndeleted file mode');
+  if (added && !deleted) return BridgeChangeStatus.added;
+  if (deleted && !added) return BridgeChangeStatus.deleted;
+  if (patch.contains('\nrename from ')) return BridgeChangeStatus.renamed;
+  return BridgeChangeStatus.modified;
+}
+
+bool _onLine(BridgeReviewThread thread, DiffLine line) {
+  final at = thread.line;
+  if (at == null || line.kind == DiffKind.hunk) return false;
+  return thread.side == 'left'
+      ? line.kind != DiffKind.added && line.oldNumber == at
+      : line.kind != DiffKind.removed && line.newNumber == at;
+}
+
+BridgeReviewPosition? _positionOf(DiffLine line) => switch (line.kind) {
+  DiffKind.added => BridgeReviewPosition(
+    side: BridgeLineSide.added,
+    newLine: line.newNumber,
+  ),
+  DiffKind.removed => BridgeReviewPosition(
+    side: BridgeLineSide.deleted,
+    oldLine: line.oldNumber,
+  ),
+  DiffKind.context => BridgeReviewPosition(
+    side: BridgeLineSide.context,
+    oldLine: line.oldNumber,
+    newLine: line.newNumber,
+  ),
+  DiffKind.hunk => null,
+};
+
+BridgeLineComment? lineCommentOf(
+  BridgeReviewComment shown,
+  List<DiffLine> lines, {
+  required bool range,
+}) {
+  final picked = lines
+      .sublist(shown.startIndex, shown.endIndex + 1)
+      .where((line) => line.kind != DiffKind.hunk)
+      .toList();
+  if (picked.isEmpty) return null;
+  final end = _positionOf(picked.last)!;
+  return BridgeLineComment(
+    key: shown.filePath,
+    position: end,
+    start: range && picked.length > 1 ? _positionOf(picked.first) : null,
+    body: shown.text,
+  );
+}
 
 class PullRequestCode extends StatefulWidget {
-  const PullRequestCode({super.key, required this.files});
+  const PullRequestCode({
+    super.key,
+    required this.state,
+    required this.number,
+    required this.url,
+    required this.detail,
+    required this.files,
+    required this.threads,
+    required this.viewed,
+    required this.readAt,
+    required this.onThreadsChanged,
+  });
 
+  final SessionState state;
+  final int number;
+  final String url;
+  final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
+  final List<BridgeReviewThread> threads;
+  final List<BridgeFileViewed>? viewed;
+  final DateTime readAt;
+  final VoidCallback onThreadsChanged;
 
   @override
   State<PullRequestCode> createState() => _PullRequestCodeState();
 }
 
 class _PullRequestCodeState extends State<PullRequestCode> {
-  final _lines = <String, List<DiffLine>>{};
+  final _keys = <String, GlobalKey>{};
+  final _scroll = ScrollController();
+  final _collapsed = <String>{};
+  final _folded = <String>{};
+  final _viewed = <String, String>{};
+  late List<BridgeFileChange> _changes;
+  late Map<String, List<DiffLine>> _lines;
+  String? _lastTicked;
+  var _generation = 0;
+  String? _selected;
+  ReviewDraft? _draft;
+  final _draftText = TextEditingController();
+  final _ticked = <String, DateTime?>{};
 
-  void _toggle(BridgePullRequestFile file) => setState(() {
-    if (_lines.remove(file.path) == null) {
-      _lines[file.path] = parsePatch(file.patch);
+  GitState get _git => widget.state.git.value;
+
+  List<PendingLineComment> get _pending =>
+      _drafts.value[widget.url] ?? const [];
+
+  int _at(String key, BridgeReviewPosition? position) => position == null
+      ? -1
+      : (_lines[key] ?? const <DiffLine>[]).indexWhere(
+          (line) => _positionOf(line) == position,
+        );
+
+  BridgeReviewComment? _placed(PendingLineComment entry) {
+    final end = _at(entry.sent.key, entry.sent.position);
+    final start = _at(entry.sent.key, entry.sent.start ?? entry.sent.position);
+    if (start < 0 || end < start) return null;
+    final shown = entry.shown;
+    return BridgeReviewComment(
+      sectionId: shown.sectionId,
+      sectionTitle: shown.sectionTitle,
+      filePath: shown.filePath,
+      startIndex: start,
+      endIndex: end,
+      rangeLabel: shown.rangeLabel,
+      text: shown.text,
+      diff: shown.diff,
+      fenceLanguage: shown.fenceLanguage,
+    );
+  }
+
+  void _discard(PendingLineComment removed) =>
+      widget.state.setReviewDrafts(widget.url, [
+        for (final entry in _pending)
+          if (!identical(entry, removed)) entry,
+      ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts.addListener(_redraw);
+    _read();
+    _seed();
+  }
+
+  void _seed() {
+    final read = widget.viewed;
+    if (read == null) return;
+    _ticked.removeWhere((_, at) => at != null && at.isBefore(widget.readAt));
+    _viewed.removeWhere((key, value) {
+      if (_ticked.containsKey(key)) return false;
+      if (value == 'viewed') _collapsed.remove(key);
+      return true;
+    });
+    for (final file in read) {
+      if (_ticked.containsKey(file.key)) continue;
+      _viewed[file.key] = file.state;
+      if (file.state == 'viewed') _collapsed.add(file.key);
     }
-  });
+  }
+
+  @override
+  void didUpdateWidget(PullRequestCode old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.files, widget.files)) _read();
+    if (!identical(old.viewed, widget.viewed)) _seed();
+  }
+
+  late final _drafts = widget.state.reviewDrafts;
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _drafts.removeListener(_redraw);
+    _scroll.dispose();
+    _draftText.dispose();
+    super.dispose();
+  }
+
+  void _read() {
+    _generation++;
+    final draft = _draft;
+    final ends = draft == null
+        ? null
+        : (
+            anchor: _positionOf(_lines[draft.path]![draft.anchor]),
+            end: _positionOf(_lines[draft.path]![draft.end]),
+          );
+    _changes = [
+      for (final file in widget.files)
+        BridgeFileChange(
+          path: file.key,
+          shown: file.path,
+          status: _statusOf(file.patch),
+          added: file.added,
+          removed: file.removed,
+        ),
+    ];
+    _lines = {
+      for (final file in widget.files) file.key: parsePatch(file.patch),
+    };
+    if (draft == null || ends == null) return;
+    final anchor = _at(draft.path, ends.anchor);
+    final end = _at(draft.path, ends.end);
+    _draft = anchor < 0 || end < 0
+        ? null
+        : (path: draft.path, anchor: anchor, end: end);
+  }
+
+  bool get _shift => HardwareKeyboard.instance.logicalKeysPressed.any(
+    (key) =>
+        key == LogicalKeyboardKey.shiftLeft ||
+        key == LogicalKeyboardKey.shiftRight,
+  );
+
+  Future<void> _tick(String key) async {
+    final target = _viewed[key] != 'viewed';
+    final last = _lastTicked;
+    final paths = _changes.map((change) => change.path).toList();
+    var picked = [key];
+    if (_shift && last != null && last != key && paths.contains(last)) {
+      final from = paths.indexOf(last);
+      final to = paths.indexOf(key);
+      picked = paths.sublist(
+        from < to ? from + 1 : to,
+        from < to ? to + 1 : from,
+      );
+    }
+    final changed = [
+      for (final path in picked)
+        if ((_viewed[path] == 'viewed') != target) path,
+    ];
+    if (changed.isEmpty) return;
+    final before = {for (final path in changed) path: _viewed[path]};
+    final folded = {
+      for (final path in changed) path: _collapsed.contains(path),
+    };
+    setState(() {
+      _lastTicked = key;
+      for (final path in changed) {
+        _ticked[path] = null;
+        if (target) {
+          _viewed[path] = 'viewed';
+          _collapsed.add(path);
+        } else {
+          _viewed.remove(path);
+          _collapsed.remove(path);
+        }
+      }
+    });
+    try {
+      await _git.backend.setPullRequestViewed(widget.number, [
+        for (final path in changed)
+          BridgeViewedChange(key: path, viewed: target),
+      ]);
+      for (final path in changed) {
+        _ticked[path] = DateTime.now();
+      }
+    } on Object catch (error) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'Your ticks could not be saved. $error',
+      );
+      if (!mounted) return;
+      setState(() {
+        for (final MapEntry(key: path, value: state) in before.entries) {
+          _ticked.remove(path);
+          if (state == null) {
+            _viewed.remove(path);
+          } else {
+            _viewed[path] = state;
+          }
+          if (folded[path] == true) {
+            _collapsed.add(path);
+          } else {
+            _collapsed.remove(path);
+          }
+        }
+      });
+    }
+  }
+
+  bool _sameHunk(String path, int from, int to) => !_lines[path]!
+      .sublist(math.min(from, to), math.max(from, to) + 1)
+      .any((line) => line.kind == DiffKind.hunk);
+
+  void _endDraft() {
+    _draft = null;
+    _draftText.clear();
+  }
+
+  DiffComments? _comments() {
+    final detail = widget.detail;
+    if (detail == null || !detail.inlineComment) return null;
+    final placed = [
+      for (final entry in _pending)
+        if (_placed(entry) case final shown?) (entry: entry, shown: shown),
+    ];
+    return DiffComments(
+      comments: [for (final (entry: _, :shown) in placed) shown],
+      draft: _draft,
+      sectionId: 'pull-request:${widget.number}',
+      sectionTitle: '#${widget.number}',
+      submitLabel: 'Add to review',
+      note: pendingReviewNote,
+      text: _draftText,
+      onSelect: (path, index, {required extend}) => setState(() {
+        final draft = _draft;
+        _draft =
+            extend &&
+                draft != null &&
+                draft.path == path &&
+                _sameHunk(path, draft.anchor, index)
+            ? (path: path, anchor: draft.anchor, end: index)
+            : (path: path, anchor: index, end: index);
+      }),
+      onCancel: () => setState(_endDraft),
+      onSubmit: (shown) {
+        final sent = lineCommentOf(
+          shown,
+          _lines[shown.filePath] ?? const [],
+          range: detail.rangeComment,
+        );
+        if (sent == null) return;
+        widget.state.setReviewDrafts(widget.url, [
+          ..._pending,
+          (path: _shownPath(shown.filePath), shown: shown, sent: sent),
+        ]);
+        setState(_endDraft);
+      },
+      onDelete: (shown) => _discard(
+        placed.firstWhere((placed) => identical(placed.shown, shown)).entry,
+      ),
+    );
+  }
+
+  Widget? _viewedBox(BridgeFileChange change) {
+    if (widget.detail?.viewedFiles == null) return null;
+    final ws = context.ws;
+    final state = _viewed[change.path];
+    final changed = state == 'dismissed';
+    final label = Text(
+      changed ? 'Changed' : 'Viewed',
+      style: TextStyle(
+        fontSize: WsMetrics.fsSmall,
+        color: changed ? ws.warning : ws.textMuted,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: WsMetrics.space3),
+      child: InkWell(
+        key: Key('viewed ${change.path}'),
+        onTap: () => unawaited(_tick(change.path)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: WsMetrics.space1,
+          children: [
+            Checkbox(
+              value: state == 'viewed',
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: (_) => unawaited(_tick(change.path)),
+            ),
+            if (changed)
+              Tooltip(
+                message:
+                    'This file has been pushed to since you marked it viewed.',
+                child: label,
+              )
+            else
+              label,
+          ],
+        ),
+      ),
+    );
+  }
+
+  PullRequestThreadView _thread(BridgeReviewThread thread) =>
+      PullRequestThreadView(
+        key: ValueKey(thread.id),
+        state: widget.state,
+        number: widget.number,
+        url: widget.url,
+        thread: thread,
+        canReply: widget.detail?.reply ?? false,
+        canResolve: widget.detail?.resolve ?? false,
+        onChanged: widget.onThreadsChanged,
+      );
+
+  Iterable<Widget> _below(BridgeFileChange change, DiffLine line) sync* {
+    for (final thread in widget.threads) {
+      if (thread.key == change.path && _onLine(thread, line)) {
+        yield _thread(thread);
+      }
+    }
+  }
+
+  List<BridgeReviewThread> get _offDiff => [
+    for (final thread in widget.threads)
+      if (!(_lines[thread.key] ?? const <DiffLine>[]).any(
+        (line) => _onLine(thread, line),
+      ))
+        thread,
+  ];
+
+  String _shownPath(String key) =>
+      _changes.firstWhere((change) => change.path == key).shown;
+
+  Widget? _footer() {
+    final threads = _offDiff;
+    final pending = [
+      for (final entry in _pending)
+        if (_placed(entry) == null) entry,
+    ];
+    if (threads.isEmpty && pending.isEmpty) return null;
+    final ws = context.ws;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: WsMetrics.fsCompact,
+          fontWeight: WsMetrics.fwMedium,
+          color: ws.text,
+        ),
+      ),
+    );
+    Widget place(String path, int? line) => Padding(
+      padding: const EdgeInsets.fromLTRB(
+        WsMetrics.space3,
+        WsMetrics.space3,
+        WsMetrics.space3,
+        0,
+      ),
+      child: Text(
+        line == null ? path : '$path:$line',
+        style: monoStyle(context)
+            .copyWith(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: WsMetrics.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pending.isNotEmpty)
+            heading('Pending comments not on the current diff'),
+          for (final entry in pending) ...[
+            place(
+              entry.path,
+              entry.sent.position.newLine ?? entry.sent.position.oldLine,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(WsMetrics.space3),
+              child: ReviewCommentBlock(
+                comment: entry.shown,
+                note: pendingReviewNote,
+                onDelete: () => _discard(entry),
+              ),
+            ),
+          ],
+          if (threads.isNotEmpty)
+            heading('Conversations not on the current diff'),
+          for (final thread in threads) ...[
+            place(thread.path, thread.line),
+            _thread(thread),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tree() {
+    final rows = fileTree(_changes);
+    bool hidden(FileRow row) => _folded.any(
+      (folder) =>
+          row.folder.startsWith('$folder/') ||
+          (row.change != null && row.folder == folder),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: context.ws.border)),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        children: [
+          for (final row in rows)
+            if (!hidden(row))
+              FileTile(
+                row: row,
+                selected: row.change?.path == _selected,
+                folded: _folded.contains(row.folder),
+                onTap: (change) {
+                  setState(() => _selected = change.path);
+                  scrollToFile(this, _scroll, _keys, change.path);
+                },
+                onFold: (folder) => setState(() {
+                  if (!_folded.remove(folder)) _folded.add(folder);
+                }),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    final ws = context.ws;
+    final viewedCount = _changes
+        .where((change) => _viewed[change.path] == 'viewed')
+        .length;
+    final environment = widget.detail?.viewedFiles == 'environment';
+    final count = Text(
+      '$viewedCount / ${_changes.length} viewed',
+      style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      child: Row(
+        spacing: WsMetrics.space3,
+        children: [
+          DiffToggle(
+            label: _treeShown ? 'Hide file tree' : 'Show file tree',
+            on: _treeShown,
+            onTap: () => setState(() => _treeShown = !_treeShown),
+          ),
+          const Spacer(),
+          if (widget.detail?.viewedFiles != null)
+            environment
+                ? Tooltip(
+                    message:
+                        'This host keeps no shared record of which files you '
+                        'have read, so these ticks are kept by this agent '
+                        'host.',
+                    child: count,
+                  )
+                : count,
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (widget.files.isEmpty) {
+    if (_changes.isEmpty) {
       return Center(
         child: Text('No changed files.', style: TextStyle(color: ws.textMuted)),
       );
     }
-    final rows = <_Row>[
-      for (final file in widget.files) ...[
-        (file: file, line: null),
-        for (final line in _lines[file.path] ?? const <DiffLine>[])
-          (file: file, line: line),
+    final stack = StackedDiff(
+      files: _changes,
+      generation: _generation,
+      load: (change) async =>
+          (lines: _lines[change.path] ?? const <DiffLine>[], note: null),
+      settings: const DiffSettings(),
+      collapsed: _collapsed,
+      onToggle: (path) => setState(() {
+        if (!_collapsed.remove(path)) _collapsed.add(path);
+      }),
+      keys: _keys,
+      controller: _scroll,
+      comments: _comments(),
+      headerTrailing: _viewedBox,
+      below: _below,
+      footer: _footer(),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _toolbar(),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => _treeShown
+                ? Row(
+                    children: [
+                      Expanded(child: stack),
+                      SizedBox(width: box.maxWidth * 0.4, child: _tree()),
+                    ],
+                  )
+                : stack,
+          ),
+        ),
       ],
-    ];
-    return ListView.builder(
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        final line = row.line;
-        if (line == null) {
-          final open = _lines.containsKey(row.file.path);
-          return _FileRow(
-            file: row.file,
-            open: open,
-            onTap: () => _toggle(row.file),
-          );
-        }
-        return _PatchLine(line: line);
-      },
-    );
-  }
-}
-
-class _FileRow extends StatelessWidget {
-  const _FileRow({required this.file, required this.open, required this.onTap});
-
-  final BridgePullRequestFile file;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final mono = monoStyle(context)
-        .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: WsMetrics.space2,
-        ),
-        child: Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Icon(
-              open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-              size: 14,
-              color: ws.textMuted,
-            ),
-            Expanded(
-              child: Text(
-                file.path,
-                overflow: TextOverflow.ellipsis,
-                style: mono.copyWith(color: ws.text),
-              ),
-            ),
-            Text(
-              '+${file.added}',
-              style: mono.copyWith(
-                color: file.added > 0 ? ws.success : ws.textMuted,
-              ),
-            ),
-            Text(
-              '−${file.removed}',
-              style: mono.copyWith(
-                color: file.removed > 0 ? ws.danger : ws.textMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PatchLine extends StatelessWidget {
-  const _PatchLine({required this.line});
-
-  final DiffLine line;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final (background, mark) = switch (line.kind) {
-      DiffKind.added => (ws.diffAdd, '+'),
-      DiffKind.removed => (ws.diffDel, '−'),
-      DiffKind.hunk => (ws.subtle, ''),
-      DiffKind.context => (Colors.transparent, ''),
-    };
-    final mono = monoStyle(context).copyWith(
-      fontSize: WsMetrics.fsSmall,
-      color: line.kind == DiffKind.hunk ? ws.textMuted : ws.text,
-    );
-    return ColoredBox(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: 1,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 16, child: Text(mark, style: mono)),
-            Expanded(child: Text(shownText(line.text).text, style: mono)),
-          ],
-        ),
-      ),
     );
   }
 }

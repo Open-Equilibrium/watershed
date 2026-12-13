@@ -95,7 +95,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1159192165;
+  int get rustContentHash => -39078938;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -855,7 +855,24 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 number,
   });
 
+  Future<BridgeThreadPage> crateApiGitGitCheckoutPullRequestThreadComments({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required String cursor,
+  });
+
+  Future<List<BridgeReviewThread>> crateApiGitGitCheckoutPullRequestThreads({
+    required GitCheckout that,
+    required PlatformInt64 number,
+  });
+
   Future<List<BridgeTimelineEvent>> crateApiGitGitCheckoutPullRequestTimeline({
+    required GitCheckout that,
+    required PlatformInt64 number,
+  });
+
+  Future<List<BridgeFileViewed>> crateApiGitGitCheckoutPullRequestViewed({
     required GitCheckout that,
     required PlatformInt64 number,
   });
@@ -877,9 +894,23 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 limit,
   });
 
+  Future<void> crateApiGitGitCheckoutReplyToPullRequestThread({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required String body,
+  });
+
   Future<BridgeResolvedPullRequest> crateApiGitGitCheckoutResolvePullRequest({
     required GitCheckout that,
     required String reference,
+  });
+
+  Future<void> crateApiGitGitCheckoutResolvePullRequestThread({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required bool resolved,
   });
 
   Stream<BridgeGitProgress> crateApiGitGitCheckoutRun({
@@ -895,12 +926,19 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 number,
     required String action,
     String? mergeMethod,
+    String? updateMethod,
   });
 
   Future<List<BridgePathEntry>> crateApiGitGitCheckoutSearchEntries({
     required GitCheckout that,
     required String query,
     required PlatformInt64 limit,
+  });
+
+  Future<void> crateApiGitGitCheckoutSetPullRequestViewed({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required List<BridgeViewedChange> changes,
   });
 
   Future<BridgeGitStatus> crateApiGitGitCheckoutStatus({
@@ -912,6 +950,7 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 number,
     required BridgeReviewVerdict verdict,
     required String body,
+    required List<BridgeLineComment> comments,
   });
 
   Future<void> crateApiGitGitCheckoutSwitch({
@@ -7071,6 +7110,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<BridgeThreadPage> crateApiGitGitCheckoutPullRequestThreadComments({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required String cursor,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          sse_encode_String(thread, serializer);
+          sse_encode_String(cursor, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 148,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_thread_page,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutPullRequestThreadCommentsConstMeta,
+        argValues: [that, number, thread, cursor],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutPullRequestThreadCommentsConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_pull_request_thread_comments",
+        argNames: ["that", "number", "thread", "cursor"],
+      );
+
+  @override
+  Future<List<BridgeReviewThread>> crateApiGitGitCheckoutPullRequestThreads({
+    required GitCheckout that,
+    required PlatformInt64 number,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 149,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bridge_review_thread,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutPullRequestThreadsConstMeta,
+        argValues: [that, number],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutPullRequestThreadsConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_pull_request_threads",
+        argNames: ["that", "number"],
+      );
+
+  @override
   Future<List<BridgeTimelineEvent>> crateApiGitGitCheckoutPullRequestTimeline({
     required GitCheckout that,
     required PlatformInt64 number,
@@ -7087,7 +7206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 148,
+            funcId: 150,
             port: port_,
           );
         },
@@ -7109,6 +7228,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<BridgeFileViewed>> crateApiGitGitCheckoutPullRequestViewed({
+    required GitCheckout that,
+    required PlatformInt64 number,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 151,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bridge_file_viewed,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutPullRequestViewedConstMeta,
+        argValues: [that, number],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutPullRequestViewedConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_pull_request_viewed",
+        argNames: ["that", "number"],
+      );
+
+  @override
   Future<BridgeCheckedOut> crateApiGitGitCheckoutPullRequestWorktree({
     required GitCheckout that,
     required String url,
@@ -7125,7 +7282,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 149,
+            funcId: 152,
             port: port_,
           );
         },
@@ -7163,7 +7320,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 150,
+            funcId: 153,
             port: port_,
           );
         },
@@ -7205,7 +7362,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 151,
+            funcId: 154,
             port: port_,
           );
         },
@@ -7226,6 +7383,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiGitGitCheckoutReplyToPullRequestThread({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required String body,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          sse_encode_String(thread, serializer);
+          sse_encode_String(body, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 155,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutReplyToPullRequestThreadConstMeta,
+        argValues: [that, number, thread, body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutReplyToPullRequestThreadConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_reply_to_pull_request_thread",
+        argNames: ["that", "number", "thread", "body"],
+      );
+
+  @override
   Future<BridgeResolvedPullRequest> crateApiGitGitCheckoutResolvePullRequest({
     required GitCheckout that,
     required String reference,
@@ -7242,7 +7441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 152,
+            funcId: 156,
             port: port_,
           );
         },
@@ -7261,6 +7460,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "GitCheckout_resolve_pull_request",
         argNames: ["that", "reference"],
+      );
+
+  @override
+  Future<void> crateApiGitGitCheckoutResolvePullRequestThread({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required String thread,
+    required bool resolved,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          sse_encode_String(thread, serializer);
+          sse_encode_bool(resolved, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 157,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutResolvePullRequestThreadConstMeta,
+        argValues: [that, number, thread, resolved],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutResolvePullRequestThreadConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_resolve_pull_request_thread",
+        argNames: ["that", "number", "thread", "resolved"],
       );
 
   @override
@@ -7289,7 +7530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 153,
+              funcId: 158,
               port: port_,
             );
           },
@@ -7317,6 +7558,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required PlatformInt64 number,
     required String action,
     String? mergeMethod,
+    String? updateMethod,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7329,10 +7571,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(number, serializer);
           sse_encode_String(action, serializer);
           sse_encode_opt_String(mergeMethod, serializer);
+          sse_encode_opt_String(updateMethod, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 154,
+            funcId: 159,
             port: port_,
           );
         },
@@ -7341,7 +7584,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutRunPullRequestActionConstMeta,
-        argValues: [that, number, action, mergeMethod],
+        argValues: [that, number, action, mergeMethod, updateMethod],
         apiImpl: this,
       ),
     );
@@ -7350,7 +7593,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiGitGitCheckoutRunPullRequestActionConstMeta =>
       const TaskConstMeta(
         debugName: "GitCheckout_run_pull_request_action",
-        argNames: ["that", "number", "action", "mergeMethod"],
+        argNames: ["that", "number", "action", "mergeMethod", "updateMethod"],
       );
 
   @override
@@ -7372,7 +7615,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 155,
+            funcId: 160,
             port: port_,
           );
         },
@@ -7394,6 +7637,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiGitGitCheckoutSetPullRequestViewed({
+    required GitCheckout that,
+    required PlatformInt64 number,
+    required List<BridgeViewedChange> changes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGitCheckout(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(number, serializer);
+          sse_encode_list_bridge_viewed_change(changes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 161,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGitGitCheckoutSetPullRequestViewedConstMeta,
+        argValues: [that, number, changes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGitGitCheckoutSetPullRequestViewedConstMeta =>
+      const TaskConstMeta(
+        debugName: "GitCheckout_set_pull_request_viewed",
+        argNames: ["that", "number", "changes"],
+      );
+
+  @override
   Future<BridgeGitStatus> crateApiGitGitCheckoutStatus({
     required GitCheckout that,
   }) {
@@ -7408,7 +7691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 156,
+            funcId: 162,
             port: port_,
           );
         },
@@ -7432,6 +7715,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required PlatformInt64 number,
     required BridgeReviewVerdict verdict,
     required String body,
+    required List<BridgeLineComment> comments,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7444,10 +7728,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(number, serializer);
           sse_encode_bridge_review_verdict(verdict, serializer);
           sse_encode_String(body, serializer);
+          sse_encode_list_bridge_line_comment(comments, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 157,
+            funcId: 163,
             port: port_,
           );
         },
@@ -7456,7 +7741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutSubmitPullRequestReviewConstMeta,
-        argValues: [that, number, verdict, body],
+        argValues: [that, number, verdict, body, comments],
         apiImpl: this,
       ),
     );
@@ -7465,7 +7750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiGitGitCheckoutSubmitPullRequestReviewConstMeta =>
       const TaskConstMeta(
         debugName: "GitCheckout_submit_pull_request_review",
-        argNames: ["that", "number", "verdict", "body"],
+        argNames: ["that", "number", "verdict", "body", "comments"],
       );
 
   @override
@@ -7485,7 +7770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 158,
+            funcId: 164,
             port: port_,
           );
         },
@@ -7523,7 +7808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 159,
+            funcId: 165,
             port: port_,
           );
         },
@@ -7563,7 +7848,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 160,
+            funcId: 166,
             port: port_,
           );
         },
@@ -7602,7 +7887,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 161,
+              funcId: 167,
               port: port_,
             );
           },
@@ -7638,7 +7923,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 162,
+            funcId: 168,
             port: port_,
           );
         },
@@ -7676,7 +7961,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 163,
+            funcId: 169,
             port: port_,
           );
         },
@@ -7717,7 +8002,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 164,
+              funcId: 170,
               port: port_,
             );
           },
@@ -7761,7 +8046,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 165,
+            funcId: 171,
             port: port_,
           );
         },
@@ -7796,7 +8081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 166,
+            funcId: 172,
             port: port_,
           );
         },
@@ -7842,7 +8127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 167,
+            funcId: 173,
             port: port_,
           );
         },
@@ -7884,7 +8169,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 168,
+            funcId: 174,
             port: port_,
           );
         },
@@ -7924,7 +8209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 169,
+            funcId: 175,
             port: port_,
           );
         },
@@ -7962,7 +8247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 170,
+            funcId: 176,
             port: port_,
           );
         },
@@ -8000,7 +8285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 171,
+            funcId: 177,
             port: port_,
           );
         },
@@ -8036,7 +8321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 172,
+            funcId: 178,
           )!;
         },
         codec: SseCodec(
@@ -8071,7 +8356,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 173,
+            funcId: 179,
             port: port_,
           );
         },
@@ -8109,7 +8394,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 174,
+            funcId: 180,
             port: port_,
           );
         },
@@ -8147,7 +8432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 175,
+            funcId: 181,
             port: port_,
           );
         },
@@ -8187,7 +8472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 176,
+            funcId: 182,
             port: port_,
           );
         },
@@ -8227,7 +8512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 177,
+            funcId: 183,
             port: port_,
           );
         },
@@ -8265,7 +8550,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 178,
+            funcId: 184,
             port: port_,
           );
         },
@@ -8303,7 +8588,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 179,
+            funcId: 185,
             port: port_,
           );
         },
@@ -8341,7 +8626,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 180,
+            funcId: 186,
             port: port_,
           );
         },
@@ -8381,7 +8666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 181,
+            funcId: 187,
             port: port_,
           );
         },
@@ -8419,7 +8704,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 182,
+            funcId: 188,
             port: port_,
           );
         },
@@ -8461,7 +8746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 183,
+            funcId: 189,
             port: port_,
           );
         },
@@ -8497,7 +8782,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 184,
+            funcId: 190,
             port: port_,
           );
         },
@@ -8537,7 +8822,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 185,
+            funcId: 191,
             port: port_,
           );
         },
@@ -8579,7 +8864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 186,
+            funcId: 192,
             port: port_,
           );
         },
@@ -8612,7 +8897,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 187,
+            funcId: 193,
             port: port_,
           );
         },
@@ -8654,7 +8939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 188,
+            funcId: 194,
             port: port_,
           );
         },
@@ -8687,7 +8972,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 189,
+            funcId: 195,
             port: port_,
           );
         },
@@ -8732,7 +9017,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 190,
+              funcId: 196,
               port: port_,
             );
           },
@@ -8776,7 +9061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 191,
+            funcId: 197,
             port: port_,
           );
         },
@@ -8816,7 +9101,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 192,
+            funcId: 198,
             port: port_,
           );
         },
@@ -8861,7 +9146,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 193,
+            funcId: 199,
             port: port_,
           );
         },
@@ -8899,7 +9184,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 194,
+            funcId: 200,
             port: port_,
           );
         },
@@ -8937,7 +9222,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 195,
+            funcId: 201,
             port: port_,
           );
         },
@@ -8979,7 +9264,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 196,
+            funcId: 202,
             port: port_,
           );
         },
@@ -9016,7 +9301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 197,
+            funcId: 203,
             port: port_,
           );
         },
@@ -9056,7 +9341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 198,
+            funcId: 204,
             port: port_,
           );
         },
@@ -9094,7 +9379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 199,
+            funcId: 205,
             port: port_,
           );
         },
@@ -9132,7 +9417,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 200,
+            funcId: 206,
             port: port_,
           );
         },
@@ -9172,7 +9457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 201,
+            funcId: 207,
             port: port_,
           );
         },
@@ -9212,7 +9497,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 202,
+            funcId: 208,
             port: port_,
           );
         },
@@ -9250,7 +9535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 203,
+            funcId: 209,
             port: port_,
           );
         },
@@ -9288,7 +9573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 204,
+            funcId: 210,
             port: port_,
           );
         },
@@ -9332,7 +9617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 205,
+            funcId: 211,
             port: port_,
           );
         },
@@ -9372,7 +9657,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 206,
+            funcId: 212,
             port: port_,
           );
         },
@@ -9414,7 +9699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 207,
+            funcId: 213,
             port: port_,
           );
         },
@@ -9454,7 +9739,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 214,
             port: port_,
           );
         },
@@ -9494,7 +9779,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 215,
             port: port_,
           );
         },
@@ -9532,7 +9817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 210,
+            funcId: 216,
             port: port_,
           );
         },
@@ -9570,7 +9855,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 211,
+            funcId: 217,
             port: port_,
           );
         },
@@ -9608,7 +9893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 212,
+            funcId: 218,
             port: port_,
           );
         },
@@ -9651,7 +9936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 213,
+              funcId: 219,
               port: port_,
             );
           },
@@ -9700,7 +9985,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 214,
+              funcId: 220,
               port: port_,
             );
           },
@@ -9740,7 +10025,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 215,
+            funcId: 221,
             port: port_,
           );
         },
@@ -9776,7 +10061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 216,
+            funcId: 222,
             port: port_,
           );
         },
@@ -9816,7 +10101,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 217,
+            funcId: 223,
             port: port_,
           );
         },
@@ -9854,7 +10139,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 218,
+            funcId: 224,
             port: port_,
           );
         },
@@ -9884,7 +10169,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 219,
+            funcId: 225,
             port: port_,
           );
         },
@@ -9911,7 +10196,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 220,
+            funcId: 226,
             port: port_,
           );
         },
@@ -9942,7 +10227,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 221,
+            funcId: 227,
             port: port_,
           );
         },
@@ -9974,7 +10259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 222,
+            funcId: 228,
             port: port_,
           );
         },
@@ -10006,7 +10291,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 223,
+            funcId: 229,
             port: port_,
           );
         },
@@ -10036,7 +10321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 224,
+            funcId: 230,
             port: port_,
           );
         },
@@ -10064,7 +10349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 225,
+            funcId: 231,
           )!;
         },
         codec: SseCodec(
@@ -10091,7 +10376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 226,
+            funcId: 232,
             port: port_,
           );
         },
@@ -10124,7 +10409,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 227,
+            funcId: 233,
             port: port_,
           );
         },
@@ -10154,7 +10439,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 228,
+            funcId: 234,
             port: port_,
           );
         },
@@ -10184,7 +10469,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 229,
+            funcId: 235,
           )!;
         },
         codec: SseCodec(
@@ -10215,7 +10500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 230,
+            funcId: 236,
             port: port_,
           );
         },
@@ -10249,7 +10534,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 231,
+            funcId: 237,
           )!;
         },
         codec: SseCodec(
@@ -10279,7 +10564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 232,
+            funcId: 238,
             port: port_,
           );
         },
@@ -10312,7 +10597,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 233,
+            funcId: 239,
             port: port_,
           );
         },
@@ -10922,6 +11207,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeRetention dco_decode_box_autoadd_bridge_retention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_retention(raw);
+  }
+
+  @protected
+  BridgeReviewPosition dco_decode_box_autoadd_bridge_review_position(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_review_position(raw);
   }
 
   @protected
@@ -12069,6 +12362,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeFileViewed dco_decode_bridge_file_viewed(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeFileViewed(
+      key: dco_decode_String(arr[0]),
+      state: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   BridgeFilter dco_decode_bridge_filter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12549,6 +12854,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLineComment dco_decode_bridge_line_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeLineComment(
+      key: dco_decode_String(arr[0]),
+      position: dco_decode_bridge_review_position(arr[1]),
+      start: dco_decode_opt_box_autoadd_bridge_review_position(arr[2]),
+      body: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   BridgeLineSetup dco_decode_bridge_line_setup(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12559,6 +12878,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       formula: dco_decode_String(arr[1]),
       style: dco_decode_bridge_line_style(arr[2]),
     );
+  }
+
+  @protected
+  BridgeLineSide dco_decode_bridge_line_side(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeLineSide.values[raw as int];
   }
 
   @protected
@@ -13221,8 +13546,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
     return BridgePullRequestDetail(
       number: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -13243,6 +13568,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mergeMethod: dco_decode_String(arr[16]),
       fixPrompt: dco_decode_String(arr[17]),
       resolvePrompt: dco_decode_String(arr[18]),
+      actions: dco_decode_list_String(arr[19]),
+      updateMethods: dco_decode_list_String(arr[20]),
+      behindBy: dco_decode_opt_box_autoadd_i_64(arr[21]),
+      viewedFiles: dco_decode_opt_String(arr[22]),
+      inlineComment: dco_decode_bool(arr[23]),
+      rangeComment: dco_decode_bool(arr[24]),
+      reply: dco_decode_bool(arr[25]),
+      resolve: dco_decode_bool(arr[26]),
     );
   }
 
@@ -13250,13 +13583,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePullRequestFile dco_decode_bridge_pull_request_file(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgePullRequestFile(
-      path: dco_decode_String(arr[0]),
-      added: dco_decode_i_64(arr[1]),
-      removed: dco_decode_i_64(arr[2]),
-      patch: dco_decode_String(arr[3]),
+      key: dco_decode_String(arr[0]),
+      path: dco_decode_String(arr[1]),
+      added: dco_decode_i_64(arr[2]),
+      removed: dco_decode_i_64(arr[3]),
+      patch: dco_decode_String(arr[4]),
     );
   }
 
@@ -13537,6 +13871,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: dco_decode_String(arr[6]),
       diff: dco_decode_String(arr[7]),
       fenceLanguage: dco_decode_opt_String(arr[8]),
+    );
+  }
+
+  @protected
+  BridgeReviewPosition dco_decode_bridge_review_position(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeReviewPosition(
+      side: dco_decode_bridge_line_side(arr[0]),
+      oldLine: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      newLine: dco_decode_opt_box_autoadd_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeReviewThread dco_decode_bridge_review_thread(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return BridgeReviewThread(
+      id: dco_decode_String(arr[0]),
+      key: dco_decode_String(arr[1]),
+      path: dco_decode_String(arr[2]),
+      line: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      side: dco_decode_String(arr[4]),
+      resolved: dco_decode_bool(arr[5]),
+      outdated: dco_decode_bool(arr[6]),
+      comments: dco_decode_list_bridge_thread_comment(arr[7]),
+      commentCount: dco_decode_i_64(arr[8]),
+      more: dco_decode_opt_String(arr[9]),
+      canResolve: dco_decode_bool(arr[10]),
     );
   }
 
@@ -14010,6 +14378,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeThreadComment dco_decode_bridge_thread_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeThreadComment(
+      id: dco_decode_String(arr[0]),
+      author: dco_decode_opt_String(arr[1]),
+      body: dco_decode_String(arr[2]),
+      at: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   BridgeThreadMatch dco_decode_bridge_thread_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -14018,6 +14400,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeThreadMatch(
       threadId: dco_decode_String(arr[0]),
       snippet: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  BridgeThreadPage dco_decode_bridge_thread_page(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeThreadPage(
+      comments: dco_decode_list_bridge_thread_comment(arr[0]),
+      more: dco_decode_opt_String(arr[1]),
     );
   }
 
@@ -14335,6 +14729,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kindName: dco_decode_opt_String(arr[4]),
       tabs: dco_decode_list_bridge_tab(arr[5]),
       tile: dco_decode_opt_box_autoadd_bridge_tile(arr[6]),
+    );
+  }
+
+  @protected
+  BridgeViewedChange dco_decode_bridge_viewed_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeViewedChange(
+      key: dco_decode_String(arr[0]),
+      viewed: dco_decode_bool(arr[1]),
     );
   }
 
@@ -14731,6 +15137,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeFileViewed> dco_decode_list_bridge_file_viewed(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_file_viewed).toList();
+  }
+
+  @protected
   List<BridgeFilter> dco_decode_list_bridge_filter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_filter).toList();
@@ -14790,6 +15202,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeLine> dco_decode_list_bridge_line(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_line).toList();
+  }
+
+  @protected
+  List<BridgeLineComment> dco_decode_list_bridge_line_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_line_comment).toList();
   }
 
   @protected
@@ -15061,6 +15479,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeReviewThread> dco_decode_list_bridge_review_thread(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_review_thread).toList();
+  }
+
+  @protected
   List<BridgeRole> dco_decode_list_bridge_role(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_role).toList();
@@ -15175,6 +15599,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeThreadComment> dco_decode_list_bridge_thread_comment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_thread_comment)
+        .toList();
+  }
+
+  @protected
   List<BridgeThreadMatch> dco_decode_list_bridge_thread_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_thread_match).toList();
@@ -15250,6 +15682,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeView> dco_decode_list_bridge_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_view).toList();
+  }
+
+  @protected
+  List<BridgeViewedChange> dco_decode_list_bridge_viewed_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_viewed_change).toList();
   }
 
   @protected
@@ -15591,6 +16029,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeRetention? dco_decode_opt_box_autoadd_bridge_retention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_retention(raw);
+  }
+
+  @protected
+  BridgeReviewPosition? dco_decode_opt_box_autoadd_bridge_review_position(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_bridge_review_position(raw);
   }
 
   @protected
@@ -16445,6 +16893,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_retention(deserializer));
+  }
+
+  @protected
+  BridgeReviewPosition sse_decode_box_autoadd_bridge_review_position(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_review_position(deserializer));
   }
 
   @protected
@@ -17729,6 +18185,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeFileViewed sse_decode_bridge_file_viewed(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_state = sse_decode_String(deserializer);
+    return BridgeFileViewed(key: var_key, state: var_state);
+  }
+
+  @protected
   BridgeFilter sse_decode_bridge_filter(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_field = sse_decode_String(deserializer);
@@ -18333,6 +18797,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLineComment sse_decode_bridge_line_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_position = sse_decode_bridge_review_position(deserializer);
+    var var_start = sse_decode_opt_box_autoadd_bridge_review_position(
+      deserializer,
+    );
+    var var_body = sse_decode_String(deserializer);
+    return BridgeLineComment(
+      key: var_key,
+      position: var_position,
+      start: var_start,
+      body: var_body,
+    );
+  }
+
+  @protected
   BridgeLineSetup sse_decode_bridge_line_setup(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_label = sse_decode_String(deserializer);
@@ -18343,6 +18826,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       formula: var_formula,
       style: var_style,
     );
+  }
+
+  @protected
+  BridgeLineSide sse_decode_bridge_line_side(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeLineSide.values[inner];
   }
 
   @protected
@@ -19173,6 +19663,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_mergeMethod = sse_decode_String(deserializer);
     var var_fixPrompt = sse_decode_String(deserializer);
     var var_resolvePrompt = sse_decode_String(deserializer);
+    var var_actions = sse_decode_list_String(deserializer);
+    var var_updateMethods = sse_decode_list_String(deserializer);
+    var var_behindBy = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_viewedFiles = sse_decode_opt_String(deserializer);
+    var var_inlineComment = sse_decode_bool(deserializer);
+    var var_rangeComment = sse_decode_bool(deserializer);
+    var var_reply = sse_decode_bool(deserializer);
+    var var_resolve = sse_decode_bool(deserializer);
     return BridgePullRequestDetail(
       number: var_number,
       title: var_title,
@@ -19193,6 +19691,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mergeMethod: var_mergeMethod,
       fixPrompt: var_fixPrompt,
       resolvePrompt: var_resolvePrompt,
+      actions: var_actions,
+      updateMethods: var_updateMethods,
+      behindBy: var_behindBy,
+      viewedFiles: var_viewedFiles,
+      inlineComment: var_inlineComment,
+      rangeComment: var_rangeComment,
+      reply: var_reply,
+      resolve: var_resolve,
     );
   }
 
@@ -19201,11 +19707,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
     var var_added = sse_decode_i_64(deserializer);
     var var_removed = sse_decode_i_64(deserializer);
     var var_patch = sse_decode_String(deserializer);
     return BridgePullRequestFile(
+      key: var_key,
       path: var_path,
       added: var_added,
       removed: var_removed,
@@ -19544,6 +20052,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: var_text,
       diff: var_diff,
       fenceLanguage: var_fenceLanguage,
+    );
+  }
+
+  @protected
+  BridgeReviewPosition sse_decode_bridge_review_position(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_side = sse_decode_bridge_line_side(deserializer);
+    var var_oldLine = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_newLine = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return BridgeReviewPosition(
+      side: var_side,
+      oldLine: var_oldLine,
+      newLine: var_newLine,
+    );
+  }
+
+  @protected
+  BridgeReviewThread sse_decode_bridge_review_thread(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_key = sse_decode_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    var var_line = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_side = sse_decode_String(deserializer);
+    var var_resolved = sse_decode_bool(deserializer);
+    var var_outdated = sse_decode_bool(deserializer);
+    var var_comments = sse_decode_list_bridge_thread_comment(deserializer);
+    var var_commentCount = sse_decode_i_64(deserializer);
+    var var_more = sse_decode_opt_String(deserializer);
+    var var_canResolve = sse_decode_bool(deserializer);
+    return BridgeReviewThread(
+      id: var_id,
+      key: var_key,
+      path: var_path,
+      line: var_line,
+      side: var_side,
+      resolved: var_resolved,
+      outdated: var_outdated,
+      comments: var_comments,
+      commentCount: var_commentCount,
+      more: var_more,
+      canResolve: var_canResolve,
     );
   }
 
@@ -20058,6 +20612,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeThreadComment sse_decode_bridge_thread_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
+    var var_at = sse_decode_String(deserializer);
+    return BridgeThreadComment(
+      id: var_id,
+      author: var_author,
+      body: var_body,
+      at: var_at,
+    );
+  }
+
+  @protected
   BridgeThreadMatch sse_decode_bridge_thread_match(
     SseDeserializer deserializer,
   ) {
@@ -20065,6 +20636,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_threadId = sse_decode_String(deserializer);
     var var_snippet = sse_decode_String(deserializer);
     return BridgeThreadMatch(threadId: var_threadId, snippet: var_snippet);
+  }
+
+  @protected
+  BridgeThreadPage sse_decode_bridge_thread_page(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_comments = sse_decode_list_bridge_thread_comment(deserializer);
+    var var_more = sse_decode_opt_String(deserializer);
+    return BridgeThreadPage(comments: var_comments, more: var_more);
   }
 
   @protected
@@ -20438,6 +21017,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tabs: var_tabs,
       tile: var_tile,
     );
+  }
+
+  @protected
+  BridgeViewedChange sse_decode_bridge_viewed_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_viewed = sse_decode_bool(deserializer);
+    return BridgeViewedChange(key: var_key, viewed: var_viewed);
   }
 
   @protected
@@ -21091,6 +21680,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeFileViewed> sse_decode_list_bridge_file_viewed(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeFileViewed>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_file_viewed(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeFilter> sse_decode_list_bridge_filter(
     SseDeserializer deserializer,
   ) {
@@ -21218,6 +21821,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeLine>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_line(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeLineComment> sse_decode_list_bridge_line_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeLineComment>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_line_comment(deserializer));
     }
     return ans_;
   }
@@ -21743,6 +22360,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeReviewThread> sse_decode_list_bridge_review_thread(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeReviewThread>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_review_thread(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeRole> sse_decode_list_bridge_role(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -21991,6 +22622,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeThreadComment> sse_decode_list_bridge_thread_comment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeThreadComment>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_thread_comment(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeThreadMatch> sse_decode_list_bridge_thread_match(
     SseDeserializer deserializer,
   ) {
@@ -22136,6 +22781,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeViewedChange> sse_decode_list_bridge_viewed_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeViewedChange>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_viewed_change(deserializer));
     }
     return ans_;
   }
@@ -22763,6 +23422,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bridge_retention(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BridgeReviewPosition? sse_decode_opt_box_autoadd_bridge_review_position(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_review_position(deserializer));
     } else {
       return null;
     }
@@ -23908,6 +24580,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_review_position(
+    BridgeReviewPosition self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_review_position(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_role_setup(
     BridgeRoleSetup self,
     SseSerializer serializer,
@@ -24967,6 +25648,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_file_viewed(
+    BridgeFileViewed self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.state, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_filter(BridgeFilter self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.field, serializer);
@@ -25401,6 +26092,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_line_comment(
+    BridgeLineComment self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_bridge_review_position(self.position, serializer);
+    sse_encode_opt_box_autoadd_bridge_review_position(self.start, serializer);
+    sse_encode_String(self.body, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_line_setup(
     BridgeLineSetup self,
     SseSerializer serializer,
@@ -25409,6 +26112,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.label, serializer);
     sse_encode_String(self.formula, serializer);
     sse_encode_bridge_line_style(self.style, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_line_side(
+    BridgeLineSide self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -26025,6 +26737,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.mergeMethod, serializer);
     sse_encode_String(self.fixPrompt, serializer);
     sse_encode_String(self.resolvePrompt, serializer);
+    sse_encode_list_String(self.actions, serializer);
+    sse_encode_list_String(self.updateMethods, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.behindBy, serializer);
+    sse_encode_opt_String(self.viewedFiles, serializer);
+    sse_encode_bool(self.inlineComment, serializer);
+    sse_encode_bool(self.rangeComment, serializer);
+    sse_encode_bool(self.reply, serializer);
+    sse_encode_bool(self.resolve, serializer);
   }
 
   @protected
@@ -26033,6 +26753,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
     sse_encode_String(self.path, serializer);
     sse_encode_i_64(self.added, serializer);
     sse_encode_i_64(self.removed, serializer);
@@ -26274,6 +26995,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.text, serializer);
     sse_encode_String(self.diff, serializer);
     sse_encode_opt_String(self.fenceLanguage, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_review_position(
+    BridgeReviewPosition self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_line_side(self.side, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.oldLine, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.newLine, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_review_thread(
+    BridgeReviewThread self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.path, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.line, serializer);
+    sse_encode_String(self.side, serializer);
+    sse_encode_bool(self.resolved, serializer);
+    sse_encode_bool(self.outdated, serializer);
+    sse_encode_list_bridge_thread_comment(self.comments, serializer);
+    sse_encode_i_64(self.commentCount, serializer);
+    sse_encode_opt_String(self.more, serializer);
+    sse_encode_bool(self.canResolve, serializer);
   }
 
   @protected
@@ -26709,6 +27460,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_thread_comment(
+    BridgeThreadComment self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_opt_String(self.author, serializer);
+    sse_encode_String(self.body, serializer);
+    sse_encode_String(self.at, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_thread_match(
     BridgeThreadMatch self,
     SseSerializer serializer,
@@ -26716,6 +27479,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.threadId, serializer);
     sse_encode_String(self.snippet, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_thread_page(
+    BridgeThreadPage self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_thread_comment(self.comments, serializer);
+    sse_encode_opt_String(self.more, serializer);
   }
 
   @protected
@@ -26986,6 +27759,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.kindName, serializer);
     sse_encode_list_bridge_tab(self.tabs, serializer);
     sse_encode_opt_box_autoadd_bridge_tile(self.tile, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_viewed_change(
+    BridgeViewedChange self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_bool(self.viewed, serializer);
   }
 
   @protected
@@ -27532,6 +28315,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_file_viewed(
+    List<BridgeFileViewed> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_file_viewed(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_filter(
     List<BridgeFilter> self,
     SseSerializer serializer,
@@ -27648,6 +28443,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_line(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_line_comment(
+    List<BridgeLineComment> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_line_comment(item, serializer);
     }
   }
 
@@ -28108,6 +28915,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_review_thread(
+    List<BridgeReviewThread> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_review_thread(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_role(
     List<BridgeRole> self,
     SseSerializer serializer,
@@ -28336,6 +29155,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_bridge_thread_comment(
+    List<BridgeThreadComment> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_thread_comment(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_bridge_thread_match(
     List<BridgeThreadMatch> self,
     SseSerializer serializer,
@@ -28464,6 +29295,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_viewed_change(
+    List<BridgeViewedChange> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_viewed_change(item, serializer);
     }
   }
 
@@ -29089,6 +29932,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_retention(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_review_position(
+    BridgeReviewPosition? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_review_position(self, serializer);
     }
   }
 
@@ -30351,9 +31207,34 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     number: number,
   );
 
+  Future<BridgeThreadPage> pullRequestThreadComments({
+    required PlatformInt64 number,
+    required String thread,
+    required String cursor,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutPullRequestThreadComments(
+    that: this,
+    number: number,
+    thread: thread,
+    cursor: cursor,
+  );
+
+  Future<List<BridgeReviewThread>> pullRequestThreads({
+    required PlatformInt64 number,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutPullRequestThreads(
+    that: this,
+    number: number,
+  );
+
   Future<List<BridgeTimelineEvent>> pullRequestTimeline({
     required PlatformInt64 number,
   }) => RustLib.instance.api.crateApiGitGitCheckoutPullRequestTimeline(
+    that: this,
+    number: number,
+  );
+
+  Future<List<BridgeFileViewed>> pullRequestViewed({
+    required PlatformInt64 number,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutPullRequestViewed(
     that: this,
     number: number,
   );
@@ -30381,11 +31262,33 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     limit: limit,
   );
 
+  Future<void> replyToPullRequestThread({
+    required PlatformInt64 number,
+    required String thread,
+    required String body,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutReplyToPullRequestThread(
+    that: this,
+    number: number,
+    thread: thread,
+    body: body,
+  );
+
   Future<BridgeResolvedPullRequest> resolvePullRequest({
     required String reference,
   }) => RustLib.instance.api.crateApiGitGitCheckoutResolvePullRequest(
     that: this,
     reference: reference,
+  );
+
+  Future<void> resolvePullRequestThread({
+    required PlatformInt64 number,
+    required String thread,
+    required bool resolved,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutResolvePullRequestThread(
+    that: this,
+    number: number,
+    thread: thread,
+    resolved: resolved,
   );
 
   Stream<BridgeGitProgress> run({
@@ -30405,11 +31308,13 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     required PlatformInt64 number,
     required String action,
     String? mergeMethod,
+    String? updateMethod,
   }) => RustLib.instance.api.crateApiGitGitCheckoutRunPullRequestAction(
     that: this,
     number: number,
     action: action,
     mergeMethod: mergeMethod,
+    updateMethod: updateMethod,
   );
 
   Future<List<BridgePathEntry>> searchEntries({
@@ -30421,6 +31326,15 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     limit: limit,
   );
 
+  Future<void> setPullRequestViewed({
+    required PlatformInt64 number,
+    required List<BridgeViewedChange> changes,
+  }) => RustLib.instance.api.crateApiGitGitCheckoutSetPullRequestViewed(
+    that: this,
+    number: number,
+    changes: changes,
+  );
+
   Future<BridgeGitStatus> status() =>
       RustLib.instance.api.crateApiGitGitCheckoutStatus(that: this);
 
@@ -30428,11 +31342,13 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     required PlatformInt64 number,
     required BridgeReviewVerdict verdict,
     required String body,
+    required List<BridgeLineComment> comments,
   }) => RustLib.instance.api.crateApiGitGitCheckoutSubmitPullRequestReview(
     that: this,
     number: number,
     verdict: verdict,
     body: body,
+    comments: comments,
   );
 
   Future<void> switch_({required String name}) =>

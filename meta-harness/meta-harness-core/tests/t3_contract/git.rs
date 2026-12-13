@@ -163,10 +163,32 @@ async fn a_pull_request_diff_and_review_reach_t3_which_fail_at_github_offline() 
     let error = checkout.pull_request_files(42).await.unwrap_err();
     assert!(error.contains("getDiff"), "{error}");
     let error = checkout
-        .submit_review(42, ReviewVerdict::Approve, "Looks good")
+        .submit_review(42, ReviewVerdict::Approve, "Looks good", &[])
         .await
         .unwrap_err();
     assert!(error.contains("\"_tag\":\"PullRequest"), "{error}");
+    for error in [
+        checkout.pull_request_threads(42).await.unwrap_err(),
+        checkout.pull_request_viewed(42).await.unwrap_err(),
+        checkout
+            .set_pull_request_viewed(42, vec![("README.md".to_owned(), true)])
+            .await
+            .unwrap_err(),
+        checkout
+            .pull_request_thread_comments(42, "thread", "cursor")
+            .await
+            .unwrap_err(),
+        checkout
+            .reply_to_thread(42, "thread", "Done")
+            .await
+            .unwrap_err(),
+        checkout
+            .resolve_thread(42, "thread", true)
+            .await
+            .unwrap_err(),
+    ] {
+        assert!(error.contains("\"_tag\":\"PullRequest"), "{error}");
+    }
     let error = checkout.pull_request_timeline(42).await.unwrap_err();
     assert!(error.contains("\"_tag\":\"PullRequest"), "{error}");
     let error = checkout

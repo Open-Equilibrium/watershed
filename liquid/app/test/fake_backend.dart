@@ -1386,8 +1386,10 @@ class FakeGit with CallHooks implements GitBackend {
   }) async => patches[path] ?? '';
 
   @override
-  Future<BridgePullRequestDetail> pullRequest(int number) async =>
-      detail ?? pullRequestDetailOf(number: number);
+  Future<BridgePullRequestDetail> pullRequest(int number) async {
+    await hook('pullRequest');
+    return detail ?? pullRequestDetailOf(number: number);
+  }
 
   List<BridgePullRequestSummary> listed = [];
 
@@ -1441,9 +1443,13 @@ class FakeGit with CallHooks implements GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async {
     await hook('runPullRequestAction');
-    calls.add('pr $number $action merge=$mergeMethod');
+    calls.add(
+      'pr $number $action merge=$mergeMethod'
+      '${updateMethod == null ? '' : ' update=$updateMethod'}',
+    );
   }
 
   @override
@@ -1456,8 +1462,10 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgeTimelineEvent> timeline = [];
 
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
-      changedFiles;
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async {
+    await hook('pullRequestFiles');
+    return changedFiles;
+  }
 
   @override
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
@@ -1467,10 +1475,72 @@ class FakeGit with CallHooks implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
-  ) async {
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async {
     await hook('submitPullRequestReview');
     calls.add('pr $number review ${verdict.name} $body');
+    reviewed.add(comments);
+  }
+
+  final reviewed = <List<BridgeLineComment>>[];
+  List<BridgeReviewThread> threads = [];
+  List<BridgeFileViewed> viewed = [];
+  BridgeThreadPage threadPage = const BridgeThreadPage(comments: []);
+
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async {
+    await hook('pullRequestThreads');
+    return threads;
+  }
+
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async {
+    calls.add('pr $number thread $thread more $cursor');
+    return threadPage;
+  }
+
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
+    String body,
+  ) async {
+    await hook('replyToPullRequestThread');
+    calls.add('pr $number thread $thread reply $body');
+  }
+
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async {
+    await hook('resolvePullRequestThread');
+    calls.add('pr $number thread $thread resolved=$resolved');
+  }
+
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async {
+    final read = viewed;
+    await hook('pullRequestViewed');
+    return read;
+  }
+
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
+  ) async {
+    await hook('setPullRequestViewed');
+    calls.add(
+      'pr $number viewed '
+      '${changes.map((change) => '${change.key}=${change.viewed}').join(' ')}',
+    );
   }
 
   @override
@@ -1790,28 +1860,47 @@ BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
       canMerge: false,
     );
 
-BridgePullRequestDetail pullRequestDetailOf({int number = 7, String? action}) =>
-    BridgePullRequestDetail(
-      number: number,
-      title: 'Add a feature',
-      body: '',
-      url: 'https://github.com/o/r/pull/$number',
-      state: 'open',
-      draft: false,
-      base: 'main',
-      head: 'feature',
-      conflicting: false,
-      files: 1,
-      added: 1,
-      removed: 0,
-      checks: const [],
-      checksState: 'none',
-      checksSummary: '',
-      action: action,
-      mergeMethod: 'squash',
-      fixPrompt: 'Fix the checks',
-      resolvePrompt: 'Resolve the conflicts',
-    );
+BridgePullRequestDetail pullRequestDetailOf({
+  int number = 7,
+  String title = 'Add a feature',
+  String? action,
+  String state = 'open',
+  bool draft = false,
+  List<String> actions = const [],
+  List<String> updateMethods = const [],
+  int? behindBy,
+  String? viewedFiles,
+  bool inlineComment = true,
+  bool rangeComment = true,
+}) => BridgePullRequestDetail(
+  number: number,
+  title: title,
+  body: '',
+  url: 'https://github.com/o/r/pull/$number',
+  state: state,
+  draft: draft,
+  base: 'main',
+  head: 'feature',
+  conflicting: false,
+  files: 1,
+  added: 1,
+  removed: 0,
+  checks: const [],
+  checksState: 'none',
+  checksSummary: '',
+  action: action,
+  mergeMethod: 'squash',
+  fixPrompt: 'Fix the checks',
+  resolvePrompt: 'Resolve the conflicts',
+  actions: actions,
+  updateMethods: updateMethods,
+  behindBy: behindBy,
+  viewedFiles: viewedFiles,
+  inlineComment: inlineComment,
+  rangeComment: rangeComment,
+  reply: true,
+  resolve: true,
+);
 
 List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
