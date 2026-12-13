@@ -42,6 +42,7 @@ fn a_window_counts_days_in_the_clients_time_zone_as_t3_does() {
     assert_eq!(day["sinceDay"], "2026-12-07");
     assert_eq!(day["untilDay"], "2026-12-08");
     assert_eq!(day["sinceTime"], "2026-12-06T12:00:00.000Z");
+    assert!(window(u32::MAX, NOW, "Pacific/Auckland").is_err());
 }
 
 #[test]

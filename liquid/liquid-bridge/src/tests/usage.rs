@@ -15,12 +15,12 @@ fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_w
         total_tokens: 135,
         providers: vec![UsageProvider {
             provider: "claude\u{200b}".to_owned(),
-            cost_usd: 2.5,
-            total_tokens: 135,
+            cost_usd: 2.0,
+            total_tokens: 120,
             models: vec![UsageModel {
                 model: "opus\u{202e}".to_owned(),
-                cost_usd: 2.5,
-                total_tokens: 135,
+                cost_usd: 1.5,
+                total_tokens: 100,
                 unpriced: true,
                 records: 3,
                 unpriced_records: 3,
@@ -37,17 +37,28 @@ fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_w
         points: vec![UsagePoint {
             at: "2026-12-08".to_owned(),
             provider: "claude\u{200b}".to_owned(),
-            cost_usd: 2.5,
-            total_tokens: 135,
+            cost_usd: 1.0,
+            total_tokens: 50,
         }],
         pricing_source: Some("LiteLLM".to_owned()),
         priced_at_ms: Some(1_000),
     });
     let provider = &report.providers[0];
+    let model = &provider.models[0];
+    let point = &report.points[0];
+    assert_eq!(
+        [
+            (report.cost_usd, report.total_tokens),
+            (provider.cost_usd, provider.total_tokens),
+            (model.cost_usd, model.total_tokens),
+            (point.cost_usd, point.total_tokens),
+        ],
+        [(2.5, 135), (2.0, 120), (1.5, 100), (1.0, 50)]
+    );
     assert_eq!(provider.provider, "claude<U+200B>");
-    assert_eq!(provider.models[0].model, "opus<U+202E>");
-    assert_eq!(provider.models[0].split.cached, 20);
-    assert_eq!(report.points[0].provider, "claude<U+200B>");
+    assert_eq!(model.model, "opus<U+202E>");
+    assert_eq!(model.split.cached, 20);
+    assert_eq!(point.provider, "claude<U+200B>");
     assert_eq!(
         report.problems,
         ["Could not read<U+202E> the Codex folder."]

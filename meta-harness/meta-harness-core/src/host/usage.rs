@@ -141,8 +141,9 @@ pub(crate) fn window(days: u32, now_ms: u64, time_zone: &str) -> Result<Value, S
         }));
     }
     let until_day = local_day(until, &zone)?;
-    let since_day = until_day
-        .checked_sub(Span::new().days(i64::from(days - 1)))
+    let since_day = Span::new()
+        .try_days(i64::from(days - 1))
+        .and_then(|span| until_day.checked_sub(span))
         .map_err(|error| error.to_string())?;
     Ok(json!({
         "sinceDay": since_day.to_string(),
