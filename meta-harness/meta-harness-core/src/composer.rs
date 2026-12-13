@@ -19,8 +19,14 @@ pub(crate) fn message(
     comments: &[ReviewComment],
     annotations: &[PreviewAnnotation],
 ) -> Result<(String, Option<Value>), String> {
-    let mut references = Vec::with_capacity(comments.len() + annotations.len());
-    let mut records = Vec::with_capacity(comments.len() + annotations.len());
+    let count = comments.len() + annotations.len();
+    if count > RECORDS_MAX {
+        return Err(format!(
+            "A message carries at most {RECORDS_MAX} context records."
+        ));
+    }
+    let mut references = Vec::with_capacity(count);
+    let mut records = Vec::with_capacity(count);
     for comment in comments {
         let (reference, record) = review::entry(comment)?;
         references.push(reference);
@@ -33,11 +39,6 @@ pub(crate) fn message(
     }
     if records.is_empty() {
         return Ok((text.to_owned(), None));
-    }
-    if records.len() > RECORDS_MAX {
-        return Err(format!(
-            "A message carries at most {RECORDS_MAX} context records."
-        ));
     }
     let context = json!({"version": 1, "records": records});
     if context.to_string().len() > SERIALIZED_MAX {

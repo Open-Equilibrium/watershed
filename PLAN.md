@@ -37,6 +37,15 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 
+## Review follow-ups
+
+Confirmed by the review of the merged T3 Code parity work in December 2026, open:
+
+- Agent moves: a transfer that fails waits for the next service start; an edit made while the other host adopts the agent is lost; a failed adoption can leave routines and memory behind, and a failed import a partly replaced memory; memory files are opened by path after their folder was listed.
+- Meta-Harness: a thread whose launch succeeds but whose follow fails is reported as not started.
+- Flow Agent: a subflow that waits for its name hangs once its parent has exited; on macOS the Executor starts by path after its identity was checked.
+- Liquid: a purge does not say when the write-ahead log could not be truncated; a chain of charts over calculations restarts the depth limit; a first open interrupted between key and database blocks the next one; remembering a thread overwrites an unreadable `threads.json`; saving a filter or automation again drops the linked rows its value names.
+
 ## Milestones
 
 ### M1.2 — Flow-owned write protection
