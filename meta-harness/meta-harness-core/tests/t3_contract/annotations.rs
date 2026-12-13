@@ -41,12 +41,16 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
                 height: 32.0,
             },
         }],
+        region_count: 1,
+        stroke_count: 2,
     };
     let bare = PreviewAnnotation {
         page_url: "http://localhost:3000/pricing".to_owned(),
         page_title: None,
         comment: String::new(),
         elements: Vec::new(),
+        region_count: 0,
+        stroke_count: 0,
     };
     thread
         .send_with(
@@ -93,7 +97,14 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
     assert_eq!(stored["pageUrl"], "http://localhost:3000/pricing");
     assert_eq!(stored["pageTitle"], "Pricing");
     assert_eq!(stored["comment"], "Make this larger");
-    assert_eq!(stored["targetSummary"], "1 selected element");
+    assert_eq!(
+        stored["targetSummary"],
+        "1 selected element, 1 marked region, 2 drawings"
+    );
+    assert_eq!(
+        (&stored["regionCount"], &stored["strokeCount"]),
+        (&json!(1), &json!(2))
+    );
     assert_eq!(stored["styleChanges"], json!([]));
     assert_eq!(stored["elementIds"], json!(["element-1"]));
     assert_eq!(stored["elements"][0]["tagName"], "button");

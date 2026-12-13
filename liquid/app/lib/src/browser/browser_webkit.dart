@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'browser_address.dart';
 import 'browser_engine.dart';
 import 'browser_failure.dart';
+import 'browser_pick.dart';
 import 'browser_pick_script.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
@@ -194,6 +195,10 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
+
+  @override
+  Future<void> pickTool(BrowserPickTool tool) =>
+      _controller.runJavaScript(pickToolScript(tool));
 
   @override
   Stream<String> get pickMessages => _pickMessages.stream;

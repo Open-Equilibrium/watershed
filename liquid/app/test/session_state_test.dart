@@ -167,6 +167,8 @@ void main() {
       pageTitle: null,
       comment: 'Make this larger.',
       elements: const [],
+      regionCount: 0,
+      strokeCount: 0,
     );
 
     test('drops the Browser annotations it has not sent', () async {

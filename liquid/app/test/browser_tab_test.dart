@@ -271,7 +271,7 @@ void main() {
       final annotate = find.byKey(const Key('browser annotate'));
       expect(
         tester.widget<LiquidIconButton>(annotate).tooltip,
-        'Annotate elements',
+        'Annotate elements, regions, and drawings',
       );
       await tap(tester, annotate);
       expect(engine.picks, hasLength(1));
@@ -289,6 +289,53 @@ void main() {
       expect(engine.stopPicks, 2);
     },
   );
+
+  testWidgets('pick mode shows T3\'s tools; a tool asks the page, and the '
+      'tool the page reports is the one shown on', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    expectNone(find.byTooltip('Select elements (V)'));
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    for (final tip in [
+      'Select elements (V)',
+      'Draw a region or marquee-select elements (R)',
+      'Draw freehand (D)',
+      'Remove an annotation target (E)',
+    ]) {
+      expectOne(find.byTooltip(tip));
+    }
+    GhostButton tool(String label) => tester.widget<GhostButton>(
+      find.ancestor(of: find.text(label), matching: find.byType(GhostButton)),
+    );
+    expect(tool('Select').on, isTrue);
+    await tap(tester, find.text('Region'));
+    expect(engine.tools, [BrowserPickTool.marquee]);
+    engine.postPick(pickSelection(elements: [], tool: 'marquee'));
+    await tester.pumpAndSettle();
+    expect(tool('Region').on, isTrue);
+    expect(tool('Select').on, isFalse);
+  });
+
+  testWidgets('a marked region or drawing alone opens the comment box, which '
+      'counts them as T3 does', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        elements: [],
+        regions: [pickedRect, pickedRect],
+        strokes: [pickedRect],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 marked regions, 1 drawing'));
+    await tester.pump(browserAnnotationArmDelay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(annotated.single.annotation.regionCount, 2);
+    expect(annotated.single.annotation.strokeCount, 1);
+  });
 
   testWidgets('Escape cancels pick mode from the Browser, from the page and '
       'from the comment box', (tester) async {

@@ -72,6 +72,8 @@ pub struct BridgePreviewAnnotation {
     pub page_title: Option<String>,
     pub comment: String,
     pub elements: Vec<BridgePreviewElement>,
+    pub region_count: u32,
+    pub stroke_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -103,6 +105,8 @@ impl From<BridgePreviewAnnotation> for PreviewAnnotation {
                 .into_iter()
                 .map(PreviewElement::from)
                 .collect(),
+            region_count: annotation.region_count,
+            stroke_count: annotation.stroke_count,
         }
     }
 }

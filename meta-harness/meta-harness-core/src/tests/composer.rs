@@ -22,7 +22,36 @@ fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation
         page_title: None,
         comment: comment.to_owned(),
         elements,
+        region_count: 0,
+        stroke_count: 0,
     }
+}
+
+#[test]
+fn regions_and_drawings_reach_the_record_as_t3_counts_them() {
+    let marked = PreviewAnnotation {
+        region_count: 2,
+        stroke_count: 1,
+        ..annotation("", Vec::new())
+    };
+    let mixed = PreviewAnnotation {
+        region_count: 1,
+        ..annotation("", vec![element(0, "<div></div>")])
+    };
+    let (_, context) = composer::message("", &[], &[marked, mixed]).unwrap();
+    let records = &context.unwrap()["records"];
+    assert_eq!(records[0]["targetSummary"], "2 marked regions, 1 drawing");
+    assert_eq!(records[0]["regionCount"], 2);
+    assert_eq!(records[0]["strokeCount"], 1);
+    assert_eq!(
+        records[1]["targetSummary"],
+        "1 selected element, 1 marked region"
+    );
+    assert!(
+        records[1].get("strokeCount").is_none(),
+        "T3 leaves out a count of zero"
+    );
+    assert_eq!(records[1]["styleChangeDetails"], serde_json::json!([]));
 }
 
 #[test]

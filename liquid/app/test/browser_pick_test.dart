@@ -18,6 +18,8 @@ BridgePreviewAnnotation annotationOf({
   pageTitle: title,
   comment: comment,
   elements: const [],
+  regionCount: 0,
+  strokeCount: 0,
 );
 
 void main() {
@@ -72,6 +74,19 @@ void main() {
       pickSelection().replaceFirst('"width":200', '"width":"200"'),
       pickSelection().replaceFirst('"h1"', '""'),
       pickSelection(elements: [for (var i = 0; i < 51; i++) pickedElement()]),
+      pickSelection(regions: [for (var i = 0; i < 101; i++) pickedRect]),
+      pickSelection(strokes: [for (var i = 0; i < 101; i++) pickedRect]),
+      pickSelection(
+        regions: [
+          {'x': 1, 'y': 2, 'width': 'wide', 'height': 3},
+        ],
+      ),
+      pickSelection(strokes: ['line']),
+      pickSelection(tool: 'lasso'),
+      jsonEncode({
+        ...jsonDecode(pickSelection()) as Map<String, Object?>,
+        'regions': null,
+      }),
     ]) {
       engine.postPick(message);
     }
@@ -131,6 +146,44 @@ void main() {
     await pumpEventQueue();
     expect(page.picking, isFalse);
     expect(annotated, isEmpty);
+  });
+
+  test('marked regions and drawings are targets of their own: Attach '
+      'submits their counts without any element', () async {
+    await page.startPick(testPalette);
+    engine.postPick(
+      pickSelection(
+        elements: [],
+        regions: [pickedRect],
+        strokes: [pickedRect, pickedRect],
+      ),
+    );
+    await pumpEventQueue();
+    expect(page.pickTargets, (elements: 0, regions: 1, strokes: 2));
+
+    page.submitPick(comment: 'Move this up.', send: false);
+    await pumpEventQueue();
+    final annotation = annotated.single.annotation;
+    expect(annotation.elements, isEmpty);
+    expect((annotation.regionCount, annotation.strokeCount), (1, 2));
+  });
+
+  test('the page reports the tool in use, and choosing a tool asks the '
+      'page', () async {
+    await page.startPick(testPalette);
+    expect(page.pickTool, BrowserPickTool.select);
+    engine.postPick(pickSelection(elements: [], tool: 'draw'));
+    await pumpEventQueue();
+    expect(page.pickTool, BrowserPickTool.draw);
+
+    await page.setPickTool(BrowserPickTool.erase);
+    expect(engine.tools, [BrowserPickTool.erase]);
+
+    await page.cancelPick();
+    await page.setPickTool(BrowserPickTool.marquee);
+    expect(engine.tools, [BrowserPickTool.erase]);
+    await page.startPick(testPalette);
+    expect(page.pickTool, BrowserPickTool.select);
   });
 
   test('Attach does nothing while no element is picked', () async {

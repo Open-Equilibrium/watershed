@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_failure.dart';
+import 'package:liquid/src/browser/browser_pick.dart';
 
 class FakeBrowserEngine implements BrowserEngine {
   FakeBrowserEngine(this.report);
@@ -19,6 +20,7 @@ class FakeBrowserEngine implements BrowserEngine {
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
   final picks = <BrowserPickPalette>[];
+  final tools = <BrowserPickTool>[];
   var stopPicks = 0;
   var reloads = 0;
   var stops = 0;
@@ -113,6 +115,9 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> stopPick() async => stopPicks++;
 
   @override
+  Future<void> pickTool(BrowserPickTool tool) async => tools.add(tool);
+
+  @override
   Stream<String> get pickMessages => _pickMessages.stream;
 
   void postPick(String message) => _pickMessages.add(message);
@@ -149,9 +154,19 @@ Map<String, Object?> pickedElement({
   'styles': ?styles,
 };
 
-String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
-    jsonEncode({
-      'type': 'selection',
-      'pageTitle': pageTitle,
-      'elements': elements ?? [pickedElement()],
-    });
+const pickedRect = {'x': 40, 'y': 60, 'width': 120, 'height': 80};
+
+String pickSelection({
+  String pageTitle = 'Docs',
+  List<Object?>? elements,
+  List<Object?> regions = const [],
+  List<Object?> strokes = const [],
+  Object tool = 'select',
+}) => jsonEncode({
+  'type': 'selection',
+  'pageTitle': pageTitle,
+  'tool': tool,
+  'elements': elements ?? [pickedElement()],
+  'regions': regions,
+  'strokes': strokes,
+});

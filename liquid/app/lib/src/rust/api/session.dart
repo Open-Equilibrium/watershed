@@ -595,12 +595,16 @@ class BridgePreviewAnnotation {
   final String? pageTitle;
   final String comment;
   final List<BridgePreviewElement> elements;
+  final int regionCount;
+  final int strokeCount;
 
   const BridgePreviewAnnotation({
     required this.pageUrl,
     this.pageTitle,
     required this.comment,
     required this.elements,
+    required this.regionCount,
+    required this.strokeCount,
   });
 
   @override
@@ -608,7 +612,9 @@ class BridgePreviewAnnotation {
       pageUrl.hashCode ^
       pageTitle.hashCode ^
       comment.hashCode ^
-      elements.hashCode;
+      elements.hashCode ^
+      regionCount.hashCode ^
+      strokeCount.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -618,7 +624,9 @@ class BridgePreviewAnnotation {
           pageUrl == other.pageUrl &&
           pageTitle == other.pageTitle &&
           comment == other.comment &&
-          elements == other.elements;
+          elements == other.elements &&
+          regionCount == other.regionCount &&
+          strokeCount == other.strokeCount;
 }
 
 class BridgePreviewElement {

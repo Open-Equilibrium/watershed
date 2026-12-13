@@ -474,7 +474,7 @@ class _BrowserTabState extends State<BrowserTab> {
                         on: widget.page.picking,
                         tooltip: widget.page.picking
                             ? 'Cancel annotation (Esc)'
-                            : 'Annotate elements',
+                            : 'Annotate elements, regions, and drawings',
                         semanticsLabel: widget.page.picking
                             ? 'Cancel annotation'
                             : 'Annotate preview',
@@ -627,12 +627,26 @@ class _BrowserTabState extends State<BrowserTab> {
                       zoom: widget.page.zoom,
                     ),
                   ),
-                  if (widget.page.pickedElements.isNotEmpty)
+                  if (widget.page.picking)
+                    Positioned(
+                      top: WsMetrics.space3,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: BrowserAnnotationTools(
+                          tool: widget.page.pickTool,
+                          onTool: (tool) =>
+                              unawaited(widget.page.setPickTool(tool)),
+                        ),
+                      ),
+                    ),
+                  if (browserTargetSummary(widget.page.pickTargets).isNotEmpty)
                     Positioned(
                       right: WsMetrics.space3,
                       bottom: WsMetrics.space3,
                       child: BrowserAnnotationBox(
                         elements: widget.page.pickedElements,
+                        targets: widget.page.pickTargets,
                         onAttach: (comment) => widget.page.submitPick(
                           comment: comment,
                           send: false,

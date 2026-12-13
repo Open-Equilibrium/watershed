@@ -12,6 +12,21 @@ const _htmlMax = 4000;
 const _selectorMax = 2048;
 const _stylesMax = 4000;
 const _elementsMax = 50;
+const _marksMax = 100;
+
+enum BrowserPickTool {
+  select('Select', 'Select elements (V)'),
+  marquee('Region', 'Draw a region or marquee-select elements (R)'),
+  draw('Draw', 'Draw freehand (D)'),
+  erase('Erase', 'Remove an annotation target (E)');
+
+  const BrowserPickTool(this.label, this.tooltip);
+
+  final String label;
+  final String tooltip;
+}
+
+typedef BrowserPickTargets = ({int elements, int regions, int strokes});
 
 sealed class BrowserPick {
   const BrowserPick();
@@ -22,11 +37,39 @@ final class BrowserPickCancelled extends BrowserPick {
 }
 
 final class BrowserPickSelection extends BrowserPick {
-  const BrowserPickSelection({required this.pageTitle, required this.elements});
+  const BrowserPickSelection({
+    required this.pageTitle,
+    required this.tool,
+    required this.elements,
+    required this.regions,
+    required this.strokes,
+  });
 
   final String? pageTitle;
+  final BrowserPickTool tool;
   final List<BridgePreviewElement> elements;
+  final List<BridgePreviewRect> regions;
+  final List<BridgePreviewRect> strokes;
+
+  BrowserPickTargets get targets => (
+    elements: elements.length,
+    regions: regions.length,
+    strokes: strokes.length,
+  );
 }
+
+String browserTargetSummary(BrowserPickTargets targets) =>
+    [
+          (targets.elements, 'selected element'),
+          (targets.regions, 'marked region'),
+          (targets.strokes, 'drawing'),
+        ]
+        .where((part) => part.$1 > 0)
+        .map((part) {
+          final (count, noun) = part;
+          return '$count $noun${count == 1 ? '' : 's'}';
+        })
+        .join(', ');
 
 final class BrowserPickSubmitted {
   const BrowserPickSubmitted({required this.annotation, required this.send});
@@ -71,7 +114,9 @@ BrowserPick? parseBrowserPick(String message) {
 BrowserPickSelection? _selection(Map<String, Object?> message) {
   final title = message['pageTitle'];
   final elements = message['elements'];
+  final tool = BrowserPickTool.values.asNameMap()[message['tool']];
   if (title != null && title is! String) return null;
+  if (tool == null) return null;
   if (elements is! List || elements.length > _elementsMax) return null;
   final picked = <BridgePreviewElement>[];
   for (final (index, element) in elements.indexed) {
@@ -79,10 +124,43 @@ BrowserPickSelection? _selection(Map<String, Object?> message) {
     if (parsed == null) return null;
     picked.add(parsed);
   }
+  final regions = _rects(message['regions']);
+  final strokes = _rects(message['strokes']);
+  if (regions == null || strokes == null) return null;
   final trimmed = title is String ? _clampTitle(title).trim() : null;
   return BrowserPickSelection(
     pageTitle: trimmed == null || trimmed.isEmpty ? null : trimmed,
+    tool: tool,
     elements: picked,
+    regions: regions,
+    strokes: strokes,
+  );
+}
+
+List<BridgePreviewRect>? _rects(Object? raw) {
+  if (raw is! List || raw.length > _marksMax) return null;
+  final rects = <BridgePreviewRect>[];
+  for (final item in raw) {
+    final rect = _rect(item);
+    if (rect == null) return null;
+    rects.add(rect);
+  }
+  return rects;
+}
+
+BridgePreviewRect? _rect(Object? rect) {
+  if (rect is! Map<String, Object?>) return null;
+  final x = rect['x'];
+  final y = rect['y'];
+  final width = rect['width'];
+  final height = rect['height'];
+  if (x is! num || y is! num || width is! num || height is! num) return null;
+  if (![x, y, width, height].every((value) => value.isFinite)) return null;
+  return BridgePreviewRect(
+    x: x.toDouble(),
+    y: y.toDouble(),
+    width: width.toDouble(),
+    height: height.toDouble(),
   );
 }
 
@@ -108,24 +186,14 @@ BridgePreviewElement? _element(Object? raw, int index) {
   if (styles != null && (styles is! String || styles.length > _stylesMax)) {
     return null;
   }
-  if (rect is! Map<String, Object?>) return null;
-  final x = rect['x'];
-  final y = rect['y'];
-  final width = rect['width'];
-  final height = rect['height'];
-  if (x is! num || y is! num || width is! num || height is! num) return null;
-  if (![x, y, width, height].every((value) => value.isFinite)) return null;
+  final box = _rect(rect);
+  if (box == null) return null;
   return BridgePreviewElement(
     id: 'element-${index + 1}',
     selector: selector as String?,
     tagName: tagName,
     htmlPreview: html,
     styles: styles as String? ?? '',
-    rect: BridgePreviewRect(
-      x: x.toDouble(),
-      y: y.toDouble(),
-      width: width.toDouble(),
-      height: height.toDouble(),
-    ),
+    rect: box,
   );
 }

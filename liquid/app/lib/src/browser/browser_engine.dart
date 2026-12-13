@@ -150,6 +150,8 @@ abstract interface class BrowserEngine {
 
   Future<void> stopPick();
 
+  Future<void> pickTool(BrowserPickTool tool);
+
   Future<void> appearance(BrowserAppearance appearance);
 
   Future<Uint8List> snapshot();
@@ -186,6 +188,11 @@ class BrowserPage extends ChangeNotifier {
 
   List<BridgePreviewElement> get pickedElements =>
       _selection?.elements ?? const [];
+
+  BrowserPickTargets get pickTargets =>
+      _selection?.targets ?? (elements: 0, regions: 0, strokes: 0);
+
+  BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
@@ -316,6 +323,11 @@ class BrowserPage extends ChangeNotifier {
     await _call('end annotating', _engine.stopPick);
   }
 
+  Future<void> setPickTool(BrowserPickTool tool) async {
+    if (_disposed || !_picking) return;
+    await _call('choose the annotation tool', () => _engine.pickTool(tool));
+  }
+
   void submitPick({required String comment, required bool send}) {
     final url = _status.url;
     final selection = _selection;
@@ -323,7 +335,7 @@ class BrowserPage extends ChangeNotifier {
         !_picking ||
         url == null ||
         selection == null ||
-        selection.elements.isEmpty ||
+        browserTargetSummary(selection.targets).isEmpty ||
         comment.length > browserCommentMax) {
       return;
     }
@@ -332,6 +344,8 @@ class BrowserPage extends ChangeNotifier {
       pageTitle: selection.pageTitle,
       comment: comment.trim(),
       elements: selection.elements,
+      regionCount: selection.regions.length,
+      strokeCount: selection.strokes.length,
     );
     _endPick();
     unawaited(_call('end annotating', _engine.stopPick));

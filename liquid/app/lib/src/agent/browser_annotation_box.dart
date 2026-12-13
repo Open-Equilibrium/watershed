@@ -16,12 +16,14 @@ class BrowserAnnotationBox extends StatefulWidget {
   const BrowserAnnotationBox({
     super.key,
     required this.elements,
+    required this.targets,
     required this.onAttach,
     required this.onSend,
     required this.onCancel,
   });
 
   final List<BridgePreviewElement> elements;
+  final BrowserPickTargets targets;
   final ValueChanged<String> onAttach;
   final ValueChanged<String> onSend;
   final VoidCallback onCancel;
@@ -48,7 +50,10 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
   @override
   void didUpdateWidget(BrowserAnnotationBox old) {
     super.didUpdateWidget(old);
-    if (!identical(old.elements, widget.elements)) _arm();
+    if (!identical(old.elements, widget.elements) ||
+        old.targets != widget.targets) {
+      _arm();
+    }
   }
 
   void _arm() {
@@ -104,6 +109,15 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
                   children: [
                     for (final element in widget.elements)
                       _ElementRow(element: element),
+                    if (widget.targets.regions + widget.targets.strokes > 0)
+                      Text(
+                        browserTargetSummary((
+                          elements: 0,
+                          regions: widget.targets.regions,
+                          strokes: widget.targets.strokes,
+                        )),
+                        style: TextStyle(color: ws.textMuted),
+                      ),
                   ],
                 ),
               ),
@@ -167,4 +181,34 @@ class _ElementRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class BrowserAnnotationTools extends StatelessWidget {
+  const BrowserAnnotationTools({
+    super.key,
+    required this.tool,
+    required this.onTool,
+  });
+
+  final BrowserPickTool tool;
+  final ValueChanged<BrowserPickTool> onTool;
+
+  @override
+  Widget build(BuildContext context) => FloatingPanel(
+    padding: const EdgeInsets.all(WsMetrics.space1),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final candidate in BrowserPickTool.values)
+          Tooltip(
+            message: candidate.tooltip,
+            child: GhostButton(
+              label: candidate.label,
+              on: candidate == tool,
+              onPressed: () => onTool(candidate),
+            ),
+          ),
+      ],
+    ),
+  );
 }

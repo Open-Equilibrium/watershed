@@ -13864,13 +13864,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgePreviewAnnotation(
       pageUrl: dco_decode_String(arr[0]),
       pageTitle: dco_decode_opt_String(arr[1]),
       comment: dco_decode_String(arr[2]),
       elements: dco_decode_list_bridge_preview_element(arr[3]),
+      regionCount: dco_decode_u_32(arr[4]),
+      strokeCount: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -20239,11 +20241,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_pageTitle = sse_decode_opt_String(deserializer);
     var var_comment = sse_decode_String(deserializer);
     var var_elements = sse_decode_list_bridge_preview_element(deserializer);
+    var var_regionCount = sse_decode_u_32(deserializer);
+    var var_strokeCount = sse_decode_u_32(deserializer);
     return BridgePreviewAnnotation(
       pageUrl: var_pageUrl,
       pageTitle: var_pageTitle,
       comment: var_comment,
       elements: var_elements,
+      regionCount: var_regionCount,
+      strokeCount: var_strokeCount,
     );
   }
 
@@ -27711,6 +27717,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.pageTitle, serializer);
     sse_encode_String(self.comment, serializer);
     sse_encode_list_bridge_preview_element(self.elements, serializer);
+    sse_encode_u_32(self.regionCount, serializer);
+    sse_encode_u_32(self.strokeCount, serializer);
   }
 
   @protected

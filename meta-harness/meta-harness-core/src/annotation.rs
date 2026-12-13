@@ -10,6 +10,10 @@ pub struct PreviewAnnotation {
     pub page_title: Option<String>,
     pub comment: String,
     pub elements: Vec<PreviewElement>,
+    #[serde(default)]
+    pub region_count: u32,
+    #[serde(default)]
+    pub stroke_count: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -61,9 +65,16 @@ pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
         "pageUrl": clamp(&annotation.page_url, SHORT_MAX),
         "pageTitle": annotation.page_title.as_deref().map(|title| clamp(title, SHORT_MAX)),
         "comment": truncated(annotation.comment.trim(), COMMENT_MAX, TRUNCATED),
-        "targetSummary": summary(kept.len()),
+        "targetSummary": summary(kept.len(), annotation),
         "styleChanges": [],
+        "styleChangeDetails": [],
     });
+    if annotation.region_count > 0 {
+        record["regionCount"] = annotation.region_count.into();
+    }
+    if annotation.stroke_count > 0 {
+        record["strokeCount"] = annotation.stroke_count.into();
+    }
     if !kept.is_empty() {
         record["elements"] = kept.iter().map(|(_, details)| details.clone()).collect();
         record["elementIds"] = kept
@@ -123,12 +134,17 @@ fn element_details(element: &PreviewElement, annotation: &PreviewAnnotation) -> 
     }))
 }
 
-fn summary(elements: usize) -> String {
-    match elements {
-        0 => String::new(),
-        1 => "1 selected element".to_owned(),
-        count => format!("{count} selected elements"),
-    }
+fn summary(elements: usize, annotation: &PreviewAnnotation) -> String {
+    [
+        (elements, "selected element"),
+        (annotation.region_count as usize, "marked region"),
+        (annotation.stroke_count as usize, "drawing"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, noun)| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 fn normalized(text: &str) -> String {
