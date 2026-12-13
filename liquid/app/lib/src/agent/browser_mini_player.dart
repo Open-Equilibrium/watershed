@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_tab.dart';
 
 const _gap = 12.0;
 const _radius = 12.0;
@@ -159,7 +160,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(_radius),
-                child: widget.page.view,
+                child: BrowserPageView(page: widget.page),
               ),
             ),
           ),
@@ -182,6 +183,27 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      ListenableBuilder(
+                        listenable: widget.page,
+                        builder: (context, _) => LiquidIconButton(
+                          icon: LucideIcons.pictureInPicture2,
+                          on: widget.page.separate,
+                          tooltip: widget.page.separate
+                              ? 'Close separate window'
+                              : 'Pop into separate window',
+                          semanticsLabel: widget.page.separate
+                              ? 'Close popped-out preview'
+                              : 'Pop preview into separate window',
+                          disabledReason: 'Open a page first.',
+                          onPressed: widget.page.status.url == null
+                              ? null
+                              : () => unawaited(
+                                  widget.page.separate
+                                      ? widget.page.closeSeparate()
+                                      : widget.page.openSeparate(),
+                                ),
+                        ),
+                      ),
                       LiquidIconButton(
                         icon: LucideIcons.panelRightOpen,
                         tooltip: 'Open preview in right panel',

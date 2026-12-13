@@ -165,6 +165,87 @@ void main() {
     expect(errors.single, startsWith('Could not open DevTools'));
   });
 
+  bool pageShown() =>
+      find.byKey(const Key('browser view')).evaluate().isNotEmpty;
+
+  testWidgets('Open separate preview window moves the page into its own '
+      'window once the Browser has let go of it, and Close brings it '
+      'back', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com'), title: 'Example'),
+    );
+    final shownWhenAsked = <bool>[];
+    engine.onSeparate = (open) => shownWhenAsked.add(pageShown());
+    await openMenu(tester);
+    await tap(tester, find.text('Open separate preview window'));
+    expect(engine.separates, [(true, 'Example')]);
+    expect(shownWhenAsked, [false]);
+    expect(pageShown(), isFalse);
+    expectOne(find.text('This page is open in a separate preview window.'));
+
+    await openMenu(tester);
+    await tap(tester, find.text('Close separate preview window').last);
+    expect(engine.separates.last, (false, null));
+    expect(pageShown(), isTrue);
+  });
+
+  testWidgets('closing the separate window brings the page back, and the '
+      'placeholder\'s button closes it too', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await openMenu(tester);
+    await tap(tester, find.text('Open separate preview window'));
+    engine.closeSeparate();
+    await tester.pumpAndSettle();
+    expect(pageShown(), isTrue);
+    expect(engine.separates, hasLength(1));
+
+    await openMenu(tester);
+    await tap(tester, find.text('Open separate preview window'));
+    await tap(
+      tester,
+      find.widgetWithText(GhostButton, 'Close separate preview window'),
+    );
+    expect(engine.separates.last, (false, null));
+    expect(pageShown(), isTrue);
+  });
+
+  testWidgets('a separate window that cannot open leaves the page in the '
+      'Browser and says so', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.separateError = StateError('no view');
+    await openMenu(tester);
+    await tap(tester, find.text('Open separate preview window'));
+    expect(pageShown(), isTrue);
+    expect(
+      errors.single,
+      startsWith(
+        'Could not open the separate preview '
+        'window',
+      ),
+    );
+  });
+
+  testWidgets('a page in a separate window ends pick mode and cannot be '
+      'annotated, and disposing the page closes its window', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openMenu(tester);
+    await tap(tester, find.text('Open separate preview window'));
+    expect(page.picking, isFalse);
+    expect(engine.stopPicks, 1);
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    expect(page.picking, isFalse);
+
+    await tester.pumpWidget(const SizedBox());
+    page.dispose();
+    expect(engine.separates.last, (false, null));
+  });
+
   testWidgets('⌘R reloads and ⌘L selects the address, from the Browser and '
       'from the page', (tester) async {
     await show(tester);

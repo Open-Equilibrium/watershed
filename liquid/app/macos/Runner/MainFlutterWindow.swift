@@ -31,9 +31,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    FlutterMethodChannel(
-      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler { [weak flutterViewController] call, result in
+    browserChannel = FlutterMethodChannel(
+      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    browserChannel?.setMethodCallHandler { [weak flutterViewController] call, result in
       guard let registry = flutterViewController else {
         return result(FlutterError(code: "gone", message: "The window closed.", details: nil))
       }
@@ -519,6 +519,30 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
   }
 }
 
+private var browserChannel: FlutterMethodChannel?
+private var separates: [Int64: SeparatePreview] = [:]
+
+private func openSeparate(
+  _ webView: WKWebView, id: Int64, title: String?, result: @escaping FlutterResult,
+  tries: Int = 100
+) {
+  if separates[id] != nil { return result(nil) }
+  guard webView.superview == nil else {
+    if tries == 0 {
+      return result(
+        FlutterError(code: "separate", message: "The Browser still shows the page.", details: nil))
+    }
+    return DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+      openSeparate(webView, id: id, title: title, result: result, tries: tries - 1)
+    }
+  }
+  separates[id] = SeparatePreview(webView: webView, title: title) {
+    separates[id] = nil
+    browserChannel?.invokeMethod("separateClosed", arguments: ["id": id])
+  }
+  result(nil)
+}
+
 private func browserCall(
   _ call: FlutterMethodCall, registry: FlutterPluginRegistry, result: @escaping FlutterResult
 ) {
@@ -536,6 +560,13 @@ private func browserCall(
     default: webView.appearance = nil
     }
     result(nil)
+  case "separate":
+    if args["open"] as? Bool == true {
+      openSeparate(webView, id: id, title: args["title"] as? String, result: result)
+    } else {
+      separates.removeValue(forKey: id)?.close()
+      result(nil)
+    }
   case "snapshot":
     let configuration = WKSnapshotConfiguration()
     if let crop = args["rect"] as? [Double], crop.count == 4 {
