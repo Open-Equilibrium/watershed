@@ -332,7 +332,7 @@ impl Git {
                 .map(|t| t["projectId"].clone()),
             None => projects
                 .iter()
-                .find(|p| p["workspaceRoot"] == self.cwd.as_str())
+                .find(|p| p["workspaceRoot"] == self.cwd.as_str() && p["deletedAt"].is_null())
                 .map(|p| p["id"].clone()),
         }
         .ok_or("T3 has no project for this checkout")?;
