@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../highlight.dart';
 import '../menu.dart';
 import '../rust/api/files.dart';
@@ -53,6 +55,8 @@ class FilesController extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+typedef _TreeRow = ({BridgePathEntry entry, int depth});
 
 bool _isMarkdown(String path) {
   final lower = path.toLowerCase();
@@ -138,6 +142,8 @@ class _FilesPanelState extends State<FilesPanel> {
   late SessionBackend _readFrom = widget.session;
   VoidCallback? _flushEditor;
   int? _pendingLine;
+  final _picked = <String>{};
+  String? _anchor;
   bool _unavailable = false;
   late Future<BridgeFileShell?> _shell = _readShell();
   late Future<List<String>> _editors = _readEditors();
@@ -393,10 +399,7 @@ class _FilesPanelState extends State<FilesPanel> {
     setState(() {});
   }
 
-  List<({BridgePathEntry entry, int depth})> _rows(
-    String directory,
-    int depth,
-  ) => [
+  List<_TreeRow> _rows(String directory, int depth) => [
     for (final entry in _children[directory] ?? const <BridgePathEntry>[]) ...[
       (entry: entry, depth: depth),
       if (entry.directory && _open.contains(entry.path))
@@ -435,25 +438,64 @@ class _FilesPanelState extends State<FilesPanel> {
       itemBuilder: (context, index) {
         final (:entry, :depth) = rows[index];
         final name = _baseName(entry.path);
+        final dragged = _picked.contains(entry.path)
+            ? [
+                for (final row in rows)
+                  if (_picked.contains(row.entry.path)) row.entry.path,
+              ]
+            : [entry.path];
         return Draggable<FileMention>(
           affinity: Axis.horizontal,
-          data: FileMention(fileMention(entry.path)),
+          data: FileMention(dragged.map(fileMention).join(' ')),
+          onDragEnd: (_) => setState(_picked.clear),
           feedback: Material(
             color: ws.surface,
             borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             child: Padding(
               padding: const EdgeInsets.all(WsMetrics.space2),
-              child: Text(name, style: TextStyle(color: ws.text)),
+              child: Text(
+                dragged.length == 1 ? name : plural(dragged.length, 'file'),
+                style: TextStyle(color: ws.text),
+              ),
             ),
           ),
           child: GestureDetector(
             onSecondaryTapUp: (details) =>
                 unawaited(_menu(entry, details.globalPosition)),
-            child: _row(context, entry, depth, name),
+            child: _row(context, entry, depth, name, rows),
           ),
         );
       },
     );
+  }
+
+  void _tap(BridgePathEntry entry, List<_TreeRow> rows) {
+    final keys = HardwareKeyboard.instance;
+    final paths = [for (final row in rows) row.entry.path];
+    final from = _anchor == null ? -1 : paths.indexOf(_anchor!);
+    final to = paths.indexOf(entry.path);
+    if (keys.isShiftPressed && from >= 0 && to >= 0) {
+      setState(
+        () => _picked
+          ..clear()
+          ..addAll(paths.sublist(math.min(from, to), math.max(from, to) + 1)),
+      );
+      return;
+    }
+    if (keys.isMetaPressed || keys.isControlPressed) {
+      setState(() {
+        if (!_picked.remove(entry.path)) _picked.add(entry.path);
+        _anchor = entry.path;
+      });
+      return;
+    }
+    setState(() {
+      _picked
+        ..clear()
+        ..add(entry.path);
+      _anchor = entry.path;
+    });
+    entry.directory ? _toggle(entry) : widget.files.open(entry.path);
   }
 
   Widget _row(
@@ -461,12 +503,14 @@ class _FilesPanelState extends State<FilesPanel> {
     BridgePathEntry entry,
     int depth,
     String name,
+    List<_TreeRow> rows,
   ) {
     final ws = context.ws;
-    final selected = !entry.directory && entry.path == widget.files.path;
+    final selected =
+        _picked.contains(entry.path) ||
+        (!entry.directory && entry.path == widget.files.path);
     return InkWell(
-      onTap: () =>
-          entry.directory ? _toggle(entry) : widget.files.open(entry.path),
+      onTap: () => _tap(entry, rows),
       child: Container(
         height: WsMetrics.rowMenu,
         padding: EdgeInsets.only(

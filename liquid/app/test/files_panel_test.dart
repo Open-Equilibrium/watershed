@@ -247,6 +247,47 @@ void main() {
     expect(dropped, '@README.md');
   });
 
+  testWidgets('files picked with Shift or Command drag as one set of '
+      'mentions, and the pick clears after the drop', (tester) async {
+    final session = FakeSession()
+      ..files.addAll({'a.md': 'a', 'b.md': 'b', 'c.md': 'c', 'd.md': 'd'});
+    final dropped = <String>[];
+    await _pump(
+      tester,
+      session,
+      FilesController(),
+      beside: DragTarget<FileMention>(
+        onAcceptWithDetails: (details) => dropped.add(details.data.text),
+        builder: (context, _, _) =>
+            const SizedBox(key: Key('drop'), width: 100, height: 100),
+      ),
+    );
+    Future<void> pick(String name, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.tap(find.text(name));
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> dragFrom(String name) async {
+      await tester.drag(
+        find.text(name),
+        tester.getCenter(find.byKey(const Key('drop'))) -
+            tester.getCenter(find.text(name)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('a.md'));
+    await tester.pumpAndSettle();
+    await pick('c.md', LogicalKeyboardKey.shiftLeft);
+    await pick('b.md', LogicalKeyboardKey.metaLeft);
+    await dragFrom('c.md');
+    await dragFrom('c.md');
+    await dragFrom('d.md');
+    expect(dropped, ['@a.md @c.md', '@c.md', '@d.md']);
+  });
+
   testWidgets('a notebook shows its cells and saved outputs, 20 at a time', (
     tester,
   ) async {
