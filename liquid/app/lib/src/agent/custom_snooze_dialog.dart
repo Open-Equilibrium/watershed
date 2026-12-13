@@ -101,11 +101,14 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
         ),
         if (_mode == _Mode.date) ...[
           Text('Date', style: muted),
-          CalendarDatePicker(
-            initialDate: _day,
-            firstDate: DateUtils.dateOnly(widget.now),
-            lastDate: widget.now.add(const Duration(days: 365 * 5)),
-            onDateChanged: (day) => setState(() => _day = day),
+          Shortcuts(
+            shortcuts: activateKeys,
+            child: CalendarDatePicker(
+              initialDate: _day,
+              firstDate: DateUtils.dateOnly(widget.now),
+              lastDate: widget.now.add(const Duration(days: 365 * 5)),
+              onDateChanged: (day) => setState(() => _day = day),
+            ),
           ),
           TextField(
             key: const Key('snooze time'),

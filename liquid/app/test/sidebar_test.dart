@@ -227,6 +227,28 @@ void main() {
     expect(host.openedRoots, [acmeRoot, '/work/web']);
   });
 
+  testWidgets('Enter on a day of the custom snooze picks that day', (
+    tester,
+  ) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Snooze'));
+    await tap(tester, find.text('Custom…'));
+    await tap(tester, find.byTooltip('Next month'));
+    Focus.of(tester.element(find.text('15'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(host.calls, isEmpty);
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Snooze'));
+    final until = DateTime.fromMillisecondsSinceEpoch(
+      int.parse(host.calls.single.split(' ').last),
+    );
+    expect(until.day, 15);
+  });
+
   testWidgets('a custom snooze takes no more digits than a date can hold', (
     tester,
   ) async {
