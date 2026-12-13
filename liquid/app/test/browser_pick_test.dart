@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,10 @@ BridgePreviewAnnotation annotationOf({
   regionCount: 0,
   strokeCount: 0,
 );
+
+const captureFailed =
+    'Could not capture the picked element. '
+    'The annotation was kept without the screenshot.';
 
 void main() {
   late FakeBrowserEngine engine;
@@ -167,6 +172,63 @@ void main() {
     expect(annotation.elements, isEmpty);
     expect((annotation.regionCount, annotation.strokeCount), (1, 2));
   });
+
+  test('Attach captures the targets with 20 points around them while they '
+      'are still marked, and hands the picture over named for the '
+      'annotation', () async {
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection(regions: [pickedRect]));
+    await pumpEventQueue();
+    await page.submitPick(comment: 'Align these.', send: false);
+    await pumpEventQueue();
+
+    expect(engine.crops, [
+      (crop: const Rect.fromLTRB(-12, -4, 228, 160), picking: true),
+    ]);
+    expect(engine.stopPicks, 1);
+    final pick = annotated.single;
+    expect(pick.screenshot, isNotEmpty);
+    expect(
+      pick.annotation.screenshot,
+      matches(RegExp(r'^preview-annotation-[a-z0-9]+\.png$')),
+    );
+  });
+
+  test('a failed capture keeps the annotation without its screenshot, and '
+      'says so as T3 does', () async {
+    final failures = <String>[];
+    page.failures.listen(failures.add);
+    engine.snapshotError = StateError('off screen');
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    await page.submitPick(comment: 'Make this larger.', send: false);
+    await pumpEventQueue();
+
+    expect(annotated.single.annotation.screenshot, isNull);
+    expect(annotated.single.screenshot, isNull);
+    expect(failures, [captureFailed]);
+  });
+
+  test(
+    'a pick cancelled while its screenshot is taken attaches nothing',
+    () async {
+      engine.snapshotGate = Completer();
+      await page.startPick(testPalette);
+      engine.postPick(pickSelection());
+      await pumpEventQueue();
+      final submitting = page.submitPick(comment: '', send: false);
+      expect(page.capturingPick, isTrue);
+      page.submitPick(comment: 'Twice.', send: false);
+      await page.cancelPick();
+      engine.snapshotGate!.complete();
+      await submitting;
+      await pumpEventQueue();
+      expect(annotated, isEmpty);
+      expect(engine.crops, hasLength(1));
+      expect(page.capturingPick, isFalse);
+    },
+  );
 
   test('the page reports the tool in use, and choosing a tool asks the '
       'page', () async {

@@ -16339,6 +16339,7 @@ impl SseDecode for crate::api::session::BridgePreviewAnnotation {
             <Vec<crate::api::session::BridgePreviewElement>>::sse_decode(deserializer);
         let mut var_regionCount = <u32>::sse_decode(deserializer);
         let mut var_strokeCount = <u32>::sse_decode(deserializer);
+        let mut var_screenshot = <Option<String>>::sse_decode(deserializer);
         return crate::api::session::BridgePreviewAnnotation {
             page_url: var_pageUrl,
             page_title: var_pageTitle,
@@ -16346,6 +16347,7 @@ impl SseDecode for crate::api::session::BridgePreviewAnnotation {
             elements: var_elements,
             region_count: var_regionCount,
             stroke_count: var_strokeCount,
+            screenshot: var_screenshot,
         };
     }
 }
@@ -26623,6 +26625,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePreviewAnnotat
             self.elements.into_into_dart().into_dart(),
             self.region_count.into_into_dart().into_dart(),
             self.stroke_count.into_into_dart().into_dart(),
+            self.screenshot.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -32267,6 +32270,7 @@ impl SseEncode for crate::api::session::BridgePreviewAnnotation {
         <Vec<crate::api::session::BridgePreviewElement>>::sse_encode(self.elements, serializer);
         <u32>::sse_encode(self.region_count, serializer);
         <u32>::sse_encode(self.stroke_count, serializer);
+        <Option<String>>::sse_encode(self.screenshot, serializer);
     }
 }
 

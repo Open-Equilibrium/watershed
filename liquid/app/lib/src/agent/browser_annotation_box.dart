@@ -17,6 +17,7 @@ class BrowserAnnotationBox extends StatefulWidget {
     super.key,
     required this.elements,
     required this.targets,
+    this.capturing = false,
     required this.onAttach,
     required this.onSend,
     required this.onCancel,
@@ -24,6 +25,7 @@ class BrowserAnnotationBox extends StatefulWidget {
 
   final List<BridgePreviewElement> elements;
   final BrowserPickTargets targets;
+  final bool capturing;
   final ValueChanged<String> onAttach;
   final ValueChanged<String> onSend;
   final VoidCallback onCancel;
@@ -140,10 +142,10 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
             Align(
               alignment: Alignment.centerRight,
               child: Tooltip(
-                message: 'Attach annotation (Enter). Send with Cmd/Ctrl+Enter.',
+                message: 'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
                 child: PrimaryButton(
                   key: const Key('browser annotation attach'),
-                  label: 'Attach',
+                  label: widget.capturing ? 'Capturing…' : 'Attach',
                   onPressed: _attach,
                 ),
               ),

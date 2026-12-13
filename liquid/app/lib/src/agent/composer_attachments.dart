@@ -101,6 +101,19 @@ class ComposerAttachments extends ChangeNotifier {
 
   bool get canSend => !uploading && !failed;
 
+  Future<void> get settled {
+    if (!uploading) return Future.value();
+    final done = Completer<void>();
+    void check() {
+      if (uploading || done.isCompleted) return;
+      removeListener(check);
+      done.complete();
+    }
+
+    addListener(check);
+    return done.future;
+  }
+
   bool elsewhere(String? address) =>
       _items.any((item) => item.address != address);
 

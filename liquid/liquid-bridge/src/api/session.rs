@@ -74,6 +74,7 @@ pub struct BridgePreviewAnnotation {
     pub elements: Vec<BridgePreviewElement>,
     pub region_count: u32,
     pub stroke_count: u32,
+    pub screenshot: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,6 +108,7 @@ impl From<BridgePreviewAnnotation> for PreviewAnnotation {
                 .collect(),
             region_count: annotation.region_count,
             stroke_count: annotation.stroke_count,
+            screenshot: annotation.screenshot,
         }
     }
 }

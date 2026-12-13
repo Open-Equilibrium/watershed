@@ -194,6 +194,9 @@ class SessionState {
       };
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
+  final attachPictures = ValueNotifier<List<({String name, Uint8List bytes})>>(
+    const [],
+  );
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::util::{TRUNCATED, clamp, collapse, prefix, truncated, units};
+use crate::{Attachment, AttachmentKind};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +15,8 @@ pub struct PreviewAnnotation {
     pub region_count: u32,
     #[serde(default)]
     pub stroke_count: u32,
+    #[serde(default)]
+    pub screenshot: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -44,7 +47,27 @@ const HTML_MAX: usize = 4_000;
 const STYLES_MAX: usize = 4_000;
 const ELEMENTS_MAX: usize = 50;
 
-pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
+pub(crate) fn screenshot(
+    annotation: &PreviewAnnotation,
+    attachments: &[Attachment],
+) -> Option<Value> {
+    let name = annotation.screenshot.as_deref()?;
+    let shot = attachments
+        .iter()
+        .find(|attachment| attachment.kind == AttachmentKind::Image && attachment.name == name)?;
+    Some(json!({
+        "version": 1,
+        "contextId": crate::t3::fresh_id("image"),
+        "kind": "image",
+        "label": prefix(&shot.name, LABEL_MAX),
+        "attachmentId": shot.id,
+        "name": shot.name,
+        "mimeType": shot.mime_type,
+        "sizeBytes": shot.size_bytes,
+    }))
+}
+
+pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) -> (String, Value) {
     let id = crate::t3::fresh_id("preview-annotation");
     let label = label(annotation);
     let reference = format!("[{label}](t3-context://v1/preview-annotation/{id})");
@@ -69,6 +92,9 @@ pub(crate) fn entry(annotation: &PreviewAnnotation) -> (String, Value) {
         "styleChanges": [],
         "styleChangeDetails": [],
     });
+    if let Some(image) = screenshot {
+        record["screenshotContextId"] = image["contextId"].clone();
+    }
     if annotation.region_count > 0 {
         record["regionCount"] = annotation.region_count.into();
     }

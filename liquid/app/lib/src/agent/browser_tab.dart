@@ -647,13 +647,12 @@ class _BrowserTabState extends State<BrowserTab> {
                       child: BrowserAnnotationBox(
                         elements: widget.page.pickedElements,
                         targets: widget.page.pickTargets,
-                        onAttach: (comment) => widget.page.submitPick(
-                          comment: comment,
-                          send: false,
+                        capturing: widget.page.capturingPick,
+                        onAttach: (comment) => unawaited(
+                          widget.page.submitPick(comment: comment, send: false),
                         ),
-                        onSend: (comment) => widget.page.submitPick(
-                          comment: comment,
-                          send: true,
+                        onSend: (comment) => unawaited(
+                          widget.page.submitPick(comment: comment, send: true),
                         ),
                         onCancel: () => unawaited(widget.page.cancelPick()),
                       ),

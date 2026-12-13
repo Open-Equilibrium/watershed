@@ -463,7 +463,7 @@ void main() {
       find.descendant(
         of: box,
         matching: find.byTooltip(
-          'Attach annotation (Enter). Send with Cmd/Ctrl+Enter.',
+          'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
         ),
       ),
       findsOneWidget,
@@ -474,6 +474,25 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  testWidgets('Attach reads Capturing… while the screenshot is taken', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    engine.snapshotGate = Completer();
+    await tester.pump(browserAnnotationArmDelay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expectOne(find.text('Capturing…'));
+    expect(annotated, isEmpty);
+    engine.snapshotGate!.complete();
+    await tester.pumpAndSettle();
+    expect(annotated.single.screenshot, isNotEmpty);
   });
 
   testWidgets('a refused address is a notice and loads nothing', (

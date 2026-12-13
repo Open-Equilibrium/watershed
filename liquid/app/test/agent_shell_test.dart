@@ -736,7 +736,7 @@ void main() {
     await attachPick(tester, engines, comment: 'Make this larger.');
     await typeInComposer(tester, 'Please fix it');
     await tap(tester, find.text('Submit message'));
-    expect(actions(), contains('send Please fix it'));
+    expect(actions(), contains('send Please fix it attachments=att-1'));
     expect(
       project.session.previewAnnotations.single.comment,
       'Make this larger.',
@@ -833,10 +833,13 @@ void main() {
       'Make this larger.',
     );
     await chord(tester, LogicalKeyboardKey.enter);
-    expect(actions(), contains('send Please fix it'));
+    expect(actions(), contains('send Please fix it attachments=att-1'));
+    final sent = project.session.previewAnnotations.single;
+    expect(sent.comment, 'Make this larger.');
     expect(
-      project.session.previewAnnotations.single.comment,
-      'Make this larger.',
+      project.calls,
+      contains(startsWith('upload ${sent.screenshot} image image/png')),
+      reason: 'the screenshot is uploaded under the name the annotation keeps',
     );
     expectNone(find.text('Make this larger.'));
   });
@@ -876,7 +879,7 @@ void main() {
     await show(tester, browser: recording(engines));
     await attachPick(tester, engines, comment: 'Make this larger.');
     await tap(tester, find.text('Submit message'));
-    expect(actions().last, 'send $attachmentOnlyPrompt');
+    expect(actions().last, 'send $attachmentOnlyPrompt attachments=att-1');
     expect(project.session.previewAnnotations, hasLength(1));
   });
 

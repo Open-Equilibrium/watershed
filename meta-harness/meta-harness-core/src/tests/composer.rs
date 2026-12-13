@@ -1,4 +1,7 @@
-use crate::{PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment, composer};
+use crate::{
+    Attachment, AttachmentKind, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment,
+    composer,
+};
 
 fn element(id: usize, html: &str) -> PreviewElement {
     PreviewElement {
@@ -24,7 +27,54 @@ fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation
         elements,
         region_count: 0,
         stroke_count: 0,
+        screenshot: None,
     }
+}
+
+#[test]
+fn a_screenshot_rides_as_t3s_image_record_only_while_its_attachment_is_sent() {
+    let shot = Attachment {
+        kind: AttachmentKind::Image,
+        id: "upload-1".to_owned(),
+        name: "preview-annotation-1.png".to_owned(),
+        mime_type: "image/png".to_owned(),
+        size_bytes: 42,
+    };
+    let pictured = PreviewAnnotation {
+        screenshot: Some(shot.name.clone()),
+        ..annotation("Move this.", vec![element(0, "<div></div>")])
+    };
+    let (text, context) = composer::message(
+        "Fix it",
+        &[],
+        std::slice::from_ref(&pictured),
+        std::slice::from_ref(&shot),
+    )
+    .unwrap();
+    let records = context.unwrap()["records"].as_array().unwrap().clone();
+    let image = records.iter().find(|r| r["kind"] == "image").unwrap();
+    assert_eq!(image["attachmentId"], "upload-1");
+    assert_eq!(image["name"], "preview-annotation-1.png");
+    assert_eq!(image["label"], "preview-annotation-1.png");
+    assert_eq!(image["mimeType"], "image/png");
+    assert_eq!(image["sizeBytes"], 42);
+    let annotated = records
+        .iter()
+        .find(|r| r["kind"] == "preview-annotation")
+        .unwrap();
+    assert_eq!(annotated["screenshotContextId"], image["contextId"]);
+    assert!(
+        !text.contains("t3-context://v1/image/"),
+        "T3 links the screenshot through the annotation, not the message text"
+    );
+
+    let (_, context) = composer::message("", &[], std::slice::from_ref(&pictured), &[]).unwrap();
+    let records = &context.unwrap()["records"];
+    assert_eq!(records.as_array().unwrap().len(), 1);
+    assert!(
+        records[0].get("screenshotContextId").is_none(),
+        "a screenshot removed from the composer is not referenced"
+    );
 }
 
 #[test]
@@ -38,7 +88,7 @@ fn regions_and_drawings_reach_the_record_as_t3_counts_them() {
         region_count: 1,
         ..annotation("", vec![element(0, "<div></div>")])
     };
-    let (_, context) = composer::message("", &[], &[marked, mixed]).unwrap();
+    let (_, context) = composer::message("", &[], &[marked, mixed], &[]).unwrap();
     let records = &context.unwrap()["records"];
     assert_eq!(records[0]["targetSummary"], "2 marked regions, 1 drawing");
     assert_eq!(records[0]["regionCount"], 2);
@@ -60,7 +110,7 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
         &"x".repeat(9_000),
         (0..51).map(|id| element(id, "<div></div>")).collect(),
     );
-    let (_, context) = composer::message("", &[], std::slice::from_ref(&long)).unwrap();
+    let (_, context) = composer::message("", &[], std::slice::from_ref(&long), &[]).unwrap();
     let record = &context.unwrap()["records"][0];
     assert_eq!(
         record["comment"].as_str().unwrap().encode_utf16().count(),
@@ -82,14 +132,14 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
     );
 
     let many = vec![annotation("", Vec::new()); 201];
-    assert!(composer::message("", &[], &many).is_err());
+    assert!(composer::message("", &[], &many, &[]).is_err());
 
     let html = "x".repeat(8_000);
     let heavy = (0..45)
         .map(|_| annotation("", (0..50).map(|id| element(id, &html)).collect()))
         .collect::<Vec<_>>();
     assert!(
-        composer::message("", &[], &heavy).is_err(),
+        composer::message("", &[], &heavy, &[]).is_err(),
         "a message refuses more than 16,000,000 serialized characters of records"
     );
 }
@@ -98,8 +148,13 @@ fn a_message_keeps_within_the_record_limits_t3_enforces() {
 fn an_element_id_keeps_within_t3s_short_string_limit() {
     let mut target = element(0, "<div></div>");
     target.id = "e".repeat(3_000);
-    let (_, context) =
-        composer::message("", &[], std::slice::from_ref(&annotation("", vec![target]))).unwrap();
+    let (_, context) = composer::message(
+        "",
+        &[],
+        std::slice::from_ref(&annotation("", vec![target])),
+        &[],
+    )
+    .unwrap();
     let id = context.unwrap()["records"][0]["elementIds"][0]
         .as_str()
         .unwrap()
@@ -125,7 +180,7 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
         diff: "y".repeat(40_000),
         fence_language: Some("l".repeat(100)),
     };
-    let (_, context) = composer::message("", std::slice::from_ref(&long), &[]).unwrap();
+    let (_, context) = composer::message("", std::slice::from_ref(&long), &[], &[]).unwrap();
     let record = &context.unwrap()["records"][0];
     for (field, max) in [
         ("sectionId", 255),
@@ -156,6 +211,7 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
                 end_index: 2,
                 ..long.clone()
             }],
+            &[],
             &[]
         )
         .is_err(),
@@ -168,6 +224,7 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
                 section_id: String::new(),
                 ..long
             }],
+            &[],
             &[]
         )
         .is_err(),

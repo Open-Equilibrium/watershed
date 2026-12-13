@@ -11,7 +11,17 @@ extension SessionActions on SessionState {
   String? get composerAddress =>
       _session == null ? startAddress : sessionAddress;
 
-  void annotate(BridgePreviewAnnotation annotation, {required bool send}) {
+  void annotate(
+    BridgePreviewAnnotation annotation, {
+    required bool send,
+    Uint8List? screenshot,
+  }) {
+    if ((annotation.screenshot, screenshot) case (final name?, final bytes?)) {
+      attachPictures.value = [
+        ...attachPictures.value,
+        (name: name, bytes: bytes),
+      ];
+    }
     _setPending(_session?.id, [...annotations.value, annotation]);
     if (send) annotationSend.value++;
   }

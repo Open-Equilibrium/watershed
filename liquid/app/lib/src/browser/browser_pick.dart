@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui';
 
 import '../rust/api/session.dart';
 
@@ -51,6 +53,19 @@ final class BrowserPickSelection extends BrowserPick {
   final List<BridgePreviewRect> regions;
   final List<BridgePreviewRect> strokes;
 
+  Rect? get bounds {
+    final rects = [
+      for (final element in elements) element.rect,
+      ...regions,
+      ...strokes,
+    ];
+    if (rects.isEmpty) return null;
+    return rects
+        .map((r) => Rect.fromLTWH(r.x, r.y, r.width, r.height))
+        .reduce((a, b) => a.expandToInclude(b))
+        .inflate(20);
+  }
+
   BrowserPickTargets get targets => (
     elements: elements.length,
     regions: regions.length,
@@ -72,10 +87,15 @@ String browserTargetSummary(BrowserPickTargets targets) =>
         .join(', ');
 
 final class BrowserPickSubmitted {
-  const BrowserPickSubmitted({required this.annotation, required this.send});
+  const BrowserPickSubmitted({
+    required this.annotation,
+    required this.send,
+    this.screenshot,
+  });
 
   final BridgePreviewAnnotation annotation;
   final bool send;
+  final Uint8List? screenshot;
 }
 
 String browserExcerpt(String html) {

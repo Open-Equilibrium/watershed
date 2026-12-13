@@ -1,5 +1,7 @@
 use super::*;
-use meta_harness_core::{Outgoing, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment};
+use meta_harness_core::{
+    AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment,
+};
 use serde_json::Value;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -12,6 +14,15 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         .await
         .unwrap();
     wait(&thread, completed(1)).await;
+    let shot = host
+        .upload_attachment(
+            AttachmentKind::Image,
+            "pixel.png",
+            "image/png",
+            b"\x89PNG\r\n\x1a\nattachment",
+        )
+        .await
+        .unwrap();
 
     let comment = ReviewComment {
         section_id: "turn:1".to_owned(),
@@ -43,6 +54,7 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         }],
         region_count: 1,
         stroke_count: 2,
+        screenshot: Some("pixel.png".to_owned()),
     };
     let bare = PreviewAnnotation {
         page_url: "http://localhost:3000/pricing".to_owned(),
@@ -51,6 +63,7 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         elements: Vec::new(),
         region_count: 0,
         stroke_count: 0,
+        screenshot: None,
     };
     thread
         .send_with(
@@ -59,7 +72,7 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
             Outgoing {
                 review_comments: vec![comment],
                 preview_annotations: vec![annotation, bare],
-                ..Outgoing::default()
+                attachments: vec![shot.clone()],
             },
         )
         .await
@@ -80,8 +93,8 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
     let records = message["context"]["records"].as_array().unwrap();
     assert_eq!(
         records.len(),
-        3,
-        "T3 keeps the review comment and both preview annotations with the message"
+        4,
+        "T3 keeps the review comment, both preview annotations and the screenshot's image record with the message"
     );
     let annotations: Vec<&Value> = records
         .iter()
@@ -93,6 +106,16 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
     assert_eq!(bare_record["targetSummary"], "");
     assert!(bare_record.get("elements").is_none());
     let stored = annotations[0];
+    let image = records
+        .iter()
+        .find(|r| r["kind"] == "image")
+        .expect("T3 keeps the screenshot's image record");
+    assert_eq!(
+        message["attachments"][0]["id"], image["attachmentId"],
+        "T3 rebinds the image record to the attachment it stores with the message"
+    );
+    assert_eq!(image["name"], json!(shot.name));
+    assert_eq!(stored["screenshotContextId"], image["contextId"]);
     assert_eq!(stored["label"], "Make this larger");
     assert_eq!(stored["pageUrl"], "http://localhost:3000/pricing");
     assert_eq!(stored["pageTitle"], "Pricing");

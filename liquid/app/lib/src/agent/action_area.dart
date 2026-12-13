@@ -255,6 +255,7 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
+    widget.state.attachPictures.addListener(_picturesRequested);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
@@ -300,6 +301,18 @@ class _ComposerState extends State<Composer> {
           MediaPlatform.fileSize(path)
               .then((size) => MediaSource.file(_nameOf(path), path, size)),
       ]).then(_addFiles),
+    );
+  }
+
+  void _picturesRequested() {
+    final pictures = widget.state.attachPictures.value;
+    if (pictures.isEmpty) return;
+    widget.state.attachPictures.value = const [];
+    unawaited(
+      _addFiles([
+        for (final picture in pictures)
+          MediaSource.bytes(picture.name, picture.bytes),
+      ]),
     );
   }
 
@@ -358,6 +371,7 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
+    widget.state.attachPictures.removeListener(_picturesRequested);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _attachments.dispose();
@@ -510,11 +524,15 @@ class _ComposerState extends State<Composer> {
     ).key(event);
   }
 
-  void _sendAnnotated() {
+  void _sendAnnotated() => unawaited(_sendWhenUploaded());
+
+  Future<void> _sendWhenUploaded() async {
     if (_editing != null) {
       widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
       return;
     }
+    await _attachments.settled;
+    if (!mounted) return;
     _send(steer: widget.state.status.value != RunStatus.idle && steerFirst);
   }
 
@@ -744,48 +762,61 @@ class _ComposerState extends State<Composer> {
                   Expanded(
                     child: Column(
                       children: [
-                        if (editing == null) ...[
-                          ValueListenableBuilder(
-                            valueListenable: state.diff.comments,
-                            builder: (context, comments, _) => comments.isEmpty
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: WsMetrics.space2,
-                                    ),
-                                    child: ChipRow(
-                                      items: comments,
-                                      label: reviewCommentLabel,
-                                      removeTooltip: 'Remove review comment',
-                                      maxWidth: double.infinity,
-                                      onRemove: (comment) => _keepReviews(
-                                        state,
-                                        comments,
-                                        removing: comment,
-                                      ),
-                                    ),
+                        if (editing == null)
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  ValueListenableBuilder(
+                                    valueListenable: state.diff.comments,
+                                    builder: (context, comments, _) =>
+                                        comments.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
+                                            ),
+                                            child: ChipRow(
+                                              items: comments,
+                                              label: reviewCommentLabel,
+                                              removeTooltip:
+                                                  'Remove review comment',
+                                              maxWidth: double.infinity,
+                                              onRemove: (comment) =>
+                                                  _keepReviews(
+                                                    state,
+                                                    comments,
+                                                    removing: comment,
+                                                  ),
+                                            ),
+                                          ),
                                   ),
-                          ),
-                          ValueListenableBuilder(
-                            valueListenable: state.annotations,
-                            builder: (context, annotations, _) =>
-                                annotations.isEmpty
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: WsMetrics.space2,
-                                    ),
-                                    child: ChipRow(
-                                      items: annotations,
-                                      label: browserAnnotationLabel,
-                                      removeTooltip: 'Remove annotation',
-                                      onRemove: (annotation) =>
-                                          state.removeAnnotations([annotation]),
-                                    ),
+                                  ValueListenableBuilder(
+                                    valueListenable: state.annotations,
+                                    builder: (context, annotations, _) =>
+                                        annotations.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
+                                            ),
+                                            child: ChipRow(
+                                              items: annotations,
+                                              label: browserAnnotationLabel,
+                                              removeTooltip:
+                                                  'Remove annotation',
+                                              onRemove: (annotation) =>
+                                                  state.removeAnnotations([
+                                                    annotation,
+                                                  ]),
+                                            ),
+                                          ),
                                   ),
+                                  AttachmentStrip(attachments: _attachments),
+                                ],
+                              ),
+                            ),
                           ),
-                          AttachmentStrip(attachments: _attachments),
-                        ],
                         Expanded(
                           child: CallbackShortcuts(
                             bindings: keys.bind({

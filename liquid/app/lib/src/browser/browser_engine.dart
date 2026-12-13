@@ -154,7 +154,7 @@ abstract interface class BrowserEngine {
 
   Future<void> appearance(BrowserAppearance appearance);
 
-  Future<Uint8List> snapshot();
+  Future<Uint8List> snapshot([Rect? crop]);
 
   Stream<String> get pickMessages;
 
@@ -178,6 +178,8 @@ class BrowserPage extends ChangeNotifier {
   DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
   var _picking = false;
+  var _capturingPick = false;
+  var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
   var _disposed = false;
@@ -185,6 +187,8 @@ class BrowserPage extends ChangeNotifier {
   BrowserStatus get status => _status;
 
   bool get picking => _picking;
+
+  bool get capturingPick => _capturingPick;
 
   List<BridgePreviewElement> get pickedElements =>
       _selection?.elements ?? const [];
@@ -328,15 +332,36 @@ class BrowserPage extends ChangeNotifier {
     await _call('choose the annotation tool', () => _engine.pickTool(tool));
   }
 
-  void submitPick({required String comment, required bool send}) {
+  Future<void> submitPick({required String comment, required bool send}) async {
     final url = _status.url;
     final selection = _selection;
+    final bounds = selection?.bounds;
     if (_disposed ||
         !_picking ||
+        _capturingPick ||
         url == null ||
         selection == null ||
-        browserTargetSummary(selection.targets).isEmpty ||
+        bounds == null ||
         comment.length > browserCommentMax) {
+      return;
+    }
+    _capturingPick = true;
+    notifyListeners();
+    Uint8List? shot;
+    try {
+      shot = await _engine.snapshot(bounds);
+    } on Object {
+      if (!_failures.isClosed) {
+        _failures.add(
+          'Could not capture the picked element. '
+          'The annotation was kept without the screenshot.',
+        );
+      }
+    }
+    if (_disposed) return;
+    _capturingPick = false;
+    if (!_picking) {
+      notifyListeners();
       return;
     }
     final annotation = BridgePreviewAnnotation(
@@ -346,15 +371,26 @@ class BrowserPage extends ChangeNotifier {
       elements: selection.elements,
       regionCount: selection.regions.length,
       strokeCount: selection.strokes.length,
+      screenshot: shot == null ? null : _shotName(),
     );
     _endPick();
     unawaited(_call('end annotating', _engine.stopPick));
-    _annotations.add(BrowserPickSubmitted(annotation: annotation, send: send));
+    _annotations.add(
+      BrowserPickSubmitted(
+        annotation: annotation,
+        send: send,
+        screenshot: shot,
+      ),
+    );
   }
+
+  String _shotName() =>
+      'preview-annotation-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_shots++).toRadixString(36)}.png';
 
   void _endPick() {
     if (_disposed) return;
     _picking = false;
+    _capturingPick = false;
     _selection = null;
     notifyListeners();
   }

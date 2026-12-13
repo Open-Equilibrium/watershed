@@ -36,6 +36,8 @@ class FakeBrowserEngine implements BrowserEngine {
   final appearances = <BrowserAppearance>[];
   Object? snapshotError;
   var snapshots = 0;
+  final crops = <({Rect crop, bool picking})>[];
+  Completer<void>? snapshotGate;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -93,7 +95,11 @@ class FakeBrowserEngine implements BrowserEngine {
       appearances.add(appearance);
 
   @override
-  Future<Uint8List> snapshot() async {
+  Future<Uint8List> snapshot([Rect? crop]) async {
+    if (crop != null) {
+      crops.add((crop: crop, picking: stopPicks < picks.length));
+    }
+    await snapshotGate?.future;
     if (snapshotError case final error?) throw error;
     snapshots++;
     return Uint8List.fromList([137, 80, 78, 71]);

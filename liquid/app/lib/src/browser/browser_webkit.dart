@@ -215,8 +215,11 @@ class WebKitBrowserEngine implements BrowserEngine {
       .invokeMethod<void>('appearance', {'id': _id, 'scheme': appearance.name});
 
   @override
-  Future<Uint8List> snapshot() async {
-    final png = await _native.invokeMethod<Uint8List>('snapshot', {'id': _id});
+  Future<Uint8List> snapshot([Rect? crop]) async {
+    final png = await _native.invokeMethod<Uint8List>('snapshot', {
+      'id': _id,
+      if (crop != null) 'rect': [crop.left, crop.top, crop.width, crop.height],
+    });
     if (png == null) throw StateError('WebKit returned no picture.');
     return png;
   }
