@@ -80,18 +80,18 @@ class ServerHostSetup extends ServerProblem {
   final String command;
 
   factory ServerHostSetup.parse(String reason) {
-    var need = 'sandbox';
-    var command = 'sudo npx t3 browser setup';
+    Object? json;
     try {
-      final json = jsonDecode(reason);
-      if (json case {'need': final String asked, 'command': final String run}
-          when asked == 'sandbox' || asked == 'libraries') {
-        need = asked;
-        command = run;
-      }
+      json = jsonDecode(reason);
     } on FormatException {
-      // T3 falls back to the sandbox setup for an unreadable reason.
+      json = null;
     }
+    final (need, command) = switch (json) {
+      {'need': final String asked, 'command': final String run}
+          when asked == 'sandbox' || asked == 'libraries' =>
+        (asked, run),
+      _ => ('sandbox', 'sudo npx t3 browser setup'),
+    };
     return ServerHostSetup(
       need == 'sandbox'
           ? "This server's host blocks the sandbox its browser runs in. "
