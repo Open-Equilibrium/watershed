@@ -310,11 +310,16 @@ mod tests {
             text
         };
         let body = json!({});
-        let (text, one, two) = tokio::join!(
-            server,
-            http.post("/api/ping", &body),
-            http.post("/api/ping", &body)
-        );
+        let exchange = async {
+            tokio::join!(
+                server,
+                http.post("/api/ping", &body),
+                http.post("/api/ping", &body)
+            )
+        };
+        let (text, one, two) = tokio::time::timeout(std::time::Duration::from_secs(5), exchange)
+            .await
+            .expect("both requests repeat once");
         assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
         assert!(text.contains("Bearer session-1"), "{text}");
         assert_eq!(issued.load(Ordering::SeqCst), 2);

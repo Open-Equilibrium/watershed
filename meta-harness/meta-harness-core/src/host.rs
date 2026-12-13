@@ -630,7 +630,7 @@ impl Project {
             .await?;
         Ok(users["threadIds"]
             .as_array()
-            .is_some_and(|ids| ids.iter().all(|id| id == thread.id.as_str())))
+            .is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| id == thread.id.as_str())))
     }
 
     pub async fn delete(&self, thread: &ThreadSummary, worktree: bool) -> Result<(), String> {

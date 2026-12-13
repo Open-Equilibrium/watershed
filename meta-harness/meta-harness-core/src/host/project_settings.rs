@@ -121,9 +121,8 @@ fn parse_file(contents: Option<&str>) -> ProjectFile {
     };
     let mut scripts = Vec::new();
     for script in listed {
-        let icon_ok = script["icon"]
-            .as_str()
-            .is_none_or(|icon| ICONS.contains(&icon));
+        let icon = &script["icon"];
+        let icon_ok = icon.is_null() || icon.as_str().is_some_and(|icon| ICONS.contains(&icon));
         match ProjectScriptConfig::from_t3(script) {
             Some(parsed) if icon_ok => scripts.push(parsed),
             _ => return invalid,
@@ -334,6 +333,7 @@ mod tests {
             "[]",
             r#"{"scripts":{}}"#,
             r#"{"scripts":[{"name":"","command":"make"}]}"#,
+            r#"{"scripts":[{"name":"Run","command":"make","icon":7}]}"#,
             r#"{"scripts":[{"name":"Run","command":"make","icon":"rocket"}]}"#,
         ] {
             assert_eq!(

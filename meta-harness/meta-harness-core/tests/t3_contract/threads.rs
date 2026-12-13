@@ -109,6 +109,7 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
     let last = listed.iter().find(|t| t.id == joined.id()).unwrap();
     project.delete(last, true).await.unwrap();
     assert!(!folder.exists());
+    assert!(!project.only_thread_in_worktree(last).await.unwrap());
     assert!(
         project
             .threads()
