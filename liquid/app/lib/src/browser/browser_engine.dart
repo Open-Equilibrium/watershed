@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
@@ -29,6 +30,12 @@ const _zoomLevels = <double>[
   4.0,
   5.0,
 ];
+
+double zoomStep(double zoom, int by) {
+  if (by == 0) return 1.0;
+  final index = _zoomLevels.lastIndexWhere((level) => level <= zoom + 0.001);
+  return _zoomLevels[math.max(0, math.min(index + by, _zoomLevels.length - 1))];
+}
 
 class BrowserStatus {
   const BrowserStatus({
@@ -160,6 +167,10 @@ abstract interface class BrowserEngine {
 
   Stream<String> get pickMessages;
 
+  Future<void> separate({required bool open, String? title});
+
+  Stream<void> get separateClosed;
+
   void dispose();
 }
 
@@ -167,10 +178,13 @@ class BrowserPage extends ChangeNotifier {
   BrowserPage(BrowserEngineFactory create) {
     _engine = create(_report);
     _picks = _engine.pickMessages.listen(_pickMessage);
+    _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
   }
 
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
+  late final StreamSubscription<void> _separateClosed;
+  var _separate = false;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
   BrowserStatus _status = const BrowserStatus();
@@ -190,6 +204,8 @@ class BrowserPage extends ChangeNotifier {
   BrowserStatus get status => _status;
 
   bool get picking => _picking;
+
+  bool get separate => _separate;
 
   bool get capturingPick => _capturingPick;
 
@@ -215,6 +231,12 @@ class BrowserPage extends ChangeNotifier {
   BrowserAppearance get appearance => _appearance;
 
   Uri? get unloadedUrl => _unloaded;
+
+  void openWhenShown(Uri url) {
+    _status = BrowserStatus(url: url);
+    _unloaded = url;
+    notifyListeners();
+  }
 
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
@@ -286,19 +308,11 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> forward() => _call('go forward', _engine.forward);
 
-  Future<void> zoomIn() => _zoomTo(_zoomStep(1));
+  Future<void> zoomIn() => _zoomTo(zoomStep(_zoom, 1));
 
-  Future<void> zoomOut() => _zoomTo(_zoomStep(-1));
+  Future<void> zoomOut() => _zoomTo(zoomStep(_zoom, -1));
 
   Future<void> resetZoom() => _zoomTo(1.0);
-
-  double _zoomStep(int by) {
-    final index = _zoomLevels.lastIndexWhere((level) => level <= _zoom + 0.001);
-    return _zoomLevels[math.max(
-      0,
-      math.min(index + by, _zoomLevels.length - 1),
-    )];
-  }
 
   Future<void> _zoomTo(double factor) async {
     if (_disposed || factor == _zoom) return;
@@ -315,8 +329,38 @@ class BrowserPage extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> openSeparate() async {
+    if (_disposed || _separate || _status.url == null) return;
+    if (_picking) unawaited(cancelPick());
+    _separate = true;
+    notifyListeners();
+    await SchedulerBinding.instance.endOfFrame;
+    if (_disposed || !_separate) return;
+    final title = _status.title;
+    final opened = await _call(
+      'open the separate preview window',
+      () => _engine.separate(open: true, title: title),
+    );
+    if (!opened) _leftWindow();
+  }
+
+  Future<void> closeSeparate() async {
+    if (_disposed || !_separate) return;
+    await _call(
+      'close the separate preview window',
+      () => _engine.separate(open: false),
+    );
+    _leftWindow();
+  }
+
+  void _leftWindow() {
+    if (_disposed || !_separate) return;
+    _separate = false;
+    notifyListeners();
+  }
+
   Future<void> startPick(BrowserPickPalette palette) async {
-    if (_disposed || _picking || _status.url == null) return;
+    if (_disposed || _picking || _separate || _status.url == null) return;
     _picking = true;
     _pickRun++;
     notifyListeners();
@@ -488,6 +532,10 @@ class BrowserPage extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_separate) {
+      unawaited(_engine.separate(open: false).catchError((Object _) {}));
+    }
+    unawaited(_separateClosed.cancel());
     unawaited(_picks.cancel());
     unawaited(_annotations.close());
     unawaited(_failures.close());

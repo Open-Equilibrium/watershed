@@ -92,10 +92,19 @@ impl Subscription {
 
     pub async fn recv(&mut self) -> Option<Value> {
         let item = self.items.recv().await?;
+        Some(self.acked(item))
+    }
+
+    pub fn try_recv(&mut self) -> Option<Value> {
+        let item = self.items.try_recv().ok()?;
+        Some(self.acked(item))
+    }
+
+    fn acked(&self, item: Item) -> Value {
         if let Some(ack) = item.ack {
             let _ = ack.send(frame_message(&json!({"_tag": "Ack", "requestId": self.id})));
         }
-        Some(item.value)
+        item.value
     }
 }
 
@@ -139,6 +148,16 @@ impl Client {
 
     pub async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
         self.http.tunnel(port).await
+    }
+
+    pub async fn browser_view(
+        &self,
+        thread: &str,
+        tab: &str,
+        width: u16,
+        height: u16,
+    ) -> Result<Socket, String> {
+        self.http.browser_view(thread, tab, width, height).await
     }
 
     fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {

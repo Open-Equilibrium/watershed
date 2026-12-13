@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -990,6 +991,85 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<void> stopServer(int pid, int port) async =>
       calls.add('stop server $pid $port');
+
+  List<BridgeBrowserTab> browserTabList = [];
+  final browserTabUpdates =
+      StreamController<List<BridgeBrowserTab>>.broadcast();
+  final browserViews = <String, StreamController<BridgeBrowserViewItem>>{};
+  final browserInputs = <Map<String, Object?>>[];
+  BridgeBrowserTab Function(String? url, BridgeBrowserViewport? viewport)?
+  onBrowserOpen;
+  Object? browserError;
+
+  @override
+  Future<List<BridgeBrowserTab>> browserTabs() async {
+    _firstRead.add('browser tabs');
+    return browserTabList;
+  }
+
+  @override
+  Stream<List<BridgeBrowserTab>> browserTabChanges() =>
+      _changes('browser tabs', () => browserTabUpdates.stream);
+
+  @override
+  Future<BridgeBrowserTab> browserOpen({
+    String? url,
+    BridgeBrowserViewport? viewport,
+  }) async {
+    calls.add(
+      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}',
+    );
+    if (browserError case final error?) throw error;
+    return onBrowserOpen?.call(url, viewport) ??
+        browserTabOf('opened', url: url);
+  }
+
+  @override
+  Future<void> browserClose(String tab) async {
+    calls.add('browser close $tab');
+    if (browserError case final error?) throw error;
+  }
+
+  @override
+  Future<void> browserAdjust(
+    String tab, {
+    String? colorScheme,
+    double? zoomFactor,
+    bool hardReload = false,
+    String? clear,
+  }) async => calls.add(
+    'browser adjust $tab${colorScheme == null ? '' : ' scheme $colorScheme'}'
+    '${zoomFactor == null ? '' : ' zoom $zoomFactor'}'
+    '${hardReload ? ' hard reload' : ''}${clear == null ? '' : ' clear $clear'}',
+  );
+
+  @override
+  Future<void> browserResize(
+    String tab,
+    BridgeBrowserViewport viewport,
+  ) async => calls.add(
+    'browser resize $tab ${viewport.kind.name} ${viewport.width}x${viewport.height}',
+  );
+
+  @override
+  Stream<BridgeBrowserViewItem> browserView(
+    String connection,
+    String tab, {
+    required int width,
+    required int height,
+  }) {
+    calls.add('browser view $tab ${width}x$height');
+    final view = StreamController<BridgeBrowserViewItem>();
+    browserViews[connection] = view;
+    view.onCancel = () => calls.add('browser view stop $tab');
+    return view.stream;
+  }
+
+  @override
+  Future<void> browserInput(
+    String connection,
+    Map<String, Object?> message,
+  ) async => browserInputs.add(message);
 
   @override
   Future<void> previewOpen(int port) async {
@@ -2117,4 +2197,34 @@ BridgeUsageReport usageReportOf({
   split: split,
   cacheSavingsUsd: cacheSavings,
   points: points,
+);
+
+BridgeBrowserTab browserTabOf(
+  String tab, {
+  String? url,
+  String? title,
+  BridgeBrowserTabState state = BridgeBrowserTabState.ready,
+  bool agent = false,
+  String? reveal,
+  bool revealForce = false,
+  bool hidden = false,
+  BridgeBrowserViewport? viewport,
+  String? colorScheme,
+  double? zoomFactor,
+  bool canGoBack = false,
+  bool canGoForward = false,
+}) => BridgeBrowserTab(
+  tab: tab,
+  url: url,
+  title: title,
+  state: state,
+  canGoBack: canGoBack,
+  canGoForward: canGoForward,
+  agent: agent,
+  reveal: reveal,
+  revealForce: revealForce,
+  hidden: hidden,
+  viewport: viewport,
+  colorScheme: colorScheme,
+  zoomFactor: zoomFactor,
 );

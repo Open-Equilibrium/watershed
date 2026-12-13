@@ -62,6 +62,7 @@ class BrowserTab extends StatefulWidget {
     this.onAttach,
     this.onReveal,
     this.onFloat,
+    this.onMoveToServer,
   });
 
   final BrowserPage page;
@@ -77,6 +78,7 @@ class BrowserTab extends StatefulWidget {
   final ValueChanged<String>? onAttach;
   final ValueChanged<String>? onReveal;
   final VoidCallback? onFloat;
+  final VoidCallback? onMoveToServer;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -173,7 +175,13 @@ class _BrowserTabState extends State<BrowserTab> {
     await page.load(address);
   }
 
+  Uri? _handedOver;
+
   void _pageChanged() {
+    final unloaded = widget.page.unloadedUrl;
+    if (unloaded != null && !identical(unloaded, _handedOver)) {
+      _resume(relayChanged: false);
+    }
     if (!_focus.hasFocus) _showPageAddress();
     final status = _status;
     final url = status.url;
@@ -206,6 +214,7 @@ class _BrowserTabState extends State<BrowserTab> {
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
   void _resume({required bool relayChanged}) {
+    _handedOver = widget.page.unloadedUrl;
     final url = _status.url;
     if (url == null || (_viaRelay(url) && widget.relay == null)) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
@@ -336,7 +345,10 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Widget _page(DeviceViewport? viewport) {
-    final view = KeyedSubtree(key: _pageKey, child: widget.page.view);
+    final view = KeyedSubtree(
+      key: _pageKey,
+      child: BrowserPageView(page: widget.page),
+    );
     return viewport == null
         ? view
         : DeviceViewportFrame(
@@ -478,9 +490,13 @@ class _BrowserTabState extends State<BrowserTab> {
                         semanticsLabel: widget.page.picking
                             ? 'Cancel annotation'
                             : 'Annotate preview',
-                        disabledReason: 'Open a page first.',
+                        disabledReason: widget.page.separate
+                            ? browserSeparateNote
+                            : 'Open a page first.',
                         focusNode: _annotateFocus,
-                        onPressed: url == null ? null : _toggleAnnotate,
+                        onPressed: url == null || widget.page.separate
+                            ? null
+                            : _toggleAnnotate,
                       ),
                       LiquidIconButton(
                         key: const Key('browser capture'),
@@ -536,6 +552,28 @@ class _BrowserTabState extends State<BrowserTab> {
                                 : () => choose(() => unawaited(_inspect())),
                           ),
                           MenuRow(
+                            label: widget.page.separate
+                                ? 'Close separate preview window'
+                                : 'Open separate preview window',
+                            disabledReason: 'Open a page first.',
+                            onTap: url == null
+                                ? null
+                                : () => choose(
+                                    () => unawaited(
+                                      widget.page.separate
+                                          ? widget.page.closeSeparate()
+                                          : widget.page.openSeparate(),
+                                    ),
+                                  ),
+                          ),
+                          if (widget.onMoveToServer case final move?)
+                            MenuRow(
+                              key: const Key('browser move to server'),
+                              label: openInServerBrowser,
+                              disabledReason: 'Open a page first.',
+                              onTap: url == null ? null : () => choose(move),
+                            ),
+                          MenuRow(
                             label: viewport == null
                                 ? 'Show device toolbar'
                                 : 'Hide device toolbar',
@@ -564,7 +602,10 @@ class _BrowserTabState extends State<BrowserTab> {
                           ),
                           const MenuDivider(),
                           MenuWidget(
-                            ZoomRow(page: widget.page, enabled: url != null),
+                            ZoomRow.page(
+                              page: widget.page,
+                              enabled: url != null,
+                            ),
                           ),
                           const MenuDivider(),
                           MenuRow(
@@ -727,4 +768,38 @@ class _LoadingLine extends StatelessWidget {
       ),
     );
   }
+}
+
+const openInServerBrowser = "Open in the agent host's browser";
+
+const browserSeparateNote = 'This page is open in a separate preview window.';
+
+class BrowserPageView extends StatelessWidget {
+  const BrowserPageView({super.key, required this.page});
+
+  final BrowserPage page;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: page,
+    builder: (context, _) => page.separate
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  browserSeparateNote,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.ws.textMuted),
+                ),
+                const SizedBox(height: WsMetrics.space2),
+                GhostButton(
+                  label: 'Close separate preview window',
+                  onPressed: () => unawaited(page.closeSeparate()),
+                ),
+              ],
+            ),
+          )
+        : page.view,
+  );
 }

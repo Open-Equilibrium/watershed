@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -8,7 +10,8 @@ enum RightTab {
   terminal('Terminal'),
   files('Files'),
   diff('Diff'),
-  pullRequest('Pull request');
+  pullRequest('Pull request'),
+  server('Browser');
 
   const RightTab(this.label);
 
@@ -21,11 +24,75 @@ class RightPanel extends StatelessWidget {
     required this.tab,
     required this.onTab,
     required this.child,
+    this.servers = const [],
+    this.server,
+    this.onServer,
+    this.onCloseServer,
   });
 
   final RightTab tab;
   final ValueChanged<RightTab> onTab;
   final Widget child;
+  final List<({String id, String title})> servers;
+  final String? server;
+  final ValueChanged<String>? onServer;
+  final ValueChanged<String>? onCloseServer;
+
+  Widget _tab(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    VoidCallback? onClose,
+  }) {
+    final ws = context.ws;
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.only(
+            left: WsMetrics.space4,
+            right: onClose == null ? WsMetrics.space4 : WsMetrics.space1,
+          ),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? ws.accent : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? ws.text : ws.textMuted,
+                    fontWeight: WsMetrics.fwMedium,
+                  ),
+                ),
+              ),
+              if (onClose != null)
+                LiquidIconButton(
+                  icon: LucideIcons.x,
+                  tooltip: 'Close $label',
+                  onPressed: onClose,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,38 +110,28 @@ class RightPanel extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final value in RightTab.values)
-                  Semantics(
-                    selected: value == tab,
-                    inMutuallyExclusiveGroup: true,
-                    child: InkWell(
+                for (final value in RightTab.values) ...[
+                  if (value != RightTab.server)
+                    _tab(
+                      context,
                       key: Key('right panel tab ${value.label}'),
+                      label: value.label,
+                      selected: value == tab,
                       onTap: () => onTab(value),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space4,
-                        ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: value == tab
-                                  ? ws.accent
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          value.label,
-                          style: TextStyle(
-                            color: value == tab ? ws.text : ws.textMuted,
-                            fontWeight: WsMetrics.fwMedium,
-                          ),
-                        ),
-                      ),
                     ),
-                  ),
+                  if (value == RightTab.browser)
+                    for (final entry in servers)
+                      _tab(
+                        context,
+                        key: Key('right panel server ${entry.id}'),
+                        label: entry.title,
+                        selected: tab == RightTab.server && server == entry.id,
+                        onTap: () => onServer?.call(entry.id),
+                        onClose: onCloseServer == null
+                            ? null
+                            : () => onCloseServer!(entry.id),
+                      ),
+                ],
               ],
             ),
           ),

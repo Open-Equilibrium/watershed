@@ -54,6 +54,19 @@ void main() {
     expect(closes, 1);
   });
 
+  testWidgets('Pop into separate window moves the floating page into its '
+      'own window, and Close separate window brings it back', (tester) async {
+    await show(tester);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+    await tester.pump();
+    await tap(tester, find.byTooltip('Pop into separate window'));
+    expect(engine.separates, [(true, null)]);
+    expect(find.byKey(const Key('browser view')), findsNothing);
+    await tap(tester, find.byTooltip('Close separate window'));
+    expect(engine.separates.last, (false, null));
+    expect(find.byKey(const Key('browser view')), findsOneWidget);
+  });
+
   testWidgets('the floating preview moves by its handle and resizes no '
       'smaller than 240 by 150', (tester) async {
     await show(tester);

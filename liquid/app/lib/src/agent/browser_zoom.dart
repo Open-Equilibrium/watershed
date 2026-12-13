@@ -62,9 +62,27 @@ class _ZoomIndicatorState extends State<ZoomIndicator> {
 }
 
 class ZoomRow extends StatelessWidget {
-  const ZoomRow({super.key, required this.page, required this.enabled});
+  const ZoomRow({
+    super.key,
+    required this.zoom,
+    required this.onZoom,
+    required this.enabled,
+  });
 
-  final BrowserPage page;
+  ZoomRow.page({Key? key, required BrowserPage page, required bool enabled})
+    : this(
+        key: key,
+        zoom: page.zoom,
+        onZoom: (by) => unawaited(switch (by) {
+          > 0 => page.zoomIn(),
+          < 0 => page.zoomOut(),
+          _ => page.resetZoom(),
+        }),
+        enabled: enabled,
+      );
+
+  final double zoom;
+  final ValueChanged<int> onZoom;
   final bool enabled;
 
   @override
@@ -87,12 +105,12 @@ class ZoomRow extends StatelessWidget {
             icon: LucideIcons.minus,
             tooltip: 'Zoom out',
             disabledReason: reason,
-            onPressed: enabled ? page.zoomOut : null,
+            onPressed: enabled ? () => onZoom(-1) : null,
           ),
           SizedBox(
             width: 48,
             child: Text(
-              zoomPercent(page.zoom),
+              zoomPercent(zoom),
               key: const Key('zoom percent'),
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -106,13 +124,13 @@ class ZoomRow extends StatelessWidget {
             icon: LucideIcons.plus,
             tooltip: 'Zoom in',
             disabledReason: reason,
-            onPressed: enabled ? page.zoomIn : null,
+            onPressed: enabled ? () => onZoom(1) : null,
           ),
           LiquidIconButton(
             icon: LucideIcons.rotateCcw,
             tooltip: 'Reset zoom',
             disabledReason: reason,
-            onPressed: enabled ? page.resetZoom : null,
+            onPressed: enabled ? () => onZoom(0) : null,
           ),
         ],
       ),

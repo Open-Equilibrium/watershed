@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'agents.dart';
 import 'attachments.dart';
+import 'browser.dart';
 import 'details.dart';
 import 'events.dart';
 import 'files.dart';
@@ -253,6 +254,46 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> automationsStop();
 
   Future<List<BridgeAutomation>> automationsSubscribe();
+
+  Future<void> browserAdjust({
+    required String tab,
+    String? colorScheme,
+    double? zoomFactor,
+    required bool hardReload,
+    String? clear,
+  });
+
+  Future<void> browserClose({required String tab});
+
+  Future<void> browserInput({
+    required String connection,
+    required String message,
+  });
+
+  Future<BridgeBrowserTab> browserOpen({
+    String? url,
+    BridgeBrowserViewport? viewport,
+  });
+
+  Future<void> browserResize({
+    required String tab,
+    required BridgeBrowserViewport viewport,
+  });
+
+  Stream<List<BridgeBrowserTab>> browserTabsEvents();
+
+  Future<void> browserTabsStop();
+
+  Future<List<BridgeBrowserTab>> browserTabsSubscribe();
+
+  Stream<BridgeBrowserViewItem> browserView({
+    required String connection,
+    required String tab,
+    required PlatformInt64 width,
+    required PlatformInt64 height,
+  });
+
+  Future<void> browserViewStop({required String connection});
 
   Future<bool> builtIn();
 

@@ -5,9 +5,10 @@ const deviceViewportMin = 240;
 const deviceViewportMax = 3840;
 
 class DevicePreset {
-  const DevicePreset(this.label, this.width, this.height);
+  const DevicePreset(this.label, this.width, this.height, this.id);
 
   final String label;
+  final String id;
   final int width;
   final int height;
 
@@ -15,23 +16,23 @@ class DevicePreset {
 }
 
 const devicePresets = <DevicePreset>[
-  DevicePreset('iPhone SE', 375, 667),
-  DevicePreset('iPhone XR', 414, 896),
-  DevicePreset('iPhone 12 Pro', 390, 844),
-  DevicePreset('iPhone 14 Pro Max', 430, 932),
-  DevicePreset('Pixel 7', 412, 915),
-  DevicePreset('Samsung Galaxy S8+', 360, 740),
-  DevicePreset('Samsung Galaxy S20 Ultra', 412, 915),
-  DevicePreset('iPad Mini', 768, 1024),
-  DevicePreset('iPad Air', 820, 1180),
-  DevicePreset('iPad Pro', 1024, 1366),
-  DevicePreset('Surface Pro 7', 912, 1368),
-  DevicePreset('Surface Duo', 540, 720),
-  DevicePreset('Galaxy Z Fold 5', 344, 882),
-  DevicePreset('Asus Zenbook Fold', 853, 1280),
-  DevicePreset('Samsung Galaxy A51/71', 412, 914),
-  DevicePreset('Nest Hub', 1024, 600),
-  DevicePreset('Nest Hub Max', 1280, 800),
+  DevicePreset('iPhone SE', 375, 667, 'iphone-se'),
+  DevicePreset('iPhone XR', 414, 896, 'iphone-xr'),
+  DevicePreset('iPhone 12 Pro', 390, 844, 'iphone-12-pro'),
+  DevicePreset('iPhone 14 Pro Max', 430, 932, 'iphone-14-pro-max'),
+  DevicePreset('Pixel 7', 412, 915, 'pixel-7'),
+  DevicePreset('Samsung Galaxy S8+', 360, 740, 'samsung-galaxy-s8-plus'),
+  DevicePreset('Samsung Galaxy S20 Ultra', 412, 915, 'samsung-galaxy-s20-ultra'),
+  DevicePreset('iPad Mini', 768, 1024, 'ipad-mini'),
+  DevicePreset('iPad Air', 820, 1180, 'ipad-air'),
+  DevicePreset('iPad Pro', 1024, 1366, 'ipad-pro'),
+  DevicePreset('Surface Pro 7', 912, 1368, 'surface-pro-7'),
+  DevicePreset('Surface Duo', 540, 720, 'surface-duo'),
+  DevicePreset('Galaxy Z Fold 5', 344, 882, 'galaxy-z-fold-5'),
+  DevicePreset('Asus Zenbook Fold', 853, 1280, 'asus-zenbook-fold'),
+  DevicePreset('Samsung Galaxy A51/71', 412, 914, 'samsung-galaxy-a51-71'),
+  DevicePreset('Nest Hub', 1024, 600, 'nest-hub'),
+  DevicePreset('Nest Hub Max', 1280, 800, 'nest-hub-max'),
 ];
 
 typedef DeviceViewport = ({

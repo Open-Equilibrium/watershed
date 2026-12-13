@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import WebKit
 import XCTest
 
 @testable import Liquid
@@ -35,5 +36,65 @@ class RunnerTests: XCTestCase {
         error.localizedDescription)
     }
     XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+  }
+
+  func testSeparatePreviewHoldsThePageScaledAtItsShapeAndGivesItBack() {
+    let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 500))
+    webView.autoresizingMask = [.minXMargin, .maxYMargin]
+    let resizing = webView.autoresizingMask
+    var closed = 0
+    let preview = SeparatePreview(webView: webView, title: " Docs ") { closed += 1 }
+    let panel = preview.panel
+    XCTAssertEqual(panel.title, "Preview · Docs")
+    XCTAssertEqual(panel.level, .floating)
+    XCTAssertTrue(webView.superview === panel.contentView)
+    let content = panel.contentView!.bounds.size
+    XCTAssertEqual(content.width / content.height, 2, accuracy: 0.01)
+    XCTAssertEqual(webView.pageZoom, content.width / 1000, accuracy: 0.001)
+
+    panel.setContentSize(NSSize(width: 600, height: 300))
+    XCTAssertEqual(webView.pageZoom, 0.6, accuracy: 0.001)
+
+    panel.performClose(nil)
+    XCTAssertEqual(closed, 1)
+    XCTAssertNil(webView.superview)
+    XCTAssertEqual(webView.pageZoom, 1)
+    XCTAssertEqual(webView.autoresizingMask, resizing)
+  }
+
+  func testSeparatePreviewClosedByLiquidDoesNotReportItself() {
+    let webView = WKWebView(frame: .zero)
+    var closed = 0
+    let preview = SeparatePreview(webView: webView, title: nil) { closed += 1 }
+    XCTAssertEqual(preview.panel.title, "Browser preview")
+    preview.close()
+    XCTAssertEqual(closed, 0)
+    XCTAssertNil(webView.superview)
+  }
+
+  func testSeparateSizeKeepsTheAreaAndNeverShrinksBelowTheMinimum() {
+    let wide = separateFittedSize(NSSize(width: 480, height: 320), aspect: 2)
+    XCTAssertEqual(wide.width / wide.height, 2, accuracy: 0.01)
+    XCTAssertEqual(wide.width * wide.height, 480 * 320, accuracy: 2000)
+    XCTAssertEqual(separateFittedSize(.zero, aspect: 2), NSSize(width: 320, height: 160))
+    XCTAssertEqual(
+      separateFittedSize(NSSize(width: 100, height: 50), aspect: 2), NSSize(width: 320, height: 160))
+  }
+
+  func testClosingASeparatePreviewCancelsAnOpenStillWaitingForThePage() {
+    let webView = WKWebView(frame: .zero)
+    let browser = NSView()
+    browser.addSubview(webView)
+    let previews = SeparatePreviews { _ in }
+    let answered = expectation(description: "the open answers")
+    previews.open(webView, id: 1, title: nil) { failure in
+      XCTAssertNil(failure)
+      answered.fulfill()
+    }
+    previews.close(1)
+    webView.removeFromSuperview()
+    wait(for: [answered], timeout: 2)
+    XCTAssertNil(previews.shown[1])
+    XCTAssertNil(webView.superview)
   }
 }

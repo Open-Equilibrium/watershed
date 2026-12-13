@@ -65,6 +65,21 @@ class ChatPane extends StatelessWidget {
                   settings.change(chat.copyWith(toolCalls: toolCalls)),
             ),
           ),
+          const SettingsSectionTitle('Browser'),
+          SettingRow.text(
+            autoShowFloatingPreviewText,
+            control: SettingSwitch(
+              value: chat.autoShowFloatingPreview,
+              resetLabel: 'Reset auto-show floating preview to default',
+              onReset: chat.autoShowFloatingPreview
+                  ? null
+                  : () => settings.change(
+                      chat.copyWith(autoShowFloatingPreview: true),
+                    ),
+              onChanged: (on) =>
+                  settings.change(chat.copyWith(autoShowFloatingPreview: on)),
+            ),
+          ),
         ],
       );
     },
@@ -191,7 +206,16 @@ const defaultDiffFileStateText = SettingText(
   'Start with files expanded or collapsed when opening diffs.',
 );
 
-const chatTexts = [followUpBehaviorText, toolCallsInChatText];
+const autoShowFloatingPreviewText = SettingText(
+  'Auto-show floating preview',
+  'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
+);
+
+const chatTexts = [
+  followUpBehaviorText,
+  toolCallsInChatText,
+  autoShowFloatingPreviewText,
+];
 
 const diffsTexts = [
   diffLayoutText,

@@ -228,10 +228,46 @@ class WebKitBrowserEngine implements BrowserEngine {
     return png;
   }
 
+  static final _separated = <int, WebKitBrowserEngine>{};
+  final _separateClosed = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get separateClosed => _separateClosed.stream;
+
+  @override
+  Future<void> separate({required bool open, String? title}) async {
+    final id = _id;
+    if (open) {
+      _native.setMethodCallHandler(_fromNative);
+      _separated[id] = this;
+    } else {
+      _separated.remove(id);
+    }
+    try {
+      await _native.invokeMethod<void>('separate', {
+        'id': id,
+        'open': open,
+        'title': ?title,
+      });
+    } on Object {
+      if (open) _separated.remove(id);
+      rethrow;
+    }
+  }
+
+  static Future<void> _fromNative(MethodCall call) async {
+    if (call.method != 'separateClosed') return;
+    if (call.arguments case {'id': final int id}) {
+      _separated.remove(id)?._separateClosed.add(null);
+    }
+  }
+
   @override
   void dispose() {
+    _separated.removeWhere((_, engine) => identical(engine, this));
     unawaited(_pageMessages.close());
     unawaited(_pickMessages.close());
+    unawaited(_separateClosed.close());
   }
 
   static Map<String, String> _css(BrowserPickPalette palette) => {

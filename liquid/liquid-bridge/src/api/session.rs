@@ -772,6 +772,7 @@ pub struct AgentSession {
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
     preview: Mutex<Option<(u16, Preview)>>,
+    pub(crate) browser: super::browser::BrowserState,
 }
 
 impl Drop for AgentSession {
@@ -803,6 +804,7 @@ impl AgentSession {
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
             preview: Mutex::default(),
+            browser: super::browser::BrowserState::default(),
         }
     }
 

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
+import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -220,6 +222,29 @@ abstract interface class SessionBackend {
 
   Future<void> previewOpen(int port);
   Future<void> previewClose();
+
+  Future<List<BridgeBrowserTab>> browserTabs();
+  Stream<List<BridgeBrowserTab>> browserTabChanges();
+  Future<BridgeBrowserTab> browserOpen({
+    String? url,
+    BridgeBrowserViewport? viewport,
+  });
+  Future<void> browserClose(String tab);
+  Future<void> browserAdjust(
+    String tab, {
+    String? colorScheme,
+    double? zoomFactor,
+    bool hardReload = false,
+    String? clear,
+  });
+  Future<void> browserResize(String tab, BridgeBrowserViewport viewport);
+  Stream<BridgeBrowserViewItem> browserView(
+    String connection,
+    String tab, {
+    required int width,
+    required int height,
+  });
+  Future<void> browserInput(String connection, Map<String, Object?> message);
 
   Future<List<BridgeAutomation>> automations();
   Stream<List<BridgeAutomation>> automationChanges();
@@ -844,6 +869,57 @@ class RustSessionBackend implements SessionBackend {
   Future<void> previewOpen(int port) => _session.previewOpen(port: port);
   @override
   Future<void> previewClose() => _session.previewClose();
+  @override
+  Future<List<BridgeBrowserTab>> browserTabs() =>
+      _session.browserTabsSubscribe();
+  @override
+  Stream<List<BridgeBrowserTab>> browserTabChanges() =>
+      stopOnCancel(_session.browserTabsEvents(), _session.browserTabsStop);
+  @override
+  Future<BridgeBrowserTab> browserOpen({
+    String? url,
+    BridgeBrowserViewport? viewport,
+  }) => _session.browserOpen(url: url, viewport: viewport);
+  @override
+  Future<void> browserClose(String tab) => _session.browserClose(tab: tab);
+  @override
+  Future<void> browserAdjust(
+    String tab, {
+    String? colorScheme,
+    double? zoomFactor,
+    bool hardReload = false,
+    String? clear,
+  }) => _session.browserAdjust(
+    tab: tab,
+    colorScheme: colorScheme,
+    zoomFactor: zoomFactor,
+    hardReload: hardReload,
+    clear: clear,
+  );
+  @override
+  Future<void> browserResize(String tab, BridgeBrowserViewport viewport) =>
+      _session.browserResize(tab: tab, viewport: viewport);
+  @override
+  Stream<BridgeBrowserViewItem> browserView(
+    String connection,
+    String tab, {
+    required int width,
+    required int height,
+  }) => stopOnCancel(
+    _session.browserView(
+      connection: connection,
+      tab: tab,
+      width: width,
+      height: height,
+    ),
+    () => _session.browserViewStop(connection: connection),
+  );
+  @override
+  Future<void> browserInput(String connection, Map<String, Object?> message) =>
+      _session.browserInput(
+        connection: connection,
+        message: jsonEncode(message),
+      );
   @override
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();

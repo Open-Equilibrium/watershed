@@ -31,9 +31,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    FlutterMethodChannel(
-      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler { [weak flutterViewController] call, result in
+    browserChannel = FlutterMethodChannel(
+      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    browserChannel?.setMethodCallHandler { [weak flutterViewController] call, result in
       guard let registry = flutterViewController else {
         return result(FlutterError(code: "gone", message: "The window closed.", details: nil))
       }
@@ -519,6 +519,11 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
   }
 }
 
+private var browserChannel: FlutterMethodChannel?
+private let separates = SeparatePreviews { id in
+  browserChannel?.invokeMethod("separateClosed", arguments: ["id": id])
+}
+
 private func browserCall(
   _ call: FlutterMethodCall, registry: FlutterPluginRegistry, result: @escaping FlutterResult
 ) {
@@ -536,6 +541,15 @@ private func browserCall(
     default: webView.appearance = nil
     }
     result(nil)
+  case "separate":
+    if args["open"] as? Bool == true {
+      separates.open(webView, id: id, title: args["title"] as? String) { failure in
+        result(failure.map { FlutterError(code: "separate", message: $0, details: nil) })
+      }
+    } else {
+      separates.close(id)
+      result(nil)
+    }
   case "snapshot":
     let configuration = WKSnapshotConfiguration()
     if let crop = args["rect"] as? [Double], crop.count == 4 {

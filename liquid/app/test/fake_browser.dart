@@ -106,6 +106,23 @@ class FakeBrowserEngine implements BrowserEngine {
     return Uint8List.fromList([137, 80, 78, 71]);
   }
 
+  final separates = <(bool, String?)>[];
+  Object? separateError;
+  void Function(bool open)? onSeparate;
+  final _separateClosed = StreamController<void>.broadcast();
+
+  @override
+  Future<void> separate({required bool open, String? title}) async {
+    onSeparate?.call(open);
+    if (separateError case final error?) throw error;
+    separates.add((open, title));
+  }
+
+  @override
+  Stream<void> get separateClosed => _separateClosed.stream;
+
+  void closeSeparate() => _separateClosed.add(null);
+
   @override
   void dispose() => disposed = true;
 

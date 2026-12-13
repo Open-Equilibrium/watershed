@@ -12,6 +12,7 @@ import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
+import '../browser/server_tabs.dart';
 import 'right_panel.dart';
 import '../text.dart';
 import '../diff/diff_model.dart';
@@ -20,12 +21,14 @@ import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
+import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
 import 'browser_mini_player.dart';
 import 'browser_tab.dart';
+import 'server_browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
 import 'project_search.dart';
@@ -136,6 +139,10 @@ class _AgentShellState extends State<AgentShell> {
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
   final _floating = ValueNotifier<String?>(null);
+  final _serverTab = ValueNotifier<String?>(null);
+  final _floatingServer = ValueNotifier<({String thread, String tab})?>(null);
+  ServerTabs? _serverTabs;
+  SessionBackend? _serverSession;
   ThreadTerminals? _terminals;
   SessionBackend? _terminalSession;
   StreamSubscription<String>? _archived;
@@ -371,6 +378,9 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.dispose();
     _rightTab.dispose();
     _floating.dispose();
+    _serverTab.dispose();
+    _floatingServer.dispose();
+    _serverTabs?.dispose();
     _page.dispose();
     _terminals?.dispose();
     _browsers.disposeAll();
@@ -438,6 +448,129 @@ class _AgentShellState extends State<AgentShell> {
     return _terminals ??= ThreadTerminals(
       session,
       onError: (text) => widget.state?.notify(NoticeLevel.error, text),
+    );
+  }
+
+  ServerTabs? _threadServerTabs() {
+    final session = widget.state?.session;
+    if (!identical(session, _serverSession)) {
+      _serverTabs?.dispose();
+      _serverTabs = null;
+      _serverSession = session;
+      if (session == null) return null;
+      final tabs = ServerTabs(
+        session,
+        onReveal: _revealServer,
+        onError: (text) => widget.state?.notify(NoticeLevel.error, text),
+      );
+      tabs.addListener(_serverTabsChanged);
+      _serverTabs = tabs;
+      unawaited(tabs.start());
+    }
+    return _serverTabs;
+  }
+
+  void _serverTabsChanged() {
+    final tabs = _serverTabs;
+    if (tabs == null) return;
+    final shown = _serverTab.value;
+    if (_rightTab.value == RightTab.server &&
+        (shown == null || tabs.tab(shown) == null)) {
+      _floating.value = null;
+      _rightTab.value = RightTab.browser;
+    }
+    final floating = _floatingServer.value;
+    if (floating != null && tabs.tab(floating.tab) == null) {
+      _floatingServer.value = null;
+    }
+  }
+
+  void _revealServer(ServerReveal reveal) {
+    if (!_chatSettings.value.autoShowFloatingPreview && !reveal.force) return;
+    if (reveal.listed) {
+      if (reveal.force) _selectServer(reveal.tab);
+      return;
+    }
+    _floatServer(reveal.tab);
+  }
+
+  void _selectServer(String tab) {
+    _showSession();
+    final floating = _floatingServer.value;
+    if (floating?.tab == tab) _floatingServer.value = null;
+    _serverTab.value = tab;
+    _rightTab.value = RightTab.server;
+  }
+
+  void _floatServer(String tab) {
+    final thread = widget.state?.session?.id;
+    if (thread == null) return;
+    _floating.value = null;
+    if (_rightTab.value == RightTab.server && _serverTab.value == tab) {
+      _rightTab.value = null;
+    }
+    _floatingServer.value = (thread: thread, tab: tab);
+  }
+
+  Future<void> _moveToServer() async {
+    final tabs = _threadServerTabs();
+    final thread = widget.state?.session?.id;
+    final page = _browserPage();
+    final url = page.status.url;
+    if (tabs == null || thread == null || url == null) return;
+    final opened = await tabs.open(
+      url: url.toString(),
+      viewport: page.viewport == null ? null : serverViewport(page.viewport),
+    );
+    if (opened == null || !mounted) return;
+    _selectServer(opened.tab);
+    _browsers.discard(thread);
+  }
+
+  void _moveHere(String tab) {
+    final tabs = _serverTabs;
+    final server = tabs?.tab(tab);
+    final url = Uri.tryParse(server?.url ?? '');
+    if (tabs == null || url == null) return;
+    _browserPage()
+      ..setViewport(deviceViewport(server?.viewport))
+      ..openWhenShown(url);
+    if (_floatingServer.value?.tab == tab) _floatingServer.value = null;
+    _selectRight(RightTab.browser);
+    unawaited(tabs.close(tab, failure: serverMoveFailed));
+  }
+
+  Widget _rightPanel(RightTab tab, Widget Function(RightTab tab) child) {
+    final tabs = _threadServerTabs();
+    return ListenableBuilder(
+      listenable: Listenable.merge([?tabs, _serverTab]),
+      builder: (context, _) => RightPanel(
+        tab: tab,
+        onTab: _selectRight,
+        servers: [
+          for (final server in tabs?.tabs ?? const <BridgeBrowserTab>[])
+            (id: server.tab, title: serverTabTitle(server)),
+        ],
+        server: _serverTab.value,
+        onServer: _selectServer,
+        onCloseServer: (id) => unawaited(tabs?.close(id)),
+        child: child(tab),
+      ),
+    );
+  }
+
+  Widget _serverPanel(SessionState state) {
+    final session = state.session;
+    final id = _serverTab.value;
+    final server = id == null ? null : _serverTabs?.tab(id);
+    if (session == null || server == null) return const SizedBox.shrink();
+    return ServerBrowserTab(
+      key: ValueKey(server.tab),
+      session: session,
+      tab: server,
+      onMoveHere: () => _moveHere(server.tab),
+      onFloat: () => _floatServer(server.tab),
+      onError: (text) => state.notify(NoticeLevel.error, text),
     );
   }
 
@@ -998,6 +1131,7 @@ class _AgentShellState extends State<AgentShell> {
                     state.threadId,
                   ]),
                   builder: (context, _) {
+                    _threadServerTabs();
                     final tab = _rightTab.value;
                     final input = KeyedSubtree(
                       key: _inputKey,
@@ -1022,10 +1156,9 @@ class _AgentShellState extends State<AgentShell> {
                       onDismiss: _closeCardPopover,
                       diff: tab == null
                           ? null
-                          : RightPanel(
-                              tab: tab,
-                              onTab: _selectRight,
-                              child: switch (tab) {
+                          : _rightPanel(
+                              tab,
+                              (tab) => switch (tab) {
                                 RightTab.diff => DiffPanel(
                                   state: state,
                                   settings: _diffSettings,
@@ -1052,9 +1185,13 @@ class _AgentShellState extends State<AgentShell> {
                                     Process.run('open', ['-R', path]),
                                   ),
                                   onFloat: () {
+                                    _floatingServer.value = null;
                                     _floating.value = state.session?.id;
                                     _rightTab.value = null;
                                   },
+                                  onMoveToServer: state.session == null
+                                      ? null
+                                      : () => unawaited(_moveToServer()),
                                   onAnnotate: (pick) => state.annotate(
                                     pick.annotation,
                                     send: pick.send,
@@ -1086,6 +1223,7 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                                   null => const SizedBox.shrink(),
                                 },
+                                RightTab.server => _serverPanel(state),
                               },
                             ),
                       child: ChatView(
@@ -1165,6 +1303,28 @@ class _AgentShellState extends State<AgentShell> {
                     ],
                   ),
                 ),
+              ),
+              ListenableBuilder(
+                listenable: Listenable.merge([_floatingServer, state.threadId]),
+                builder: (context, _) {
+                  final floating = _floatingServer.value;
+                  final session = state.session;
+                  if (floating == null ||
+                      session == null ||
+                      floating.thread != session.id) {
+                    return const SizedBox.shrink();
+                  }
+                  return BrowserMiniPlayer(
+                    key: ValueKey(floating.tab),
+                    view: ServerFloatingView(
+                      session: session,
+                      tab: floating.tab,
+                    ),
+                    onDock: () => _selectServer(floating.tab),
+                    onClose: () => _floatingServer.value = null,
+                    onError: (text) => state.notify(NoticeLevel.error, text),
+                  );
+                },
               ),
               ListenableBuilder(
                 listenable: Listenable.merge([_floating, state.threadId]),

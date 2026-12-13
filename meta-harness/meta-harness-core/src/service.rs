@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 
 mod admit;
 mod agents;
+mod browser;
 pub(crate) mod carry;
 pub(crate) mod listener;
 mod preview;
@@ -302,6 +303,7 @@ async fn serve(
                 projects: Mutex::default(),
                 threads: Mutex::default(),
                 previews: preview::Previews::default(),
+                viewers: browser::Viewers::default(),
             });
             converse(socket, session, owner, ends, revocations).await;
         }
@@ -478,6 +480,7 @@ struct Session {
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
     previews: preview::Previews,
+    viewers: browser::Viewers,
 }
 
 impl Session {
@@ -796,6 +799,14 @@ impl Session {
                 self.previews.close(root, id);
                 to(())
             }
+            ThreadCall::BrowserInput {
+                connection,
+                message,
+            } => to(self
+                .viewers
+                .input(root, id, &connection)?
+                .send(&message)
+                .await?),
             call => thread_call(&thread, call).await,
         }
     }
@@ -865,11 +876,29 @@ impl Session {
                     .await?;
                 let (items, received) = mpsc::channel(preview::QUEUED);
                 let _relay = preview::Relay::start(socket, admitted, items);
-                let received = unfold((received, credit), |(mut received, credit)| async move {
-                    credit.acquire().await.ok()?.forget();
-                    Some((received.recv().await?, (received, credit)))
-                });
-                answer(out, id, Value::Null, received).await;
+                answer(out, id, Value::Null, credited(received, credit)).await;
+            }
+            Stream::BrowserTabs { root, id: thread } => {
+                let watch = self.thread(&root, &thread).await?.browser_tabs().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
+            Stream::BrowserView {
+                root,
+                id: thread,
+                connection,
+                tab,
+                width,
+                height,
+            } => {
+                let admitted = self.viewers.admit(&root, &thread, &connection)?;
+                let socket = self
+                    .thread(&root, &thread)
+                    .await?
+                    .browser_view(&tab, width, height)
+                    .await?;
+                let (items, received) = mpsc::channel(browser::QUEUED);
+                let _relay = browser::Relay::start(socket, admitted, items);
+                answer(out, id, Value::Null, credited(received, credit)).await;
             }
             Stream::Terminal {
                 root,
@@ -956,9 +985,20 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         } => to(thread.terminal_resize(&terminal, cols, rows).await?),
         ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
         ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
-        ThreadCall::PreviewOpen(_) | ThreadCall::PreviewWrite { .. } | ThreadCall::PreviewClose => {
-            Err("The service relays previews itself.".to_owned())
+        ThreadCall::BrowserOpen { url, viewport } => to(thread
+            .browser_open(url.as_deref(), viewport.as_ref())
+            .await?),
+        ThreadCall::BrowserClose(tab) => to(thread.browser_close(&tab).await?),
+        ThreadCall::BrowserAdjust { tab, adjust } => {
+            to(thread.browser_adjust(&tab, &adjust).await?)
         }
+        ThreadCall::BrowserResize { tab, viewport } => {
+            to(thread.browser_resize(&tab, &viewport).await?)
+        }
+        ThreadCall::PreviewOpen(_)
+        | ThreadCall::PreviewWrite { .. }
+        | ThreadCall::PreviewClose
+        | ThreadCall::BrowserInput { .. } => Err("The service relays previews itself.".to_owned()),
         ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
         ThreadCall::WriteFile { path, contents } => {
@@ -1091,4 +1131,14 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             to(git.issue_candidates(&scope, query.as_deref()).await?)
         }
     }
+}
+
+fn credited<T>(
+    received: mpsc::Receiver<T>,
+    credit: Arc<Semaphore>,
+) -> impl futures_util::Stream<Item = T> {
+    unfold((received, credit), |(mut received, credit)| async move {
+        credit.acquire().await.ok()?.forget();
+        Some((received.recv().await?, (received, credit)))
+    })
 }

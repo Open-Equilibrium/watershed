@@ -27,7 +27,8 @@ Approved after the dependency audit of 2026-11-23.
 Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
 - Browser: screen recording, once its capture is chosen (WebKit snapshots or ScreenCaptureKit with macOS's Screen Recording permission).
-  - Voice input in the annotation editor; “Open separate preview window”; the “…” menu's move entry, to open on this computer or in another host's browser; agent-opened previews with their cursor.
+  - Server browser tabs: downloads, file choosers, popups and sign-in dialogs; T3's page for a failed load; keyboard choice in a page's select menu; the floating preview when the right panel closes; moving a page to another agent host's browser.
+- Voice input: T3's microphone in the composer and the annotation editor, with its speech models.
 - Pull request: Ask a question, Explain, Fix findings and Write guide in the “…” menu; auto-merge, Merge now and Revert changes; thread Fix in a thread, Add to chat and Edit comment; resolved threads grouped as “N resolved conversations”; diff options (Hide whitespace changes, Wrap lines, Split, Hide test files, one commit at a time) and Expand or Collapse all files; pending line comments kept across launches; a notice when a diff is longer than the 20 pages Liquid reads.
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)); notebook HTML outputs; editing rendered Markdown; editor links for threads on another host; dragging several files at once.
 - Issues: linking an issue to a thread (`thread.issue.link`) and the linked threads; reactions; new issues and templates; Load more past the first 50; Update and Rename saved view; remembered filters; Filter by tracker; the internal or public audience of a comment and its saved draft.

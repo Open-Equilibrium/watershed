@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 14;
+pub const API_VERSION: u32 = 15;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -322,6 +322,23 @@ pub(crate) enum ThreadCall {
         data: String,
     },
     PreviewClose,
+    BrowserOpen {
+        url: Option<String>,
+        viewport: Option<crate::BrowserViewport>,
+    },
+    BrowserClose(String),
+    BrowserAdjust {
+        tab: String,
+        adjust: crate::BrowserAdjust,
+    },
+    BrowserResize {
+        tab: String,
+        viewport: crate::BrowserViewport,
+    },
+    BrowserInput {
+        connection: String,
+        message: serde_json::Value,
+    },
     ListFiles(Option<String>),
     ReadFile(String),
     WriteFile {
@@ -518,6 +535,18 @@ pub(crate) enum Stream {
         id: String,
         connection: String,
         port: u16,
+    },
+    BrowserTabs {
+        root: String,
+        id: String,
+    },
+    BrowserView {
+        root: String,
+        id: String,
+        connection: String,
+        tab: String,
+        width: u16,
+        height: u16,
     },
 }
 
