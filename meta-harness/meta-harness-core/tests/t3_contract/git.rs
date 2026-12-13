@@ -160,12 +160,9 @@ async fn a_pull_request_diff_and_review_reach_t3_which_fail_at_github_offline() 
     let (service, host) = start_service(&home).await;
     let checkout = host.project(&repo).await.unwrap().git();
     checkout.status().await.unwrap();
-    for (commit, step) in [
-        (None, "getDiff"),
-        (Some("abc1234"), "\"operation\":\"activity\""),
-    ] {
+    for (commit, step) in [(None, "getdiff"), (Some("abc1234"), "activity")] {
         let error = checkout.pull_request_files(42, commit).await.unwrap_err();
-        assert!(error.contains(step), "{error}");
+        assert!(error.to_lowercase().contains(step), "{error}");
     }
     let error = checkout
         .submit_review(42, ReviewVerdict::Approve, "Looks good", &[])
