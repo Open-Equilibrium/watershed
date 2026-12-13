@@ -16,12 +16,7 @@ extension SessionActions on SessionState {
     required bool send,
     Uint8List? screenshot,
   }) {
-    if ((annotation.screenshot, screenshot) case (final name?, final bytes?)) {
-      attachPictures.value = [
-        ...attachPictures.value,
-        (name: name, bytes: bytes),
-      ];
-    }
+    if (annotation.screenshot != null) _shots[annotation] = screenshot;
     _setPending(_session?.id, [...annotations.value, annotation]);
     if (send) annotationSend.value++;
   }
@@ -37,6 +32,31 @@ extension SessionActions on SessionState {
   Future<void> discardAttachment(String? address, String id) =>
       _connected(address).discardAttachment(id);
 
+  Future<List<BridgeAttachment>> _withShots(
+    List<BridgeAttachment> attachments,
+    List<BridgePreviewAnnotation> annotations,
+    String? address,
+    List<BridgeAttachment> uploaded,
+  ) async {
+    for (final annotation in annotations) {
+      if ((annotation.screenshot, _shots[annotation]) case (
+        final name?,
+        final bytes?,
+      )) {
+        uploaded.add(
+          await uploadAttachment(
+            address,
+            BridgeAttachmentKind.image,
+            name,
+            'image/png',
+            bytes,
+          ),
+        );
+      }
+    }
+    return [...attachments, ...uploaded];
+  }
+
   Future<bool> send(
     String text, {
     bool steer = false,
@@ -45,6 +65,8 @@ extension SessionActions on SessionState {
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     final session = _session;
+    var shotsAt = composerAddress;
+    final shots = <BridgeAttachment>[];
     try {
       if (session != null) {
         if (agents.isMention(text)) {
@@ -60,7 +82,12 @@ extension SessionActions on SessionState {
         await session.send(
           text,
           steer: steer,
-          attachments: attachments,
+          attachments: await _withShots(
+            attachments,
+            previewAnnotations,
+            shotsAt,
+            shots,
+          ),
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
         );
@@ -88,6 +115,7 @@ extension SessionActions on SessionState {
       final fromBase = project && newWorktree.value ? base.value : null;
       final inWorktree = project && !newWorktree.value ? worktree.value : null;
       final target = await newTarget();
+      shotsAt = target.address;
       final switchRequest = ++_switchRequests;
       final SessionBackend next;
       try {
@@ -99,7 +127,12 @@ extension SessionActions on SessionState {
           worktree: inWorktree,
           permissions: mode,
           builtIn: nextBuiltIn.value,
-          attachments: attachments,
+          attachments: await _withShots(
+            attachments,
+            previewAnnotations,
+            shotsAt,
+            shots,
+          ),
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
         );
@@ -113,6 +146,11 @@ extension SessionActions on SessionState {
       unawaited(loadStart());
       return true;
     } on Object catch (error) {
+      for (final shot in shots) {
+        unawaited(
+          discardAttachment(shotsAt, shot.id).catchError((Object _) {}),
+        );
+      }
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
     }

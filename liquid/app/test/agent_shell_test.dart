@@ -778,6 +778,58 @@ void main() {
     expectOne(find.text('Make this larger.'));
   });
 
+  bool uploaded() => project.calls.any((call) => call.startsWith('upload '));
+
+  testWidgets('a screenshot stays with its chip: another thread neither '
+      'uploads nor sends it, and its own thread does', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    final first = project.session;
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(uploaded(), isFalse);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    await typeInComposer(tester, 'Now this');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Now this attachments=att-1'));
+    expect(project.calls, contains(startsWith('upload preview-annotation-')));
+  });
+
+  testWidgets('a removed chip takes its screenshot with it', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Remove annotation'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(uploaded(), isFalse);
+  });
+
+  testWidgets('a send that fails discards the screenshot it uploaded, and the '
+      'chip brings it back', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    project.session.sendError = StateError('offline');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(project.discarded, ['att-1']);
+    project.session.sendError = null;
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it attachments=att-2'));
+  });
+
   testWidgets('a sent chip leaves the composer at once, so it cannot be sent '
       'twice', (tester) async {
     final engines = <FakeBrowserEngine>[];

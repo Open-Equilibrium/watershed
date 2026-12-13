@@ -363,18 +363,19 @@ class BrowserPage extends ChangeNotifier {
     try {
       shot = await _engine.snapshot(bounds);
     } on Object {
-      if (!_failures.isClosed) {
-        _failures.add(
-          'Could not capture the picked element. '
-          'The annotation was kept without the screenshot.',
-        );
-      }
+      shot = null;
     }
     if (_disposed || run != _pickRun) return;
     _capturingPick = false;
     if (!_picking) {
       notifyListeners();
       return;
+    }
+    if (shot == null) {
+      _failures.add(
+        'Could not capture the picked element. '
+        'The annotation was kept without the screenshot.',
+      );
     }
     final annotation = BridgePreviewAnnotation(
       pageUrl: url.toString(),

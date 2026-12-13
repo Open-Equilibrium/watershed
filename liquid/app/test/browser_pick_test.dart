@@ -211,6 +211,24 @@ void main() {
     expect(failures, [captureFailed]);
   });
 
+  test('a capture that fails after its pick was cancelled says '
+      'nothing', () async {
+    final failures = <String>[];
+    page.failures.listen(failures.add);
+    engine
+      ..snapshotGate = Completer()
+      ..snapshotError = StateError('off screen');
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    final submitting = page.submitPick(comment: '', send: false);
+    await page.cancelPick();
+    engine.snapshotGate!.complete();
+    await submitting;
+    await pumpEventQueue();
+    expect(failures, isEmpty);
+  });
+
   test(
     'a pick cancelled while its screenshot is taken attaches nothing',
     () async {
