@@ -75,7 +75,10 @@ class ReviewCommentBox extends StatefulWidget {
     required this.onCancel,
     required this.onComment,
     this.submitLabel = 'Comment',
+    this.text,
   });
+
+  final TextEditingController? text;
 
   final String rangeLabel;
   final String submitLabel;
@@ -87,11 +90,13 @@ class ReviewCommentBox extends StatefulWidget {
 }
 
 class _ReviewCommentBoxState extends State<ReviewCommentBox> {
-  final _text = TextEditingController();
+  final _own = TextEditingController();
+
+  TextEditingController get _text => widget.text ?? _own;
 
   @override
   void dispose() {
-    _text.dispose();
+    _own.dispose();
     super.dispose();
   }
 

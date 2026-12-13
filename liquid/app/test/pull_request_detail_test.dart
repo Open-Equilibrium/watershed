@@ -428,8 +428,10 @@ void main() {
   Future<(SessionState, FakeGit)> pumpTab(
     WidgetTester tester, {
     List<BridgeReviewThread> threads = const [],
+    BridgePullRequestDetail? detail,
   }) async {
     final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = detail
       ..changedFiles = [aFile]
       ..threads = [...threads];
     final state = SessionState(FakeAgentHost(git: git))
@@ -619,5 +621,61 @@ void main() {
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load the conversations of #7.')),
     );
+  });
+
+  testWidgets('a reply and a line comment being typed stay through a refresh '
+      'and a folded file', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    final comment = find.byKey(const Key('diff-comment-field'));
+    final reply = find.byKey(const Key('thread reply t1'));
+    await tester.enterText(comment, 'Rename it here');
+    await tester.enterText(reply, 'Done in the next push');
+    git.changedFiles = [aFile];
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('Rename it here'));
+    expectOne(find.text('Done in the next push'));
+    await tap(tester, find.text('src/a.rs'));
+    expectNone(reply);
+    await tap(tester, find.text('src/a.rs'));
+    expectOne(find.text('Rename it here'));
+    expectOne(find.text('Done in the next push'));
+    await tap(tester, find.byKey(const Key('thread send t1')));
+    expectNone(find.text('Done in the next push'));
+    semantics.dispose();
+  });
+
+  testWidgets('a Viewed tick stays when the marks cannot be read again or were '
+      'read before it', (tester) async {
+    final (state, git) = await pumpTab(
+      tester,
+      detail: pullRequestDetailOf(viewedFiles: 'host'),
+    );
+    final late = git.gates['pullRequestViewed'] = Completer<void>();
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
+    late.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('1 / 1 viewed'));
+    git.failures['pullRequestViewed'] = StateError('offline');
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('1 / 1 viewed'));
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(startsWith('Could not load which files you viewed.')),
+    );
+    git.viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'dismissed')];
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('0 / 1 viewed'));
   });
 }

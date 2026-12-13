@@ -184,6 +184,8 @@ class SessionState {
     const {},
   );
 
+  final replyDrafts = <String, String>{};
+
   void setReviewDrafts(String url, List<PendingLineComment> drafts) =>
       reviewDrafts.value = {
         for (final MapEntry(:key, :value) in reviewDrafts.value.entries)

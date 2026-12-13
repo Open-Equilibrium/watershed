@@ -65,6 +65,12 @@ class _Notice extends StatelessWidget {
   );
 }
 
+typedef _ReadFiles = ({
+  List<BridgePullRequestFile> files,
+  List<BridgeFileViewed>? viewed,
+  DateTime at,
+});
+
 enum _PullRequestTab { code, summary, timeline }
 
 class PullRequestView extends StatefulWidget {
@@ -87,8 +93,7 @@ class PullRequestView extends StatefulWidget {
 
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
-  late Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)> _files =
-      _readFiles();
+  late Future<_ReadFiles> _files = _readFiles();
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
   late Future<List<BridgeTimelineEvent>> _timeline = _backend
@@ -133,13 +138,25 @@ class _PullRequestViewState extends State<PullRequestView> {
     return status == null ? 'pull request' : terminologyFor(status).singular;
   }
 
-  Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)>
-  _readFiles() async {
+  Future<_ReadFiles> _readFiles() async {
+    final state = widget.state;
+    final at = DateTime.now();
     final viewed = _backend
         .pullRequestViewed(widget.pr.number)
-        .catchError((Object _) => const <BridgeFileViewed>[]);
+        .then<List<BridgeFileViewed>?>(
+          (read) => read,
+          onError: (Object error) {
+            if (mounted && widget.detail?.viewedFiles != null) {
+              state.notify(
+                NoticeLevel.error,
+                'Could not load which files you viewed. $error',
+              );
+            }
+            return null;
+          },
+        );
     final files = await _backend.pullRequestFiles(widget.pr.number);
-    return (files, await viewed);
+    return (files: files, viewed: await viewed, at: at);
   }
 
   void _reloadTimeline() {
@@ -316,8 +333,9 @@ class _PullRequestViewState extends State<PullRequestView> {
                       number: pr.number,
                       url: pr.url,
                       detail: detail,
-                      files: read.$1,
-                      viewed: read.$2,
+                      files: read.files,
+                      viewed: read.viewed,
+                      readAt: read.at,
                       threads: _threads,
                       onThreadsChanged: _readThreads,
                     ),

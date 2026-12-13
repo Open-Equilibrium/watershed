@@ -71,7 +71,10 @@ class DiffComments {
     required this.onDelete,
     this.submitLabel = 'Comment',
     this.note,
+    this.text,
   });
+
+  final TextEditingController? text;
 
   final String submitLabel;
   final String? note;
@@ -389,6 +392,7 @@ class _Row extends StatelessWidget {
           text: '',
         ).rangeLabel,
         submitLabel: shared.submitLabel,
+        text: shared.text,
         onCancel: shared.onCancel,
         onComment: (text) => shared.onSubmit(
           reviewCommentOf(

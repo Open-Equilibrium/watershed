@@ -84,6 +84,7 @@ class PullRequestCode extends StatefulWidget {
     required this.files,
     required this.threads,
     required this.viewed,
+    required this.readAt,
     required this.onThreadsChanged,
   });
 
@@ -93,7 +94,8 @@ class PullRequestCode extends StatefulWidget {
   final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
   final List<BridgeReviewThread> threads;
-  final List<BridgeFileViewed> viewed;
+  final List<BridgeFileViewed>? viewed;
+  final DateTime readAt;
   final VoidCallback onThreadsChanged;
 
   @override
@@ -112,18 +114,23 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   var _generation = 0;
   String? _selected;
   ReviewDraft? _draft;
+  final _draftText = TextEditingController();
+  final _ticked = <String, DateTime?>{};
 
   GitState get _git => widget.state.git.value;
 
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.url] ?? const [];
 
+  int _at(String key, BridgeReviewPosition? position) => position == null
+      ? -1
+      : (_lines[key] ?? const <DiffLine>[]).indexWhere(
+          (line) => _positionOf(line) == position,
+        );
+
   BridgeReviewComment? _placed(PendingLineComment entry) {
-    final lines = _lines[entry.sent.key] ?? const <DiffLine>[];
-    int at(BridgeReviewPosition position) =>
-        lines.indexWhere((line) => _positionOf(line) == position);
-    final end = at(entry.sent.position);
-    final start = at(entry.sent.start ?? entry.sent.position);
+    final end = _at(entry.sent.key, entry.sent.position);
+    final start = _at(entry.sent.key, entry.sent.start ?? entry.sent.position);
     if (start < 0 || end < start) return null;
     final shown = entry.shown;
     return BridgeReviewComment(
@@ -154,11 +161,16 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _seed() {
-    for (final MapEntry(:key, :value) in _viewed.entries) {
+    final read = widget.viewed;
+    if (read == null) return;
+    _ticked.removeWhere((_, at) => at != null && at.isBefore(widget.readAt));
+    _viewed.removeWhere((key, value) {
+      if (_ticked.containsKey(key)) return false;
       if (value == 'viewed') _collapsed.remove(key);
-    }
-    _viewed.clear();
-    for (final file in widget.viewed) {
+      return true;
+    });
+    for (final file in read) {
+      if (_ticked.containsKey(file.key)) continue;
       _viewed[file.key] = file.state;
       if (file.state == 'viewed') _collapsed.add(file.key);
     }
@@ -181,12 +193,19 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   void dispose() {
     _drafts.removeListener(_redraw);
     _scroll.dispose();
+    _draftText.dispose();
     super.dispose();
   }
 
   void _read() {
     _generation++;
-    _draft = null;
+    final draft = _draft;
+    final ends = draft == null
+        ? null
+        : (
+            anchor: _positionOf(_lines[draft.path]![draft.anchor]),
+            end: _positionOf(_lines[draft.path]![draft.end]),
+          );
     _changes = [
       for (final file in widget.files)
         BridgeFileChange(
@@ -200,6 +219,12 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     _lines = {
       for (final file in widget.files) file.key: parsePatch(file.patch),
     };
+    if (draft == null || ends == null) return;
+    final anchor = _at(draft.path, ends.anchor);
+    final end = _at(draft.path, ends.end);
+    _draft = anchor < 0 || end < 0
+        ? null
+        : (path: draft.path, anchor: anchor, end: end);
   }
 
   bool get _shift => HardwareKeyboard.instance.logicalKeysPressed.any(
@@ -233,6 +258,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     setState(() {
       _lastTicked = key;
       for (final path in changed) {
+        _ticked[path] = null;
         if (target) {
           _viewed[path] = 'viewed';
           _collapsed.add(path);
@@ -247,6 +273,9 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         for (final path in changed)
           BridgeViewedChange(key: path, viewed: target),
       ]);
+      for (final path in changed) {
+        _ticked[path] = DateTime.now();
+      }
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,
@@ -255,6 +284,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       if (!mounted) return;
       setState(() {
         for (final MapEntry(key: path, value: state) in before.entries) {
+          _ticked.remove(path);
           if (state == null) {
             _viewed.remove(path);
           } else {
@@ -268,6 +298,11 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         }
       });
     }
+  }
+
+  void _endDraft() {
+    _draft = null;
+    _draftText.clear();
   }
 
   DiffComments? _comments() {
@@ -284,13 +319,14 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       sectionTitle: '#${widget.number}',
       submitLabel: 'Add to review',
       note: pendingReviewNote,
+      text: _draftText,
       onSelect: (path, index, {required extend}) => setState(() {
         final draft = _draft;
         _draft = extend && draft != null && draft.path == path
             ? (path: path, anchor: draft.anchor, end: index)
             : (path: path, anchor: index, end: index);
       }),
-      onCancel: () => setState(() => _draft = null),
+      onCancel: () => setState(_endDraft),
       onSubmit: (shown) {
         final sent = lineCommentOf(
           shown,
@@ -302,7 +338,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
           ..._pending,
           (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);
-        setState(() => _draft = null);
+        setState(_endDraft);
       },
       onDelete: (shown) => _discard(
         placed.firstWhere((placed) => identical(placed.shown, shown)).entry,
@@ -356,6 +392,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         key: ValueKey(thread.id),
         state: widget.state,
         number: widget.number,
+        url: widget.url,
         thread: thread,
         canReply: widget.detail?.reply ?? false,
         canResolve: widget.detail?.resolve ?? false,

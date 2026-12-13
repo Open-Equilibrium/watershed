@@ -1523,7 +1523,11 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async => viewed;
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async {
+    final read = viewed;
+    await hook('pullRequestViewed');
+    return read;
+  }
 
   @override
   Future<void> setPullRequestViewed(

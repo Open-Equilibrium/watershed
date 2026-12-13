@@ -16,6 +16,7 @@ class PullRequestThreadView extends StatefulWidget {
     super.key,
     required this.state,
     required this.number,
+    required this.url,
     required this.thread,
     required this.canReply,
     required this.canResolve,
@@ -24,6 +25,7 @@ class PullRequestThreadView extends StatefulWidget {
 
   final SessionState state;
   final int number;
+  final String url;
   final BridgeReviewThread thread;
   final bool canReply;
   final bool canResolve;
@@ -34,7 +36,10 @@ class PullRequestThreadView extends StatefulWidget {
 }
 
 class _PullRequestThreadViewState extends State<PullRequestThreadView> {
-  final _reply = TextEditingController();
+  late final _draft = '${widget.url} ${widget.thread.id}';
+  late final _reply = TextEditingController(
+    text: widget.state.replyDrafts[_draft],
+  );
   final _more = <BridgeThreadComment>[];
   String? _cursor;
   var _open = false;
@@ -96,12 +101,14 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
   Future<void> _send() async {
     final body = _reply.text.trim();
     if (body.isEmpty) return;
+    final drafts = widget.state.replyDrafts;
     await _run(() async {
       await _git.replyToPullRequestThread(
         widget.number,
         widget.thread.id,
         body,
       );
+      drafts.remove(_draft);
       if (!mounted) return;
       _reply.clear();
       widget.onChanged();
@@ -164,6 +171,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
               TextField(
                 key: Key('thread reply ${thread.id}'),
                 controller: _reply,
+                onChanged: (text) => widget.state.replyDrafts[_draft] = text,
                 minLines: 1,
                 maxLines: 4,
                 style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
