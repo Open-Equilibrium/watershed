@@ -46,6 +46,8 @@ abstract final class LucideIcons {
   static const kanban = IconData(0xe4dc, fontFamily: _family);
   static const layoutList = IconData(0xe1d9, fontFamily: _family);
   static const pencil = IconData(0xe1f9, fontFamily: _family);
+  static const wrench = IconData(0xe1b1, fontFamily: _family);
+  static const messageSquarePlus = IconData(0xe40c, fontFamily: _family);
   static const layoutGrid = IconData(0xe0ff, fontFamily: _family);
   static const filePlus = IconData(0xe0c9, fontFamily: _family);
   static const clipboardCopy = IconData(0xe225, fontFamily: _family);

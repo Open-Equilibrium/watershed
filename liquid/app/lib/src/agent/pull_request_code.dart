@@ -406,8 +406,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         number: widget.number,
         url: widget.url,
         thread: thread,
-        canReply: widget.detail?.reply ?? false,
-        canResolve: widget.detail?.resolve ?? false,
+        detail: widget.detail,
         onChanged: widget.onThreadsChanged,
       );
 

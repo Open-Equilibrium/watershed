@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -67,6 +68,7 @@ BridgeReviewThread threadOf(
   String body = 'Rename it',
   String? more,
   bool resolved = false,
+  bool canEdit = false,
 }) => BridgeReviewThread(
   id: id,
   key: path,
@@ -75,7 +77,7 @@ BridgeReviewThread threadOf(
   side: 'right',
   resolved: resolved,
   outdated: false,
-  comments: [commentOf('$id-1', body)],
+  comments: [commentOf('$id-1', body, canEdit: canEdit)],
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
@@ -86,6 +88,8 @@ void main() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 
+  late SessionState shown;
+
   Future<FakeGit> pump(
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
@@ -93,15 +97,18 @@ void main() {
     BridgePullRequestDetail? detail,
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
+    bool inThread = false,
   }) async {
     final git = FakeGit()
       ..changedFiles = [...files]
       ..timeline = [...timeline]
       ..threads = [...threads]
       ..viewed = [...viewed];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
+    final host = FakeAgentHost(git: git)..session.gitBackend = git;
+    final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
+    if (inThread) await state.open('thread-1', root: acmeRoot);
+    shown = state;
     await pumpApp(
       tester,
       Scaffold(
@@ -180,6 +187,66 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
+  });
+
+  testWidgets('Fix puts the finding and the pull request in this thread\'s '
+      'composer, and Add to chat adds the conversation', (tester) async {
+    await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+      inThread: true,
+    );
+    await tap(tester, find.text('Fix'));
+    expect(
+      shown.draft.value,
+      startsWith(
+        'Fix the review finding attached to this message. It is attached on '
+        'the line it was written against.\nWork on its branch',
+      ),
+    );
+    final chips = shown.diff.comments;
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+    expect(chips.value.last.text, 'ann: Rename it');
+    chips.value = const [];
+    await tap(tester, find.text('Add to chat'));
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+  });
+
+  testWidgets('Fix in a thread prepares a checkout for a pull request that is '
+      'not this thread\'s', (tester) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    await tap(tester, find.text('Fix in a thread'));
+    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+    expect(shown.worktree.value, '/worktrees/pr');
+    expect(shown.draft.value, contains('Work in the prepared checkout'));
+    expect(shown.diff.comments.value, hasLength(2));
+  });
+
+  testWidgets('your own comment is edited on the host when the host allows '
+      'it', (tester) async {
+    var git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
+      detail: pullRequestDetailOf(editComment: true),
+    );
+    await tap(tester, find.byTooltip('Edit comment'));
+    await tester.enterText(find.byKey(const Key('edit t1-1')), 'Renamed');
+    await tap(tester, find.text('Save'));
+    expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
+    expectOne(find.text('Renamed'));
+
+    git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
+    );
+    expectNone(find.byTooltip('Edit comment'));
   });
 
   testWidgets('resolved conversations on a line fold into one pill that '
