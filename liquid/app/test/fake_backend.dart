@@ -2194,6 +2194,13 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       fenced = !fenced;
     } else if (fenced) {
       code.add(text);
+    } else if (text.startsWith('- [ ] ') || text.startsWith('- [x] ')) {
+      pasted.add(
+        line(
+          text.substring(6),
+          text[3] == 'x' ? BridgeTextStyle.done : BridgeTextStyle.todo,
+        ),
+      );
     } else if (text.startsWith('- ')) {
       pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
     } else if (text.trim().isNotEmpty) {

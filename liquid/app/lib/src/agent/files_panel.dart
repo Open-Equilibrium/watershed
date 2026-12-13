@@ -58,6 +58,38 @@ class FilesController extends ChangeNotifier {
 
 typedef _TreeRow = ({BridgePathEntry entry, int depth});
 
+final renderMarkdown = ValueNotifier(true);
+
+final _taskMarker = RegExp(
+  r'^(?:[ ]{0,3}>[ ]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t]|$)',
+);
+final _fence = RegExp(r'^[ ]{0,3}(`{3,}|~{3,})');
+
+String? tickTask(String source, int task, bool done) {
+  var offset = 0;
+  var seen = 0;
+  String? fence;
+  for (final line in source.split('\n')) {
+    final opens = _fence.firstMatch(line)?.group(1);
+    if (fence != null) {
+      if (opens != null &&
+          opens[0] == fence[0] &&
+          opens.length >= fence.length) {
+        fence = null;
+      }
+    } else if (opens != null) {
+      fence = opens;
+    } else if (_taskMarker.firstMatch(line) case final marker?) {
+      if (seen++ == task) {
+        final at = offset + marker.end - 2;
+        return source.replaceRange(at, at + 1, done ? 'x' : ' ');
+      }
+    }
+    offset += line.length + 1;
+  }
+  return null;
+}
+
 bool _isMarkdown(String path) {
   final lower = path.toLowerCase();
   return lower.endsWith('.md') || lower.endsWith('.markdown');
@@ -246,6 +278,18 @@ class _FilesPanelState extends State<FilesPanel> {
       _pdf = _isPdf(path);
       _notebook = _isNotebook(path);
     });
+  }
+
+  Future<void> _tick(
+    SessionBackend from,
+    BridgeFileContents file,
+    int task,
+    bool done,
+  ) async {
+    final text = tickTask(file.text, task, done);
+    if (text == null) return;
+    await _write(from, file.path, text, file.text);
+    if (mounted && widget.files.path == file.path) _opened();
   }
 
   Future<void> _save(String path) async {
@@ -612,6 +656,19 @@ class _FilesPanelState extends State<FilesPanel> {
                         : const SizedBox.shrink(),
                   ),
                   const Spacer(),
+                  if (_isMarkdown(file.path))
+                    LiquidIconButton(
+                      icon: renderMarkdown.value
+                          ? LucideIcons.code
+                          : LucideIcons.fileText,
+                      tooltip: renderMarkdown.value
+                          ? 'Show markdown source'
+                          : 'Show rendered markdown',
+                      onPressed: () {
+                        renderMarkdown.value = !renderMarkdown.value;
+                        _opened();
+                      },
+                    ),
                   GhostButton(
                     label: 'Save file',
                     icon: LucideIcons.download,
@@ -621,10 +678,17 @@ class _FilesPanelState extends State<FilesPanel> {
               ),
             ),
             Expanded(
-              child: _isMarkdown(file.path)
+              child: _isMarkdown(file.path) && renderMarkdown.value
                   ? SingleChildScrollView(
                       padding: const EdgeInsets.all(WsMetrics.space3),
-                      child: MarkdownView(text: file.text, chat: true),
+                      child: MarkdownView(
+                        text: file.text,
+                        chat: true,
+                        onTask: file.truncated || file.readOnly
+                            ? null
+                            : (task, done) =>
+                                  unawaited(_tick(from, file, task, done)),
+                      ),
                     )
                   : file.truncated || file.readOnly
                   ? _codeView(context, file)

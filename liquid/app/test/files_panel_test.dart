@@ -378,6 +378,35 @@ void main() {
     },
   );
 
+  testWidgets('Markdown ticks a task where it is rendered and edits its '
+      'source after Show markdown source', (tester) async {
+    final session = FakeSession()
+      ..files['todo.md'] = '# Plan\n\n- [ ] ship\n- [x] test\n';
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('todo.md');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file editor')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('task 0')));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [x] test\n');
+    await tester.tap(find.byKey(const ValueKey('task 1')));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [ ] test\n');
+
+    await tester.tap(find.byTooltip('Show markdown source'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('file editor')),
+      '# Plan\n\n- [ ] ship\n',
+    );
+    await tester.tap(find.byTooltip('Show rendered markdown'));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n');
+    expect(find.byKey(const ValueKey('task 0')), findsOneWidget);
+    expect(find.text('test'), findsNothing);
+  });
+
   testWidgets('opening another file saves the edit at once', (tester) async {
     final session = FakeSession()
       ..files.addAll({'a.dart': 'a\n', 'b.dart': 'b\n'});
