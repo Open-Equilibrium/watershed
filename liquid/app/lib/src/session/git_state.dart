@@ -577,7 +577,7 @@ class NoCheckout implements GitBackend {
     String? expectedHeadSha,
   }) async => _unanswered();
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(
+  Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
     String? commit,
   }) async => _unanswered();

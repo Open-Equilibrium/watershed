@@ -202,6 +202,19 @@ void main() {
     expectNone(find.text('src/b.rs'));
   });
 
+  testWidgets('a diff longer than the pages Liquid reads says so', (
+    tester,
+  ) async {
+    final git = FakeGit()..moreFiles = true;
+    await pump(tester, files: [aFile], git: git);
+    expectOne(
+      find.text(
+        'Only the first part of this diff was loaded. Open it in the browser '
+        'to see the rest.',
+      ),
+    );
+  });
+
   testWidgets('Viewed ticks a file on the host and folds it, the count reads '
       'n / m viewed, and Shift-click ticks the files between', (tester) async {
     final git = await pump(

@@ -70,6 +70,7 @@ class _Notice extends StatelessWidget {
 
 typedef _ReadFiles = ({
   List<BridgePullRequestFile> files,
+  bool more,
   List<BridgeFileViewed>? viewed,
   DateTime at,
 });
@@ -256,9 +257,9 @@ class _PullRequestViewState extends State<PullRequestView> {
           },
         );
     final commit = _commit;
-    final List<BridgePullRequestFile> files;
+    final BridgePullRequestDiff diff;
     try {
-      files = await _backend.pullRequestFiles(widget.pr.number, commit: commit);
+      diff = await _backend.pullRequestFiles(widget.pr.number, commit: commit);
     } on Object catch (error) {
       final last = _lastFiles;
       if (last == null || _lastCommit != commit) rethrow;
@@ -271,7 +272,12 @@ class _PullRequestViewState extends State<PullRequestView> {
       return last;
     }
     _lastCommit = commit;
-    return _lastFiles = (files: files, viewed: await viewed, at: at);
+    return _lastFiles = (
+      files: diff.files,
+      more: diff.more,
+      viewed: await viewed,
+      at: at,
+    );
   }
 
   void _reloadTimeline() {
@@ -426,6 +432,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                       url: pr.url,
                       detail: detail,
                       files: read.files,
+                      more: read.more,
                       viewed: read.viewed,
                       readAt: read.at,
                       threads: _threads,

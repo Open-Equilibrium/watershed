@@ -1058,6 +1058,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw);
 
   @protected
+  BridgePullRequestDiff dco_decode_bridge_pull_request_diff(dynamic raw);
+
+  @protected
   BridgePullRequestFile dco_decode_bridge_pull_request_file(dynamic raw);
 
   @protected
@@ -3308,6 +3311,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePullRequestDetail sse_decode_bridge_pull_request_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePullRequestDiff sse_decode_bridge_pull_request_diff(
     SseDeserializer deserializer,
   );
 
@@ -6321,6 +6329,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_pull_request_detail(
     BridgePullRequestDetail self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_pull_request_diff(
+    BridgePullRequestDiff self,
     SseSerializer serializer,
   );
 

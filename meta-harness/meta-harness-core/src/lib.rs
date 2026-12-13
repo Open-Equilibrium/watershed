@@ -52,9 +52,9 @@ pub use git::{
 pub use git::{
     FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
     IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
-    LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
-    ThreadComment, TimelineEvent,
+    LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestDiff,
+    PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, TimelineEvent,
 };
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,

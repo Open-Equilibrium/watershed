@@ -494,6 +494,12 @@ pub struct BridgePullRequestFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestDiff {
+    pub files: Vec<BridgePullRequestFile>,
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTimelineEvent {
     pub oid: Option<String>,
     pub at: String,
@@ -905,11 +911,18 @@ impl GitCheckout {
         &self,
         number: i64,
         commit: Option<String>,
-    ) -> Result<Vec<BridgePullRequestFile>, String> {
-        let files = run(self
+    ) -> Result<BridgePullRequestDiff, String> {
+        let diff = run(self
             .git
             .pull_request_files(u64::try_from(number).unwrap_or_default(), commit.as_deref()))?;
-        Ok(files.into_iter().map(convert::pull_request_file).collect())
+        Ok(BridgePullRequestDiff {
+            files: diff
+                .files
+                .into_iter()
+                .map(convert::pull_request_file)
+                .collect(),
+            more: diff.more,
+        })
     }
 
     pub fn pull_request_timeline(&self, number: i64) -> Result<Vec<BridgeTimelineEvent>, String> {

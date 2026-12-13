@@ -177,6 +177,48 @@ pub struct PullRequestFile {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestDiff {
+    pub files: Vec<PullRequestFile>,
+    pub more: bool,
+}
+
+pub(crate) async fn read_diff<F, Fut>(mut fetch: F) -> Result<PullRequestDiff, String>
+where
+    F: FnMut(Option<String>) -> Fut,
+    Fut: std::future::Future<Output = Result<Value, String>>,
+{
+    let mut patch = String::new();
+    let mut omitted = Vec::new();
+    let mut cursor = None;
+    for _ in 0..DIFF_PAGE_LIMIT {
+        let page = fetch(cursor.take()).await?;
+        patch.push_str(&text(&page["patch"]));
+        omitted.extend(
+            page["omittedFileStats"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|stat| PullRequestFile {
+                    path: text(&stat["path"]),
+                    added: count(&stat["additions"]),
+                    removed: count(&stat["deletions"]),
+                    patch: String::new(),
+                }),
+        );
+        match page["nextCursor"].as_str() {
+            Some(next) => cursor = Some(next.to_owned()),
+            None => break,
+        }
+    }
+    let mut files = files_of(&patch);
+    files.extend(omitted);
+    Ok(PullRequestDiff {
+        files,
+        more: cursor.is_some(),
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
     pub oid: Option<String>,
     pub at: String,
@@ -393,36 +435,20 @@ impl Git {
         &self,
         number: u64,
         commit: Option<&str>,
-    ) -> Result<Vec<PullRequestFile>, String> {
+    ) -> Result<PullRequestDiff, String> {
         let mut body = self.pull_request_reference(number).await?;
         if let Some(commit) = commit {
             body["commit"] = json!(commit);
         }
-        let mut patch = String::new();
-        let mut omitted = Vec::new();
-        for _ in 0..DIFF_PAGE_LIMIT {
-            let page = self.client.post("/api/pull-requests/diff", &body).await?;
-            patch.push_str(&text(&page["patch"]));
-            omitted.extend(
-                page["omittedFileStats"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|stat| PullRequestFile {
-                        path: text(&stat["path"]),
-                        added: count(&stat["additions"]),
-                        removed: count(&stat["deletions"]),
-                        patch: String::new(),
-                    }),
-            );
-            match page["nextCursor"].as_str() {
-                Some(cursor) => body["cursor"] = json!(cursor),
-                None => break,
+        let client = &self.client;
+        read_diff(|cursor| {
+            let mut page = body.clone();
+            if let Some(cursor) = cursor {
+                page["cursor"] = json!(cursor);
             }
-        }
-        let mut files = files_of(&patch);
-        files.extend(omitted);
-        Ok(files)
+            async move { client.post("/api/pull-requests/diff", &page).await }
+        })
+        .await
     }
 
     pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {

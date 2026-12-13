@@ -90,6 +90,7 @@ class PullRequestCode extends StatefulWidget {
     required this.url,
     required this.detail,
     required this.files,
+    this.more = false,
     required this.threads,
     required this.viewed,
     required this.readAt,
@@ -105,6 +106,7 @@ class PullRequestCode extends StatefulWidget {
   final String url;
   final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
+  final bool more;
   final List<BridgeReviewThread> threads;
   final List<BridgeFileViewed>? viewed;
   final DateTime readAt;
@@ -668,6 +670,15 @@ class _PullRequestCodeState extends State<PullRequestCode> {
             children: [
               if (widget.commits.any((commit) => commit.oid != null)) _scope(),
               const Spacer(),
+              if (widget.more)
+                Flexible(
+                  flex: 4,
+                  child: Text(
+                    'Only the first part of this diff was loaded. Open it in '
+                    'the browser to see the rest.',
+                    style: muted,
+                  ),
+                ),
               if (widget.detail?.viewedFiles != null)
                 environment
                     ? Tooltip(

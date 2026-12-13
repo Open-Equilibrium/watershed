@@ -366,10 +366,7 @@ abstract interface class GitBackend {
     String? updateMethod,
     String? expectedHeadSha,
   });
-  Future<List<BridgePullRequestFile>> pullRequestFiles(
-    int number, {
-    String? commit,
-  });
+  Future<BridgePullRequestDiff> pullRequestFiles(int number, {String? commit});
   Future<void> updatePullRequestComment(
     int number,
     String comment,
@@ -1180,7 +1177,7 @@ class RustGitBackend implements GitBackend {
     expectedHeadSha: expectedHeadSha,
   );
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(
+  Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
     String? commit,
   }) async => (await _git).pullRequestFiles(number: number, commit: commit);

@@ -949,7 +949,7 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 number,
   });
 
-  Future<List<BridgePullRequestFile>> crateApiGitGitCheckoutPullRequestFiles({
+  Future<BridgePullRequestDiff> crateApiGitGitCheckoutPullRequestFiles({
     required GitCheckout that,
     required PlatformInt64 number,
     String? commit,
@@ -7895,7 +7895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgePullRequestFile>> crateApiGitGitCheckoutPullRequestFiles({
+  Future<BridgePullRequestDiff> crateApiGitGitCheckoutPullRequestFiles({
     required GitCheckout that,
     required PlatformInt64 number,
     String? commit,
@@ -7918,7 +7918,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_pull_request_file,
+          decodeSuccessData: sse_decode_bridge_pull_request_diff,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiGitGitCheckoutPullRequestFilesConstMeta,
@@ -14960,6 +14960,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgePullRequestDiff dco_decode_bridge_pull_request_diff(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgePullRequestDiff(
+      files: dco_decode_list_bridge_pull_request_file(arr[0]),
+      more: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
   BridgePullRequestFile dco_decode_bridge_pull_request_file(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -21740,6 +21752,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       reply: var_reply,
       resolve: var_resolve,
     );
+  }
+
+  @protected
+  BridgePullRequestDiff sse_decode_bridge_pull_request_diff(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_files = sse_decode_list_bridge_pull_request_file(deserializer);
+    var var_more = sse_decode_bool(deserializer);
+    return BridgePullRequestDiff(files: var_files, more: var_more);
   }
 
   @protected
@@ -29501,6 +29523,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_pull_request_diff(
+    BridgePullRequestDiff self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_pull_request_file(self.files, serializer);
+    sse_encode_bool(self.more, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_pull_request_file(
     BridgePullRequestFile self,
     SseSerializer serializer,
@@ -34354,7 +34386,7 @@ class GitCheckoutImpl extends RustOpaque implements GitCheckout {
     number: number,
   );
 
-  Future<List<BridgePullRequestFile>> pullRequestFiles({
+  Future<BridgePullRequestDiff> pullRequestFiles({
     required PlatformInt64 number,
     String? commit,
   }) => RustLib.instance.api.crateApiGitGitCheckoutPullRequestFiles(

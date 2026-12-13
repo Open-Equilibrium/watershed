@@ -12,7 +12,7 @@ use crate::{
     GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
     IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing,
-    Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    Permissions, ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestQuery,
     PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewGuideState,
     ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
     ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
@@ -847,7 +847,7 @@ impl Git {
         &self,
         number: u64,
         commit: Option<&str>,
-    ) -> Result<Vec<PullRequestFile>, String> {
+    ) -> Result<PullRequestDiff, String> {
         self.call(GitCall::PullRequestFiles {
             number,
             commit: commit.map(str::to_owned),

@@ -1634,14 +1634,19 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgeTimelineEvent> timeline = [];
 
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(
+  Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
     String? commit,
   }) async {
     await hook('pullRequestFiles');
     if (commit != null) calls.add('pr $number files $commit');
-    return commitFiles[commit] ?? changedFiles;
+    return BridgePullRequestDiff(
+      files: commitFiles[commit] ?? changedFiles,
+      more: moreFiles,
+    );
   }
+
+  bool moreFiles = false;
 
   Map<String, List<BridgePullRequestFile>> commitFiles = {};
   BridgeReviewGuide guide = const BridgeReviewGuide();

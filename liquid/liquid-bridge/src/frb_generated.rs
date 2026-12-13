@@ -17662,6 +17662,18 @@ impl SseDecode for crate::api::git::BridgePullRequestDetail {
     }
 }
 
+impl SseDecode for crate::api::git::BridgePullRequestDiff {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_files = <Vec<crate::api::git::BridgePullRequestFile>>::sse_decode(deserializer);
+        let mut var_more = <bool>::sse_decode(deserializer);
+        return crate::api::git::BridgePullRequestDiff {
+            files: var_files,
+            more: var_more,
+        };
+    }
+}
+
 impl SseDecode for crate::api::git::BridgePullRequestFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -28558,6 +28570,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgePullRequestDetail>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestDiff {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.files.into_into_dart().into_dart(),
+            self.more.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::git::BridgePullRequestDiff
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgePullRequestDiff>
+    for crate::api::git::BridgePullRequestDiff
+{
+    fn into_into_dart(self) -> crate::api::git::BridgePullRequestDiff {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestFile {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -34230,6 +34263,14 @@ impl SseEncode for crate::api::git::BridgePullRequestDetail {
         <bool>::sse_encode(self.range_comment, serializer);
         <bool>::sse_encode(self.reply, serializer);
         <bool>::sse_encode(self.resolve, serializer);
+    }
+}
+
+impl SseEncode for crate::api::git::BridgePullRequestDiff {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::git::BridgePullRequestFile>>::sse_encode(self.files, serializer);
+        <bool>::sse_encode(self.more, serializer);
     }
 }
 

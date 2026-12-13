@@ -5,7 +5,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
-use crate::git::pull_request::{files_of, timeline_of};
+use crate::git::pull_request::{files_of, read_diff, timeline_of};
 use crate::git::{
     FileViewed, Git, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop,
     LineComment, LineCount, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
@@ -747,4 +747,39 @@ async fn a_review_guide_is_read_with_its_stops_and_run_and_is_started_on_the_hos
         fake.payloads("pullRequests.generateReviewGuide"),
         vec![json!({"projectId": "project-1", "repository": "owner/repo", "number": 42})]
     );
+}
+
+fn diff_page(path: &str, next: Option<&str>) -> Value {
+    json!({
+        "patch": format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n"),
+        "nextCursor": next,
+    })
+}
+
+#[tokio::test]
+async fn a_diff_is_read_page_by_page_and_says_when_pages_were_left_unread() {
+    let mut asked = Vec::new();
+    let short = read_diff(|cursor| {
+        asked.push(cursor.clone());
+        let page = match cursor.as_deref() {
+            None => diff_page("a.rs", Some("p2")),
+            _ => diff_page("b.rs", None),
+        };
+        async move { Ok(page) }
+    })
+    .await
+    .unwrap();
+    assert_eq!(asked, [None, Some("p2".to_owned())]);
+    let paths: Vec<_> = short.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!((paths, short.more), (vec!["a.rs", "b.rs"], false));
+
+    let mut pages = 0;
+    let long = read_diff(|_| {
+        pages += 1;
+        let page = diff_page(&format!("f{pages}.rs"), Some("next"));
+        async move { Ok(page) }
+    })
+    .await
+    .unwrap();
+    assert_eq!((pages, long.files.len(), long.more), (20, 20, true));
 }
