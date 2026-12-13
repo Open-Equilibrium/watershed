@@ -14,7 +14,6 @@ import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
-import 'pull_request_rows.dart';
 import 'pull_request_timeline.dart';
 import 'session_menus.dart';
 
@@ -133,11 +132,6 @@ class _PullRequestViewState extends State<PullRequestView> {
     await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
   }
 
-  String get _singular {
-    final status = widget.state.git.value.status.value;
-    return status == null ? 'pull request' : terminologyFor(status).singular;
-  }
-
   _ReadFiles? _lastFiles;
 
   Future<_ReadFiles> _readFiles() async {
@@ -179,22 +173,6 @@ class _PullRequestViewState extends State<PullRequestView> {
     setState(() {
       _timeline = _backend.pullRequestTimeline(widget.pr.number);
     });
-  }
-
-  Future<void> _merge(BridgePullRequestDetail detail) async {
-    final singular = _singular;
-    final state = widget.state;
-    if (!await confirmMerge(context, detail, singular) || !mounted) return;
-    try {
-      await _backend.runPullRequestAction(
-        widget.pr.number,
-        'merge',
-        mergeMethod: detail.mergeMethod,
-      );
-      state.notify(NoticeLevel.info, 'Merge requested');
-    } on Object catch (error) {
-      state.notify(NoticeLevel.error, 'Could not merge this $singular. $error');
-    }
   }
 
   @override
@@ -300,23 +278,11 @@ class _PullRequestViewState extends State<PullRequestView> {
                       ),
                     ),
                     const Spacer(),
-                    if (detail.action == 'merge')
-                      SecondaryButton(
-                        label: 'Merge',
-                        onPressed: () => unawaited(_merge(detail)),
-                      ),
-                    if (detail.action == 'ready')
-                      SecondaryButton(
-                        label: 'Ready for review',
-                        onPressed: () => unawaited(
-                          runPullRequestActionFor(
-                            widget.state,
-                            detail,
-                            'ready',
-                            refresh: _refresh,
-                          ),
-                        ),
-                      ),
+                    PullRequestPrimary(
+                      state: widget.state,
+                      detail: detail,
+                      refresh: _refresh,
+                    ),
                   ],
                 ),
               Segments<_PullRequestTab>(

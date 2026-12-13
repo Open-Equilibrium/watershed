@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -89,7 +90,6 @@ void main() {
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
     List<BridgeTimelineEvent> timeline = const [],
-    String? action,
     BridgePullRequestDetail? detail,
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
@@ -108,7 +108,7 @@ void main() {
         body: PullRequestView(
           state: state,
           pr: _pr,
-          detail: detail ?? pullRequestDetailOf(action: action),
+          detail: detail ?? pullRequestDetailOf(),
         ),
       ),
       size: const Size(800, 900),
@@ -278,25 +278,86 @@ void main() {
     },
   );
 
-  testWidgets('Merge asks first, then merges with the method T3 offers', (
-    tester,
-  ) async {
-    final git = await pump(tester, action: 'merge');
-    await tap(tester, find.text('Merge'));
-    expectOne(find.text('Merge pull request?'));
-    expect(git.calls, isEmpty);
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(ActionDialog),
-        matching: find.text('Merge'),
-      ),
-    );
-    expect(git.calls, contains('pr 7 merge merge=squash'));
-  });
-
   Future<void> openMore(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('pull request menu')));
+
+  testWidgets('passing checks merge with the method on a second click, which '
+      'disarms after three seconds', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(actions: ['merge'], checksState: 'passing'),
+    );
+    await tap(tester, find.text('Squash and merge'));
+    expect(git.calls, isEmpty);
+    await tester.pump(closeConfirmWindow);
+    await tap(tester, find.text('Squash and merge'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
+  });
+
+  testWidgets('pending checks arm auto-merge, Merge now merges anyway, and an '
+      'armed one shows its badge and turns off', (tester) async {
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge', 'enable-auto-merge'],
+        autoMerge: false,
+        checksState: 'pending',
+      ),
+    );
+    await tap(tester, find.text('Auto-merge (squash and merge)'));
+    await tap(tester, find.text('Confirm auto-merge?'));
+    expect(git.calls, ['pr 7 enable-auto-merge merge=squash head=abc1234']);
+    await openMore(tester);
+    await tap(tester, find.text('Merge now'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234');
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge', 'disable-auto-merge'],
+        autoMerge: true,
+        autoMergeMethod: 'squash',
+        checksState: 'pending',
+      ),
+    );
+    expectOne(
+      find.byTooltip(
+        'Auto-merge (squash and merge): the host will merge this on its own '
+        'once its requirements are met',
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Disable auto-merge'));
+    expect(git.calls, ['pr 7 disable-auto-merge merge=null']);
+  });
+
+  testWidgets('the … menu picks the merge method, and a merged pull request '
+      'reverts after a second click', (tester) async {
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge'],
+        mergeMethods: ['squash', 'rebase'],
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Rebase and merge'));
+    await tap(tester, find.text('Rebase and merge'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(state: 'merged', actions: ['revert']),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Revert changes'));
+    expect(git.calls, isEmpty);
+    await tap(tester, find.text('Confirm revert?'));
+    expect(git.calls, ['pr 7 revert merge=null']);
+  });
 
   testWidgets('a draft offers Ready for review; the … menu converts an open '
       'one to a draft and copies its link and number', (tester) async {
@@ -312,11 +373,7 @@ void main() {
     );
     var git = await pump(
       tester,
-      detail: pullRequestDetailOf(
-        draft: true,
-        action: 'ready',
-        actions: ['ready', 'draft'],
-      ),
+      detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
     );
     await tap(tester, find.text('Ready for review'));
     expect(git.calls, contains('pr 7 ready merge=null'));
@@ -584,7 +641,7 @@ void main() {
         body: PullRequestView(
           state: state,
           pr: _pr,
-          detail: pullRequestDetailOf(action: 'ready'),
+          detail: pullRequestDetailOf(draft: true, actions: ['ready']),
         ),
       ),
       size: const Size(800, 900),
