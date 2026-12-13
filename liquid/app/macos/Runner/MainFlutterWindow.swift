@@ -537,11 +537,19 @@ private func browserCall(
     }
     result(nil)
   case "snapshot":
-    webView.takeSnapshot(with: nil) { image, error in
-      guard let image, let tiff = image.tiffRepresentation,
-        let bitmap = NSBitmapImageRep(data: tiff),
-        let png = bitmap.representation(using: .png, properties: [:])
-      else {
+    let configuration = WKSnapshotConfiguration()
+    if let crop = args["rect"] as? [Double], crop.count == 4 {
+      let visible = CGRect(x: crop[0], y: crop[1], width: crop[2], height: crop[3])
+        .intersection(webView.bounds)
+      if visible.isNull || visible.isEmpty {
+        return result(
+          FlutterError(
+            code: "snapshot", message: "The marked area is not on screen.", details: nil))
+      }
+      configuration.rect = visible
+    }
+    webView.takeSnapshot(with: configuration) { image, error in
+      guard let image, let png = pngOnWhite(image) else {
         return result(
           FlutterError(
             code: "snapshot",
@@ -553,4 +561,19 @@ private func browserCall(
   default:
     result(FlutterMethodNotImplemented)
   }
+}
+
+private func pngOnWhite(_ image: NSImage) -> Data? {
+  guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+    let space = CGColorSpace(name: CGColorSpace.sRGB),
+    let context = CGContext(
+      data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8,
+      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+  else { return nil }
+  let frame = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+  context.setFillColor(.white)
+  context.fill(frame)
+  context.draw(picture, in: frame)
+  guard let flat = context.makeImage() else { return nil }
+  return NSBitmapImageRep(cgImage: flat).representation(using: .png, properties: [:])
 }

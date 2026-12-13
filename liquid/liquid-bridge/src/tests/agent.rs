@@ -593,6 +593,10 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         page_title: Some("Home".to_owned()),
         comment: "Make this larger.".to_owned(),
         elements: Vec::new(),
+        region_count: 0,
+        stroke_count: 0,
+        screenshot: None,
+        style_changes: Vec::new(),
     };
     let session = project
         .start(

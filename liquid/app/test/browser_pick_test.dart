@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -18,7 +19,14 @@ BridgePreviewAnnotation annotationOf({
   pageTitle: title,
   comment: comment,
   elements: const [],
+  regionCount: 0,
+  strokeCount: 0,
+  styleChanges: const [],
 );
+
+const captureFailed =
+    'Could not capture the picked element. '
+    'The annotation was kept without the screenshot.';
 
 void main() {
   late FakeBrowserEngine engine;
@@ -72,6 +80,19 @@ void main() {
       pickSelection().replaceFirst('"width":200', '"width":"200"'),
       pickSelection().replaceFirst('"h1"', '""'),
       pickSelection(elements: [for (var i = 0; i < 51; i++) pickedElement()]),
+      pickSelection(regions: [for (var i = 0; i < 101; i++) pickedRect]),
+      pickSelection(strokes: [for (var i = 0; i < 101; i++) pickedRect]),
+      pickSelection(
+        regions: [
+          {'x': 1, 'y': 2, 'width': 'wide', 'height': 3},
+        ],
+      ),
+      pickSelection(strokes: ['line']),
+      pickSelection(tool: 'lasso'),
+      jsonEncode({
+        ...jsonDecode(pickSelection()) as Map<String, Object?>,
+        'regions': null,
+      }),
     ]) {
       engine.postPick(message);
     }
@@ -131,6 +152,197 @@ void main() {
     await pumpEventQueue();
     expect(page.picking, isFalse);
     expect(annotated, isEmpty);
+  });
+
+  test('marked regions and drawings are targets of their own: Attach '
+      'submits their counts without any element', () async {
+    await page.startPick(testPalette);
+    engine.postPick(
+      pickSelection(
+        elements: [],
+        regions: [pickedRect],
+        strokes: [pickedRect, pickedRect],
+      ),
+    );
+    await pumpEventQueue();
+    expect(page.pickTargets, (elements: 0, regions: 1, strokes: 2));
+
+    page.submitPick(comment: 'Move this up.', send: false);
+    await pumpEventQueue();
+    final annotation = annotated.single.annotation;
+    expect(annotation.elements, isEmpty);
+    expect((annotation.regionCount, annotation.strokeCount), (1, 2));
+  });
+
+  test('Attach captures the targets with 20 points around them while they '
+      'are still marked, and hands the picture over named for the '
+      'annotation', () async {
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection(regions: [pickedRect]));
+    await pumpEventQueue();
+    await page.submitPick(comment: 'Align these.', send: false);
+    await pumpEventQueue();
+
+    expect(engine.crops, [
+      (crop: const Rect.fromLTRB(-12, -4, 228, 160), picking: true),
+    ]);
+    expect(engine.stopPicks, 1);
+    final pick = annotated.single;
+    expect(pick.screenshot, isNotEmpty);
+    expect(
+      pick.annotation.screenshot,
+      matches(RegExp(r'^preview-annotation-[a-z0-9]+\.png$')),
+    );
+  });
+
+  test('a failed capture keeps the annotation without its screenshot, and '
+      'says so as T3 does', () async {
+    final failures = <String>[];
+    page.failures.listen(failures.add);
+    engine.snapshotError = StateError('off screen');
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    await page.submitPick(comment: 'Make this larger.', send: false);
+    await pumpEventQueue();
+
+    expect(annotated.single.annotation.screenshot, isNull);
+    expect(annotated.single.screenshot, isNull);
+    expect(failures, [captureFailed]);
+  });
+
+  test('a capture that fails after its pick was cancelled says '
+      'nothing', () async {
+    final failures = <String>[];
+    page.failures.listen(failures.add);
+    engine
+      ..snapshotGate = Completer()
+      ..snapshotError = StateError('off screen');
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    final submitting = page.submitPick(comment: '', send: false);
+    await page.cancelPick();
+    engine.snapshotGate!.complete();
+    await submitting;
+    await pumpEventQueue();
+    expect(failures, isEmpty);
+  });
+
+  test(
+    'a pick cancelled while its screenshot is taken attaches nothing',
+    () async {
+      engine.snapshotGate = Completer();
+      await page.startPick(testPalette);
+      engine.postPick(pickSelection());
+      await pumpEventQueue();
+      final submitting = page.submitPick(comment: '', send: false);
+      expect(page.capturingPick, isTrue);
+      page.submitPick(comment: 'Twice.', send: false);
+      await page.cancelPick();
+      engine.snapshotGate!.complete();
+      await submitting;
+      await pumpEventQueue();
+      expect(annotated, isEmpty);
+      expect(engine.crops, hasLength(1));
+      expect(page.capturingPick, isFalse);
+    },
+  );
+
+  test('a style change names its element and selector, and the page '
+      'is asked for a change only while picking', () async {
+    await page.setPickStyle('color', 'red');
+    await page.startPick(testPalette);
+    engine.postPick(
+      pickSelection(
+        elements: [pickedElement(selector: 'main > h1')],
+        styleChanges: [
+          {
+            'element': 0,
+            'property': 'font-size',
+            'previousValue': '16px',
+            'value': '24px',
+          },
+        ],
+      ),
+    );
+    await pumpEventQueue();
+    await page.setPickStyle('font-size', '24px');
+    expect(engine.styles, [('font-size', '24px')]);
+
+    await page.submitPick(comment: '', send: false);
+    await pumpEventQueue();
+    final change = annotated.single.annotation.styleChanges.single;
+    expect(change.targetId, 'element-1');
+    expect(change.selector, 'main > h1');
+    expect(
+      (change.property, change.previousValue, change.value),
+      ('font-size', '16px', '24px'),
+    );
+  });
+
+  test('a style change outside its fixed shape drops the selection', () {
+    Map<String, Object?> change({
+      Object element = 0,
+      Object property = 'color',
+      Object value = 'red',
+    }) => {
+      'element': element,
+      'property': property,
+      'previousValue': 'black',
+      'value': value,
+    };
+    for (final bad in [
+      change(element: 1),
+      change(element: '0'),
+      change(property: 'content'),
+      change(value: 'x' * 201),
+    ]) {
+      expect(parseBrowserPick(pickSelection(styleChanges: [bad])), isNull);
+    }
+    expect(
+      parseBrowserPick(pickSelection(style: {'behavior': 'url(x)'})),
+      isNull,
+    );
+    expect(
+      parseBrowserPick(pickSelection(styleChanges: [change()])),
+      isNotNull,
+    );
+  });
+
+  test('a pick cancelled and started again while its screenshot is taken '
+      'leaves the new pick alone', () async {
+    engine.snapshotGate = Completer();
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    final submitting = page.submitPick(comment: 'Old.', send: false);
+    await page.cancelPick();
+    await page.startPick(testPalette);
+    engine.snapshotGate!.complete();
+    await submitting;
+    await pumpEventQueue();
+    expect(annotated, isEmpty);
+    expect(page.picking, isTrue);
+    expect(engine.stopPicks, 1);
+  });
+
+  test('the page reports the tool in use, and choosing a tool asks the '
+      'page', () async {
+    await page.startPick(testPalette);
+    expect(page.pickTool, BrowserPickTool.select);
+    engine.postPick(pickSelection(elements: [], tool: 'draw'));
+    await pumpEventQueue();
+    expect(page.pickTool, BrowserPickTool.draw);
+
+    await page.setPickTool(BrowserPickTool.erase);
+    expect(engine.tools, [BrowserPickTool.erase]);
+
+    await page.cancelPick();
+    await page.setPickTool(BrowserPickTool.marquee);
+    expect(engine.tools, [BrowserPickTool.erase]);
+    await page.startPick(testPalette);
+    expect(page.pickTool, BrowserPickTool.select);
   });
 
   test('Attach does nothing while no element is picked', () async {

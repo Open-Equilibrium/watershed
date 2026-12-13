@@ -179,6 +179,7 @@ class SessionState {
 
   final draft = ValueNotifier<String?>(null);
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
+  final _shots = Expando<Uint8List>();
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final reviewDrafts = ValueNotifier<Map<String, List<PendingLineComment>>>(
     const {},

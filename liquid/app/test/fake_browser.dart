@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_failure.dart';
+import 'package:liquid/src/browser/browser_pick.dart';
 
 class FakeBrowserEngine implements BrowserEngine {
   FakeBrowserEngine(this.report);
@@ -19,6 +20,8 @@ class FakeBrowserEngine implements BrowserEngine {
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
   final picks = <BrowserPickPalette>[];
+  final tools = <BrowserPickTool>[];
+  final styles = <(String, String)>[];
   var stopPicks = 0;
   var reloads = 0;
   var stops = 0;
@@ -34,6 +37,8 @@ class FakeBrowserEngine implements BrowserEngine {
   final appearances = <BrowserAppearance>[];
   Object? snapshotError;
   var snapshots = 0;
+  final crops = <({Rect crop, bool picking})>[];
+  Completer<void>? snapshotGate;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -91,7 +96,11 @@ class FakeBrowserEngine implements BrowserEngine {
       appearances.add(appearance);
 
   @override
-  Future<Uint8List> snapshot() async {
+  Future<Uint8List> snapshot([Rect? crop]) async {
+    if (crop != null) {
+      crops.add((crop: crop, picking: stopPicks < picks.length));
+    }
+    await snapshotGate?.future;
     if (snapshotError case final error?) throw error;
     snapshots++;
     return Uint8List.fromList([137, 80, 78, 71]);
@@ -111,6 +120,13 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> stopPick() async => stopPicks++;
+
+  @override
+  Future<void> pickTool(BrowserPickTool tool) async => tools.add(tool);
+
+  @override
+  Future<void> pickStyle(String property, String value) async =>
+      styles.add((property, value));
 
   @override
   Stream<String> get pickMessages => _pickMessages.stream;
@@ -149,9 +165,23 @@ Map<String, Object?> pickedElement({
   'styles': ?styles,
 };
 
-String pickSelection({String pageTitle = 'Docs', List<Object?>? elements}) =>
-    jsonEncode({
-      'type': 'selection',
-      'pageTitle': pageTitle,
-      'elements': elements ?? [pickedElement()],
-    });
+const pickedRect = {'x': 40, 'y': 60, 'width': 120, 'height': 80};
+
+String pickSelection({
+  String pageTitle = 'Docs',
+  List<Object?>? elements,
+  List<Object?> regions = const [],
+  List<Object?> strokes = const [],
+  Object tool = 'select',
+  List<Object?> styleChanges = const [],
+  Map<String, Object?>? style,
+}) => jsonEncode({
+  'type': 'selection',
+  'pageTitle': pageTitle,
+  'tool': tool,
+  'elements': elements ?? [pickedElement()],
+  'regions': regions,
+  'strokes': strokes,
+  'styleChanges': styleChanges,
+  'style': style,
+});

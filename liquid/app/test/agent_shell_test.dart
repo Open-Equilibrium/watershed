@@ -690,6 +690,22 @@ void main() {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
   }
 
+  testWidgets('without chips or files the text field keeps the composer\'s '
+      'height, and chips and files scroll above it', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    final field = find.byKey(const Key('composer'));
+    final full = tester.getSize(field).height;
+    final room = tester.getSize(
+      find.ancestor(of: field, matching: find.byType(LayoutBuilder)).first,
+    );
+    expect(full, room.height);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).height, lessThan(full));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a picked element with a comment attaches a chip above the '
       'composer, which can be removed', (tester) async {
     final engines = <FakeBrowserEngine>[];
@@ -736,7 +752,7 @@ void main() {
     await attachPick(tester, engines, comment: 'Make this larger.');
     await typeInComposer(tester, 'Please fix it');
     await tap(tester, find.text('Submit message'));
-    expect(actions(), contains('send Please fix it'));
+    expect(actions(), contains('send Please fix it attachments=att-1'));
     expect(
       project.session.previewAnnotations.single.comment,
       'Make this larger.',
@@ -760,6 +776,58 @@ void main() {
     project.session = first;
     await tap(tester, find.text('Fix login'));
     expectOne(find.text('Make this larger.'));
+  });
+
+  bool uploaded() => project.calls.any((call) => call.startsWith('upload '));
+
+  testWidgets('a screenshot stays with its chip: another thread neither '
+      'uploads nor sends it, and its own thread does', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    final first = project.session;
+
+    project.session = FakeSession(id: 'thread-2');
+    await tap(tester, find.text('Add tests'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(uploaded(), isFalse);
+
+    project.session = first;
+    await tap(tester, find.text('Fix login'));
+    await typeInComposer(tester, 'Now this');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Now this attachments=att-1'));
+    expect(project.calls, contains(startsWith('upload preview-annotation-')));
+  });
+
+  testWidgets('a removed chip takes its screenshot with it', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Remove annotation'));
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it'));
+    expect(uploaded(), isFalse);
+  });
+
+  testWidgets('a send that fails discards the screenshot it uploaded, and the '
+      'chip brings it back', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    project.session.sendError = StateError('offline');
+    await typeInComposer(tester, 'Please fix it');
+    await tap(tester, find.text('Submit message'));
+    expect(project.discarded, ['att-1']);
+    project.session.sendError = null;
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), contains('send Please fix it attachments=att-2'));
   });
 
   testWidgets('a sent chip leaves the composer at once, so it cannot be sent '
@@ -805,6 +873,9 @@ void main() {
         pageTitle: null,
         comment: 'Make this larger.',
         elements: const [],
+        regionCount: 0,
+        strokeCount: 0,
+        styleChanges: const [],
       ),
       send: false,
     );
@@ -831,10 +902,13 @@ void main() {
       'Make this larger.',
     );
     await chord(tester, LogicalKeyboardKey.enter);
-    expect(actions(), contains('send Please fix it'));
+    expect(actions(), contains('send Please fix it attachments=att-1'));
+    final sent = project.session.previewAnnotations.single;
+    expect(sent.comment, 'Make this larger.');
     expect(
-      project.session.previewAnnotations.single.comment,
-      'Make this larger.',
+      project.calls,
+      contains(startsWith('upload ${sent.screenshot} image image/png')),
+      reason: 'the screenshot is uploaded under the name the annotation keeps',
     );
     expectNone(find.text('Make this larger.'));
   });
@@ -874,7 +948,7 @@ void main() {
     await show(tester, browser: recording(engines));
     await attachPick(tester, engines, comment: 'Make this larger.');
     await tap(tester, find.text('Submit message'));
-    expect(actions().last, 'send $attachmentOnlyPrompt');
+    expect(actions().last, 'send $attachmentOnlyPrompt attachments=att-1');
     expect(project.session.previewAnnotations, hasLength(1));
   });
 

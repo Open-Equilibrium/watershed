@@ -313,6 +313,7 @@ impl Thread {
             text,
             &outgoing.review_comments,
             &outgoing.preview_annotations,
+            &outgoing.attachments,
         )?;
         self.post(
             &fresh_id("msg"),

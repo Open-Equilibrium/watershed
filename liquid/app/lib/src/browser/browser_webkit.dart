@@ -9,6 +9,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'browser_address.dart';
 import 'browser_engine.dart';
 import 'browser_failure.dart';
+import 'browser_pick.dart';
 import 'browser_pick_script.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
@@ -196,6 +197,14 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
 
   @override
+  Future<void> pickStyle(String property, String value) =>
+      _controller.runJavaScript(pickStyleScript(property, value));
+
+  @override
+  Future<void> pickTool(BrowserPickTool tool) =>
+      _controller.runJavaScript(pickToolScript(tool));
+
+  @override
   Stream<String> get pickMessages => _pickMessages.stream;
 
   static const _native = MethodChannel('liquid/browser');
@@ -210,8 +219,11 @@ class WebKitBrowserEngine implements BrowserEngine {
       .invokeMethod<void>('appearance', {'id': _id, 'scheme': appearance.name});
 
   @override
-  Future<Uint8List> snapshot() async {
-    final png = await _native.invokeMethod<Uint8List>('snapshot', {'id': _id});
+  Future<Uint8List> snapshot([Rect? crop]) async {
+    final png = await _native.invokeMethod<Uint8List>('snapshot', {
+      'id': _id,
+      if (crop != null) 'rect': [crop.left, crop.top, crop.width, crop.height],
+    });
     if (png == null) throw StateError('WebKit returned no picture.');
     return png;
   }

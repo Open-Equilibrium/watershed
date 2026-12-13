@@ -588,6 +588,7 @@ impl Project {
             &start.text,
             &start.outgoing.review_comments,
             &start.outgoing.preview_annotations,
+            &start.outgoing.attachments,
         )?;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),

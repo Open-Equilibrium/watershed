@@ -150,9 +150,13 @@ abstract interface class BrowserEngine {
 
   Future<void> stopPick();
 
+  Future<void> pickTool(BrowserPickTool tool);
+
+  Future<void> pickStyle(String property, String value);
+
   Future<void> appearance(BrowserAppearance appearance);
 
-  Future<Uint8List> snapshot();
+  Future<Uint8List> snapshot([Rect? crop]);
 
   Stream<String> get pickMessages;
 
@@ -176,6 +180,9 @@ class BrowserPage extends ChangeNotifier {
   DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
   var _picking = false;
+  var _capturingPick = false;
+  var _pickRun = 0;
+  var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
   var _disposed = false;
@@ -184,8 +191,17 @@ class BrowserPage extends ChangeNotifier {
 
   bool get picking => _picking;
 
+  bool get capturingPick => _capturingPick;
+
   List<BridgePreviewElement> get pickedElements =>
       _selection?.elements ?? const [];
+
+  BrowserPickTargets get pickTargets =>
+      _selection?.targets ?? (elements: 0, regions: 0, strokes: 0);
+
+  Map<String, String> get pickStyle => _selection?.style ?? const {};
+
+  BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
@@ -302,6 +318,7 @@ class BrowserPage extends ChangeNotifier {
   Future<void> startPick(BrowserPickPalette palette) async {
     if (_disposed || _picking || _status.url == null) return;
     _picking = true;
+    _pickRun++;
     notifyListeners();
     await _call(
       'start annotating',
@@ -316,31 +333,78 @@ class BrowserPage extends ChangeNotifier {
     await _call('end annotating', _engine.stopPick);
   }
 
-  void submitPick({required String comment, required bool send}) {
+  Future<void> setPickTool(BrowserPickTool tool) async {
+    if (_disposed || !_picking) return;
+    await _call('choose the annotation tool', () => _engine.pickTool(tool));
+  }
+
+  Future<void> setPickStyle(String property, String value) async {
+    if (_disposed || !_picking) return;
+    await _call('change the style', () => _engine.pickStyle(property, value));
+  }
+
+  Future<void> submitPick({required String comment, required bool send}) async {
     final url = _status.url;
     final selection = _selection;
+    final bounds = selection?.bounds;
     if (_disposed ||
         !_picking ||
+        _capturingPick ||
         url == null ||
         selection == null ||
-        selection.elements.isEmpty ||
+        bounds == null ||
         comment.length > browserCommentMax) {
       return;
+    }
+    _capturingPick = true;
+    final run = _pickRun;
+    notifyListeners();
+    Uint8List? shot;
+    try {
+      shot = await _engine.snapshot(bounds);
+    } on Object {
+      shot = null;
+    }
+    if (_disposed || run != _pickRun) return;
+    _capturingPick = false;
+    if (!_picking) {
+      notifyListeners();
+      return;
+    }
+    if (shot == null) {
+      _failures.add(
+        'Could not capture the picked element. '
+        'The annotation was kept without the screenshot.',
+      );
     }
     final annotation = BridgePreviewAnnotation(
       pageUrl: url.toString(),
       pageTitle: selection.pageTitle,
       comment: comment.trim(),
       elements: selection.elements,
+      regionCount: selection.regions.length,
+      strokeCount: selection.strokes.length,
+      screenshot: shot == null ? null : _shotName(),
+      styleChanges: selection.styleChanges,
     );
     _endPick();
     unawaited(_call('end annotating', _engine.stopPick));
-    _annotations.add(BrowserPickSubmitted(annotation: annotation, send: send));
+    _annotations.add(
+      BrowserPickSubmitted(
+        annotation: annotation,
+        send: send,
+        screenshot: shot,
+      ),
+    );
   }
+
+  String _shotName() =>
+      'preview-annotation-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_shots++).toRadixString(36)}.png';
 
   void _endPick() {
     if (_disposed) return;
     _picking = false;
+    _capturingPick = false;
     _selection = null;
     notifyListeners();
   }

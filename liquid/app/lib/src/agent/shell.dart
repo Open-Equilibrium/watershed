@@ -1058,6 +1058,7 @@ class _AgentShellState extends State<AgentShell> {
                                   onAnnotate: (pick) => state.annotate(
                                     pick.annotation,
                                     send: pick.send,
+                                    screenshot: pick.screenshot,
                                   ),
                                 ),
                                 RightTab.terminal =>

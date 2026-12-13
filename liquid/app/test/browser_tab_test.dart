@@ -271,7 +271,7 @@ void main() {
       final annotate = find.byKey(const Key('browser annotate'));
       expect(
         tester.widget<LiquidIconButton>(annotate).tooltip,
-        'Annotate elements',
+        'Annotate elements, regions, and drawings',
       );
       await tap(tester, annotate);
       expect(engine.picks, hasLength(1));
@@ -289,6 +289,53 @@ void main() {
       expect(engine.stopPicks, 2);
     },
   );
+
+  testWidgets('pick mode shows T3\'s tools; a tool asks the page, and the '
+      'tool the page reports is the one shown on', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    expectNone(find.byTooltip('Select elements (V)'));
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    for (final tip in [
+      'Select elements (V)',
+      'Draw a region or marquee-select elements (R)',
+      'Draw freehand (D)',
+      'Remove an annotation target (E)',
+    ]) {
+      expectOne(find.byTooltip(tip));
+    }
+    GhostButton tool(String label) => tester.widget<GhostButton>(
+      find.ancestor(of: find.text(label), matching: find.byType(GhostButton)),
+    );
+    expect(tool('Select').on, isTrue);
+    await tap(tester, find.text('Region'));
+    expect(engine.tools, [BrowserPickTool.marquee]);
+    engine.postPick(pickSelection(elements: [], tool: 'marquee'));
+    await tester.pumpAndSettle();
+    expect(tool('Region').on, isTrue);
+    expect(tool('Select').on, isFalse);
+  });
+
+  testWidgets('a marked region or drawing alone opens the comment box, which '
+      'counts them as T3 does', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        elements: [],
+        regions: [pickedRect, pickedRect],
+        strokes: [pickedRect],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 marked regions, 1 drawing'));
+    await tester.pump(browserAnnotationArmDelay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(annotated.single.annotation.regionCount, 2);
+    expect(annotated.single.annotation.strokeCount, 1);
+  });
 
   testWidgets('Escape cancels pick mode from the Browser, from the page and '
       'from the comment box', (tester) async {
@@ -416,7 +463,7 @@ void main() {
       find.descendant(
         of: box,
         matching: find.byTooltip(
-          'Attach annotation (Enter). Send with Cmd/Ctrl+Enter.',
+          'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
         ),
       ),
       findsOneWidget,
@@ -427,6 +474,96 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  testWidgets('Expand annotation editor opens T3\'s style panel, filled from '
+      'the first element, and each edit asks the page', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        style: {
+          'font-size': '16px',
+          'font-weight': '700',
+          'color': 'rgb(17, 17, 17)',
+          'padding': '4px 8px',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectNone(find.text('Font size'));
+    await tap(tester, find.byTooltip('Expand annotation editor'));
+    for (final label in [
+      'Font',
+      'Font size',
+      'Font weight',
+      'Line height',
+      'Text color',
+      'Background',
+      'Opacity',
+      'Radius',
+      'Border color',
+      'Border width',
+      'Width',
+      'Height',
+      'Padding',
+      'Margin',
+      'Gap',
+    ]) {
+      expectOne(find.text(label));
+    }
+    Finder field(String label) => find.byKey(Key('browser style $label'));
+    expect(tester.widget<TextField>(field('Font size')).controller!.text, '16');
+    expect(
+      tester.widget<TextField>(field('Text color')).controller!.text,
+      'rgb(17, 17, 17)',
+    );
+    await tester.enterText(field('Font size'), '24');
+    await tester.enterText(field('Border width'), '2');
+    await tester.enterText(field('Width'), '400');
+    expect(engine.styles, [
+      ('font-size', '24px'),
+      ('border-style', 'solid'),
+      ('border-width', '2px'),
+      ('width', '400px'),
+      ('height', '80px'),
+    ]);
+    await tester.ensureVisible(find.byTooltip('Lock aspect ratio'));
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tester.enterText(field('Width'), '300');
+    expect(engine.styles.last, ('width', '300px'));
+  });
+
+  testWidgets('the style panel needs a selected element', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection(elements: [], regions: [pickedRect]));
+    await tester.pumpAndSettle();
+    expectNone(find.byTooltip('Expand annotation editor'));
+    await tester.tap(find.byTooltip('Select an element first.'));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Font size'));
+  });
+
+  testWidgets('Attach reads Capturing… while the screenshot is taken', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    engine.snapshotGate = Completer();
+    await tester.pump(browserAnnotationArmDelay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expectOne(find.text('Capturing…'));
+    expect(annotated, isEmpty);
+    engine.snapshotGate!.complete();
+    await tester.pumpAndSettle();
+    expect(annotated.single.screenshot, isNotEmpty);
   });
 
   testWidgets('a refused address is a notice and loads nothing', (

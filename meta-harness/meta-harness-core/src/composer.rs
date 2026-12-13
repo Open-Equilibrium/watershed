@@ -18,12 +18,19 @@ pub(crate) fn message(
     text: &str,
     comments: &[ReviewComment],
     annotations: &[PreviewAnnotation],
+    attachments: &[Attachment],
 ) -> Result<(String, Option<Value>), String> {
-    let count = comments.len() + annotations.len();
+    let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
+    if comments.len() + annotations.len() > RECORDS_MAX {
+        return Err(too_many());
+    }
+    let shots: Vec<Option<Value>> = annotations
+        .iter()
+        .map(|annotation| annotation::screenshot(annotation, attachments))
+        .collect();
+    let count = comments.len() + annotations.len() + shots.iter().flatten().count();
     if count > RECORDS_MAX {
-        return Err(format!(
-            "A message carries at most {RECORDS_MAX} context records."
-        ));
+        return Err(too_many());
     }
     let mut references = Vec::with_capacity(count);
     let mut records = Vec::with_capacity(count);
@@ -32,10 +39,11 @@ pub(crate) fn message(
         references.push(reference);
         records.push(record);
     }
-    for annotation in annotations {
-        let (reference, record) = annotation::entry(annotation);
+    for (annotation, shot) in annotations.iter().zip(shots) {
+        let (reference, record) = annotation::entry(annotation, shot.as_ref());
         references.push(reference);
         records.push(record);
+        records.extend(shot);
     }
     if records.is_empty() {
         return Ok((text.to_owned(), None));
