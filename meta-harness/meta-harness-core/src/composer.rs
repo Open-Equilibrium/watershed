@@ -20,15 +20,17 @@ pub(crate) fn message(
     annotations: &[PreviewAnnotation],
     attachments: &[Attachment],
 ) -> Result<(String, Option<Value>), String> {
+    let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
+    if comments.len() + annotations.len() > RECORDS_MAX {
+        return Err(too_many());
+    }
     let shots: Vec<Option<Value>> = annotations
         .iter()
         .map(|annotation| annotation::screenshot(annotation, attachments))
         .collect();
     let count = comments.len() + annotations.len() + shots.iter().flatten().count();
     if count > RECORDS_MAX {
-        return Err(format!(
-            "A message carries at most {RECORDS_MAX} context records."
-        ));
+        return Err(too_many());
     }
     let mut references = Vec::with_capacity(count);
     let mut records = Vec::with_capacity(count);

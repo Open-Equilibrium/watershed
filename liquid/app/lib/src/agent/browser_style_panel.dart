@@ -291,7 +291,10 @@ class _Row extends StatelessWidget {
           width: _labelWidth,
           child: Text(
             label,
-            style: TextStyle(color: context.ws.textMuted, fontSize: 12),
+            style: TextStyle(
+              color: context.ws.textMuted,
+              fontSize: WsMetrics.fsSmall,
+            ),
           ),
         ),
         const SizedBox(width: WsMetrics.space2),

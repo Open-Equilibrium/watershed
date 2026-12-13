@@ -65,9 +65,13 @@ pub(crate) fn screenshot(
     attachments: &[Attachment],
 ) -> Option<Value> {
     let name = annotation.screenshot.as_deref()?;
-    let shot = attachments
+    let mut named = attachments
         .iter()
-        .find(|attachment| attachment.kind == AttachmentKind::Image && attachment.name == name)?;
+        .filter(|attachment| attachment.kind == AttachmentKind::Image && attachment.name == name);
+    let shot = named.next()?;
+    if named.next().is_some() {
+        return None;
+    }
     Some(json!({
         "version": 1,
         "contextId": crate::t3::fresh_id("image"),

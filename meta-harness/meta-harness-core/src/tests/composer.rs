@@ -119,6 +119,18 @@ fn a_screenshot_rides_as_t3s_image_record_only_while_its_attachment_is_sent() {
         records[0].get("screenshotContextId").is_none(),
         "a screenshot removed from the composer is not referenced"
     );
+
+    let twin = Attachment {
+        id: "upload-2".to_owned(),
+        ..shot.clone()
+    };
+    let (_, context) = composer::message("", &[], &[pictured], &[shot, twin]).unwrap();
+    assert!(
+        context.unwrap()["records"][0]
+            .get("screenshotContextId")
+            .is_none(),
+        "a screenshot name two attachments share binds neither"
+    );
 }
 
 #[test]
