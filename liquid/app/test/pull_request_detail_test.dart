@@ -418,6 +418,107 @@ void main() {
     expectOne(find.text('src/a.rs'));
   });
 
+  testWidgets('Open in Code goes to the excerpt\'s file', (tester) async {
+    await pump(
+      tester,
+      files: [for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'), aFile],
+      git: FakeGit()
+        ..guide = BridgeReviewGuide(
+          guide: BridgeGuide(
+            headSha: 'abc1234',
+            generatedAt: '2026-12-01T10:00:00.000Z',
+            stops: [stopOf('Parsing')],
+          ),
+          currentHeadSha: 'abc1234',
+        ),
+    );
+    await tap(tester, find.text('Guide'));
+    await tap(tester, find.text('Open in Code'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('more')).top, lessThan(900));
+  });
+
+  testWidgets('the guide says a rewrite failed only for the current head', (
+    tester,
+  ) async {
+    BridgeReviewGuide guideOf({String? written, required String failedOn}) =>
+        BridgeReviewGuide(
+          guide: written == null
+              ? null
+              : BridgeGuide(
+                  headSha: written,
+                  generatedAt: '2026-12-01T10:00:00.000Z',
+                  stops: [stopOf('Parsing')],
+                ),
+          run: BridgeGuideRun(
+            failed: true,
+            headSha: failedOn,
+            at: '2026-12-01T11:00:00.000Z',
+          ),
+          currentHeadSha: 'abc1234',
+        );
+    Future<void> show(BridgeReviewGuide guide) async {
+      await pump(tester, files: [aFile], git: FakeGit()..guide = guide);
+      await tap(tester, find.text('Guide'));
+    }
+
+    await show(guideOf(written: 'abc1234', failedOn: 'abc1234'));
+    expectOne(find.text('Could not rewrite this guide.'));
+    await show(guideOf(written: 'old1234', failedOn: 'old1234'));
+    expectOne(find.text('Written before the latest push.'));
+    await show(guideOf(failedOn: 'old1234'));
+    expectOne(find.text('Write guide'));
+    await show(guideOf(failedOn: 'abc1234'));
+    expectOne(find.text('Could not write a review guide'));
+  });
+
+  testWidgets('the guide quotes the whole change, whichever commit Code '
+      'shows, and stays readable when the diff fails', (tester) async {
+    final guide = BridgeReviewGuide(
+      guide: BridgeGuide(
+        headSha: 'abc1234',
+        generatedAt: '2026-12-01T10:00:00.000Z',
+        stops: [stopOf('Parsing')],
+      ),
+      currentHeadSha: 'abc1234',
+    );
+    final git = await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()..guide = guide,
+      timeline: const [
+        BridgeTimelineEvent(
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
+    );
+    git.commitFiles = {
+      'c1': [fileOf('src/only.rs')],
+    };
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('The new call'));
+    expectNone(find.text('This file is not in the loaded diff.'));
+
+    await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()
+        ..guide = guide
+        ..failures['pullRequestFiles'] = Exception('offline'),
+    );
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Parsing'));
+    expectOne(
+      find.text('The diff could not be loaded, so excerpts are missing.'),
+    );
+  });
+
   testWidgets('a guide being written is read every five seconds until it is '
       'ready', (tester) async {
     final git = FakeGit()

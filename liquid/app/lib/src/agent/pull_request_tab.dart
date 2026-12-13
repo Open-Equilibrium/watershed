@@ -99,13 +99,16 @@ class PullRequestView extends StatefulWidget {
 
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
+  String? _reveal;
   late Future<_ReadFiles> _files = _readFiles();
+  late Future<_ReadFiles?> _guideFiles = _wholeOf(_files);
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
   late Future<List<BridgeTimelineEvent>> _timeline;
   var _events = const <BridgeTimelineEvent>[];
   BridgeReviewGuide? _guide;
   Timer? _guidePoll;
+  var _guideWatch = 0;
   String? _commit;
   DiffSettingsController? _ownSettings;
 
@@ -175,34 +178,38 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   void _watchGuide(BridgeReviewGuide? before) {
     _guidePoll?.cancel();
+    final watch = ++_guideWatch;
     final started = DateTime.now();
     var running = before?.run?.failed == false;
     final generated = before?.guide?.generatedAt;
     final failedAt = before?.run?.failed == true ? before?.run?.at : null;
-    _guidePoll = Timer.periodic(guidePollEvery, (timer) async {
+    Future<void> poll() async {
       final guide = await _readGuide();
-      if (guide == null || !timer.isActive) return;
-      final run = guide.run;
+      if (!mounted || watch != _guideWatch) return;
+      final run = guide?.run;
+      final state = widget.state;
       if (run != null && !run.failed) {
         running = true;
-        return;
-      }
-      final state = widget.state;
-      if (guide.guide?.generatedAt != generated && guide.guide != null) {
-        timer.cancel();
+      } else if (guide?.guide case final written?
+          when written.generatedAt != generated) {
         state.notify(NoticeLevel.info, 'Review guide ready', open: _openGuide);
+        return;
       } else if (run != null && run.failed && run.at != failedAt) {
-        timer.cancel();
         state.notify(
           NoticeLevel.error,
           'Review guide failed',
           open: _openGuide,
         );
-      } else if (!running &&
-          DateTime.now().difference(started) >= guideGiveUpAfter) {
-        timer.cancel();
+        return;
+      } else if (guide != null && running) {
+        return;
       }
-    });
+      final waited = DateTime.now().difference(started);
+      if (waited >= (running ? guideWatchLimit : guideGiveUpAfter)) return;
+      _guidePoll = Timer(guidePollEvery, () => unawaited(poll()));
+    }
+
+    _guidePoll = Timer(guidePollEvery, () => unawaited(poll()));
   }
 
   void _openGuide() {
@@ -228,16 +235,22 @@ class _PullRequestViewState extends State<PullRequestView> {
   Future<void> _refresh() async {
     if (!mounted) return;
     unawaited(_readThreads());
-    unawaited(_readGuide());
+    unawaited(_readGuide(watch: _guidePoll?.isActive != true));
     setState(() {
       _files = _readFiles();
+      _guideFiles = _wholeOf(_files);
       _timeline = _readTimeline()..ignore();
     });
     await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
   }
 
   _ReadFiles? _lastFiles;
+  _ReadFiles? _wholeFiles;
   String? _lastCommit;
+
+  Future<_ReadFiles?> _wholeOf(Future<_ReadFiles> read) => _commit == null
+      ? read.then<_ReadFiles?>((files) => files, onError: (Object _) => null)
+      : Future.value(_wholeFiles);
 
   Future<_ReadFiles> _readFiles() async {
     final state = widget.state;
@@ -272,12 +285,14 @@ class _PullRequestViewState extends State<PullRequestView> {
       return last;
     }
     _lastCommit = commit;
-    return _lastFiles = (
+    final read = _lastFiles = (
       files: diff.files,
       more: diff.more,
       viewed: await viewed,
       at: at,
     );
+    if (commit == null) _wholeFiles = read;
+    return read;
   }
 
   void _reloadTimeline() {
@@ -410,7 +425,10 @@ class _PullRequestViewState extends State<PullRequestView> {
                   (_PullRequestTab.code, 'Code'),
                 ],
                 selected: _tab,
-                onSelect: (tab) => setState(() => _tab = tab),
+                onSelect: (tab) => setState(() {
+                  _tab = tab;
+                  _reveal = null;
+                }),
               ),
             ],
           ),
@@ -444,24 +462,31 @@ class _PullRequestViewState extends State<PullRequestView> {
                             event,
                       ],
                       commit: _commit,
+                      reveal: _reveal,
                       onCommit: (commit) => setState(() {
                         _commit = commit;
                         _files = _readFiles();
+                        _guideFiles = _wholeOf(_files);
                       }),
                     ),
                   ),
                 ),
                 if (_tab == _PullRequestTab.summary) _summary(detail, muted),
                 if (_tab == _PullRequestTab.guide)
-                  _Loaded(
-                    future: _files,
-                    builder: (read) => PullRequestGuide(
-                      guide: _guide,
-                      files: read.files,
-                      onWrite: () => unawaited(_writeGuide()),
-                      onOpenCode: () =>
-                          setState(() => _tab = _PullRequestTab.code),
-                    ),
+                  FutureBuilder(
+                    future: _guideFiles,
+                    builder: (context, read) =>
+                        read.connectionState == ConnectionState.done
+                        ? PullRequestGuide(
+                            guide: _guide,
+                            files: read.data?.files,
+                            onWrite: () => unawaited(_writeGuide()),
+                            onOpenCode: (path) => setState(() {
+                              _tab = _PullRequestTab.code;
+                              _reveal = path;
+                            }),
+                          )
+                        : Text('Loading…', style: muted),
                   ),
                 if (_tab == _PullRequestTab.timeline)
                   _Loaded(

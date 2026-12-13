@@ -98,6 +98,7 @@ class PullRequestCode extends StatefulWidget {
     required this.settings,
     this.commits = const [],
     this.commit,
+    this.reveal,
     this.onCommit,
   });
 
@@ -114,6 +115,7 @@ class PullRequestCode extends StatefulWidget {
   final DiffSettingsController settings;
   final List<BridgeTimelineEvent> commits;
   final String? commit;
+  final String? reveal;
   final ValueChanged<String?>? onCommit;
 
   @override
@@ -216,6 +218,12 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     super.didUpdateWidget(old);
     if (!identical(old.files, widget.files)) _read();
     if (!identical(old.viewed, widget.viewed)) _seed();
+    if (widget.reveal case final path? when path != old.reveal) {
+      _selected = path;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) scrollToFile(this, _scroll, _keys, path);
+      });
+    }
   }
 
   late final _drafts = widget.state.reviewDrafts;

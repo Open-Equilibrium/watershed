@@ -10,6 +10,7 @@ import '../workspace/markdown_view.dart';
 
 const guidePollEvery = Duration(seconds: 5);
 const guideGiveUpAfter = Duration(seconds: 60);
+const guideWatchLimit = Duration(minutes: 30);
 const _excerptMax = 40;
 
 const _attention = {
@@ -30,9 +31,9 @@ class PullRequestGuide extends StatefulWidget {
   });
 
   final BridgeReviewGuide? guide;
-  final List<BridgePullRequestFile> files;
+  final List<BridgePullRequestFile>? files;
   final VoidCallback onWrite;
-  final VoidCallback onOpenCode;
+  final ValueChanged<String?> onOpenCode;
 
   @override
   State<PullRequestGuide> createState() => _PullRequestGuideState();
@@ -94,8 +95,11 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
     final guide = state?.guide;
     final run = state?.run;
     final running = run != null && !run.failed;
+    final failed =
+        run != null && run.failed && run.headSha == state?.currentHeadSha;
+    final files = widget.files;
     if (guide == null) {
-      if (widget.files.isEmpty) {
+      if (files != null && files.isEmpty) {
         return _empty(
           'No review guide yet',
           'This change has no files to tour.',
@@ -104,11 +108,10 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
       if (running) {
         return _empty(
           'Writing a review guide',
-          'An agent is reading the change. A large one takes a few minutes. '
-              'You can leave; you will be told when it is ready.',
+          'An agent is reading the change. A large one takes a few minutes.',
         );
       }
-      if (run != null) {
+      if (failed) {
         return _empty(
           'Could not write a review guide',
           '',
@@ -146,7 +149,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
               'ready.',
               style: muted,
             )
-          else if (run != null && stale)
+          else if (failed)
             _Banner(
               text: 'Could not rewrite this guide.',
               onRewrite: widget.onWrite,
@@ -156,6 +159,11 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
             _Banner(
               text: 'Written before the latest push.',
               onRewrite: widget.onWrite,
+            ),
+          if (files == null)
+            Text(
+              'The diff could not be loaded, so excerpts are missing.',
+              style: muted,
             ),
           Row(
             spacing: WsMetrics.space2,
@@ -206,14 +214,15 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
                 ],
               ),
             ),
-          for (final excerpt in stop.excerpts)
-            _Excerpt(
-              excerpt: excerpt,
-              file: widget.files
-                  .where((file) => file.key == excerpt.key)
-                  .firstOrNull,
-              onOpenCode: widget.onOpenCode,
-            ),
+          if (files != null)
+            for (final excerpt in stop.excerpts)
+              _Excerpt(
+                excerpt: excerpt,
+                file: files
+                    .where((file) => file.key == excerpt.key)
+                    .firstOrNull,
+                onOpenCode: widget.onOpenCode,
+              ),
           if (stop.notes.isNotEmpty) ...[
             _Heading('Notes on this stop'),
             for (final note in stop.notes)
@@ -246,7 +255,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
             child: next == null
                 ? PrimaryButton(
                     label: 'Finish review',
-                    onPressed: widget.onOpenCode,
+                    onPressed: () => widget.onOpenCode(null),
                   )
                 : SecondaryButton(
                     label: 'Next: ${next.title}',
@@ -323,7 +332,7 @@ class _Excerpt extends StatelessWidget {
 
   final BridgeGuideExcerpt excerpt;
   final BridgePullRequestFile? file;
-  final VoidCallback onOpenCode;
+  final ValueChanged<String?> onOpenCode;
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +365,10 @@ class _Excerpt extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(excerpt.path, style: mono)),
-              GhostButton(label: 'Open in Code', onPressed: onOpenCode),
+              GhostButton(
+                label: 'Open in Code',
+                onPressed: () => onOpenCode(excerpt.path),
+              ),
             ],
           ),
           if (file == null)
