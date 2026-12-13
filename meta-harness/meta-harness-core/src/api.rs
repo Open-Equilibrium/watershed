@@ -445,6 +445,26 @@ pub(crate) enum GitCall {
     },
     Issues(crate::IssueQuery),
     Issue(crate::IssueRef),
+    IssueComments {
+        reference: crate::IssueRef,
+        cursor: String,
+    },
+    CommentOnIssue {
+        reference: crate::IssueRef,
+        body: String,
+    },
+    UpdateIssue {
+        reference: crate::IssueRef,
+        edit: crate::IssueEdit,
+    },
+    SetIssueState {
+        reference: crate::IssueRef,
+        state: String,
+    },
+    IssueCandidates {
+        scope: crate::IssueScope,
+        query: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

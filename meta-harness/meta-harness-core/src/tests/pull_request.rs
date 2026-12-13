@@ -17,8 +17,11 @@ const URL: &str = "https://github.com/owner/repo/pull/42";
 
 fn shell(identity: Value) -> Value {
     json!({"snapshot": {
-        "projects": [{"id": "project-1", "workspaceRoot": CWD, "deletedAt": null,
-            "repositoryIdentity": identity}],
+        "projects": [
+            {"id": "project-0", "workspaceRoot": CWD, "deletedAt": "2026-11-01T10:00:00.000Z",
+                "repositoryIdentity": identity},
+            {"id": "project-1", "workspaceRoot": CWD, "deletedAt": null,
+                "repositoryIdentity": identity}],
         "threads": [{"id": "thread-1", "projectId": "project-1", "deletedAt": null}],
     }})
 }
@@ -291,7 +294,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             "pullRequests.list" => vec![ok(id, entries.clone())],
             other => panic!("the page asked T3 for {other}"),
         },
-        Some("thread-1"),
+        None,
     )
     .await;
     let query = PullRequestQuery {
