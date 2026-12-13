@@ -73,7 +73,10 @@ class _IssuesPageState extends State<IssuesPage> {
         .issues(_filters.bridgeQuery)
         .then<BridgeIssueListing?>(
           (listed) {
-            if (read == _listReads) _last = listed;
+            if (read == _listReads) {
+              _last = listed;
+              _redraw();
+            }
             return listed;
           },
           onError: (Object error) {
@@ -136,6 +139,7 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   void _openIssue(BridgeIssueRef reference) {
+    _detailReads++;
     setState(() {
       _open = reference;
       _detail = _readDetail(reference);
@@ -143,6 +147,7 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   var _reads = 0;
+  var _detailReads = 0;
 
   Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => widget
       .state
@@ -164,8 +169,10 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _refreshDetail() async {
     final open = _open;
     if (open == null) return;
+    final number = ++_detailReads;
     final read = _readDetail(open);
-    if (await read == null || !mounted || _open != open) return;
+    if (await read == null || !mounted) return;
+    if (_open != open || number != _detailReads) return;
     setState(() {
       _reads++;
       _detail = read;

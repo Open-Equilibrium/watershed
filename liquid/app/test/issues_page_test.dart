@@ -56,9 +56,13 @@ BridgeIssueListing listingOf(List<BridgeIssueSummary> issues) =>
       ],
     );
 
-BridgeIssueDetail detailOf({String? cursor}) => BridgeIssueDetail(
+BridgeIssueDetail detailOf({
+  String? cursor,
+  String body = 'It crashes when the app starts.',
+  List<String> added = const [],
+}) => BridgeIssueDetail(
   summary: issueOf(number: 7, title: 'Crash on start'),
-  body: 'It crashes when the app starts.',
+  body: body,
   comments: const [
     BridgeIssueComment(
       id: 'c1',
@@ -96,8 +100,12 @@ BridgeIssueDetail detailOf({String? cursor}) => BridgeIssueDetail(
   ],
   rawTitle: 'Crash on start',
   rawBody: 'It crashes when the app starts.',
-  labels: const [
-    BridgeIssueChoice(value: 'good\u200dfirst', shown: 'good<U+200D>first'),
+  labels: [
+    const BridgeIssueChoice(
+      value: 'good\u200dfirst',
+      shown: 'good<U+200D>first',
+    ),
+    for (final label in added) BridgeIssueChoice(value: label, shown: label),
   ],
   assignees: const [],
   canComment: true,
@@ -116,8 +124,10 @@ void main() {
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     BridgeIssueListing? listing,
+    Completer<void>? gate,
   }) async {
     final git = FakeGit()..issueListing = listing ?? listingOf(const []);
+    if (gate != null) git.gates['issues'] = gate;
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -465,6 +475,75 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('issue projects')));
     expectOne(find.text('mobile'));
+  });
+
+  testWidgets('the Projects menu names the projects once the first listing '
+      'arrives', (tester) async {
+    final first = Completer<void>();
+    await pumpPage(tester, gate: first);
+    first.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('issue projects')));
+    expectOne(find.text('acme-api'));
+    expectOne(find.text('web'));
+  });
+
+  testWidgets('a label picked while earlier picks are still being saved keeps '
+      'them, whatever the tracker answers in between', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueChoices = const BridgeIssueCandidates(
+        labels: [
+          BridgeIssueChoice(value: 'perf', shown: 'perf'),
+          BridgeIssueChoice(value: 'docs', shown: 'docs'),
+          BridgeIssueChoice(value: 'ci', shown: 'ci'),
+        ],
+        assignees: [],
+        truncated: false,
+      );
+    Future<void> label(String name) async {
+      await tap(tester, find.byKey(const Key('issue labels')));
+      await tap(tester, find.text(name).last);
+    }
+
+    final first = git.gates['updateIssue'] = Completer<void>();
+    await tap(tester, find.text('Crash on start'));
+    await label('perf');
+    await label('docs');
+    final second = git.gates['updateIssue'] = Completer<void>();
+    git.issueDetail = detailOf(added: ['perf']);
+    first.complete();
+    await tester.pumpAndSettle();
+    await label('ci');
+    second.complete();
+    await tester.pumpAndSettle();
+    expect(
+      git.calls.where((call) => call.contains('update labels=')).last,
+      'issue 7 update labels=good\u200dfirst,perf,docs,ci',
+    );
+  });
+
+  testWidgets('an older refresh of the issue does not replace a newer one', (
+    tester,
+  ) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    final late = git.gates['issue'] = Completer<void>();
+    await tap(tester, find.byTooltip('Refresh issue'));
+    git.issueDetail = detailOf(body: 'It no longer crashes.');
+    await tap(tester, find.byTooltip('Refresh issue'));
+    expectOne(find.text('It no longer crashes.'));
+    late.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('It no longer crashes.'));
   });
 
   testWidgets('older comments stay after a comment is posted, and Load older '

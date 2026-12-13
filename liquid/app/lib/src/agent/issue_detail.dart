@@ -86,7 +86,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   void didUpdateWidget(IssueDetailView old) {
     super.didUpdateWidget(old);
     final changed = !identical(old.detail, widget.detail);
-    if (old.reads != widget.reads || changed) {
+    if (_writes == 0 && (old.reads != widget.reads || changed)) {
       _labels = _detail.labels;
       _people = _detail.assignees;
     }
@@ -114,19 +114,21 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   }
 
   Future<void> _queue = Future.value();
+  var _writes = 0;
 
-  Future<void> _run(Future<void> Function() call, String failure) =>
-      _queue = _queue.then((_) async {
-        if (mounted) setState(() => _busy = true);
-        try {
-          await call();
-          widget.onChanged();
-        } on Object catch (error) {
-          widget.state.notify(NoticeLevel.error, '$failure. $error');
-          widget.onChanged();
-        }
-        if (mounted) setState(() => _busy = false);
-      });
+  Future<void> _run(Future<void> Function() call, String failure) {
+    _writes++;
+    return _queue = _queue.then((_) async {
+      if (mounted) setState(() => _busy = true);
+      try {
+        await call();
+      } on Object catch (error) {
+        widget.state.notify(NoticeLevel.error, '$failure. $error');
+      }
+      if (--_writes == 0) widget.onChanged();
+      if (mounted) setState(() => _busy = false);
+    });
+  }
 
   Future<void> _loadOlder() async {
     final cursor = _cursor;

@@ -1495,8 +1495,9 @@ class FakeGit with CallHooks implements GitBackend {
   @override
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
     calls.add('issue ${reference.key}');
+    final read = issueDetails[reference.key] ?? issueDetail!;
     await hook('issue');
-    return issueDetails[reference.key] ?? issueDetail!;
+    return read;
   }
 
   @override
