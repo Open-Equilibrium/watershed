@@ -1164,6 +1164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStepStatus dco_decode_bridge_step_status(dynamic raw);
 
   @protected
+  BridgeStyleChange dco_decode_bridge_style_change(dynamic raw);
+
+  @protected
   BridgeSubscription dco_decode_bridge_subscription(dynamic raw);
 
   @protected
@@ -1666,6 +1669,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStepCell> dco_decode_list_bridge_step_cell(dynamic raw);
+
+  @protected
+  List<BridgeStyleChange> dco_decode_list_bridge_style_change(dynamic raw);
 
   @protected
   List<BridgeTab> dco_decode_list_bridge_tab(dynamic raw);
@@ -3342,6 +3348,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStepStatus sse_decode_bridge_step_status(SseDeserializer deserializer);
 
   @protected
+  BridgeStyleChange sse_decode_bridge_style_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSubscription sse_decode_bridge_subscription(
     SseDeserializer deserializer,
   );
@@ -4048,6 +4059,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStepCell> sse_decode_list_bridge_step_cell(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeStyleChange> sse_decode_list_bridge_style_change(
     SseDeserializer deserializer,
   );
 
@@ -6281,6 +6297,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_style_change(
+    BridgeStyleChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_subscription(
     BridgeSubscription self,
     SseSerializer serializer,
@@ -7201,6 +7223,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_step_cell(
     List<BridgeStepCell> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_style_change(
+    List<BridgeStyleChange> self,
     SseSerializer serializer,
   );
 

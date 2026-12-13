@@ -476,6 +476,77 @@ void main() {
     }
   });
 
+  testWidgets('Expand annotation editor opens T3\'s style panel, filled from '
+      'the first element, and each edit asks the page', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(
+      pickSelection(
+        style: {
+          'font-size': '16px',
+          'font-weight': '700',
+          'color': 'rgb(17, 17, 17)',
+          'padding': '4px 8px',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectNone(find.text('Font size'));
+    await tap(tester, find.byTooltip('Expand annotation editor'));
+    for (final label in [
+      'Font',
+      'Font size',
+      'Font weight',
+      'Line height',
+      'Text color',
+      'Background',
+      'Opacity',
+      'Radius',
+      'Border color',
+      'Border width',
+      'Width',
+      'Height',
+      'Padding',
+      'Margin',
+      'Gap',
+    ]) {
+      expectOne(find.text(label));
+    }
+    Finder field(String label) => find.byKey(Key('browser style $label'));
+    expect(tester.widget<TextField>(field('Font size')).controller!.text, '16');
+    expect(
+      tester.widget<TextField>(field('Text color')).controller!.text,
+      'rgb(17, 17, 17)',
+    );
+    await tester.enterText(field('Font size'), '24');
+    await tester.enterText(field('Border width'), '2');
+    await tester.enterText(field('Width'), '400');
+    expect(engine.styles, [
+      ('font-size', '24px'),
+      ('border-style', 'solid'),
+      ('border-width', '2px'),
+      ('width', '400px'),
+      ('height', '80px'),
+    ]);
+    await tester.ensureVisible(find.byTooltip('Lock aspect ratio'));
+    await tap(tester, find.byTooltip('Lock aspect ratio'));
+    await tester.enterText(field('Width'), '300');
+    expect(engine.styles.last, ('width', '300px'));
+  });
+
+  testWidgets('the style panel needs a selected element', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engine.postPick(pickSelection(elements: [], regions: [pickedRect]));
+    await tester.pumpAndSettle();
+    expectNone(find.byTooltip('Expand annotation editor'));
+    await tester.tap(find.byTooltip('Select an element first.'));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Font size'));
+  });
+
   testWidgets('Attach reads Capturing… while the screenshot is taken', (
     tester,
   ) async {

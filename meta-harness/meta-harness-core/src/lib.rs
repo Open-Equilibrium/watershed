@@ -29,7 +29,7 @@ pub use agents::{
     AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
     NewRoutine,
 };
-pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect};
+pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
 pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;

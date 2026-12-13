@@ -1,7 +1,8 @@
 use meta_harness_core::{PreviewAnnotation, ReviewComment};
 
 use crate::api::session::{
-    BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeReviewComment, run,
+    BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeReviewComment,
+    BridgeStyleChange, run,
 };
 
 #[test]
@@ -44,12 +45,21 @@ fn a_preview_annotation_keeps_its_page_comment_targets_and_counts_through_the_br
         region_count: 2,
         stroke_count: 3,
         screenshot: Some("preview-annotation-1.png".to_owned()),
+        style_changes: vec![BridgeStyleChange {
+            target_id: "element-1".to_owned(),
+            selector: Some("h1".to_owned()),
+            property: "color".to_owned(),
+            previous_value: "red".to_owned(),
+            value: "blue".to_owned(),
+        }],
     });
     assert_eq!(annotation.page_title.as_deref(), Some("Home"));
     assert_eq!(annotation.comment, "Make this larger.");
     assert_eq!(annotation.elements[0].id, "element-1");
     assert_eq!(annotation.elements[0].rect.width, 100.0);
     assert_eq!((annotation.region_count, annotation.stroke_count), (2, 3));
+    assert_eq!(annotation.style_changes[0].previous_value, "red");
+    assert_eq!(annotation.style_changes[0].selector.as_deref(), Some("h1"));
     assert_eq!(
         annotation.screenshot.as_deref(),
         Some("preview-annotation-1.png")

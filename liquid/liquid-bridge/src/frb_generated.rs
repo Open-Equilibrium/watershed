@@ -16340,6 +16340,8 @@ impl SseDecode for crate::api::session::BridgePreviewAnnotation {
         let mut var_regionCount = <u32>::sse_decode(deserializer);
         let mut var_strokeCount = <u32>::sse_decode(deserializer);
         let mut var_screenshot = <Option<String>>::sse_decode(deserializer);
+        let mut var_styleChanges =
+            <Vec<crate::api::session::BridgeStyleChange>>::sse_decode(deserializer);
         return crate::api::session::BridgePreviewAnnotation {
             page_url: var_pageUrl,
             page_title: var_pageTitle,
@@ -16348,6 +16350,7 @@ impl SseDecode for crate::api::session::BridgePreviewAnnotation {
             region_count: var_regionCount,
             stroke_count: var_strokeCount,
             screenshot: var_screenshot,
+            style_changes: var_styleChanges,
         };
     }
 }
@@ -17632,6 +17635,24 @@ impl SseDecode for crate::api::events::BridgeStepStatus {
             1 => crate::api::events::BridgeStepStatus::Running,
             2 => crate::api::events::BridgeStepStatus::Completed,
             _ => unreachable!("Invalid variant for BridgeStepStatus: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::session::BridgeStyleChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_targetId = <String>::sse_decode(deserializer);
+        let mut var_selector = <Option<String>>::sse_decode(deserializer);
+        let mut var_property = <String>::sse_decode(deserializer);
+        let mut var_previousValue = <String>::sse_decode(deserializer);
+        let mut var_value = <String>::sse_decode(deserializer);
+        return crate::api::session::BridgeStyleChange {
+            target_id: var_targetId,
+            selector: var_selector,
+            property: var_property,
+            previous_value: var_previousValue,
+            value: var_value,
         };
     }
 }
@@ -20035,6 +20056,20 @@ impl SseDecode for Vec<crate::api::automation::BridgeStepCell> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::automation::BridgeStepCell>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::session::BridgeStyleChange> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::session::BridgeStyleChange>::sse_decode(
                 deserializer,
             ));
         }
@@ -26626,6 +26661,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePreviewAnnotat
             self.region_count.into_into_dart().into_dart(),
             self.stroke_count.into_into_dart().into_dart(),
             self.screenshot.into_into_dart().into_dart(),
+            self.style_changes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -28359,6 +28395,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeStepStatus>
     for crate::api::events::BridgeStepStatus
 {
     fn into_into_dart(self) -> crate::api::events::BridgeStepStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeStyleChange {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.target_id.into_into_dart().into_dart(),
+            self.selector.into_into_dart().into_dart(),
+            self.property.into_into_dart().into_dart(),
+            self.previous_value.into_into_dart().into_dart(),
+            self.value.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeStyleChange
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeStyleChange>
+    for crate::api::session::BridgeStyleChange
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeStyleChange {
         self
     }
 }
@@ -32271,6 +32331,7 @@ impl SseEncode for crate::api::session::BridgePreviewAnnotation {
         <u32>::sse_encode(self.region_count, serializer);
         <u32>::sse_encode(self.stroke_count, serializer);
         <Option<String>>::sse_encode(self.screenshot, serializer);
+        <Vec<crate::api::session::BridgeStyleChange>>::sse_encode(self.style_changes, serializer);
     }
 }
 
@@ -33228,6 +33289,17 @@ impl SseEncode for crate::api::events::BridgeStepStatus {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeStyleChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.target_id, serializer);
+        <Option<String>>::sse_encode(self.selector, serializer);
+        <String>::sse_encode(self.property, serializer);
+        <String>::sse_encode(self.previous_value, serializer);
+        <String>::sse_encode(self.value, serializer);
     }
 }
 
@@ -34993,6 +35065,16 @@ impl SseEncode for Vec<crate::api::automation::BridgeStepCell> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::automation::BridgeStepCell>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::session::BridgeStyleChange> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::session::BridgeStyleChange>::sse_encode(item, serializer);
         }
     }
 }

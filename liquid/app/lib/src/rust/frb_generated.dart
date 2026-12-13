@@ -13864,8 +13864,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgePreviewAnnotation(
       pageUrl: dco_decode_String(arr[0]),
       pageTitle: dco_decode_opt_String(arr[1]),
@@ -13874,6 +13874,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       regionCount: dco_decode_u_32(arr[4]),
       strokeCount: dco_decode_u_32(arr[5]),
       screenshot: dco_decode_opt_String(arr[6]),
+      styleChanges: dco_decode_list_bridge_style_change(arr[7]),
     );
   }
 
@@ -14802,6 +14803,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeStepStatus dco_decode_bridge_step_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeStepStatus.values[raw as int];
+  }
+
+  @protected
+  BridgeStyleChange dco_decode_bridge_style_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return BridgeStyleChange(
+      targetId: dco_decode_String(arr[0]),
+      selector: dco_decode_opt_String(arr[1]),
+      property: dco_decode_String(arr[2]),
+      previousValue: dco_decode_String(arr[3]),
+      value: dco_decode_String(arr[4]),
+    );
   }
 
   @protected
@@ -16212,6 +16228,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeStepCell> dco_decode_list_bridge_step_cell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_step_cell).toList();
+  }
+
+  @protected
+  List<BridgeStyleChange> dco_decode_list_bridge_style_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_style_change).toList();
   }
 
   @protected
@@ -20245,6 +20267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_regionCount = sse_decode_u_32(deserializer);
     var var_strokeCount = sse_decode_u_32(deserializer);
     var var_screenshot = sse_decode_opt_String(deserializer);
+    var var_styleChanges = sse_decode_list_bridge_style_change(deserializer);
     return BridgePreviewAnnotation(
       pageUrl: var_pageUrl,
       pageTitle: var_pageTitle,
@@ -20253,6 +20276,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       regionCount: var_regionCount,
       strokeCount: var_strokeCount,
       screenshot: var_screenshot,
+      styleChanges: var_styleChanges,
     );
   }
 
@@ -21335,6 +21359,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeStepStatus.values[inner];
+  }
+
+  @protected
+  BridgeStyleChange sse_decode_bridge_style_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_targetId = sse_decode_String(deserializer);
+    var var_selector = sse_decode_opt_String(deserializer);
+    var var_property = sse_decode_String(deserializer);
+    var var_previousValue = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return BridgeStyleChange(
+      targetId: var_targetId,
+      selector: var_selector,
+      property: var_property,
+      previousValue: var_previousValue,
+      value: var_value,
+    );
   }
 
   @protected
@@ -23592,6 +23635,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeStepCell>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_step_cell(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeStyleChange> sse_decode_list_bridge_style_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeStyleChange>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_style_change(deserializer));
     }
     return ans_;
   }
@@ -27723,6 +27780,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.regionCount, serializer);
     sse_encode_u_32(self.strokeCount, serializer);
     sse_encode_opt_String(self.screenshot, serializer);
+    sse_encode_list_bridge_style_change(self.styleChanges, serializer);
   }
 
   @protected
@@ -28541,6 +28599,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_style_change(
+    BridgeStyleChange self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.targetId, serializer);
+    sse_encode_opt_String(self.selector, serializer);
+    sse_encode_String(self.property, serializer);
+    sse_encode_String(self.previousValue, serializer);
+    sse_encode_String(self.value, serializer);
   }
 
   @protected
@@ -30428,6 +30499,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_step_cell(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_style_change(
+    List<BridgeStyleChange> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_style_change(item, serializer);
     }
   }
 

@@ -21,6 +21,7 @@ class FakeBrowserEngine implements BrowserEngine {
   final _pickMessages = StreamController<String>.broadcast();
   final picks = <BrowserPickPalette>[];
   final tools = <BrowserPickTool>[];
+  final styles = <(String, String)>[];
   var stopPicks = 0;
   var reloads = 0;
   var stops = 0;
@@ -124,6 +125,10 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> pickTool(BrowserPickTool tool) async => tools.add(tool);
 
   @override
+  Future<void> pickStyle(String property, String value) async =>
+      styles.add((property, value));
+
+  @override
   Stream<String> get pickMessages => _pickMessages.stream;
 
   void postPick(String message) => _pickMessages.add(message);
@@ -168,6 +173,8 @@ String pickSelection({
   List<Object?> regions = const [],
   List<Object?> strokes = const [],
   Object tool = 'select',
+  List<Object?> styleChanges = const [],
+  Map<String, Object?>? style,
 }) => jsonEncode({
   'type': 'selection',
   'pageTitle': pageTitle,
@@ -175,4 +182,6 @@ String pickSelection({
   'elements': elements ?? [pickedElement()],
   'regions': regions,
   'strokes': strokes,
+  'styleChanges': styleChanges,
+  'style': style,
 });

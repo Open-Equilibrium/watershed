@@ -1,6 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment,
+    AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange,
+    ReviewComment,
 };
 use serde_json::Value;
 
@@ -55,6 +56,13 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         region_count: 1,
         stroke_count: 2,
         screenshot: Some("pixel.png".to_owned()),
+        style_changes: vec![PreviewStyleChange {
+            target_id: "element-1".to_owned(),
+            selector: Some("main > button".to_owned()),
+            property: "font-size".to_owned(),
+            previous_value: "16px".to_owned(),
+            value: "20px".to_owned(),
+        }],
     };
     let bare = PreviewAnnotation {
         page_url: "http://localhost:3000/pricing".to_owned(),
@@ -64,6 +72,7 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         region_count: 0,
         stroke_count: 0,
         screenshot: None,
+        style_changes: Vec::new(),
     };
     thread
         .send_with(
@@ -128,7 +137,8 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         (&stored["regionCount"], &stored["strokeCount"]),
         (&json!(1), &json!(2))
     );
-    assert_eq!(stored["styleChanges"], json!([]));
+    assert_eq!(stored["styleChanges"], json!(["font-size: 16px → 20px"]));
+    assert_eq!(stored["styleChangeDetails"][0]["selector"], "main > button");
     assert_eq!(stored["elementIds"], json!(["element-1"]));
     assert_eq!(stored["elements"][0]["tagName"], "button");
     assert_eq!(stored["elements"][0]["selector"], "main > button");

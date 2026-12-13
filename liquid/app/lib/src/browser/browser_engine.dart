@@ -152,6 +152,8 @@ abstract interface class BrowserEngine {
 
   Future<void> pickTool(BrowserPickTool tool);
 
+  Future<void> pickStyle(String property, String value);
+
   Future<void> appearance(BrowserAppearance appearance);
 
   Future<Uint8List> snapshot([Rect? crop]);
@@ -195,6 +197,8 @@ class BrowserPage extends ChangeNotifier {
 
   BrowserPickTargets get pickTargets =>
       _selection?.targets ?? (elements: 0, regions: 0, strokes: 0);
+
+  Map<String, String> get pickStyle => _selection?.style ?? const {};
 
   BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
 
@@ -332,6 +336,11 @@ class BrowserPage extends ChangeNotifier {
     await _call('choose the annotation tool', () => _engine.pickTool(tool));
   }
 
+  Future<void> setPickStyle(String property, String value) async {
+    if (_disposed || !_picking) return;
+    await _call('change the style', () => _engine.pickStyle(property, value));
+  }
+
   Future<void> submitPick({required String comment, required bool send}) async {
     final url = _status.url;
     final selection = _selection;
@@ -372,6 +381,7 @@ class BrowserPage extends ChangeNotifier {
       regionCount: selection.regions.length,
       strokeCount: selection.strokes.length,
       screenshot: shot == null ? null : _shotName(),
+      styleChanges: selection.styleChanges,
     );
     _endPick();
     unawaited(_call('end annotating', _engine.stopPick));

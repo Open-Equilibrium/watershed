@@ -79,6 +79,7 @@ const pickScript = r'''(function (palette) {
     var classes = typeof element.className === 'string' ? element.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(function (name) { return '.' + name; }).join('') : '';
     return element.tagName.toLowerCase() + id + classes;
   }
+  var EDITABLE = ['font-family', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'opacity', 'border-radius', 'border-color', 'border-style', 'border-width', 'width', 'height', 'padding', 'margin', 'gap'];
   var STYLE_NAMES = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'flex-direction', 'gap', 'justify-content', 'align-items', 'z-index'];
   function unique(selector) {
     try { return document.querySelectorAll(selector).length === 1; } catch (error) { return false; }
@@ -130,6 +131,12 @@ const pickScript = r'''(function (palette) {
           return { tagName: item.element.tagName.toLowerCase(), htmlPreview: preview(item.element.outerHTML), selector: selectorOf(item.element), styles: stylesOf(item.element), rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
         }),
         regions: regions.map(function (region) { return region.rect; }),
+        styleChanges: selected.reduce(function (changes, item, index) {
+          return changes.concat(Object.keys(item.changes).map(function (property) {
+            return { element: index, property: property, previousValue: item.changes[property].previousValue, value: item.changes[property].value };
+          }));
+        }, []),
+        style: selected.length ? panelStyle(selected[0].element) : null,
         strokes: strokes.map(function (stroke) { return stroke.bounds; })
       });
     });
@@ -160,14 +167,37 @@ const pickScript = r'''(function (palette) {
     for (var i = 0; i < selected.length; i++) if (selected[i].element === element) return i;
     return -1;
   }
+  function panelStyle(element) {
+    var computed = getComputedStyle(element);
+    var style = {};
+    EDITABLE.forEach(function (name) { style[name] = computed.getPropertyValue(name).slice(0, 4000); });
+    return style;
+  }
+  function restore(item) {
+    Object.keys(item.baseline).forEach(function (property) {
+      if (item.baseline[property]) item.element.style.setProperty(property, item.baseline[property]);
+      else item.element.style.removeProperty(property);
+    });
+  }
+  function setStyle(property, value) {
+    if (EDITABLE.indexOf(property) < 0 || typeof value !== 'string' || value.length > 200) return;
+    selected.forEach(function (item) {
+      if (!(property in item.baseline)) item.baseline[property] = item.element.style.getPropertyValue(property);
+      var previous = item.changes[property] ? item.changes[property].previousValue : getComputedStyle(item.element).getPropertyValue(property).trim();
+      item.element.style.setProperty(property, value, 'important');
+      item.changes[property] = { previousValue: previous.slice(0, 4000), value: value };
+    });
+    refresh();
+  }
   function drop(index) {
     var item = selected.splice(index, 1)[0];
+    restore(item);
     item.outline.remove();
     item.label.remove();
   }
   function add(element) {
     if (indexOf(element) >= 0 || selected.length >= MAX_ELEMENTS) return;
-    var item = { element: element, outline: box(palette.accent, fill), label: label() };
+    var item = { element: element, outline: box(palette.accent, fill), label: label(), baseline: {}, changes: {} };
     shadow.append(item.outline, item.label);
     selected.push(item);
   }
@@ -272,10 +302,12 @@ const pickScript = r'''(function (palette) {
     active = false;
     listeners.forEach(function (entry) { entry[0].removeEventListener(entry[1], entry[2], entry[3]); });
     host.remove();
+    selected.forEach(restore);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function (sheet) { return sheet !== cursor; });
     document.documentElement.removeAttribute('data-liquid-annotation-tool');
     window.__liquidPick = null;
     window.__liquidPickTool = null;
+    window.__liquidPickStyle = null;
   }
   function onMove(event) {
     if (tool === 'marquee' && dragStart) {
@@ -359,9 +391,13 @@ const pickScript = r'''(function (palette) {
   document.documentElement.setAttribute('data-liquid-annotation-tool', tool);
   window.__liquidPick = teardown;
   window.__liquidPickTool = useTool;
+  window.__liquidPickStyle = setStyle;
 })''';
 
 const stopPickScript = 'window.__liquidPick && window.__liquidPick()';
+
+String pickStyleScript(String property, String value) =>
+    'window.__liquidPickStyle && window.__liquidPickStyle(${jsonEncode(property)}, ${jsonEncode(value)})';
 
 String pickToolScript(BrowserPickTool tool) =>
     'window.__liquidPickTool && window.__liquidPickTool(${jsonEncode(tool.name)})';

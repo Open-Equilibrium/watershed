@@ -648,6 +648,10 @@ class _BrowserTabState extends State<BrowserTab> {
                         elements: widget.page.pickedElements,
                         targets: widget.page.pickTargets,
                         capturing: widget.page.capturingPick,
+                        style: widget.page.pickStyle,
+                        onStyle: (property, value) => unawaited(
+                          widget.page.setPickStyle(property, value),
+                        ),
                         onAttach: (comment) => unawaited(
                           widget.page.submitPick(comment: comment, send: false),
                         ),

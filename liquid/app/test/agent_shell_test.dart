@@ -807,6 +807,7 @@ void main() {
         elements: const [],
         regionCount: 0,
         strokeCount: 0,
+        styleChanges: const [],
       ),
       send: false,
     );

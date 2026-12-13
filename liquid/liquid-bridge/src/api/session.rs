@@ -7,9 +7,9 @@ use std::time::Duration;
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
-    PreviewAnnotation, PreviewElement, PreviewRect, ProviderStatusKey, ReviewComment, StartThread,
-    ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch, Workspace, default_home,
-    visible_name,
+    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
+    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
+    Workspace, default_home, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -75,6 +75,16 @@ pub struct BridgePreviewAnnotation {
     pub region_count: u32,
     pub stroke_count: u32,
     pub screenshot: Option<String>,
+    pub style_changes: Vec<BridgeStyleChange>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeStyleChange {
+    pub target_id: String,
+    pub selector: Option<String>,
+    pub property: String,
+    pub previous_value: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +119,17 @@ impl From<BridgePreviewAnnotation> for PreviewAnnotation {
             region_count: annotation.region_count,
             stroke_count: annotation.stroke_count,
             screenshot: annotation.screenshot,
+            style_changes: annotation
+                .style_changes
+                .into_iter()
+                .map(|change| PreviewStyleChange {
+                    target_id: change.target_id,
+                    selector: change.selector,
+                    property: change.property,
+                    previous_value: change.previous_value,
+                    value: change.value,
+                })
+                .collect(),
         }
     }
 }

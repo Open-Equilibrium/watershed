@@ -15,6 +15,27 @@ const _selectorMax = 2048;
 const _stylesMax = 4000;
 const _elementsMax = 50;
 const _marksMax = 100;
+const _styleChangesMax = 200;
+const _styleValueMax = 200;
+
+const browserStyleProperties = {
+  'font-family',
+  'font-size',
+  'font-weight',
+  'line-height',
+  'color',
+  'background-color',
+  'opacity',
+  'border-radius',
+  'border-color',
+  'border-style',
+  'border-width',
+  'width',
+  'height',
+  'padding',
+  'margin',
+  'gap',
+};
 
 enum BrowserPickTool {
   select('Select', 'Select elements (V)'),
@@ -45,6 +66,8 @@ final class BrowserPickSelection extends BrowserPick {
     required this.elements,
     required this.regions,
     required this.strokes,
+    required this.styleChanges,
+    required this.style,
   });
 
   final String? pageTitle;
@@ -52,6 +75,8 @@ final class BrowserPickSelection extends BrowserPick {
   final List<BridgePreviewElement> elements;
   final List<BridgePreviewRect> regions;
   final List<BridgePreviewRect> strokes;
+  final List<BridgeStyleChange> styleChanges;
+  final Map<String, String> style;
 
   Rect? get bounds {
     final rects = [
@@ -146,7 +171,11 @@ BrowserPickSelection? _selection(Map<String, Object?> message) {
   }
   final regions = _rects(message['regions']);
   final strokes = _rects(message['strokes']);
-  if (regions == null || strokes == null) return null;
+  final changes = _styleChanges(message['styleChanges'], picked);
+  final style = _style(message['style']);
+  if (regions == null || strokes == null || changes == null || style == null) {
+    return null;
+  }
   final trimmed = title is String ? _clampTitle(title).trim() : null;
   return BrowserPickSelection(
     pageTitle: trimmed == null || trimmed.isEmpty ? null : trimmed,
@@ -154,7 +183,52 @@ BrowserPickSelection? _selection(Map<String, Object?> message) {
     elements: picked,
     regions: regions,
     strokes: strokes,
+    styleChanges: changes,
+    style: style,
   );
+}
+
+List<BridgeStyleChange>? _styleChanges(
+  Object? raw,
+  List<BridgePreviewElement> elements,
+) {
+  if (raw is! List || raw.length > _styleChangesMax) return null;
+  final changes = <BridgeStyleChange>[];
+  for (final item in raw) {
+    if (item is! Map<String, Object?>) return null;
+    final index = item['element'];
+    final property = item['property'];
+    final previous = item['previousValue'];
+    final value = item['value'];
+    if (index is! int || index < 0 || index >= elements.length) return null;
+    if (property is! String || !browserStyleProperties.contains(property)) {
+      return null;
+    }
+    if (previous is! String || previous.length > _stylesMax) return null;
+    if (value is! String || value.length > _styleValueMax) return null;
+    changes.add(
+      BridgeStyleChange(
+        targetId: elements[index].id,
+        selector: elements[index].selector,
+        property: property,
+        previousValue: previous,
+        value: value,
+      ),
+    );
+  }
+  return changes;
+}
+
+Map<String, String>? _style(Object? raw) {
+  if (raw == null) return const {};
+  if (raw is! Map<String, Object?>) return null;
+  final style = <String, String>{};
+  for (final MapEntry(:key, :value) in raw.entries) {
+    if (!browserStyleProperties.contains(key)) return null;
+    if (value is! String || value.length > _stylesMax) return null;
+    style[key] = value;
+  }
+  return style;
 }
 
 List<BridgePreviewRect>? _rects(Object? raw) {

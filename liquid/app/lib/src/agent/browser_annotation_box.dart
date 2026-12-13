@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import '../browser/browser_pick.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
+import 'browser_style_panel.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -18,6 +20,8 @@ class BrowserAnnotationBox extends StatefulWidget {
     required this.elements,
     required this.targets,
     this.capturing = false,
+    this.style = const {},
+    this.onStyle,
     required this.onAttach,
     required this.onSend,
     required this.onCancel,
@@ -26,6 +30,8 @@ class BrowserAnnotationBox extends StatefulWidget {
   final List<BridgePreviewElement> elements;
   final BrowserPickTargets targets;
   final bool capturing;
+  final Map<String, String> style;
+  final BrowserStyleEdit? onStyle;
   final ValueChanged<String> onAttach;
   final ValueChanged<String> onSend;
   final VoidCallback onCancel;
@@ -39,6 +45,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
   final _commentFocus = FocusNode(debugLabel: 'browser annotation comment');
   Timer? _arming;
   bool _armed = false;
+  var _expanded = false;
 
   @override
   void initState() {
@@ -124,21 +131,35 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
                 ),
               ),
             ),
-            TextField(
-              key: const Key('browser annotation comment'),
-              controller: _comment,
-              focusNode: _commentFocus,
-              minLines: 1,
-              maxLines: 4,
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(browserCommentMax),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LiquidIconButton(
+                  icon: LucideIcons.slidersHorizontal,
+                  tooltip: 'Expand annotation editor',
+                  on: _expanded,
+                  disabledReason: 'Select an element first.',
+                  onPressed: widget.elements.isEmpty
+                      ? null
+                      : () => setState(() => _expanded = !_expanded),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                Expanded(child: _commentField()),
               ],
-              decoration: const InputDecoration(
-                hintText: 'Describe the change…',
-                isDense: true,
-                border: InputBorder.none,
-              ),
             ),
+            if (_expanded && widget.elements.isNotEmpty)
+              BrowserStylePanel(
+                key: ValueKey(
+                  '${widget.elements.first.tagName} ${widget.elements.first.selector}',
+                ),
+                style: widget.style,
+                size: Size(
+                  widget.elements.first.rect.width,
+                  widget.elements.first.rect.height,
+                ),
+                onEdit: (property, value) =>
+                    widget.onStyle?.call(property, value),
+              ),
             Align(
               alignment: Alignment.centerRight,
               child: Tooltip(
@@ -155,6 +176,20 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
       ),
     );
   }
+
+  Widget _commentField() => TextField(
+    key: const Key('browser annotation comment'),
+    controller: _comment,
+    focusNode: _commentFocus,
+    minLines: 1,
+    maxLines: 4,
+    inputFormatters: [LengthLimitingTextInputFormatter(browserCommentMax)],
+    decoration: const InputDecoration(
+      hintText: 'Describe the change…',
+      isDense: true,
+      border: InputBorder.none,
+    ),
+  );
 }
 
 class _ElementRow extends StatelessWidget {

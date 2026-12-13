@@ -17,6 +17,18 @@ pub struct PreviewAnnotation {
     pub stroke_count: u32,
     #[serde(default)]
     pub screenshot: Option<String>,
+    #[serde(default)]
+    pub style_changes: Vec<PreviewStyleChange>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewStyleChange {
+    pub target_id: String,
+    pub selector: Option<String>,
+    pub property: String,
+    pub previous_value: String,
+    pub value: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -46,6 +58,7 @@ const COMMENT_MAX: usize = 8_000;
 const HTML_MAX: usize = 4_000;
 const STYLES_MAX: usize = 4_000;
 const ELEMENTS_MAX: usize = 50;
+const STYLE_CHANGES_MAX: usize = 200;
 
 pub(crate) fn screenshot(
     annotation: &PreviewAnnotation,
@@ -79,6 +92,8 @@ pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) 
         })
         .take(ELEMENTS_MAX)
         .collect();
+    let changes =
+        &annotation.style_changes[..annotation.style_changes.len().min(STYLE_CHANGES_MAX)];
     let mut record = json!({
         "version": 1,
         "contextId": id,
@@ -89,8 +104,19 @@ pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) 
         "pageTitle": annotation.page_title.as_deref().map(|title| clamp(title, SHORT_MAX)),
         "comment": truncated(annotation.comment.trim(), COMMENT_MAX, TRUNCATED),
         "targetSummary": summary(kept.len(), annotation),
-        "styleChanges": [],
-        "styleChangeDetails": [],
+        "styleChanges": changes.iter().map(|change| clamp(&format!(
+            "{}: {} → {}",
+            change.property,
+            if change.previous_value.is_empty() { "(unset)" } else { &change.previous_value },
+            change.value
+        ), SHORT_MAX)).collect::<Vec<_>>(),
+        "styleChangeDetails": changes.iter().map(|change| json!({
+            "targetId": clamp(&change.target_id, SHORT_MAX),
+            "selector": change.selector.as_deref().map(|selector| clamp(selector, SHORT_MAX)),
+            "property": clamp(&change.property, SHORT_MAX),
+            "previousValue": clamp(&change.previous_value, STYLES_MAX),
+            "value": clamp(&change.value, STYLES_MAX),
+        })).collect::<Vec<_>>(),
     });
     if let Some(image) = screenshot {
         record["screenshotContextId"] = image["contextId"].clone();

@@ -169,6 +169,7 @@ void main() {
       elements: const [],
       regionCount: 0,
       strokeCount: 0,
+      styleChanges: const [],
     );
 
     test('drops the Browser annotations it has not sent', () async {

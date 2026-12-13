@@ -1,6 +1,6 @@
 use crate::{
-    Attachment, AttachmentKind, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment,
-    composer,
+    Attachment, AttachmentKind, PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange,
+    ReviewComment, composer,
 };
 
 fn element(id: usize, html: &str) -> PreviewElement {
@@ -28,7 +28,51 @@ fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation
         region_count: 0,
         stroke_count: 0,
         screenshot: None,
+        style_changes: Vec::new(),
     }
+}
+
+#[test]
+fn style_changes_reach_the_record_as_t3_words_and_details_them() {
+    let restyled = PreviewAnnotation {
+        style_changes: vec![
+            PreviewStyleChange {
+                target_id: "element-1".to_owned(),
+                selector: Some("main > h1".to_owned()),
+                property: "font-size".to_owned(),
+                previous_value: "16px".to_owned(),
+                value: "24px".to_owned(),
+            },
+            PreviewStyleChange {
+                target_id: "element-1".to_owned(),
+                selector: None,
+                property: "gap".to_owned(),
+                previous_value: String::new(),
+                value: "8px".to_owned(),
+            },
+        ],
+        ..annotation("", vec![element(0, "<h1></h1>")])
+    };
+    let (_, context) = composer::message("", &[], &[restyled], &[]).unwrap();
+    let record = &context.unwrap()["records"][0];
+    assert_eq!(
+        record["styleChanges"],
+        serde_json::json!(["font-size: 16px → 24px", "gap: (unset) → 8px"])
+    );
+    assert_eq!(
+        record["styleChangeDetails"][0],
+        serde_json::json!({
+            "targetId": "element-1",
+            "selector": "main > h1",
+            "property": "font-size",
+            "previousValue": "16px",
+            "value": "24px",
+        })
+    );
+    assert_eq!(
+        record["styleChangeDetails"][1]["selector"],
+        serde_json::Value::Null
+    );
 }
 
 #[test]

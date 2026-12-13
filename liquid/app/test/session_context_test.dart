@@ -20,6 +20,7 @@ BridgePreviewAnnotation annotationOf(String comment) => BridgePreviewAnnotation(
   ],
   regionCount: 0,
   strokeCount: 0,
+  styleChanges: const [],
 );
 
 BridgeReviewComment reviewOf(String text) => BridgeReviewComment(

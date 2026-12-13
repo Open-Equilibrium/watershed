@@ -21,6 +21,7 @@ BridgePreviewAnnotation annotationOf({
   elements: const [],
   regionCount: 0,
   strokeCount: 0,
+  styleChanges: const [],
 );
 
 const captureFailed =
@@ -229,6 +230,67 @@ void main() {
       expect(page.capturingPick, isFalse);
     },
   );
+
+  test('a style change names its element and selector, and the page '
+      'is asked for a change only while picking', () async {
+    await page.setPickStyle('color', 'red');
+    await page.startPick(testPalette);
+    engine.postPick(
+      pickSelection(
+        elements: [pickedElement(selector: 'main > h1')],
+        styleChanges: [
+          {
+            'element': 0,
+            'property': 'font-size',
+            'previousValue': '16px',
+            'value': '24px',
+          },
+        ],
+      ),
+    );
+    await pumpEventQueue();
+    await page.setPickStyle('font-size', '24px');
+    expect(engine.styles, [('font-size', '24px')]);
+
+    await page.submitPick(comment: '', send: false);
+    await pumpEventQueue();
+    final change = annotated.single.annotation.styleChanges.single;
+    expect(change.targetId, 'element-1');
+    expect(change.selector, 'main > h1');
+    expect(
+      (change.property, change.previousValue, change.value),
+      ('font-size', '16px', '24px'),
+    );
+  });
+
+  test('a style change outside its fixed shape drops the selection', () {
+    Map<String, Object?> change({
+      Object element = 0,
+      Object property = 'color',
+      Object value = 'red',
+    }) => {
+      'element': element,
+      'property': property,
+      'previousValue': 'black',
+      'value': value,
+    };
+    for (final bad in [
+      change(element: 1),
+      change(element: '0'),
+      change(property: 'content'),
+      change(value: 'x' * 201),
+    ]) {
+      expect(parseBrowserPick(pickSelection(styleChanges: [bad])), isNull);
+    }
+    expect(
+      parseBrowserPick(pickSelection(style: {'behavior': 'url(x)'})),
+      isNull,
+    );
+    expect(
+      parseBrowserPick(pickSelection(styleChanges: [change()])),
+      isNotNull,
+    );
+  });
 
   test('the page reports the tool in use, and choosing a tool asks the '
       'page', () async {

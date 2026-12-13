@@ -197,6 +197,10 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
 
   @override
+  Future<void> pickStyle(String property, String value) =>
+      _controller.runJavaScript(pickStyleScript(property, value));
+
+  @override
   Future<void> pickTool(BrowserPickTool tool) =>
       _controller.runJavaScript(pickToolScript(tool));
 
