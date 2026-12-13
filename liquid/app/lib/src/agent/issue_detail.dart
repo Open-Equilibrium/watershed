@@ -158,8 +158,12 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     await _run(() async {
       try {
         await _git.commentOnIssue(_reference, body);
-      } on Object {
-        if (_comment.text.isEmpty) _comment.text = body;
+      } on Object catch (error) {
+        if (!mounted) throw Exception('$error Your comment was: $body');
+        _comment.text = [
+          body,
+          if (_comment.text.isNotEmpty) _comment.text,
+        ].join('\n\n');
         rethrow;
       }
     }, 'The comment could not be posted');

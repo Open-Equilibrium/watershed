@@ -28,7 +28,7 @@ class LiquidApp extends StatefulWidget {
     this.diffSettings,
     this.chatSettings,
     this.cardSettings,
-    this.whiteboardInks,
+    this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
     this.workspace,
@@ -47,7 +47,7 @@ class LiquidApp extends StatefulWidget {
 
   final ChatSettingsController? chatSettings;
   final SessionCardSettingsController? cardSettings;
-  final SavedSettings<Map<String, Object?>>? whiteboardInks;
+  final List<SavedSettings<Object?>> otherSettings;
 
   final AppearanceController? appearance;
 
@@ -108,7 +108,7 @@ class _LiquidAppState extends State<LiquidApp> {
                     diffSettings: widget.diffSettings,
                     chatSettings: widget.chatSettings,
                     cardSettings: widget.cardSettings,
-                    whiteboardInks: widget.whiteboardInks,
+                    otherSettings: widget.otherSettings,
                     appearance: appearance,
                     agentHosts: widget.agentHosts,
                     settings: _settings,

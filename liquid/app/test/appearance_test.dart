@@ -51,7 +51,7 @@ void main() {
     AppearanceController? appearance,
     DiffSettingsController? diff,
     SessionCardSettingsController? cards,
-    SavedSettings<Map<String, Object?>>? whiteboardInks,
+    List<SavedSettings<Object?>> otherSettings = const [],
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     await tester.pumpWidget(
@@ -60,7 +60,7 @@ void main() {
         appearance: appearance ?? AppearanceController(),
         diffSettings: diff,
         cardSettings: cards,
-        whiteboardInks: whiteboardInks,
+        otherSettings: otherSettings,
       ),
     );
     await tester.pumpAndSettle();
@@ -136,7 +136,7 @@ void main() {
       state: state,
       appearance: appearance,
       diff: diff,
-      whiteboardInks: inks,
+      otherSettings: [inks],
     );
     await appearance.change(const Appearance(theme: ThemeChoice.dark));
     await diff.change(const DiffSettings(layout: DiffLayout.split));

@@ -125,12 +125,14 @@ void main() {
     WidgetTester tester, {
     BridgeIssueListing? listing,
     Completer<void>? gate,
+    void Function(SessionState state)? onState,
   }) async {
     final git = FakeGit()..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
+    onState?.call(state);
     await pumpApp(
       tester,
       Scaffold(
@@ -565,6 +567,43 @@ void main() {
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     expectOne(find.text('New words.'));
+  });
+
+  testWidgets('a refused comment comes back before what was typed since, and '
+      'is named in the notice once the issue is closed', (tester) async {
+    late SessionState state;
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+      onState: (made) => state = made,
+    );
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    final comment = find.byKey(const Key('issue comment'));
+    Future<Completer<void>> post(String text) async {
+      final posting = git.gates['commentOnIssue'] = Completer<void>();
+      git.failures['commentOnIssue'] = StateError('offline');
+      await tester.enterText(comment, text);
+      await tester.tap(find.text('Comment'));
+      await tester.pump();
+      return posting;
+    }
+
+    final first = await post('On it.');
+    await tester.enterText(comment, 'One more thing');
+    first.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('On it.\n\nOne more thing'));
+
+    final second = await post('Fixed in the next release.');
+    await tap(tester, find.byTooltip('Back to the list'));
+    second.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(contains('Fixed in the next release.')),
+    );
   });
 
   testWidgets('the list is read again after an issue changed', (tester) async {
