@@ -333,7 +333,7 @@ extension SessionActions on SessionState {
     await loadStart();
   }, pinned ? 'reorder pinned threads' : 'reorder active threads');
 
-  Future<List<BridgeHostProject>> hostProjectsOf(String? address) =>
+  Future<List<BridgeHostProject>> hostProjectsOf(String? address) async =>
       _connected(address).hostProjects();
 
   Future<bool> moveThread({

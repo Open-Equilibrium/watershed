@@ -172,7 +172,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
         TextField(
           key: const Key('move project search'),
           controller: _search,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => _picked = null),
           decoration: const InputDecoration(
             hintText: 'Search projects',
             isDense: true,

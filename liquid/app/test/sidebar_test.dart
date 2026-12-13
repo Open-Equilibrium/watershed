@@ -278,6 +278,35 @@ void main() {
     );
   });
 
+  testWidgets('Enter in the project search does not move the thread to a '
+      'project the search hides, and a host that is gone is reported', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('one', title: 'Fix login')]
+      ..projectList = const [
+        BridgeHostProject(root: '/work/api', title: 'api'),
+        BridgeHostProject(root: '/work/web', title: 'web'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Move to project…'));
+    await tap(tester, find.text('api'));
+    await tester.enterText(find.byKey(const Key('move project search')), 'web');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(host.calls, isNot(contains(startsWith('move '))));
+    final gone = state.hostProjectsOf('gone.example');
+    await expectLater(gone, throwsStateError);
+  });
+
   testWidgets('Enter on a day of the custom snooze picks that day', (
     tester,
   ) async {
