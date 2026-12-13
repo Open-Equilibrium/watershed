@@ -322,8 +322,19 @@ pub(crate) enum ThreadCall {
         data: String,
     },
     PreviewClose,
-    BrowserOpen(Option<String>),
+    BrowserOpen {
+        url: Option<String>,
+        viewport: Option<crate::BrowserViewport>,
+    },
     BrowserClose(String),
+    BrowserAdjust {
+        tab: String,
+        adjust: crate::BrowserAdjust,
+    },
+    BrowserResize {
+        tab: String,
+        viewport: crate::BrowserViewport,
+    },
     BrowserInput {
         connection: String,
         message: serde_json::Value,

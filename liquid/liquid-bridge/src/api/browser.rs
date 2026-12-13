@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use meta_harness_core::{BrowserTab, BrowserTabState, BrowserViewItem, Watch};
+use meta_harness_core::{
+    BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport, Watch,
+};
 
 use super::session::{AgentSession, RUNTIME, run};
 use crate::frb_generated::StreamSink;
@@ -15,7 +17,7 @@ pub enum BridgeBrowserTabState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeBrowserTab {
     pub tab: String,
     pub url: Option<String>,
@@ -27,6 +29,26 @@ pub struct BridgeBrowserTab {
     pub can_go_forward: bool,
     pub agent: bool,
     pub reveal: Option<String>,
+    pub reveal_force: bool,
+    pub hidden: bool,
+    pub viewport: Option<BridgeBrowserViewport>,
+    pub color_scheme: Option<String>,
+    pub zoom_factor: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeBrowserViewportKind {
+    Fill,
+    Freeform,
+    Preset,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeBrowserViewport {
+    pub kind: BridgeBrowserViewportKind,
+    pub width: i64,
+    pub height: i64,
+    pub preset: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,8 +95,60 @@ impl From<BrowserTab> for BridgeBrowserTab {
             can_go_forward: tab.can_go_forward,
             agent: tab.agent,
             reveal: tab.reveal,
+            reveal_force: tab.reveal_force,
+            hidden: tab.hidden,
+            viewport: tab.viewport.map(BridgeBrowserViewport::from),
+            color_scheme: tab.color_scheme,
+            zoom_factor: tab.zoom_factor,
         }
     }
+}
+
+impl From<BrowserViewport> for BridgeBrowserViewport {
+    fn from(viewport: BrowserViewport) -> Self {
+        let (kind, width, height, preset) = match viewport {
+            BrowserViewport::Fill => (BridgeBrowserViewportKind::Fill, 0, 0, None),
+            BrowserViewport::Freeform { width, height } => {
+                (BridgeBrowserViewportKind::Freeform, width, height, None)
+            }
+            BrowserViewport::Preset {
+                width,
+                height,
+                preset,
+            } => (
+                BridgeBrowserViewportKind::Preset,
+                width,
+                height,
+                Some(preset),
+            ),
+        };
+        Self {
+            kind,
+            width: i64::from(width),
+            height: i64::from(height),
+            preset,
+        }
+    }
+}
+
+pub(crate) fn core_viewport(viewport: BridgeBrowserViewport) -> Result<BrowserViewport, String> {
+    let side = |value: i64| {
+        u16::try_from(value).map_err(|_| "A browser viewport size is out of range.".to_owned())
+    };
+    Ok(match viewport.kind {
+        BridgeBrowserViewportKind::Fill => BrowserViewport::Fill,
+        BridgeBrowserViewportKind::Freeform => BrowserViewport::Freeform {
+            width: side(viewport.width)?,
+            height: side(viewport.height)?,
+        },
+        BridgeBrowserViewportKind::Preset => BrowserViewport::Preset {
+            width: side(viewport.width)?,
+            height: side(viewport.height)?,
+            preset: viewport
+                .preset
+                .ok_or_else(|| "A preset viewport names no preset.".to_owned())?,
+        },
+    })
 }
 
 fn tabs(list: Vec<BrowserTab>) -> Vec<BridgeBrowserTab> {
@@ -152,8 +226,39 @@ impl AgentSession {
         self.browser.tabs_generation.stop();
     }
 
-    pub fn browser_open(&self, url: Option<String>) -> Result<BridgeBrowserTab, String> {
-        run(self.thread.browser_open(url.as_deref())).map(BridgeBrowserTab::from)
+    pub fn browser_open(
+        &self,
+        url: Option<String>,
+        viewport: Option<BridgeBrowserViewport>,
+    ) -> Result<BridgeBrowserTab, String> {
+        let viewport = viewport.map(core_viewport).transpose()?;
+        run(self.thread.browser_open(url.as_deref(), viewport.as_ref())).map(BridgeBrowserTab::from)
+    }
+
+    pub fn browser_adjust(
+        &self,
+        tab: String,
+        color_scheme: Option<String>,
+        zoom_factor: Option<f64>,
+        hard_reload: bool,
+        clear: Option<String>,
+    ) -> Result<(), String> {
+        let adjust = BrowserAdjust {
+            color_scheme,
+            zoom_factor,
+            hard_reload,
+            clear,
+        };
+        run(self.thread.browser_adjust(&tab, &adjust))
+    }
+
+    pub fn browser_resize(
+        &self,
+        tab: String,
+        viewport: BridgeBrowserViewport,
+    ) -> Result<(), String> {
+        let viewport = core_viewport(viewport)?;
+        run(self.thread.browser_resize(&tab, &viewport))
     }
 
     pub fn browser_close(&self, tab: String) -> Result<(), String> {

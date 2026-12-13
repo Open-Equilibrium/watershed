@@ -288,6 +288,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeBrowserViewport dco_decode_box_autoadd_bridge_browser_viewport(
+    dynamic raw,
+  );
+
+  @protected
   BridgeCell dco_decode_box_autoadd_bridge_cell(dynamic raw);
 
   @protected
@@ -580,6 +585,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeBrowserViewKind dco_decode_bridge_browser_view_kind(dynamic raw);
+
+  @protected
+  BridgeBrowserViewport dco_decode_bridge_browser_viewport(dynamic raw);
+
+  @protected
+  BridgeBrowserViewportKind dco_decode_bridge_browser_viewport_kind(
+    dynamic raw,
+  );
 
   @protected
   BridgeCatalog dco_decode_bridge_catalog(dynamic raw);
@@ -1844,6 +1857,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_bridge_branch_pull_request(dynamic raw);
 
   @protected
+  BridgeBrowserViewport? dco_decode_opt_box_autoadd_bridge_browser_viewport(
+    dynamic raw,
+  );
+
+  @protected
   BridgeCell? dco_decode_opt_box_autoadd_bridge_cell(dynamic raw);
 
   @protected
@@ -2259,6 +2277,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeBrowserViewport sse_decode_box_autoadd_bridge_browser_viewport(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeCell sse_decode_box_autoadd_bridge_cell(SseDeserializer deserializer);
 
   @protected
@@ -2653,6 +2676,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeBrowserViewKind sse_decode_bridge_browser_view_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeBrowserViewport sse_decode_bridge_browser_viewport(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeBrowserViewportKind sse_decode_bridge_browser_viewport_kind(
     SseDeserializer deserializer,
   );
 
@@ -4319,6 +4352,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeBrowserViewport? sse_decode_opt_box_autoadd_bridge_browser_viewport(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeCell? sse_decode_opt_box_autoadd_bridge_cell(
     SseDeserializer deserializer,
   );
@@ -4834,6 +4872,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_branch_pull_request(
     BridgeBranchPullRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_browser_viewport(
+    BridgeBrowserViewport self,
     SseSerializer serializer,
   );
 
@@ -5359,6 +5403,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_browser_view_kind(
     BridgeBrowserViewKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_browser_viewport(
+    BridgeBrowserViewport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_browser_viewport_kind(
+    BridgeBrowserViewportKind self,
     SseSerializer serializer,
   );
 
@@ -7576,6 +7632,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_branch_pull_request(
     BridgeBranchPullRequest? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_browser_viewport(
+    BridgeBrowserViewport? self,
     SseSerializer serializer,
   );
 

@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `dimension`, `tabs`, `view_item`
+// These functions are ignored because they are not marked as `pub`: `core_viewport`, `dimension`, `tabs`, `view_item`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `BrowserState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 class BridgeBrowserTab {
@@ -23,6 +23,11 @@ class BridgeBrowserTab {
   final bool canGoForward;
   final bool agent;
   final String? reveal;
+  final bool revealForce;
+  final bool hidden;
+  final BridgeBrowserViewport? viewport;
+  final String? colorScheme;
+  final double? zoomFactor;
 
   const BridgeBrowserTab({
     required this.tab,
@@ -35,6 +40,11 @@ class BridgeBrowserTab {
     required this.canGoForward,
     required this.agent,
     this.reveal,
+    required this.revealForce,
+    required this.hidden,
+    this.viewport,
+    this.colorScheme,
+    this.zoomFactor,
   });
 
   @override
@@ -48,7 +58,12 @@ class BridgeBrowserTab {
       canGoBack.hashCode ^
       canGoForward.hashCode ^
       agent.hashCode ^
-      reveal.hashCode;
+      reveal.hashCode ^
+      revealForce.hashCode ^
+      hidden.hashCode ^
+      viewport.hashCode ^
+      colorScheme.hashCode ^
+      zoomFactor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -64,7 +79,12 @@ class BridgeBrowserTab {
           canGoBack == other.canGoBack &&
           canGoForward == other.canGoForward &&
           agent == other.agent &&
-          reveal == other.reveal;
+          reveal == other.reveal &&
+          revealForce == other.revealForce &&
+          hidden == other.hidden &&
+          viewport == other.viewport &&
+          colorScheme == other.colorScheme &&
+          zoomFactor == other.zoomFactor;
 }
 
 enum BridgeBrowserTabState { idle, loading, ready, failed }
@@ -98,3 +118,33 @@ class BridgeBrowserViewItem {
 }
 
 enum BridgeBrowserViewKind { frame, message, closed }
+
+class BridgeBrowserViewport {
+  final BridgeBrowserViewportKind kind;
+  final PlatformInt64 width;
+  final PlatformInt64 height;
+  final String? preset;
+
+  const BridgeBrowserViewport({
+    required this.kind,
+    required this.width,
+    required this.height,
+    this.preset,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ width.hashCode ^ height.hashCode ^ preset.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeBrowserViewport &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          width == other.width &&
+          height == other.height &&
+          preset == other.preset;
+}
+
+enum BridgeBrowserViewportKind { fill, freeform, preset }

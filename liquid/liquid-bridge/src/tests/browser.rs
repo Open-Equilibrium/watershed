@@ -1,7 +1,8 @@
-use meta_harness_core::{BrowserTab, BrowserTabState, BrowserViewItem};
+use meta_harness_core::{BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport};
 
 use crate::api::browser::{
-    BridgeBrowserTab, BridgeBrowserTabState, BridgeBrowserViewKind, view_item,
+    BridgeBrowserTab, BridgeBrowserTabState, BridgeBrowserViewKind, BridgeBrowserViewport,
+    BridgeBrowserViewportKind, core_viewport, view_item,
 };
 
 #[test]
@@ -18,6 +19,15 @@ fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_brid
         can_go_forward: false,
         agent: true,
         reveal: Some("reveal-1".to_owned()),
+        reveal_force: true,
+        hidden: false,
+        viewport: Some(BrowserViewport::Preset {
+            width: 390,
+            height: 844,
+            preset: "iphone-12-pro".to_owned(),
+        }),
+        color_scheme: Some("dark".to_owned()),
+        zoom_factor: Some(1.5),
     });
     assert_eq!(tab.state, BridgeBrowserTabState::Failed);
     assert_eq!(
@@ -26,6 +36,40 @@ fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_brid
     );
     assert!(tab.can_go_back && !tab.can_go_forward && tab.agent);
     assert_eq!(tab.reveal.as_deref(), Some("reveal-1"));
+    assert!(tab.reveal_force && !tab.hidden);
+    assert_eq!(
+        (tab.color_scheme.as_deref(), tab.zoom_factor),
+        (Some("dark"), Some(1.5))
+    );
+    let viewport = tab.viewport.unwrap();
+    assert_eq!(viewport.kind, BridgeBrowserViewportKind::Preset);
+    assert_eq!(
+        core_viewport(viewport).unwrap(),
+        BrowserViewport::Preset {
+            width: 390,
+            height: 844,
+            preset: "iphone-12-pro".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_viewport_from_liquid_is_refused_when_t3_could_not_hold_it() {
+    let viewport = |kind, width, preset: Option<&str>| BridgeBrowserViewport {
+        kind,
+        width,
+        height: 600,
+        preset: preset.map(str::to_owned),
+    };
+    assert_eq!(
+        core_viewport(viewport(BridgeBrowserViewportKind::Freeform, 800, None)).unwrap(),
+        BrowserViewport::Freeform {
+            width: 800,
+            height: 600
+        }
+    );
+    assert!(core_viewport(viewport(BridgeBrowserViewportKind::Freeform, 70_000, None)).is_err());
+    assert!(core_viewport(viewport(BridgeBrowserViewportKind::Preset, 800, None)).is_err());
 }
 
 #[test]

@@ -12,7 +12,7 @@ pub enum BrowserTabState {
     Failed { code: i64, description: String },
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct BrowserTab {
     pub tab: String,
     pub url: Option<String>,
@@ -22,6 +22,40 @@ pub struct BrowserTab {
     pub can_go_forward: bool,
     pub agent: bool,
     pub reveal: Option<String>,
+    pub reveal_force: bool,
+    pub hidden: bool,
+    pub viewport: Option<BrowserViewport>,
+    pub color_scheme: Option<String>,
+    pub zoom_factor: Option<f64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
+pub enum BrowserViewport {
+    Fill,
+    Freeform {
+        width: u16,
+        height: u16,
+    },
+    Preset {
+        width: u16,
+        height: u16,
+        #[serde(rename = "presetId")]
+        preset: String,
+    },
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserAdjust {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_scheme: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom_factor: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub hard_reload: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clear: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
@@ -73,7 +107,13 @@ pub(crate) fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
         can_go_back: snapshot["canGoBack"].as_bool().unwrap_or_default(),
         can_go_forward: snapshot["canGoForward"].as_bool().unwrap_or_default(),
         agent: snapshot["automationOwner"].is_string(),
-        reveal: text(&snapshot["revealRequest"]["id"]),
+        reveal: text(&snapshot["revealRequest"]["id"])
+            .filter(|_| snapshot["reveal"].as_bool() == Some(true)),
+        reveal_force: snapshot["revealRequest"]["force"].as_bool() == Some(true),
+        hidden: snapshot["reveal"].as_bool() == Some(false),
+        viewport: serde_json::from_value(snapshot["viewport"].clone()).ok(),
+        color_scheme: text(&snapshot["colorScheme"]),
+        zoom_factor: snapshot["zoomFactor"].as_f64(),
     })
 }
 
@@ -123,13 +163,41 @@ impl Thread {
         Ok(browser_tabs(&list))
     }
 
-    pub async fn browser_open(&self, url: Option<&str>) -> Result<BrowserTab, String> {
+    pub async fn browser_open(
+        &self,
+        url: Option<&str>,
+        viewport: Option<&BrowserViewport>,
+    ) -> Result<BrowserTab, String> {
         let mut input = json!({"threadId": self.id, "runtime": "server"});
         if let Some(url) = url {
             input["url"] = json!(url);
         }
+        if let Some(viewport) = viewport {
+            input["viewport"] = json!(viewport);
+        }
         let snapshot = self.client.call("preview.open", input).await?;
         browser_tab(&snapshot).ok_or_else(|| "T3 opened no server browser tab.".to_owned())
+    }
+
+    pub async fn browser_adjust(&self, tab: &str, adjust: &BrowserAdjust) -> Result<(), String> {
+        let mut input = json!(adjust);
+        input["threadId"] = json!(self.id);
+        input["tabId"] = json!(tab);
+        self.client.call("preview.adjust", input).await.map(|_| ())
+    }
+
+    pub async fn browser_resize(
+        &self,
+        tab: &str,
+        viewport: &BrowserViewport,
+    ) -> Result<(), String> {
+        self.client
+            .call(
+                "preview.resize",
+                json!({"threadId": self.id, "tabId": tab, "viewport": viewport}),
+            )
+            .await
+            .map(|_| ())
     }
 
     pub async fn browser_close(&self, tab: &str) -> Result<(), String> {
@@ -158,10 +226,13 @@ mod tests {
         let list = json!({"sessions": [
             {"tabId": "t1", "runtime": "server", "canGoBack": true,
              "navStatus": {"_tag": "Success", "url": "https://a.dev/", "title": "A"},
-             "automationOwner": "agent-1", "revealRequest": {"id": "r1", "force": false}},
+             "automationOwner": "agent-1", "reveal": true, "revealRequest": {"id": "r1", "force": true},
+             "viewport": {"_tag": "preset", "width": 390, "height": 844, "presetId": "iphone-12-pro"},
+             "colorScheme": "dark", "zoomFactor": 1.25},
             {"tabId": "t2", "runtime": "server",
              "navStatus": {"_tag": "LoadFailed", "url": "https://b.dev/", "title": "",
-                           "code": -105, "description": "Name not resolved"}},
+                           "code": -105, "description": "Name not resolved"},
+             "reveal": false, "viewport": {"_tag": "fill"}},
             {"tabId": "t3", "runtime": "desktop", "navStatus": {"_tag": "Idle"}},
             {"tabId": "t4", "navStatus": {"_tag": "Idle"}},
         ]});
@@ -177,6 +248,15 @@ mod tests {
                     can_go_forward: false,
                     agent: true,
                     reveal: Some("r1".to_owned()),
+                    reveal_force: true,
+                    hidden: false,
+                    viewport: Some(BrowserViewport::Preset {
+                        width: 390,
+                        height: 844,
+                        preset: "iphone-12-pro".to_owned(),
+                    }),
+                    color_scheme: Some("dark".to_owned()),
+                    zoom_factor: Some(1.25),
                 },
                 BrowserTab {
                     tab: "t2".to_owned(),
@@ -190,8 +270,33 @@ mod tests {
                     can_go_forward: false,
                     agent: false,
                     reveal: None,
+                    reveal_force: false,
+                    hidden: true,
+                    viewport: Some(BrowserViewport::Fill),
+                    color_scheme: None,
+                    zoom_factor: None,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn an_adjustment_sends_only_what_the_person_changed_in_t3s_names() {
+        let adjust = BrowserAdjust {
+            zoom_factor: Some(1.5),
+            hard_reload: true,
+            ..BrowserAdjust::default()
+        };
+        assert_eq!(
+            json!(adjust),
+            json!({"zoomFactor": 1.5, "hardReload": true})
+        );
+        assert_eq!(
+            json!(BrowserViewport::Freeform {
+                width: 800,
+                height: 600
+            }),
+            json!({"_tag": "freeform", "width": 800, "height": 600})
         );
     }
 }

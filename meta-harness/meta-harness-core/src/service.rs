@@ -993,8 +993,16 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         } => to(thread.terminal_resize(&terminal, cols, rows).await?),
         ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
         ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
-        ThreadCall::BrowserOpen(url) => to(thread.browser_open(url.as_deref()).await?),
+        ThreadCall::BrowserOpen { url, viewport } => to(thread
+            .browser_open(url.as_deref(), viewport.as_ref())
+            .await?),
         ThreadCall::BrowserClose(tab) => to(thread.browser_close(&tab).await?),
+        ThreadCall::BrowserAdjust { tab, adjust } => {
+            to(thread.browser_adjust(&tab, &adjust).await?)
+        }
+        ThreadCall::BrowserResize { tab, viewport } => {
+            to(thread.browser_resize(&tab, &viewport).await?)
+        }
         ThreadCall::PreviewOpen(_)
         | ThreadCall::PreviewWrite { .. }
         | ThreadCall::PreviewClose

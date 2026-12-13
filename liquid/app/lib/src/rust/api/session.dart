@@ -255,6 +255,14 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeAutomation>> automationsSubscribe();
 
+  Future<void> browserAdjust({
+    required String tab,
+    String? colorScheme,
+    double? zoomFactor,
+    required bool hardReload,
+    String? clear,
+  });
+
   Future<void> browserClose({required String tab});
 
   Future<void> browserInput({
@@ -262,7 +270,15 @@ abstract class AgentSession implements RustOpaqueInterface {
     required String message,
   });
 
-  Future<BridgeBrowserTab> browserOpen({String? url});
+  Future<BridgeBrowserTab> browserOpen({
+    String? url,
+    BridgeBrowserViewport? viewport,
+  });
+
+  Future<void> browserResize({
+    required String tab,
+    required BridgeBrowserViewport viewport,
+  });
 
   Stream<List<BridgeBrowserTab>> browserTabsEvents();
 

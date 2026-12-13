@@ -7,15 +7,15 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BrowserTab, BrowserViewItem, ContentQuery, ContentSearch, Context, FileAsset,
-    FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus,
-    Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueListing, IssueQuery, IssueRef, IssueScope, LineComment, Lineage, LineageChanges, Listing,
-    LocalServer, ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail,
-    PullRequestFile, PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId,
-    ResolvedPullRequest, ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary,
-    TimelineEvent, Turn, UsageLimits, Watch,
+    Automation, BrowserAdjust, BrowserTab, BrowserViewItem, BrowserViewport, ContentQuery,
+    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
+    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
+    IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing,
+    Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewThread,
+    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -399,9 +399,36 @@ impl Thread {
         Ok(Watch::from_stream(first, stream))
     }
 
-    pub async fn browser_open(&self, url: Option<&str>) -> Result<BrowserTab, String> {
-        self.call(ThreadCall::BrowserOpen(url.map(str::to_owned)))
-            .await
+    pub async fn browser_open(
+        &self,
+        url: Option<&str>,
+        viewport: Option<&BrowserViewport>,
+    ) -> Result<BrowserTab, String> {
+        self.call(ThreadCall::BrowserOpen {
+            url: url.map(str::to_owned),
+            viewport: viewport.cloned(),
+        })
+        .await
+    }
+
+    pub async fn browser_adjust(&self, tab: &str, adjust: &BrowserAdjust) -> Result<(), String> {
+        self.call(ThreadCall::BrowserAdjust {
+            tab: tab.to_owned(),
+            adjust: adjust.clone(),
+        })
+        .await
+    }
+
+    pub async fn browser_resize(
+        &self,
+        tab: &str,
+        viewport: &BrowserViewport,
+    ) -> Result<(), String> {
+        self.call(ThreadCall::BrowserResize {
+            tab: tab.to_owned(),
+            viewport: viewport.clone(),
+        })
+        .await
     }
 
     pub async fn browser_close(&self, tab: &str) -> Result<(), String> {
