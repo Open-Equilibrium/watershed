@@ -199,6 +199,9 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
         project.threads().await.unwrap().iter().all(|t| t.id != id),
         "the thread left the project"
     );
+    let listed = host.threads().await.unwrap();
+    let moved = listed.iter().find(|t| t.thread.id == id).unwrap();
+    assert!(Path::new(&moved.root).ends_with("t3/scratch"), "{moved:?}");
     service.stop().await;
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -14,19 +16,28 @@ Future<void> moveThreadToProject(
   SessionState state,
   HostThread listed,
 ) async {
-  final List<BridgeHostProject> projects;
-  try {
-    projects = await state.hostProjectsOf(listed.address);
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Could not read the projects. $error');
-    return;
-  }
-  if (!context.mounted) return;
+  final projects = state
+      .hostProjectsOf(listed.address)
+      .then(
+        (read) => [
+          for (final project in read)
+            if (project.root != listed.root &&
+                !state.isNoProjectRoot(project.root))
+              project,
+        ],
+        onError: (Object error) {
+          state.notify(
+            NoticeLevel.error,
+            'Could not read the projects. $error',
+          );
+          return const <BridgeHostProject>[];
+        },
+      );
   final target = await showDialog<String>(
     context: context,
     builder: (context) => _MoveThreadDialog(
       current: listed.thread.worktree ?? listed.root,
-      root: listed.root,
+      inProject: !state.isNoProject(listed),
       projects: projects,
     ),
   );
@@ -42,13 +53,13 @@ Future<void> moveThreadToProject(
 class _MoveThreadDialog extends StatefulWidget {
   const _MoveThreadDialog({
     required this.current,
-    required this.root,
+    required this.inProject,
     required this.projects,
   });
 
   final String current;
-  final String root;
-  final List<BridgeHostProject> projects;
+  final bool inProject;
+  final Future<List<BridgeHostProject>> projects;
 
   @override
   State<_MoveThreadDialog> createState() => _MoveThreadDialogState();
@@ -56,7 +67,18 @@ class _MoveThreadDialog extends StatefulWidget {
 
 class _MoveThreadDialogState extends State<_MoveThreadDialog> {
   final _search = TextEditingController();
+  List<BridgeHostProject>? _projects;
   String? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.projects.then((read) {
+        if (mounted) setState(() => _projects = read);
+      }),
+    );
+  }
 
   @override
   void dispose() {
@@ -69,12 +91,12 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
     final ws = context.ws;
     final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
     final needle = _search.text.trim().toLowerCase();
+    final projects = _projects;
     final shown = [
-      for (final project in widget.projects)
-        if (project.root != widget.root &&
-            (needle.isEmpty ||
-                project.title.toLowerCase().contains(needle) ||
-                project.root.toLowerCase().contains(needle)))
+      for (final project in projects ?? const <BridgeHostProject>[])
+        if (needle.isEmpty ||
+            project.title.toLowerCase().contains(needle) ||
+            project.root.toLowerCase().contains(needle))
           project,
     ];
     Widget option(String value, String title, String? detail) {
@@ -161,14 +183,19 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (shown.isEmpty && needle.isNotEmpty)
+              if (projects == null)
+                Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  child: Text('Loading…', style: muted),
+                )
+              else if (shown.isEmpty && needle.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.all(WsMetrics.space3),
                   child: Text('No matching projects.', style: muted),
                 ),
               for (final project in shown)
                 option(project.root, project.title, project.root),
-              option(_noProject, 'No project', null),
+              if (widget.inProject) option(_noProject, 'No project', null),
             ],
           ),
         ),

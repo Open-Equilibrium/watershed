@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -225,6 +227,55 @@ void main() {
     await tap(tester, find.text('Move thread'));
     expect(host.calls, contains('move thread-1 /work/web'));
     expect(host.openedRoots, [acmeRoot, '/work/web']);
+  });
+
+  testWidgets('a thread T3 keeps without a project says No project, and the '
+      'move dialog opens at once and offers real projects only', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('one', title: 'Fix login')]
+      ..threadRoots['one'] = '/Users/ann/.meta-harness/t3/scratch'
+      ..projectList = const [
+        BridgeHostProject(
+          root: '/Users/ann/.meta-harness/t3/scratch',
+          title: 'No project',
+        ),
+        BridgeHostProject(
+          root: '/Users/ann/Documents/Liquid/Threads/2026-12-13 1030',
+          title: '2026-12-13 1030',
+        ),
+        BridgeHostProject(root: '/work/web', title: 'web'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('session-one')),
+        matching: find.text('No project'),
+      ),
+    );
+    expectNone(find.text('scratch'));
+    final reading = host.gates['hostProjects'] = Completer<void>();
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Move to project…'));
+    expectOne(find.text('Move thread to project'));
+    reading.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('web'));
+    expectNone(find.text('2026-12-13 1030'));
+    expect(
+      find.descendant(
+        of: find.byType(ActionDialog),
+        matching: find.text('No project'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('Enter on a day of the custom snooze picks that day', (

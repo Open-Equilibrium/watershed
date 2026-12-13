@@ -201,6 +201,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {
+    await hook('hostProjects');
     if (hostProjectsError case final error?) throw error;
     return projectList;
   }
