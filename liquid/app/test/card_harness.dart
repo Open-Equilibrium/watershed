@@ -42,13 +42,16 @@ Future<SessionState> pumpCard(
   VoidCallback? onOutsidePress,
   VoidCallback? onPullRequest,
   String? address,
+  FakeAgentHost? computer,
 }) async {
   final project = FakeAgentHost(session: session)
     ..agentList = agents
     ..threadList = [
       threadOf('thread-1', worktree: '/repo/.worktrees/fix-login'),
     ];
-  final state = SessionState(address == null ? project : FakeAgentHost());
+  final state = SessionState(
+    address == null ? project : computer ?? FakeAgentHost(),
+  );
   addTearDown(state.dispose);
   if (address != null) await state.addHost(address, project);
   await state.loadStart();

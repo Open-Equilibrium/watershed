@@ -244,7 +244,13 @@ class _SessionCardState extends State<SessionCard> {
       if (full && hasOpenIn)
         'openIn': (divided) => CardSection(
           divided: divided,
-          children: [OpenInEditorRow(state: state, settings: widget.settings)],
+          children: [
+            OpenInEditorRow(
+              key: ObjectKey(state.session),
+              state: state,
+              settings: widget.settings,
+            ),
+          ],
         ),
       if (full && scripts.isNotEmpty)
         'scripts': (divided) => ProjectScriptsSection(

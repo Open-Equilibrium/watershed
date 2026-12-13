@@ -16,7 +16,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
-import 'card_editor.dart';
+import 'editor_links.dart';
 import 'file_editor.dart';
 import 'file_preview.dart';
 import 'notebook_preview.dart';
@@ -142,6 +142,10 @@ class FilesPanel extends StatefulWidget {
     required this.onSaved,
     required this.onError,
     this.local = false,
+    this.localHost,
+    this.place,
+    this.preferredEditor,
+    this.onOpened,
     this.onAddToChat,
   });
 
@@ -150,6 +154,10 @@ class FilesPanel extends StatefulWidget {
   final ValueChanged<String> onSaved;
   final ValueChanged<String> onError;
   final bool local;
+  final HostBackend? localHost;
+  final String? place;
+  final ValueGetter<String?>? preferredEditor;
+  final ValueChanged<String>? onOpened;
   final ValueChanged<String>? onAddToChat;
 
   @override
@@ -178,18 +186,18 @@ class _FilesPanelState extends State<FilesPanel> {
   String? _anchor;
   bool _unavailable = false;
   late Future<BridgeFileShell?> _shell = _readShell();
-  late Future<List<String>> _editors = _readEditors();
+  late Future<EditorLinks?> _links = _readLinks();
 
   Future<BridgeFileShell?> _readShell() => widget.session
       .fileShell()
       .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
 
-  Future<List<String>> _readEditors() => widget.local
-      ? widget.session.editors().then(
-          (editors) => editors,
-          onError: (Object _) => const <String>[],
-        )
-      : Future.value(const <String>[]);
+  Future<EditorLinks?> _readLinks() => EditorLinks.read(
+    widget.session,
+    local: widget.local,
+    computer: widget.localHost,
+    place: widget.place,
+  ).then<EditorLinks?>((links) => links, onError: (Object _) => null);
 
   @override
   void initState() {
@@ -206,9 +214,11 @@ class _FilesPanelState extends State<FilesPanel> {
       old.files.removeListener(_opened);
       widget.files.addListener(_opened);
     }
-    if (old.session != widget.session || old.local != widget.local) {
+    if (old.session != widget.session ||
+        old.local != widget.local ||
+        old.localHost != widget.localHost) {
       _shell = _readShell();
-      _editors = _readEditors();
+      _links = _readLinks();
     }
     if (old.session != widget.session) {
       _flushEditor?.call();
@@ -347,6 +357,24 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
+  String? _preferred(EditorLinks links) {
+    final saved = widget.preferredEditor?.call();
+    return links.editors.contains(saved)
+        ? saved
+        : links.editors.where((editor) => editor != 'file-manager').firstOrNull;
+  }
+
+  Future<void> _openIn(EditorLinks links, String editor, String path) async {
+    try {
+      final opened = await links.open(editor, path: path);
+      if (mounted) widget.onOpened?.call(opened);
+    } on Object catch (error) {
+      if (mounted) {
+        widget.onError('Could not open in ${editorName(editor)}. $error');
+      }
+    }
+  }
+
   Future<void> _copy(String text, String failure) async {
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -357,7 +385,9 @@ class _FilesPanelState extends State<FilesPanel> {
 
   Future<void> _menu(BridgePathEntry entry, Offset at) async {
     final shell = await _shell;
-    final editors = await _editors;
+    final editors = widget.local
+        ? (await _links)?.editors ?? const <String>[]
+        : const <String>[];
     if (!mounted) return;
     final path = entry.path;
     final manager = editors.contains('file-manager');
@@ -669,6 +699,23 @@ class _FilesPanelState extends State<FilesPanel> {
                         _opened();
                       },
                     ),
+                  FutureBuilder(
+                    future: _links,
+                    builder: (context, snapshot) {
+                      final links = snapshot.data;
+                      final editor = links == null ? null : _preferred(links);
+                      return LiquidIconButton(
+                        icon: LucideIcons.externalLink,
+                        tooltip: 'Open file in preferred editor',
+                        disabledReason:
+                            links?.unavailable ?? 'No installed editors found',
+                        onPressed: links == null || editor == null
+                            ? null
+                            : () =>
+                                  unawaited(_openIn(links, editor, file.path)),
+                      );
+                    },
+                  ),
                   GhostButton(
                     label: 'Save file',
                     icon: LucideIcons.download,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -8,8 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
@@ -23,6 +26,7 @@ Future<void> _pump(
   ValueChanged<String>? onSaved,
   ValueChanged<String>? onError,
   bool local = true,
+  HostBackend? localHost,
   ValueChanged<String>? onAddToChat,
   Widget? beside,
 }) async {
@@ -41,6 +45,7 @@ Future<void> _pump(
                 onSaved: onSaved ?? (_) {},
                 onError: onError ?? (_) {},
                 local: local,
+                localHost: localHost,
                 onAddToChat: onAddToChat,
               ),
             ),
@@ -170,6 +175,11 @@ void main() {
       expect(added, ['@README.md']);
       await menu('Download');
       expect(session.calls, contains('save file README.md'));
+      await tester.tap(find.text('README.md'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Open file in preferred editor'));
+      await tester.pumpAndSettle();
+      expect(session.calls.last, 'open path README.md vscode');
     },
   );
 
@@ -211,17 +221,54 @@ void main() {
     expect(copied, ['/work/other/README.md']);
   });
 
-  testWidgets('a thread on another host offers no Open, Reveal or Open with', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['README.md'] = '# Notes\n';
-    await _pump(tester, session, FilesController(), local: false);
-    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+  testWidgets('a thread on another host offers no Open, Reveal or Open with, '
+      'and opens a file over SSH in this computer\'s editor', (tester) async {
+    final opened = <String>[];
+    runOpener = (program, arguments) async {
+      opened.add(arguments.single);
+      return ProcessResult(0, 0, '', '');
+    };
+    addTearDown(() => runOpener = Process.run);
+    final session = FakeSession()
+      ..files['My Notes.md'] = '# Notes\n'
+      ..fileShellValue = const BridgeFileShell(
+        folder: '/srv/acme',
+        reveal: 'finder',
+        remoteTargets: [
+          BridgeRemoteOpenTarget(
+            kind: 'tailscale',
+            host: 'box',
+            username: 'dev',
+          ),
+        ],
+      );
+    await _pump(
+      tester,
+      session,
+      FilesController(),
+      local: false,
+      localHost: FakeAgentHost()..hostEditors = ['file-manager', 'cursor'],
+    );
+    await tester.tap(find.text('My Notes.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(find.text('Copy path'), findsOneWidget);
     expect(find.text('Open'), findsNothing);
     expect(find.text('Reveal in Finder'), findsNothing);
     expect(find.text('Open with'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('My Notes.md'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open file in preferred editor'));
+    await tester.pumpAndSettle();
+    expect(opened, [
+      'cursor://vscode-remote/ssh-remote+dev%40box/srv/acme/My%20Notes.md:1:1',
+    ]);
+    expect(
+      session.calls.where((call) => call.startsWith('open path')),
+      isEmpty,
+    );
   });
 
   testWidgets('a file dragged from the tree carries its mention', (
