@@ -110,17 +110,24 @@ NotebookOutput? _output(Map<Object?, Object?> output) {
 List<NotebookOutput> _outputs(Object? outputs) {
   if (outputs is! List) return const [];
   final merged = <Map<Object?, Object?>>[];
+  var length = 0;
   for (final output in outputs.whereType<Map<Object?, Object?>>()) {
     final last = merged.lastOrNull;
-    if (output['output_type'] == 'stream' &&
-        last?['output_type'] == 'stream' &&
-        last?['name'] == output['name']) {
-      merged.last = {
-        ...last!,
-        'text': _joined(last['text']) + _joined(output['text']),
-      };
-    } else {
+    if (output['output_type'] != 'stream') {
       merged.add(output);
+      continue;
+    }
+    final part = _joined(output['text']);
+    if (last?['output_type'] == 'stream' && last?['name'] == output['name']) {
+      length += part.length;
+      if (length > _maxText) throw _tooLarge;
+      (last!['text']! as List<Object?>).add(part);
+    } else {
+      length = part.length;
+      merged.add({
+        ...output,
+        'text': <Object?>[part],
+      });
     }
   }
   if (merged.length > _maxOutputs) {

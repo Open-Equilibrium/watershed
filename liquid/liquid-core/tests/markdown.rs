@@ -384,3 +384,14 @@ fn an_imported_table_s_rows_are_found() {
     );
     assert_eq!(workspace.search("lisbon", Found::Row, 10).unwrap().len(), 1);
 }
+
+#[test]
+fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
+    let text = "---\r\ntitle: Ä\r\n---\r\n🙂\r\n\r\n    - [ ] code\r\n\r\n<!--\r\n- [ ] hidden\r\n-->\r\n\r\n- [ ] one\r\n- [X] two\r\n";
+    let source: Vec<u16> = text.encode_utf16().collect();
+    let markers: Vec<String> = liquid_core::chat_task_markers(text)
+        .into_iter()
+        .map(|at| String::from_utf16(&source[at..at + 9]).unwrap())
+        .collect();
+    assert_eq!(markers, ["[ ] one\r\n", "[X] two\r\n"]);
+}

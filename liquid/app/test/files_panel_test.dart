@@ -61,6 +61,7 @@ Future<void> _pump(
 void main() {
   setUp(() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
+    ChatMarkdown.tasks = plainMarkdownTasks;
   });
 
   testWidgets(
@@ -435,10 +436,13 @@ void main() {
     files.open('todo.md');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('file editor')), findsNothing);
+    final slow = Completer<void>();
+    session.gates['write'] = slow;
     await tester.tap(find.byKey(const ValueKey('task 0')));
-    await tester.pumpAndSettle();
-    expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [x] test\n');
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('task 1')));
+    await tester.pump();
+    slow.complete();
     await tester.pumpAndSettle();
     expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [ ] test\n');
 

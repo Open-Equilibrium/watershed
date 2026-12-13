@@ -2131,6 +2131,14 @@ BridgePullRequestDetail pullRequestDetailOf({
   resolve: true,
 );
 
+Uint32List plainMarkdownTasks(String text) => Uint32List.fromList([
+  for (final marker in RegExp(
+    r'^[ \t]*[-*+][ \t]+(\[)[ xX]\]',
+    multiLine: true,
+  ).allMatches(text))
+    marker.end - 3,
+]);
+
 List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
   final code = <String>[];

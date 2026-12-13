@@ -7,8 +7,8 @@ use liquid_channel::{
 };
 use liquid_core::{
     Actor, AreaId, AttachmentId, MarkdownFile, MarkdownImage, MarkdownItem, MarkdownLine, Media,
-    Mutation, Origin, PageId, ViewId, markdown_images, markdown_of as copied, pasted_blocks,
-    pasted_markdown as pasted, resolve_markdown_path,
+    Mutation, Origin, PageId, ViewId, chat_task_markers, markdown_images, markdown_of as copied,
+    pasted_blocks, pasted_markdown as pasted, resolve_markdown_path,
 };
 use serde_json::{Value, json};
 
@@ -84,6 +84,14 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
 #[flutter_rust_bridge::frb(sync)]
 pub fn chat_markdown(text: String) -> Vec<BridgePasted> {
     pasted_items(pasted_blocks(&text, true))
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn chat_markdown_tasks(text: String) -> Vec<u32> {
+    chat_task_markers(&text)
+        .into_iter()
+        .filter_map(|at| u32::try_from(at).ok())
+        .collect()
 }
 
 fn pasted_items(items: Vec<MarkdownItem>) -> Vec<BridgePasted> {

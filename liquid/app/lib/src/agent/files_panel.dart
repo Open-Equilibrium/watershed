@@ -11,6 +11,8 @@ import '../highlight.dart';
 import '../menu.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
+import '../rust/api/markdown.dart';
+import '../rust/api/workspace.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -60,34 +62,17 @@ typedef _TreeRow = ({BridgePathEntry entry, int depth});
 
 final renderMarkdown = ValueNotifier(true);
 
-final _taskMarker = RegExp(
-  r'^(?:[ ]{0,3}>[ ]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?=[ \t]|$)',
-);
-final _fence = RegExp(r'^[ ]{0,3}(`{3,}|~{3,})');
-
 String? tickTask(String source, int task, bool done) {
-  var offset = 0;
-  var seen = 0;
-  String? fence;
-  for (final line in source.split('\n')) {
-    final opens = _fence.firstMatch(line)?.group(1);
-    if (fence != null) {
-      if (opens != null &&
-          opens[0] == fence[0] &&
-          opens.length >= fence.length) {
-        fence = null;
-      }
-    } else if (opens != null) {
-      fence = opens;
-    } else if (_taskMarker.firstMatch(line) case final marker?) {
-      if (seen++ == task) {
-        final at = offset + marker.end - 2;
-        return source.replaceRange(at, at + 1, done ? 'x' : ' ');
-      }
-    }
-    offset += line.length + 1;
-  }
-  return null;
+  final markers = ChatMarkdown.tasks(source);
+  final shown = ChatMarkdown.read(source).where(
+    (item) =>
+        item.kind == BridgePastedKind.paragraph &&
+        (item.paragraph.style == BridgeTextStyle.todo ||
+            item.paragraph.style == BridgeTextStyle.done),
+  );
+  if (shown.length != markers.length || task >= markers.length) return null;
+  final at = markers[task] + 1;
+  return source.replaceRange(at, at + 1, done ? 'x' : ' ');
 }
 
 bool _isMarkdown(String path) {
@@ -222,6 +207,8 @@ class _FilesPanelState extends State<FilesPanel> {
     }
     if (old.session != widget.session) {
       _flushEditor?.call();
+      _picked.clear();
+      _anchor = null;
       _children.clear();
       _open.clear();
       _written.clear();
@@ -296,10 +283,13 @@ class _FilesPanelState extends State<FilesPanel> {
     int task,
     bool done,
   ) async {
-    final text = tickTask(file.text, task, done);
-    if (text == null) return;
-    await _write(from, file.path, text, file.text);
-    if (mounted && widget.files.path == file.path) _opened();
+    final tick = await _write(
+      from,
+      file.path,
+      (disk) => tickTask(disk, task, done),
+      file.text,
+    );
+    if (tick.written && mounted && widget.files.path == file.path) _opened();
   }
 
   Future<void> _save(String path) async {
@@ -316,7 +306,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<FileWrite> _write(
     SessionBackend session,
     String path,
-    String text,
+    String? Function(String disk) change,
     String baseline,
   ) {
     final done = _writes.then<FileWrite>((_) async {
@@ -332,6 +322,8 @@ class _FilesPanelState extends State<FilesPanel> {
           }
           return (written: false, disk: current.text);
         }
+        final text = change(current.text);
+        if (text == null) return (written: false, disk: null);
         await session.writeFile(path, text);
         if (identical(session, _readFrom)) _written[path] = text;
         return (written: true, disk: null);
@@ -748,7 +740,7 @@ class _FilesPanelState extends State<FilesPanel> {
                           : null,
                       opens: widget.files.opens,
                       write: (text, baseline) =>
-                          _write(from, file.path, text, baseline),
+                          _write(from, file.path, (_) => text, baseline),
                       unsaved: _unsaved,
                       register: (flush) => _flushEditor = flush,
                       unregister: (flush) {

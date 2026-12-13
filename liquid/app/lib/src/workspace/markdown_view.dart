@@ -20,6 +20,8 @@ import 'section/section_paragraph.dart';
 abstract final class ChatMarkdown {
   static List<BridgePasted> Function(String text) read = (text) =>
       chatMarkdown(text: text);
+  static List<int> Function(String text) tasks = (text) =>
+      chatMarkdownTasks(text: text);
 }
 
 class MarkdownView extends StatefulWidget {

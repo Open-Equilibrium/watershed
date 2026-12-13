@@ -22,26 +22,39 @@ class _NotebookHtmlView extends StatefulWidget {
 class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
   var _loaded = false;
   var _height = _minHeight;
-  late final WebViewController _controller = WebViewController()
-    ..setJavaScriptMode(JavaScriptMode.disabled)
-    ..setBackgroundColor(Colors.transparent)
-    ..setNavigationDelegate(
-      NavigationDelegate(
-        onNavigationRequest: (request) =>
-            !_loaded && request.url == 'about:blank'
-            ? NavigationDecision.navigate
-            : NavigationDecision.prevent,
-        onPageFinished: (_) {
-          _loaded = true;
-          unawaited(_measure());
-        },
-      ),
-    );
+  final _controller = WebViewController();
+
+  Future<void> _load() async {
+    _loaded = false;
+    await _controller.setJavaScriptMode(JavaScriptMode.disabled);
+    await _controller.loadHtmlString(widget.document);
+  }
 
   @override
   void initState() {
     super.initState();
-    unawaited(_controller.loadHtmlString(widget.document));
+    unawaited(_controller.setBackgroundColor(Colors.transparent));
+    unawaited(
+      _controller.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) =>
+              !_loaded && request.url == 'about:blank'
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          onPageFinished: (_) {
+            _loaded = true;
+            unawaited(_measure());
+          },
+        ),
+      ),
+    );
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(_NotebookHtmlView old) {
+    super.didUpdateWidget(old);
+    if (old.document != widget.document) unawaited(_load());
   }
 
   Future<void> _measure() async {

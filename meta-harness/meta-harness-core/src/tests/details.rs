@@ -274,7 +274,9 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
                            {"kind": "mdns", "host": "box.local"},
                            {"kind": "ftp", "host": "x"},
                            {"kind": "mdns", "host": "box/../x"},
-                           {"kind": "mdns", "host": "box.local", "username": "a b"}]}),
+                           {"kind": "mdns", "host": "box.local", "username": "a b"},
+                           {"kind": "mdns", "host": "-Elog"},
+                           {"kind": "mdns", "host": "box.local", "username": "-oX"}]}),
                 )],
                 "shell.openInEditor" | "projects.writeFile" => {
                     seen.lock().unwrap().push((tag.to_owned(), payload.clone()));

@@ -91,6 +91,7 @@ struct Reader {
     cell: Option<String>,
     code: Option<(String, String)>,
     image: Option<(String, String, std::ops::Range<usize>)>,
+    tasks: Vec<usize>,
 }
 
 impl Reader {
@@ -153,7 +154,7 @@ impl Reader {
 }
 
 pub fn parse(text: &str) -> Vec<Item> {
-    read_all(text, Reader::default())
+    read_all(text, Reader::default()).items
 }
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
@@ -176,6 +177,7 @@ pub fn paste_blocks(text: &str, ours: bool) -> Vec<Item> {
         ..Reader::default()
     };
     read_all(text, reader)
+        .items
         .into_iter()
         .filter(|item| !matches!(item, Item::Break))
         .map(|item| match item {
@@ -190,7 +192,30 @@ pub fn copy(lines: &[Line]) -> String {
     write(None, &items, &|url| url.to_string())
 }
 
-fn read_all(text: &str, mut reader: Reader) -> Vec<Item> {
+pub fn chat_task_markers(text: &str) -> Vec<usize> {
+    let reader = Reader {
+        pasted: true,
+        ..Reader::default()
+    };
+    let mut normal = read_all(text, reader).tasks.into_iter().peekable();
+    let mut markers = Vec::new();
+    let (mut at, mut utf16) = (0, 0);
+    let mut chars = text.chars().peekable();
+    while let Some(next) = chars.next() {
+        if next == '\r' && chars.peek() == Some(&'\n') {
+            utf16 += 1;
+            continue;
+        }
+        while normal.next_if_eq(&at).is_some() {
+            markers.push(utf16);
+        }
+        at += next.len_utf8();
+        utf16 += next.len_utf16();
+    }
+    markers
+}
+
+fn read_all(text: &str, mut reader: Reader) -> Reader {
     let text = &text.replace("\r\n", "\n");
     let start = match front_matter(text) {
         Some(end) => {
@@ -209,10 +234,13 @@ fn read_all(text: &str, mut reader: Reader) -> Vec<Item> {
             }
             continue;
         }
+        if let Event::TaskListMarker(_) = event {
+            reader.tasks.push(start + range.start);
+        }
         read(&mut reader, body, event, range);
     }
     reader.close();
-    reader.items
+    reader
 }
 
 fn level(level: HeadingLevel) -> Option<u8> {

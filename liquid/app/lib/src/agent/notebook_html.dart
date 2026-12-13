@@ -201,10 +201,8 @@ String sanitizeNotebookHtml(String html) {
       }
     } else if (_dropped.contains(tag)) {
       final close = RegExp('</$tag[\\s>/]', caseSensitive: false);
-      final found = close.firstMatch(html.substring(after));
-      at = text = found == null
-          ? html.length
-          : _tagEnd(html, after + found.start) + 1;
+      final found = close.allMatches(html, after).firstOrNull;
+      at = text = found == null ? html.length : _tagEnd(html, found.start) + 1;
       continue;
     } else if (_tags.contains(tag)) {
       final attributes = _attributes(

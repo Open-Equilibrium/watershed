@@ -27,6 +27,7 @@ pub(crate) fn editor_ids(config: &serde_json::Value) -> Vec<String> {
 
 fn plain(text: &str, extra: &str) -> bool {
     !text.is_empty()
+        && !text.starts_with('-')
         && text.len() <= 253
         && text
             .chars()
