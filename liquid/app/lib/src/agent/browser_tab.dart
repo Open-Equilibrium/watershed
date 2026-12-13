@@ -175,8 +175,13 @@ class _BrowserTabState extends State<BrowserTab> {
     await page.load(address);
   }
 
+  Uri? _handedOver;
+
   void _pageChanged() {
-    if (widget.page.unloadedUrl != null) _resume(relayChanged: false);
+    final unloaded = widget.page.unloadedUrl;
+    if (unloaded != null && !identical(unloaded, _handedOver)) {
+      _resume(relayChanged: false);
+    }
     if (!_focus.hasFocus) _showPageAddress();
     final status = _status;
     final url = status.url;
@@ -209,6 +214,7 @@ class _BrowserTabState extends State<BrowserTab> {
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
   void _resume({required bool relayChanged}) {
+    _handedOver = widget.page.unloadedUrl;
     final url = _status.url;
     if (url == null || (_viaRelay(url) && widget.relay == null)) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {

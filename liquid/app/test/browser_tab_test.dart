@@ -725,7 +725,18 @@ void main() {
       'address through the thread relay', (tester) async {
     final relay = FakeSession();
     await show(tester, remote: true, relay: relay);
+    final opening = Completer<void>();
+    relay.gates['preview open'] = opening;
     page.openWhenShown(Uri.parse('http://localhost:3000'));
+    await tester.pump();
+    page.setViewport((
+      width: 800,
+      height: 600,
+      preset: null,
+      aspectRatio: null,
+    ));
+    await tester.pump();
+    opening.complete();
     await tester.pumpAndSettle();
     expect(relay.calls, ['preview open 3000']);
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
