@@ -13,11 +13,14 @@ import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/browser_tab.dart';
+import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -1029,5 +1032,96 @@ void main() {
     );
     expectOne(find.text('T3 Code'));
     expectOne(find.textContaining('Here is the draft you asked for.'));
+  });
+
+  Future<void> listServerTabs(
+    WidgetTester tester,
+    List<BridgeBrowserTab> tabs,
+  ) async {
+    project.session.browserTabUpdates.add(tabs);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('T3\'s server browser tabs sit after the Browser tab, titled '
+      'like T3\'s, and close there', (tester) async {
+    await show(tester, browser: recording(<FakeBrowserEngine>[]));
+    await openBrowser(tester);
+    await listServerTabs(tester, [
+      browserTabOf('t1', title: 'Dashboard', url: 'http://localhost:3000/'),
+      browserTabOf('t2', url: 'http://localhost:5173/'),
+      browserTabOf('t3', agent: true, hidden: true),
+    ]);
+    expectOne(find.byKey(const Key('right panel server t1')));
+    expectOne(find.text('Dashboard'));
+    expectOne(find.text('localhost:5173'));
+    expectNone(find.byKey(const Key('right panel server t3')));
+
+    await tap(tester, find.text('Dashboard'));
+    expectOne(find.byKey(const Key('server browser status')));
+    await tap(tester, find.byTooltip('Close Dashboard'));
+    expect(project.session.calls, contains('browser close t1'));
+    expectNone(find.text('Dashboard'));
+    expectOne(find.byKey(const Key('browser address')));
+  });
+
+  testWidgets('an agent\'s reveal floats its server tab over the chat unless '
+      'Auto-show floating preview is off and the agent does not insist', (
+    tester,
+  ) async {
+    final chat = ChatSettingsController();
+    await show(tester, chat: chat, browser: recording(<FakeBrowserEngine>[]));
+    await listServerTabs(tester, [
+      browserTabOf('t1', agent: true, hidden: true),
+    ]);
+    await listServerTabs(tester, [
+      browserTabOf('t1', agent: true, reveal: 'r1'),
+    ]);
+    expectOne(find.byKey(const Key('browser mini player')));
+    expectOne(find.text('Connecting...'));
+    await tap(tester, find.byTooltip('Close floating preview'));
+
+    chat.change(chat.value.copyWith(autoShowFloatingPreview: false));
+    await listServerTabs(tester, [
+      browserTabOf('t1', agent: true, reveal: 'r1'),
+      browserTabOf('t2', agent: true, hidden: true),
+    ]);
+    await listServerTabs(tester, [
+      browserTabOf('t1', agent: true, reveal: 'r1'),
+      browserTabOf('t2', agent: true, reveal: 'r2'),
+    ]);
+    expectNone(find.byKey(const Key('browser mini player')));
+    await listServerTabs(tester, [
+      browserTabOf('t1', agent: true, reveal: 'r3', revealForce: true),
+      browserTabOf('t2', agent: true, reveal: 'r2'),
+    ]);
+    expectOne(find.byKey(const Key('server browser status')));
+  });
+
+  testWidgets('the Browser page moves to the agent host\'s browser and back '
+      'to this computer', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    await openBrowser(tester);
+    await browseTo(tester, 'localhost:3000');
+    engines.single.navigated(
+      BrowserStatus(url: Uri.parse('http://localhost:3000')),
+    );
+    await tester.pump();
+    project.session.onBrowserOpen = (url, _) =>
+        browserTabOf('t9', url: url, title: 'App');
+    await tap(tester, find.byKey(const Key('browser menu')));
+    await tap(tester, find.text(openInServerBrowser));
+    expect(
+      project.session.calls,
+      contains('browser open http://localhost:3000'),
+    );
+    expectOne(find.byKey(const Key('server browser status')));
+    expect(engines.single.disposed, isTrue);
+
+    await tap(tester, find.byKey(const Key('server browser menu')));
+    await tap(tester, find.text(openOnThisComputer));
+    expect(engines.last.loads, [Uri.parse('http://localhost:3000')]);
+    expect(project.session.calls, contains('browser close t9'));
+    expectOne(find.byKey(const Key('browser address')));
   });
 }

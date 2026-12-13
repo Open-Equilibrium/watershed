@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/browser/browser_viewport.dart';
 import 'package:liquid/src/browser/server_tabs.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 
@@ -12,6 +13,28 @@ void main() {
       'localhost:3000',
     );
     expect(serverTabTitle(browserTabOf('a')), 'Browser');
+  });
+
+  test('a device viewport keeps its T3 preset across both browsers', () {
+    final pixel = devicePresets[4];
+    final server = serverViewport((
+      width: pixel.width,
+      height: pixel.height,
+      preset: pixel,
+      aspectRatio: null,
+    ));
+    expect(
+      (server.kind, server.preset),
+      (BridgeBrowserViewportKind.preset, 'pixel-7'),
+    );
+    expect(deviceViewport(server)?.preset, pixel);
+    expect(
+      serverViewport((width: 500, height: 400, preset: null, aspectRatio: null))
+          .kind,
+      BridgeBrowserViewportKind.freeform,
+    );
+    expect(serverViewport(null).kind, BridgeBrowserViewportKind.fill);
+    expect(deviceViewport(fillViewport), isNull);
   });
 
   test('tabs an agent keeps hidden stay out of the list', () async {

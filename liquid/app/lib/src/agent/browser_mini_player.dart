@@ -36,13 +36,15 @@ enum _Side {
 class BrowserMiniPlayer extends StatefulWidget {
   const BrowserMiniPlayer({
     super.key,
-    required this.page,
+    this.page,
+    this.view,
     required this.onDock,
     required this.onClose,
     required this.onError,
-  });
+  }) : assert(page != null || view != null);
 
-  final BrowserPage page;
+  final BrowserPage? page;
+  final Widget? view;
   final VoidCallback onDock;
   final VoidCallback onClose;
   final ValueChanged<String> onError;
@@ -53,26 +55,26 @@ class BrowserMiniPlayer extends StatefulWidget {
 
 class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   Rect? _frame;
-  late StreamSubscription<String> _failures;
+  StreamSubscription<String>? _failures;
 
   @override
   void initState() {
     super.initState();
-    _failures = widget.page.failures.listen(widget.onError);
+    _failures = widget.page?.failures.listen(widget.onError);
   }
 
   @override
   void didUpdateWidget(BrowserMiniPlayer old) {
     super.didUpdateWidget(old);
     if (!identical(old.page, widget.page)) {
-      unawaited(_failures.cancel());
-      _failures = widget.page.failures.listen(widget.onError);
+      unawaited(_failures?.cancel());
+      _failures = widget.page?.failures.listen(widget.onError);
     }
   }
 
   @override
   void dispose() {
-    unawaited(_failures.cancel());
+    unawaited(_failures?.cancel());
     super.dispose();
   }
 
@@ -160,7 +162,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(_radius),
-                child: BrowserPageView(page: widget.page),
+                child: widget.view ?? BrowserPageView(page: widget.page!),
               ),
             ),
           ),
@@ -183,27 +185,28 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ListenableBuilder(
-                        listenable: widget.page,
-                        builder: (context, _) => LiquidIconButton(
-                          icon: LucideIcons.pictureInPicture2,
-                          on: widget.page.separate,
-                          tooltip: widget.page.separate
-                              ? 'Close separate window'
-                              : 'Pop into separate window',
-                          semanticsLabel: widget.page.separate
-                              ? 'Close popped-out preview'
-                              : 'Pop preview into separate window',
-                          disabledReason: 'Open a page first.',
-                          onPressed: widget.page.status.url == null
-                              ? null
-                              : () => unawaited(
-                                  widget.page.separate
-                                      ? widget.page.closeSeparate()
-                                      : widget.page.openSeparate(),
-                                ),
+                      if (widget.page case final page?)
+                        ListenableBuilder(
+                          listenable: page,
+                          builder: (context, _) => LiquidIconButton(
+                            icon: LucideIcons.pictureInPicture2,
+                            on: page.separate,
+                            tooltip: page.separate
+                                ? 'Close separate window'
+                                : 'Pop into separate window',
+                            semanticsLabel: page.separate
+                                ? 'Close popped-out preview'
+                                : 'Pop preview into separate window',
+                            disabledReason: 'Open a page first.',
+                            onPressed: page.status.url == null
+                                ? null
+                                : () => unawaited(
+                                    page.separate
+                                        ? page.closeSeparate()
+                                        : page.openSeparate(),
+                                  ),
+                          ),
                         ),
-                      ),
                       LiquidIconButton(
                         icon: LucideIcons.panelRightOpen,
                         tooltip: 'Open preview in right panel',

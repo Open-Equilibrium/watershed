@@ -62,6 +62,7 @@ class BrowserTab extends StatefulWidget {
     this.onAttach,
     this.onReveal,
     this.onFloat,
+    this.onMoveToServer,
   });
 
   final BrowserPage page;
@@ -77,6 +78,7 @@ class BrowserTab extends StatefulWidget {
   final ValueChanged<String>? onAttach;
   final ValueChanged<String>? onReveal;
   final VoidCallback? onFloat;
+  final VoidCallback? onMoveToServer;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -535,6 +537,13 @@ class _BrowserTabState extends State<BrowserTab> {
                                 ? null
                                 : () => choose(() => unawaited(_hardReload())),
                           ),
+                          if (widget.onMoveToServer case final move?)
+                            MenuRow(
+                              key: const Key('browser move to server'),
+                              label: openInServerBrowser,
+                              disabledReason: 'Open a page first.',
+                              onTap: url == null ? null : () => choose(move),
+                            ),
                           MenuRow(
                             label: 'Open DevTools',
                             disabledReason: 'Open a page first.',
@@ -586,7 +595,10 @@ class _BrowserTabState extends State<BrowserTab> {
                           ),
                           const MenuDivider(),
                           MenuWidget(
-                            ZoomRow(page: widget.page, enabled: url != null),
+                            ZoomRow.page(
+                              page: widget.page,
+                              enabled: url != null,
+                            ),
                           ),
                           const MenuDivider(),
                           MenuRow(
@@ -750,6 +762,8 @@ class _LoadingLine extends StatelessWidget {
     );
   }
 }
+
+const openInServerBrowser = "Open in the agent host's browser";
 
 const browserSeparateNote = 'This page is open in a separate preview window.';
 

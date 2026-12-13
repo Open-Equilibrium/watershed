@@ -11,6 +11,7 @@ class ChatSettings {
   const ChatSettings({
     this.toolCalls = ToolCallVisibility.showAll,
     this.followUp = FollowUp.steer,
+    this.autoShowFloatingPreview = true,
   });
 
   factory ChatSettings.fromJson(Map<String, Object?> json) => ChatSettings(
@@ -18,21 +19,30 @@ class ChatSettings {
         ToolCallVisibility.values.asNameMap()[json['toolCalls']] ??
         ToolCallVisibility.showAll,
     followUp: FollowUp.values.asNameMap()[json['followUp']] ?? FollowUp.steer,
+    autoShowFloatingPreview: json['autoShowFloatingPreview'] != false,
   );
 
   final ToolCallVisibility toolCalls;
 
   final FollowUp followUp;
 
-  ChatSettings copyWith({ToolCallVisibility? toolCalls, FollowUp? followUp}) =>
-      ChatSettings(
-        toolCalls: toolCalls ?? this.toolCalls,
-        followUp: followUp ?? this.followUp,
-      );
+  final bool autoShowFloatingPreview;
+
+  ChatSettings copyWith({
+    ToolCallVisibility? toolCalls,
+    FollowUp? followUp,
+    bool? autoShowFloatingPreview,
+  }) => ChatSettings(
+    toolCalls: toolCalls ?? this.toolCalls,
+    followUp: followUp ?? this.followUp,
+    autoShowFloatingPreview:
+        autoShowFloatingPreview ?? this.autoShowFloatingPreview,
+  );
 
   Map<String, Object?> toJson() => {
     'toolCalls': toolCalls.name,
     'followUp': followUp.name,
+    'autoShowFloatingPreview': autoShowFloatingPreview,
   };
 }
 

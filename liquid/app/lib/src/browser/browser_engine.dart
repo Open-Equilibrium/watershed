@@ -31,6 +31,12 @@ const _zoomLevels = <double>[
   5.0,
 ];
 
+double zoomStep(double zoom, int by) {
+  if (by == 0) return 1.0;
+  final index = _zoomLevels.lastIndexWhere((level) => level <= zoom + 0.001);
+  return _zoomLevels[math.max(0, math.min(index + by, _zoomLevels.length - 1))];
+}
+
 class BrowserStatus {
   const BrowserStatus({
     this.url,
@@ -296,19 +302,11 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> forward() => _call('go forward', _engine.forward);
 
-  Future<void> zoomIn() => _zoomTo(_zoomStep(1));
+  Future<void> zoomIn() => _zoomTo(zoomStep(_zoom, 1));
 
-  Future<void> zoomOut() => _zoomTo(_zoomStep(-1));
+  Future<void> zoomOut() => _zoomTo(zoomStep(_zoom, -1));
 
   Future<void> resetZoom() => _zoomTo(1.0);
-
-  double _zoomStep(int by) {
-    final index = _zoomLevels.lastIndexWhere((level) => level <= _zoom + 0.001);
-    return _zoomLevels[math.max(
-      0,
-      math.min(index + by, _zoomLevels.length - 1),
-    )];
-  }
 
   Future<void> _zoomTo(double factor) async {
     if (_disposed || factor == _zoom) return;

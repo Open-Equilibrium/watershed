@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
@@ -419,6 +419,9 @@ class ServerView extends ChangeNotifier {
             height.toDouble(),
           ),
         );
+      case {'type': 'clipboard', 'text': final String copied}:
+        unawaited(Clipboard.setData(ClipboardData(text: copied)));
+        return;
       case {'type': 'selectMenuClosed', 'id': final String id}:
         if (selectMenu?.id != id) return;
         selectMenu = null;
