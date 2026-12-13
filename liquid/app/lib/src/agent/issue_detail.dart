@@ -165,10 +165,15 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     }, 'The comment could not be posted');
   }
 
-  Future<void> _update(BridgeIssueEdit edit) => _run(
-    () => _git.updateIssue(_reference, edit),
-    'The issue could not be updated',
-  );
+  Future<void> _update(BridgeIssueEdit edit, {VoidCallback? refused}) =>
+      _run(() async {
+        try {
+          await _git.updateIssue(_reference, edit);
+        } on Object {
+          if (mounted && refused != null) setState(refused);
+          rethrow;
+        }
+      }, 'The issue could not be updated');
 
   Future<BridgeIssueCandidates?> _readChoices() {
     final reference = _reference;
@@ -236,7 +241,15 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                   final title = _title.text.trim();
                   setState(() => _editingTitle = false);
                   if (title.isNotEmpty && title != _detail.rawTitle) {
-                    unawaited(_update(BridgeIssueEdit(title: title)));
+                    unawaited(
+                      _update(
+                        BridgeIssueEdit(title: title),
+                        refused: () {
+                          if (!_editingTitle) _title.text = title;
+                          _editingTitle = true;
+                        },
+                      ),
+                    );
                   }
                 },
               ),
@@ -358,8 +371,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               PrimaryButton(
                 label: 'Save',
                 onPressed: () {
+                  final body = _body.text;
                   setState(() => _editingBody = false);
-                  unawaited(_update(BridgeIssueEdit(body: _body.text)));
+                  unawaited(
+                    _update(
+                      BridgeIssueEdit(body: body),
+                      refused: () {
+                        if (!_editingBody) _body.text = body;
+                        _editingBody = true;
+                      },
+                    ),
+                  );
                 },
               ),
             ],

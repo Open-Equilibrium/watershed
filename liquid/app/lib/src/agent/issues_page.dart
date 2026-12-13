@@ -131,7 +131,17 @@ class _IssuesPageState extends State<IssuesPage> {
     }
   }
 
+  var _stale = false;
+
+  void _changed() {
+    if (!mounted) return;
+    if (_open == null) return _apply(_filters);
+    _stale = true;
+    unawaited(_refreshDetail());
+  }
+
   void _apply(IssueFilters filters) {
+    _stale = false;
     setState(() {
       _filters = filters;
       _listing = _read();
@@ -214,7 +224,10 @@ class _IssuesPageState extends State<IssuesPage> {
                   LiquidIconButton(
                     icon: LucideIcons.arrowLeft,
                     tooltip: 'Back to the list',
-                    onPressed: () => setState(() => _open = null),
+                    onPressed: () {
+                      setState(() => _open = null);
+                      if (_stale) _apply(_filters);
+                    },
                   ),
                 Text(
                   'Issues',
@@ -520,7 +533,7 @@ class _IssuesPageState extends State<IssuesPage> {
           state: widget.state,
           detail: detail,
           reads: _reads,
-          onChanged: () => unawaited(_refreshDetail()),
+          onChanged: _changed,
         );
       }
       if (snapshot.connectionState != ConnectionState.done) {

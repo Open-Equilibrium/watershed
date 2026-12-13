@@ -546,6 +546,41 @@ void main() {
     expectOne(find.text('It no longer crashes.'));
   });
 
+  testWidgets('a title or description the tracker refuses stays in its '
+      'editor', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.byTooltip('Edit title'));
+    await tester.enterText(find.byKey(const Key('issue title')), 'New title');
+    git.failures['updateIssue'] = StateError('offline');
+    await tap(tester, find.text('Save'));
+    expectOne(find.text('New title'));
+    await tap(tester, find.text('Cancel'));
+    await tap(tester, find.text('Edit description'));
+    await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
+    git.failures['updateIssue'] = StateError('offline');
+    await tap(tester, find.text('Save'));
+    expectOne(find.text('New words.'));
+  });
+
+  testWidgets('the list is read again after an issue changed', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.byKey(const Key('issue state')));
+    await tap(tester, find.text('Closed').last);
+    git.issueListing = listingOf(const []);
+    await tap(tester, find.byTooltip('Back to the list'));
+    expectNone(find.text('Crash on start'));
+  });
+
   testWidgets('older comments stay after a comment is posted, and Load older '
       'comments works while a write runs', (tester) async {
     final git = await pumpPage(
