@@ -10,6 +10,10 @@ pub struct Watch<T> {
 }
 
 impl<T: Send + Sync + 'static> Watch<T> {
+    pub(crate) fn of(latest: watch::Receiver<T>, task: JoinHandle<()>) -> Self {
+        Self { latest, task }
+    }
+
     pub(crate) async fn follow(
         mut stream: Subscription,
         map: impl Fn(&Value) -> Option<T> + Send + 'static,

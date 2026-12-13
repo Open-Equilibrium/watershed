@@ -1,8 +1,188 @@
+use serde_json::{Value, json};
+use tokio::sync::watch;
+
 use super::Thread;
-use crate::t3::Socket;
+use crate::t3::{Socket, Watch};
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub enum BrowserTabState {
+    Idle,
+    Loading,
+    Ready,
+    Failed { code: i64, description: String },
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct BrowserTab {
+    pub tab: String,
+    pub url: Option<String>,
+    pub title: Option<String>,
+    pub state: BrowserTabState,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub agent: bool,
+    pub reveal: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum BrowserViewItem {
+    Frame(String),
+    Message(Value),
+    Closed { code: u16, reason: String },
+}
+
+pub(crate) fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
+    if snapshot["runtime"].as_str() != Some("server") {
+        return None;
+    }
+    let status = &snapshot["navStatus"];
+    let state = match status["_tag"].as_str()? {
+        "Idle" => BrowserTabState::Idle,
+        "Loading" => BrowserTabState::Loading,
+        "Success" => BrowserTabState::Ready,
+        "LoadFailed" => BrowserTabState::Failed {
+            code: status["code"].as_i64().unwrap_or_default(),
+            description: status["description"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        },
+        _ => return None,
+    };
+    let text = |value: &Value| {
+        value
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    Some(BrowserTab {
+        tab: snapshot["tabId"].as_str()?.to_owned(),
+        url: text(&status["url"]),
+        title: text(&status["title"]),
+        state,
+        can_go_back: snapshot["canGoBack"].as_bool().unwrap_or_default(),
+        can_go_forward: snapshot["canGoForward"].as_bool().unwrap_or_default(),
+        agent: snapshot["automationOwner"].is_string(),
+        reveal: text(&snapshot["revealRequest"]["id"]),
+    })
+}
+
+fn browser_tabs(list: &Value) -> Vec<BrowserTab> {
+    list["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(browser_tab)
+        .collect()
+}
 
 impl Thread {
     pub(crate) async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
         self.client.preview_tunnel(port).await
+    }
+
+    pub async fn browser_tabs(&self) -> Result<Watch<Vec<BrowserTab>>, String> {
+        let mut events = self
+            .client
+            .stream("subscribePreviewEvents", json!({}))
+            .await?;
+        let first = self.browser_list().await?;
+        let (sender, latest) = watch::channel(first);
+        let thread = self.clone();
+        let task = tokio::spawn(async move {
+            while let Some(event) = events.recv().await {
+                if event["threadId"].as_str() != Some(thread.id.as_str()) {
+                    continue;
+                }
+                let Ok(tabs) = thread.browser_list().await else {
+                    continue;
+                };
+                if sender.send(tabs).is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Watch::of(latest, task))
+    }
+
+    async fn browser_list(&self) -> Result<Vec<BrowserTab>, String> {
+        let list = self
+            .client
+            .call("preview.list", json!({"threadId": self.id}))
+            .await?;
+        Ok(browser_tabs(&list))
+    }
+
+    pub async fn browser_open(&self, url: Option<&str>) -> Result<BrowserTab, String> {
+        let mut input = json!({"threadId": self.id, "runtime": "server"});
+        if let Some(url) = url {
+            input["url"] = json!(url);
+        }
+        let snapshot = self.client.call("preview.open", input).await?;
+        browser_tab(&snapshot).ok_or_else(|| "T3 opened no server browser tab.".to_owned())
+    }
+
+    pub async fn browser_close(&self, tab: &str) -> Result<(), String> {
+        self.client
+            .call("preview.close", json!({"threadId": self.id, "tabId": tab}))
+            .await
+            .map(|_| ())
+    }
+
+    pub(crate) async fn browser_view(
+        &self,
+        tab: &str,
+        width: u16,
+        height: u16,
+    ) -> Result<Socket, String> {
+        self.client.browser_view(&self.id, tab, width, height).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_server_tabs_are_browser_tabs_with_t3s_page_state_and_agent() {
+        let list = json!({"sessions": [
+            {"tabId": "t1", "runtime": "server", "canGoBack": true,
+             "navStatus": {"_tag": "Success", "url": "https://a.dev/", "title": "A"},
+             "automationOwner": "agent-1", "revealRequest": {"id": "r1", "force": false}},
+            {"tabId": "t2", "runtime": "server",
+             "navStatus": {"_tag": "LoadFailed", "url": "https://b.dev/", "title": "",
+                           "code": -105, "description": "Name not resolved"}},
+            {"tabId": "t3", "runtime": "desktop", "navStatus": {"_tag": "Idle"}},
+            {"tabId": "t4", "navStatus": {"_tag": "Idle"}},
+        ]});
+        assert_eq!(
+            browser_tabs(&list),
+            vec![
+                BrowserTab {
+                    tab: "t1".to_owned(),
+                    url: Some("https://a.dev/".to_owned()),
+                    title: Some("A".to_owned()),
+                    state: BrowserTabState::Ready,
+                    can_go_back: true,
+                    can_go_forward: false,
+                    agent: true,
+                    reveal: Some("r1".to_owned()),
+                },
+                BrowserTab {
+                    tab: "t2".to_owned(),
+                    url: Some("https://b.dev/".to_owned()),
+                    title: None,
+                    state: BrowserTabState::Failed {
+                        code: -105,
+                        description: "Name not resolved".to_owned(),
+                    },
+                    can_go_back: false,
+                    can_go_forward: false,
+                    agent: false,
+                    reveal: None,
+                },
+            ]
+        );
     }
 }

@@ -7,14 +7,15 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
-    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
-    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
-    IssueRef, IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
-    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewThread,
-    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
+    Automation, BrowserTab, BrowserViewItem, ContentQuery, ContentSearch, Context, FileAsset,
+    FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus,
+    Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
+    IssueListing, IssueQuery, IssueRef, IssueScope, LineComment, Lineage, LineageChanges, Listing,
+    LocalServer, ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail,
+    PullRequestFile, PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId,
+    ResolvedPullRequest, ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary,
+    TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -384,6 +385,54 @@ impl Thread {
                 id,
                 connection: connection.to_owned(),
                 port,
+            })
+            .await?;
+        Ok(stream)
+    }
+
+    pub async fn browser_tabs(&self) -> Result<Watch<Vec<BrowserTab>>, String> {
+        let (root, id) = self.names();
+        let (first, stream) = self
+            .host
+            .stream(api::Stream::BrowserTabs { root, id })
+            .await?;
+        Ok(Watch::from_stream(first, stream))
+    }
+
+    pub async fn browser_open(&self, url: Option<&str>) -> Result<BrowserTab, String> {
+        self.call(ThreadCall::BrowserOpen(url.map(str::to_owned)))
+            .await
+    }
+
+    pub async fn browser_close(&self, tab: &str) -> Result<(), String> {
+        self.call(ThreadCall::BrowserClose(tab.to_owned())).await
+    }
+
+    pub async fn browser_input(&self, connection: &str, message: Value) -> Result<(), String> {
+        self.call(ThreadCall::BrowserInput {
+            connection: connection.to_owned(),
+            message,
+        })
+        .await
+    }
+
+    pub async fn browser_view(
+        &self,
+        connection: &str,
+        tab: &str,
+        width: u16,
+        height: u16,
+    ) -> Result<Stream<BrowserViewItem>, String> {
+        let (root, id) = self.names();
+        let ((), stream) = self
+            .host
+            .stream(api::Stream::BrowserView {
+                root,
+                id,
+                connection: connection.to_owned(),
+                tab: tab.to_owned(),
+                width,
+                height,
             })
             .await?;
         Ok(stream)

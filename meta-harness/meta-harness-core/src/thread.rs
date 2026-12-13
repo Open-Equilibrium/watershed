@@ -27,6 +27,7 @@ pub use details::{
     UsageLimits, UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
+pub use preview::{BrowserTab, BrowserTabState, BrowserViewItem};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};

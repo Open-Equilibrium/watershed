@@ -141,6 +141,16 @@ impl Client {
         self.http.tunnel(port).await
     }
 
+    pub async fn browser_view(
+        &self,
+        thread: &str,
+        tab: &str,
+        width: u16,
+        height: u16,
+    ) -> Result<Socket, String> {
+        self.http.browser_view(thread, tab, width, height).await
+    }
+
     fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {

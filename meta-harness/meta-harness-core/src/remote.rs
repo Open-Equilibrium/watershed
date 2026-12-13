@@ -266,7 +266,10 @@ impl Host {
         let link = self.link().await?;
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (first, answered) = oneshot::channel();
-        let credited = matches!(stream, api::Stream::Preview { .. });
+        let credited = matches!(
+            stream,
+            api::Stream::Preview { .. } | api::Stream::BrowserView { .. }
+        );
         let (items, receiver) = mpsc::channel(if credited {
             api::PREVIEW_QUEUE
         } else {

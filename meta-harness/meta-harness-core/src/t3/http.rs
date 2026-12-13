@@ -127,17 +127,48 @@ impl Http {
     }
 
     pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
-        let mut url = self.route(&format!("/api/preview/tunnel?port={port}"))?;
+        self.socket(&format!("/api/preview/tunnel?port={port}"))
+            .await?
+            .map_err(|refusal| tunnel_refusal(port, &refusal))
+    }
+
+    pub async fn browser_view(
+        &self,
+        thread: &str,
+        tab: &str,
+        width: u16,
+        height: u16,
+    ) -> Result<Socket, String> {
+        let mut url = self.route("/api/preview-stream/ws")?;
+        url.query_pairs_mut()
+            .append_pair("threadId", thread)
+            .append_pair("tabId", tab)
+            .append_pair("maxWidth", &width.to_string())
+            .append_pair("maxHeight", &height.to_string());
+        let path = format!("{}?{}", url.path(), url.query().unwrap_or_default());
+        self.socket(&path).await?.map_err(|refusal| {
+            format!(
+                "T3 refused to show the server browser tab: {}",
+                refusal.status()
+            )
+        })
+    }
+
+    async fn socket(
+        &self,
+        path: &str,
+    ) -> Result<Result<Socket, Box<WsResponse<Option<Vec<u8>>>>>, String> {
+        let mut url = self.route(path)?;
         let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
         url.set_scheme(scheme)
             .map_err(|()| "T3's address cannot carry a WebSocket.".to_owned())?;
         let token = self.bearer().await?;
-        let mut opened = open_tunnel(&url, &token).await?;
+        let opened = open_tunnel(&url, &token).await?;
         if matches!(&opened, Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED) {
             let token = self.bearer_after(&token).await?;
-            opened = open_tunnel(&url, &token).await?;
+            return open_tunnel(&url, &token).await;
         }
-        opened.map_err(|refusal| tunnel_refusal(port, &refusal))
+        Ok(opened)
     }
 
     async fn bearer_after(&self, refused: &str) -> Result<String, String> {
