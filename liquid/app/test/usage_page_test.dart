@@ -143,6 +143,32 @@ void main() {
     expect(host.calls.last, 'limits true');
   });
 
+  testWidgets('a window names its reset while it lies ahead, and not once it '
+      'has passed', (tester) async {
+    BridgeUsageWindow window(String label, int resetsAtMs) => BridgeUsageWindow(
+      label: label,
+      remainingPercent: 60,
+      resetsAtMs: resetsAtMs,
+    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await pumpPage(
+      tester,
+      limits: [
+        BridgeProviderLimits(
+          provider: 'Claude',
+          limits: BridgeUsageLimits(
+            windows: [
+              window('5-hour', now - 60000),
+              window('Weekly', now + 90 * 60000),
+            ],
+          ),
+        ),
+      ],
+    );
+    expectOne(find.textContaining('resets in 1h'));
+    expectNone(find.textContaining('resets in -'));
+  });
+
   testWidgets('a host whose providers report no limits says so', (
     tester,
   ) async {

@@ -81,14 +81,12 @@ class _WindowRow extends StatelessWidget {
     final windowLeft = window.windowLeftPercent;
     final pace = window.pace;
     final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
-    final resets = resetsAt == null
-        ? null
-        : formatDuration(resetsAt - DateTime.now().millisecondsSinceEpoch);
+    final resets = formatUntil(resetsAt);
     return Tooltip(
       message: [
         '$left% left${windowLeft == null ? '' : ' · $windowLeft% of the window left'}',
         if (windowLeft != null) 'The line is where even spending would be.',
-        if (resetsAt != null) 'Resets ${formatClockMs(resetsAt)} · in $resets',
+        if (resets != null) 'Resets ${formatClockMs(resetsAt!)} · in $resets',
       ].join('\n'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
