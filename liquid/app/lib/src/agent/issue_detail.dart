@@ -169,12 +169,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     }, 'The comment could not be posted');
   }
 
-  Future<void> _update(BridgeIssueEdit edit, {VoidCallback? refused}) =>
+  Future<void> _update(BridgeIssueEdit edit, {bool Function()? reopen}) =>
       _run(() async {
         try {
           await _git.updateIssue(_reference, edit);
-        } on Object {
-          if (mounted && refused != null) setState(refused);
+        } on Object catch (error) {
+          final text = edit.title ?? edit.body;
+          if (text == null) rethrow;
+          if (!mounted || !reopen!()) {
+            throw Exception('$error Your text was: $text');
+          }
+          setState(() {});
           rethrow;
         }
       }, 'The issue could not be updated');
@@ -248,9 +253,10 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                     unawaited(
                       _update(
                         BridgeIssueEdit(title: title),
-                        refused: () {
-                          if (!_editingTitle) _title.text = title;
-                          _editingTitle = true;
+                        reopen: () {
+                          if (_editingTitle) return false;
+                          _title.text = title;
+                          return _editingTitle = true;
                         },
                       ),
                     );
@@ -380,9 +386,10 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                   unawaited(
                     _update(
                       BridgeIssueEdit(body: body),
-                      refused: () {
-                        if (!_editingBody) _body.text = body;
-                        _editingBody = true;
+                      reopen: () {
+                        if (_editingBody) return false;
+                        _body.text = body;
+                        return _editingBody = true;
                       },
                     ),
                   );

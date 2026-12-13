@@ -569,6 +569,30 @@ void main() {
     expectOne(find.text('New words.'));
   });
 
+  testWidgets('a refused description is named in the notice when the issue '
+      'is closed by then', (tester) async {
+    late SessionState state;
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+      onState: (made) => state = made,
+    );
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.text('Edit description'));
+    await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
+    final saving = git.gates['updateIssue'] = Completer<void>();
+    git.failures['updateIssue'] = StateError('offline');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    saving.complete();
+    await tester.pumpAndSettle();
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(contains('New words.')),
+    );
+  });
+
   testWidgets('a refused comment comes back before what was typed since, and '
       'is named in the notice once the issue is closed', (tester) async {
     late SessionState state;
