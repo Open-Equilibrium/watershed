@@ -7,6 +7,7 @@ const pickScript = r'''(function (palette) {
   var MAX_ELEMENTS = 50;
   var MAX_MARQUEE_ELEMENTS = 20;
   var MAX_MARKS = 100;
+  var MAX_STYLE_CHANGES = 200;
   var HTML_MAX = 500;
   var SVG = 'http://www.w3.org/2000/svg';
   var active = true;
@@ -181,6 +182,8 @@ const pickScript = r'''(function (palette) {
   }
   function setStyle(property, value) {
     if (EDITABLE.indexOf(property) < 0 || typeof value !== 'string' || value.length > 200) return;
+    var total = selected.reduce(function (sum, item) { return sum + Object.keys(item.changes).length + (property in item.changes ? 0 : 1); }, 0);
+    if (total > MAX_STYLE_CHANGES) return;
     selected.forEach(function (item) {
       if (!(property in item.baseline)) item.baseline[property] = item.element.style.getPropertyValue(property);
       var previous = item.changes[property] ? item.changes[property].previousValue : getComputedStyle(item.element).getPropertyValue(property).trim();
