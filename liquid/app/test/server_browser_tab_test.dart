@@ -32,7 +32,7 @@ void main() {
   late int movedHere;
   ui.Image? image;
 
-  Future<void> show(WidgetTester tester, BridgeBrowserTab tab) async {
+  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
     session = FakeSession();
     movedHere = 0;
     image ??= await tester.runAsync(

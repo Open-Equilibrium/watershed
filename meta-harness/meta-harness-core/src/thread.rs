@@ -27,7 +27,9 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
-pub use preview::{BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport};
+pub use preview::{
+    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};

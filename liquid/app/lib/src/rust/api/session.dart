@@ -285,7 +285,7 @@ abstract class AgentSession implements RustOpaqueInterface {
     required String message,
   });
 
-  Future<BridgeBrowserTab> browserOpen({
+  Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
   });
@@ -295,11 +295,11 @@ abstract class AgentSession implements RustOpaqueInterface {
     required BridgeBrowserViewport viewport,
   });
 
-  Stream<List<BridgeBrowserTab>> browserTabsEvents();
+  Stream<List<BridgeServerBrowserTab>> browserTabsEvents();
 
   Future<void> browserTabsStop();
 
-  Future<List<BridgeBrowserTab>> browserTabsSubscribe();
+  Future<List<BridgeServerBrowserTab>> browserTabsSubscribe();
 
   Stream<BridgeBrowserViewItem> browserView({
     required String connection,

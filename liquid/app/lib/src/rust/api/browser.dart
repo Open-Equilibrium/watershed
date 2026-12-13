@@ -12,83 +12,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
-class BridgeBrowserTab {
-  final String tab;
-  final String? url;
-  final String? title;
-  final BridgeBrowserTabState state;
-  final PlatformInt64? failureCode;
-  final String? failure;
-  final bool canGoBack;
-  final bool canGoForward;
-  final bool agent;
-  final String? reveal;
-  final bool revealForce;
-  final bool hidden;
-  final BridgeBrowserViewport? viewport;
-  final String? colorScheme;
-  final double? zoomFactor;
-
-  const BridgeBrowserTab({
-    required this.tab,
-    this.url,
-    this.title,
-    required this.state,
-    this.failureCode,
-    this.failure,
-    required this.canGoBack,
-    required this.canGoForward,
-    required this.agent,
-    this.reveal,
-    required this.revealForce,
-    required this.hidden,
-    this.viewport,
-    this.colorScheme,
-    this.zoomFactor,
-  });
-
-  @override
-  int get hashCode =>
-      tab.hashCode ^
-      url.hashCode ^
-      title.hashCode ^
-      state.hashCode ^
-      failureCode.hashCode ^
-      failure.hashCode ^
-      canGoBack.hashCode ^
-      canGoForward.hashCode ^
-      agent.hashCode ^
-      reveal.hashCode ^
-      revealForce.hashCode ^
-      hidden.hashCode ^
-      viewport.hashCode ^
-      colorScheme.hashCode ^
-      zoomFactor.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeBrowserTab &&
-          runtimeType == other.runtimeType &&
-          tab == other.tab &&
-          url == other.url &&
-          title == other.title &&
-          state == other.state &&
-          failureCode == other.failureCode &&
-          failure == other.failure &&
-          canGoBack == other.canGoBack &&
-          canGoForward == other.canGoForward &&
-          agent == other.agent &&
-          reveal == other.reveal &&
-          revealForce == other.revealForce &&
-          hidden == other.hidden &&
-          viewport == other.viewport &&
-          colorScheme == other.colorScheme &&
-          zoomFactor == other.zoomFactor;
-}
-
-enum BridgeBrowserTabState { idle, loading, ready, failed }
-
 class BridgeBrowserViewItem {
   final BridgeBrowserViewKind kind;
   final Uint8List frame;
@@ -148,3 +71,80 @@ class BridgeBrowserViewport {
 }
 
 enum BridgeBrowserViewportKind { fill, freeform, preset }
+
+class BridgeServerBrowserTab {
+  final String tab;
+  final String? url;
+  final String? title;
+  final BridgeServerBrowserTabState state;
+  final PlatformInt64? failureCode;
+  final String? failure;
+  final bool canGoBack;
+  final bool canGoForward;
+  final bool agent;
+  final String? reveal;
+  final bool revealForce;
+  final bool hidden;
+  final BridgeBrowserViewport? viewport;
+  final String? colorScheme;
+  final double? zoomFactor;
+
+  const BridgeServerBrowserTab({
+    required this.tab,
+    this.url,
+    this.title,
+    required this.state,
+    this.failureCode,
+    this.failure,
+    required this.canGoBack,
+    required this.canGoForward,
+    required this.agent,
+    this.reveal,
+    required this.revealForce,
+    required this.hidden,
+    this.viewport,
+    this.colorScheme,
+    this.zoomFactor,
+  });
+
+  @override
+  int get hashCode =>
+      tab.hashCode ^
+      url.hashCode ^
+      title.hashCode ^
+      state.hashCode ^
+      failureCode.hashCode ^
+      failure.hashCode ^
+      canGoBack.hashCode ^
+      canGoForward.hashCode ^
+      agent.hashCode ^
+      reveal.hashCode ^
+      revealForce.hashCode ^
+      hidden.hashCode ^
+      viewport.hashCode ^
+      colorScheme.hashCode ^
+      zoomFactor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeServerBrowserTab &&
+          runtimeType == other.runtimeType &&
+          tab == other.tab &&
+          url == other.url &&
+          title == other.title &&
+          state == other.state &&
+          failureCode == other.failureCode &&
+          failure == other.failure &&
+          canGoBack == other.canGoBack &&
+          canGoForward == other.canGoForward &&
+          agent == other.agent &&
+          reveal == other.reveal &&
+          revealForce == other.revealForce &&
+          hidden == other.hidden &&
+          viewport == other.viewport &&
+          colorScheme == other.colorScheme &&
+          zoomFactor == other.zoomFactor;
+}
+
+enum BridgeServerBrowserTabState { idle, loading, ready, failed }

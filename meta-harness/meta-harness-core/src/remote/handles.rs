@@ -7,16 +7,16 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BrowserAdjust, BrowserTab, BrowserViewItem, BrowserViewport, ContentQuery,
-    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer,
-    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
-    PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest,
-    ReviewGuideState, ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary,
-    TimelineEvent, Turn, UsageLimits, Watch,
+    Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ContentQuery, ContentSearch,
+    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
+    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread,
+    LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing, Permissions,
+    ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestQuery, PullRequestSummary, Refs,
+    Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
+    ServerBrowserTab, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
+    ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
+    Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -391,7 +391,7 @@ impl Thread {
         Ok(stream)
     }
 
-    pub async fn browser_tabs(&self) -> Result<Watch<Vec<BrowserTab>>, String> {
+    pub async fn browser_tabs(&self) -> Result<Watch<Vec<ServerBrowserTab>>, String> {
         let (root, id) = self.names();
         let (first, stream) = self
             .host
@@ -404,7 +404,7 @@ impl Thread {
         &self,
         url: Option<&str>,
         viewport: Option<&BrowserViewport>,
-    ) -> Result<BrowserTab, String> {
+    ) -> Result<ServerBrowserTab, String> {
         self.call(ThreadCall::BrowserOpen {
             url: url.map(str::to_owned),
             viewport: viewport.cloned(),

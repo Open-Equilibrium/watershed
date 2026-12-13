@@ -36,7 +36,7 @@ class ServerBrowserTab extends StatefulWidget {
   });
 
   final SessionBackend session;
-  final BridgeBrowserTab tab;
+  final BridgeServerBrowserTab tab;
   final VoidCallback onMoveHere;
   final ValueChanged<String> onError;
   final VoidCallback? onFloat;
@@ -139,7 +139,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
     final ws = context.ws;
     final tab = widget.tab;
     final viewport = deviceViewport(tab.viewport);
-    final loading = tab.state == BridgeBrowserTabState.loading;
+    final loading = tab.state == BridgeServerBrowserTabState.loading;
     final zoom = tab.zoomFactor ?? 1.0;
     final appearance = BrowserAppearance.values.asNameMap()[tab.colorScheme];
     return ListenableBuilder(

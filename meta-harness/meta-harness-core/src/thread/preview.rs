@@ -5,7 +5,7 @@ use super::Thread;
 use crate::t3::{Socket, Watch};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub enum BrowserTabState {
+pub enum ServerBrowserTabState {
     Idle,
     Loading,
     Ready,
@@ -13,11 +13,11 @@ pub enum BrowserTabState {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
-pub struct BrowserTab {
+pub struct ServerBrowserTab {
     pub tab: String,
     pub url: Option<String>,
     pub title: Option<String>,
-    pub state: BrowserTabState,
+    pub state: ServerBrowserTabState,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub agent: bool,
@@ -77,16 +77,16 @@ impl BrowserViewItem {
 
 const RELIST_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
-fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
+fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
     if snapshot["runtime"].as_str() != Some("server") {
         return None;
     }
     let status = &snapshot["navStatus"];
     let state = match status["_tag"].as_str()? {
-        "Idle" => BrowserTabState::Idle,
-        "Loading" => BrowserTabState::Loading,
-        "Success" => BrowserTabState::Ready,
-        "LoadFailed" => BrowserTabState::Failed {
+        "Idle" => ServerBrowserTabState::Idle,
+        "Loading" => ServerBrowserTabState::Loading,
+        "Success" => ServerBrowserTabState::Ready,
+        "LoadFailed" => ServerBrowserTabState::Failed {
             code: status["code"].as_i64().unwrap_or_default(),
             description: status["description"]
                 .as_str()
@@ -101,7 +101,7 @@ fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
             .filter(|text| !text.is_empty())
             .map(str::to_owned)
     };
-    Some(BrowserTab {
+    Some(ServerBrowserTab {
         tab: snapshot["tabId"].as_str()?.to_owned(),
         url: text(&status["url"]),
         title: text(&status["title"]),
@@ -119,7 +119,7 @@ fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
     })
 }
 
-fn browser_tabs(list: &Value) -> Vec<BrowserTab> {
+fn browser_tabs(list: &Value) -> Vec<ServerBrowserTab> {
     list["sessions"]
         .as_array()
         .into_iter()
@@ -133,7 +133,7 @@ impl Thread {
         self.client.preview_tunnel(port).await
     }
 
-    pub async fn browser_tabs(&self) -> Result<Watch<Vec<BrowserTab>>, String> {
+    pub async fn browser_tabs(&self) -> Result<Watch<Vec<ServerBrowserTab>>, String> {
         let mut events = self
             .client
             .stream("subscribePreviewEvents", json!({}))
@@ -162,7 +162,7 @@ impl Thread {
         Ok(Watch::of(latest, task))
     }
 
-    async fn browser_list(&self) -> Result<Vec<BrowserTab>, String> {
+    async fn browser_list(&self) -> Result<Vec<ServerBrowserTab>, String> {
         let list = self
             .client
             .call("preview.list", json!({"threadId": self.id}))
@@ -174,7 +174,7 @@ impl Thread {
         &self,
         url: Option<&str>,
         viewport: Option<&BrowserViewport>,
-    ) -> Result<BrowserTab, String> {
+    ) -> Result<ServerBrowserTab, String> {
         let mut input = json!({"threadId": self.id, "runtime": "server"});
         if let Some(url) = url {
             input["url"] = json!(url);
@@ -246,11 +246,11 @@ mod tests {
         assert_eq!(
             browser_tabs(&list),
             vec![
-                BrowserTab {
+                ServerBrowserTab {
                     tab: "t1".to_owned(),
                     url: Some("https://a.dev/".to_owned()),
                     title: Some("A".to_owned()),
-                    state: BrowserTabState::Ready,
+                    state: ServerBrowserTabState::Ready,
                     can_go_back: true,
                     can_go_forward: false,
                     agent: true,
@@ -265,11 +265,11 @@ mod tests {
                     color_scheme: Some("dark".to_owned()),
                     zoom_factor: Some(1.25),
                 },
-                BrowserTab {
+                ServerBrowserTab {
                     tab: "t2".to_owned(),
                     url: Some("https://b.dev/".to_owned()),
                     title: None,
-                    state: BrowserTabState::Failed {
+                    state: ServerBrowserTabState::Failed {
                         code: -105,
                         description: "Name not resolved".to_owned(),
                     },

@@ -4119,7 +4119,7 @@ fn wire__crate__api__session__AgentSession_browser_tabs_events_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentSession>,
             >>::sse_decode(&mut deserializer);
             let api_sink = <StreamSink<
-                Vec<crate::api::browser::BridgeBrowserTab>,
+                Vec<crate::api::browser::BridgeServerBrowserTab>,
                 flutter_rust_bridge::for_generated::SseCodec,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -14246,7 +14246,7 @@ impl SseDecode
 
 impl SseDecode
     for StreamSink<
-        Vec<crate::api::browser::BridgeBrowserTab>,
+        Vec<crate::api::details::BridgeLocalServer>,
         flutter_rust_bridge::for_generated::SseCodec,
     >
 {
@@ -14259,7 +14259,7 @@ impl SseDecode
 
 impl SseDecode
     for StreamSink<
-        Vec<crate::api::details::BridgeLocalServer>,
+        Vec<crate::api::browser::BridgeServerBrowserTab>,
         flutter_rust_bridge::for_generated::SseCodec,
     >
 {
@@ -14946,59 +14946,6 @@ impl SseDecode for crate::api::git::BridgeBranchPullRequest {
             state: var_state,
             draft: var_draft,
             base: var_base,
-        };
-    }
-}
-
-impl SseDecode for crate::api::browser::BridgeBrowserTab {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_tab = <String>::sse_decode(deserializer);
-        let mut var_url = <Option<String>>::sse_decode(deserializer);
-        let mut var_title = <Option<String>>::sse_decode(deserializer);
-        let mut var_state = <crate::api::browser::BridgeBrowserTabState>::sse_decode(deserializer);
-        let mut var_failureCode = <Option<i64>>::sse_decode(deserializer);
-        let mut var_failure = <Option<String>>::sse_decode(deserializer);
-        let mut var_canGoBack = <bool>::sse_decode(deserializer);
-        let mut var_canGoForward = <bool>::sse_decode(deserializer);
-        let mut var_agent = <bool>::sse_decode(deserializer);
-        let mut var_reveal = <Option<String>>::sse_decode(deserializer);
-        let mut var_revealForce = <bool>::sse_decode(deserializer);
-        let mut var_hidden = <bool>::sse_decode(deserializer);
-        let mut var_viewport =
-            <Option<crate::api::browser::BridgeBrowserViewport>>::sse_decode(deserializer);
-        let mut var_colorScheme = <Option<String>>::sse_decode(deserializer);
-        let mut var_zoomFactor = <Option<f64>>::sse_decode(deserializer);
-        return crate::api::browser::BridgeBrowserTab {
-            tab: var_tab,
-            url: var_url,
-            title: var_title,
-            state: var_state,
-            failure_code: var_failureCode,
-            failure: var_failure,
-            can_go_back: var_canGoBack,
-            can_go_forward: var_canGoForward,
-            agent: var_agent,
-            reveal: var_reveal,
-            reveal_force: var_revealForce,
-            hidden: var_hidden,
-            viewport: var_viewport,
-            color_scheme: var_colorScheme,
-            zoom_factor: var_zoomFactor,
-        };
-    }
-}
-
-impl SseDecode for crate::api::browser::BridgeBrowserTabState {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::browser::BridgeBrowserTabState::Idle,
-            1 => crate::api::browser::BridgeBrowserTabState::Loading,
-            2 => crate::api::browser::BridgeBrowserTabState::Ready,
-            3 => crate::api::browser::BridgeBrowserTabState::Failed,
-            _ => unreachable!("Invalid variant for BridgeBrowserTabState: {}", inner),
         };
     }
 }
@@ -18746,6 +18693,60 @@ impl SseDecode for crate::api::role::BridgeSensitive {
     }
 }
 
+impl SseDecode for crate::api::browser::BridgeServerBrowserTab {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tab = <String>::sse_decode(deserializer);
+        let mut var_url = <Option<String>>::sse_decode(deserializer);
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
+        let mut var_state =
+            <crate::api::browser::BridgeServerBrowserTabState>::sse_decode(deserializer);
+        let mut var_failureCode = <Option<i64>>::sse_decode(deserializer);
+        let mut var_failure = <Option<String>>::sse_decode(deserializer);
+        let mut var_canGoBack = <bool>::sse_decode(deserializer);
+        let mut var_canGoForward = <bool>::sse_decode(deserializer);
+        let mut var_agent = <bool>::sse_decode(deserializer);
+        let mut var_reveal = <Option<String>>::sse_decode(deserializer);
+        let mut var_revealForce = <bool>::sse_decode(deserializer);
+        let mut var_hidden = <bool>::sse_decode(deserializer);
+        let mut var_viewport =
+            <Option<crate::api::browser::BridgeBrowserViewport>>::sse_decode(deserializer);
+        let mut var_colorScheme = <Option<String>>::sse_decode(deserializer);
+        let mut var_zoomFactor = <Option<f64>>::sse_decode(deserializer);
+        return crate::api::browser::BridgeServerBrowserTab {
+            tab: var_tab,
+            url: var_url,
+            title: var_title,
+            state: var_state,
+            failure_code: var_failureCode,
+            failure: var_failure,
+            can_go_back: var_canGoBack,
+            can_go_forward: var_canGoForward,
+            agent: var_agent,
+            reveal: var_reveal,
+            reveal_force: var_revealForce,
+            hidden: var_hidden,
+            viewport: var_viewport,
+            color_scheme: var_colorScheme,
+            zoom_factor: var_zoomFactor,
+        };
+    }
+}
+
+impl SseDecode for crate::api::browser::BridgeServerBrowserTabState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::browser::BridgeServerBrowserTabState::Idle,
+            1 => crate::api::browser::BridgeServerBrowserTabState::Loading,
+            2 => crate::api::browser::BridgeServerBrowserTabState::Ready,
+            3 => crate::api::browser::BridgeServerBrowserTabState::Failed,
+            _ => unreachable!("Invalid variant for BridgeServerBrowserTabState: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::drawing::BridgeShape {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -20265,20 +20266,6 @@ impl SseDecode for Vec<crate::api::details::BridgeAutomation> {
     }
 }
 
-impl SseDecode for Vec<crate::api::browser::BridgeBrowserTab> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::browser::BridgeBrowserTab>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::database::BridgeCell> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -21486,6 +21473,20 @@ impl SseDecode for Vec<crate::api::role::BridgeSensitive> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::role::BridgeSensitive>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::browser::BridgeServerBrowserTab> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::browser::BridgeServerBrowserTab>::sse_decode(
                 deserializer,
             ));
         }
@@ -25154,63 +25155,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgeBranchPullRequest>
     for crate::api::git::BridgeBranchPullRequest
 {
     fn into_into_dart(self) -> crate::api::git::BridgeBranchPullRequest {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::browser::BridgeBrowserTab {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.tab.into_into_dart().into_dart(),
-            self.url.into_into_dart().into_dart(),
-            self.title.into_into_dart().into_dart(),
-            self.state.into_into_dart().into_dart(),
-            self.failure_code.into_into_dart().into_dart(),
-            self.failure.into_into_dart().into_dart(),
-            self.can_go_back.into_into_dart().into_dart(),
-            self.can_go_forward.into_into_dart().into_dart(),
-            self.agent.into_into_dart().into_dart(),
-            self.reveal.into_into_dart().into_dart(),
-            self.reveal_force.into_into_dart().into_dart(),
-            self.hidden.into_into_dart().into_dart(),
-            self.viewport.into_into_dart().into_dart(),
-            self.color_scheme.into_into_dart().into_dart(),
-            self.zoom_factor.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::browser::BridgeBrowserTab
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::browser::BridgeBrowserTab>
-    for crate::api::browser::BridgeBrowserTab
-{
-    fn into_into_dart(self) -> crate::api::browser::BridgeBrowserTab {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::browser::BridgeBrowserTabState {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Idle => 0.into_dart(),
-            Self::Loading => 1.into_dart(),
-            Self::Ready => 2.into_dart(),
-            Self::Failed => 3.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::browser::BridgeBrowserTabState
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::browser::BridgeBrowserTabState>
-    for crate::api::browser::BridgeBrowserTabState
-{
-    fn into_into_dart(self) -> crate::api::browser::BridgeBrowserTabState {
         self
     }
 }
@@ -30125,6 +30069,63 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::role::BridgeSensitive>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::browser::BridgeServerBrowserTab {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tab.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.failure_code.into_into_dart().into_dart(),
+            self.failure.into_into_dart().into_dart(),
+            self.can_go_back.into_into_dart().into_dart(),
+            self.can_go_forward.into_into_dart().into_dart(),
+            self.agent.into_into_dart().into_dart(),
+            self.reveal.into_into_dart().into_dart(),
+            self.reveal_force.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
+            self.viewport.into_into_dart().into_dart(),
+            self.color_scheme.into_into_dart().into_dart(),
+            self.zoom_factor.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::browser::BridgeServerBrowserTab
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::browser::BridgeServerBrowserTab>
+    for crate::api::browser::BridgeServerBrowserTab
+{
+    fn into_into_dart(self) -> crate::api::browser::BridgeServerBrowserTab {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::browser::BridgeServerBrowserTabState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Idle => 0.into_dart(),
+            Self::Loading => 1.into_dart(),
+            Self::Ready => 2.into_dart(),
+            Self::Failed => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::browser::BridgeServerBrowserTabState
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::browser::BridgeServerBrowserTabState>
+    for crate::api::browser::BridgeServerBrowserTabState
+{
+    fn into_into_dart(self) -> crate::api::browser::BridgeServerBrowserTabState {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::drawing::BridgeShape {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -32127,7 +32128,7 @@ impl SseEncode
 
 impl SseEncode
     for StreamSink<
-        Vec<crate::api::browser::BridgeBrowserTab>,
+        Vec<crate::api::details::BridgeLocalServer>,
         flutter_rust_bridge::for_generated::SseCodec,
     >
 {
@@ -32139,7 +32140,7 @@ impl SseEncode
 
 impl SseEncode
     for StreamSink<
-        Vec<crate::api::details::BridgeLocalServer>,
+        Vec<crate::api::browser::BridgeServerBrowserTab>,
         flutter_rust_bridge::for_generated::SseCodec,
     >
 {
@@ -32633,45 +32634,6 @@ impl SseEncode for crate::api::git::BridgeBranchPullRequest {
         <String>::sse_encode(self.state, serializer);
         <bool>::sse_encode(self.draft, serializer);
         <String>::sse_encode(self.base, serializer);
-    }
-}
-
-impl SseEncode for crate::api::browser::BridgeBrowserTab {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.tab, serializer);
-        <Option<String>>::sse_encode(self.url, serializer);
-        <Option<String>>::sse_encode(self.title, serializer);
-        <crate::api::browser::BridgeBrowserTabState>::sse_encode(self.state, serializer);
-        <Option<i64>>::sse_encode(self.failure_code, serializer);
-        <Option<String>>::sse_encode(self.failure, serializer);
-        <bool>::sse_encode(self.can_go_back, serializer);
-        <bool>::sse_encode(self.can_go_forward, serializer);
-        <bool>::sse_encode(self.agent, serializer);
-        <Option<String>>::sse_encode(self.reveal, serializer);
-        <bool>::sse_encode(self.reveal_force, serializer);
-        <bool>::sse_encode(self.hidden, serializer);
-        <Option<crate::api::browser::BridgeBrowserViewport>>::sse_encode(self.viewport, serializer);
-        <Option<String>>::sse_encode(self.color_scheme, serializer);
-        <Option<f64>>::sse_encode(self.zoom_factor, serializer);
-    }
-}
-
-impl SseEncode for crate::api::browser::BridgeBrowserTabState {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::browser::BridgeBrowserTabState::Idle => 0,
-                crate::api::browser::BridgeBrowserTabState::Loading => 1,
-                crate::api::browser::BridgeBrowserTabState::Ready => 2,
-                crate::api::browser::BridgeBrowserTabState::Failed => 3,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
     }
 }
 
@@ -35484,6 +35446,45 @@ impl SseEncode for crate::api::role::BridgeSensitive {
     }
 }
 
+impl SseEncode for crate::api::browser::BridgeServerBrowserTab {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.tab, serializer);
+        <Option<String>>::sse_encode(self.url, serializer);
+        <Option<String>>::sse_encode(self.title, serializer);
+        <crate::api::browser::BridgeServerBrowserTabState>::sse_encode(self.state, serializer);
+        <Option<i64>>::sse_encode(self.failure_code, serializer);
+        <Option<String>>::sse_encode(self.failure, serializer);
+        <bool>::sse_encode(self.can_go_back, serializer);
+        <bool>::sse_encode(self.can_go_forward, serializer);
+        <bool>::sse_encode(self.agent, serializer);
+        <Option<String>>::sse_encode(self.reveal, serializer);
+        <bool>::sse_encode(self.reveal_force, serializer);
+        <bool>::sse_encode(self.hidden, serializer);
+        <Option<crate::api::browser::BridgeBrowserViewport>>::sse_encode(self.viewport, serializer);
+        <Option<String>>::sse_encode(self.color_scheme, serializer);
+        <Option<f64>>::sse_encode(self.zoom_factor, serializer);
+    }
+}
+
+impl SseEncode for crate::api::browser::BridgeServerBrowserTabState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::browser::BridgeServerBrowserTabState::Idle => 0,
+                crate::api::browser::BridgeServerBrowserTabState::Loading => 1,
+                crate::api::browser::BridgeServerBrowserTabState::Ready => 2,
+                crate::api::browser::BridgeServerBrowserTabState::Failed => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::drawing::BridgeShape {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -36616,16 +36617,6 @@ impl SseEncode for Vec<crate::api::details::BridgeAutomation> {
     }
 }
 
-impl SseEncode for Vec<crate::api::browser::BridgeBrowserTab> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::browser::BridgeBrowserTab>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::database::BridgeCell> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -37512,6 +37503,16 @@ impl SseEncode for Vec<crate::api::role::BridgeSensitive> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::role::BridgeSensitive>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::browser::BridgeServerBrowserTab> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::browser::BridgeServerBrowserTab>::sse_encode(item, serializer);
         }
     }
 }

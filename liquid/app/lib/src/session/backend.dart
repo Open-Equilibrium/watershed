@@ -233,9 +233,9 @@ abstract interface class SessionBackend {
   Future<void> previewOpen(int port);
   Future<void> previewClose();
 
-  Future<List<BridgeBrowserTab>> browserTabs();
-  Stream<List<BridgeBrowserTab>> browserTabChanges();
-  Future<BridgeBrowserTab> browserOpen({
+  Future<List<BridgeServerBrowserTab>> browserTabs();
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges();
+  Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
   });
@@ -926,13 +926,13 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<void> previewClose() => _session.previewClose();
   @override
-  Future<List<BridgeBrowserTab>> browserTabs() =>
+  Future<List<BridgeServerBrowserTab>> browserTabs() =>
       _session.browserTabsSubscribe();
   @override
-  Stream<List<BridgeBrowserTab>> browserTabChanges() =>
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges() =>
       stopOnCancel(_session.browserTabsEvents(), _session.browserTabsStop);
   @override
-  Future<BridgeBrowserTab> browserOpen({
+  Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
   }) => _session.browserOpen(url: url, viewport: viewport);

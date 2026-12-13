@@ -548,7 +548,7 @@ class _AgentShellState extends State<AgentShell> {
         tab: tab,
         onTab: _selectRight,
         servers: [
-          for (final server in tabs?.tabs ?? const <BridgeBrowserTab>[])
+          for (final server in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
             (id: server.tab, title: serverTabTitle(server)),
         ],
         server: _serverTab.value,

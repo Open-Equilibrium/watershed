@@ -509,7 +509,7 @@ abstract class RustLibApi extends BaseApi {
     required String message,
   });
 
-  Future<BridgeBrowserTab> crateApiSessionAgentSessionBrowserOpen({
+  Future<BridgeServerBrowserTab> crateApiSessionAgentSessionBrowserOpen({
     required AgentSession that,
     String? url,
     BridgeBrowserViewport? viewport,
@@ -521,15 +521,14 @@ abstract class RustLibApi extends BaseApi {
     required BridgeBrowserViewport viewport,
   });
 
-  Stream<List<BridgeBrowserTab>> crateApiSessionAgentSessionBrowserTabsEvents({
-    required AgentSession that,
-  });
+  Stream<List<BridgeServerBrowserTab>>
+  crateApiSessionAgentSessionBrowserTabsEvents({required AgentSession that});
 
   Future<void> crateApiSessionAgentSessionBrowserTabsStop({
     required AgentSession that,
   });
 
-  Future<List<BridgeBrowserTab>>
+  Future<List<BridgeServerBrowserTab>>
   crateApiSessionAgentSessionBrowserTabsSubscribe({required AgentSession that});
 
   Stream<BridgeBrowserViewItem> crateApiSessionAgentSessionBrowserView({
@@ -4469,7 +4468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<BridgeBrowserTab> crateApiSessionAgentSessionBrowserOpen({
+  Future<BridgeServerBrowserTab> crateApiSessionAgentSessionBrowserOpen({
     required AgentSession that,
     String? url,
     BridgeBrowserViewport? viewport,
@@ -4495,7 +4494,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_bridge_browser_tab,
+          decodeSuccessData: sse_decode_bridge_server_browser_tab,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionBrowserOpenConstMeta,
@@ -4552,10 +4551,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Stream<List<BridgeBrowserTab>> crateApiSessionAgentSessionBrowserTabsEvents({
-    required AgentSession that,
-  }) {
-    final sink = RustStreamSink<List<BridgeBrowserTab>>();
+  Stream<List<BridgeServerBrowserTab>>
+  crateApiSessionAgentSessionBrowserTabsEvents({required AgentSession that}) {
+    final sink = RustStreamSink<List<BridgeServerBrowserTab>>();
     unawaited(
       handler.executeNormal(
         NormalTask(
@@ -4565,7 +4563,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               that,
               serializer,
             );
-            sse_encode_StreamSink_list_bridge_browser_tab_Sse(sink, serializer);
+            sse_encode_StreamSink_list_bridge_server_browser_tab_Sse(
+              sink,
+              serializer,
+            );
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
@@ -4629,7 +4630,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgeBrowserTab>>
+  Future<List<BridgeServerBrowserTab>>
   crateApiSessionAgentSessionBrowserTabsSubscribe({
     required AgentSession that,
   }) {
@@ -4649,7 +4650,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_browser_tab,
+          decodeSuccessData: sse_decode_list_bridge_server_browser_tab,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionBrowserTabsSubscribeConstMeta,
@@ -12183,15 +12184,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RustStreamSink<List<BridgeBrowserTab>>
-  dco_decode_StreamSink_list_bridge_browser_tab_Sse(dynamic raw) {
+  RustStreamSink<List<BridgeLocalServer>>
+  dco_decode_StreamSink_list_bridge_local_server_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
 
   @protected
-  RustStreamSink<List<BridgeLocalServer>>
-  dco_decode_StreamSink_list_bridge_local_server_Sse(dynamic raw) {
+  RustStreamSink<List<BridgeServerBrowserTab>>
+  dco_decode_StreamSink_list_bridge_server_browser_tab_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
@@ -13119,37 +13120,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       draft: dco_decode_bool(arr[4]),
       base: dco_decode_String(arr[5]),
     );
-  }
-
-  @protected
-  BridgeBrowserTab dco_decode_bridge_browser_tab(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
-    return BridgeBrowserTab(
-      tab: dco_decode_String(arr[0]),
-      url: dco_decode_opt_String(arr[1]),
-      title: dco_decode_opt_String(arr[2]),
-      state: dco_decode_bridge_browser_tab_state(arr[3]),
-      failureCode: dco_decode_opt_box_autoadd_i_64(arr[4]),
-      failure: dco_decode_opt_String(arr[5]),
-      canGoBack: dco_decode_bool(arr[6]),
-      canGoForward: dco_decode_bool(arr[7]),
-      agent: dco_decode_bool(arr[8]),
-      reveal: dco_decode_opt_String(arr[9]),
-      revealForce: dco_decode_bool(arr[10]),
-      hidden: dco_decode_bool(arr[11]),
-      viewport: dco_decode_opt_box_autoadd_bridge_browser_viewport(arr[12]),
-      colorScheme: dco_decode_opt_String(arr[13]),
-      zoomFactor: dco_decode_opt_box_autoadd_f_64(arr[14]),
-    );
-  }
-
-  @protected
-  BridgeBrowserTabState dco_decode_bridge_browser_tab_state(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BridgeBrowserTabState.values[raw as int];
   }
 
   @protected
@@ -15782,6 +15752,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeServerBrowserTab dco_decode_bridge_server_browser_tab(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return BridgeServerBrowserTab(
+      tab: dco_decode_String(arr[0]),
+      url: dco_decode_opt_String(arr[1]),
+      title: dco_decode_opt_String(arr[2]),
+      state: dco_decode_bridge_server_browser_tab_state(arr[3]),
+      failureCode: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      failure: dco_decode_opt_String(arr[5]),
+      canGoBack: dco_decode_bool(arr[6]),
+      canGoForward: dco_decode_bool(arr[7]),
+      agent: dco_decode_bool(arr[8]),
+      reveal: dco_decode_opt_String(arr[9]),
+      revealForce: dco_decode_bool(arr[10]),
+      hidden: dco_decode_bool(arr[11]),
+      viewport: dco_decode_opt_box_autoadd_bridge_browser_viewport(arr[12]),
+      colorScheme: dco_decode_opt_String(arr[13]),
+      zoomFactor: dco_decode_opt_box_autoadd_f_64(arr[14]),
+    );
+  }
+
+  @protected
+  BridgeServerBrowserTabState dco_decode_bridge_server_browser_tab_state(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeServerBrowserTabState.values[raw as int];
+  }
+
+  @protected
   BridgeShape dco_decode_bridge_shape(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeShape.values[raw as int];
@@ -16843,12 +16846,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeBrowserTab> dco_decode_list_bridge_browser_tab(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_bridge_browser_tab).toList();
-  }
-
-  @protected
   List<BridgeCell> dco_decode_list_bridge_cell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_cell).toList();
@@ -17441,6 +17438,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeSensitive> dco_decode_list_bridge_sensitive(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_sensitive).toList();
+  }
+
+  @protected
+  List<BridgeServerBrowserTab> dco_decode_list_bridge_server_browser_tab(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_server_browser_tab)
+        .toList();
   }
 
   @protected
@@ -18503,8 +18510,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RustStreamSink<List<BridgeBrowserTab>>
-  sse_decode_StreamSink_list_bridge_browser_tab_Sse(
+  RustStreamSink<List<BridgeLocalServer>>
+  sse_decode_StreamSink_list_bridge_local_server_Sse(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -18512,8 +18519,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RustStreamSink<List<BridgeLocalServer>>
-  sse_decode_StreamSink_list_bridge_local_server_Sse(
+  RustStreamSink<List<BridgeServerBrowserTab>>
+  sse_decode_StreamSink_list_bridge_server_browser_tab_Sse(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -19613,54 +19620,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       draft: var_draft,
       base: var_base,
     );
-  }
-
-  @protected
-  BridgeBrowserTab sse_decode_bridge_browser_tab(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_tab = sse_decode_String(deserializer);
-    var var_url = sse_decode_opt_String(deserializer);
-    var var_title = sse_decode_opt_String(deserializer);
-    var var_state = sse_decode_bridge_browser_tab_state(deserializer);
-    var var_failureCode = sse_decode_opt_box_autoadd_i_64(deserializer);
-    var var_failure = sse_decode_opt_String(deserializer);
-    var var_canGoBack = sse_decode_bool(deserializer);
-    var var_canGoForward = sse_decode_bool(deserializer);
-    var var_agent = sse_decode_bool(deserializer);
-    var var_reveal = sse_decode_opt_String(deserializer);
-    var var_revealForce = sse_decode_bool(deserializer);
-    var var_hidden = sse_decode_bool(deserializer);
-    var var_viewport = sse_decode_opt_box_autoadd_bridge_browser_viewport(
-      deserializer,
-    );
-    var var_colorScheme = sse_decode_opt_String(deserializer);
-    var var_zoomFactor = sse_decode_opt_box_autoadd_f_64(deserializer);
-    return BridgeBrowserTab(
-      tab: var_tab,
-      url: var_url,
-      title: var_title,
-      state: var_state,
-      failureCode: var_failureCode,
-      failure: var_failure,
-      canGoBack: var_canGoBack,
-      canGoForward: var_canGoForward,
-      agent: var_agent,
-      reveal: var_reveal,
-      revealForce: var_revealForce,
-      hidden: var_hidden,
-      viewport: var_viewport,
-      colorScheme: var_colorScheme,
-      zoomFactor: var_zoomFactor,
-    );
-  }
-
-  @protected
-  BridgeBrowserTabState sse_decode_bridge_browser_tab_state(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return BridgeBrowserTabState.values[inner];
   }
 
   @protected
@@ -22803,6 +22762,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeServerBrowserTab sse_decode_bridge_server_browser_tab(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tab = sse_decode_String(deserializer);
+    var var_url = sse_decode_opt_String(deserializer);
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_state = sse_decode_bridge_server_browser_tab_state(deserializer);
+    var var_failureCode = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_failure = sse_decode_opt_String(deserializer);
+    var var_canGoBack = sse_decode_bool(deserializer);
+    var var_canGoForward = sse_decode_bool(deserializer);
+    var var_agent = sse_decode_bool(deserializer);
+    var var_reveal = sse_decode_opt_String(deserializer);
+    var var_revealForce = sse_decode_bool(deserializer);
+    var var_hidden = sse_decode_bool(deserializer);
+    var var_viewport = sse_decode_opt_box_autoadd_bridge_browser_viewport(
+      deserializer,
+    );
+    var var_colorScheme = sse_decode_opt_String(deserializer);
+    var var_zoomFactor = sse_decode_opt_box_autoadd_f_64(deserializer);
+    return BridgeServerBrowserTab(
+      tab: var_tab,
+      url: var_url,
+      title: var_title,
+      state: var_state,
+      failureCode: var_failureCode,
+      failure: var_failure,
+      canGoBack: var_canGoBack,
+      canGoForward: var_canGoForward,
+      agent: var_agent,
+      reveal: var_reveal,
+      revealForce: var_revealForce,
+      hidden: var_hidden,
+      viewport: var_viewport,
+      colorScheme: var_colorScheme,
+      zoomFactor: var_zoomFactor,
+    );
+  }
+
+  @protected
+  BridgeServerBrowserTabState sse_decode_bridge_server_browser_tab_state(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeServerBrowserTabState.values[inner];
+  }
+
+  @protected
   BridgeShape sse_decode_bridge_shape(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -24118,20 +24127,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeBrowserTab> sse_decode_list_bridge_browser_tab(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <BridgeBrowserTab>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_bridge_browser_tab(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<BridgeCell> sse_decode_list_bridge_cell(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -25342,6 +25337,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeSensitive>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_sensitive(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeServerBrowserTab> sse_decode_list_bridge_server_browser_tab(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeServerBrowserTab>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_server_browser_tab(deserializer));
     }
     return ans_;
   }
@@ -27148,23 +27157,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_StreamSink_list_bridge_browser_tab_Sse(
-    RustStreamSink<List<BridgeBrowserTab>> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(
-      self.setupAndSerialize(
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_browser_tab,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-      ),
-      serializer,
-    );
-  }
-
-  @protected
   void sse_encode_StreamSink_list_bridge_local_server_Sse(
     RustStreamSink<List<BridgeLocalServer>> self,
     SseSerializer serializer,
@@ -27174,6 +27166,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.setupAndSerialize(
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_bridge_local_server,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_list_bridge_server_browser_tab_Sse(
+    RustStreamSink<List<BridgeServerBrowserTab>> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bridge_server_browser_tab,
           decodeErrorData: sse_decode_AnyhowException,
         ),
       ),
@@ -28220,41 +28229,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.state, serializer);
     sse_encode_bool(self.draft, serializer);
     sse_encode_String(self.base, serializer);
-  }
-
-  @protected
-  void sse_encode_bridge_browser_tab(
-    BridgeBrowserTab self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.tab, serializer);
-    sse_encode_opt_String(self.url, serializer);
-    sse_encode_opt_String(self.title, serializer);
-    sse_encode_bridge_browser_tab_state(self.state, serializer);
-    sse_encode_opt_box_autoadd_i_64(self.failureCode, serializer);
-    sse_encode_opt_String(self.failure, serializer);
-    sse_encode_bool(self.canGoBack, serializer);
-    sse_encode_bool(self.canGoForward, serializer);
-    sse_encode_bool(self.agent, serializer);
-    sse_encode_opt_String(self.reveal, serializer);
-    sse_encode_bool(self.revealForce, serializer);
-    sse_encode_bool(self.hidden, serializer);
-    sse_encode_opt_box_autoadd_bridge_browser_viewport(
-      self.viewport,
-      serializer,
-    );
-    sse_encode_opt_String(self.colorScheme, serializer);
-    sse_encode_opt_box_autoadd_f_64(self.zoomFactor, serializer);
-  }
-
-  @protected
-  void sse_encode_bridge_browser_tab_state(
-    BridgeBrowserTabState self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -30595,6 +30569,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_server_browser_tab(
+    BridgeServerBrowserTab self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.tab, serializer);
+    sse_encode_opt_String(self.url, serializer);
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_bridge_server_browser_tab_state(self.state, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.failureCode, serializer);
+    sse_encode_opt_String(self.failure, serializer);
+    sse_encode_bool(self.canGoBack, serializer);
+    sse_encode_bool(self.canGoForward, serializer);
+    sse_encode_bool(self.agent, serializer);
+    sse_encode_opt_String(self.reveal, serializer);
+    sse_encode_bool(self.revealForce, serializer);
+    sse_encode_bool(self.hidden, serializer);
+    sse_encode_opt_box_autoadd_bridge_browser_viewport(
+      self.viewport,
+      serializer,
+    );
+    sse_encode_opt_String(self.colorScheme, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.zoomFactor, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_server_browser_tab_state(
+    BridgeServerBrowserTabState self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_shape(BridgeShape self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -31623,18 +31632,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_automation(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_bridge_browser_tab(
-    List<BridgeBrowserTab> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_bridge_browser_tab(item, serializer);
     }
   }
 
@@ -32703,6 +32700,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_sensitive(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_server_browser_tab(
+    List<BridgeServerBrowserTab> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_server_browser_tab(item, serializer);
     }
   }
 
@@ -34580,7 +34589,7 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
     message: message,
   );
 
-  Future<BridgeBrowserTab> browserOpen({
+  Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
   }) => RustLib.instance.api.crateApiSessionAgentSessionBrowserOpen(
@@ -34598,13 +34607,17 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
     viewport: viewport,
   );
 
-  Stream<List<BridgeBrowserTab>> browserTabsEvents() => RustLib.instance.api
+  Stream<List<BridgeServerBrowserTab>> browserTabsEvents() => RustLib
+      .instance
+      .api
       .crateApiSessionAgentSessionBrowserTabsEvents(that: this);
 
   Future<void> browserTabsStop() => RustLib.instance.api
       .crateApiSessionAgentSessionBrowserTabsStop(that: this);
 
-  Future<List<BridgeBrowserTab>> browserTabsSubscribe() => RustLib.instance.api
+  Future<List<BridgeServerBrowserTab>> browserTabsSubscribe() => RustLib
+      .instance
+      .api
       .crateApiSessionAgentSessionBrowserTabsSubscribe(that: this);
 
   Stream<BridgeBrowserViewItem> browserView({

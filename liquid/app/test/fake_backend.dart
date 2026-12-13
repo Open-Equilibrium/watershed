@@ -1020,27 +1020,27 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> stopServer(int pid, int port) async =>
       calls.add('stop server $pid $port');
 
-  List<BridgeBrowserTab> browserTabList = [];
+  List<BridgeServerBrowserTab> browserTabList = [];
   final browserTabUpdates =
-      StreamController<List<BridgeBrowserTab>>.broadcast();
+      StreamController<List<BridgeServerBrowserTab>>.broadcast();
   final browserViews = <String, StreamController<BridgeBrowserViewItem>>{};
   final browserInputs = <Map<String, Object?>>[];
-  BridgeBrowserTab Function(String? url, BridgeBrowserViewport? viewport)?
+  BridgeServerBrowserTab Function(String? url, BridgeBrowserViewport? viewport)?
   onBrowserOpen;
   Object? browserError;
 
   @override
-  Future<List<BridgeBrowserTab>> browserTabs() async {
+  Future<List<BridgeServerBrowserTab>> browserTabs() async {
     _firstRead.add('browser tabs');
     return browserTabList;
   }
 
   @override
-  Stream<List<BridgeBrowserTab>> browserTabChanges() =>
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges() =>
       _changes('browser tabs', () => browserTabUpdates.stream);
 
   @override
-  Future<BridgeBrowserTab> browserOpen({
+  Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
   }) async {
@@ -2326,11 +2326,11 @@ BridgeUsageReport usageReportOf({
   points: points,
 );
 
-BridgeBrowserTab browserTabOf(
+BridgeServerBrowserTab browserTabOf(
   String tab, {
   String? url,
   String? title,
-  BridgeBrowserTabState state = BridgeBrowserTabState.ready,
+  BridgeServerBrowserTabState state = BridgeServerBrowserTabState.ready,
   bool agent = false,
   String? reveal,
   bool revealForce = false,
@@ -2340,7 +2340,7 @@ BridgeBrowserTab browserTabOf(
   double? zoomFactor,
   bool canGoBack = false,
   bool canGoForward = false,
-}) => BridgeBrowserTab(
+}) => BridgeServerBrowserTab(
   tab: tab,
   url: url,
   title: title,
