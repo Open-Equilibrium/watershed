@@ -72,23 +72,41 @@ class ArmedAction extends ValueNotifier<String?> {
   ArmedAction() : super(null);
 
   Timer? _disarm;
+  AppLifecycleListener? _blur;
+  String? head;
 
   bool armed(String action) => value == action;
 
-  void arm(String action) {
+  void arm(String action, String? headSha) {
+    release();
     value = action;
-    _disarm?.cancel();
+    head = headSha;
     _disarm = Timer(closeConfirmWindow, release);
+    _blur = AppLifecycleListener(onInactive: release);
+    HardwareKeyboard.instance.addHandler(_escape);
+  }
+
+  bool _escape(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      release();
+    }
+    return false;
   }
 
   void release() {
     _disarm?.cancel();
+    _blur?.dispose();
+    _blur = null;
+    HardwareKeyboard.instance.removeHandler(_escape);
     value = null;
   }
 
   @override
   void dispose() {
     _disarm?.cancel();
+    _blur?.dispose();
+    HardwareKeyboard.instance.removeHandler(_escape);
     super.dispose();
   }
 }
@@ -140,6 +158,7 @@ Future<void> runPullRequestActionFor(
   required Future<void> Function() refresh,
   String? mergeMethod,
   String? updateMethod,
+  String? shownHead,
 }) async {
   final git = state.git.value;
   final singular = _terms(state).singular;
@@ -150,7 +169,7 @@ Future<void> runPullRequestActionFor(
       action,
       mergeMethod: mergeMethod,
       updateMethod: updateMethod,
-      expectedHeadSha: pinned ? detail.headSha : null,
+      expectedHeadSha: pinned ? shownHead ?? detail.headSha : null,
     );
     state.notify(NoticeLevel.info, pullRequestActionDone(action, singular));
   } on Object catch (error) {
@@ -215,6 +234,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         widget.detail,
         action,
         mergeMethod: mergeMethod,
+        shownHead: _armed.head,
         refresh: widget.refresh,
       );
 
@@ -233,7 +253,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
       icon: icon,
       danger: danger && armed,
       onTap: () {
-        if (!armed) return _armed.arm(action);
+        if (!armed) return _armed.arm(action, widget.detail.headSha);
         choose(() => unawaited(_run(action, mergeMethod: mergeMethod)));
       },
     );
@@ -568,6 +588,7 @@ class _PullRequestPrimaryState extends State<PullRequestPrimary> {
   }
 
   Future<void> _run(String action, {String? mergeMethod}) async {
+    final head = _armed.head;
     _armed.release();
     setState(() => _busy = action);
     await runPullRequestActionFor(
@@ -575,6 +596,7 @@ class _PullRequestPrimaryState extends State<PullRequestPrimary> {
       widget.detail,
       action,
       mergeMethod: mergeMethod,
+      shownHead: head,
       refresh: widget.refresh,
     );
     if (mounted) setState(() => _busy = null);
@@ -590,30 +612,15 @@ class _PullRequestPrimaryState extends State<PullRequestPrimary> {
     final armed = _armed.armed(action);
     return TapRegion(
       onTapOutside: (_) => _armed.release(),
-      child: Focus(
-        canRequestFocus: false,
-        onFocusChange: (focused) {
-          if (!focused) _armed.release();
+      child: SecondaryButton(
+        icon: LucideIcons.gitMerge,
+        label: _busy == action ? busy : (armed ? confirm : label),
+        onPressed: () {
+          if (_busy != null) return;
+          armed
+              ? unawaited(_run(action, mergeMethod: method))
+              : _armed.arm(action, widget.detail.headSha);
         },
-        onKeyEvent: (_, event) {
-          if (!armed ||
-              event is! KeyDownEvent ||
-              event.logicalKey != LogicalKeyboardKey.escape) {
-            return KeyEventResult.ignored;
-          }
-          _armed.release();
-          return KeyEventResult.handled;
-        },
-        child: SecondaryButton(
-          icon: LucideIcons.gitMerge,
-          label: _busy == action ? busy : (armed ? confirm : label),
-          onPressed: () {
-            if (_busy != null) return;
-            armed
-                ? unawaited(_run(action, mergeMethod: method))
-                : _armed.arm(action);
-          },
-        ),
       ),
     );
   }

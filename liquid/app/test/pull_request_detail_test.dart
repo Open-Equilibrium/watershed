@@ -546,13 +546,16 @@ void main() {
   );
 
   testWidgets('passing checks merge with the method on a second click, which '
-      'disarms after three seconds', (tester) async {
+      'Escape or three seconds disarm', (tester) async {
     final git = await pump(
       tester,
       detail: pullRequestDetailOf(actions: ['merge'], checksState: 'passing'),
     );
     await tap(tester, find.text('Squash and merge'));
     expect(git.calls, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tap(tester, find.text('Squash and merge'));
     await tester.pump(closeConfirmWindow);
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));

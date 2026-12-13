@@ -9,6 +9,7 @@ import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
@@ -16,6 +17,7 @@ import 'session_menus.dart';
 Future<bool> confirmMerge(
   BuildContext context,
   BridgePullRequestDetail detail,
+  String method,
   String singular,
 ) async {
   final merge = await showDialog<bool>(
@@ -30,7 +32,7 @@ Future<bool> confirmMerge(
       ],
       children: [
         Text(
-          'This merges #${detail.number} using ${detail.mergeMethod}.',
+          'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
           style: DangerDialog.text(context),
         ),
       ],
@@ -101,30 +103,23 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     }
   }
 
-  Future<void> _act(String action, {String? mergeMethod}) async {
+  Future<void> _act(
+    BridgePullRequestDetail detail,
+    String action, {
+    String? mergeMethod,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
-    try {
-      await widget.git.backend.runPullRequestAction(
-        widget.pr.number,
-        action,
-        mergeMethod: mergeMethod,
-      );
-      widget.state.notify(
-        NoticeLevel.info,
-        action == 'ready' ? 'Marked ready for review' : 'Merge requested',
-      );
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        action == 'ready'
-            ? 'Could not mark this ready for review. $error'
-            : 'Could not merge this ${widget.terms.singular}. $error',
-      );
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    await widget.git.readPullRequest();
+    await runPullRequestActionFor(
+      widget.state,
+      detail,
+      action,
+      mergeMethod: mergeMethod,
+      refresh: () async {
+        if (mounted) setState(() => _busy = false);
+        await widget.git.readPullRequest();
+      },
+    );
   }
 
   Future<void> _checkOut(String prompt) async {
@@ -146,8 +141,10 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   }
 
   Future<void> _confirmMerge(BridgePullRequestDetail detail) async {
-    if (await confirmMerge(context, detail, widget.terms.singular) && mounted) {
-      await _act('merge', mergeMethod: detail.mergeMethod);
+    final method = mergeMethodPicks.of(detail);
+    if (await confirmMerge(context, detail, method, widget.terms.singular) &&
+        mounted) {
+      await _act(detail, 'merge', mergeMethod: method);
     }
   }
 
@@ -167,7 +164,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
         pending: 'Marking…',
         tooltip: 'Mark this $singular as ready for review',
         destructive: false,
-        run: () => unawaited(_act('ready')),
+        run: () => unawaited(_act(detail, 'ready')),
       ),
       'fix' => (
         label: 'Fix',
