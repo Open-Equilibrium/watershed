@@ -292,6 +292,23 @@ void main() {
     );
   });
 
+  test('a pick cancelled and started again while its screenshot is taken '
+      'leaves the new pick alone', () async {
+    engine.snapshotGate = Completer();
+    await page.startPick(testPalette);
+    engine.postPick(pickSelection());
+    await pumpEventQueue();
+    final submitting = page.submitPick(comment: 'Old.', send: false);
+    await page.cancelPick();
+    await page.startPick(testPalette);
+    engine.snapshotGate!.complete();
+    await submitting;
+    await pumpEventQueue();
+    expect(annotated, isEmpty);
+    expect(page.picking, isTrue);
+    expect(engine.stopPicks, 1);
+  });
+
   test('the page reports the tool in use, and choosing a tool asks the '
       'page', () async {
     await page.startPick(testPalette);

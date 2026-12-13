@@ -181,6 +181,7 @@ class BrowserPage extends ChangeNotifier {
   var _appearance = BrowserAppearance.system;
   var _picking = false;
   var _capturingPick = false;
+  var _pickRun = 0;
   var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
@@ -317,6 +318,7 @@ class BrowserPage extends ChangeNotifier {
   Future<void> startPick(BrowserPickPalette palette) async {
     if (_disposed || _picking || _status.url == null) return;
     _picking = true;
+    _pickRun++;
     notifyListeners();
     await _call(
       'start annotating',
@@ -355,6 +357,7 @@ class BrowserPage extends ChangeNotifier {
       return;
     }
     _capturingPick = true;
+    final run = _pickRun;
     notifyListeners();
     Uint8List? shot;
     try {
@@ -367,7 +370,7 @@ class BrowserPage extends ChangeNotifier {
         );
       }
     }
-    if (_disposed) return;
+    if (_disposed || run != _pickRun) return;
     _capturingPick = false;
     if (!_picking) {
       notifyListeners();

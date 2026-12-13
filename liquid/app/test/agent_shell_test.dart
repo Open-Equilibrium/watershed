@@ -690,6 +690,22 @@ void main() {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
   }
 
+  testWidgets('without chips or files the text field keeps the composer\'s '
+      'height, and chips and files scroll above it', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await show(tester, browser: recording(engines));
+    final field = find.byKey(const Key('composer'));
+    final full = tester.getSize(field).height;
+    final room = tester.getSize(
+      find.ancestor(of: field, matching: find.byType(LayoutBuilder)).first,
+    );
+    expect(full, room.height);
+    await attachPick(tester, engines, comment: 'Make this larger.');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).height, lessThan(full));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a picked element with a comment attaches a chip above the '
       'composer, which can be removed', (tester) async {
     final engines = <FakeBrowserEngine>[];
