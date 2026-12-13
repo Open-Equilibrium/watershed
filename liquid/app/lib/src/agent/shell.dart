@@ -476,6 +476,7 @@ class _AgentShellState extends State<AgentShell> {
     final shown = _serverTab.value;
     if (_rightTab.value == RightTab.server &&
         (shown == null || tabs.tab(shown) == null)) {
+      _floating.value = null;
       _rightTab.value = RightTab.browser;
     }
     final floating = _floatingServer.value;
@@ -531,20 +532,15 @@ class _AgentShellState extends State<AgentShell> {
     final server = tabs?.tab(tab);
     final url = Uri.tryParse(server?.url ?? '');
     if (tabs == null || url == null) return;
-    final move = tabs.moveAway(tab);
-    final page = _browserPage();
-    page.setViewport(deviceViewport(server?.viewport));
-    unawaited(page.load(url));
+    _browserPage()
+      ..setViewport(deviceViewport(server?.viewport))
+      ..openWhenShown(url);
     if (_floatingServer.value?.tab == tab) _floatingServer.value = null;
     _selectRight(RightTab.browser);
-    unawaited(move.close());
+    unawaited(tabs.close(tab, failure: serverMoveFailed));
   }
 
-  Widget _rightPanel(
-    SessionState state,
-    RightTab tab,
-    Widget Function(RightTab tab) child,
-  ) {
+  Widget _rightPanel(RightTab tab, Widget Function(RightTab tab) child) {
     final tabs = _threadServerTabs();
     return ListenableBuilder(
       listenable: Listenable.merge([?tabs, _serverTab]),
@@ -1161,7 +1157,6 @@ class _AgentShellState extends State<AgentShell> {
                       diff: tab == null
                           ? null
                           : _rightPanel(
-                              state,
                               tab,
                               (tab) => switch (tab) {
                                 RightTab.diff => DiffPanel(

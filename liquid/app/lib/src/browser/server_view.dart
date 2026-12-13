@@ -22,13 +22,7 @@ Future<ui.Image> decodeFrame(Uint8List jpeg) async {
 
 enum ServerController { you, agent, anotherViewer, unclaimed }
 
-class ServerDialog {
-  const ServerDialog(this.type, this.message, this.defaultValue);
-
-  final String type;
-  final String message;
-  final String defaultValue;
-}
+typedef ServerDialog = ({String type, String message, String defaultValue});
 
 class ServerControl {
   const ServerControl(this.canOperate, this.controller, this.dialog);
@@ -131,7 +125,10 @@ class ServerView extends ChangeNotifier {
   Size? _box;
   Size _asked = Size.zero;
   var _attempt = 0;
+  var _refusals = 0;
   var _heard = false;
+  var _started = false;
+  Future<void> _sending = Future.value();
   Timer? _retry;
   Timer? _settleTimer;
   Timer? _drawTimer;
@@ -170,7 +167,8 @@ class ServerView extends ChangeNotifier {
       }
       _sendSize();
     });
-    if (_connection == null) {
+    if (!_started) {
+      _started = true;
       _asked = wanted;
       _connect();
     }
@@ -178,6 +176,7 @@ class ServerView extends ChangeNotifier {
 
   void retry() {
     _attempt = 0;
+    _refusals = 0;
     problem = null;
     _connect();
     notifyListeners();
@@ -196,9 +195,9 @@ class ServerView extends ChangeNotifier {
         current.controller != ServerController.you) {
       return false;
     }
-    unawaited(
-      _session.browserInput(connection, message).catchError((Object _) {}),
-    );
+    _sending = _sending
+        .then((_) => _session.browserInput(connection, message))
+        .catchError((Object _) {});
     return true;
   }
 
@@ -235,13 +234,14 @@ class ServerView extends ChangeNotifier {
         size;
   }
 
-  Offset? pageOffset(Offset local, Size box) {
+  Offset? pageOffset(Offset local, Size box, {bool dragging = false}) {
     final fit = _fit(box);
     final page = viewport;
     if (fit == null || page == null) return null;
+    if (!dragging && !fit.contains(local)) return null;
     return Offset(
-      (local.dx - fit.left) * page.width / fit.width,
-      (local.dy - fit.top) * page.height / fit.height,
+      ((local.dx - fit.left) * page.width / fit.width).clamp(0, page.width),
+      ((local.dy - fit.top) * page.height / fit.height).clamp(0, page.height),
     );
   }
 
@@ -272,6 +272,7 @@ class ServerView extends ChangeNotifier {
     final connection = '$tab:${++_connections}';
     _connection = connection;
     _heard = false;
+    _setup = null;
     _drawTimer?.cancel();
     _drawTimer = Timer(_drawWait, _notDrawing);
     _items = _session
@@ -283,7 +284,7 @@ class ServerView extends ChangeNotifier {
         )
         .listen(
           (item) => _item(connection, item),
-          onError: (Object _) => _ended(connection, _heard ? 1006 : 4401, ''),
+          onError: (Object _) => _ended(connection, _heard ? 1006 : 0, ''),
           onDone: () => _ended(connection, 1006, ''),
         );
   }
@@ -304,6 +305,11 @@ class ServerView extends ChangeNotifier {
   void _item(String connection, BridgeBrowserViewItem item) {
     if (connection != _connection) return;
     _heard = true;
+    _refusals = 0;
+    if (problem is ServerRefused || problem is ServerHostSetup) {
+      problem = null;
+      notifyListeners();
+    }
     switch (item.kind) {
       case BridgeBrowserViewKind.frame:
         _attempt = 0;
@@ -378,6 +384,7 @@ class ServerView extends ChangeNotifier {
           'another-viewer' => ServerController.anotherViewer,
           _ => ServerController.unclaimed,
         }, _dialog(json['dialog']));
+        if (!inControl) selectMenu = null;
         if (gained) _sendSize();
       case {
         'type': 'pointer',
@@ -420,7 +427,9 @@ class ServerView extends ChangeNotifier {
           ),
         );
       case {'type': 'clipboard', 'text': final String copied}:
-        unawaited(Clipboard.setData(ClipboardData(text: copied)));
+        if (inControl) {
+          unawaited(Clipboard.setData(ClipboardData(text: copied)));
+        }
         return;
       case {'type': 'selectMenuClosed', 'id': final String id}:
         if (selectMenu?.id != id) return;
@@ -432,11 +441,14 @@ class ServerView extends ChangeNotifier {
   }
 
   ServerDialog? _dialog(Object? json) => switch (json) {
-    {'type': final String type, 'message': final String message} =>
-      ServerDialog(type, message, switch (json['defaultValue']) {
+    {'type': final String type, 'message': final String message} => (
+      type: type,
+      message: message,
+      defaultValue: switch (json['defaultValue']) {
         final String value => value,
         _ => '',
-      }),
+      },
+    ),
     _ => null,
   };
 
@@ -453,6 +465,12 @@ class ServerView extends ChangeNotifier {
         problem = _setup ?? ServerHostSetup.parse(reason);
       case 1008 || 4401:
         problem = const ServerRefused();
+      case 0:
+        if (++_refusals >= 3) {
+          problem = const ServerRefused();
+        } else {
+          _retry = Timer(Duration(seconds: 2 * _refusals), _connect);
+        }
       default:
         final wait = math.min(500 * math.pow(2, _attempt++).toInt(), 10000);
         _retry = Timer(Duration(milliseconds: wait), _connect);

@@ -176,6 +176,7 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _pageChanged() {
+    if (widget.page.unloadedUrl != null) _resume(relayChanged: false);
     if (!_focus.hasFocus) _showPageAddress();
     final status = _status;
     final url = status.url;
@@ -537,13 +538,6 @@ class _BrowserTabState extends State<BrowserTab> {
                                 ? null
                                 : () => choose(() => unawaited(_hardReload())),
                           ),
-                          if (widget.onMoveToServer case final move?)
-                            MenuRow(
-                              key: const Key('browser move to server'),
-                              label: openInServerBrowser,
-                              disabledReason: 'Open a page first.',
-                              onTap: url == null ? null : () => choose(move),
-                            ),
                           MenuRow(
                             label: 'Open DevTools',
                             disabledReason: 'Open a page first.',
@@ -566,6 +560,13 @@ class _BrowserTabState extends State<BrowserTab> {
                                     ),
                                   ),
                           ),
+                          if (widget.onMoveToServer case final move?)
+                            MenuRow(
+                              key: const Key('browser move to server'),
+                              label: openInServerBrowser,
+                              disabledReason: 'Open a page first.',
+                              onTap: url == null ? null : () => choose(move),
+                            ),
                           MenuRow(
                             label: viewport == null
                                 ? 'Show device toolbar'

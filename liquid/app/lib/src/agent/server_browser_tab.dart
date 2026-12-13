@@ -114,7 +114,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
         )
         .catchError(
           (Object error) =>
-              widget.onError('Could not change the server browser: $error'),
+              widget.onError('Unable to change the browser tab: $error'),
         ),
   );
 
@@ -123,7 +123,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
         .browserResize(widget.tab.tab, viewport)
         .catchError(
           (Object error) =>
-              widget.onError('Could not resize the server browser: $error'),
+              widget.onError('Unable to resize browser viewport: $error'),
         ),
   );
 
@@ -319,7 +319,7 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
     widget.session,
     widget.tab,
     decode: widget.decode,
-  );
+  )..fillsBox = false;
 
   @override
   void dispose() {
@@ -367,13 +367,16 @@ class ServerControlStrip extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  view.status,
-                  key: const Key('server browser status'),
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    view.status,
+                    key: const Key('server browser status'),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsSmall,
+                      color: ws.textMuted,
+                    ),
                   ),
                 ),
               ),
@@ -408,6 +411,7 @@ class _ServerPageViewState extends State<ServerPageView> {
   final _focus = FocusNode(debugLabel: 'server browser page');
   final _mouse = MouseState();
   final _dialogText = TextEditingController();
+  ServerDialog? _shownDialog;
   Size _box = Size.zero;
 
   ServerView get _view => widget.view;
@@ -422,12 +426,19 @@ class _ServerPageViewState extends State<ServerPageView> {
   void _pointer(PointerEvent event) {
     if (!_view.inControl) return;
     if (event is PointerDownEvent) _focus.requestFocus();
-    final at = _view.pageOffset(event.localPosition, _box);
+    final at = _view.pageOffset(
+      event.localPosition,
+      _box,
+      dragging: event.buttons != 0,
+    );
     if (at == null) return;
-    if (event is PointerScrollEvent) {
-      _view.send(
-        wheelMessage(at, event.scrollDelta, modifiers: pressedModifiers()),
-      );
+    final delta = switch (event) {
+      PointerScrollEvent(:final scrollDelta) => scrollDelta,
+      PointerPanZoomUpdateEvent(:final localPanDelta) => -localPanDelta,
+      _ => null,
+    };
+    if (delta != null) {
+      _view.send(wheelMessage(at, delta, modifiers: pressedModifiers()));
       return;
     }
     _view.send(_mouse.event(event, at, modifiers: pressedModifiers()));
@@ -492,6 +503,7 @@ class _ServerPageViewState extends State<ServerPageView> {
                     onPointerUp: _pointer,
                     onPointerHover: _pointer,
                     onPointerSignal: _pointer,
+                    onPointerPanZoomUpdate: _pointer,
                     child: Semantics(
                       label: 'Browser page',
                       hint: 'Press Shift+Escape to leave the browser page.',
@@ -516,7 +528,12 @@ class _ServerPageViewState extends State<ServerPageView> {
                 Positioned.fill(
                   child: ColoredBox(
                     color: ws.canvas,
-                    child: Center(child: _problem(context, problem)),
+                    child: Center(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: _problem(context, problem),
+                      ),
+                    ),
                   ),
                 ),
               if (dialog != null)
@@ -567,8 +584,9 @@ class _ServerPageViewState extends State<ServerPageView> {
 
   Widget _dialog(BuildContext context, ServerDialog dialog) {
     final ws = context.ws;
-    if (_dialogText.text.isEmpty && dialog.type == 'prompt') {
-      _dialogText.text = dialog.defaultValue;
+    if (dialog != _shownDialog) {
+      _shownDialog = dialog;
+      _dialogText.text = dialog.type == 'prompt' ? dialog.defaultValue : '';
     }
     return Semantics(
       label: 'Browser dialog',
@@ -608,18 +626,13 @@ class _ServerPageViewState extends State<ServerPageView> {
                 children: [
                   SecondaryButton(
                     label: 'Dismiss',
-                    onPressed: () {
-                      _dialogText.clear();
-                      _view.answer(accept: false);
-                    },
+                    onPressed: () => _view.answer(accept: false),
                   ),
                   if (dialog.type != 'auth')
                     PrimaryButton(
                       label: 'Accept',
-                      onPressed: () {
-                        _view.answer(accept: true, text: _dialogText.text);
-                        _dialogText.clear();
-                      },
+                      onPressed: () =>
+                          _view.answer(accept: true, text: _dialogText.text),
                     ),
                 ],
               ),

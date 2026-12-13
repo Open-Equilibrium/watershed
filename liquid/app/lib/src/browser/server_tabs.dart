@@ -7,32 +7,13 @@ import '../session/backend.dart';
 import 'browser_viewport.dart';
 
 const serverMoveFailed = 'Unable to move the browser tab';
+const serverCloseFailed = 'Unable to close the browser tab';
 
 String serverTabTitle(BridgeBrowserTab tab) {
   if (tab.title case final title? when title.isNotEmpty) return title;
   final host = Uri.tryParse(tab.url ?? '')?.authority ?? '';
   return host.isEmpty ? 'Browser' : host;
 }
-
-const _presetIds = [
-  'iphone-se',
-  'iphone-xr',
-  'iphone-12-pro',
-  'iphone-14-pro-max',
-  'pixel-7',
-  'samsung-galaxy-s8-plus',
-  'samsung-galaxy-s20-ultra',
-  'ipad-mini',
-  'ipad-air',
-  'ipad-pro',
-  'surface-pro-7',
-  'surface-duo',
-  'galaxy-z-fold-5',
-  'asus-zenbook-fold',
-  'samsung-galaxy-a51-71',
-  'nest-hub',
-  'nest-hub-max',
-];
 
 const fillViewport = BridgeBrowserViewport(
   kind: BridgeBrowserViewportKind.fill,
@@ -43,14 +24,13 @@ const fillViewport = BridgeBrowserViewport(
 BridgeBrowserViewport serverViewport(DeviceViewport? viewport) {
   if (viewport == null) return fillViewport;
   final preset = viewport.preset;
-  final index = preset == null ? -1 : devicePresets.indexOf(preset);
   return BridgeBrowserViewport(
-    kind: index < 0
+    kind: preset == null
         ? BridgeBrowserViewportKind.freeform
         : BridgeBrowserViewportKind.preset,
     width: viewport.width,
     height: viewport.height,
-    preset: index < 0 ? null : _presetIds[index],
+    preset: preset?.id,
   );
 }
 
@@ -58,37 +38,17 @@ DeviceViewport? deviceViewport(BridgeBrowserViewport? viewport) {
   if (viewport == null || viewport.kind == BridgeBrowserViewportKind.fill) {
     return null;
   }
-  final index = _presetIds.indexOf(viewport.preset ?? '');
   return (
     width: viewport.width,
     height: viewport.height,
-    preset: index < 0 ? null : devicePresets[index],
+    preset: devicePresets
+        .where((preset) => preset.id == viewport.preset)
+        .firstOrNull,
     aspectRatio: null,
   );
 }
 
 typedef ServerReveal = ({String tab, bool force, bool listed});
-
-class ServerMove {
-  ServerMove._(this._tabs, this.tab);
-
-  final ServerTabs _tabs;
-  final String tab;
-
-  Future<void> close() async {
-    try {
-      await _tabs._session.browserClose(tab);
-    } on Object catch (error) {
-      _tabs.onError('Could not close the server browser tab: $error');
-    }
-  }
-
-  void fail() {
-    _tabs._suppressed.remove(tab);
-    _tabs._changed();
-    _tabs.onError(serverMoveFailed);
-  }
-}
 
 class ServerTabs extends ChangeNotifier {
   ServerTabs(this._session, {required this.onReveal, required this.onError});
@@ -165,21 +125,22 @@ class ServerTabs extends ChangeNotifier {
       _changed();
       return tab;
     } on Object catch (error) {
-      if (!_disposed) onError('Could not open the server browser: $error');
+      if (!_disposed) onError('Unable to open browser: $error');
       return null;
     }
   }
 
-  Future<void> close(String tab) {
+  Future<void> close(String tab, {String failure = serverCloseFailed}) async {
     _suppressed.add(tab);
     _changed();
-    return ServerMove._(this, tab).close();
-  }
-
-  ServerMove moveAway(String tab) {
-    _suppressed.add(tab);
-    _changed();
-    return ServerMove._(this, tab);
+    try {
+      await _session.browserClose(tab);
+    } on Object catch (error) {
+      if (_disposed) return;
+      _suppressed.remove(tab);
+      _changed();
+      onError('$failure: $error');
+    }
   }
 
   void _changed() {

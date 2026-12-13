@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,6 +121,47 @@ void main() {
     expect(find.byKey(const Key('agent cursor')), findsOneWidget);
     await hear(tester, [message(control('you'))]);
     expect(find.byKey(const Key('agent cursor')), findsNothing);
+  });
+
+  testWidgets('the floating view keeps T3\'s viewport and passes a trackpad '
+      'scroll to the page as a wheel', (tester) async {
+    session = FakeSession();
+    await pumpApp(
+      tester,
+      ServerFloatingView(
+        session: session,
+        tab: 't1',
+        decode: (_) async => image!.clone(),
+      ),
+      size: const Size(400, 300),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await hear(tester, [
+      message({'type': 'viewport', 'width': 800, 'height': 600}),
+      BridgeBrowserViewItem(
+        kind: BridgeBrowserViewKind.frame,
+        frame: Uint8List.fromList([1]),
+        message: '',
+        code: 0,
+      ),
+      message(control('agent')),
+    ]);
+    await tap(tester, find.text('Take control'));
+    await hear(tester, [message(control('you'))]);
+    final center = tester.getCenter(
+      find.byKey(const Key('server browser frame')),
+    );
+    final trackpad = TestPointer(2, PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(trackpad.panZoomStart(center));
+    await tester.sendEventToBinding(
+      trackpad.panZoomUpdate(center, pan: const Offset(0, -30)),
+    );
+    await tester.pumpAndSettle();
+    expect(session.browserInputs.map((input) => input['type']), [
+      'takeControl',
+      'wheel',
+    ]);
+    expect(session.browserInputs.last['deltaY'], greaterThan(0));
   });
 
   testWidgets('typing on the page sends keys while the person has control', (

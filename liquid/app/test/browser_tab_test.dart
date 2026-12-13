@@ -721,6 +721,16 @@ void main() {
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
   });
 
+  testWidgets('a page moved here while its tab shows opens its loopback '
+      'address through the thread relay', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    page.openWhenShown(Uri.parse('http://localhost:3000'));
+    await tester.pumpAndSettle();
+    expect(relay.calls, ['preview open 3000']);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+  });
+
   testWidgets('a revived Browser page loads its address when its tab opens', (
     tester,
   ) async {

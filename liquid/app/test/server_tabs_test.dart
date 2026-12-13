@@ -83,32 +83,30 @@ void main() {
     },
   );
 
-  test(
-    'moving a tab away hides it at once and closes it after the open',
-    () async {
-      final session = FakeSession()
-        ..browserTabList = [browserTabOf('t1', url: 'https://a.dev/')];
-      final tabs = ServerTabs(session, onReveal: (_) {}, onError: (_) {});
-      addTearDown(tabs.dispose);
-      await tabs.start();
-
-      final moved = tabs.moveAway('t1');
-      expect(tabs.tabs, isEmpty);
-      await moved.close();
-      expect(session.calls, ['browser close t1']);
-    },
-  );
-
-  test('a failed move shows the tab again and reports it', () async {
-    final errors = <String>[];
+  test('closing a tab hides it at once and asks T3 to close it', () async {
     final session = FakeSession()..browserTabList = [browserTabOf('t1')];
+    final tabs = ServerTabs(session, onReveal: (_) {}, onError: (_) {});
+    addTearDown(tabs.dispose);
+    await tabs.start();
+
+    final closing = tabs.close('t1');
+    expect(tabs.tabs, isEmpty);
+    await closing;
+    expect(session.calls, ['browser close t1']);
+  });
+
+  test('a close T3 refuses shows the tab again and reports it', () async {
+    final errors = <String>[];
+    final session = FakeSession()
+      ..browserTabList = [browserTabOf('t1')]
+      ..browserError = 'gone';
     final tabs = ServerTabs(session, onReveal: (_) {}, onError: errors.add);
     addTearDown(tabs.dispose);
     await tabs.start();
 
-    tabs.moveAway('t1').fail();
+    await tabs.close('t1', failure: serverMoveFailed);
     expect(tabs.tabs.map((tab) => tab.tab), ['t1']);
-    expect(errors, ['Unable to move the browser tab']);
+    expect(errors, ['Unable to move the browser tab: gone']);
   });
 
   test('opening a page here adds its tab before T3 lists it', () async {

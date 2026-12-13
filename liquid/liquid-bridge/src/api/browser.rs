@@ -224,6 +224,11 @@ impl AgentSession {
 
     pub fn browser_tabs_stop(&self) {
         self.browser.tabs_generation.stop();
+        self.browser
+            .tabs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
     }
 
     pub fn browser_open(

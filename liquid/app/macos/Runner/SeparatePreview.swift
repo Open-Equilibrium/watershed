@@ -75,3 +75,49 @@ final class SeparatePreview: NSObject, NSWindowDelegate {
     webView.pageZoom = (panel.contentView?.bounds.width ?? reference.width) / reference.width
   }
 }
+
+final class SeparatePreviews {
+  private(set) var shown: [Int64: SeparatePreview] = [:]
+  private var waiting: [Int64: Int] = [:]
+  private var opens = 0
+  private let onClosed: (Int64) -> Void
+
+  init(onClosed: @escaping (Int64) -> Void) { self.onClosed = onClosed }
+
+  func open(
+    _ webView: WKWebView, id: Int64, title: String?, done: @escaping (String?) -> Void
+  ) {
+    opens += 1
+    waiting[id] = opens
+    attempt(webView, id: id, title: title, open: opens, tries: 100, done: done)
+  }
+
+  func close(_ id: Int64) {
+    waiting[id] = nil
+    shown.removeValue(forKey: id)?.close()
+  }
+
+  private func attempt(
+    _ webView: WKWebView, id: Int64, title: String?, open: Int, tries: Int,
+    done: @escaping (String?) -> Void
+  ) {
+    guard waiting[id] == open else { return done(nil) }
+    if shown[id] == nil && webView.superview != nil {
+      guard tries > 0 else {
+        waiting[id] = nil
+        return done("The Browser still shows the page.")
+      }
+      return DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+        self?.attempt(webView, id: id, title: title, open: open, tries: tries - 1, done: done)
+      }
+    }
+    waiting[id] = nil
+    if shown[id] == nil {
+      shown[id] = SeparatePreview(webView: webView, title: title) { [weak self] in
+        self?.shown[id] = nil
+        self?.onClosed(id)
+      }
+    }
+    done(nil)
+  }
+}

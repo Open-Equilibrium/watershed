@@ -232,6 +232,12 @@ class BrowserPage extends ChangeNotifier {
 
   Uri? get unloadedUrl => _unloaded;
 
+  void openWhenShown(Uri url) {
+    _status = BrowserStatus(url: url);
+    _unloaded = url;
+    notifyListeners();
+  }
+
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
     _viewport = memo.viewport;

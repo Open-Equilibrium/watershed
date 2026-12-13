@@ -42,10 +42,25 @@ Map<String, Object?> control(String controller, {Object? dialog}) => {
 
 const box = Size(400, 300);
 
+const menu = {
+  'type': 'selectMenu',
+  'id': 'm1',
+  'options': [
+    {'label': 'One', 'disabled': false},
+    {'label': 'Two', 'disabled': true},
+  ],
+  'selectedIndex': 0,
+  'x': 10,
+  'y': 20,
+  'width': 100,
+  'height': 24,
+};
+
 void main() {
   late FakeSession session;
   late ServerView view;
   late List<int> decoded;
+  var image = (800, 600);
 
   ServerView viewOf() => ServerView(
     session,
@@ -54,13 +69,14 @@ void main() {
       decoded.add(bytes.single);
       final recorder = ui.PictureRecorder();
       Canvas(recorder);
-      return recorder.endRecording().toImage(800, 600);
+      return recorder.endRecording().toImage(image.$1, image.$2);
     },
   );
 
   setUp(() {
     session = FakeSession();
     decoded = [];
+    image = (800, 600);
     view = viewOf();
   });
 
@@ -139,18 +155,23 @@ void main() {
   );
 
   test('a point in the letterboxed frame maps to page pixels', () async {
+    image = (1600, 900);
     view.show(box, 1);
     await pumpEventQueue();
     session.browserViews[connection()]!
-      ..add(message({'type': 'viewport', 'width': 1600, 'height': 1200}))
+      ..add(message({'type': 'viewport', 'width': 1600, 'height': 900}))
       ..add(frame(1));
     await pumpEventQueue();
     expect(
       view.pageOffset(const Offset(200, 150), box),
-      const Offset(800, 600),
+      const Offset(800, 450),
     );
-    expect(view.pageOffset(const Offset(0, 0), box), Offset.zero);
-    expect(view.boxOffset(const Offset(800, 600), box), const Offset(200, 150));
+    expect(view.pageOffset(const Offset(200, 10), box), isNull);
+    expect(
+      view.pageOffset(const Offset(200, 10), box, dragging: true),
+      const Offset(800, 0),
+    );
+    expect(view.boxOffset(const Offset(800, 450), box), const Offset(200, 150));
   });
 
   testWidgets(
@@ -178,6 +199,14 @@ void main() {
       await tester.pump();
       session.browserViews[connection()]!.addError('refused');
       await tester.pump();
+      expect(view.problem, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      session.browserViews[connection()]!.addError('refused');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      session.browserViews[connection()]!.addError('refused');
+      await tester.pump();
+      expect(session.browserViews, hasLength(5));
       expect(view.problem, isA<ServerRefused>());
       view.retry();
       await tester.pump();
@@ -227,21 +256,7 @@ void main() {
           ),
         ),
       )
-      ..add(
-        message({
-          'type': 'selectMenu',
-          'id': 'm1',
-          'options': [
-            {'label': 'One', 'disabled': false},
-            {'label': 'Two', 'disabled': true},
-          ],
-          'selectedIndex': 0,
-          'x': 10,
-          'y': 20,
-          'width': 100,
-          'height': 24,
-        }),
-      );
+      ..add(message(menu));
     await pumpEventQueue();
     expect(view.control?.dialog?.message, 'Name?');
     expect(view.selectMenu?.options.map((option) => option.label), [
@@ -256,5 +271,10 @@ void main() {
       {'type': 'selectMenu', 'id': 'm1', 'index': 1},
       {'type': 'dialog', 'accept': true, 'promptText': 'Bob'},
     ]);
+    session.browserViews[connection()]!
+      ..add(message({...menu, 'id': 'm2'}))
+      ..add(message(control('agent')));
+    await pumpEventQueue();
+    expect(view.selectMenu, isNull);
   });
 }

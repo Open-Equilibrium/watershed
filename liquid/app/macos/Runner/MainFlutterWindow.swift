@@ -520,27 +520,8 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
 }
 
 private var browserChannel: FlutterMethodChannel?
-private var separates: [Int64: SeparatePreview] = [:]
-
-private func openSeparate(
-  _ webView: WKWebView, id: Int64, title: String?, result: @escaping FlutterResult,
-  tries: Int = 100
-) {
-  if separates[id] != nil { return result(nil) }
-  guard webView.superview == nil else {
-    if tries == 0 {
-      return result(
-        FlutterError(code: "separate", message: "The Browser still shows the page.", details: nil))
-    }
-    return DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-      openSeparate(webView, id: id, title: title, result: result, tries: tries - 1)
-    }
-  }
-  separates[id] = SeparatePreview(webView: webView, title: title) {
-    separates[id] = nil
-    browserChannel?.invokeMethod("separateClosed", arguments: ["id": id])
-  }
-  result(nil)
+private let separates = SeparatePreviews { id in
+  browserChannel?.invokeMethod("separateClosed", arguments: ["id": id])
 }
 
 private func browserCall(
@@ -562,9 +543,11 @@ private func browserCall(
     result(nil)
   case "separate":
     if args["open"] as? Bool == true {
-      openSeparate(webView, id: id, title: args["title"] as? String, result: result)
+      separates.open(webView, id: id, title: args["title"] as? String) { failure in
+        result(failure.map { FlutterError(code: "separate", message: $0, details: nil) })
+      }
     } else {
-      separates.removeValue(forKey: id)?.close()
+      separates.close(id)
       result(nil)
     }
   case "snapshot":
