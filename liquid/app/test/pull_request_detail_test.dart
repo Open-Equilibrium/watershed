@@ -63,13 +63,14 @@ BridgeReviewThread threadOf(
   required int line,
   String body = 'Rename it',
   String? more,
+  bool resolved = false,
 }) => BridgeReviewThread(
   id: id,
   key: path,
   path: path,
   line: line,
   side: 'right',
-  resolved: false,
+  resolved: resolved,
   outdated: false,
   comments: [commentOf('$id-1', body)],
   commentCount: more == null ? 1 : 2,
@@ -177,6 +178,26 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
+  });
+
+  testWidgets('resolved conversations on a line fold into one pill that '
+      'shows and hides them all', (tester) async {
+    await pump(
+      tester,
+      files: [aFile],
+      threads: [
+        threadOf('t1', path: 'src/a.rs', line: 2, body: 'Still open'),
+        threadOf('t2', path: 'src/a.rs', line: 2, resolved: true),
+        threadOf('t3', path: 'src/a.rs', line: 2, resolved: true),
+      ],
+    );
+    expectOne(find.text('Still open'));
+    expectNone(find.text('Resolved · 1 comment'));
+    await tap(tester, find.byTooltip('2 resolved conversations'));
+    expect(find.text('Resolved · 1 comment'), findsNWidgets(2));
+    await tap(tester, find.byTooltip('2 resolved conversations'));
+    expectNone(find.text('Resolved · 1 comment'));
+    expectOne(find.text('Still open'));
   });
 
   testWidgets('a line comment waits as pending and goes with the review', (

@@ -14,6 +14,8 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
+import '../controls.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pull_request_thread.dart';
@@ -108,6 +110,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   final _scroll = ScrollController();
   final _collapsed = <String>{};
   final _folded = <String>{};
+  final _shownResolved = <String>{};
   final _viewed = <String, String>{};
   late List<BridgeFileChange> _changes;
   late Map<String, List<DiffLine>> _lines;
@@ -409,11 +412,36 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       );
 
   Iterable<Widget> _below(BridgeFileChange change, DiffLine line) sync* {
-    for (final thread in widget.threads) {
-      if (thread.key == change.path && _onLine(thread, line)) {
-        yield _thread(thread);
-      }
+    final here = [
+      for (final thread in widget.threads)
+        if (thread.key == change.path && _onLine(thread, line)) thread,
+    ];
+    final resolved = [
+      for (final thread in here)
+        if (thread.resolved) thread,
+    ];
+    for (final thread in here) {
+      if (!thread.resolved) yield _thread(thread);
     }
+    if (resolved.isEmpty) return;
+    final place = '${change.path}:${line.oldNumber}:${line.newNumber}';
+    final shown = _shownResolved.contains(place);
+    yield Align(
+      alignment: Alignment.centerRight,
+      child: LiquidIconButton(
+        icon: LucideIcons.messagesSquare,
+        caption: '${resolved.length}',
+        on: shown,
+        tooltip: resolved.length == 1
+            ? 'Resolved conversation'
+            : '${resolved.length} resolved conversations',
+        onPressed: () => setState(
+          () =>
+              shown ? _shownResolved.remove(place) : _shownResolved.add(place),
+        ),
+      ),
+    );
+    if (shown) yield* resolved.map(_thread);
   }
 
   List<BridgeReviewThread> get _offDiff => [
