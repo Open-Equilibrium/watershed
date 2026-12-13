@@ -8,14 +8,19 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'notebook_html.dart';
+import 'notebook_html_webkit.dart';
 
 const _maxCells = 500;
 const _maxOutputs = 100;
-const _maxText = 256 * 1024;
+const _maxText = 256000;
 const _maxImage = 4 * 1024 * 1024;
+const maxNotebookBytes = 8 * 1024 * 1024;
 const _page = 20;
 const _images = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 final _ansi = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
+final _osc = RegExp(r'\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)?');
+const _tooLarge = NotebookError('A notebook cell is too large to preview.');
 
 class NotebookError implements Exception {
   const NotebookError(this.message);
@@ -26,7 +31,7 @@ class NotebookError implements Exception {
   String toString() => message;
 }
 
-typedef NotebookOutput = ({String? text, Uint8List? image});
+typedef NotebookOutput = ({String? text, Uint8List? image, String? html});
 typedef NotebookCell = ({
   String kind,
   String source,
@@ -34,49 +39,111 @@ typedef NotebookCell = ({
 });
 typedef Notebook = ({String language, List<NotebookCell> cells});
 
-String _joined(Object? value, int limit) {
+String _joined(Object? value) {
   final text = switch (value) {
     final String text => text,
     final List<Object?> parts => parts.whereType<String>().join(),
     _ => '',
   };
-  return text.length > limit ? text.substring(0, limit) : text;
+  if (text.length > _maxText) throw _tooLarge;
+  return text;
 }
+
+String _terminal(String text) => [
+  for (final line
+      in text.replaceAll(_osc, '').replaceAll(_ansi, '').split('\n'))
+    line
+        .split('\r')
+        .fold<String>(
+          '',
+          (shown, part) => part.length >= shown.length
+              ? part
+              : part + shown.substring(part.length),
+        ),
+].join('\n');
+
+NotebookOutput _text(String text) => (text: text, image: null, html: null);
 
 NotebookOutput? _output(Map<Object?, Object?> output) {
   switch (output['output_type']) {
     case 'stream':
-      return (text: _joined(output['text'], _maxText), image: null);
+      final text = _terminal(_joined(output['text']));
+      return text.isEmpty ? null : _text(text);
     case 'error':
       final traceback = output['traceback'];
-      final lines = traceback is List
-          ? traceback.whereType<String>().join('\n')
-          : '';
-      return (
-        text: _joined(lines, _maxText).replaceAll(_ansi, ''),
-        image: null,
+      final text = _terminal(
+        _joined(
+          traceback is List ? traceback.whereType<String>().join('\n') : '',
+        ),
       );
+      if (text.isNotEmpty) return _text(text);
+      final name = output['ename'], value = output['evalue'];
+      return name is String && name.isNotEmpty
+          ? _text(value is String && value.isNotEmpty ? '$name: $value' : name)
+          : null;
     case 'execute_result' || 'display_data':
       final data = output['data'];
       if (data is! Map) return null;
       for (final mime in _images) {
-        final encoded = _joined(
-          data[mime],
-          _maxImage,
-        ).replaceAll(RegExp(r'\s'), '');
-        if (encoded.isEmpty) continue;
-        try {
-          return (text: null, image: base64Decode(encoded));
-        } on FormatException {
-          continue;
+        final encoded = switch (data[mime]) {
+          final String text => text,
+          final List<Object?> parts => parts.whereType<String>().join(),
+          _ => '',
+        };
+        if (encoded.isEmpty || encoded.length > _maxImage) continue;
+        if (imageOf(encoded) case final bytes?) {
+          return (text: null, image: bytes, html: null);
         }
       }
-      final plain = _joined(data['text/plain'], _maxText);
-      return plain.isEmpty
-          ? null
-          : (text: plain.replaceAll(_ansi, ''), image: null);
+      final html = _joined(data['text/html']);
+      if (html.trim().isNotEmpty && htmlImagesValid(html)) {
+        return (text: null, image: null, html: html);
+      }
+      for (final mime in ['text/plain', 'text/markdown']) {
+        final text = _terminal(_joined(data[mime]));
+        if (text.isNotEmpty) return _text(text);
+      }
   }
   return null;
+}
+
+List<NotebookOutput> _outputs(Object? outputs) {
+  if (outputs is! List) return const [];
+  final merged = <Map<Object?, Object?>>[];
+  for (final output in outputs.whereType<Map<Object?, Object?>>()) {
+    final last = merged.lastOrNull;
+    if (output['output_type'] == 'stream' &&
+        last?['output_type'] == 'stream' &&
+        last?['name'] == output['name']) {
+      merged.last = {
+        ...last!,
+        'text': _joined(last['text']) + _joined(output['text']),
+      };
+    } else {
+      merged.add(output);
+    }
+  }
+  if (merged.length > _maxOutputs) {
+    throw const NotebookError(
+      'A notebook cell has too many outputs to preview.',
+    );
+  }
+  return [for (final output in merged) ?_output(output)];
+}
+
+String _language(Object? metadata) {
+  final named = switch (metadata) {
+    {'language_info': {'name': final String name}} when name.isNotEmpty => name,
+    {'kernelspec': {'language': final String name}} => name,
+    _ => '',
+  }.toLowerCase();
+  final language = named == 'python3'
+      ? 'python'
+      : named.startsWith('julia-')
+      ? 'julia'
+      : named.replaceAll(RegExp(r'[^a-z0-9_+#.-]'), '');
+  if (language.isEmpty) return 'text';
+  return language.length > 40 ? language.substring(0, 40) : language;
 }
 
 Notebook readNotebook(String text) {
@@ -92,14 +159,8 @@ Notebook readNotebook(String text) {
   if (decoded is! Map || decoded['nbformat'] != 4) throw unsupported;
   final cells = decoded['cells'];
   if (cells is! List || cells.length > _maxCells) throw unsupported;
-  final metadata = decoded['metadata'];
-  final language = switch (metadata) {
-    {'language_info': {'name': final String name}} => name,
-    {'kernelspec': {'language': final String name}} => name,
-    _ => 'code',
-  };
   return (
-    language: language,
+    language: _language(decoded['metadata']),
     cells: [
       for (final cell in cells.whereType<Map<Object?, Object?>>())
         (
@@ -108,18 +169,8 @@ Notebook readNotebook(String text) {
             'raw' => 'raw',
             _ => 'code',
           },
-          source: _joined(cell['source'], _maxText),
-          outputs: switch (cell['outputs']) {
-            final List<Object?> outputs when outputs.length > _maxOutputs =>
-              throw const NotebookError(
-                'A notebook cell has too many outputs to preview.',
-              ),
-            final List<Object?> outputs => [
-              for (final output in outputs.whereType<Map<Object?, Object?>>())
-                ?_output(output),
-            ],
-            _ => const [],
-          },
+          source: _joined(cell['source']),
+          outputs: _outputs(cell['outputs']),
         ),
     ],
   );
@@ -131,12 +182,20 @@ class NotebookPreview extends StatefulWidget {
   final String text;
   final int size;
 
+  static Widget Function(String document, String label) htmlView =
+      webKitNotebookHtmlView;
+
   @override
   State<NotebookPreview> createState() => _NotebookPreviewState();
 }
 
 class _NotebookPreviewState extends State<NotebookPreview> {
   late final Object _read = () {
+    if (widget.size > maxNotebookBytes) {
+      return const NotebookError(
+        'Notebook preview limited to files under 8 MB.',
+      );
+    }
     try {
       return readNotebook(widget.text);
     } on NotebookError catch (error) {
@@ -279,14 +338,23 @@ class _Cell extends StatelessWidget {
               decoration: BoxDecoration(border: Border(top: divider)),
               padding: const EdgeInsets.all(WsMetrics.space3),
               child: switch (output) {
-                (image: final Uint8List bytes, text: _) => Image.memory(
-                  bytes,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
-                  errorBuilder: (context, error, stack) =>
-                      const SizedBox.shrink(),
-                ),
-                (text: final String text, image: _) => SelectableText(
+                (html: final String html, text: _, image: _) =>
+                  NotebookPreview.htmlView(
+                    notebookHtmlDocument(
+                      sanitizeNotebookHtml(html),
+                      dark: Theme.of(context).brightness == Brightness.dark,
+                    ),
+                    'Cell $number HTML output',
+                  ),
+                (image: final Uint8List bytes, text: _, html: _) =>
+                  Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerLeft,
+                    errorBuilder: (context, error, stack) =>
+                        const SizedBox.shrink(),
+                  ),
+                (text: final String text, image: _, html: _) => SelectableText(
                   text,
                   style: mono,
                 ),
