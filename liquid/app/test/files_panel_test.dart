@@ -457,6 +457,12 @@ void main() {
     expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n');
     expect(find.byKey(const ValueKey('task 0')), findsOneWidget);
     expect(find.text('test'), findsNothing);
+
+    session.files['todo.md'] = '# Plan\n\n- [ ] ship\n- [ ] later\n';
+    await tester.tap(find.byKey(const ValueKey('task 0')));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n- [ ] later\n');
+    expect(find.text('later'), findsOneWidget);
   });
 
   testWidgets('opening another file saves the edit at once', (tester) async {

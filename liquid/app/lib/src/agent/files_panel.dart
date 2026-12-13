@@ -289,7 +289,11 @@ class _FilesPanelState extends State<FilesPanel> {
       (disk) => tickTask(disk, task, done),
       file.text,
     );
-    if (tick.written && mounted && widget.files.path == file.path) _opened();
+    if ((tick.written || tick.disk != null) &&
+        mounted &&
+        widget.files.path == file.path) {
+      _opened();
+    }
   }
 
   Future<void> _save(String path) async {
