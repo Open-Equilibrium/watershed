@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -103,6 +104,7 @@ void main() {
     List<BridgeFileViewed> viewed = const [],
     bool inThread = false,
     FakeGit? git,
+    DiffSettings diff = const DiffSettings(),
   }) async {
     git ??= FakeGit();
     git
@@ -123,6 +125,7 @@ void main() {
           state: state,
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
+          diffSettings: DiffSettingsController(diff),
         ),
       ),
       size: const Size(800, 900),
@@ -166,6 +169,7 @@ void main() {
     final git = await pump(
       tester,
       files: [spaced, fileOf('test/b_test.rs')],
+      diff: const DiffSettings(hideWhitespace: true),
       timeline: const [
         BridgeTimelineEvent(
           oid: 'c1',

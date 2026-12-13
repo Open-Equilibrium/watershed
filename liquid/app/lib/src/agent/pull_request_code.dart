@@ -136,8 +136,13 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   final _draftText = TextEditingController();
   final _ticked = <String, DateTime?>{};
   final _commitsShown = ValueNotifier(_commitPage);
-  var _hideWhitespace = true;
-  var _wrap = true;
+  bool? _whitespaceChoice;
+  bool? _wrapChoice;
+  late bool _readHidden = _hideWhitespace;
+
+  bool get _hideWhitespace =>
+      _whitespaceChoice ?? widget.settings.value.hideWhitespace;
+  bool get _wrap => _wrapChoice ?? widget.settings.value.wordWrap;
 
   GitState get _git => widget.state.git.value;
 
@@ -178,8 +183,16 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   void initState() {
     super.initState();
     _drafts.addListener(_redraw);
+    widget.settings.addListener(_settingsChanged);
+    if (widget.settings.value.filesCollapsed) {
+      _collapsed.addAll(widget.files.map((file) => file.key));
+    }
     _read();
     _seed();
+  }
+
+  void _settingsChanged() {
+    if (_hideWhitespace != _readHidden && mounted) setState(_read);
   }
 
   void _seed() {
@@ -214,6 +227,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   @override
   void dispose() {
     _drafts.removeListener(_redraw);
+    widget.settings.removeListener(_settingsChanged);
     _commitsShown.dispose();
     _scroll.dispose();
     _draftText.dispose();
@@ -222,6 +236,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
 
   void _read() {
     _generation++;
+    _readHidden = _hideWhitespace;
     final draft = _draft;
     final ends = draft == null
         ? null
@@ -584,7 +599,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   ];
 
   void _switchWhitespace() => setState(() {
-    _hideWhitespace = !_hideWhitespace;
+    _whitespaceChoice = !_hideWhitespace;
     _read();
   });
 
@@ -709,7 +724,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
               DiffToggle(
                 label: 'Wrap lines',
                 on: _wrap,
-                onTap: () => setState(() => _wrap = !_wrap),
+                onTap: () => setState(() => _wrapChoice = !_wrap),
               ),
               Segments(
                 options: const [
