@@ -31,6 +31,7 @@ enum MenuItem { commit, push, createPullRequest }
 typedef GitResult = ({String title, String? description});
 
 typedef PendingLineComment = ({
+  String path,
   BridgeReviewComment shown,
   BridgeLineComment sent,
 });
@@ -77,16 +78,6 @@ class GitState {
   final problem = ValueNotifier<String?>(null);
   final running = ValueNotifier<GitRunning?>(null);
   final result = ValueNotifier<GitResult?>(null);
-  final reviewDrafts = ValueNotifier<Map<int, List<PendingLineComment>>>(
-    const {},
-  );
-
-  void setReviewDrafts(int number, List<PendingLineComment> drafts) =>
-      reviewDrafts.value = {
-        for (final MapEntry(:key, :value) in reviewDrafts.value.entries)
-          if (key != number) key: value,
-        if (drafts.isNotEmpty) number: drafts,
-      };
   late final pullRequest = _PullRequestDetail(
     onWatched: () => unawaited(readPullRequest()),
     onUnwatched: () {

@@ -35,8 +35,12 @@ class PullRequestTab extends StatelessWidget {
         }
         return ValueListenableBuilder<BridgePullRequestDetail?>(
           valueListenable: git.pullRequest,
-          builder: (context, detail, _) =>
-              PullRequestView(state: state, pr: pr, detail: detail),
+          builder: (context, detail, _) => PullRequestView(
+            key: ValueKey(pr.url),
+            state: state,
+            pr: pr,
+            detail: detail,
+          ),
         );
       },
     ),
@@ -94,6 +98,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   GitBackend get _backend => widget.state.git.value.backend;
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     setState(() {
       _files = _readFiles();
       _threads = _backend.pullRequestThreads(widget.pr.number);
@@ -116,16 +121,23 @@ class _PullRequestViewState extends State<PullRequestView> {
     return (files, await viewed);
   }
 
-  void _reloadTimeline() => setState(() {
-    _timeline = _backend.pullRequestTimeline(widget.pr.number);
-  });
+  void _reloadTimeline() {
+    if (!mounted) return;
+    setState(() {
+      _timeline = _backend.pullRequestTimeline(widget.pr.number);
+    });
+  }
 
-  void _reloadThreads() => setState(() {
-    _threads = _backend.pullRequestThreads(widget.pr.number);
-  });
+  void _reloadThreads() {
+    if (!mounted) return;
+    setState(() {
+      _threads = _backend.pullRequestThreads(widget.pr.number);
+    });
+  }
 
   Future<void> _merge(BridgePullRequestDetail detail) async {
     final singular = _singular;
+    final state = widget.state;
     if (!await confirmMerge(context, detail, singular) || !mounted) return;
     try {
       await _backend.runPullRequestAction(
@@ -133,12 +145,9 @@ class _PullRequestViewState extends State<PullRequestView> {
         'merge',
         mergeMethod: detail.mergeMethod,
       );
-      widget.state.notify(NoticeLevel.info, 'Merge requested');
+      state.notify(NoticeLevel.info, 'Merge requested');
     } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not merge this $singular. $error',
-      );
+      state.notify(NoticeLevel.error, 'Could not merge this $singular. $error');
     }
   }
 
@@ -280,33 +289,43 @@ class _PullRequestViewState extends State<PullRequestView> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-            child: switch (_tab) {
-              _PullRequestTab.code => _Loaded(
-                future: _files,
-                builder: (read) => FutureBuilder<List<BridgeReviewThread>>(
-                  future: _threads,
-                  builder: (context, threads) => PullRequestCode(
-                    state: widget.state,
-                    number: pr.number,
-                    detail: detail,
-                    files: read.$1,
-                    viewed: read.$2,
-                    threads: threads.data ?? const [],
-                    onThreadsChanged: _reloadThreads,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Visibility(
+                  visible: _tab == _PullRequestTab.code,
+                  maintainState: true,
+                  child: _Loaded(
+                    future: _files,
+                    builder: (read) => FutureBuilder<List<BridgeReviewThread>>(
+                      future: _threads,
+                      builder: (context, threads) => PullRequestCode(
+                        state: widget.state,
+                        number: pr.number,
+                        url: pr.url,
+                        detail: detail,
+                        files: read.$1,
+                        viewed: read.$2,
+                        threads: threads.data ?? const [],
+                        onThreadsChanged: _reloadThreads,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              _PullRequestTab.summary => _summary(detail, muted),
-              _PullRequestTab.timeline => _Loaded(
-                future: _timeline,
-                builder: (events) => PullRequestTimeline(events: events),
-              ),
-            },
+                if (_tab == _PullRequestTab.summary) _summary(detail, muted),
+                if (_tab == _PullRequestTab.timeline)
+                  _Loaded(
+                    future: _timeline,
+                    builder: (events) => PullRequestTimeline(events: events),
+                  ),
+              ],
+            ),
           ),
         ),
         PullRequestComposer(
           state: widget.state,
           number: pr.number,
+          url: pr.url,
           onSent: () {
             _reloadTimeline();
             _reloadThreads();

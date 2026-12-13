@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -414,5 +416,165 @@ void main() {
     expectNone(find.text('old'));
     expectOne(find.text('1 / 2 viewed'));
     expectOne(find.text('Rename it'));
+  });
+
+  Future<void> writeComment(WidgetTester tester, String text) async {
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+    await tap(tester, find.text('Add to review'));
+  }
+
+  Future<(SessionState, FakeGit)> pumpTab(WidgetTester tester) async {
+    final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..changedFiles = [aFile];
+    final state = SessionState(FakeAgentHost(git: git))
+      ..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    state.git.value = GitState(git, onError: (_, _) {});
+    await pumpApp(
+      tester,
+      Scaffold(body: PullRequestTab(state: state)),
+      size: const Size(800, 900),
+    );
+    await tester.pumpAndSettle();
+    return (state, git);
+  }
+
+  testWidgets('pending line comments outlive opening another thread', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final (state, git) = await pumpTab(tester);
+    await writeComment(tester, 'Rename');
+    expectOne(find.text('Submit review (1)'));
+
+    final thread = state.git.value;
+    state.git.value = GitState(FakeGit(), onError: (_, _) {});
+    thread.dispose();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Submit review (1)'));
+
+    state.git.value = GitState(git, onError: (_, _) {});
+    await tester.pumpAndSettle();
+    expectOne(find.text('Submit review (1)'));
+    expectOne(find.text('Pending. Sent when you submit the review'));
+    semantics.dispose();
+  });
+
+  testWidgets('a branch that moves to another pull request shows its files', (
+    tester,
+  ) async {
+    final (_, git) = await pumpTab(tester);
+    expectOne(find.text('src/a.rs'));
+    git
+      ..changedFiles = [fileOf('other.rs')]
+      ..change(
+        gitStatusOf(
+          pullRequest: const BridgeBranchPullRequest(
+            number: 8,
+            title: 'Another',
+            url: 'https://github.com/o/r/pull/8',
+            state: 'open',
+            draft: false,
+            base: 'main',
+          ),
+        ),
+      );
+    await tester.pumpAndSettle();
+    expect(find.text('other.rs'), findsWidgets);
+    expectNone(find.text('src/a.rs'));
+  });
+
+  testWidgets('Viewed ticks stay when another tab was open in between', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      files: [aFile],
+      detail: pullRequestDetailOf(viewedFiles: 'host'),
+    );
+    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
+    expectOne(find.text('1 / 1 viewed'));
+    await tap(tester, find.text('Summary'));
+    expectNone(find.text('1 / 1 viewed'));
+    await tap(tester, find.text('Code'));
+    expectOne(find.text('1 / 1 viewed'));
+    expectNone(find.text('new'));
+  });
+
+  testWidgets('after a refresh a pending comment stands on the line it is '
+      'sent to, or apart when the diff lost that line', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final git = await pump(tester, files: [aFile]);
+    await writeComment(tester, 'Rename');
+    final pending = find.text('Pending. Sent when you submit the review');
+
+    BridgePullRequestFile patched(String hunk) => BridgePullRequestFile(
+      key: 'src/a.rs',
+      path: 'src/a.rs',
+      added: 1,
+      removed: 0,
+      patch:
+          'diff --git a/src/a.rs b/src/a.rs\n'
+          '--- a/src/a.rs\n'
+          '+++ b/src/a.rs\n'
+          '$hunk',
+    );
+    git.changedFiles = [
+      patched('@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n'),
+    ];
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    final at = tester.getTopLeft(pending).dy;
+    expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
+    expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
+
+    git.changedFiles = [patched('@@ -0,0 +9 @@\n+ninth\n')];
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('Pending comments not on the current diff'));
+    expectOne(find.text('src/a.rs:2'));
+    await tap(tester, find.byTooltip('Discard this comment'));
+    expectNone(pending);
+    expectNone(find.text('Submit review (1)'));
+    semantics.dispose();
+  });
+
+  testWidgets('a reply and an action that end after the view closed are not '
+      'reported as failed', (tester) async {
+    final git = FakeGit()
+      ..changedFiles = [aFile]
+      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    final state = SessionState(FakeAgentHost(git: git))
+      ..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: PullRequestView(
+          state: state,
+          pr: _pr,
+          detail: pullRequestDetailOf(action: 'ready'),
+        ),
+      ),
+      size: const Size(800, 900),
+    );
+    await tester.pumpAndSettle();
+    final reply = git.gates['replyToPullRequestThread'] = Completer<void>();
+    final action = git.gates['runPullRequestAction'] = Completer<void>();
+    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    await tester.tap(find.byKey(const Key('thread send t1')));
+    await tester.tap(find.text('Ready for review'));
+    await tester.pump();
+    await pumpApp(tester, const SizedBox());
+    reply.complete();
+    action.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      state.notices.value.where((n) => n.level == NoticeLevel.error),
+      isEmpty,
+    );
   });
 }

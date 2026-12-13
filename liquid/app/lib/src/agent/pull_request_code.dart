@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/file_tile.dart';
+import '../diff/review_comment_views.dart';
 import '../diff/review_comments.dart';
 import '../diff/stacked_diff.dart';
 import '../rust/api/events.dart';
@@ -76,6 +77,7 @@ class PullRequestCode extends StatefulWidget {
     super.key,
     required this.state,
     required this.number,
+    required this.url,
     required this.detail,
     required this.files,
     required this.threads,
@@ -85,6 +87,7 @@ class PullRequestCode extends StatefulWidget {
 
   final SessionState state;
   final int number;
+  final String url;
   final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
   final List<BridgeReviewThread> threads;
@@ -111,7 +114,34 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   GitState get _git => widget.state.git.value;
 
   List<PendingLineComment> get _pending =>
-      _git.reviewDrafts.value[widget.number] ?? const [];
+      _drafts.value[widget.url] ?? const [];
+
+  BridgeReviewComment? _placed(PendingLineComment entry) {
+    final lines = _lines[entry.sent.key] ?? const <DiffLine>[];
+    int at(BridgeReviewPosition position) =>
+        lines.indexWhere((line) => _positionOf(line) == position);
+    final end = at(entry.sent.position);
+    final start = at(entry.sent.start ?? entry.sent.position);
+    if (start < 0 || end < start) return null;
+    final shown = entry.shown;
+    return BridgeReviewComment(
+      sectionId: shown.sectionId,
+      sectionTitle: shown.sectionTitle,
+      filePath: shown.filePath,
+      startIndex: start,
+      endIndex: end,
+      rangeLabel: shown.rangeLabel,
+      text: shown.text,
+      diff: shown.diff,
+      fenceLanguage: shown.fenceLanguage,
+    );
+  }
+
+  void _discard(PendingLineComment removed) =>
+      widget.state.setReviewDrafts(widget.url, [
+        for (final entry in _pending)
+          if (!identical(entry, removed)) entry,
+      ]);
 
   @override
   void initState() {
@@ -139,7 +169,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     if (!identical(old.viewed, widget.viewed)) _seed();
   }
 
-  late final _drafts = _git.reviewDrafts;
+  late final _drafts = widget.state.reviewDrafts;
 
   void _redraw() {
     if (mounted) setState(() {});
@@ -241,9 +271,12 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   DiffComments? _comments() {
     final detail = widget.detail;
     if (detail == null || !detail.inlineComment) return null;
-    final pending = _pending;
+    final placed = [
+      for (final entry in _pending)
+        if (_placed(entry) case final shown?) (entry: entry, shown: shown),
+    ];
     return DiffComments(
-      comments: [for (final entry in pending) entry.shown],
+      comments: [for (final (entry: _, :shown) in placed) shown],
       draft: _draft,
       sectionId: 'pull-request:${widget.number}',
       sectionTitle: '#${widget.number}',
@@ -263,16 +296,15 @@ class _PullRequestCodeState extends State<PullRequestCode> {
           range: detail.rangeComment,
         );
         if (sent == null) return;
-        _git.setReviewDrafts(widget.number, [
-          ...pending,
-          (shown: shown, sent: sent),
+        widget.state.setReviewDrafts(widget.url, [
+          ..._pending,
+          (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);
         setState(() => _draft = null);
       },
-      onDelete: (shown) => _git.setReviewDrafts(widget.number, [
-        for (final entry in pending)
-          if (!identical(entry.shown, shown)) entry,
-      ]),
+      onDelete: (shown) => _discard(
+        placed.firstWhere((placed) => identical(placed.shown, shown)).entry,
+      ),
     );
   }
 
@@ -344,42 +376,66 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         thread,
   ];
 
+  String _shownPath(String key) =>
+      _changes.firstWhere((change) => change.path == key).shown;
+
   Widget? _footer() {
     final threads = _offDiff;
-    if (threads.isEmpty) return null;
+    final pending = [
+      for (final entry in _pending)
+        if (_placed(entry) == null) entry,
+    ];
+    if (threads.isEmpty && pending.isEmpty) return null;
     final ws = context.ws;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: WsMetrics.fsCompact,
+          fontWeight: WsMetrics.fwMedium,
+          color: ws.text,
+        ),
+      ),
+    );
+    Widget place(String path, int? line) => Padding(
+      padding: const EdgeInsets.fromLTRB(
+        WsMetrics.space3,
+        WsMetrics.space3,
+        WsMetrics.space3,
+        0,
+      ),
+      child: Text(
+        line == null ? path : '$path:$line',
+        style: monoStyle(context)
+            .copyWith(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            child: Text(
-              'Conversations not on the current diff',
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: ws.text,
-              ),
+          if (pending.isNotEmpty)
+            heading('Pending comments not on the current diff'),
+          for (final entry in pending) ...[
+            place(
+              entry.path,
+              entry.sent.position.newLine ?? entry.sent.position.oldLine,
             ),
-          ),
-          for (final thread in threads) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WsMetrics.space3,
-                WsMetrics.space3,
-                WsMetrics.space3,
-                0,
-              ),
-              child: Text(
-                thread.line == null
-                    ? thread.path
-                    : '${thread.path}:${thread.line}',
-                style: monoStyle(context)
-                    .copyWith(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+              padding: const EdgeInsets.all(WsMetrics.space3),
+              child: ReviewCommentBlock(
+                comment: entry.shown,
+                note: pendingReviewNote,
+                onDelete: () => _discard(entry),
               ),
             ),
+          ],
+          if (threads.isNotEmpty)
+            heading('Conversations not on the current diff'),
+          for (final thread in threads) ...[
+            place(thread.path, thread.line),
             _thread(thread),
           ],
         ],

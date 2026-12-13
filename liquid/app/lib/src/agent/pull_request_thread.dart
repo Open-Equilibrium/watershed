@@ -66,11 +66,12 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
 
   Future<void> _run(Future<void> Function() call, String failure) async {
     if (_busy) return;
+    final state = widget.state;
     setState(() => _busy = true);
     try {
       await call();
     } on Object catch (error) {
-      widget.state.notify(NoticeLevel.error, '$failure. $error');
+      state.notify(NoticeLevel.error, '$failure. $error');
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -101,6 +102,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         widget.thread.id,
         body,
       );
+      if (!mounted) return;
       _reply.clear();
       widget.onChanged();
     }, 'Could not reply');
@@ -112,7 +114,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
       widget.thread.id,
       resolved: !widget.thread.resolved,
     );
-    widget.onChanged();
+    if (mounted) widget.onChanged();
   }, widget.thread.resolved ? 'Could not unresolve' : 'Could not resolve');
 
   @override

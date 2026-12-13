@@ -12,11 +12,13 @@ class PullRequestComposer extends StatefulWidget {
     super.key,
     required this.state,
     required this.number,
+    required this.url,
     required this.onSent,
   });
 
   final SessionState state;
   final int number;
+  final String url;
   final VoidCallback onSent;
 
   @override
@@ -28,7 +30,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   var _verdict = BridgeReviewVerdict.comment;
   var _busy = false;
 
-  late final _drafts = widget.state.git.value.reviewDrafts;
+  late final _drafts = widget.state.reviewDrafts;
 
   @override
   void initState() {
@@ -48,7 +50,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   }
 
   List<PendingLineComment> get _pending =>
-      widget.state.git.value.reviewDrafts.value[widget.number] ?? const [];
+      _drafts.value[widget.url] ?? const [];
 
   Future<void> _send() async {
     final body = _text.text.trim();
@@ -56,30 +58,31 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
     final review =
         pending.isNotEmpty || _verdict != BridgeReviewVerdict.comment;
     if (_busy || (body.isEmpty && !review)) return;
-    final git = widget.state.git.value;
+    final PullRequestComposer(:state, :number, :url, :onSent) = widget;
+    final git = state.git.value;
     setState(() => _busy = true);
     try {
       if (!review) {
-        await git.backend.commentOnPullRequest(widget.number, body);
+        await git.backend.commentOnPullRequest(number, body);
       } else {
         await git.backend.submitPullRequestReview(
-          widget.number,
+          number,
           _verdict,
           body,
           comments: [for (final entry in pending) entry.sent],
         );
-        git.setReviewDrafts(widget.number, const []);
+        state.setReviewDrafts(url, const []);
       }
-      _text.clear();
-      widget.onSent();
-      widget.state.notify(
+      if (mounted) _text.clear();
+      onSent();
+      state.notify(
         NoticeLevel.info,
         review ? 'Review submitted.' : 'Comment added.',
       );
     } on Object catch (error) {
-      widget.state.notify(
+      state.notify(
         NoticeLevel.error,
-        'Could not send this to #${widget.number}. $error',
+        'Could not send this to #$number. $error',
       );
     }
     if (mounted) setState(() => _busy = false);
@@ -128,10 +131,8 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
                 LiquidIconButton(
                   icon: LucideIcons.trash,
                   tooltip: 'Discard pending line comments',
-                  onPressed: () => widget.state.git.value.setReviewDrafts(
-                    widget.number,
-                    const [],
-                  ),
+                  onPressed: () =>
+                      widget.state.setReviewDrafts(widget.url, const []),
                 ),
               PrimaryButton(
                 label: pending.isEmpty
