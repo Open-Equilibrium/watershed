@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use super::review_guide::ReviewGuideState;
 use super::{Git, LineCount, count, text};
 
 const FINDING_LIMIT: usize = 20;
@@ -33,12 +34,17 @@ pub struct PullRequestDetail {
     pub checks_summary: String,
     pub action: Option<String>,
     pub merge_method: String,
+    pub merge_methods: Vec<String>,
+    pub auto_merge: Option<bool>,
+    pub auto_merge_method: Option<String>,
+    pub head_sha: Option<String>,
     pub abilities: PullRequestAbilities,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestAbilities {
     pub actions: Vec<String>,
+    pub edit_comment: bool,
     pub update_methods: Vec<String>,
     pub behind_by: Option<u32>,
     pub viewed_files: Option<String>,
@@ -60,6 +66,7 @@ pub struct ThreadComment {
     pub author: Option<String>,
     pub body: String,
     pub at: String,
+    pub can_edit: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -122,6 +129,7 @@ fn thread_comment(comment: &Value) -> ThreadComment {
         author: comment["author"]["login"].as_str().map(str::to_owned),
         body: text(&comment["body"]),
         at: text(&comment["createdAt"]),
+        can_edit: comment["canEdit"] == true,
     }
 }
 
@@ -170,6 +178,7 @@ pub struct PullRequestFile {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEvent {
+    pub oid: Option<String>,
     pub at: String,
     pub kind: String,
     pub author: Option<String>,
@@ -266,6 +275,7 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
         .into_iter()
         .flatten()
         .map(|commit| TimelineEvent {
+            oid: commit["oid"].as_str().map(str::to_owned),
             at: text(&commit["committedDate"]),
             kind: "commit".to_owned(),
             author: commit["authors"][0]["login"].as_str().map(str::to_owned),
@@ -277,6 +287,7 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
         .into_iter()
         .flatten()
         .map(|comment| TimelineEvent {
+            oid: None,
             at: text(&comment["createdAt"]),
             kind: if comment["kind"] == "review" {
                 "review"
@@ -378,8 +389,15 @@ impl Git {
         Ok(detail(&pull, &checks))
     }
 
-    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
+    pub async fn pull_request_files(
+        &self,
+        number: u64,
+        commit: Option<&str>,
+    ) -> Result<Vec<PullRequestFile>, String> {
         let mut body = self.pull_request_reference(number).await?;
+        if let Some(commit) = commit {
+            body["commit"] = json!(commit);
+        }
         let mut patch = String::new();
         let mut omitted = Vec::new();
         for _ in 0..DIFF_PAGE_LIMIT {
@@ -547,6 +565,7 @@ impl Git {
         action: &str,
         merge_method: Option<&str>,
         update_method: Option<&str>,
+        expected_head_sha: Option<&str>,
     ) -> Result<(), String> {
         let mut payload = self.pull_request_reference(number).await?;
         payload["action"] = json!(action);
@@ -556,8 +575,45 @@ impl Git {
         if let Some(method) = update_method {
             payload["updateMethod"] = json!(method);
         }
+        if let Some(sha) = expected_head_sha {
+            payload["expectedHeadSha"] = json!(sha);
+        }
         self.client
             .call("pullRequests.runAction", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn update_comment(
+        &self,
+        number: u64,
+        comment: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        let mut payload = self.pull_request_reference(number).await?;
+        payload["commentId"] = json!(comment);
+        payload["kind"] = json!("review-comment");
+        payload["body"] = json!(body);
+        self.client
+            .call("pullRequests.updateComment", payload)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn review_guide(&self, number: u64) -> Result<ReviewGuideState, String> {
+        let reference = self.pull_request_reference(number).await?;
+        let state = self
+            .client
+            .call("pullRequests.reviewGuide", reference)
+            .await?;
+        serde_json::from_value(state)
+            .map_err(|error| format!("T3 sent a review guide Meta-Harness cannot read: {error}"))
+    }
+
+    pub async fn generate_review_guide(&self, number: u64) -> Result<(), String> {
+        let reference = self.pull_request_reference(number).await?;
+        self.client
+            .call("pullRequests.generateReviewGuide", reference)
             .await
             .map(|_| ())
     }
@@ -756,6 +812,10 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
         checks: listed,
         action: action.map(str::to_owned),
         merge_method: merge_method.to_owned(),
+        merge_methods: allowed.iter().map(|method| (*method).to_owned()).collect(),
+        auto_merge: pull["autoMergeEnabled"].as_bool(),
+        auto_merge_method: pull["autoMergeMethod"].as_str().map(str::to_owned),
+        head_sha: pull["headSha"].as_str().map(str::to_owned),
         abilities,
     }
 }
@@ -795,6 +855,7 @@ fn abilities(pull: &Value, state: &str) -> PullRequestAbilities {
     }
     PullRequestAbilities {
         actions,
+        edit_comment: capabilities["edit"]["comment"] == true,
         update_methods: if behind {
             granted("updateMethods")
         } else {

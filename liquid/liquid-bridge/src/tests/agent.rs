@@ -964,7 +964,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     assert!(git.resolve_pull_request("#1".to_owned()).is_err());
     assert!(git.check_out_pull_request("#1".to_owned(), false).is_err());
-    assert!(git.pull_request_files(1).is_err());
+    assert!(git.pull_request_files(1, None).is_err());
     assert!(git.pull_request_timeline(1).is_err());
     for verdict in [
         BridgeReviewVerdict::Comment,

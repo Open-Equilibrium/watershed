@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 15;
+pub const API_VERSION: u32 = 16;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -425,9 +425,13 @@ pub(crate) enum GitCall {
         action: String,
         merge_method: Option<String>,
         update_method: Option<String>,
+        expected_head_sha: Option<String>,
     },
     PullRequestWorktree(String),
-    PullRequestFiles(u64),
+    PullRequestFiles {
+        number: u64,
+        commit: Option<String>,
+    },
     PullRequestTimeline(u64),
     SubmitReview {
         number: u64,
@@ -451,6 +455,13 @@ pub(crate) enum GitCall {
         thread: String,
         resolved: bool,
     },
+    UpdateComment {
+        number: u64,
+        comment: String,
+        body: String,
+    },
+    ReviewGuide(u64),
+    GenerateReviewGuide(u64),
     PullRequestViewed(u64),
     SetPullRequestViewed {
         number: u64,

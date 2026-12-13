@@ -343,6 +343,11 @@ pub struct BridgePullRequestDetail {
     pub checks_summary: String,
     pub action: Option<String>,
     pub merge_method: String,
+    pub merge_methods: Vec<String>,
+    pub auto_merge: Option<bool>,
+    pub auto_merge_method: Option<String>,
+    pub head_sha: Option<String>,
+    pub edit_comment: bool,
     pub fix_prompt: String,
     pub resolve_prompt: String,
     pub actions: Vec<String>,
@@ -373,6 +378,67 @@ pub struct BridgeThreadComment {
     pub author: Option<String>,
     pub body: String,
     pub at: String,
+    pub can_edit: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewGuide {
+    pub guide: Option<BridgeGuide>,
+    pub run: Option<BridgeGuideRun>,
+    pub current_head_sha: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuide {
+    pub head_sha: String,
+    pub generated_at: String,
+    pub stops: Vec<BridgeGuideStop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuideStop {
+    pub title: String,
+    pub summary: String,
+    pub attention_kind: Option<String>,
+    pub attention_note: Option<String>,
+    pub excerpts: Vec<BridgeGuideExcerpt>,
+    pub files: Vec<BridgeGuideFile>,
+    pub notes: Vec<BridgeGuideNote>,
+    pub questions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuideExcerpt {
+    pub key: String,
+    pub path: String,
+    pub side: String,
+    pub start: i64,
+    pub end: i64,
+    pub caption: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuideFile {
+    pub key: String,
+    pub path: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuideNote {
+    pub key: String,
+    pub path: String,
+    pub line: i64,
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGuideRun {
+    pub failed: bool,
+    pub head_sha: String,
+    pub at: String,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -429,6 +495,7 @@ pub struct BridgePullRequestFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTimelineEvent {
+    pub oid: Option<String>,
     pub at: String,
     pub kind: String,
     pub author: Option<String>,
@@ -834,10 +901,14 @@ impl GitCheckout {
         Ok(convert::pull_request_detail(detail))
     }
 
-    pub fn pull_request_files(&self, number: i64) -> Result<Vec<BridgePullRequestFile>, String> {
+    pub fn pull_request_files(
+        &self,
+        number: i64,
+        commit: Option<String>,
+    ) -> Result<Vec<BridgePullRequestFile>, String> {
         let files = run(self
             .git
-            .pull_request_files(u64::try_from(number).unwrap_or_default()))?;
+            .pull_request_files(u64::try_from(number).unwrap_or_default(), commit.as_deref()))?;
         Ok(files.into_iter().map(convert::pull_request_file).collect())
     }
 
@@ -918,6 +989,30 @@ impl GitCheckout {
             .resolve_thread(u64::try_from(number).unwrap_or_default(), &thread, resolved))
     }
 
+    pub fn update_pull_request_comment(
+        &self,
+        number: i64,
+        comment: String,
+        body: String,
+    ) -> Result<(), String> {
+        run(self
+            .git
+            .update_comment(u64::try_from(number).unwrap_or_default(), &comment, &body))
+    }
+
+    pub fn review_guide(&self, number: i64) -> Result<BridgeReviewGuide, String> {
+        let guide = run(self
+            .git
+            .review_guide(u64::try_from(number).unwrap_or_default()))?;
+        Ok(convert::review_guide(guide))
+    }
+
+    pub fn generate_review_guide(&self, number: i64) -> Result<(), String> {
+        run(self
+            .git
+            .generate_review_guide(u64::try_from(number).unwrap_or_default()))
+    }
+
     pub fn pull_request_viewed(&self, number: i64) -> Result<Vec<BridgeFileViewed>, String> {
         let files = run(self
             .git
@@ -957,12 +1052,14 @@ impl GitCheckout {
         action: String,
         merge_method: Option<String>,
         update_method: Option<String>,
+        expected_head_sha: Option<String>,
     ) -> Result<(), String> {
         run(self.git.run_pull_request_action(
             u64::try_from(number).unwrap_or_default(),
             &action,
             merge_method.as_deref(),
             update_method.as_deref(),
+            expected_head_sha.as_deref(),
         ))
     }
 

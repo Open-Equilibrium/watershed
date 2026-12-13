@@ -1,11 +1,11 @@
 use meta_harness_core::{
-    AgentEvent, Automation, ChatItem, Context, FileAsset, GitStatus, Group, HostResources,
-    ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace,
-    PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, ReviewThread,
-    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits,
-    visible, visible_lines, visible_name,
+    AgentEvent, Automation, ChatItem, Context, FileAsset, GitStatus, Group, GuideRun, GuideStop,
+    HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice,
+    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState,
+    ReviewThread, RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange,
+    ThreadComment, ThreadEvent, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage,
+    UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -21,9 +21,10 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
-    BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewThread, BridgeThreadComment,
-    BridgeTimelineEvent,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
+    BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
+    BridgePullRequestDetail, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewGuide,
+    BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
 use crate::api::session::{
     BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadChange,
@@ -564,6 +565,11 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         checks_summary: detail.checks_summary,
         action: detail.action,
         merge_method: detail.merge_method,
+        merge_methods: detail.merge_methods,
+        auto_merge: detail.auto_merge,
+        auto_merge_method: detail.auto_merge_method,
+        head_sha: detail.head_sha,
+        edit_comment: detail.abilities.edit_comment,
         fix_prompt,
         resolve_prompt,
         actions: detail.abilities.actions,
@@ -583,6 +589,91 @@ pub(crate) fn thread_comment(comment: ThreadComment) -> BridgeThreadComment {
         author: comment.author.as_deref().map(visible_name),
         body: visible_lines(&comment.body),
         at: comment.at,
+        can_edit: comment.can_edit,
+    }
+}
+
+pub(crate) fn review_guide(state: ReviewGuideState) -> BridgeReviewGuide {
+    BridgeReviewGuide {
+        guide: state.guide.map(|guide| BridgeGuide {
+            head_sha: guide.head_sha,
+            generated_at: guide.generated_at,
+            stops: guide.stops.into_iter().map(guide_stop).collect(),
+        }),
+        run: state.run.map(|run| match run {
+            GuideRun::Running {
+                head_sha,
+                started_at,
+            } => BridgeGuideRun {
+                failed: false,
+                head_sha,
+                at: started_at,
+                detail: None,
+            },
+            GuideRun::Failed {
+                head_sha,
+                failed_at,
+                detail,
+            } => BridgeGuideRun {
+                failed: true,
+                head_sha,
+                at: failed_at,
+                detail: detail.as_deref().map(visible_lines),
+            },
+        }),
+        current_head_sha: state.current_head_sha,
+    }
+}
+
+fn guide_stop(stop: GuideStop) -> BridgeGuideStop {
+    BridgeGuideStop {
+        title: visible_name(&stop.title),
+        summary: visible_lines(&stop.summary),
+        attention_kind: stop
+            .attention
+            .as_ref()
+            .map(|attention| attention.kind.clone()),
+        attention_note: stop
+            .attention
+            .as_ref()
+            .map(|attention| visible_lines(&attention.note)),
+        excerpts: stop
+            .excerpts
+            .into_iter()
+            .map(|excerpt| BridgeGuideExcerpt {
+                path: visible_name(&excerpt.path),
+                key: excerpt.path,
+                side: excerpt.side,
+                start: int(excerpt.start),
+                end: int(excerpt.end),
+                caption: visible_lines(&excerpt.caption),
+            })
+            .collect(),
+        files: stop
+            .files
+            .into_iter()
+            .map(|file| BridgeGuideFile {
+                path: visible_name(&file.path),
+                key: file.path,
+                note: file.note.as_deref().map(visible_lines),
+            })
+            .collect(),
+        notes: stop
+            .notes
+            .into_iter()
+            .map(|note| BridgeGuideNote {
+                path: visible_name(&note.path),
+                key: note.path,
+                line: int(note.line),
+                title: visible_name(&note.title),
+                body: visible_lines(&note.body),
+            })
+            .collect(),
+        questions: stop
+            .questions
+            .iter()
+            .map(|question| visible_lines(question))
+            .collect(),
     }
 }
 
@@ -621,6 +712,7 @@ pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile 
 
 pub(crate) fn timeline_event(event: TimelineEvent) -> BridgeTimelineEvent {
     BridgeTimelineEvent {
+        oid: event.oid,
         at: event.at,
         kind: event.kind,
         author: event.author.map(|author| visible_name(&author)),

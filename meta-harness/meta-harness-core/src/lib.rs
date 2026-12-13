@@ -56,6 +56,10 @@ pub use git::{
     PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
     ThreadComment, TimelineEvent,
 };
+pub use git::{
+    GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
+    ReviewGuideState,
+};
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,

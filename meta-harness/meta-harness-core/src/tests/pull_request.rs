@@ -7,9 +7,10 @@ use super::fake_t3::{Fake, chunk, ok};
 use super::git::checkout_in;
 use crate::git::pull_request::{files_of, timeline_of};
 use crate::git::{
-    FileViewed, Git, LineComment, LineCount, PullRequestAbilities, PullRequestCheck,
-    PullRequestDetail, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
-    ReviewVerdict, ThreadComment,
+    FileViewed, Git, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop,
+    LineComment, LineCount, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
+    PullRequestQuery, PullRequestSummary, ReviewGuide, ReviewGuideState, ReviewPosition,
+    ReviewThread, ReviewVerdict, ThreadComment,
 };
 
 const CWD: &str = "/repo";
@@ -46,7 +47,8 @@ fn detail(
             "mergeMethods": ["merge", "squash", "rebase"], "search": true,
             "review": {"inlineComment": true, "reply": true, "resolve": true,
                 "verdicts": ["comment", "approve", "request-changes"]},
-            "reviewers": {"request": true, "listCandidates": true}},
+            "reviewers": {"request": true, "listCandidates": true},
+            "edit": {"comment": true}},
         "viewerPermissions": {"actions": permitted, "comment": true, "resolve": true,
             "verdicts": ["comment"], "requestReviewers": true},
         "projectId": "project-1", "projectTitle": "repo", "workspaceRoot": CWD,
@@ -58,6 +60,7 @@ fn detail(
         "mergedAt": null, "closedAt": null, "reviewers": [], "labels": [],
         "checks": checks,
         "mergeCapabilities": {"merge": true, "squash": true, "rebase": false},
+        "headSha": "abc1234", "autoMergeEnabled": false, "autoMergeMethod": null,
     })
 }
 
@@ -77,6 +80,8 @@ fn replies(
         | "pullRequests.setFilesViewed"
         | "pullRequests.replyToThread"
         | "pullRequests.setThreadResolution"
+        | "pullRequests.updateComment"
+        | "pullRequests.generateReviewGuide"
         | "pullRequests.submitReview" => vec![ok(id, Value::Null)],
         "pullRequests.filesViewed" => vec![ok(
             id,
@@ -94,6 +99,21 @@ fn replies(
         "pullRequests.threadComments" => vec![ok(
             id,
             json!({"comments": [comment_json("c3", "Third")], "nextCursor": null}),
+        )],
+        "pullRequests.reviewGuide" => vec![ok(
+            id,
+            json!({"guide": {"headSha": "old", "generatedAt": "2026-12-01T10:00:00.000Z",
+                "modelSelection": {"instanceId": "codex", "model": "gpt"},
+                "stops": [{"title": "The parser", "summary": "Reads **it**.",
+                    "attention": {"kind": "risk", "note": "Unbounded."},
+                    "excerpts": [{"path": "src/a.rs", "side": "new", "start": 3, "end": 9,
+                        "caption": "The loop"}],
+                    "files": [{"path": "src/b.rs"}],
+                    "notes": [{"path": "src/a.rs", "line": 4, "title": "Name", "body": "Rename."}],
+                    "questions": ["Is it bounded?"]}]},
+                "run": {"_tag": "Running", "headSha": "abc1234",
+                    "startedAt": "2026-12-02T10:00:00.000Z"},
+                "currentHeadSha": "abc1234"}),
         )],
         "git.preparePullRequestThread" => vec![ok(
             id,
@@ -158,8 +178,13 @@ async fn the_card_reads_the_pull_request_its_checks_and_the_action_it_offers() {
             checks_summary: "1 of 2 failing".to_owned(),
             action: Some("fix".to_owned()),
             merge_method: "merge".to_owned(),
+            merge_methods: vec!["merge".to_owned(), "squash".to_owned()],
+            auto_merge: Some(false),
+            auto_merge_method: None,
+            head_sha: Some("abc1234".to_owned()),
             abilities: PullRequestAbilities {
                 actions: vec!["merge".to_owned(), "ready".to_owned()],
+                edit_comment: true,
                 update_methods: Vec::new(),
                 behind_by: None,
                 viewed_files: None,
@@ -256,14 +281,19 @@ async fn the_card_merges_with_its_selected_method_and_checks_out_a_fix_worktree(
         &json!([]),
     );
     let (fake, git) = card(pull, github()).await;
-    git.run_pull_request_action(42, "merge", Some("squash"), None)
+    git.run_pull_request_action(42, "merge", Some("squash"), None, Some("abc1234"))
+        .await
+        .unwrap();
+    git.run_pull_request_action(42, "revert", None, None, None)
         .await
         .unwrap();
     assert_eq!(
         fake.payloads("pullRequests.runAction"),
         vec![
             json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
-            "action": "merge", "mergeMethod": "squash"})
+            "action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc1234"}),
+            json!({"projectId": "project-1", "repository": "owner/repo", "number": 42,
+            "action": "revert"}),
         ]
     );
     assert_eq!(
@@ -392,6 +422,8 @@ fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() 
         ["commit", "review", "comment"]
     );
     assert_eq!(events[0].text, "Fix tests");
+    assert_eq!(events[0].oid.as_deref(), Some("abc"));
+    assert_eq!(events[1].oid, None);
     assert_eq!(events[0].author.as_deref(), Some("ann"));
     assert_eq!(events[1].state.as_deref(), Some("APPROVED"));
     assert_eq!(events[2].text, "Looks good");
@@ -415,6 +447,10 @@ fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {
         checks_summary: String::new(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
+        merge_methods: Vec::new(),
+        auto_merge: None,
+        auto_merge_method: None,
+        head_sha: None,
         abilities: PullRequestAbilities::default(),
     }
 }
@@ -454,7 +490,7 @@ fn the_fix_prompt_without_a_failing_check_says_so_and_a_merge_request_is_named_a
 
 fn comment_json(id: &str, body: &str) -> Value {
     json!({"id": id, "author": {"login": "ann", "name": null, "avatarUrl": null}, "body": body,
-        "createdAt": "2026-12-01T10:00:00.000Z", "url": null})
+        "createdAt": "2026-12-01T10:00:00.000Z", "url": null, "canEdit": id == "c1"})
 }
 
 fn thread_json() -> Value {
@@ -495,6 +531,7 @@ async fn the_tab_reads_what_the_viewer_may_do_and_how_a_branch_behind_its_base_u
                 "close".to_owned(),
                 "update-branch".to_owned()
             ],
+            edit_comment: true,
             update_methods: vec!["merge".to_owned()],
             behind_by: Some(2),
             viewed_files: Some("host".to_owned()),
@@ -513,7 +550,7 @@ async fn the_tab_reads_what_the_viewer_may_do_and_how_a_branch_behind_its_base_u
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tab_updates_the_branch_with_the_method_chosen() {
     let (fake, git) = card(open_pull(true), github()).await;
-    git.run_pull_request_action(42, "update-branch", None, Some("rebase"))
+    git.run_pull_request_action(42, "update-branch", None, Some("rebase"), None)
         .await
         .unwrap();
     assert_eq!(
@@ -567,6 +604,7 @@ async fn review_threads_are_read_with_their_comments_and_can_be_answered_resolve
         author: Some("ann".to_owned()),
         body: body.to_owned(),
         at: "2026-12-01T10:00:00.000Z".to_owned(),
+        can_edit: id == "c1",
     };
     assert_eq!(
         git.pull_request_threads(42).await.unwrap(),
@@ -591,6 +629,7 @@ async fn review_threads_are_read_with_their_comments_and_can_be_answered_resolve
     );
     git.reply_to_thread(42, "t1", "Done").await.unwrap();
     git.resolve_thread(42, "t1", true).await.unwrap();
+    git.update_comment(42, "c1", "Renamed").await.unwrap();
     let reference = json!({"projectId": "project-1", "repository": "owner/repo", "number": 42});
     let with = |extra: Value| {
         let mut payload = reference.clone();
@@ -611,6 +650,12 @@ async fn review_threads_are_read_with_their_comments_and_can_be_answered_resolve
     assert_eq!(
         fake.payloads("pullRequests.setThreadResolution"),
         vec![with(json!({"threadId": "t1", "resolved": true}))]
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.updateComment"),
+        vec![with(
+            json!({"commentId": "c1", "kind": "review-comment", "body": "Renamed"})
+        )]
     );
 }
 
@@ -651,5 +696,55 @@ async fn a_review_carries_its_line_comments_as_t3_positions() {
                     "body": "Gone"},
             ]})
         ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_review_guide_is_read_with_its_stops_and_run_and_is_started_on_the_host() {
+    let (fake, git) = card(open_pull(false), github()).await;
+    assert_eq!(
+        git.review_guide(42).await.unwrap(),
+        ReviewGuideState {
+            guide: Some(ReviewGuide {
+                head_sha: "old".to_owned(),
+                generated_at: "2026-12-01T10:00:00.000Z".to_owned(),
+                stops: vec![GuideStop {
+                    title: "The parser".to_owned(),
+                    summary: "Reads **it**.".to_owned(),
+                    attention: Some(GuideAttention {
+                        kind: "risk".to_owned(),
+                        note: "Unbounded.".to_owned(),
+                    }),
+                    excerpts: vec![GuideExcerpt {
+                        path: "src/a.rs".to_owned(),
+                        side: "new".to_owned(),
+                        start: 3,
+                        end: 9,
+                        caption: "The loop".to_owned(),
+                    }],
+                    files: vec![GuideFile {
+                        path: "src/b.rs".to_owned(),
+                        note: None,
+                    }],
+                    notes: vec![GuideNote {
+                        path: "src/a.rs".to_owned(),
+                        line: 4,
+                        title: "Name".to_owned(),
+                        body: "Rename.".to_owned(),
+                    }],
+                    questions: vec!["Is it bounded?".to_owned()],
+                }],
+            }),
+            run: Some(GuideRun::Running {
+                head_sha: "abc1234".to_owned(),
+                started_at: "2026-12-02T10:00:00.000Z".to_owned(),
+            }),
+            current_head_sha: Some("abc1234".to_owned()),
+        }
+    );
+    git.generate_review_guide(42).await.unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.generateReviewGuide"),
+        vec![json!({"projectId": "project-1", "repository": "owner/repo", "number": 42})]
     );
 }

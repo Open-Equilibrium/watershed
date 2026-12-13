@@ -1,9 +1,10 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
-    GitStatus, HtmlRender, ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest,
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
-    RequestId, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep, ThreadComment,
-    ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
+    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
+    ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest, PullRequestCheck,
+    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId,
+    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep,
+    ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -12,9 +13,9 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeLineSide, BridgePullRequestCheck,
-    BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition, BridgeTimelineEvent,
-    review_position,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide,
+    BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition,
+    BridgeTimelineEvent, review_position,
 };
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
 use crate::convert;
@@ -419,6 +420,7 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
         }
     );
     let event = convert::timeline_event(TimelineEvent {
+        oid: None,
         at: "2026-12-01T10:00:00.000Z".to_owned(),
         kind: "review".to_owned(),
         author: Some("octo\u{200b}".to_owned()),
@@ -428,6 +430,7 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
     assert_eq!(
         event,
         BridgeTimelineEvent {
+            oid: None,
             at: "2026-12-01T10:00:00.000Z".to_owned(),
             kind: "review".to_owned(),
             author: Some("octo<U+200B>".to_owned()),
@@ -498,8 +501,24 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         checks_summary: "1 of 1 failing".to_owned(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
-        abilities: meta_harness_core::PullRequestAbilities::default(),
+        merge_methods: vec!["merge".to_owned(), "squash".to_owned()],
+        auto_merge: Some(false),
+        auto_merge_method: None,
+        head_sha: Some("abc1234".to_owned()),
+        abilities: meta_harness_core::PullRequestAbilities {
+            edit_comment: true,
+            ..Default::default()
+        },
     });
+    assert_eq!(detail.merge_methods, ["merge", "squash"]);
+    assert_eq!(
+        (
+            detail.auto_merge,
+            detail.head_sha.as_deref(),
+            detail.edit_comment
+        ),
+        (Some(false), Some("abc1234"), true)
+    );
     assert_eq!(
         (detail.number, detail.files, detail.added, detail.removed),
         (42, 3, 12, 4)
@@ -541,6 +560,7 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
             author: Some("octo\u{200b}".to_owned()),
             body: "Fix\u{202e} this".to_owned(),
             at: "2026-12-01T10:00:00.000Z".to_owned(),
+            can_edit: true,
         }],
         comment_count: 1,
         more: None,
@@ -550,6 +570,85 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
     assert_eq!(thread.path, "src/<U+202E>a.rs");
     assert_eq!(thread.comments[0].author.as_deref(), Some("octo<U+200B>"));
     assert_eq!(thread.comments[0].body, "Fix<U+202E> this");
+    assert!(thread.comments[0].can_edit);
+}
+
+#[test]
+fn a_review_guide_crosses_with_hidden_characters_written_out_and_keeps_its_host_paths() {
+    let guide = convert::review_guide(ReviewGuideState {
+        guide: Some(ReviewGuide {
+            head_sha: "old".to_owned(),
+            generated_at: "2026-12-01T10:00:00.000Z".to_owned(),
+            stops: vec![GuideStop {
+                title: "The\u{202e} parser".to_owned(),
+                summary: "Reads\u{200b} it.".to_owned(),
+                attention: Some(GuideAttention {
+                    kind: "risk".to_owned(),
+                    note: "Unbounded\u{202e}.".to_owned(),
+                }),
+                excerpts: vec![GuideExcerpt {
+                    path: "src/\u{202e}a.rs".to_owned(),
+                    side: "new".to_owned(),
+                    start: 3,
+                    end: 9,
+                    caption: "The loop".to_owned(),
+                }],
+                files: vec![GuideFile {
+                    path: "src/b.rs".to_owned(),
+                    note: Some("Moved\u{200b}".to_owned()),
+                }],
+                notes: vec![GuideNote {
+                    path: "src/a.rs".to_owned(),
+                    line: 4,
+                    title: "Name".to_owned(),
+                    body: "Rename\u{202e}.".to_owned(),
+                }],
+                questions: vec!["Bounded\u{200b}?".to_owned()],
+            }],
+        }),
+        run: Some(GuideRun::Failed {
+            head_sha: "abc1234".to_owned(),
+            failed_at: "2026-12-02T10:00:00.000Z".to_owned(),
+            detail: Some("No\u{202e} model".to_owned()),
+        }),
+        current_head_sha: Some("abc1234".to_owned()),
+    });
+    let shown = guide.guide.as_ref().unwrap();
+    let stop = &shown.stops[0];
+    assert_eq!(shown.head_sha, "old");
+    assert_eq!(stop.title, "The<U+202E> parser");
+    assert_eq!(stop.summary, "Reads<U+200B> it.");
+    assert_eq!(
+        (
+            stop.attention_kind.as_deref(),
+            stop.attention_note.as_deref()
+        ),
+        (Some("risk"), Some("Unbounded<U+202E>."))
+    );
+    assert_eq!(
+        stop.excerpts,
+        [BridgeGuideExcerpt {
+            key: "src/\u{202e}a.rs".to_owned(),
+            path: "src/<U+202E>a.rs".to_owned(),
+            side: "new".to_owned(),
+            start: 3,
+            end: 9,
+            caption: "The loop".to_owned(),
+        }]
+    );
+    assert_eq!(stop.files[0].note.as_deref(), Some("Moved<U+200B>"));
+    assert_eq!(stop.notes[0].body, "Rename<U+202E>.");
+    assert_eq!(stop.questions, ["Bounded<U+200B>?"]);
+    assert_eq!(
+        guide.run,
+        Some(BridgeGuideRun {
+            failed: true,
+            head_sha: "abc1234".to_owned(),
+            at: "2026-12-02T10:00:00.000Z".to_owned(),
+            detail: Some("No<U+202E> model".to_owned()),
+        })
+    );
+    assert_eq!(guide.current_head_sha.as_deref(), Some("abc1234"));
 }
 
 #[test]

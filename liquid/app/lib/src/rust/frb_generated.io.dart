@@ -329,6 +329,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeGroupUnit dco_decode_box_autoadd_bridge_group_unit(dynamic raw);
 
   @protected
+  BridgeGuide dco_decode_box_autoadd_bridge_guide(dynamic raw);
+
+  @protected
+  BridgeGuideRun dco_decode_box_autoadd_bridge_guide_run(dynamic raw);
+
+  @protected
   BridgeHandoff dco_decode_box_autoadd_bridge_handoff(dynamic raw);
 
   @protected
@@ -766,6 +772,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeGroupUnit dco_decode_bridge_group_unit(dynamic raw);
 
   @protected
+  BridgeGuide dco_decode_bridge_guide(dynamic raw);
+
+  @protected
+  BridgeGuideExcerpt dco_decode_bridge_guide_excerpt(dynamic raw);
+
+  @protected
+  BridgeGuideFile dco_decode_bridge_guide_file(dynamic raw);
+
+  @protected
+  BridgeGuideNote dco_decode_bridge_guide_note(dynamic raw);
+
+  @protected
+  BridgeGuideRun dco_decode_bridge_guide_run(dynamic raw);
+
+  @protected
+  BridgeGuideStop dco_decode_bridge_guide_stop(dynamic raw);
+
+  @protected
   BridgeHandoff dco_decode_bridge_handoff(dynamic raw);
 
   @protected
@@ -1097,6 +1121,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewComment dco_decode_bridge_review_comment(dynamic raw);
+
+  @protected
+  BridgeReviewGuide dco_decode_bridge_review_guide(dynamic raw);
 
   @protected
   BridgeReviewPosition dco_decode_bridge_review_position(dynamic raw);
@@ -1482,6 +1509,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeGroup> dco_decode_list_bridge_group(dynamic raw);
+
+  @protected
+  List<BridgeGuideExcerpt> dco_decode_list_bridge_guide_excerpt(dynamic raw);
+
+  @protected
+  List<BridgeGuideFile> dco_decode_list_bridge_guide_file(dynamic raw);
+
+  @protected
+  List<BridgeGuideNote> dco_decode_list_bridge_guide_note(dynamic raw);
+
+  @protected
+  List<BridgeGuideStop> dco_decode_list_bridge_guide_stop(dynamic raw);
 
   @protected
   List<BridgeHandoffOption> dco_decode_list_bridge_handoff_option(dynamic raw);
@@ -1897,6 +1936,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGroupUnit? dco_decode_opt_box_autoadd_bridge_group_unit(dynamic raw);
+
+  @protected
+  BridgeGuide? dco_decode_opt_box_autoadd_bridge_guide(dynamic raw);
+
+  @protected
+  BridgeGuideRun? dco_decode_opt_box_autoadd_bridge_guide_run(dynamic raw);
 
   @protected
   BridgeHandoff? dco_decode_opt_box_autoadd_bridge_handoff(dynamic raw);
@@ -2334,6 +2379,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGroupUnit sse_decode_box_autoadd_bridge_group_unit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGuide sse_decode_box_autoadd_bridge_guide(SseDeserializer deserializer);
+
+  @protected
+  BridgeGuideRun sse_decode_box_autoadd_bridge_guide_run(
     SseDeserializer deserializer,
   );
 
@@ -2889,6 +2942,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeGroupUnit sse_decode_bridge_group_unit(SseDeserializer deserializer);
 
   @protected
+  BridgeGuide sse_decode_bridge_guide(SseDeserializer deserializer);
+
+  @protected
+  BridgeGuideExcerpt sse_decode_bridge_guide_excerpt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGuideFile sse_decode_bridge_guide_file(SseDeserializer deserializer);
+
+  @protected
+  BridgeGuideNote sse_decode_bridge_guide_note(SseDeserializer deserializer);
+
+  @protected
+  BridgeGuideRun sse_decode_bridge_guide_run(SseDeserializer deserializer);
+
+  @protected
+  BridgeGuideStop sse_decode_bridge_guide_stop(SseDeserializer deserializer);
+
+  @protected
   BridgeHandoff sse_decode_bridge_handoff(SseDeserializer deserializer);
 
   @protected
@@ -3314,6 +3387,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewComment sse_decode_bridge_review_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeReviewGuide sse_decode_bridge_review_guide(
     SseDeserializer deserializer,
   );
 
@@ -3837,6 +3915,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeGroup> sse_decode_list_bridge_group(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeGuideExcerpt> sse_decode_list_bridge_guide_excerpt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeGuideFile> sse_decode_list_bridge_guide_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeGuideNote> sse_decode_list_bridge_guide_note(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeGuideStop> sse_decode_list_bridge_guide_stop(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeHandoffOption> sse_decode_list_bridge_handoff_option(
@@ -4412,6 +4510,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeGuide? sse_decode_opt_box_autoadd_bridge_guide(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGuideRun? sse_decode_opt_box_autoadd_bridge_guide_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeHandoff? sse_decode_opt_box_autoadd_bridge_handoff(
     SseDeserializer deserializer,
   );
@@ -4950,6 +5058,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_group_unit(
     BridgeGroupUnit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_guide(
+    BridgeGuide self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_guide_run(
+    BridgeGuideRun self,
     SseSerializer serializer,
   );
 
@@ -5710,6 +5830,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_guide(BridgeGuide self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_guide_excerpt(
+    BridgeGuideExcerpt self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_guide_file(
+    BridgeGuideFile self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_guide_note(
+    BridgeGuideNote self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_guide_run(
+    BridgeGuideRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_guide_stop(
+    BridgeGuideStop self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_handoff(BridgeHandoff self, SseSerializer serializer);
 
   @protected
@@ -6273,6 +6426,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_review_comment(
     BridgeReviewComment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_review_guide(
+    BridgeReviewGuide self,
     SseSerializer serializer,
   );
 
@@ -6966,6 +7125,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_group(
     List<BridgeGroup> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_guide_excerpt(
+    List<BridgeGuideExcerpt> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_guide_file(
+    List<BridgeGuideFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_guide_note(
+    List<BridgeGuideNote> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_guide_stop(
+    List<BridgeGuideStop> self,
     SseSerializer serializer,
   );
 
@@ -7704,6 +7887,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_group_unit(
     BridgeGroupUnit? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_guide(
+    BridgeGuide? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_guide_run(
+    BridgeGuideRun? self,
     SseSerializer serializer,
   );
 

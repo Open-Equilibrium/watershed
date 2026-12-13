@@ -1069,15 +1069,19 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             action,
             merge_method,
             update_method,
+            expected_head_sha,
         } => to(git
             .run_pull_request_action(
                 number,
                 &action,
                 merge_method.as_deref(),
                 update_method.as_deref(),
+                expected_head_sha.as_deref(),
             )
             .await?),
-        GitCall::PullRequestFiles(number) => to(git.pull_request_files(number).await?),
+        GitCall::PullRequestFiles { number, commit } => {
+            to(git.pull_request_files(number, commit.as_deref()).await?)
+        }
         GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
         GitCall::SubmitReview {
             number,
@@ -1105,6 +1109,13 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             thread,
             resolved,
         } => to(git.resolve_thread(number, &thread, resolved).await?),
+        GitCall::UpdateComment {
+            number,
+            comment,
+            body,
+        } => to(git.update_comment(number, &comment, &body).await?),
+        GitCall::ReviewGuide(number) => to(git.review_guide(number).await?),
+        GitCall::GenerateReviewGuide(number) => to(git.generate_review_guide(number).await?),
         GitCall::PullRequestViewed(number) => to(git.pull_request_viewed(number).await?),
         GitCall::SetPullRequestViewed { number, files } => {
             to(git.set_pull_request_viewed(number, files).await?)
