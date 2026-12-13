@@ -146,6 +146,62 @@ void main() {
     expectOne(find.text('Hide file tree'));
   });
 
+  testWidgets('the Code tab hides whitespace changes and test files, folds '
+      'every file and shows one commit at a time', (tester) async {
+    const spaced = BridgePullRequestFile(
+      key: 'src/b.rs',
+      path: 'src/b.rs',
+      added: 2,
+      removed: 2,
+      patch:
+          'diff --git a/src/b.rs b/src/b.rs\n'
+          '--- a/src/b.rs\n'
+          '+++ b/src/b.rs\n'
+          '@@ -1,2 +1,2 @@\n'
+          '-  indented\n'
+          '-before\n'
+          '+indented\n'
+          '+after\n',
+    );
+    final git = await pump(
+      tester,
+      files: [spaced, fileOf('test/b_test.rs')],
+      timeline: const [
+        BridgeTimelineEvent(
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
+    );
+    expectOne(find.text('indented'));
+    expectNone(find.text('  indented'));
+    expectOne(find.text('before'));
+    await tap(tester, find.text('Hide whitespace changes'));
+    expectOne(find.text('  indented'));
+
+    await tap(tester, find.text('Hide test files'));
+    expectNone(find.text('test/b_test.rs'));
+    await tap(tester, find.text('· 1 test file hidden'));
+    expectOne(find.text('test/b_test.rs'));
+
+    await tap(tester, find.text('Collapse all files'));
+    expectNone(find.text('after'));
+    await tap(tester, find.text('Expand all files'));
+    expectOne(find.text('after'));
+
+    git.commitFiles = {
+      'c1': [fileOf('src/only.rs')],
+    };
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    expect(git.calls, ['pr 7 files c1']);
+    expectOne(find.text('src/only.rs'));
+    expectNone(find.text('src/b.rs'));
+  });
+
   testWidgets('Viewed ticks a file on the host and folds it, the count reads '
       'n / m viewed, and Shift-click ticks the files between', (tester) async {
     final git = await pump(

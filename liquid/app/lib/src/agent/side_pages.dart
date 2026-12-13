@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../diff/diff_settings.dart';
 import '../session/session_state.dart';
 import '../settings_page.dart';
 import 'issues_page.dart';
@@ -18,6 +19,7 @@ class SidePage extends StatelessWidget {
     required this.onClose,
     required this.onSettings,
     required this.settings,
+    this.diffSettings,
   });
 
   final AgentPage page;
@@ -25,10 +27,15 @@ class SidePage extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<SettingsSection> onSettings;
   final ValueListenable<SettingsSection?> settings;
+  final DiffSettingsController? diffSettings;
 
   @override
   Widget build(BuildContext context) => switch (page) {
-    AgentPage.pullRequests => PullRequestsPage(state: state, onClose: onClose),
+    AgentPage.pullRequests => PullRequestsPage(
+      state: state,
+      onClose: onClose,
+      diffSettings: diffSettings,
+    ),
     AgentPage.issues => IssuesPage(state: state, onClose: onClose),
     AgentPage.workflows => WorkflowsPage(
       state: state,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_settings.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -17,10 +18,12 @@ class PullRequestsPage extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
+    this.diffSettings,
   });
 
   final SessionState state;
   final VoidCallback onClose;
+  final DiffSettingsController? diffSettings;
 
   @override
   State<PullRequestsPage> createState() => _PullRequestsPageState();
@@ -308,6 +311,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
             pr: pr,
             detail: snapshot.data,
             onRefresh: () => _refreshDetail(pr.number),
+            diffSettings: widget.diffSettings,
           );
         },
       );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_settings.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -19,9 +20,10 @@ import 'pull_request_timeline.dart';
 import 'session_menus.dart';
 
 class PullRequestTab extends StatelessWidget {
-  const PullRequestTab({super.key, required this.state});
+  const PullRequestTab({super.key, required this.state, this.diffSettings});
 
   final SessionState state;
+  final DiffSettingsController? diffSettings;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
@@ -40,6 +42,7 @@ class PullRequestTab extends StatelessWidget {
             state: state,
             pr: pr,
             detail: detail,
+            diffSettings: diffSettings,
           ),
         );
       },
@@ -80,12 +83,14 @@ class PullRequestView extends StatefulWidget {
     required this.pr,
     required this.detail,
     this.onRefresh,
+    this.diffSettings,
   });
 
   final SessionState state;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
   final Future<void> Function()? onRefresh;
+  final DiffSettingsController? diffSettings;
 
   @override
   State<PullRequestView> createState() => _PullRequestViewState();
@@ -96,16 +101,22 @@ class _PullRequestViewState extends State<PullRequestView> {
   late Future<_ReadFiles> _files = _readFiles();
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
-  late Future<List<BridgeTimelineEvent>> _timeline = _readTimeline();
+  late Future<List<BridgeTimelineEvent>> _timeline;
   var _events = const <BridgeTimelineEvent>[];
   BridgeReviewGuide? _guide;
   Timer? _guidePoll;
+  String? _commit;
+  DiffSettingsController? _ownSettings;
+
+  DiffSettingsController get _diffSettings =>
+      widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
 
   GitBackend get _backend => widget.state.git.value.backend;
 
   @override
   void initState() {
     super.initState();
+    _timeline = _readTimeline()..ignore();
     unawaited(_readThreads());
     unawaited(_readGuide(watch: true));
   }
@@ -113,6 +124,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   @override
   void dispose() {
     _guidePoll?.cancel();
+    _ownSettings?.dispose();
     super.dispose();
   }
 
@@ -218,12 +230,13 @@ class _PullRequestViewState extends State<PullRequestView> {
     unawaited(_readGuide());
     setState(() {
       _files = _readFiles();
-      _timeline = _readTimeline();
+      _timeline = _readTimeline()..ignore();
     });
     await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
   }
 
   _ReadFiles? _lastFiles;
+  String? _lastCommit;
 
   Future<_ReadFiles> _readFiles() async {
     final state = widget.state;
@@ -242,12 +255,13 @@ class _PullRequestViewState extends State<PullRequestView> {
             return null;
           },
         );
+    final commit = _commit;
     final List<BridgePullRequestFile> files;
     try {
-      files = await _backend.pullRequestFiles(widget.pr.number);
+      files = await _backend.pullRequestFiles(widget.pr.number, commit: commit);
     } on Object catch (error) {
       final last = _lastFiles;
-      if (last == null) rethrow;
+      if (last == null || _lastCommit != commit) rethrow;
       if (mounted) {
         state.notify(
           NoticeLevel.error,
@@ -256,13 +270,14 @@ class _PullRequestViewState extends State<PullRequestView> {
       }
       return last;
     }
+    _lastCommit = commit;
     return _lastFiles = (files: files, viewed: await viewed, at: at);
   }
 
   void _reloadTimeline() {
     if (!mounted) return;
     setState(() {
-      _timeline = _readTimeline();
+      _timeline = _readTimeline()..ignore();
     });
   }
 
@@ -415,6 +430,17 @@ class _PullRequestViewState extends State<PullRequestView> {
                       readAt: read.at,
                       threads: _threads,
                       onThreadsChanged: _readThreads,
+                      settings: _diffSettings,
+                      commits: [
+                        for (final event in _events)
+                          if (event.kind == 'commit' && event.oid != null)
+                            event,
+                      ],
+                      commit: _commit,
+                      onCommit: (commit) => setState(() {
+                        _commit = commit;
+                        _files = _readFiles();
+                      }),
                     ),
                   ),
                 ),

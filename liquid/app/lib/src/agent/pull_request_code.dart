@@ -10,6 +10,9 @@ import '../diff/file_tile.dart';
 import '../diff/review_comment_views.dart';
 import '../diff/review_comments.dart';
 import '../diff/stacked_diff.dart';
+import '../diff/test_files.dart';
+import '../diff/whitespace.dart';
+import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
@@ -77,6 +80,8 @@ BridgeLineComment? lineCommentOf(
   );
 }
 
+const _commitPage = 10;
+
 class PullRequestCode extends StatefulWidget {
   const PullRequestCode({
     super.key,
@@ -89,6 +94,10 @@ class PullRequestCode extends StatefulWidget {
     required this.viewed,
     required this.readAt,
     required this.onThreadsChanged,
+    required this.settings,
+    this.commits = const [],
+    this.commit,
+    this.onCommit,
   });
 
   final SessionState state;
@@ -100,6 +109,10 @@ class PullRequestCode extends StatefulWidget {
   final List<BridgeFileViewed>? viewed;
   final DateTime readAt;
   final VoidCallback onThreadsChanged;
+  final DiffSettingsController settings;
+  final List<BridgeTimelineEvent> commits;
+  final String? commit;
+  final ValueChanged<String?>? onCommit;
 
   @override
   State<PullRequestCode> createState() => _PullRequestCodeState();
@@ -120,6 +133,9 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   ReviewDraft? _draft;
   final _draftText = TextEditingController();
   final _ticked = <String, DateTime?>{};
+  final _commitsShown = ValueNotifier(_commitPage);
+  var _hideWhitespace = true;
+  var _wrap = true;
 
   GitState get _git => widget.state.git.value;
 
@@ -196,6 +212,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   @override
   void dispose() {
     _drafts.removeListener(_redraw);
+    _commitsShown.dispose();
     _scroll.dispose();
     _draftText.dispose();
     super.dispose();
@@ -221,7 +238,10 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         ),
     ];
     _lines = {
-      for (final file in widget.files) file.key: parsePatch(file.patch),
+      for (final file in widget.files)
+        file.key: _hideWhitespace
+            ? ignoringWhitespace(parsePatch(file.patch))
+            : parsePatch(file.patch),
     };
     if (draft == null || ends == null) return;
     final anchor = _at(draft.path, ends.anchor);
@@ -315,7 +335,9 @@ class _PullRequestCodeState extends State<PullRequestCode> {
 
   DiffComments? _comments() {
     final detail = widget.detail;
-    if (detail == null || !detail.inlineComment) return null;
+    if (detail == null || !detail.inlineComment || widget.commit != null) {
+      return null;
+    }
     final placed = [
       for (final entry in _pending)
         if (_placed(entry) case final shown?) (entry: entry, shown: shown),
@@ -551,56 +573,208 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     );
   }
 
+  bool _testHidden(String path) =>
+      widget.settings.value.hideTestFiles && isTestFile(path);
+
+  List<BridgeFileChange> get _visible => [
+    for (final change in _changes)
+      if (!_testHidden(change.path)) change,
+  ];
+
+  void _switchWhitespace() => setState(() {
+    _hideWhitespace = !_hideWhitespace;
+    _read();
+  });
+
+  void _change(DiffSettings settings) =>
+      unawaited(widget.settings.change(settings));
+
+  Widget _scope() {
+    final commits = widget.commits.reversed.toList();
+    final picked = commits
+        .where((commit) => commit.oid == widget.commit)
+        .firstOrNull;
+    final scope = picked == null ? 'All commits' : picked.text;
+    final button = MenuButton<String?>(
+      width: 320,
+      listenable: _commitsShown,
+      onOpen: () => _commitsShown.value = _commitPage,
+      onSelected: widget.onCommit,
+      trigger: (open) => SecondaryButton(
+        icon: LucideIcons.gitCommit,
+        label: scope,
+        semanticsLabel: 'Diff scope: $scope',
+        onPressed: open,
+      ),
+      entries: (choose) {
+        final shown = commits.take(_commitsShown.value).toList();
+        final left = commits.length - shown.length;
+        return [
+          MenuRow(
+            label: 'All commits',
+            checked: widget.commit == null,
+            onTap: () => choose(null),
+          ),
+          for (final commit in shown)
+            MenuRow(
+              label: commit.text,
+              detail: commit.oid!.substring(0, math.min(7, commit.oid!.length)),
+              checked: commit.oid == widget.commit,
+              onTap: () => choose(commit.oid),
+            ),
+          if (left > 0)
+            MenuRow(
+              label: 'Show more ($left left)',
+              onTap: () => _commitsShown.value += _commitPage,
+            ),
+        ];
+      },
+    );
+    return picked == null
+        ? button
+        : Tooltip(
+            message:
+                'A comment is anchored to the whole change, so switch to All '
+                'commits to write one.',
+            child: button,
+          );
+  }
+
   Widget _toolbar() {
     final ws = context.ws;
+    final settings = widget.settings.value;
     final viewedCount = _changes
         .where((change) => _viewed[change.path] == 'viewed')
         .length;
     final environment = widget.detail?.viewedFiles == 'environment';
+    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
     final count = Text(
       '$viewedCount / ${_changes.length} viewed',
-      style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+      style: muted,
     );
+    final tests = _changes.where((change) => isTestFile(change.path)).length;
+    final visible = _visible;
+    final allCollapsed =
+        visible.isNotEmpty &&
+        visible.every((change) => _collapsed.contains(change.path));
     return Padding(
       padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-      child: Row(
-        spacing: WsMetrics.space3,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: WsMetrics.space2,
         children: [
-          DiffToggle(
-            label: _treeShown ? 'Hide file tree' : 'Show file tree',
-            on: _treeShown,
-            onTap: () => setState(() => _treeShown = !_treeShown),
+          Row(
+            spacing: WsMetrics.space3,
+            children: [
+              if (widget.commits.any((commit) => commit.oid != null)) _scope(),
+              const Spacer(),
+              if (widget.detail?.viewedFiles != null)
+                environment
+                    ? Tooltip(
+                        message:
+                            'This host keeps no shared record of which files '
+                            'you have read, so these ticks are kept by this '
+                            'agent host.',
+                        child: count,
+                      )
+                    : count,
+            ],
           ),
-          const Spacer(),
-          if (widget.detail?.viewedFiles != null)
-            environment
-                ? Tooltip(
-                    message:
-                        'This host keeps no shared record of which files you '
-                        'have read, so these ticks are kept by this agent '
-                        'host.',
-                    child: count,
-                  )
-                : count,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: WsMetrics.space3,
+            runSpacing: WsMetrics.space2,
+            children: [
+              DiffToggle(
+                label: _treeShown ? 'Hide file tree' : 'Show file tree',
+                on: _treeShown,
+                onTap: () => setState(() => _treeShown = !_treeShown),
+              ),
+              DiffToggle(
+                label: 'Hide whitespace changes',
+                on: _hideWhitespace,
+                onTap: _switchWhitespace,
+              ),
+              DiffToggle(
+                label: 'Wrap lines',
+                on: _wrap,
+                onTap: () => setState(() => _wrap = !_wrap),
+              ),
+              Segments(
+                options: const [
+                  (DiffLayout.stacked, 'Stacked'),
+                  (DiffLayout.split, 'Split'),
+                ],
+                selected: settings.layout,
+                onSelect: (layout) =>
+                    _change(settings.copyWith(layout: layout)),
+              ),
+              DiffToggle(
+                label: allCollapsed ? 'Expand all files' : 'Collapse all files',
+                on: false,
+                action: true,
+                onTap: () => setState(() {
+                  if (allCollapsed) {
+                    _collapsed.clear();
+                  } else {
+                    _collapsed.addAll(visible.map((change) => change.path));
+                  }
+                }),
+              ),
+              if (tests > 0)
+                DiffToggle(
+                  label: settings.hideTestFiles
+                      ? 'Show test files'
+                      : 'Hide test files',
+                  on: settings.hideTestFiles,
+                  onTap: () => _change(
+                    settings.copyWith(hideTestFiles: !settings.hideTestFiles),
+                  ),
+                ),
+              if (settings.hideTestFiles && tests > 0)
+                InkWell(
+                  onTap: () => _change(settings.copyWith(hideTestFiles: false)),
+                  child: Text(
+                    '· $tests test ${tests == 1 ? 'file' : 'files'} hidden',
+                    style: muted,
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    if (_changes.isEmpty) {
-      return Center(
-        child: Text('No changed files.', style: TextStyle(color: ws.textMuted)),
-      );
-    }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settings,
+    builder: (context, _) => _changes.isEmpty ? _empty() : _diff(),
+  );
+
+  Widget _empty() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (widget.commit != null) _toolbar(),
+      Expanded(
+        child: Center(
+          child: Text(
+            'No changed files.',
+            style: TextStyle(color: context.ws.textMuted),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _diff() {
+    final settings = widget.settings.value;
     final stack = StackedDiff(
-      files: _changes,
+      files: _visible,
       generation: _generation,
       load: (change) async =>
           (lines: _lines[change.path] ?? const <DiffLine>[], note: null),
-      settings: const DiffSettings(),
+      settings: DiffSettings(layout: settings.layout, wordWrap: _wrap),
       collapsed: _collapsed,
       onToggle: (path) => setState(() {
         if (!_collapsed.remove(path)) _collapsed.add(path);
