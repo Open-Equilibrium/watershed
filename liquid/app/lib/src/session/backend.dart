@@ -364,8 +364,19 @@ abstract interface class GitBackend {
     String action, {
     String? mergeMethod,
     String? updateMethod,
+    String? expectedHeadSha,
   });
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number);
+  Future<List<BridgePullRequestFile>> pullRequestFiles(
+    int number, {
+    String? commit,
+  });
+  Future<void> updatePullRequestComment(
+    int number,
+    String comment,
+    String body,
+  );
+  Future<BridgeReviewGuide> reviewGuide(int number);
+  Future<void> generateReviewGuide(int number);
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number);
   Future<void> submitPullRequestReview(
     int number,
@@ -1160,15 +1171,35 @@ class RustGitBackend implements GitBackend {
     String action, {
     String? mergeMethod,
     String? updateMethod,
+    String? expectedHeadSha,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
     updateMethod: updateMethod,
+    expectedHeadSha: expectedHeadSha,
   );
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
-      (await _git).pullRequestFiles(number: number);
+  Future<List<BridgePullRequestFile>> pullRequestFiles(
+    int number, {
+    String? commit,
+  }) async => (await _git).pullRequestFiles(number: number, commit: commit);
+  @override
+  Future<void> updatePullRequestComment(
+    int number,
+    String comment,
+    String body,
+  ) async => (await _git).updatePullRequestComment(
+    number: number,
+    comment: comment,
+    body: body,
+  );
+  @override
+  Future<BridgeReviewGuide> reviewGuide(int number) async =>
+      (await _git).reviewGuide(number: number);
+  @override
+  Future<void> generateReviewGuide(int number) async =>
+      (await _git).generateReviewGuide(number: number);
   @override
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
       (await _git).pullRequestTimeline(number: number);

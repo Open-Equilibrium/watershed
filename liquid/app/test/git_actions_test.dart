@@ -86,6 +86,8 @@ BridgePullRequestDetail detailOf({
   checksSummary: checksSummary,
   action: action,
   mergeMethod: 'squash',
+  mergeMethods: const ['squash'],
+  editComment: false,
   fixPrompt: 'Fix the checks',
   resolvePrompt: 'Resolve the conflicts',
   actions: const [],

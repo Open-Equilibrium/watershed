@@ -50,12 +50,14 @@ BridgePullRequestFile fileOf(String path) => BridgePullRequestFile(
       '+line of $path\n',
 );
 
-BridgeThreadComment commentOf(String id, String body) => BridgeThreadComment(
-  id: id,
-  author: 'ann',
-  body: body,
-  at: '2026-12-01T10:00:00.000Z',
-);
+BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
+    BridgeThreadComment(
+      id: id,
+      author: 'ann',
+      body: body,
+      at: '2026-12-01T10:00:00.000Z',
+      canEdit: canEdit,
+    );
 
 BridgeReviewThread threadOf(
   String id, {
