@@ -176,7 +176,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _discard(PendingLineComment removed) =>
-      widget.state.setReviewDrafts(widget.url, [
+      widget.state.reviewDrafts.set(widget.url, [
         for (final entry in _pending)
           if (!identical(entry, removed)) entry,
       ]);
@@ -393,7 +393,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
           range: detail.rangeComment,
         );
         if (sent == null) return;
-        widget.state.setReviewDrafts(widget.url, [
+        widget.state.reviewDrafts.set(widget.url, [
           ..._pending,
           (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);

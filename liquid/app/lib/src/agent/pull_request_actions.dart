@@ -22,12 +22,9 @@ const mergeMethodLabels = {
   'fast-forward': 'Fast-forward merge',
 };
 
-String autoMergeLabel(String? method) => switch (method) {
-  'merge' => 'Auto-merge (merge)',
-  'squash' => 'Auto-merge (squash and merge)',
-  'rebase' => 'Auto-merge (rebase and merge)',
-  'fast-forward' => 'Auto-merge (fast-forward merge)',
-  _ => 'Auto-merge',
+String autoMergeLabel(String? method) => switch (mergeMethodLabels[method]) {
+  final label? => 'Auto-merge (${label.toLowerCase()})',
+  null => 'Auto-merge',
 };
 
 String? pullRequestPrimary(BridgePullRequestDetail detail) {
@@ -144,7 +141,7 @@ String pullRequestActionFailed(String action, String singular) =>
       _ => 'Could not do this',
     };
 
-Terminology _terms(SessionState state) {
+Terminology pullRequestTerms(SessionState state) {
   final status = state.git.value.status.value;
   return status == null
       ? (singular: 'pull request', short: 'PR')
@@ -161,7 +158,7 @@ Future<void> runPullRequestActionFor(
   String? shownHead,
 }) async {
   final git = state.git.value;
-  final singular = _terms(state).singular;
+  final singular = pullRequestTerms(state).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
   try {
     await git.backend.runPullRequestAction(
@@ -289,7 +286,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   @override
   Widget build(BuildContext context) {
     final detail = widget.detail;
-    final terms = _terms(widget.state);
+    final terms = pullRequestTerms(widget.state);
     final open = detail.state == 'open';
     final primary = pullRequestPrimary(detail);
     final draftToggle =

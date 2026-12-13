@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 
 const commentMaxLength = 65536;
@@ -89,12 +90,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         comment,
   ];
 
-  Terminology get _terms {
-    final status = widget.state.git.value.status.value;
-    return status == null
-        ? (singular: 'pull request', short: 'PR')
-        : terminologyFor(status);
-  }
+  Terminology get _terms => pullRequestTerms(widget.state);
 
   Future<void> _fix(BridgePullRequestDetail detail) async {
     if (_preparing) return;

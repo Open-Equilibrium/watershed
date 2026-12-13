@@ -188,8 +188,6 @@ class SessionState {
 
   final replyDrafts = <String, String>{};
 
-  void setReviewDrafts(String url, List<PendingLineComment> drafts) =>
-      reviewDrafts.set(url, drafts);
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
