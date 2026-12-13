@@ -15993,7 +15993,6 @@ impl SseDecode for crate::api::git::BridgePullRequestDetail {
         let mut var_mergeMethod = <String>::sse_decode(deserializer);
         let mut var_fixPrompt = <String>::sse_decode(deserializer);
         let mut var_resolvePrompt = <String>::sse_decode(deserializer);
-        let mut var_headSha = <Option<String>>::sse_decode(deserializer);
         let mut var_actions = <Vec<String>>::sse_decode(deserializer);
         let mut var_updateMethods = <Vec<String>>::sse_decode(deserializer);
         let mut var_behindBy = <Option<i64>>::sse_decode(deserializer);
@@ -16022,7 +16021,6 @@ impl SseDecode for crate::api::git::BridgePullRequestDetail {
             merge_method: var_mergeMethod,
             fix_prompt: var_fixPrompt,
             resolve_prompt: var_resolvePrompt,
-            head_sha: var_headSha,
             actions: var_actions,
             update_methods: var_updateMethods,
             behind_by: var_behindBy,
@@ -25915,7 +25913,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestDetail 
             self.merge_method.into_into_dart().into_dart(),
             self.fix_prompt.into_into_dart().into_dart(),
             self.resolve_prompt.into_into_dart().into_dart(),
-            self.head_sha.into_into_dart().into_dart(),
             self.actions.into_into_dart().into_dart(),
             self.update_methods.into_into_dart().into_dart(),
             self.behind_by.into_into_dart().into_dart(),
@@ -31183,7 +31180,6 @@ impl SseEncode for crate::api::git::BridgePullRequestDetail {
         <String>::sse_encode(self.merge_method, serializer);
         <String>::sse_encode(self.fix_prompt, serializer);
         <String>::sse_encode(self.resolve_prompt, serializer);
-        <Option<String>>::sse_encode(self.head_sha, serializer);
         <Vec<String>>::sse_encode(self.actions, serializer);
         <Vec<String>>::sse_encode(self.update_methods, serializer);
         <Option<i64>>::sse_encode(self.behind_by, serializer);

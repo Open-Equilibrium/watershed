@@ -155,7 +155,6 @@ async fn the_card_reads_the_pull_request_its_checks_and_the_action_it_offers() {
             checks_summary: "1 of 2 failing".to_owned(),
             action: Some("fix".to_owned()),
             merge_method: "merge".to_owned(),
-            head_sha: None,
             abilities: PullRequestAbilities {
                 actions: vec!["merge".to_owned(), "ready".to_owned()],
                 update_methods: Vec::new(),
@@ -413,7 +412,6 @@ fn pull_request(checks: Vec<PullRequestCheck>) -> PullRequestDetail {
         checks_summary: String::new(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
-        head_sha: None,
         abilities: PullRequestAbilities::default(),
     }
 }
@@ -471,7 +469,6 @@ fn open_pull(behind: bool) -> Value {
         &["merge", "close", "update-branch", "delete-branch"],
         &json!([]),
     );
-    pull["headSha"] = json!("abc123");
     pull["capabilities"]["updateMethods"] = json!(["merge", "rebase"]);
     pull["capabilities"]["viewedFiles"] = json!("host");
     pull["capabilities"]["review"]["rangeComment"] = json!(true);
@@ -487,7 +484,6 @@ fn open_pull(behind: bool) -> Value {
 async fn the_tab_reads_what_the_viewer_may_do_and_how_a_branch_behind_its_base_updates() {
     let (_, git) = card(open_pull(true), github()).await;
     let read = git.pull_request(42).await.unwrap();
-    assert_eq!(read.head_sha.as_deref(), Some("abc123"));
     assert_eq!(
         read.abilities,
         PullRequestAbilities {

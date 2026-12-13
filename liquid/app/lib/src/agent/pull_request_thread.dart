@@ -108,9 +108,9 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         widget.thread.id,
         body,
       );
-      drafts.remove(_draft);
+      if (drafts[_draft]?.trim() == body) drafts.remove(_draft);
       if (!mounted) return;
-      _reply.clear();
+      if (_reply.text.trim() == body) _reply.clear();
       widget.onChanged();
     }, 'Could not reply');
   }

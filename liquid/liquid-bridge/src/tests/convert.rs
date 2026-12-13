@@ -498,7 +498,6 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         checks_summary: "1 of 1 failing".to_owned(),
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
-        head_sha: None,
         abilities: meta_harness_core::PullRequestAbilities::default(),
     });
     assert_eq!(

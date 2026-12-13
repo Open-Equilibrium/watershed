@@ -743,4 +743,22 @@ void main() {
     expect((last.start, last.position.newLine), (null, 20));
     semantics.dispose();
   });
+
+  testWidgets('what is typed while a reply is being sent stays', (
+    tester,
+  ) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    final reply = find.byKey(const Key('thread reply t1'));
+    final sending = git.gates['replyToPullRequestThread'] = Completer<void>();
+    await tester.enterText(reply, 'Done');
+    await tap(tester, find.byKey(const Key('thread send t1')));
+    await tester.enterText(reply, 'One more thing');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('One more thing'));
+  });
 }

@@ -165,7 +165,6 @@ pub struct BridgePullRequestDetail {
     pub merge_method: String,
     pub fix_prompt: String,
     pub resolve_prompt: String,
-    pub head_sha: Option<String>,
     pub actions: Vec<String>,
     pub update_methods: Vec<String>,
     pub behind_by: Option<i64>,

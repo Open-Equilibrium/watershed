@@ -13546,8 +13546,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 28)
-      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
     return BridgePullRequestDetail(
       number: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -13568,15 +13568,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mergeMethod: dco_decode_String(arr[16]),
       fixPrompt: dco_decode_String(arr[17]),
       resolvePrompt: dco_decode_String(arr[18]),
-      headSha: dco_decode_opt_String(arr[19]),
-      actions: dco_decode_list_String(arr[20]),
-      updateMethods: dco_decode_list_String(arr[21]),
-      behindBy: dco_decode_opt_box_autoadd_i_64(arr[22]),
-      viewedFiles: dco_decode_opt_String(arr[23]),
-      inlineComment: dco_decode_bool(arr[24]),
-      rangeComment: dco_decode_bool(arr[25]),
-      reply: dco_decode_bool(arr[26]),
-      resolve: dco_decode_bool(arr[27]),
+      actions: dco_decode_list_String(arr[19]),
+      updateMethods: dco_decode_list_String(arr[20]),
+      behindBy: dco_decode_opt_box_autoadd_i_64(arr[21]),
+      viewedFiles: dco_decode_opt_String(arr[22]),
+      inlineComment: dco_decode_bool(arr[23]),
+      rangeComment: dco_decode_bool(arr[24]),
+      reply: dco_decode_bool(arr[25]),
+      resolve: dco_decode_bool(arr[26]),
     );
   }
 
@@ -19664,7 +19663,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_mergeMethod = sse_decode_String(deserializer);
     var var_fixPrompt = sse_decode_String(deserializer);
     var var_resolvePrompt = sse_decode_String(deserializer);
-    var var_headSha = sse_decode_opt_String(deserializer);
     var var_actions = sse_decode_list_String(deserializer);
     var var_updateMethods = sse_decode_list_String(deserializer);
     var var_behindBy = sse_decode_opt_box_autoadd_i_64(deserializer);
@@ -19693,7 +19691,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mergeMethod: var_mergeMethod,
       fixPrompt: var_fixPrompt,
       resolvePrompt: var_resolvePrompt,
-      headSha: var_headSha,
       actions: var_actions,
       updateMethods: var_updateMethods,
       behindBy: var_behindBy,
@@ -26740,7 +26737,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.mergeMethod, serializer);
     sse_encode_String(self.fixPrompt, serializer);
     sse_encode_String(self.resolvePrompt, serializer);
-    sse_encode_opt_String(self.headSha, serializer);
     sse_encode_list_String(self.actions, serializer);
     sse_encode_list_String(self.updateMethods, serializer);
     sse_encode_opt_box_autoadd_i_64(self.behindBy, serializer);

@@ -596,7 +596,6 @@ class BridgePullRequestDetail {
   final String mergeMethod;
   final String fixPrompt;
   final String resolvePrompt;
-  final String? headSha;
   final List<String> actions;
   final List<String> updateMethods;
   final PlatformInt64? behindBy;
@@ -626,7 +625,6 @@ class BridgePullRequestDetail {
     required this.mergeMethod,
     required this.fixPrompt,
     required this.resolvePrompt,
-    this.headSha,
     required this.actions,
     required this.updateMethods,
     this.behindBy,
@@ -658,7 +656,6 @@ class BridgePullRequestDetail {
       mergeMethod.hashCode ^
       fixPrompt.hashCode ^
       resolvePrompt.hashCode ^
-      headSha.hashCode ^
       actions.hashCode ^
       updateMethods.hashCode ^
       behindBy.hashCode ^
@@ -692,7 +689,6 @@ class BridgePullRequestDetail {
           mergeMethod == other.mergeMethod &&
           fixPrompt == other.fixPrompt &&
           resolvePrompt == other.resolvePrompt &&
-          headSha == other.headSha &&
           actions == other.actions &&
           updateMethods == other.updateMethods &&
           behindBy == other.behindBy &&

@@ -563,7 +563,6 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         merge_method: detail.merge_method,
         fix_prompt,
         resolve_prompt,
-        head_sha: detail.head_sha,
         actions: detail.abilities.actions,
         update_methods: detail.abilities.update_methods,
         behind_by: detail.abilities.behind_by.map(int),

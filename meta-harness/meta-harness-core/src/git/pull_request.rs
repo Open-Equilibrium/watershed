@@ -33,7 +33,6 @@ pub struct PullRequestDetail {
     pub checks_summary: String,
     pub action: Option<String>,
     pub merge_method: String,
-    pub head_sha: Option<String>,
     pub abilities: PullRequestAbilities,
 }
 
@@ -757,7 +756,6 @@ fn detail(pull: &Value, checks: &Value) -> PullRequestDetail {
         checks: listed,
         action: action.map(str::to_owned),
         merge_method: merge_method.to_owned(),
-        head_sha: pull["headSha"].as_str().map(str::to_owned),
         abilities,
     }
 }
