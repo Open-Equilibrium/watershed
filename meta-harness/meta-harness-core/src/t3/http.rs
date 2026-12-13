@@ -78,10 +78,11 @@ impl Http {
         body: Option<&Value>,
     ) -> Result<Response, String> {
         let url = self.route(path)?;
-        let mut response = self.send(&method, &url, body).await?;
+        let token = self.bearer().await?;
+        let mut response = self.send(&method, &url, body, &token).await?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            *self.token.lock().await = None;
-            response = self.send(&method, &url, body).await?;
+            let token = self.bearer_after(&token).await?;
+            response = self.send(&method, &url, body, &token).await?;
         }
         let status = response.status();
         if status.is_success() {
@@ -98,8 +99,8 @@ impl Http {
         method: &Method,
         url: &Url,
         body: Option<&Value>,
+        token: &str,
     ) -> Result<Response, String> {
-        let token = self.bearer().await?;
         let mut request = self
             .client
             .request(method.clone(), url.clone())
@@ -127,30 +128,24 @@ impl Http {
 
     pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
         let mut url = self.route(&format!("/api/preview/tunnel?port={port}"))?;
-        url.set_scheme("ws")
+        let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+        url.set_scheme(scheme)
             .map_err(|()| "T3's address cannot carry a WebSocket.".to_owned())?;
         let token = self.bearer().await?;
-        let mut request = url
-            .as_str()
-            .into_client_request()
-            .map_err(|e| format!("T3's preview tunnel address is not valid: {e}"))?;
-        request.headers_mut().insert(
-            "authorization",
-            format!("Bearer {token}")
-                .parse()
-                .map_err(|_| "The T3 token is no header value.".to_owned())?,
-        );
-        match tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request)).await {
-            Err(_) => Err("T3 did not open the preview tunnel in time.".to_owned()),
-            Ok(Ok((socket, _))) => Ok(socket),
-            Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => {
-                if response.status() == StatusCode::UNAUTHORIZED {
-                    *self.token.lock().await = None;
-                }
-                Err(tunnel_refusal(port, &response))
-            }
-            Ok(Err(error)) => Err(format!("T3 did not open the preview tunnel: {error}")),
+        let mut opened = open_tunnel(&url, &token).await?;
+        if matches!(&opened, Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED) {
+            let token = self.bearer_after(&token).await?;
+            opened = open_tunnel(&url, &token).await?;
         }
+        opened.map_err(|refusal| tunnel_refusal(port, &refusal))
+    }
+
+    async fn bearer_after(&self, refused: &str) -> Result<String, String> {
+        self.token
+            .lock()
+            .await
+            .take_if(|current| current.as_str() == refused);
+        self.bearer().await
     }
 
     async fn bearer(&self) -> Result<String, String> {
@@ -161,6 +156,28 @@ impl Http {
         let fresh = (self.issue)().await?;
         *token = Some(fresh.clone());
         Ok(fresh)
+    }
+}
+
+async fn open_tunnel(
+    url: &Url,
+    token: &str,
+) -> Result<Result<Socket, Box<WsResponse<Option<Vec<u8>>>>>, String> {
+    let mut request = url
+        .as_str()
+        .into_client_request()
+        .map_err(|e| format!("T3's preview tunnel address is not valid: {e}"))?;
+    request.headers_mut().insert(
+        "authorization",
+        format!("Bearer {token}")
+            .parse()
+            .map_err(|_| "The T3 token is no header value.".to_owned())?,
+    );
+    match tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request)).await {
+        Err(_) => Err("T3 did not open the preview tunnel in time.".to_owned()),
+        Ok(Ok((socket, _))) => Ok(Ok(socket)),
+        Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => Ok(Err(response)),
+        Ok(Err(error)) => Err(format!("T3 did not open the preview tunnel: {error}")),
     }
 }
 
@@ -249,6 +266,103 @@ mod tests {
         assert_eq!(answer, json!({}));
         assert_eq!(server.await.unwrap(), ["stale", "fresh"]);
         assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+
+    const REFUSED: &str =
+        "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const ANSWERED: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+
+    fn numbered_sessions() -> (Arc<AtomicUsize>, Issue) {
+        let issued = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&issued);
+        let issue: Issue = Arc::new(move || {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { Ok(format!("session-{n}")) })
+        });
+        (issued, issue)
+    }
+
+    async fn asked(listener: &tokio::net::TcpListener) -> (tokio::net::TcpStream, String) {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = vec![0u8; 16384];
+        let read = socket.read(&mut request).await.unwrap();
+        let text = String::from_utf8_lossy(&request[..read]).into_owned();
+        (socket, text)
+    }
+
+    #[tokio::test]
+    async fn a_late_refusal_of_an_old_session_keeps_the_new_one() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (issued, issue) = numbered_sessions();
+        let http = Http::new(&origin, issue).unwrap();
+        let server = async {
+            let (mut first, _) = asked(&listener).await;
+            let (mut late, _) = asked(&listener).await;
+            first.write_all(REFUSED.as_bytes()).await.unwrap();
+            let (mut repeated, _) = asked(&listener).await;
+            repeated.write_all(ANSWERED.as_bytes()).await.unwrap();
+            drop((first, repeated));
+            late.write_all(REFUSED.as_bytes()).await.unwrap();
+            drop(late);
+            let (mut again, text) = asked(&listener).await;
+            again.write_all(ANSWERED.as_bytes()).await.unwrap();
+            text
+        };
+        let body = json!({});
+        let (text, one, two) = tokio::join!(
+            server,
+            http.post("/api/ping", &body),
+            http.post("/api/ping", &body)
+        );
+        assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
+        assert!(text.contains("Bearer session-1"), "{text}");
+        assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_preview_tunnel_whose_session_is_refused_opens_with_a_new_one() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (issued, issue) = numbered_sessions();
+        let http = Http::new(&origin, issue).unwrap();
+        let server = async {
+            let (mut socket, _) = asked(&listener).await;
+            socket.write_all(REFUSED.as_bytes()).await.unwrap();
+            drop(socket);
+            let (socket, _) = listener.accept().await.unwrap();
+            tokio_tungstenite::accept_async(socket).await
+        };
+        let (served, opened) = tokio::join!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), server),
+            http.tunnel(3000)
+        );
+        assert!(opened.is_ok(), "{:?}", opened.err());
+        assert!(served.unwrap().is_ok());
+        assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_preview_tunnel_never_sends_its_session_in_the_clear_to_an_https_address() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("https://{}", listener.local_addr().unwrap());
+        let (_, issue) = numbered_sessions();
+        let http = Http::new(&origin, issue).unwrap();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut sent = Vec::new();
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_millis(300),
+                socket.read_to_end(&mut sent),
+            )
+            .await;
+            String::from_utf8_lossy(&sent).into_owned()
+        });
+        let opened =
+            tokio::time::timeout(std::time::Duration::from_secs(2), http.tunnel(3000)).await;
+        assert!(!matches!(opened, Ok(Ok(_))));
+        let sent = tokio::time::timeout(std::time::Duration::from_secs(2), seen).await;
+        assert!(!matches!(sent, Ok(Ok(text)) if text.to_lowercase().contains("bearer")));
     }
 
     const KEY_SHARE_EXTENSION: u16 = 0x0033;
