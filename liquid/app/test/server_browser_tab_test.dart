@@ -164,6 +164,41 @@ void main() {
     expect(session.browserInputs.last['deltaY'], greaterThan(0));
   });
 
+  testWidgets(
+    'a drag released over the letterbox still lets go of the page, and a '
+    'click there reaches no page',
+    (tester) async {
+      await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+      await hear(tester, [
+        message({'type': 'viewport', 'width': 800, 'height': 600}),
+        BridgeBrowserViewItem(
+          kind: BridgeBrowserViewKind.frame,
+          frame: Uint8List.fromList([1]),
+          message: '',
+          code: 0,
+        ),
+        message(control('you')),
+      ]);
+      final frame = find.byKey(const Key('server browser frame'));
+      final drag = await tester.startGesture(tester.getCenter(frame));
+      await drag.moveTo(tester.getTopLeft(frame) + const Offset(1, 1));
+      await drag.up();
+      await tester.pumpAndSettle();
+      final mouse = session.browserInputs.where(
+        (input) => input['type'] == 'mouse',
+      );
+      expect(mouse.map((input) => input['action']), ['down', 'move', 'up']);
+
+      session.browserInputs.clear();
+      await tester.tapAt(tester.getTopLeft(frame) + const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(
+        session.browserInputs.where((input) => input['action'] == 'down'),
+        isEmpty,
+      );
+    },
+  );
+
   testWidgets('typing on the page sends keys while the person has control', (
     tester,
   ) async {

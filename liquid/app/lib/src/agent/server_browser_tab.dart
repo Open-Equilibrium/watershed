@@ -429,7 +429,11 @@ class _ServerPageViewState extends State<ServerPageView> {
     final at = _view.pageOffset(
       event.localPosition,
       _box,
-      dragging: event.buttons != 0,
+      dragging:
+          event is! PointerDownEvent &&
+          (event.buttons != 0 ||
+              event is PointerUpEvent ||
+              event is PointerCancelEvent),
     );
     if (at == null) return;
     final delta = switch (event) {
