@@ -329,6 +329,23 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
 }
 
 #[test]
+fn a_diff_file_keeps_the_name_git_gave_it() {
+    for (header, path) in [
+        (
+            r#""a/caf\303\251 \"x\".md" "b/caf\303\251 \"x\".md""#,
+            "café \"x\".md",
+        ),
+        (r#"a/plain.md "b/tab\there.md""#, "tab\there.md"),
+        ("a/src b/mod.rs b/src b/mod.rs", "src b/mod.rs"),
+        ("a/old.rs b/new.rs", "new.rs"),
+        ("a/end b/end", "end"),
+    ] {
+        let files = files_of(&format!("diff --git {header}\n"));
+        assert_eq!(files[0].path, path, "{header}");
+    }
+}
+
+#[test]
 fn a_patch_splits_into_its_files_with_their_line_counts_and_patches() {
     let patch = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Title\n+# Title!\n";
     let files = files_of(patch);

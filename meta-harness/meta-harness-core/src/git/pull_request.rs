@@ -186,18 +186,54 @@ pub enum ReviewVerdict {
     RequestChanges,
 }
 
+fn path_of(header: &str) -> String {
+    if let Some((_, quoted)) = header
+        .strip_suffix('"')
+        .and_then(|header| header.rsplit_once(" \"b/"))
+    {
+        return unquoted(quoted);
+    }
+    let same = header
+        .split_at_checked(header.len() / 2)
+        .and_then(|(old, new)| Some((old.strip_prefix("a/")?, new.strip_prefix(" b/")?)))
+        .filter(|(old, new)| old == new);
+    same.or_else(|| header.rsplit_once(" b/"))
+        .map_or_else(String::new, |(_, path)| path.to_owned())
+}
+
+fn unquoted(quoted: &str) -> String {
+    let mut bytes = Vec::with_capacity(quoted.len());
+    let mut rest = quoted.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'\\' => match rest.next().unwrap_or(b'\\') {
+                b'a' => 7,
+                b'b' => 8,
+                b't' => b'\t',
+                b'n' => b'\n',
+                b'v' => 11,
+                b'f' => 12,
+                b'r' => b'\r',
+                digit @ b'0'..=b'3' => rest.by_ref().take(2).fold(digit - b'0', |value, digit| {
+                    value << 3 | (digit.wrapping_sub(b'0') & 7)
+                }),
+                other => other,
+            },
+            byte => byte,
+        });
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 pub(crate) fn files_of(patch: &str) -> Vec<PullRequestFile> {
     let mut files = Vec::new();
     let mut current: Option<(PullRequestFile, bool)> = None;
     for line in patch.split_inclusive('\n') {
         if let Some(header) = line.strip_prefix("diff --git ") {
             files.extend(current.take().map(|(file, _)| file));
-            let path = header
-                .rsplit_once(" b/")
-                .map_or_else(String::new, |(_, path)| path.trim_end().to_owned());
             current = Some((
                 PullRequestFile {
-                    path,
+                    path: path_of(header.trim_end_matches(['\r', '\n'])),
                     added: 0,
                     removed: 0,
                     patch: String::new(),
