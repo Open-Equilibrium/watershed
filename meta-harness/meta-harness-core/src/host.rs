@@ -634,11 +634,12 @@ impl Project {
     }
 
     pub async fn delete(&self, thread: &ThreadSummary, worktree: bool) -> Result<(), String> {
+        let unused = worktree && self.only_thread_in_worktree(thread).await?;
         self.client
             .dispatch(json!({"type": "thread.delete", "threadId": thread.id}))
             .await?;
-        match (worktree, &thread.worktree) {
-            (true, Some(path)) => self.remove_worktree(path).await,
+        match &thread.worktree {
+            Some(path) if unused => self.remove_worktree(path).await,
             _ => Ok(()),
         }
     }

@@ -92,7 +92,22 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
     let summary = listed.iter().find(|t| t.id == owned.id()).unwrap();
     let folder = summary.worktree.clone().unwrap();
     assert!(project.only_thread_in_worktree(summary).await.unwrap());
+    let joined = project
+        .start(start(
+            "append one",
+            Workspace::Worktree {
+                path: folder.clone(),
+            },
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+    wait(&joined, completed(1)).await;
     project.delete(summary, true).await.unwrap();
+    assert!(folder.exists(), "another thread came to use the worktree");
+    let listed = project.threads().await.unwrap();
+    let last = listed.iter().find(|t| t.id == joined.id()).unwrap();
+    project.delete(last, true).await.unwrap();
     assert!(!folder.exists());
     assert!(
         project
