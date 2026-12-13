@@ -167,6 +167,34 @@ fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
 }
 
 #[test]
+fn a_carry_is_stored_only_up_to_the_size_a_move_may_have() {
+    let home = Dir::new();
+    let file = |path: &str| agents::CarriedFile {
+        path: path.to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("0123456789"),
+    };
+    let files = [file("a.md"), file("b.md")];
+    assert!(agents::stage(&home.join("fits"), &files, 20).is_ok());
+    assert!(agents::stage(&home.join("exceeds"), &files, 19).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_carried_name_windows_would_read_as_another_path_is_refused() {
+    let home = Dir::new();
+    for name in ["days\\notes.md", "notes.md:stream"] {
+        let file = agents::CarriedFile {
+            path: name.to_owned(),
+            bytes: String::new(),
+        };
+        assert!(
+            agents::unpack(&home.join("arrived"), &[file]).is_err(),
+            "{name:?} is refused"
+        );
+    }
+}
+
+#[test]
 fn saving_instructions_leaves_a_memory_file_named_like_its_temporary_file_alone() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
