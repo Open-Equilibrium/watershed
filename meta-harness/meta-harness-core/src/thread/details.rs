@@ -16,6 +16,15 @@ pub struct LocalServer {
 
 const PAGE_MAX: usize = 25 * 1024 * 1024;
 
+pub(crate) fn editor_ids(config: &serde_json::Value) -> Vec<String> {
+    config["availableEditors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str().map(str::to_owned))
+        .collect()
+}
+
 fn plain(text: &str, extra: &str) -> bool {
     !text.is_empty()
         && text.len() <= 253
@@ -393,13 +402,9 @@ impl Thread {
     }
 
     pub async fn editors(&self) -> Result<Vec<String>, String> {
-        let config = self.client.call("server.getConfig", json!({})).await?;
-        Ok(config["availableEditors"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|id| id.as_str().map(str::to_owned))
-            .collect())
+        Ok(editor_ids(
+            &self.client.call("server.getConfig", json!({})).await?,
+        ))
     }
 
     pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {

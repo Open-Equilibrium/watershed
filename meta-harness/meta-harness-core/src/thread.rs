@@ -21,11 +21,11 @@ pub(crate) mod repositories;
 mod stream;
 mod terminal;
 
-pub(crate) use details::routine;
 pub use details::{
     Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
     ScheduleKind, UsageLimits, UsageWindow,
 };
+pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 pub use preview::{BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport};
 use record::{active, predecessor, ready_checkpoint, run_id, turns};

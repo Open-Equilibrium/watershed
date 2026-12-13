@@ -547,6 +547,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<String> environmentMachine() async => 'server';
 
+  List<String> hostEditors = ['vscode'];
+
+  @override
+  Future<List<String>> editors() async => hostEditors;
+
   @override
   Future<List<BridgeAgent>> agents() async {
     await hook('agents');

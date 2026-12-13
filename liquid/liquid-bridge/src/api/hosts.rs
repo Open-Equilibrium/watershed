@@ -122,6 +122,10 @@ impl AgentHost {
         run(self.host.environment_machine())
     }
 
+    pub fn editors(&self) -> Result<Vec<String>, String> {
+        run(self.host.editors())
+    }
+
     pub fn environment_id(&self) -> Result<String, String> {
         run(self.host.environment_id())
     }

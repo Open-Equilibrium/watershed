@@ -120,6 +120,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> discardAttachment({required String id});
 
+  Future<List<String>> editors();
+
   Future<String> environmentId();
 
   Future<String> environmentMachine();

@@ -123,6 +123,7 @@ pub(crate) enum HostCall {
     Providers,
     EnvironmentName,
     EnvironmentMachine,
+    Editors,
     EnvironmentId,
     TextGenerationModel,
     SetTextGenerationModel(ModelChoice),
