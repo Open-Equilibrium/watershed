@@ -425,9 +425,13 @@ void main() {
     await tap(tester, find.text('Add to review'));
   }
 
-  Future<(SessionState, FakeGit)> pumpTab(WidgetTester tester) async {
+  Future<(SessionState, FakeGit)> pumpTab(
+    WidgetTester tester, {
+    List<BridgeReviewThread> threads = const [],
+  }) async {
     final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
-      ..changedFiles = [aFile];
+      ..changedFiles = [aFile]
+      ..threads = [...threads];
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -575,6 +579,45 @@ void main() {
     expect(
       state.notices.value.where((n) => n.level == NoticeLevel.error),
       isEmpty,
+    );
+  });
+
+  testWidgets('a line comment written while a review is sent stays pending', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final git = await pump(tester, files: [aFile]);
+    await writeComment(tester, 'Rename');
+    final sending = git.gates['submitPullRequestReview'] = Completer<void>();
+    await tap(tester, find.text('Submit review (1)'));
+    await writeComment(tester, 'And document it');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(git.reviewed.single.single.body, 'Rename');
+    expectNone(find.text('Rename'));
+    expectOne(find.text('And document it'));
+    expectOne(find.text('Submit review (1)'));
+    semantics.dispose();
+  });
+
+  testWidgets('conversations that cannot be read again stay and are reported', (
+    tester,
+  ) async {
+    final (state, git) = await pumpTab(
+      tester,
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    expectOne(find.text('Rename it'));
+    git.failures['pullRequestThreads'] = StateError('offline');
+    await tester.enterText(
+      find.byKey(const Key('pull request composer')),
+      'Looks good',
+    );
+    await tap(tester, find.text('Send'));
+    expectOne(find.text('Rename it'));
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(startsWith('Could not load the conversations of #7.')),
     );
   });
 }

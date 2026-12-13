@@ -359,6 +359,15 @@ fn a_patch_splits_into_its_files_with_their_line_counts_and_patches() {
 }
 
 #[test]
+fn a_file_whose_type_changed_is_one_file_with_both_of_its_patches() {
+    let patch = "diff --git a/link b/link\ndeleted file mode 100644\n--- a/link\n+++ /dev/null\n@@ -1 +0,0 @@\n-text\ndiff --git a/link b/link\nnew file mode 120000\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+target\n";
+    let files = files_of(patch);
+    assert_eq!(files.len(), 1);
+    assert_eq!((files[0].added, files[0].removed), (1, 1));
+    assert_eq!(files[0].patch, patch);
+}
+
+#[test]
 fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() {
     let activity = json!({
         "comments": [

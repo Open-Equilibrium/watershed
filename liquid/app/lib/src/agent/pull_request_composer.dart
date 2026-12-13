@@ -71,7 +71,10 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
           body,
           comments: [for (final entry in pending) entry.sent],
         );
-        state.setReviewDrafts(url, const []);
+        state.setReviewDrafts(url, [
+          for (final entry in _drafts.value[url] ?? const [])
+            if (!pending.any((sent) => identical(sent, entry))) entry,
+        ]);
       }
       if (mounted) _text.clear();
       onSent();

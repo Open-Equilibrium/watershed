@@ -1487,8 +1487,10 @@ class FakeGit with CallHooks implements GitBackend {
   BridgeThreadPage threadPage = const BridgeThreadPage(comments: []);
 
   @override
-  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
-      threads;
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async {
+    await hook('pullRequestThreads');
+    return threads;
+  }
 
   @override
   Future<BridgeThreadPage> pullRequestThreadComments(
@@ -1854,6 +1856,7 @@ BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
 
 BridgePullRequestDetail pullRequestDetailOf({
   int number = 7,
+  String title = 'Add a feature',
   String? action,
   String state = 'open',
   bool draft = false,
@@ -1865,7 +1868,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   bool rangeComment = true,
 }) => BridgePullRequestDetail(
   number: number,
-  title: 'Add a feature',
+  title: title,
   body: '',
   url: 'https://github.com/o/r/pull/$number',
   state: state,

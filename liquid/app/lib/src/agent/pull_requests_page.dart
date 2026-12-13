@@ -111,7 +111,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
 
   Future<void> _refreshDetail(int number) async {
     final read = _readDetail(number);
-    if (await read == null || !mounted) return;
+    if (await read == null || !mounted || _open?.number != number) return;
     setState(() {
       _detail = read;
     });

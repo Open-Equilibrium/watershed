@@ -230,16 +230,20 @@ pub(crate) fn files_of(patch: &str) -> Vec<PullRequestFile> {
     let mut current: Option<(PullRequestFile, bool)> = None;
     for line in patch.split_inclusive('\n') {
         if let Some(header) = line.strip_prefix("diff --git ") {
-            files.extend(current.take().map(|(file, _)| file));
-            current = Some((
-                PullRequestFile {
-                    path: path_of(header.trim_end_matches(['\r', '\n'])),
-                    added: 0,
-                    removed: 0,
-                    patch: String::new(),
-                },
-                false,
-            ));
+            let path = path_of(header.trim_end_matches(['\r', '\n']));
+            let file = match current.take() {
+                Some((file, _)) if file.path == path => file,
+                earlier => {
+                    files.extend(earlier.map(|(file, _)| file));
+                    PullRequestFile {
+                        path,
+                        added: 0,
+                        removed: 0,
+                        patch: String::new(),
+                    }
+                }
+            };
+            current = Some((file, false));
         }
         let Some((file, in_hunk)) = current.as_mut() else {
             continue;

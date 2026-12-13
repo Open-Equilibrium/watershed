@@ -89,19 +89,40 @@ class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
   late Future<(List<BridgePullRequestFile>, List<BridgeFileViewed>)> _files =
       _readFiles();
-  late Future<List<BridgeReviewThread>> _threads = _backend.pullRequestThreads(
-    widget.pr.number,
-  );
+  var _threads = const <BridgeReviewThread>[];
+  var _threadReads = 0;
   late Future<List<BridgeTimelineEvent>> _timeline = _backend
       .pullRequestTimeline(widget.pr.number);
 
   GitBackend get _backend => widget.state.git.value.backend;
 
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readThreads());
+  }
+
+  Future<void> _readThreads() async {
+    if (!mounted) return;
+    final PullRequestView(:state, :pr) = widget;
+    final read = ++_threadReads;
+    try {
+      final threads = await _backend.pullRequestThreads(pr.number);
+      if (mounted && read == _threadReads) setState(() => _threads = threads);
+    } on Object catch (error) {
+      if (!mounted || read != _threadReads) return;
+      state.notify(
+        NoticeLevel.error,
+        'Could not load the conversations of #${pr.number}. $error',
+      );
+    }
+  }
+
   Future<void> _refresh() async {
     if (!mounted) return;
+    unawaited(_readThreads());
     setState(() {
       _files = _readFiles();
-      _threads = _backend.pullRequestThreads(widget.pr.number);
       _timeline = _backend.pullRequestTimeline(widget.pr.number);
     });
     await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
@@ -125,13 +146,6 @@ class _PullRequestViewState extends State<PullRequestView> {
     if (!mounted) return;
     setState(() {
       _timeline = _backend.pullRequestTimeline(widget.pr.number);
-    });
-  }
-
-  void _reloadThreads() {
-    if (!mounted) return;
-    setState(() {
-      _threads = _backend.pullRequestThreads(widget.pr.number);
     });
   }
 
@@ -297,18 +311,15 @@ class _PullRequestViewState extends State<PullRequestView> {
                   maintainState: true,
                   child: _Loaded(
                     future: _files,
-                    builder: (read) => FutureBuilder<List<BridgeReviewThread>>(
-                      future: _threads,
-                      builder: (context, threads) => PullRequestCode(
-                        state: widget.state,
-                        number: pr.number,
-                        url: pr.url,
-                        detail: detail,
-                        files: read.$1,
-                        viewed: read.$2,
-                        threads: threads.data ?? const [],
-                        onThreadsChanged: _reloadThreads,
-                      ),
+                    builder: (read) => PullRequestCode(
+                      state: widget.state,
+                      number: pr.number,
+                      url: pr.url,
+                      detail: detail,
+                      files: read.$1,
+                      viewed: read.$2,
+                      threads: _threads,
+                      onThreadsChanged: _readThreads,
                     ),
                   ),
                 ),
@@ -328,7 +339,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           url: pr.url,
           onSent: () {
             _reloadTimeline();
-            _reloadThreads();
+            unawaited(_readThreads());
           },
         ),
       ],

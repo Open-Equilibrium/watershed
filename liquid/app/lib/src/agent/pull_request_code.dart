@@ -22,8 +22,10 @@ const pendingReviewNote = 'Pending. Sent when you submit the review';
 var _treeShown = false;
 
 BridgeChangeStatus _statusOf(String patch) {
-  if (patch.contains('\nnew file mode')) return BridgeChangeStatus.added;
-  if (patch.contains('\ndeleted file mode')) return BridgeChangeStatus.deleted;
+  final added = patch.contains('\nnew file mode');
+  final deleted = patch.contains('\ndeleted file mode');
+  if (added && !deleted) return BridgeChangeStatus.added;
+  if (deleted && !added) return BridgeChangeStatus.deleted;
   if (patch.contains('\nrename from ')) return BridgeChangeStatus.renamed;
   return BridgeChangeStatus.modified;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -111,6 +113,29 @@ void main() {
     await tap(tester, find.text('Confirm close?'));
     await tap(tester, find.byKey(const Key('pull request menu')));
     expectOne(find.text('Reopen pull request'));
+  });
+
+  testWidgets('a refresh that ends late does not put one pull request under '
+      'another one', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listed: [
+        summaryOf(number: 7, title: 'Add a feature'),
+        summaryOf(number: 9, title: 'Refactor the parser'),
+      ],
+    );
+    await tap(tester, find.text('Add a feature'));
+    final late = git.gates['pullRequest'] = Completer<void>();
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    await tap(tester, find.text('Refresh'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    git.detail = pullRequestDetailOf(number: 9, title: 'Refactor the parser');
+    await tap(tester, find.text('Refactor the parser'));
+    git.detail = pullRequestDetailOf(number: 7, title: 'Add a feature');
+    late.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Refactor the parser'));
+    expectNone(find.text('Add a feature'));
   });
 
   testWidgets('a refresh that fails keeps the pull request on screen', (
