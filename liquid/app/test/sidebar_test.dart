@@ -193,6 +193,63 @@ void main() {
     expect(host.calls, ['move one /work/web']);
   });
 
+  testWidgets('moving the open thread opens it in its new project, and Enter '
+      'picks the option that has the focus', (tester) async {
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('thread-1', title: 'Fix login')]
+      ..projectList = const [
+        BridgeHostProject(root: '/work/api', title: 'api'),
+        BridgeHostProject(root: '/work/web', title: 'web'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('session-thread-1')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Move to project…'));
+    await tap(tester, find.text('api'));
+    Focus.of(tester.element(find.text('web'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(host.calls, isNot(contains(startsWith('move '))));
+    await tap(tester, find.text('Move thread'));
+    expect(host.calls, contains('move thread-1 /work/web'));
+    expect(host.openedRoots, [acmeRoot, '/work/web']);
+  });
+
+  testWidgets('a custom snooze takes no more digits than a date can hold', (
+    tester,
+  ) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Snooze'));
+    await tap(tester, find.text('Custom…'));
+    await tap(tester, find.text('Duration'));
+    await tap(tester, find.text('Days'));
+    await tester.enterText(
+      find.byKey(const Key('snooze amount')),
+      '1000000000000',
+    );
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Snooze'));
+    expect(tester.takeException(), isNull);
+    expect(
+      int.parse(host.calls.single.split(' ').last),
+      greaterThan(DateTime.now().millisecondsSinceEpoch),
+    );
+  });
+
   testWidgets('Snooze ▸ Custom… snoozes for a chosen duration', (tester) async {
     final host = await showThreads(tester, [
       threadOf('one', title: 'Fix login'),

@@ -51,6 +51,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   FakeGit gitBackend;
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
+  final openedRoots = <String>[];
   List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   List<BridgeProviderStatus> providerStatusList = [];
@@ -177,6 +178,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<SessionBackend> open(String root, String id) async {
     calls.add('open $id');
+    openedRoots.add(root);
     final gate = hold;
     final next = session;
     if (openError case final error?) throw error;
@@ -351,6 +353,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
+    if (target != null) threadRoots[id] = target;
   }
 
   @override

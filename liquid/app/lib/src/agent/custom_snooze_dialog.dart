@@ -124,7 +124,10 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
                   key: const Key('snooze amount'),
                   controller: _amount,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
                   decoration: const InputDecoration(labelText: 'Snooze for'),
                 ),
               ),

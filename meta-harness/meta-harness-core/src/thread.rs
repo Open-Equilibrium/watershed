@@ -128,7 +128,7 @@ impl Drop for Follower {
 pub struct Thread {
     client: Client,
     id: String,
-    root: String,
+    pub(crate) root: String,
     state: Arc<Mutex<State>>,
     _follower: Arc<Follower>,
 }

@@ -496,16 +496,20 @@ impl Session {
     }
 
     async fn thread(&self, root: &str, id: &str) -> Result<Thread, String> {
+        let project = self.project(root).await?;
         {
             let mut threads = self.threads.lock().await;
-            if let Some(at) = threads.iter().position(|(known, _)| known == id) {
+            if let Some(at) = threads
+                .iter()
+                .position(|(known, thread)| known == id && project.holds(thread))
+            {
                 let entry = threads.remove(at);
                 let thread = entry.1.clone();
                 threads.push(entry);
                 return Ok(thread);
             }
         }
-        let thread = self.project(root).await?.open(id).await?;
+        let thread = project.open(id).await?;
         self.keep(thread.clone()).await;
         Ok(thread)
     }

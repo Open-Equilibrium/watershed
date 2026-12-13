@@ -350,6 +350,15 @@ extension SessionActions on SessionState {
     }
     notify(NoticeLevel.info, 'Thread workspace updated');
     await loadStart();
+    final moved = recent.value
+        .where((l) => l.thread.id == id && l.address == address)
+        .firstOrNull;
+    if (moved != null &&
+        _session?.id == id &&
+        _sessionAddress == address &&
+        _sessionRoot != moved.root) {
+      await open(id, address: address, root: moved.root);
+    }
     return true;
   }
 

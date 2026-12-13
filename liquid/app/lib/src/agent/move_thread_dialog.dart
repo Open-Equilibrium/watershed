@@ -79,44 +79,48 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
     ];
     Widget option(String value, String title, String? detail) {
       final picked = _picked == value;
-      return Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => setState(() => _picked = value),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WsMetrics.space3,
-              vertical: WsMetrics.space2,
-            ),
-            decoration: BoxDecoration(
-              color: picked ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
-            child: Row(
-              spacing: WsMetrics.space3,
-              children: [
-                Icon(LucideIcons.folder, size: 16, color: ws.textMuted),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: TextStyle(color: ws.text)),
-                      if (detail != null)
-                        Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textFaint,
-                            fontSize: WsMetrics.fsSmall,
+      return Shortcuts(
+        shortcuts: activateKeys,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => setState(() => _picked = value),
+            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WsMetrics.space3,
+                vertical: WsMetrics.space2,
+              ),
+              decoration: BoxDecoration(
+                color: picked ? ws.selected : null,
+                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              ),
+              child: Row(
+                spacing: WsMetrics.space3,
+                children: [
+                  Icon(LucideIcons.folder, size: 16, color: ws.textMuted),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: TextStyle(color: ws.text)),
+                        if (detail != null)
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.textFaint,
+                              fontSize: WsMetrics.fsSmall,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (picked) Icon(LucideIcons.check, size: 16, color: ws.accent),
-              ],
+                  if (picked)
+                    Icon(LucideIcons.check, size: 16, color: ws.accent),
+                ],
+              ),
             ),
           ),
         ),

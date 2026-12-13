@@ -202,6 +202,32 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
     service.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project() {
+    let (dir, repo, home) = fixture();
+    let other = dir.path().join("other");
+    seed_repo(&other);
+    let other = other.canonicalize().unwrap();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let target = host.project(&other).await.unwrap();
+    for workspace in [Workspace::Checkout, worktree()] {
+        let thread = project
+            .start(start("append one", workspace, Permissions::FullAccess))
+            .await
+            .unwrap();
+        wait(&thread, completed(1)).await;
+        project
+            .move_thread(thread.id(), Some(&other.to_string_lossy()))
+            .await
+            .unwrap();
+        let moved = target.open(thread.id()).await.unwrap();
+        let folder = moved.file_shell().await.unwrap().folder;
+        assert_eq!(Path::new(&folder), other);
+    }
+    service.stop().await;
+}
+
 async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
     project
         .threads()
