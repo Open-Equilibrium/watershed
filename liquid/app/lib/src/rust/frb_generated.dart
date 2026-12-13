@@ -13467,11 +13467,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeFileShell dco_decode_bridge_file_shell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeFileShell(
       folder: dco_decode_String(arr[0]),
       reveal: dco_decode_opt_String(arr[1]),
+      remoteTargets: dco_decode_list_bridge_remote_open_target(arr[2]),
     );
   }
 
@@ -15134,6 +15135,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       refs: dco_decode_list_bridge_ref(arr[0]),
       next: dco_decode_opt_box_autoadd_i_64(arr[1]),
       total: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeRemoteOpenTarget dco_decode_bridge_remote_open_target(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeRemoteOpenTarget(
+      kind: dco_decode_String(arr[0]),
+      host: dco_decode_String(arr[1]),
+      username: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -16988,6 +17002,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeRef> dco_decode_list_bridge_ref(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_ref).toList();
+  }
+
+  @protected
+  List<BridgeRemoteOpenTarget> dco_decode_list_bridge_remote_open_target(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_remote_open_target)
+        .toList();
   }
 
   @protected
@@ -19910,7 +19934,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_folder = sse_decode_String(deserializer);
     var var_reveal = sse_decode_opt_String(deserializer);
-    return BridgeFileShell(folder: var_folder, reveal: var_reveal);
+    var var_remoteTargets = sse_decode_list_bridge_remote_open_target(
+      deserializer,
+    );
+    return BridgeFileShell(
+      folder: var_folder,
+      reveal: var_reveal,
+      remoteTargets: var_remoteTargets,
+    );
   }
 
   @protected
@@ -21968,6 +21999,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_next = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_total = sse_decode_i_64(deserializer);
     return BridgeRefs(refs: var_refs, next: var_next, total: var_total);
+  }
+
+  @protected
+  BridgeRemoteOpenTarget sse_decode_bridge_remote_open_target(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_host = sse_decode_String(deserializer);
+    var var_username = sse_decode_opt_String(deserializer);
+    return BridgeRemoteOpenTarget(
+      kind: var_kind,
+      host: var_host,
+      username: var_username,
+    );
   }
 
   @protected
@@ -24614,6 +24660,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeRef>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_ref(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeRemoteOpenTarget> sse_decode_list_bridge_remote_open_target(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeRemoteOpenTarget>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_remote_open_target(deserializer));
     }
     return ans_;
   }
@@ -28188,6 +28248,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.folder, serializer);
     sse_encode_opt_String(self.reveal, serializer);
+    sse_encode_list_bridge_remote_open_target(self.remoteTargets, serializer);
   }
 
   @protected
@@ -29669,6 +29730,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_ref(self.refs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.next, serializer);
     sse_encode_i_64(self.total, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_remote_open_target(
+    BridgeRemoteOpenTarget self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_String(self.host, serializer);
+    sse_encode_opt_String(self.username, serializer);
   }
 
   @protected
@@ -31845,6 +31917,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_ref(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_remote_open_target(
+    List<BridgeRemoteOpenTarget> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_remote_open_target(item, serializer);
     }
   }
 

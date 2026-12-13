@@ -1318,6 +1318,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeFileShell fileShellValue = const BridgeFileShell(
     folder: '/work/acme',
     reveal: 'finder',
+    remoteTargets: [],
   );
 
   @override

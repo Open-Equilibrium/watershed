@@ -193,6 +193,7 @@ void main() {
       ..fileShellValue = const BridgeFileShell(
         folder: '/work/other',
         reveal: 'finder',
+        remoteTargets: [],
       );
     final files = FilesController();
     await _pump(tester, remote, files, local: false);

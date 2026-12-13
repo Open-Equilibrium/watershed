@@ -23,8 +23,8 @@ mod terminal;
 
 pub(crate) use details::routine;
 pub use details::{
-    Automation, FileShell, HostResources, LocalServer, Pace, RunStatus, Schedule, ScheduleKind,
-    UsageLimits, UsageWindow,
+    Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
+    ScheduleKind, UsageLimits, UsageWindow,
 };
 pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 pub use preview::{BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport};

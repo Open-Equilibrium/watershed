@@ -15484,9 +15484,12 @@ impl SseDecode for crate::api::files::BridgeFileShell {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_folder = <String>::sse_decode(deserializer);
         let mut var_reveal = <Option<String>>::sse_decode(deserializer);
+        let mut var_remoteTargets =
+            <Vec<crate::api::files::BridgeRemoteOpenTarget>>::sse_decode(deserializer);
         return crate::api::files::BridgeFileShell {
             folder: var_folder,
             reveal: var_reveal,
+            remote_targets: var_remoteTargets,
         };
     }
 }
@@ -17924,6 +17927,20 @@ impl SseDecode for crate::api::git::BridgeRefs {
             refs: var_refs,
             next: var_next,
             total: var_total,
+        };
+    }
+}
+
+impl SseDecode for crate::api::files::BridgeRemoteOpenTarget {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_username = <Option<String>>::sse_decode(deserializer);
+        return crate::api::files::BridgeRemoteOpenTarget {
+            kind: var_kind,
+            host: var_host,
+            username: var_username,
         };
     }
 }
@@ -20847,6 +20864,20 @@ impl SseDecode for Vec<crate::api::git::BridgeRef> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::git::BridgeRef>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::files::BridgeRemoteOpenTarget> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::files::BridgeRemoteOpenTarget>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -25806,6 +25837,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::files::BridgeFileShell {
         [
             self.folder.into_into_dart().into_dart(),
             self.reveal.into_into_dart().into_dart(),
+            self.remote_targets.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -28899,6 +28931,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgeRefs>
     for crate::api::git::BridgeRefs
 {
     fn into_into_dart(self) -> crate::api::git::BridgeRefs {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::files::BridgeRemoteOpenTarget {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+            self.username.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::files::BridgeRemoteOpenTarget
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::files::BridgeRemoteOpenTarget>
+    for crate::api::files::BridgeRemoteOpenTarget
+{
+    fn into_into_dart(self) -> crate::api::files::BridgeRemoteOpenTarget {
         self
     }
 }
@@ -32636,6 +32690,10 @@ impl SseEncode for crate::api::files::BridgeFileShell {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.folder, serializer);
         <Option<String>>::sse_encode(self.reveal, serializer);
+        <Vec<crate::api::files::BridgeRemoteOpenTarget>>::sse_encode(
+            self.remote_targets,
+            serializer,
+        );
     }
 }
 
@@ -34459,6 +34517,15 @@ impl SseEncode for crate::api::git::BridgeRefs {
         <Vec<crate::api::git::BridgeRef>>::sse_encode(self.refs, serializer);
         <Option<i64>>::sse_encode(self.next, serializer);
         <i64>::sse_encode(self.total, serializer);
+    }
+}
+
+impl SseEncode for crate::api::files::BridgeRemoteOpenTarget {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.host, serializer);
+        <Option<String>>::sse_encode(self.username, serializer);
     }
 }
 
@@ -36631,6 +36698,16 @@ impl SseEncode for Vec<crate::api::git::BridgeRef> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::git::BridgeRef>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::files::BridgeRemoteOpenTarget> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::files::BridgeRemoteOpenTarget>::sse_encode(item, serializer);
         }
     }
 }

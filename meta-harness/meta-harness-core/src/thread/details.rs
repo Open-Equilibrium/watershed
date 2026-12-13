@@ -16,10 +16,26 @@ pub struct LocalServer {
 
 const PAGE_MAX: usize = 25 * 1024 * 1024;
 
+fn plain(text: &str, extra: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 253
+        && text
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || extra.contains(character))
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileShell {
     pub folder: String,
     pub reveal: Option<String>,
+    pub remote_targets: Vec<RemoteOpenTarget>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct RemoteOpenTarget {
+    pub kind: String,
+    pub host: String,
+    pub username: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
@@ -444,6 +460,24 @@ impl Thread {
                 .then(|| config["shellRevealInFileManagerKind"].as_str())
                 .flatten()
                 .map(str::to_owned),
+            remote_targets: config["remoteOpenTargets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|target| {
+                    let kind = target["kind"].as_str()?;
+                    let host = target["host"].as_str().filter(|host| plain(host, "-."))?;
+                    let username = target["username"].as_str().filter(|name| !name.is_empty());
+                    if username.is_some_and(|name| !plain(name, "-._")) {
+                        return None;
+                    }
+                    matches!(kind, "tailscale" | "mdns").then(|| RemoteOpenTarget {
+                        kind: kind.to_owned(),
+                        host: host.to_owned(),
+                        username: username.map(str::to_owned),
+                    })
+                })
+                .collect(),
         })
     }
 
