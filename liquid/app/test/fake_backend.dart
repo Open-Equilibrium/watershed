@@ -2084,6 +2084,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   String? autoMergeMethod,
   String? checksState,
   bool editComment = false,
+  List<BridgePullRequestCheck> checks = const [],
 }) => BridgePullRequestDetail(
   number: number,
   title: title,
@@ -2097,8 +2098,8 @@ BridgePullRequestDetail pullRequestDetailOf({
   files: 1,
   added: 1,
   removed: 0,
-  checks: const [],
-  checksState: checksState ?? 'none',
+  checks: checks,
+  checksState: checksState ?? (checks.isEmpty ? 'none' : 'failing'),
   checksSummary: '',
   action: action,
   mergeMethod: 'squash',

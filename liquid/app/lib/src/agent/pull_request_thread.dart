@@ -96,31 +96,22 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         : terminologyFor(status);
   }
 
-  bool get _inThisThread => widget.state.threadId.value != null;
-
   Future<void> _fix(BridgePullRequestDetail detail) async {
     if (_preparing) return;
-    final state = widget.state;
-    final here = _inThisThread;
-    final fill = fixThread(
-      detail,
-      _terms,
-      widget.thread,
-      _comments,
-      inThisThread: here,
-    );
-    if (here) return fillComposer(state, fill);
+    final terms = _terms;
+    final comments = _comments;
     setState(() => _preparing = true);
-    try {
-      final checked = await _git.pullRequestWorktree(widget.url);
-      await state.draftFor(checked);
-      fillComposer(state, fill);
-    } on Object catch (error) {
-      state.notify(
-        NoticeLevel.error,
-        'Could not prepare the pull request checkout. $error',
-      );
-    }
+    await fillOrCheckOut(
+      widget.state,
+      widget.url,
+      (inThisThread) => fixThread(
+        detail,
+        terms,
+        widget.thread,
+        comments,
+        inThisThread: inThisThread,
+      ),
+    );
     if (mounted) setState(() => _preparing = false);
   }
 

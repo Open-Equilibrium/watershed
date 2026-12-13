@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
+import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comments.dart';
@@ -90,6 +91,9 @@ void main() {
 
   late SessionState shown;
 
+  Future<void> openMore(WidgetTester tester) =>
+      tap(tester, find.byKey(const Key('pull request menu')));
+
   Future<FakeGit> pump(
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
@@ -98,8 +102,10 @@ void main() {
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
     bool inThread = false,
+    FakeGit? git,
   }) async {
-    final git = FakeGit()
+    git ??= FakeGit();
+    git
       ..changedFiles = [...files]
       ..timeline = [...timeline]
       ..threads = [...threads]
@@ -113,6 +119,7 @@ void main() {
       tester,
       Scaffold(
         body: PullRequestView(
+          key: ObjectKey(git),
           state: state,
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
@@ -249,6 +256,126 @@ void main() {
     expectNone(find.byTooltip('Edit comment'));
   });
 
+  testWidgets('the … menu asks, explains and fixes the findings through the '
+      'composer', (tester) async {
+    var git = await pump(
+      tester,
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+      inThread: true,
+    );
+    final chips = shown.diff.comments;
+    await openMore(tester);
+    await tap(tester, find.text('Ask a question'));
+    expect(chips.value.single.text, endsWith('unless asked to.'));
+    expect(shown.draft.value, isNull);
+    await openMore(tester);
+    await tap(tester, find.text('Explain this PR'));
+    expect(shown.draft.value, 'Explain this pull request.');
+    chips.value = const [];
+    await openMore(tester);
+    await tap(tester, find.text('Fix findings in this thread'));
+    expect(shown.draft.value, contains('verify each valid finding'));
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Fix findings in a thread'));
+    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+    expect(shown.draft.value, contains('Failing checks:\n> lint'));
+  });
+
+  BridgeGuideStop stopOf(String title) => BridgeGuideStop(
+    title: title,
+    summary: 'Why $title matters',
+    attentionKind: 'risk',
+    attentionNote: 'Check the error path',
+    excerpts: const [
+      BridgeGuideExcerpt(
+        key: 'src/a.rs',
+        path: 'src/a.rs',
+        side: 'new',
+        start: 1,
+        end: 2,
+        caption: 'The new call',
+      ),
+    ],
+    files: const [],
+    notes: const [],
+    questions: const ['Is the old path still reached?'],
+  );
+
+  testWidgets('the Guide tab tours the stops and writes a guide on the host', (
+    tester,
+  ) async {
+    var git = await pump(tester, files: [aFile]);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('No review guide yet'));
+    await tap(tester, find.text('Write guide'));
+    expect(git.calls, ['pr 7 guide']);
+
+    final host = FakeGit()
+      ..changedFiles = [aFile]
+      ..guide = BridgeReviewGuide(
+        guide: BridgeGuide(
+          headSha: 'old1234',
+          generatedAt: '2026-12-01T10:00:00.000Z',
+          stops: [stopOf('Parsing'), stopOf('Saving')],
+        ),
+        currentHeadSha: 'abc1234',
+      );
+    git = await pump(tester, files: [aFile], git: host);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Stop 1'));
+    expectOne(find.text('Parsing'));
+    expectOne(find.text('A risk to judge'));
+    expectOne(find.text('The new call'));
+    expectOne(find.text('new'));
+    expectOne(find.text('Is the old path still reached?'));
+    expectOne(find.text('Written before the latest push.'));
+    await tap(tester, find.text('Next: Saving'));
+    expectOne(find.text('Stop 2'));
+    await tap(tester, find.text('Rewrite'));
+    expect(git.calls, ['pr 7 guide']);
+    await tap(tester, find.text('Finish review'));
+    expectOne(find.text('src/a.rs'));
+  });
+
+  testWidgets('a guide being written is read every five seconds until it is '
+      'ready', (tester) async {
+    final git = FakeGit()
+      ..guide = const BridgeReviewGuide(
+        run: BridgeGuideRun(
+          failed: false,
+          headSha: 'abc1234',
+          at: '2026-12-01T10:00:00.000Z',
+        ),
+        currentHeadSha: 'abc1234',
+      );
+    await pump(tester, files: [aFile], git: git);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Writing a review guide'));
+    git.guide = BridgeReviewGuide(
+      guide: BridgeGuide(
+        headSha: 'abc1234',
+        generatedAt: '2026-12-01T10:05:00.000Z',
+        stops: [stopOf('Parsing')],
+      ),
+      currentHeadSha: 'abc1234',
+    );
+    await tester.pump(guidePollEvery);
+    await tester.pump();
+    expectOne(find.text('Parsing'));
+    expect(
+      shown.notices.value.map((notice) => notice.text),
+      contains('Review guide ready'),
+    );
+  });
+
   testWidgets('resolved conversations on a line fold into one pill that '
       'shows and hides them all', (tester) async {
     await pump(
@@ -344,9 +471,6 @@ void main() {
       expect(git.calls, contains('pr 7 review approve Ship it'));
     },
   );
-
-  Future<void> openMore(WidgetTester tester) =>
-      tap(tester, find.byKey(const Key('pull request menu')));
 
   testWidgets('passing checks merge with the method on a second click, which '
       'disarms after three seconds', (tester) async {

@@ -14,6 +14,7 @@ import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
+import 'pull_request_guide.dart';
 import 'pull_request_timeline.dart';
 import 'session_menus.dart';
 
@@ -70,7 +71,7 @@ typedef _ReadFiles = ({
   DateTime at,
 });
 
-enum _PullRequestTab { code, summary, timeline }
+enum _PullRequestTab { summary, guide, timeline, code }
 
 class PullRequestView extends StatefulWidget {
   const PullRequestView({
@@ -95,8 +96,10 @@ class _PullRequestViewState extends State<PullRequestView> {
   late Future<_ReadFiles> _files = _readFiles();
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
-  late Future<List<BridgeTimelineEvent>> _timeline = _backend
-      .pullRequestTimeline(widget.pr.number);
+  late Future<List<BridgeTimelineEvent>> _timeline = _readTimeline();
+  var _events = const <BridgeTimelineEvent>[];
+  BridgeReviewGuide? _guide;
+  Timer? _guidePoll;
 
   GitBackend get _backend => widget.state.git.value.backend;
 
@@ -104,6 +107,93 @@ class _PullRequestViewState extends State<PullRequestView> {
   void initState() {
     super.initState();
     unawaited(_readThreads());
+    unawaited(_readGuide(watch: true));
+  }
+
+  @override
+  void dispose() {
+    _guidePoll?.cancel();
+    super.dispose();
+  }
+
+  Future<List<BridgeTimelineEvent>> _readTimeline() async {
+    final events = await _backend.pullRequestTimeline(widget.pr.number);
+    if (mounted) setState(() => _events = events);
+    return events;
+  }
+
+  Future<BridgeReviewGuide?> _readGuide({bool watch = false}) async {
+    try {
+      final guide = await _backend.reviewGuide(widget.pr.number);
+      if (!mounted) return null;
+      setState(() => _guide = guide);
+      if (watch && guide.run?.failed == false) _watchGuide(guide);
+      return guide;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _writeGuide() async {
+    final before = _guide;
+    try {
+      await _backend.generateReviewGuide(widget.pr.number);
+    } on Object catch (error) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'Could not start a review guide. $error',
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(
+      () => _guide = BridgeReviewGuide(
+        guide: before?.guide,
+        run: BridgeGuideRun(
+          failed: false,
+          headSha: before?.currentHeadSha ?? '',
+          at: DateTime.now().toUtc().toIso8601String(),
+        ),
+        currentHeadSha: before?.currentHeadSha,
+      ),
+    );
+    _watchGuide(before);
+  }
+
+  void _watchGuide(BridgeReviewGuide? before) {
+    _guidePoll?.cancel();
+    final started = DateTime.now();
+    var running = before?.run?.failed == false;
+    final generated = before?.guide?.generatedAt;
+    final failedAt = before?.run?.failed == true ? before?.run?.at : null;
+    _guidePoll = Timer.periodic(guidePollEvery, (timer) async {
+      final guide = await _readGuide();
+      if (guide == null || !timer.isActive) return;
+      final run = guide.run;
+      if (run != null && !run.failed) {
+        running = true;
+        return;
+      }
+      final state = widget.state;
+      if (guide.guide?.generatedAt != generated && guide.guide != null) {
+        timer.cancel();
+        state.notify(NoticeLevel.info, 'Review guide ready', open: _openGuide);
+      } else if (run != null && run.failed && run.at != failedAt) {
+        timer.cancel();
+        state.notify(
+          NoticeLevel.error,
+          'Review guide failed',
+          open: _openGuide,
+        );
+      } else if (!running &&
+          DateTime.now().difference(started) >= guideGiveUpAfter) {
+        timer.cancel();
+      }
+    });
+  }
+
+  void _openGuide() {
+    if (mounted) setState(() => _tab = _PullRequestTab.guide);
   }
 
   Future<void> _readThreads() async {
@@ -125,9 +215,10 @@ class _PullRequestViewState extends State<PullRequestView> {
   Future<void> _refresh() async {
     if (!mounted) return;
     unawaited(_readThreads());
+    unawaited(_readGuide());
     setState(() {
       _files = _readFiles();
-      _timeline = _backend.pullRequestTimeline(widget.pr.number);
+      _timeline = _readTimeline();
     });
     await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
   }
@@ -171,7 +262,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   void _reloadTimeline() {
     if (!mounted) return;
     setState(() {
-      _timeline = _backend.pullRequestTimeline(widget.pr.number);
+      _timeline = _readTimeline();
     });
   }
 
@@ -235,6 +326,10 @@ class _PullRequestViewState extends State<PullRequestView> {
                       state: widget.state,
                       detail: detail,
                       refresh: _refresh,
+                      threads: _threads,
+                      timeline: _events,
+                      guide: _guide,
+                      onWriteGuide: () => unawaited(_writeGuide()),
                     ),
                 ],
               ),
@@ -288,9 +383,10 @@ class _PullRequestViewState extends State<PullRequestView> {
               Segments<_PullRequestTab>(
                 dense: true,
                 options: const [
-                  (_PullRequestTab.code, 'Code'),
                   (_PullRequestTab.summary, 'Summary'),
+                  (_PullRequestTab.guide, 'Guide'),
                   (_PullRequestTab.timeline, 'Timeline'),
+                  (_PullRequestTab.code, 'Code'),
                 ],
                 selected: _tab,
                 onSelect: (tab) => setState(() => _tab = tab),
@@ -323,6 +419,17 @@ class _PullRequestViewState extends State<PullRequestView> {
                   ),
                 ),
                 if (_tab == _PullRequestTab.summary) _summary(detail, muted),
+                if (_tab == _PullRequestTab.guide)
+                  _Loaded(
+                    future: _files,
+                    builder: (read) => PullRequestGuide(
+                      guide: _guide,
+                      files: read.files,
+                      onWrite: () => unawaited(_writeGuide()),
+                      onOpenCode: () =>
+                          setState(() => _tab = _PullRequestTab.code),
+                    ),
+                  ),
                 if (_tab == _PullRequestTab.timeline)
                   _Loaded(
                     future: _timeline,

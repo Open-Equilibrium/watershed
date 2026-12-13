@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'pull_request_prompts.dart';
 import 'session_menus.dart';
 
 const closeConfirmWindow = Duration(seconds: 3);
@@ -179,11 +180,19 @@ class PullRequestMoreMenu extends StatefulWidget {
     required this.state,
     required this.detail,
     required this.refresh,
+    this.threads = const [],
+    this.timeline = const [],
+    this.guide,
+    this.onWriteGuide,
   });
 
   final SessionState state;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
+  final List<BridgeReviewThread> threads;
+  final List<BridgeTimelineEvent> timeline;
+  final BridgeReviewGuide? guide;
+  final VoidCallback? onWriteGuide;
 
   @override
   State<PullRequestMoreMenu> createState() => _PullRequestMoreMenuState();
@@ -286,6 +295,14 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         _can('enable-auto-merge');
     final methods =
         mergeable && _can('merge') && detail.mergeMethods.length > 1;
+    final inThread = widget.state.threadId.value != null;
+    final findings =
+        openFindings(widget.threads).isNotEmpty ||
+        failingChecks(detail).isNotEmpty ||
+        reviewRemarks(widget.timeline).isNotEmpty;
+    final guide = widget.guide;
+    final writing = guide?.run?.failed == false;
+    final writeGuide = widget.onWriteGuide;
     return MenuButton<VoidCallback>(
       key: const Key('pull request menu'),
       icon: LucideIcons.ellipsis,
@@ -302,6 +319,55 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
           icon: LucideIcons.refreshCw,
           onTap: () => choose(() => unawaited(widget.refresh())),
         ),
+        MenuRow(
+          label: 'Ask a question',
+          detail: inThread
+              ? 'Adds the ${terms.singular} to this thread\'s composer.'
+              : 'Opens a thread that knows which ${terms.singular} you mean.',
+          icon: LucideIcons.messagesSquare,
+          onTap: () =>
+              choose(() => askIn(widget.state, askPullRequest(detail, terms))),
+        ),
+        MenuRow(
+          label: 'Explain this ${terms.short}',
+          detail: 'A walk through the diff and what to read closely.',
+          icon: LucideIcons.sparkles,
+          onTap: () => choose(
+            () => askIn(widget.state, explainPullRequest(detail, terms)),
+          ),
+        ),
+        MenuRow(
+          label: inThread
+              ? 'Fix findings in this thread'
+              : 'Fix findings in a thread',
+          icon: LucideIcons.wrench,
+          onTap: findings
+              ? () => choose(
+                  () => unawaited(
+                    fillOrCheckOut(
+                      widget.state,
+                      detail.url,
+                      (inThisThread) => fixFindings(
+                        detail,
+                        terms,
+                        widget.threads,
+                        widget.timeline,
+                        inThisThread: inThisThread,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+        ),
+        if (writeGuide != null)
+          MenuRow(
+            label: writing
+                ? 'Writing guide...'
+                : (guide?.guide == null ? 'Write guide' : 'Rewrite guide'),
+            icon: LucideIcons.listTodo,
+            onTap: writing ? null : () => choose(writeGuide),
+          ),
+        const MenuDivider(),
         if (draftToggle) ...[
           MenuRow(
             label: detail.draft ? 'Ready for review' : 'Convert to draft',
