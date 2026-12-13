@@ -144,6 +144,9 @@ pub(crate) enum HostCall {
         days: u32,
         time_zone: String,
     },
+    UsageLimits {
+        fresh: bool,
+    },
     Workflows,
     WorkflowRun(String),
     AnswerWorkflow {

@@ -386,12 +386,14 @@ class BridgeUsageWindow {
   final PlatformInt64 remainingPercent;
   final PlatformInt64? resetsAtMs;
   final BridgePace? pace;
+  final PlatformInt64? windowLeftPercent;
 
   const BridgeUsageWindow({
     required this.label,
     required this.remainingPercent,
     this.resetsAtMs,
     this.pace,
+    this.windowLeftPercent,
   });
 
   @override
@@ -399,7 +401,8 @@ class BridgeUsageWindow {
       label.hashCode ^
       remainingPercent.hashCode ^
       resetsAtMs.hashCode ^
-      pace.hashCode;
+      pace.hashCode ^
+      windowLeftPercent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -409,5 +412,6 @@ class BridgeUsageWindow {
           label == other.label &&
           remainingPercent == other.remainingPercent &&
           resetsAtMs == other.resetsAtMs &&
-          pace == other.pace;
+          pace == other.pace &&
+          windowLeftPercent == other.windowLeftPercent;
 }

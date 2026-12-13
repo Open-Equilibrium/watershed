@@ -46,6 +46,7 @@ class _WindowRow extends StatelessWidget {
         ? ws.warning
         : null;
     final resetsAt = window.resetsAtMs;
+    final resets = formatUntil(resetsAt);
     final pace = window.pace;
     return StatisticsRow(
       label: window.label,
@@ -61,8 +62,7 @@ class _WindowRow extends StatelessWidget {
       ),
       tip: [
         '${window.label}: $left% left',
-        if (resetsAt != null)
-          'Resets in ${formatDuration(resetsAt - DateTime.now().millisecondsSinceEpoch)} · ${formatClockMs(resetsAt)}',
+        if (resets != null) 'Resets in $resets · ${formatClockMs(resetsAt!)}',
         if (pace != null) _paceLabel(pace),
       ],
     );

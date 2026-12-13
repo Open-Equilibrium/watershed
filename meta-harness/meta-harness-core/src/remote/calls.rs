@@ -7,8 +7,9 @@ use base64::Engine as _;
 
 use crate::{
     Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
-    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderStatus,
-    UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
+    ProviderStatus, UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail,
+    WorkflowWrite,
 };
 
 use super::Host;
@@ -157,6 +158,10 @@ impl Host {
             time_zone: time_zone.to_owned(),
         }))
         .await
+    }
+
+    pub async fn usage_limits(&self, fresh: bool) -> Result<Vec<ProviderLimits>, String> {
+        self.call(Call::Host(HostCall::UsageLimits { fresh })).await
     }
 
     pub async fn workflow_runs(&self) -> Result<WorkflowInbox, String> {

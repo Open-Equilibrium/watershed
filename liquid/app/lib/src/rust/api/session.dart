@@ -174,6 +174,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeUsageReport> usage({required PlatformInt64 days});
 
+  Future<List<BridgeProviderLimits>> usageLimitsOfHost({required bool fresh});
+
   Future<BridgeWorkflowDefinitions> workflowDefinitions();
 
   Future<BridgeWorkflowDetail> workflowRun({required String runId});
