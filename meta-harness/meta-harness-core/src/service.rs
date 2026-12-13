@@ -876,11 +876,7 @@ impl Session {
                     .await?;
                 let (items, received) = mpsc::channel(preview::QUEUED);
                 let _relay = preview::Relay::start(socket, admitted, items);
-                let received = unfold((received, credit), |(mut received, credit)| async move {
-                    credit.acquire().await.ok()?.forget();
-                    Some((received.recv().await?, (received, credit)))
-                });
-                answer(out, id, Value::Null, received).await;
+                answer(out, id, Value::Null, credited(received, credit)).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;
@@ -902,11 +898,7 @@ impl Session {
                     .await?;
                 let (items, received) = mpsc::channel(browser::QUEUED);
                 let _relay = browser::Relay::start(socket, admitted, items);
-                let received = unfold((received, credit), |(mut received, credit)| async move {
-                    credit.acquire().await.ok()?.forget();
-                    Some((received.recv().await?, (received, credit)))
-                });
-                answer(out, id, Value::Null, received).await;
+                answer(out, id, Value::Null, credited(received, credit)).await;
             }
             Stream::Terminal {
                 root,
@@ -1139,4 +1131,14 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             to(git.issue_candidates(&scope, query.as_deref()).await?)
         }
     }
+}
+
+fn credited<T>(
+    received: mpsc::Receiver<T>,
+    credit: Arc<Semaphore>,
+) -> impl futures_util::Stream<Item = T> {
+    unfold((received, credit), |(mut received, credit)| async move {
+        credit.acquire().await.ok()?.forget();
+        Some((received.recv().await?, (received, credit)))
+    })
 }

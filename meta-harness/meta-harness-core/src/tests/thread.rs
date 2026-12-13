@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::fake_t3::{Fake, chunk, ok};
+use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::event::{
     AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request,
@@ -443,4 +443,30 @@ async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
     .await;
     assert_eq!(thread.reply_to("m1"), Some((true, String::new())));
     assert_eq!(thread.reply_to("m2"), Some((false, "so far".to_owned())));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_tab_list_t3_fails_to_send_after_a_change_is_fetched_again() {
+    let lists = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = lists.clone();
+    let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
+        "preview.list" => match counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => vec![ok(id, json!({"sessions": [{"tabId": "tab-1", "runtime": "server", "navStatus": {"_tag": "Idle"}}]}))],
+            1 => vec![fail(id, json!("busy"))],
+            _ => vec![ok(id, json!({"sessions": []}))],
+        },
+        "subscribePreviewEvents" => Vec::new(),
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let mut tabs = thread.browser_tabs().await.unwrap();
+    assert_eq!(tabs.current().len(), 1);
+
+    fake.push(
+        "subscribePreviewEvents",
+        vec![json!({"threadId": "thread-1"})],
+    );
+
+    let closed = within("the list after T3 failed once", tabs.changed()).await;
+    assert_eq!(closed, Some(Vec::new()));
 }

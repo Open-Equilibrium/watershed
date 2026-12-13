@@ -75,7 +75,9 @@ impl BrowserViewItem {
     }
 }
 
-pub(crate) fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
+const RELIST_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
+
+fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
     if snapshot["runtime"].as_str() != Some("server") {
         return None;
     }
@@ -144,11 +146,16 @@ impl Thread {
                 if event["threadId"].as_str() != Some(thread.id.as_str()) {
                     continue;
                 }
-                let Ok(tabs) = thread.browser_list().await else {
-                    continue;
-                };
-                if sender.send(tabs).is_err() {
-                    return;
+                loop {
+                    while events.try_recv().is_some() {}
+                    match thread.browser_list().await {
+                        Ok(tabs) => match sender.send(tabs) {
+                            Ok(()) => break,
+                            Err(_) => return,
+                        },
+                        Err(_) if sender.is_closed() => return,
+                        Err(_) => tokio::time::sleep(RELIST_RETRY).await,
+                    }
                 }
             }
         });

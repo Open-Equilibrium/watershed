@@ -92,10 +92,19 @@ impl Subscription {
 
     pub async fn recv(&mut self) -> Option<Value> {
         let item = self.items.recv().await?;
+        Some(self.acked(item))
+    }
+
+    pub fn try_recv(&mut self) -> Option<Value> {
+        let item = self.items.try_recv().ok()?;
+        Some(self.acked(item))
+    }
+
+    fn acked(&self, item: Item) -> Value {
         if let Some(ack) = item.ack {
             let _ = ack.send(frame_message(&json!({"_tag": "Ack", "requestId": self.id})));
         }
-        Some(item.value)
+        item.value
     }
 }
 

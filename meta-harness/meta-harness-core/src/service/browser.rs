@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -15,7 +15,7 @@ use crate::util::lock;
 
 const MAX_VIEWERS: usize = 16;
 pub(super) const QUEUED: usize = 16;
-pub(crate) const INPUT_MAX: usize = 64 * 1024;
+const INPUT_MAX: usize = 64 * 1024;
 const MESSAGE_MAX: usize = 64 * 1024;
 const ACK: &str = r#"{"type":"ack"}"#;
 
@@ -55,59 +55,34 @@ const TO_T3: &[&str] = &[
 type Key = (String, String, String);
 
 #[derive(Default)]
-struct State {
-    viewers: HashMap<Key, Viewer>,
-    serial: u64,
-}
-
-struct Viewer {
-    serial: u64,
-    input: mpsc::Sender<String>,
-    _closed: watch::Sender<()>,
-}
-
-#[derive(Default)]
-pub(super) struct Viewers(Arc<Mutex<State>>);
+pub(super) struct Viewers(Arc<Mutex<HashMap<Key, mpsc::Sender<String>>>>);
 
 impl Viewers {
     pub(super) fn admit(&self, root: &str, id: &str, connection: &str) -> Result<Admitted, String> {
         let key = (root.to_owned(), id.to_owned(), connection.to_owned());
-        let mut state = lock(&self.0);
-        if state.viewers.len() >= MAX_VIEWERS {
+        let mut viewers = lock(&self.0);
+        if viewers.len() >= MAX_VIEWERS {
             return Err(format!(
                 "At most {MAX_VIEWERS} server browser tabs are shown at once."
             ));
         }
-        if state.viewers.contains_key(&key) {
+        if viewers.contains_key(&key) {
             return Err("That server browser view is open already.".to_owned());
         }
         let (input, messages) = mpsc::channel(QUEUED);
-        let (closed, watching) = watch::channel(());
-        state.serial += 1;
-        let serial = state.serial;
-        state.viewers.insert(
-            key.clone(),
-            Viewer {
-                serial,
-                input,
-                _closed: closed,
-            },
-        );
+        viewers.insert(key.clone(), input);
         Ok(Admitted {
             viewers: Arc::clone(&self.0),
             key,
-            serial,
             messages,
-            closed: watching,
         })
     }
 
     pub(super) fn input(&self, root: &str, id: &str, connection: &str) -> Result<Input, String> {
         let key = (root.to_owned(), id.to_owned(), connection.to_owned());
         lock(&self.0)
-            .viewers
             .get(&key)
-            .map(|viewer| Input(viewer.input.clone()))
+            .map(|input| Input(input.clone()))
             .ok_or_else(|| "This server browser view is closed.".to_owned())
     }
 }
@@ -132,23 +107,14 @@ impl Input {
 }
 
 pub(super) struct Admitted {
-    viewers: Arc<Mutex<State>>,
+    viewers: Arc<Mutex<HashMap<Key, mpsc::Sender<String>>>>,
     key: Key,
-    serial: u64,
     messages: mpsc::Receiver<String>,
-    closed: watch::Receiver<()>,
 }
 
 impl Drop for Admitted {
     fn drop(&mut self) {
-        let mut state = lock(&self.viewers);
-        if state
-            .viewers
-            .get(&self.key)
-            .is_some_and(|viewer| viewer.serial == self.serial)
-        {
-            state.viewers.remove(&self.key);
-        }
+        lock(&self.viewers).remove(&self.key);
     }
 }
 
@@ -170,68 +136,77 @@ impl Drop for Relay {
     }
 }
 
-async fn pump(
-    mut socket: Socket,
-    mut admitted: Admitted,
-    items: mpsc::Sender<Result<Value, String>>,
-) {
+async fn pump(socket: Socket, mut admitted: Admitted, items: mpsc::Sender<Result<Value, String>>) {
+    let (mut sink, mut stream) = socket.split();
+    let (acks, mut acked) = mpsc::channel(1);
+    let write = async {
+        loop {
+            let text = tokio::select! {
+                sent = admitted.messages.recv() => sent,
+                ack = acked.recv() => ack.map(|()| ACK.to_owned()),
+            };
+            let Some(text) = text else { return };
+            if sink.send(Message::Text(text.into())).await.is_err() {
+                return;
+            }
+        }
+    };
     tokio::select! {
-        _ = admitted.closed.changed() => {}
-        () = forward(&mut socket, &mut admitted.messages, &items) => {}
+        () = write => {}
+        () = read(&mut stream, &items, &acks) => {}
     }
-    let _ = socket.close(None).await;
+    let _ = sink.close().await;
 }
 
-async fn forward(
-    socket: &mut Socket,
-    messages: &mut mpsc::Receiver<String>,
+async fn read(
+    stream: &mut futures_util::stream::SplitStream<Socket>,
     items: &mpsc::Sender<Result<Value, String>>,
+    acks: &mpsc::Sender<()>,
 ) {
     loop {
-        tokio::select! {
-            sent = messages.recv() => {
-                let Some(sent) = sent else { return };
-                if socket.send(Message::Text(sent.into())).await.is_err() {
+        let item = match stream.next().await {
+            Some(Ok(Message::Binary(data))) => {
+                if !data.is_empty() {
+                    let frame = base64::engine::general_purpose::STANDARD.encode(&data);
+                    if items
+                        .send(item(BrowserViewItem::Frame(frame)))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                if acks.send(()).await.is_err() {
                     return;
                 }
+                continue;
             }
-            frame = socket.next() => {
-                let item = match frame {
-                    Some(Ok(Message::Binary(data))) => {
-                        if !data.is_empty() {
-                            let frame = base64::engine::general_purpose::STANDARD.encode(&data);
-                            if items.send(item(BrowserViewItem::Frame(frame))).await.is_err() {
-                                return;
-                            }
-                        }
-                        if socket.send(Message::Text(ACK.into())).await.is_err() {
-                            return;
-                        }
-                        continue;
-                    }
-                    Some(Ok(Message::Text(text))) => match from_t3(&text) {
-                        Some(message) => item(BrowserViewItem::Message(message)),
-                        None => continue,
-                    },
-                    Some(Ok(Message::Close(frame))) => {
-                        let (code, reason) = frame.map_or((1005, String::new()), |frame| {
-                            (u16::from(frame.code), frame.reason.to_string())
-                        });
-                        let _ = items.send(item(BrowserViewItem::Closed { code, reason })).await;
-                        return;
-                    }
-                    Some(Ok(_)) => continue,
-                    Some(Err(_)) | None => {
-                        let code = u16::from(CloseCode::Abnormal);
-                        let closed = BrowserViewItem::Closed { code, reason: String::new() };
-                        let _ = items.send(item(closed)).await;
-                        return;
-                    }
+            Some(Ok(Message::Text(text))) => match from_t3(&text) {
+                Some(message) => item(BrowserViewItem::Message(message)),
+                None => continue,
+            },
+            Some(Ok(Message::Close(frame))) => {
+                let (code, reason) = frame.map_or((1005, String::new()), |frame| {
+                    (u16::from(frame.code), frame.reason.to_string())
+                });
+                let _ = items
+                    .send(item(BrowserViewItem::Closed { code, reason }))
+                    .await;
+                return;
+            }
+            Some(Ok(_)) => continue,
+            Some(Err(_)) | None => {
+                let code = u16::from(CloseCode::Abnormal);
+                let closed = BrowserViewItem::Closed {
+                    code,
+                    reason: String::new(),
                 };
-                if items.send(item).await.is_err() {
-                    return;
-                }
+                let _ = items.send(item(closed)).await;
+                return;
             }
+        };
+        if items.send(item).await.is_err() {
+            return;
         }
     }
 }
@@ -320,14 +295,49 @@ mod tests {
                 },
             ]
         );
+        let mut heard = host.await.unwrap();
+        heard.sort();
         assert_eq!(
-            host.await.unwrap(),
+            heard,
             vec![
                 ACK.to_owned(),
                 ACK.to_owned(),
                 r#"{"type":"takeControl"}"#.to_owned()
             ]
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn page_input_reaches_t3_while_frames_wait_for_the_client() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let host = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            for _ in 0..8 {
+                socket.send(Message::Binary(vec![1].into())).await.unwrap();
+            }
+            loop {
+                if let Some(Ok(Message::Text(text))) = socket.next().await
+                    && text.as_str() != ACK
+                {
+                    return text.to_string();
+                }
+            }
+        });
+        let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let viewers = Viewers::default();
+        let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
+        let (items, _unread) = mpsc::channel(1);
+        let _relay = Relay::start(socket, admitted, items);
+        let input = viewers.input("/repo", "thread", "v1").unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        input.send(&json!({"type": "takeControl"})).await.unwrap();
+        let heard = tokio::time::timeout(Duration::from_secs(5), host)
+            .await
+            .expect("input waited behind unread frames")
+            .unwrap();
+        assert_eq!(heard, r#"{"type":"takeControl"}"#);
     }
 
     #[test]
