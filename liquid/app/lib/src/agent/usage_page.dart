@@ -144,8 +144,8 @@ class _UsagePageState extends State<UsagePage> {
       return '${hours.format(now.subtract(const Duration(days: 1)))} to '
           '${hours.format(now)}';
     }
-    return '${format.format(now.subtract(Duration(days: _days - 1)))} to '
-        '${format.format(now)}';
+    final from = DateTime(now.year, now.month, now.day - (_days - 1));
+    return '${format.format(from)} to ${format.format(now)}';
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
