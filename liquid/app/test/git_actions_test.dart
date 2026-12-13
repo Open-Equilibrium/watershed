@@ -86,6 +86,9 @@ BridgePullRequestDetail detailOf({
   checksSummary: checksSummary,
   action: action,
   mergeMethod: 'squash',
+  mergeMethods: const ['rebase', 'squash'],
+  headSha: 'abc1234',
+  editComment: false,
   fixPrompt: 'Fix the checks',
   resolvePrompt: 'Resolve the conflicts',
   actions: const [],
@@ -226,19 +229,18 @@ void main() {
     expect(find.text('Checkout pull request'), findsOneWidget);
   });
 
-  testWidgets('Merge asks first, then merges with the repository\'s method', (
-    tester,
-  ) async {
+  testWidgets('Merge asks first, then merges the shown head with the picked '
+      'method', (tester) async {
     final git = _prGit(detailOf(action: 'merge'));
     final state = await pumpGit(tester, git);
     await tap(tester, find.text('Merge…'));
     expect(find.text('Merge pull request?'), findsOneWidget);
-    expect(find.text('This merges #7 using squash.'), findsOneWidget);
+    expect(find.text('This merges #7 with Rebase and merge.'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge…'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Merge'));
-    expect(git.calls, ['pr 7 merge merge=squash']);
+    expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
 
     git.failures['runPullRequestAction'] = Exception('host refused');
     await tap(tester, find.text('Merge…'));

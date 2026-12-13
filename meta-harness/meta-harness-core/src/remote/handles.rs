@@ -12,10 +12,11 @@ use crate::{
     GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
     IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing,
-    Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
-    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewThread,
-    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
+    Permissions, ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestQuery,
+    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewGuideState,
+    ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
+    ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
+    Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -741,12 +742,14 @@ impl Git {
         action: &str,
         merge_method: Option<&str>,
         update_method: Option<&str>,
+        expected_head_sha: Option<&str>,
     ) -> Result<(), String> {
         self.call(GitCall::RunPullRequestAction {
             number,
             action: action.to_owned(),
             merge_method: merge_method.map(str::to_owned),
             update_method: update_method.map(str::to_owned),
+            expected_head_sha: expected_head_sha.map(str::to_owned),
         })
         .await
     }
@@ -797,6 +800,28 @@ impl Git {
         .await
     }
 
+    pub async fn update_comment(
+        &self,
+        number: u64,
+        comment: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        self.call(GitCall::UpdateComment {
+            number,
+            comment: comment.to_owned(),
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn review_guide(&self, number: u64) -> Result<ReviewGuideState, String> {
+        self.call(GitCall::ReviewGuide(number)).await
+    }
+
+    pub async fn generate_review_guide(&self, number: u64) -> Result<(), String> {
+        self.call(GitCall::GenerateReviewGuide(number)).await
+    }
+
     pub async fn pull_request_viewed(&self, number: u64) -> Result<Vec<FileViewed>, String> {
         self.call(GitCall::PullRequestViewed(number)).await
     }
@@ -818,8 +843,16 @@ impl Git {
             .await
     }
 
-    pub async fn pull_request_files(&self, number: u64) -> Result<Vec<PullRequestFile>, String> {
-        self.call(GitCall::PullRequestFiles(number)).await
+    pub async fn pull_request_files(
+        &self,
+        number: u64,
+        commit: Option<&str>,
+    ) -> Result<PullRequestDiff, String> {
+        self.call(GitCall::PullRequestFiles {
+            number,
+            commit: commit.map(str::to_owned),
+        })
+        .await
     }
 
     pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {

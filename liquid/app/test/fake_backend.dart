@@ -1614,11 +1614,13 @@ class FakeGit with CallHooks implements GitBackend {
     String action, {
     String? mergeMethod,
     String? updateMethod,
+    String? expectedHeadSha,
   }) async {
     await hook('runPullRequestAction');
     calls.add(
       'pr $number $action merge=$mergeMethod'
-      '${updateMethod == null ? '' : ' update=$updateMethod'}',
+      '${updateMethod == null ? '' : ' update=$updateMethod'}'
+      '${expectedHeadSha == null ? '' : ' head=$expectedHeadSha'}',
     );
   }
 
@@ -1632,9 +1634,43 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgeTimelineEvent> timeline = [];
 
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async {
+  Future<BridgePullRequestDiff> pullRequestFiles(
+    int number, {
+    String? commit,
+  }) async {
     await hook('pullRequestFiles');
-    return changedFiles;
+    if (commit != null) calls.add('pr $number files $commit');
+    return BridgePullRequestDiff(
+      files: commitFiles[commit] ?? changedFiles,
+      more: moreFiles,
+    );
+  }
+
+  bool moreFiles = false;
+
+  Map<String, List<BridgePullRequestFile>> commitFiles = {};
+  BridgeReviewGuide guide = const BridgeReviewGuide();
+
+  @override
+  Future<void> updatePullRequestComment(
+    int number,
+    String comment,
+    String body,
+  ) async {
+    await hook('updatePullRequestComment');
+    calls.add('pr $number comment $comment edit $body');
+  }
+
+  @override
+  Future<BridgeReviewGuide> reviewGuide(int number) async {
+    await hook('reviewGuide');
+    return guide;
+  }
+
+  @override
+  Future<void> generateReviewGuide(int number) async {
+    await hook('generateReviewGuide');
+    calls.add('pr $number guide');
   }
 
   @override
@@ -2048,6 +2084,12 @@ BridgePullRequestDetail pullRequestDetailOf({
   String? viewedFiles,
   bool inlineComment = true,
   bool rangeComment = true,
+  List<String> mergeMethods = const ['squash'],
+  bool? autoMerge,
+  String? autoMergeMethod,
+  String? checksState,
+  bool editComment = false,
+  List<BridgePullRequestCheck> checks = const [],
 }) => BridgePullRequestDetail(
   number: number,
   title: title,
@@ -2061,11 +2103,16 @@ BridgePullRequestDetail pullRequestDetailOf({
   files: 1,
   added: 1,
   removed: 0,
-  checks: const [],
-  checksState: 'none',
+  checks: checks,
+  checksState: checksState ?? (checks.isEmpty ? 'none' : 'failing'),
   checksSummary: '',
   action: action,
   mergeMethod: 'squash',
+  mergeMethods: mergeMethods,
+  autoMerge: autoMerge,
+  autoMergeMethod: autoMergeMethod,
+  headSha: 'abc1234',
+  editComment: editComment,
   fixPrompt: 'Fix the checks',
   resolvePrompt: 'Resolve the conflicts',
   actions: actions,

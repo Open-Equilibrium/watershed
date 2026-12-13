@@ -574,10 +574,23 @@ class NoCheckout implements GitBackend {
     String action, {
     String? mergeMethod,
     String? updateMethod,
+    String? expectedHeadSha,
   }) async => _unanswered();
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
-      _unanswered();
+  Future<BridgePullRequestDiff> pullRequestFiles(
+    int number, {
+    String? commit,
+  }) async => _unanswered();
+  @override
+  Future<void> updatePullRequestComment(
+    int number,
+    String comment,
+    String body,
+  ) async => _unanswered();
+  @override
+  Future<BridgeReviewGuide> reviewGuide(int number) async => _unanswered();
+  @override
+  Future<void> generateReviewGuide(int number) async => _unanswered();
   @override
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
       _unanswered();

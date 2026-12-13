@@ -52,9 +52,13 @@ pub use git::{
 pub use git::{
     FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
     IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
-    LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
-    ThreadComment, TimelineEvent,
+    LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestDiff,
+    PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, TimelineEvent,
+};
+pub use git::{
+    GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
+    ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::project_settings::{
@@ -94,7 +98,7 @@ pub use thread::{
 pub use thread_placement::Placement;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{visible, visible_lines, visible_name};
+pub use visible::{from_visible, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

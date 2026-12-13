@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/pull_request_actions.dart';
+import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -50,12 +54,14 @@ BridgePullRequestFile fileOf(String path) => BridgePullRequestFile(
       '+line of $path\n',
 );
 
-BridgeThreadComment commentOf(String id, String body) => BridgeThreadComment(
-  id: id,
-  author: 'ann',
-  body: body,
-  at: '2026-12-01T10:00:00.000Z',
-);
+BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
+    BridgeThreadComment(
+      id: id,
+      author: 'ann',
+      body: body,
+      at: '2026-12-01T10:00:00.000Z',
+      canEdit: canEdit,
+    );
 
 BridgeReviewThread threadOf(
   String id, {
@@ -63,15 +69,17 @@ BridgeReviewThread threadOf(
   required int line,
   String body = 'Rename it',
   String? more,
+  bool resolved = false,
+  bool canEdit = false,
 }) => BridgeReviewThread(
   id: id,
   key: path,
   path: path,
   line: line,
   side: 'right',
-  resolved: false,
+  resolved: resolved,
   outdated: false,
-  comments: [commentOf('$id-1', body)],
+  comments: [commentOf('$id-1', body, canEdit: canEdit)],
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
@@ -82,30 +90,42 @@ void main() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 
+  late SessionState shown;
+
+  Future<void> openMore(WidgetTester tester) =>
+      tap(tester, find.byKey(const Key('pull request menu')));
+
   Future<FakeGit> pump(
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
     List<BridgeTimelineEvent> timeline = const [],
-    String? action,
     BridgePullRequestDetail? detail,
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
+    bool inThread = false,
+    FakeGit? git,
+    DiffSettings diff = const DiffSettings(),
   }) async {
-    final git = FakeGit()
+    git ??= FakeGit();
+    git
       ..changedFiles = [...files]
       ..timeline = [...timeline]
       ..threads = [...threads]
       ..viewed = [...viewed];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
+    final host = FakeAgentHost(git: git)..session.gitBackend = git;
+    final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
+    if (inThread) await state.open('thread-1', root: acmeRoot);
+    shown = state;
     await pumpApp(
       tester,
       Scaffold(
         body: PullRequestView(
+          key: ObjectKey(git),
           state: state,
           pr: _pr,
-          detail: detail ?? pullRequestDetailOf(action: action),
+          detail: detail ?? pullRequestDetailOf(),
+          diffSettings: DiffSettingsController(diff),
         ),
       ),
       size: const Size(800, 900),
@@ -127,6 +147,94 @@ void main() {
     expectOne(find.text('a.rs'));
     expectOne(find.text('src'));
     expectOne(find.text('Hide file tree'));
+  });
+
+  testWidgets('the Code tab hides whitespace changes and test files, folds '
+      'every file and shows one commit at a time, with the conversations '
+      'listed apart', (tester) async {
+    const spaced = BridgePullRequestFile(
+      key: 'src/b.rs',
+      path: 'src/b.rs',
+      added: 2,
+      removed: 2,
+      patch:
+          'diff --git a/src/b.rs b/src/b.rs\n'
+          '--- a/src/b.rs\n'
+          '+++ b/src/b.rs\n'
+          '@@ -1,2 +1,2 @@\n'
+          '-  indented\n'
+          '-before\n'
+          '+indented\n'
+          '+after\n',
+    );
+    final git = await pump(
+      tester,
+      files: [spaced, fileOf('test/b_test.rs')],
+      threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
+      diff: const DiffSettings(hideWhitespace: true),
+      timeline: const [
+        BridgeTimelineEvent(
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
+    );
+    expectOne(find.text('indented'));
+    expectNone(find.text('  indented'));
+    expectOne(find.text('before'));
+    await tap(tester, find.text('Hide whitespace changes'));
+    expectOne(find.text('  indented'));
+
+    await tap(tester, find.text('Hide test files'));
+    expectNone(find.text('test/b_test.rs'));
+    await tap(tester, find.text('· 1 test file hidden'));
+    expectOne(find.text('test/b_test.rs'));
+
+    await tap(tester, find.text('Collapse all files'));
+    expectNone(find.text('after'));
+    await tap(tester, find.text('Expand all files'));
+    expectOne(find.text('after'));
+
+    expectNone(find.text('Conversations not on the current diff'));
+    git.commitFiles = {
+      'c1': [
+        const BridgePullRequestFile(
+          key: 'src/b.rs',
+          path: 'src/b.rs',
+          added: 2,
+          removed: 0,
+          patch:
+              'diff --git a/src/b.rs b/src/b.rs\n'
+              '--- a/src/b.rs\n'
+              '+++ b/src/b.rs\n'
+              '@@ -0,0 +1,2 @@\n'
+              '+line of src/b.rs\n'
+              '+second line\n',
+        ),
+      ],
+    };
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    expect(git.calls, ['pr 7 files c1']);
+    expectOne(find.text('line of src/b.rs'));
+    expectNone(find.text('after'));
+    expectOne(find.text('Conversations not on the current diff'));
+  });
+
+  testWidgets('a diff longer than the pages Liquid reads says so', (
+    tester,
+  ) async {
+    final git = FakeGit()..moreFiles = true;
+    await pump(tester, files: [aFile], git: git);
+    expectOne(
+      find.text(
+        'Only the first part of this diff was loaded. Open it in the browser '
+        'to see the rest.',
+      ),
+    );
   });
 
   testWidgets('Viewed ticks a file on the host and folds it, the count reads '
@@ -177,6 +285,314 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
+  });
+
+  testWidgets('Fix puts the finding and the pull request in this thread\'s '
+      'composer, and Add to chat adds the conversation', (tester) async {
+    await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+      inThread: true,
+    );
+    await tap(tester, find.text('Fix'));
+    expect(
+      shown.draft.value,
+      startsWith(
+        'Fix the review finding attached to this message. It is attached on '
+        'the line it was written against.\nWork on its branch',
+      ),
+    );
+    final chips = shown.diff.comments;
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+    expect(chips.value.last.text, 'ann: Rename it');
+    chips.value = const [];
+    await tap(tester, find.text('Add to chat'));
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+  });
+
+  testWidgets('Fix in a thread prepares a checkout for a pull request that is '
+      'not this thread\'s', (tester) async {
+    final git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    await tap(tester, find.text('Fix in a thread'));
+    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+    expect(shown.worktree.value, '/worktrees/pr');
+    expect(shown.draft.value, contains('Work in the prepared checkout'));
+    expect(shown.diff.comments.value, hasLength(2));
+  });
+
+  testWidgets('your own comment is edited on the host when the host allows '
+      'it', (tester) async {
+    var git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
+      detail: pullRequestDetailOf(editComment: true),
+    );
+    await tap(tester, find.byTooltip('Edit comment'));
+    await tester.enterText(find.byKey(const Key('edit t1-1')), 'Renamed');
+    await tap(tester, find.text('Save'));
+    expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
+    expectOne(find.text('Renamed'));
+
+    git = await pump(
+      tester,
+      files: [aFile],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
+    );
+    expectNone(find.byTooltip('Edit comment'));
+  });
+
+  testWidgets('the … menu asks, explains and fixes the findings through the '
+      'composer', (tester) async {
+    var git = await pump(
+      tester,
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+      inThread: true,
+    );
+    final chips = shown.diff.comments;
+    await openMore(tester);
+    await tap(tester, find.text('Ask a question'));
+    expect(chips.value.single.text, endsWith('unless asked to.'));
+    expect(shown.draft.value, isNull);
+    await openMore(tester);
+    await tap(tester, find.text('Explain this PR'));
+    expect(shown.draft.value, 'Explain this pull request.');
+    chips.value = const [];
+    await openMore(tester);
+    await tap(tester, find.text('Fix findings in this thread'));
+    expect(shown.draft.value, contains('verify each valid finding'));
+    expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Fix findings in a thread'));
+    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+    expect(shown.draft.value, contains('Failing checks:\n> lint'));
+  });
+
+  BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
+      BridgeGuideStop(
+        title: title,
+        summary: 'Why $title matters',
+        attentionKind: 'risk',
+        attentionNote: 'Check the error path',
+        excerpts: [
+          BridgeGuideExcerpt(
+            key: 'src/a.rs',
+            path: shown,
+            side: 'new',
+            start: 1,
+            end: 2,
+            caption: 'The new call',
+          ),
+        ],
+        files: const [],
+        notes: const [],
+        questions: const ['Is the old path still reached?'],
+      );
+
+  testWidgets('the Guide tab tours the stops and writes a guide on the host', (
+    tester,
+  ) async {
+    var git = await pump(tester, files: [aFile]);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('No review guide yet'));
+    await tap(tester, find.text('Write guide'));
+    expect(git.calls, ['pr 7 guide']);
+
+    final host = FakeGit()
+      ..changedFiles = [aFile]
+      ..guide = BridgeReviewGuide(
+        guide: BridgeGuide(
+          headSha: 'old1234',
+          generatedAt: '2026-12-01T10:00:00.000Z',
+          stops: [stopOf('Parsing'), stopOf('Saving')],
+        ),
+        currentHeadSha: 'abc1234',
+      );
+    git = await pump(tester, files: [aFile], git: host);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Stop 1'));
+    expectOne(find.text('Parsing'));
+    expectOne(find.text('A risk to judge'));
+    expectOne(find.text('The new call'));
+    expectOne(find.text('new'));
+    expectOne(find.text('Is the old path still reached?'));
+    expectOne(find.text('Written before the latest push.'));
+    await tap(tester, find.text('Next: Saving'));
+    expectOne(find.text('Stop 2'));
+    await tap(tester, find.text('Rewrite'));
+    expect(git.calls, ['pr 7 guide']);
+    await tap(tester, find.text('Finish review'));
+    expectOne(find.text('src/a.rs'));
+  });
+
+  testWidgets('Open in Code goes to the excerpt\'s file', (tester) async {
+    await pump(
+      tester,
+      files: [
+        for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'),
+        aFile,
+        for (var n = 12; n < 30; n++) fileOf('docs/f$n.md'),
+      ],
+      git: FakeGit()
+        ..guide = BridgeReviewGuide(
+          guide: BridgeGuide(
+            headSha: 'abc1234',
+            generatedAt: '2026-12-01T10:00:00.000Z',
+            stops: [stopOf('Parsing', shown: 'src/a<U+202E>.rs')],
+          ),
+          currentHeadSha: 'abc1234',
+        ),
+    );
+    await tap(tester, find.text('Guide'));
+    await tap(tester, find.text('Open in Code'));
+    await tester.pumpAndSettle();
+    final more = tester.getRect(find.text('more'));
+    expect(more.top, greaterThan(0));
+    expect(more.top, lessThan(900));
+  });
+
+  testWidgets('the guide says a rewrite failed only for the current head', (
+    tester,
+  ) async {
+    BridgeReviewGuide guideOf({String? written, required String failedOn}) =>
+        BridgeReviewGuide(
+          guide: written == null
+              ? null
+              : BridgeGuide(
+                  headSha: written,
+                  generatedAt: '2026-12-01T10:00:00.000Z',
+                  stops: [stopOf('Parsing')],
+                ),
+          run: BridgeGuideRun(
+            failed: true,
+            headSha: failedOn,
+            at: '2026-12-01T11:00:00.000Z',
+          ),
+          currentHeadSha: 'abc1234',
+        );
+    Future<void> show(BridgeReviewGuide guide) async {
+      await pump(tester, files: [aFile], git: FakeGit()..guide = guide);
+      await tap(tester, find.text('Guide'));
+    }
+
+    await show(guideOf(written: 'abc1234', failedOn: 'abc1234'));
+    expectOne(find.text('Could not rewrite this guide.'));
+    await show(guideOf(written: 'old1234', failedOn: 'old1234'));
+    expectOne(find.text('Written before the latest push.'));
+    await show(guideOf(failedOn: 'old1234'));
+    expectOne(find.text('Write guide'));
+    await show(guideOf(failedOn: 'abc1234'));
+    expectOne(find.text('Could not write a review guide'));
+  });
+
+  testWidgets('the guide quotes the whole change, whichever commit Code '
+      'shows, and stays readable when the diff fails', (tester) async {
+    final guide = BridgeReviewGuide(
+      guide: BridgeGuide(
+        headSha: 'abc1234',
+        generatedAt: '2026-12-01T10:00:00.000Z',
+        stops: [stopOf('Parsing')],
+      ),
+      currentHeadSha: 'abc1234',
+    );
+    final git = await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()..guide = guide,
+      timeline: const [
+        BridgeTimelineEvent(
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
+    );
+    git.commitFiles = {
+      'c1': [fileOf('src/only.rs')],
+    };
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('The new call'));
+    expectNone(find.text('This file is not in the loaded diff.'));
+
+    await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()
+        ..guide = guide
+        ..failures['pullRequestFiles'] = Exception('offline'),
+    );
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Parsing'));
+    expectOne(
+      find.text('The diff could not be loaded, so excerpts are missing.'),
+    );
+  });
+
+  testWidgets('a guide being written is read every five seconds until it is '
+      'ready', (tester) async {
+    final git = FakeGit()
+      ..guide = const BridgeReviewGuide(
+        run: BridgeGuideRun(
+          failed: false,
+          headSha: 'abc1234',
+          at: '2026-12-01T10:00:00.000Z',
+        ),
+        currentHeadSha: 'abc1234',
+      );
+    await pump(tester, files: [aFile], git: git);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('Writing a review guide'));
+    git.guide = BridgeReviewGuide(
+      guide: BridgeGuide(
+        headSha: 'abc1234',
+        generatedAt: '2026-12-01T10:05:00.000Z',
+        stops: [stopOf('Parsing')],
+      ),
+      currentHeadSha: 'abc1234',
+    );
+    await tester.pump(guidePollEvery);
+    await tester.pump();
+    expectOne(find.text('Parsing'));
+    expect(
+      shown.notices.value.map((notice) => notice.text),
+      contains('Review guide ready'),
+    );
+  });
+
+  testWidgets('resolved conversations on a line fold into one pill that '
+      'shows and hides them all', (tester) async {
+    await pump(
+      tester,
+      files: [aFile],
+      threads: [
+        threadOf('t1', path: 'src/a.rs', line: 2, body: 'Still open'),
+        threadOf('t2', path: 'src/a.rs', line: 2, resolved: true),
+        threadOf('t3', path: 'src/a.rs', line: 2, resolved: true),
+      ],
+    );
+    expectOne(find.text('Still open'));
+    expectNone(find.text('Resolved · 1 comment'));
+    await tap(tester, find.byTooltip('2 resolved conversations'));
+    expect(find.text('Resolved · 1 comment'), findsNWidgets(2));
+    await tap(tester, find.byTooltip('2 resolved conversations'));
+    expectNone(find.text('Resolved · 1 comment'));
+    expectOne(find.text('Still open'));
   });
 
   testWidgets('a line comment waits as pending and goes with the review', (
@@ -255,25 +671,86 @@ void main() {
     },
   );
 
-  testWidgets('Merge asks first, then merges with the method T3 offers', (
-    tester,
-  ) async {
-    final git = await pump(tester, action: 'merge');
-    await tap(tester, find.text('Merge'));
-    expectOne(find.text('Merge pull request?'));
-    expect(git.calls, isEmpty);
-    await tap(
+  testWidgets('passing checks merge with the method on a second click, which '
+      'Escape or three seconds disarm', (tester) async {
+    final git = await pump(
       tester,
-      find.descendant(
-        of: find.byType(ActionDialog),
-        matching: find.text('Merge'),
-      ),
+      detail: pullRequestDetailOf(actions: ['merge'], checksState: 'passing'),
     );
-    expect(git.calls, contains('pr 7 merge merge=squash'));
+    await tap(tester, find.text('Squash and merge'));
+    expect(git.calls, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tap(tester, find.text('Squash and merge'));
+    await tester.pump(closeConfirmWindow);
+    await tap(tester, find.text('Squash and merge'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
   });
 
-  Future<void> openMore(WidgetTester tester) =>
-      tap(tester, find.byKey(const Key('pull request menu')));
+  testWidgets('pending checks arm auto-merge, Merge now merges anyway, and an '
+      'armed one shows its badge and turns off', (tester) async {
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge', 'enable-auto-merge'],
+        autoMerge: false,
+        checksState: 'pending',
+      ),
+    );
+    await tap(tester, find.text('Auto-merge (squash and merge)'));
+    await tap(tester, find.text('Confirm auto-merge?'));
+    expect(git.calls, ['pr 7 enable-auto-merge merge=squash head=abc1234']);
+    await openMore(tester);
+    await tap(tester, find.text('Merge now'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234');
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge', 'disable-auto-merge'],
+        autoMerge: true,
+        autoMergeMethod: 'squash',
+        checksState: 'pending',
+      ),
+    );
+    expectOne(
+      find.byTooltip(
+        'Auto-merge (squash and merge): the host will merge this on its own '
+        'once its requirements are met',
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Disable auto-merge'));
+    expect(git.calls, ['pr 7 disable-auto-merge merge=null']);
+  });
+
+  testWidgets('the … menu picks the merge method, and a merged pull request '
+      'reverts after a second click', (tester) async {
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        actions: ['merge'],
+        mergeMethods: ['squash', 'rebase'],
+      ),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Rebase and merge'));
+    await tap(tester, find.text('Rebase and merge'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
+
+    git = await pump(
+      tester,
+      detail: pullRequestDetailOf(state: 'merged', actions: ['revert']),
+    );
+    await openMore(tester);
+    await tap(tester, find.text('Revert changes'));
+    expect(git.calls, isEmpty);
+    await tap(tester, find.text('Confirm revert?'));
+    expect(git.calls, ['pr 7 revert merge=null']);
+  });
 
   testWidgets('a draft offers Ready for review; the … menu converts an open '
       'one to a draft and copies its link and number', (tester) async {
@@ -289,11 +766,7 @@ void main() {
     );
     var git = await pump(
       tester,
-      detail: pullRequestDetailOf(
-        draft: true,
-        action: 'ready',
-        actions: ['ready', 'draft'],
-      ),
+      detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
     );
     await tap(tester, find.text('Ready for review'));
     expect(git.calls, contains('pr 7 ready merge=null'));
@@ -561,7 +1034,7 @@ void main() {
         body: PullRequestView(
           state: state,
           pr: _pr,
-          detail: pullRequestDetailOf(action: 'ready'),
+          detail: pullRequestDetailOf(draft: true, actions: ['ready']),
         ),
       ),
       size: const Size(800, 900),

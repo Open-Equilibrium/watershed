@@ -20,6 +20,7 @@ import 'src/agent/session_card_settings.dart';
 import 'src/agent/skills_offer.dart';
 import 'src/launch.dart';
 import 'src/session/projects.dart';
+import 'src/session/review_drafts.dart';
 import 'src/rust/api/skills.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
@@ -98,6 +99,15 @@ Future<void> main() async {
   browserHistories
     ..restore(browserSaved.value)
     ..saveTo = browserSaved.change;
+  final draftsFile = SettingsFile(File('$settings/pull_request_drafts.json'));
+  final draftsSaved = SavedSettings<Map<String, Object?>>(
+    await draftsFile.load() ?? const {},
+    draftsFile.save,
+    'the pending line comments',
+  );
+  pullRequestDrafts
+    ..restore(draftsSaved.value)
+    ..saveTo = draftsSaved.change;
   browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   runApp(
@@ -120,7 +130,7 @@ Future<void> main() async {
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),
       ),
-      otherSettings: [inks, issueViewsSaved, browserSaved],
+      otherSettings: [inks, issueViewsSaved, browserSaved, draftsSaved],
       agentHosts: AgentHostsController(
         settings: agentHosts,
         bridge: RustAgentHostBridge(

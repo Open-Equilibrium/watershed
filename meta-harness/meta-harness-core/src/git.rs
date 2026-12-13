@@ -7,6 +7,7 @@ use crate::t3::{Client, Failure, fresh_id};
 
 pub(crate) mod issue;
 pub(crate) mod pull_request;
+mod review_guide;
 
 pub use issue::{
     IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
@@ -15,8 +16,12 @@ pub use issue::{
 
 pub use pull_request::{
     FileViewed, LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
-    ReviewVerdict, ThreadComment, TimelineEvent,
+    PullRequestDiff, PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition,
+    ReviewThread, ReviewVerdict, ThreadComment, TimelineEvent,
+};
+pub use review_guide::{
+    GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
+    ReviewGuideState,
 };
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]

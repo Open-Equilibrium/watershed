@@ -46,7 +46,11 @@ BridgeReviewComment reviewCommentOf({
 String reviewCommentLabel(BridgeReviewComment comment) {
   final path = comment.filePath;
   final name = path.substring(path.lastIndexOf('/') + 1);
-  return '$name ${comment.rangeLabel}';
+  final number = RegExp(r'^pull-request:(\d+)$')
+      .firstMatch(comment.sectionId)?[1];
+  if (number == null) return '$name ${comment.rangeLabel}';
+  if (path == 'PR #$number') return '#$number';
+  return '#$number $name ${comment.rangeLabel}';
 }
 
 int? lineNumberOf(DiffLine line) => line.newNumber ?? line.oldNumber;

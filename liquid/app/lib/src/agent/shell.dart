@@ -1207,6 +1207,7 @@ class _AgentShellState extends State<AgentShell> {
                                   },
                                 RightTab.pullRequest => PullRequestTab(
                                   state: state,
+                                  diffSettings: _diffSettings,
                                 ),
                                 RightTab.files => switch (state.session) {
                                   final session? => FilesPanel(
@@ -1280,6 +1281,7 @@ class _AgentShellState extends State<AgentShell> {
                             onClose: _closePage,
                             onSettings: (section) => _settings.value = section,
                             settings: _settings,
+                            diffSettings: _diffSettings,
                           ),
                         ),
                       if (_filePicker.value)

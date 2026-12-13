@@ -71,7 +71,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
           body,
           comments: [for (final entry in pending) entry.sent],
         );
-        state.setReviewDrafts(url, [
+        state.reviewDrafts.set(url, [
           for (final entry in _drafts.value[url] ?? const [])
             if (!pending.any((sent) => identical(sent, entry))) entry,
         ]);
@@ -135,7 +135,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
                   icon: LucideIcons.trash,
                   tooltip: 'Discard pending line comments',
                   onPressed: () =>
-                      widget.state.setReviewDrafts(widget.url, const []),
+                      widget.state.reviewDrafts.set(widget.url, const []),
                 ),
               PrimaryButton(
                 label: pending.isEmpty
