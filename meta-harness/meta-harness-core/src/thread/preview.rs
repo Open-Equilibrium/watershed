@@ -32,6 +32,15 @@ pub enum BrowserViewItem {
     Closed { code: u16, reason: String },
 }
 
+impl BrowserViewItem {
+    pub fn frame_bytes(data: &str) -> Result<Vec<u8>, String> {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|_| "The server browser sent a frame that is not base64.".to_owned())
+    }
+}
+
 pub(crate) fn browser_tab(snapshot: &Value) -> Option<BrowserTab> {
     if snapshot["runtime"].as_str() != Some("server") {
         return None;

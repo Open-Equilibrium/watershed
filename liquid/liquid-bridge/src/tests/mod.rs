@@ -6,6 +6,7 @@ mod app_query;
 mod app_view;
 mod attachments;
 mod automation;
+mod browser;
 mod calculation;
 mod channel;
 mod convert;
