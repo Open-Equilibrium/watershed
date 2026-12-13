@@ -51,6 +51,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   FakeGit gitBackend;
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
+  final openedRoots = <String>[];
   List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   List<BridgeProviderStatus> providerStatusList = [];
@@ -177,6 +178,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<SessionBackend> open(String root, String id) async {
     calls.add('open $id');
+    openedRoots.add(root);
     final gate = hold;
     final next = session;
     if (openError case final error?) throw error;
@@ -199,6 +201,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {
+    await hook('hostProjects');
     if (hostProjectsError case final error?) throw error;
     return projectList;
   }
@@ -257,6 +260,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String id,
     BridgeThreadChange change,
   ) async {
+    await hook('changeThread');
     calls.add('${change.name} $id');
     _rebuild(id, change: change);
   }
@@ -302,6 +306,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
             visitedMs: thread.visitedMs,
             state: thread.state,
             placement: _placed(thread.placement, change, snoozedUntilMs),
+            regeneratingTitle: thread.regeneratingTitle,
           ),
     ];
   }
@@ -332,7 +337,25 @@ class FakeAgentHost with CallHooks implements HostBackend {
         : snoozedUntilMs ?? placement.snoozedUntilMs,
     raisedHand: placement.raisedHand,
     completedRun: placement.completedRun,
+    activeOrderKey: placement.activeOrderKey,
   );
+
+  @override
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  }) async {
+    calls.add('reorder $id ${pinned ? 'pinned' : 'active'} $before $after');
+  }
+
+  @override
+  Future<void> moveThread(String root, String id, String? target) async {
+    calls.add('move $id $target');
+    if (target != null) threadRoots[id] = target;
+  }
 
   @override
   GitBackend git(String root) => gitBackend;
@@ -347,12 +370,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
 
-  BridgeUsageReport usageReport = const BridgeUsageReport(
-    costUsd: 0,
-    totalTokens: 0,
-    providers: [],
-    problems: [],
-  );
+  BridgeUsageReport usageReport = usageReportOf();
+  List<BridgeProviderLimits> limitsList = [];
+
+  @override
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) async {
+    calls.add('limits $fresh');
+    await hook('usageLimits');
+    return limitsList;
+  }
 
   BridgeWorkflowInbox workflowInbox = const BridgeWorkflowInbox(
     runs: [],
@@ -1386,8 +1412,10 @@ class FakeGit with CallHooks implements GitBackend {
   }) async => patches[path] ?? '';
 
   @override
-  Future<BridgePullRequestDetail> pullRequest(int number) async =>
-      detail ?? pullRequestDetailOf(number: number);
+  Future<BridgePullRequestDetail> pullRequest(int number) async {
+    await hook('pullRequest');
+    return detail ?? pullRequestDetailOf(number: number);
+  }
 
   List<BridgePullRequestSummary> listed = [];
 
@@ -1412,8 +1440,65 @@ class FakeGit with CallHooks implements GitBackend {
   BridgeIssueListing issueListing = const BridgeIssueListing(
     issues: [],
     problems: [],
+    projects: [],
+    scopes: [],
   );
   BridgeIssueDetail? issueDetail;
+  final issueDetails = <String, BridgeIssueDetail>{};
+  BridgeIssueCommentPage issuePage = const BridgeIssueCommentPage(comments: []);
+  BridgeIssueCandidates issueChoices = const BridgeIssueCandidates(
+    labels: [],
+    assignees: [],
+    truncated: false,
+  );
+
+  @override
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  ) async {
+    calls.add('issue ${reference.key} older $cursor');
+    return issuePage;
+  }
+
+  @override
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async {
+    await hook('commentOnIssue');
+    calls.add('issue ${reference.key} comment $body');
+  }
+
+  @override
+  Future<void> updateIssue(
+    BridgeIssueRef reference,
+    BridgeIssueEdit edit,
+  ) async {
+    await hook('updateIssue');
+    calls.add(
+      [
+        'issue ${reference.key} update',
+        if (edit.title case final title?) 'title=$title',
+        if (edit.body case final body?) 'body=$body',
+        if (edit.labels case final labels?) 'labels=${labels.join(',')}',
+        if (edit.assignees case final people?) 'assignees=${people.join(',')}',
+      ].join(' '),
+    );
+  }
+
+  @override
+  Future<void> setIssueState(BridgeIssueRef reference, String state) async {
+    await hook('setIssueState');
+    calls.add('issue ${reference.key} state $state');
+  }
+
+  @override
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  }) async {
+    calls.add('candidates ${scope.scope}');
+    await hook('issueCandidates');
+    return issueChoices;
+  }
 
   @override
   Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
@@ -1423,17 +1508,24 @@ class FakeGit with CallHooks implements GitBackend {
         query.state,
         query.involvement,
         query.query,
+        if (query.labels.isNotEmpty) 'labels=${query.labels.join(',')}',
+        if (query.assignee case final assignee?) 'assignee=$assignee',
+        if (query.sort case final sort?) 'sort=$sort',
+        if (query.hiddenProjects.isNotEmpty)
+          'hidden=${query.hiddenProjects.join(',')}',
       ].whereType<String>().join(' '),
     );
+    final listed = issueListing;
     await hook('issues');
-    return issueListing;
+    return listed;
   }
 
   @override
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
     calls.add('issue ${reference.key}');
+    final read = issueDetails[reference.key] ?? issueDetail!;
     await hook('issue');
-    return issueDetail!;
+    return read;
   }
 
   @override
@@ -1441,9 +1533,13 @@ class FakeGit with CallHooks implements GitBackend {
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async {
     await hook('runPullRequestAction');
-    calls.add('pr $number $action merge=$mergeMethod');
+    calls.add(
+      'pr $number $action merge=$mergeMethod'
+      '${updateMethod == null ? '' : ' update=$updateMethod'}',
+    );
   }
 
   @override
@@ -1456,8 +1552,10 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgeTimelineEvent> timeline = [];
 
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
-      changedFiles;
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async {
+    await hook('pullRequestFiles');
+    return changedFiles;
+  }
 
   @override
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
@@ -1467,10 +1565,72 @@ class FakeGit with CallHooks implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
-  ) async {
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async {
     await hook('submitPullRequestReview');
     calls.add('pr $number review ${verdict.name} $body');
+    reviewed.add(comments);
+  }
+
+  final reviewed = <List<BridgeLineComment>>[];
+  List<BridgeReviewThread> threads = [];
+  List<BridgeFileViewed> viewed = [];
+  BridgeThreadPage threadPage = const BridgeThreadPage(comments: []);
+
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async {
+    await hook('pullRequestThreads');
+    return threads;
+  }
+
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async {
+    calls.add('pr $number thread $thread more $cursor');
+    return threadPage;
+  }
+
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
+    String body,
+  ) async {
+    await hook('replyToPullRequestThread');
+    calls.add('pr $number thread $thread reply $body');
+  }
+
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async {
+    await hook('resolvePullRequestThread');
+    calls.add('pr $number thread $thread resolved=$resolved');
+  }
+
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async {
+    final read = viewed;
+    await hook('pullRequestViewed');
+    return read;
+  }
+
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
+  ) async {
+    await hook('setPullRequestViewed');
+    calls.add(
+      'pr $number viewed '
+      '${changes.map((change) => '${change.key}=${change.viewed}').join(' ')}',
+    );
   }
 
   @override
@@ -1517,9 +1677,13 @@ BridgeThreadSummary threadOf(
   int? visitedMs,
   BridgeThreadState? state,
   BridgeThreadPlacement? placement,
+  bool regeneratingTitle = false,
+  String? branch,
 }) => BridgeThreadSummary(
   id: id,
   title: title ?? id,
+  branch: branch,
+  regeneratingTitle: regeneratingTitle,
   worktree: worktree,
   running: running,
   archived: archived,
@@ -1541,7 +1705,9 @@ BridgeThreadPlacement placementOf({
   int? snoozedUntilMs,
   bool raisedHand = false,
   bool completedRun = false,
+  String? activeOrderKey,
 }) => BridgeThreadPlacement(
+  activeOrderKey: activeOrderKey ?? impliedActiveKey(inboxMs ?? createdMs ?? 0),
   pinned: pinned,
   pinOrderKey: pinOrderKey,
   createdMs: createdMs,
@@ -1790,28 +1956,47 @@ BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
       canMerge: false,
     );
 
-BridgePullRequestDetail pullRequestDetailOf({int number = 7, String? action}) =>
-    BridgePullRequestDetail(
-      number: number,
-      title: 'Add a feature',
-      body: '',
-      url: 'https://github.com/o/r/pull/$number',
-      state: 'open',
-      draft: false,
-      base: 'main',
-      head: 'feature',
-      conflicting: false,
-      files: 1,
-      added: 1,
-      removed: 0,
-      checks: const [],
-      checksState: 'none',
-      checksSummary: '',
-      action: action,
-      mergeMethod: 'squash',
-      fixPrompt: 'Fix the checks',
-      resolvePrompt: 'Resolve the conflicts',
-    );
+BridgePullRequestDetail pullRequestDetailOf({
+  int number = 7,
+  String title = 'Add a feature',
+  String? action,
+  String state = 'open',
+  bool draft = false,
+  List<String> actions = const [],
+  List<String> updateMethods = const [],
+  int? behindBy,
+  String? viewedFiles,
+  bool inlineComment = true,
+  bool rangeComment = true,
+}) => BridgePullRequestDetail(
+  number: number,
+  title: title,
+  body: '',
+  url: 'https://github.com/o/r/pull/$number',
+  state: state,
+  draft: draft,
+  base: 'main',
+  head: 'feature',
+  conflicting: false,
+  files: 1,
+  added: 1,
+  removed: 0,
+  checks: const [],
+  checksState: 'none',
+  checksSummary: '',
+  action: action,
+  mergeMethod: 'squash',
+  fixPrompt: 'Fix the checks',
+  resolvePrompt: 'Resolve the conflicts',
+  actions: actions,
+  updateMethods: updateMethods,
+  behindBy: behindBy,
+  viewedFiles: viewedFiles,
+  inlineComment: inlineComment,
+  rangeComment: rangeComment,
+  reply: true,
+  resolve: true,
+);
 
 List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
@@ -1891,3 +2076,45 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
   flushTable();
   return pasted;
 }
+
+String impliedActiveKey(int ms) {
+  const width = 10;
+  var value = 141167095653375 - ms.clamp(0, 141167095653375);
+  final digits = List.filled(width, 'a');
+  for (var index = width - 1; index >= 0; index--) {
+    digits[index] = String.fromCharCode(97 + value % 26);
+    value ~/= 26;
+  }
+  return '0${digits.join()}n';
+}
+
+const noSplit = BridgeTokenSplit(
+  uncached: 0,
+  cached: 0,
+  cacheCreation: 0,
+  output: 0,
+);
+
+BridgeUsageReport usageReportOf({
+  double cost = 0,
+  int tokens = 0,
+  List<BridgeUsageProvider> providers = const [],
+  List<String> problems = const [],
+  int sessions = 0,
+  int records = 0,
+  int unpricedRecords = 0,
+  BridgeTokenSplit split = noSplit,
+  double cacheSavings = 0,
+  List<BridgeUsagePoint> points = const [],
+}) => BridgeUsageReport(
+  costUsd: cost,
+  totalTokens: tokens,
+  providers: providers,
+  problems: problems,
+  sessions: sessions,
+  records: records,
+  unpricedRecords: unpricedRecords,
+  split: split,
+  cacheSavingsUsd: cacheSavings,
+  points: points,
+);

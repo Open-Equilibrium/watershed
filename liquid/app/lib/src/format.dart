@@ -55,6 +55,12 @@ String formatClock(DateTime at) =>
 String formatClockMs(int ms) =>
     formatClock(DateTime.fromMillisecondsSinceEpoch(ms));
 
+String? formatUntil(int? atMs) {
+  if (atMs == null) return null;
+  final left = atMs - DateTime.now().millisecondsSinceEpoch;
+  return left > 0 ? formatDuration(left) : null;
+}
+
 String formatAgo(int ms, DateTime now) {
   final ago = now.difference(DateTime.fromMillisecondsSinceEpoch(ms));
   String count(int value, String unit) =>

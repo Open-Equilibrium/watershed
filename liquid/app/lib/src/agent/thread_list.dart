@@ -52,7 +52,13 @@ ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
   return ThreadList(
     pinned: _pinnedOrder(pinned),
     working: _newestFirst(working, (p) => p.sentMs),
-    active: _newestFirst(active, (p) => p.inboxMs),
+    active: [...active]
+      ..sort((a, b) {
+        final byKey = a.thread.placement.activeOrderKey.compareTo(
+          b.thread.placement.activeOrderKey,
+        );
+        return byKey != 0 ? byKey : a.thread.id.compareTo(b.thread.id);
+      }),
     snoozed: _ascending(snoozed, (p) => p.snoozedUntilMs),
     settled: _newestFirst(settled, (p) => p.settledMs),
   );

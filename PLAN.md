@@ -28,14 +28,23 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 
 - Browser: annotation regions, drawings, style changes and the annotation's screenshot; screen recording.
   - Voice input in the annotation editor; “Open separate preview window”; the “…” menu's move entry, to open on this computer or in another host's browser; agent-opened previews with their cursor.
-- Pull request: file tree, viewed marks and inline review comments; ready, update and close actions.
+- Pull request: Ask a question, Explain, Fix findings and Write guide in the “…” menu; auto-merge, Merge now and Revert changes; thread Fix in a thread, Add to chat and Edit comment; resolved threads grouped as “N resolved conversations”; diff options (Hide whitespace changes, Wrap lines, Split, Hide test files, one commit at a time) and Expand or Collapse all files; pending line comments kept across launches; a notice when a diff is longer than the 20 pages Liquid reads.
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)); notebook HTML outputs; editing rendered Markdown; editor links for threads on another host; dragging several files at once.
-- Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
+- Issues: linking an issue to a thread (`thread.issue.link`) and the linked threads; reactions; new issues and templates; Load more past the first 50; Update and Rename saved view; remembered filters; Filter by tracker; the internal or public audience of a comment and its saved draft.
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
-- Usage: limits, daily chart, prices.
-- Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
+- Usage: environment and provider filters, the Day/Hour breakdown table and the model dialog, type and speed share bars, custom model prices (“Custom model prices”), reset credits and ChatGPT shared usage, the partial-scan notice, and remembering the last tab and window.
+- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet); Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups once T3 0.1.15 is pinned.
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
+
+## Review follow-ups
+
+Confirmed by the review of the merged T3 Code parity work in December 2026, open:
+
+- Agent moves: a transfer that fails waits for the next service start; an edit made while the other host adopts the agent is lost; a failed adoption can leave routines and memory behind, and a failed import a partly replaced memory; memory files are opened by path after their folder was listed.
+- Meta-Harness: a thread whose launch succeeds but whose follow fails is reported as not started.
+- Flow Agent: a subflow that waits for its name hangs once its parent has exited; on macOS the Executor starts by path after its identity was checked.
+- Liquid: a purge does not say when the write-ahead log could not be truncated; a chain of charts over calculations restarts the depth limit; a first open interrupted between key and database blocks the next one; remembering a thread overwrites an unreadable `threads.json`; saving a filter or automation again drops the linked rows its value names.
 
 ## Milestones
 

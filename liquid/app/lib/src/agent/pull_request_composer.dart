@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -11,11 +12,13 @@ class PullRequestComposer extends StatefulWidget {
     super.key,
     required this.state,
     required this.number,
+    required this.url,
     required this.onSent,
   });
 
   final SessionState state;
   final int number;
+  final String url;
   final VoidCallback onSent;
 
   @override
@@ -27,37 +30,62 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   var _verdict = BridgeReviewVerdict.comment;
   var _busy = false;
 
+  late final _drafts = widget.state.reviewDrafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts.addListener(_redraw);
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _drafts.removeListener(_redraw);
     _text.dispose();
     super.dispose();
   }
 
+  List<PendingLineComment> get _pending =>
+      _drafts.value[widget.url] ?? const [];
+
   Future<void> _send() async {
     final body = _text.text.trim();
-    if (_busy || (body.isEmpty && _verdict == BridgeReviewVerdict.comment)) {
-      return;
-    }
-    final backend = widget.state.git.value.backend;
+    final pending = _pending;
+    final review =
+        pending.isNotEmpty || _verdict != BridgeReviewVerdict.comment;
+    if (_busy || (body.isEmpty && !review)) return;
+    final PullRequestComposer(:state, :number, :url, :onSent) = widget;
+    final git = state.git.value;
     setState(() => _busy = true);
     try {
-      if (_verdict == BridgeReviewVerdict.comment) {
-        await backend.commentOnPullRequest(widget.number, body);
+      if (!review) {
+        await git.backend.commentOnPullRequest(number, body);
       } else {
-        await backend.submitPullRequestReview(widget.number, _verdict, body);
+        await git.backend.submitPullRequestReview(
+          number,
+          _verdict,
+          body,
+          comments: [for (final entry in pending) entry.sent],
+        );
+        state.setReviewDrafts(url, [
+          for (final entry in _drafts.value[url] ?? const [])
+            if (!pending.any((sent) => identical(sent, entry))) entry,
+        ]);
       }
-      _text.clear();
-      widget.onSent();
-      widget.state.notify(
+      if (mounted) _text.clear();
+      onSent();
+      state.notify(
         NoticeLevel.info,
-        _verdict == BridgeReviewVerdict.comment
-            ? 'Comment added.'
-            : 'Review submitted.',
+        review ? 'Review submitted.' : 'Comment added.',
       );
     } on Object catch (error) {
-      widget.state.notify(
+      state.notify(
         NoticeLevel.error,
-        'Could not send this to #${widget.number}. $error',
+        'Could not send this to #$number. $error',
       );
     }
     if (mounted) setState(() => _busy = false);
@@ -66,6 +94,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final pending = _pending;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
@@ -74,12 +103,15 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
         spacing: WsMetrics.space2,
         children: [
           TextField(
+            key: const Key('pull request composer'),
             controller: _text,
             minLines: 1,
             maxLines: 4,
             style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
             decoration: InputDecoration.collapsed(
-              hintText: 'Leave a comment…',
+              hintText: pending.isEmpty
+                  ? 'Leave a comment…'
+                  : 'Summarize your review or add line comments',
               hintStyle: TextStyle(color: ws.textMuted),
             ),
           ),
@@ -98,7 +130,19 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
                   onSelect: (verdict) => setState(() => _verdict = verdict),
                 ),
               ),
-              PrimaryButton(label: 'Send', onPressed: _send),
+              if (pending.isNotEmpty)
+                LiquidIconButton(
+                  icon: LucideIcons.trash,
+                  tooltip: 'Discard pending line comments',
+                  onPressed: () =>
+                      widget.state.setReviewDrafts(widget.url, const []),
+                ),
+              PrimaryButton(
+                label: pending.isEmpty
+                    ? 'Send'
+                    : 'Submit review (${pending.length})',
+                onPressed: _send,
+              ),
             ],
           ),
         ],

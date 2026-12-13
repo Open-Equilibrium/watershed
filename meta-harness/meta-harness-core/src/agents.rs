@@ -250,19 +250,22 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::service::create_private_dir(&staging)?;
-    let placed = stage(&staging, files).and_then(|()| place(&staging, folder, files));
+    let placed =
+        stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| place(&staging, folder, files));
     let _ = std::fs::remove_dir_all(&staging);
     placed
 }
 
-fn stage(staging: &Path, files: &[CarriedFile]) -> Result<(), String> {
+pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
     let mut listed = std::collections::HashSet::new();
+    let mut left = limit;
     for file in files {
         let relative = Path::new(&file.path);
         let plain = relative
             .components()
             .all(|part| matches!(part, std::path::Component::Normal(_)));
-        if !plain || file.path.is_empty() {
+        let renamed = cfg!(windows) && file.path.contains(['\\', ':']);
+        if !plain || renamed || file.path.is_empty() {
             return Err(format!(
                 "A carried memory file has no plain path: {:?}",
                 file.path
@@ -278,6 +281,9 @@ fn stage(staging: &Path, files: &[CarriedFile]) -> Result<(), String> {
             .decode(&file.bytes)
             .ok()
             .ok_or_else(|| format!("The carried memory file {} is not readable.", file.path))?;
+        left = left
+            .checked_sub(bytes.len() as u64)
+            .ok_or("The carried memory files are larger than a move may carry.")?;
         let target = staging.join(relative);
         if let Some(parent) = target.parent() {
             crate::service::create_private_dir(parent)?;

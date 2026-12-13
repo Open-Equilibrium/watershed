@@ -209,7 +209,7 @@ pub(crate) async fn inbox(client: &Client) -> Result<WorkflowInbox, String> {
     let snapshot = client
         .first("workflows.subscribe")
         .await?
-        .unwrap_or(Value::Null);
+        .ok_or("T3 sent no workflows.")?;
     Ok(WorkflowInbox {
         runs: snapshot["runs"]
             .as_array()

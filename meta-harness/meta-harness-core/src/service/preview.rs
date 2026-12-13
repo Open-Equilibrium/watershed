@@ -172,13 +172,23 @@ async fn pump(
     mut admitted: Admitted,
     items: mpsc::Sender<Result<Value, String>>,
 ) {
+    tokio::select! {
+        _ = admitted.closed.changed() => {}
+        () = forward(&mut socket, &mut admitted.bytes, &items) => {}
+    }
+}
+
+async fn forward(
+    socket: &mut Socket,
+    bytes: &mut mpsc::Receiver<Vec<u8>>,
+    items: &mpsc::Sender<Result<Value, String>>,
+) {
     loop {
         tokio::select! {
-            _ = admitted.closed.changed() => break,
-            sent = admitted.bytes.recv() => {
-                let Some(sent) = sent else { break };
+            sent = bytes.recv() => {
+                let Some(sent) = sent else { return };
                 if socket.send(Message::Binary(sent.into())).await.is_err() {
-                    break;
+                    return;
                 }
             }
             frame = socket.next() => match frame {
@@ -190,7 +200,7 @@ async fn pump(
                         }
                     }
                 }
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => {}
             },
         }
@@ -201,4 +211,41 @@ pub(super) fn decode(data: &str) -> Result<Vec<u8>, String> {
     base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(|_| "The preview's bytes are not base64.".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn closing_a_preview_ends_a_relay_whose_reader_stopped() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let host = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            while socket
+                .send(Message::Binary(vec![0; CHUNK].into()))
+                .await
+                .is_ok()
+            {}
+        });
+        let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let previews = Previews::default();
+        previews.open("/repo", "thread", 3000).unwrap();
+        let admitted = previews.admit("/repo", "thread", "c1", 3000).unwrap();
+        let (items, mut unread) = mpsc::channel(1);
+        let _relay = Relay::start(socket, admitted, items);
+        assert!(unread.recv().await.is_some());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        previews.close("/repo", "thread");
+
+        tokio::time::timeout(Duration::from_secs(5), host)
+            .await
+            .expect("the relay lets go of its tunnel")
+            .unwrap();
+    }
 }

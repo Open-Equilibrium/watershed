@@ -50,9 +50,11 @@ pub use git::{
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 pub use git::{
-    IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewVerdict,
-    TimelineEvent,
+    FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
+    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
+    LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestFile,
+    PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
+    ThreadComment, TimelineEvent,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::project_settings::{
@@ -60,7 +62,9 @@ pub use host::project_settings::{
 };
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
-pub use host::usage::{UsageModel, UsageProvider, UsageReport, local_time_zone};
+pub use host::usage::{
+    ProviderLimits, TokenSplit, UsageModel, UsagePoint, UsageProvider, UsageReport, local_time_zone,
+};
 pub use host::workflows::{
     WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,
     WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite,

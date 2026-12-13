@@ -180,6 +180,18 @@ class SessionState {
   final draft = ValueNotifier<String?>(null);
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
+  final reviewDrafts = ValueNotifier<Map<String, List<PendingLineComment>>>(
+    const {},
+  );
+
+  final replyDrafts = <String, String>{};
+
+  void setReviewDrafts(String url, List<PendingLineComment> drafts) =>
+      reviewDrafts.value = {
+        for (final MapEntry(:key, :value) in reviewDrafts.value.entries)
+          if (key != url) key: value,
+        if (drafts.isNotEmpty) url: drafts,
+      };
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final runningInstances = ValueNotifier<List<RunningInstance>>(const []);

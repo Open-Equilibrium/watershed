@@ -1,5 +1,6 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::remote::account::{current_account, may_connect};

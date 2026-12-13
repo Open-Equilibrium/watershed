@@ -99,6 +99,12 @@ async fn the_inbox_reads_the_runs_and_the_questions_waiting_on_you() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_inbox_t3_never_sent_is_an_error_and_not_an_empty_one() {
+    let (_, client) = client_for(|_, _, id| vec![ok(id, serde_json::Value::Null)]).await;
+    assert!(inbox(&client).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_is_answered_resumed_and_cancelled_on_t3() {
     let (fake, client) = client_for(move |tag, _, id| match tag {
         "workflows.answer" | "workflows.resume" | "workflows.cancel" => {

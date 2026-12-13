@@ -54,12 +54,21 @@ abstract interface class HostBackend {
   Future<void> rename(String root, String id, {required String title});
   Future<void> changeThread(String root, String id, BridgeThreadChange change);
   Future<void> snoozeThread(String root, String id, {required int untilMs});
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  });
+  Future<void> moveThread(String root, String id, String? target);
   Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh});
   Future<BridgeWorkflowInbox> workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId);
   Future<void> answerWorkflow(
@@ -314,17 +323,47 @@ abstract interface class GitBackend {
   );
   Future<BridgeIssueListing> issues(BridgeIssueQuery query);
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference);
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  );
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body);
+  Future<void> updateIssue(BridgeIssueRef reference, BridgeIssueEdit edit);
+  Future<void> setIssueState(BridgeIssueRef reference, String state);
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  });
   Future<void> runPullRequestAction(
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   });
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number);
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number);
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  });
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number);
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  );
+  Future<void> replyToPullRequestThread(int number, String thread, String body);
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  });
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number);
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
   );
   Future<void> commentOnPullRequest(int number, String body);
 
@@ -553,6 +592,25 @@ class RustHostBackend implements HostBackend {
   Future<void> rename(String root, String id, {required String title}) =>
       _projects.use(root, (project) => project.rename(id: id, title: title));
   @override
+  Future<void> reorderThread(
+    String root,
+    String id, {
+    required bool pinned,
+    String? before,
+    String? after,
+  }) => _projects.use(
+    root,
+    (project) => project.reorderThread(
+      id: id,
+      pinned: pinned,
+      before: before,
+      after: after,
+    ),
+  );
+  @override
+  Future<void> moveThread(String root, String id, String? target) => _projects
+      .use(root, (project) => project.moveThread(id: id, root: target));
+  @override
   Future<void> changeThread(
     String root,
     String id,
@@ -580,6 +638,9 @@ class RustHostBackend implements HostBackend {
       _host.providerStatuses();
   @override
   Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
+  @override
+  Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) =>
+      _host.usageLimitsOfHost(fresh: fresh);
   @override
   Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   @override
@@ -997,14 +1058,37 @@ class RustGitBackend implements GitBackend {
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
       (await _git).issue(reference: reference);
   @override
+  Future<BridgeIssueCommentPage> issueComments(
+    BridgeIssueRef reference,
+    String cursor,
+  ) async => (await _git).issueComments(reference: reference, cursor: cursor);
+  @override
+  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async =>
+      (await _git).commentOnIssue(reference: reference, body: body);
+  @override
+  Future<void> updateIssue(
+    BridgeIssueRef reference,
+    BridgeIssueEdit edit,
+  ) async => (await _git).updateIssue(reference: reference, edit: edit);
+  @override
+  Future<void> setIssueState(BridgeIssueRef reference, String state) async =>
+      (await _git).setIssueState(reference: reference, state: state);
+  @override
+  Future<BridgeIssueCandidates> issueCandidates(
+    BridgeIssueScope scope, {
+    String? query,
+  }) async => (await _git).issueCandidates(scope: scope, query: query);
+  @override
   Future<void> runPullRequestAction(
     int number,
     String action, {
     String? mergeMethod,
+    String? updateMethod,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
+    updateMethod: updateMethod,
   );
   @override
   Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
@@ -1016,12 +1100,56 @@ class RustGitBackend implements GitBackend {
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
-    String body,
-  ) async => (await _git).submitPullRequestReview(
+    String body, {
+    List<BridgeLineComment> comments = const [],
+  }) async => (await _git).submitPullRequestReview(
     number: number,
     verdict: verdict,
     body: body,
+    comments: comments,
   );
+  @override
+  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
+      (await _git).pullRequestThreads(number: number);
+  @override
+  Future<BridgeThreadPage> pullRequestThreadComments(
+    int number,
+    String thread,
+    String cursor,
+  ) async => (await _git).pullRequestThreadComments(
+    number: number,
+    thread: thread,
+    cursor: cursor,
+  );
+  @override
+  Future<void> replyToPullRequestThread(
+    int number,
+    String thread,
+    String body,
+  ) async => (await _git).replyToPullRequestThread(
+    number: number,
+    thread: thread,
+    body: body,
+  );
+  @override
+  Future<void> resolvePullRequestThread(
+    int number,
+    String thread, {
+    required bool resolved,
+  }) async => (await _git).resolvePullRequestThread(
+    number: number,
+    thread: thread,
+    resolved: resolved,
+  );
+  @override
+  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async =>
+      (await _git).pullRequestViewed(number: number);
+  @override
+  Future<void> setPullRequestViewed(
+    int number,
+    List<BridgeViewedChange> changes,
+  ) async =>
+      (await _git).setPullRequestViewed(number: number, changes: changes);
   @override
   Future<void> commentOnPullRequest(int number, String body) async =>
       (await _git).commentOnPullRequest(number: number, body: body);

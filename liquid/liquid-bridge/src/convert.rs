@@ -2,10 +2,10 @@ use meta_harness_core::{
     AgentEvent, Automation, ChatItem, Context, FileAsset, GitStatus, Group, HostResources,
     ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, Pace,
     PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, RunStatus,
-    ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadState,
-    ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines,
-    visible_name,
+    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, ReviewThread,
+    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits,
+    visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -22,7 +22,8 @@ use crate::api::events::{
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgePullRequestCheck, BridgePullRequestDetail,
-    BridgePullRequestFile, BridgePullRequestSummary, BridgeTimelineEvent,
+    BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewThread, BridgeThreadComment,
+    BridgeTimelineEvent,
 };
 use crate::api::session::{
     BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadChange,
@@ -449,6 +450,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         visited_ms: thread.visited_ms.map(int),
         state: thread.state.map(thread_state),
         placement: placement(thread.placement),
+        regenerating_title: thread.regenerating_title,
     }
 }
 
@@ -460,6 +462,7 @@ pub(crate) fn thread_change(change: BridgeThreadChange) -> ThreadChange {
         BridgeThreadChange::Unsettle => ThreadChange::Unsettle,
         BridgeThreadChange::Unsnooze => ThreadChange::Unsnooze,
         BridgeThreadChange::MarkUnread => ThreadChange::MarkUnread,
+        BridgeThreadChange::RegenerateTitle => ThreadChange::RegenerateTitle,
     }
 }
 
@@ -475,6 +478,7 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
         settled_ms: placement.settled_ms.map(int),
         snoozed_until_ms: placement.snoozed_until_ms.map(int),
         raised_hand: placement.raised_hand,
+        active_order_key: placement.active_order_key,
         completed_run: placement.completed_run,
     }
 }
@@ -562,6 +566,39 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         merge_method: detail.merge_method,
         fix_prompt,
         resolve_prompt,
+        actions: detail.abilities.actions,
+        update_methods: detail.abilities.update_methods,
+        behind_by: detail.abilities.behind_by.map(int),
+        viewed_files: detail.abilities.viewed_files,
+        inline_comment: detail.abilities.inline_comment,
+        range_comment: detail.abilities.range_comment,
+        reply: detail.abilities.reply,
+        resolve: detail.abilities.resolve,
+    }
+}
+
+pub(crate) fn thread_comment(comment: ThreadComment) -> BridgeThreadComment {
+    BridgeThreadComment {
+        id: comment.id,
+        author: comment.author.as_deref().map(visible_name),
+        body: visible_lines(&comment.body),
+        at: comment.at,
+    }
+}
+
+pub(crate) fn review_thread(thread: ReviewThread) -> BridgeReviewThread {
+    BridgeReviewThread {
+        id: thread.id,
+        path: visible_name(&thread.path),
+        key: thread.path,
+        line: thread.line.map(int),
+        side: thread.side,
+        resolved: thread.resolved,
+        outdated: thread.outdated,
+        comments: thread.comments.into_iter().map(thread_comment).collect(),
+        comment_count: int(thread.comment_count),
+        more: thread.more,
+        can_resolve: thread.can_resolve,
     }
 }
 
@@ -575,6 +612,7 @@ pub(crate) fn file_asset(asset: FileAsset) -> BridgeFileAsset {
 pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile {
     BridgePullRequestFile {
         path: visible_name(&file.path),
+        key: file.path,
         added: int(file.added),
         removed: int(file.removed),
         patch: visible_lines(&file.patch),
@@ -792,6 +830,7 @@ pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
                     Pace::On => BridgePace::On,
                     Pace::Under => BridgePace::Under,
                 }),
+                window_left_percent: window.window_left_percent,
             })
             .collect(),
     }

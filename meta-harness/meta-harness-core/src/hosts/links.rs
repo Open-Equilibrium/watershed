@@ -152,6 +152,13 @@ impl Links {
         let client = pairing_name(&self.name);
         let paired = remote::pair(address, code, &client).await?;
         let name = printable(&paired.name);
+        if linked_by(&store.db(), "name", &name)?.is_some() {
+            return Err(format!(
+                "A host named {name} is linked already; \"meta host remove {name}\" unlinks it \
+                 first. The pairing just made stays until \"meta host revoke {client}\" runs on \
+                 the new host."
+            ));
+        }
         let access = match access {
             Some(asked) if asked > paired.access => {
                 return Err(format!(
@@ -207,6 +214,12 @@ impl Links {
             .acquire()
             .await
             .expect("the pairing slot is never closed");
+        if !super::pairing::clients(&store.db())?
+            .iter()
+            .any(|client| client.name == name)
+        {
+            return Ok(false);
+        }
         let kept = kept_t3_labels(&store.db(), name)?;
         self.end_pairing_codes().await?;
         self.end_unkept_sessions(&kept).await?;

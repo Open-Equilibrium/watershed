@@ -376,6 +376,6 @@ fn a_systemd_unit_quotes_and_escapes_what_systemd_would_expand() {
     })
     .unwrap();
     let (unit, _) = installed(&manager, &plan);
-    assert!(unit.contains(&format!("ExecStart=\"{root}/$$bin/meta\" serve\n")));
+    assert!(unit.contains(&format!("ExecStart=\"{root}/$bin/meta\" serve\n")));
     assert!(unit.contains(&format!("Environment=\"META_HARNESS_HOME={root}/data$\"\n")));
 }

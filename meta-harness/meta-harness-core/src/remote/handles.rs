@@ -8,12 +8,13 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Automation, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
-    FileShell, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    IssueDetail, IssueListing, IssueQuery, IssueRef, Lineage, LineageChanges, Listing, LocalServer,
-    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile,
-    PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest,
-    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadEvent,
-    ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
+    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
+    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
+    IssueRef, IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice,
+    Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestFile, PullRequestQuery,
+    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewThread,
+    ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -98,6 +99,14 @@ impl Project {
         self.call(ProjectCall::Archive {
             thread: thread.to_owned(),
             archived,
+        })
+        .await
+    }
+
+    pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {
+        self.call(ProjectCall::MoveThread {
+            thread: thread.to_owned(),
+            root: root.map(str::to_owned),
         })
         .await
     }
@@ -655,13 +664,74 @@ impl Git {
         number: u64,
         action: &str,
         merge_method: Option<&str>,
+        update_method: Option<&str>,
     ) -> Result<(), String> {
         self.call(GitCall::RunPullRequestAction {
             number,
             action: action.to_owned(),
             merge_method: merge_method.map(str::to_owned),
+            update_method: update_method.map(str::to_owned),
         })
         .await
+    }
+
+    pub async fn pull_request_threads(&self, number: u64) -> Result<Vec<ReviewThread>, String> {
+        self.call(GitCall::PullRequestThreads(number)).await
+    }
+
+    pub async fn pull_request_thread_comments(
+        &self,
+        number: u64,
+        thread: &str,
+        cursor: &str,
+    ) -> Result<(Vec<ThreadComment>, Option<String>), String> {
+        self.call(GitCall::PullRequestThreadComments {
+            number,
+            thread: thread.to_owned(),
+            cursor: cursor.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn reply_to_thread(
+        &self,
+        number: u64,
+        thread: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        self.call(GitCall::ReplyToThread {
+            number,
+            thread: thread.to_owned(),
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn resolve_thread(
+        &self,
+        number: u64,
+        thread: &str,
+        resolved: bool,
+    ) -> Result<(), String> {
+        self.call(GitCall::ResolveThread {
+            number,
+            thread: thread.to_owned(),
+            resolved,
+        })
+        .await
+    }
+
+    pub async fn pull_request_viewed(&self, number: u64) -> Result<Vec<FileViewed>, String> {
+        self.call(GitCall::PullRequestViewed(number)).await
+    }
+
+    pub async fn set_pull_request_viewed(
+        &self,
+        number: u64,
+        files: Vec<(String, bool)>,
+    ) -> Result<(), String> {
+        self.call(GitCall::SetPullRequestViewed { number, files })
+            .await
     }
 
     pub async fn pull_request_worktree(
@@ -685,11 +755,13 @@ impl Git {
         number: u64,
         verdict: ReviewVerdict,
         body: &str,
+        comments: &[LineComment],
     ) -> Result<(), String> {
         self.call(GitCall::SubmitReview {
             number,
             verdict,
             body: body.to_owned(),
+            comments: comments.to_vec(),
         })
         .await
     }
@@ -708,5 +780,53 @@ impl Git {
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
         self.call(GitCall::Issue(reference.clone())).await
+    }
+
+    pub async fn issue_comments(
+        &self,
+        reference: &IssueRef,
+        cursor: &str,
+    ) -> Result<(Vec<IssueComment>, Option<String>), String> {
+        self.call(GitCall::IssueComments {
+            reference: reference.clone(),
+            cursor: cursor.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn comment_on_issue(&self, reference: &IssueRef, body: &str) -> Result<(), String> {
+        self.call(GitCall::CommentOnIssue {
+            reference: reference.clone(),
+            body: body.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {
+        self.call(GitCall::UpdateIssue {
+            reference: reference.clone(),
+            edit: edit.clone(),
+        })
+        .await
+    }
+
+    pub async fn set_issue_state(&self, reference: &IssueRef, state: &str) -> Result<(), String> {
+        self.call(GitCall::SetIssueState {
+            reference: reference.clone(),
+            state: state.to_owned(),
+        })
+        .await
+    }
+
+    pub async fn issue_candidates(
+        &self,
+        scope: &IssueScope,
+        query: Option<&str>,
+    ) -> Result<IssueCandidates, String> {
+        self.call(GitCall::IssueCandidates {
+            scope: scope.clone(),
+            query: query.map(str::to_owned),
+        })
+        .await
     }
 }

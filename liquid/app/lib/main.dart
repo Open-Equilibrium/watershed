@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
+import 'src/agent/issue_views.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
@@ -79,6 +80,15 @@ Future<void> main() async {
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
+  final issueViewsFile = SettingsFile(File('$settings/issue_views.json'));
+  final issueViewsSaved = SavedSettings<Map<String, Object?>>(
+    await issueViewsFile.load() ?? const {},
+    issueViewsFile.save,
+    'the saved issue views',
+  );
+  issueViews
+    ..restore(issueViewsSaved.value)
+    ..saveTo = issueViewsSaved.change;
   final browserFile = SettingsFile(File('$settings/browser_history.json'));
   final browserSaved = SavedSettings<Map<String, Object?>>(
     await browserFile.load() ?? const {},
@@ -110,7 +120,7 @@ Future<void> main() async {
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),
       ),
-      whiteboardInks: inks,
+      otherSettings: [inks, issueViewsSaved, browserSaved],
       agentHosts: AgentHostsController(
         settings: agentHosts,
         bridge: RustAgentHostBridge(

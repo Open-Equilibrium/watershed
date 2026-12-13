@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 13;
+pub const API_VERSION: u32 = 14;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -144,6 +144,9 @@ pub(crate) enum HostCall {
         days: u32,
         time_zone: String,
     },
+    UsageLimits {
+        fresh: bool,
+    },
     Workflows,
     WorkflowRun(String),
     AnswerWorkflow {
@@ -236,6 +239,10 @@ pub(crate) enum ProjectCall {
     },
     Search {
         query: String,
+    },
+    MoveThread {
+        thread: String,
+        root: Option<String>,
     },
 }
 
@@ -400,6 +407,7 @@ pub(crate) enum GitCall {
         number: u64,
         action: String,
         merge_method: Option<String>,
+        update_method: Option<String>,
     },
     PullRequestWorktree(String),
     PullRequestFiles(u64),
@@ -408,6 +416,28 @@ pub(crate) enum GitCall {
         number: u64,
         verdict: ReviewVerdict,
         body: String,
+        comments: Vec<crate::LineComment>,
+    },
+    PullRequestThreads(u64),
+    PullRequestThreadComments {
+        number: u64,
+        thread: String,
+        cursor: String,
+    },
+    ReplyToThread {
+        number: u64,
+        thread: String,
+        body: String,
+    },
+    ResolveThread {
+        number: u64,
+        thread: String,
+        resolved: bool,
+    },
+    PullRequestViewed(u64),
+    SetPullRequestViewed {
+        number: u64,
+        files: Vec<(String, bool)>,
     },
     CommentOnPullRequest {
         number: u64,
@@ -415,6 +445,26 @@ pub(crate) enum GitCall {
     },
     Issues(crate::IssueQuery),
     Issue(crate::IssueRef),
+    IssueComments {
+        reference: crate::IssueRef,
+        cursor: String,
+    },
+    CommentOnIssue {
+        reference: crate::IssueRef,
+        body: String,
+    },
+    UpdateIssue {
+        reference: crate::IssueRef,
+        edit: crate::IssueEdit,
+    },
+    SetIssueState {
+        reference: crate::IssueRef,
+        state: String,
+    },
+    IssueCandidates {
+        scope: crate::IssueScope,
+        query: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

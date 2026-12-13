@@ -179,6 +179,10 @@ fn an_invalid_change_is_refused_with_its_reason() {
         (instruction("a", &big), "too large"),
         (skill_files("s", &[("README.md", "x")]), "SKILL.md"),
         (
+            skill_files("s", &[("SKILL.md", "x"), ("notes.md.", "x")]),
+            "must be relative",
+        ),
+        (
             skill_files("s", &[("SKILL.md", "x"), ("../escape", "x")]),
             "path",
         ),

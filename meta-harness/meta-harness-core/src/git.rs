@@ -8,11 +8,15 @@ use crate::t3::{Client, Failure, fresh_id};
 pub(crate) mod issue;
 pub(crate) mod pull_request;
 
-pub use issue::{IssueDetail, IssueListing, IssueQuery, IssueRef, IssueSummary};
+pub use issue::{
+    IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
+    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
+};
 
 pub use pull_request::{
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestQuery, PullRequestSummary,
-    ReviewVerdict, TimelineEvent,
+    FileViewed, LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, TimelineEvent,
 };
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]

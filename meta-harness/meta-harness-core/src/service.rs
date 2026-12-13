@@ -496,16 +496,20 @@ impl Session {
     }
 
     async fn thread(&self, root: &str, id: &str) -> Result<Thread, String> {
+        let project = self.project(root).await?;
         {
             let mut threads = self.threads.lock().await;
-            if let Some(at) = threads.iter().position(|(known, _)| known == id) {
+            if let Some(at) = threads
+                .iter()
+                .position(|(known, thread)| known == id && project.holds(thread))
+            {
                 let entry = threads.remove(at);
                 let thread = entry.1.clone();
                 threads.push(entry);
                 return Ok(thread);
             }
         }
-        let thread = self.project(root).await?.open(id).await?;
+        let thread = project.open(id).await?;
         self.keep(thread.clone()).await;
         Ok(thread)
     }
@@ -673,6 +677,7 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
+            HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::AnswerWorkflow {
@@ -723,6 +728,9 @@ impl Session {
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
             ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
             ProjectCall::Search { query } => to(project.search(&query).await?),
+            ProjectCall::MoveThread { thread, root } => {
+                to(project.move_thread(&thread, root.as_deref()).await?)
+            }
         }
     }
 
@@ -1020,8 +1028,14 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             number,
             action,
             merge_method,
+            update_method,
         } => to(git
-            .run_pull_request_action(number, &action, merge_method.as_deref())
+            .run_pull_request_action(
+                number,
+                &action,
+                merge_method.as_deref(),
+                update_method.as_deref(),
+            )
             .await?),
         GitCall::PullRequestFiles(number) => to(git.pull_request_files(number).await?),
         GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
@@ -1029,7 +1043,32 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             number,
             verdict,
             body,
-        } => to(git.submit_review(number, verdict, &body).await?),
+            comments,
+        } => to(git
+            .submit_review(number, verdict, &body, comments.as_slice())
+            .await?),
+        GitCall::PullRequestThreads(number) => to(git.pull_request_threads(number).await?),
+        GitCall::PullRequestThreadComments {
+            number,
+            thread,
+            cursor,
+        } => to(git
+            .pull_request_thread_comments(number, &thread, &cursor)
+            .await?),
+        GitCall::ReplyToThread {
+            number,
+            thread,
+            body,
+        } => to(git.reply_to_thread(number, &thread, &body).await?),
+        GitCall::ResolveThread {
+            number,
+            thread,
+            resolved,
+        } => to(git.resolve_thread(number, &thread, resolved).await?),
+        GitCall::PullRequestViewed(number) => to(git.pull_request_viewed(number).await?),
+        GitCall::SetPullRequestViewed { number, files } => {
+            to(git.set_pull_request_viewed(number, files).await?)
+        }
         GitCall::CommentOnPullRequest { number, body } => {
             to(git.comment_on_pull_request(number, &body).await?)
         }
@@ -1038,5 +1077,18 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
         }
         GitCall::Issues(query) => to(git.issues(&query).await?),
         GitCall::Issue(reference) => to(git.issue(&reference).await?),
+        GitCall::IssueComments { reference, cursor } => {
+            to(git.issue_comments(&reference, &cursor).await?)
+        }
+        GitCall::CommentOnIssue { reference, body } => {
+            to(git.comment_on_issue(&reference, &body).await?)
+        }
+        GitCall::UpdateIssue { reference, edit } => to(git.update_issue(&reference, &edit).await?),
+        GitCall::SetIssueState { reference, state } => {
+            to(git.set_issue_state(&reference, &state).await?)
+        }
+        GitCall::IssueCandidates { scope, query } => {
+            to(git.issue_candidates(&scope, query.as_deref()).await?)
+        }
     }
 }

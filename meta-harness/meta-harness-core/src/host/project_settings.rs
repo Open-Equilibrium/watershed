@@ -111,14 +111,18 @@ fn parse_file(contents: Option<&str>) -> ProjectFile {
         status: ProjectFileStatus::Invalid,
         scripts: Vec::new(),
     };
-    let Ok(file) = serde_json::from_str::<Value>(contents) else {
+    let Ok(Value::Object(file)) = serde_json::from_str::<Value>(contents) else {
         return invalid;
     };
+    let listed = match file.get("scripts") {
+        None => &Vec::new(),
+        Some(Value::Array(listed)) => listed,
+        Some(_) => return invalid,
+    };
     let mut scripts = Vec::new();
-    for script in file["scripts"].as_array().into_iter().flatten() {
-        let icon_ok = script["icon"]
-            .as_str()
-            .is_none_or(|icon| ICONS.contains(&icon));
+    for script in listed {
+        let icon = &script["icon"];
+        let icon_ok = icon.is_null() || icon.as_str().is_some_and(|icon| ICONS.contains(&icon));
         match ProjectScriptConfig::from_t3(script) {
             Some(parsed) if icon_ok => scripts.push(parsed),
             _ => return invalid,
@@ -128,6 +132,33 @@ fn parse_file(contents: Option<&str>) -> ProjectFile {
         status: ProjectFileStatus::Valid,
         scripts,
     }
+}
+
+fn read_file(file: &Value) -> ProjectFile {
+    if file["exists"] == false {
+        parse_file(None)
+    } else if file["truncated"] == true {
+        parse_file(Some(""))
+    } else {
+        parse_file(file["contents"].as_str().or(Some("")))
+    }
+}
+
+fn with_ids(
+    scripts: &[ProjectScriptConfig],
+    mut taken: HashSet<String>,
+) -> Vec<ProjectScriptConfig> {
+    taken.extend(scripts.iter().map(|script| script.id.clone()));
+    let mut named = Vec::with_capacity(scripts.len());
+    for script in scripts {
+        let mut script = script.clone();
+        if script.id.is_empty() {
+            script.id = next_script_id(&script.name, &taken);
+            taken.insert(script.id.clone());
+        }
+        named.push(script);
+    }
+    named
 }
 
 fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
@@ -211,12 +242,10 @@ impl Host {
                 json!({"cwd": root, "relativePath": "t3.json", "allowMissing": true}),
             )
             .await?;
-        let contents = (file["exists"] != false && file["truncated"] != true)
-            .then(|| file["contents"].as_str().unwrap_or_default());
         Ok(ProjectSettings {
             scripts,
             auto_pull,
-            file: parse_file(contents),
+            file: read_file(&file),
         })
     }
 
@@ -254,15 +283,10 @@ impl Host {
                         .flat_map(|p| p["scripts"].as_array().into_iter().flatten()),
                 );
             taken.extend(listed.filter_map(|s| s["id"].as_str().map(str::to_owned)));
-            let mut saved = Vec::with_capacity(scripts.len());
-            for script in scripts {
-                let mut script = script.clone();
-                if script.id.is_empty() {
-                    script.id = next_script_id(&script.name, &taken);
-                }
-                taken.insert(script.id.clone());
-                saved.push(script.to_t3());
-            }
+            let saved = with_ids(scripts, taken)
+                .iter()
+                .map(ProjectScriptConfig::to_t3)
+                .collect();
             entry.insert("defaultProjectScripts".to_owned(), Value::Array(saved));
         }
         if let Some(on) = patch.auto_pull {
@@ -279,7 +303,12 @@ impl Host {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{ProjectFile, ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file};
+    use serde_json::json;
+
+    use super::{
+        ProjectFile, ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file, read_file,
+        with_ids,
+    };
 
     fn build() -> ProjectScriptConfig {
         ProjectScriptConfig {
@@ -301,7 +330,10 @@ mod tests {
         assert_eq!(parse_file(None).status, ProjectFileStatus::Missing);
         for contents in [
             "not json",
+            "[]",
+            r#"{"scripts":{}}"#,
             r#"{"scripts":[{"name":"","command":"make"}]}"#,
+            r#"{"scripts":[{"name":"Run","command":"make","icon":7}]}"#,
             r#"{"scripts":[{"name":"Run","command":"make","icon":"rocket"}]}"#,
         ] {
             assert_eq!(
@@ -310,6 +342,10 @@ mod tests {
                 "{contents}"
             );
         }
+        let cut = json!({"exists": true, "truncated": true, "contents": "{}"});
+        assert_eq!(read_file(&cut).status, ProjectFileStatus::Invalid);
+        let absent = json!({"exists": false, "contents": ""});
+        assert_eq!(read_file(&absent).status, ProjectFileStatus::Missing);
         let valid = parse_file(Some(
             r#"{"scripts":[{"id":"build","name":"Build","command":"make","icon":"build","runOnWorktreeCreate":true,"async":false,"runOnSettle":true,"stopOnSettle":true,"previewUrl":"http://localhost:3000","autoOpenPreview":true}]}"#,
         ));
@@ -348,5 +384,14 @@ mod tests {
         assert_eq!(next_script_id("  ", &none), "script");
         let taken = HashSet::from(["run-tests".to_owned()]);
         assert_eq!(next_script_id("Run Tests!", &taken), "run-tests-2");
+        let unnamed = ProjectScriptConfig {
+            id: String::new(),
+            ..build()
+        };
+        let ids: Vec<String> = with_ids(&[unnamed, build()], HashSet::new())
+            .into_iter()
+            .map(|script| script.id)
+            .collect();
+        assert_eq!(ids, ["build-2", "build"]);
     }
 }

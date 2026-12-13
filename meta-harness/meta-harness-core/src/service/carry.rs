@@ -119,7 +119,7 @@ fn settled(
             }
         },
         None if started || *seen => Some(Settled::Over),
-        Some(_) if *seen => Some(Settled::Over),
+        Some(_) if started || *seen => Some(Settled::Over),
         Some(_) | None => None,
     }
 }
@@ -251,6 +251,10 @@ mod tests {
         ));
         assert!(matches!(
             settled(None, "mine", &mut seen, false),
+            Some(Settled::Over)
+        ));
+        assert!(matches!(
+            settled(Some(&pending("retry")), "mine", &mut false, true),
             Some(Settled::Over)
         ));
     }

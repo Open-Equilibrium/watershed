@@ -237,13 +237,14 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
             && path.split('/').all(|part| {
                 !part.is_empty()
                     && !part.starts_with('.')
+                    && !part.ends_with('.')
                     && part
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
             });
         if !fine {
             return Err(format!(
-                "The skill path {path:?} must be relative, without empty, hidden or .. parts."
+                "The skill path {path:?} must be relative, without empty, hidden or .. parts or a dot at the end of a name."
             ));
         }
         check_text("A skill file", text, MAX_TEXT)?;

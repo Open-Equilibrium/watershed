@@ -51,6 +51,16 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_a
         Some(b.environment_id().await.unwrap().as_str())
     );
 
+    let (_c, c) = start_service(&dir.path().join("c")).await;
+    c.host_agents(true).await.unwrap();
+    let address_c = format!("ws://127.0.0.1:{}", remote_on_free(&c).await);
+    let code = invite(&c, ClientKind::Host, Access::Auto).await;
+    assert_refused(
+        a.host_add(&address_c, &code, Some(Access::Auto)).await,
+        "is linked already",
+    );
+    assert_eq!(t3_environments(&home_a).len(), 1);
+
     a.host_remove(&name).await.unwrap();
     assert!(a.hosts().await.unwrap().hosts.is_empty());
     assert!(t3_environments(&home_a).is_empty());
@@ -136,6 +146,9 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
         &pairing.code,
     );
     let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
+
+    assert_refused(b.revoke_client("nobody").await, "no client named");
     assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
 
     b.revoke_client("other-host").await.unwrap();

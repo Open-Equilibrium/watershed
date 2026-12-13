@@ -1,17 +1,18 @@
 use std::io::ErrorKind;
-use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use base64::Engine as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Notify;
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::sync::{Notify, Semaphore};
+use tokio::task::JoinHandle;
 
 use super::Thread;
 use super::account::{current_account, may_connect};
 use crate::api::PREVIEW_CHUNK;
+use crate::util::accept_each;
 
 const MAX_RELAYS: usize = 64;
 
@@ -116,35 +117,23 @@ async fn accept(
     account: u32,
     idle: Duration,
 ) {
-    let mut relays = JoinSet::new();
-    loop {
-        let accepted = tokio::select! {
-            accepted = ipv4.accept() => Some(accepted),
-            accepted = accept_on(ipv6.as_ref()) => Some(accepted),
-            Some(_) = relays.join_next(), if !relays.is_empty() => None,
-        };
-        let Some(accepted) = accepted else { continue };
-        let Ok((socket, _)) = accepted else { return };
-        if relays.len() >= MAX_RELAYS {
-            continue;
-        }
+    let slots = Arc::new(Semaphore::new(MAX_RELAYS));
+    let serve = move |socket| {
+        let slot = slots.clone().try_acquire_owned();
         let connection = format!("c{}", CONNECTIONS.fetch_add(1, Ordering::Relaxed));
-        relays.spawn(relay(
-            thread.clone(),
-            port,
-            connection,
-            socket,
-            account,
-            idle,
-        ));
-    }
-}
-
-async fn accept_on(listener: Option<&TcpListener>) -> std::io::Result<(TcpStream, SocketAddr)> {
-    match listener {
-        Some(listener) => listener.accept().await,
-        None => std::future::pending().await,
-    }
+        let thread = thread.clone();
+        async move {
+            if let Ok(_slot) = slot {
+                relay(thread, port, connection, socket, account, idle).await;
+            }
+        }
+    };
+    let second = async {
+        if let Some(ipv6) = ipv6 {
+            accept_each(ipv6, &serve).await;
+        }
+    };
+    tokio::join!(accept_each(ipv4, &serve), second);
 }
 
 async fn relay(

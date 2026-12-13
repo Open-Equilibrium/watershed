@@ -570,7 +570,7 @@ fn unit_of(plan: &Plan) -> String {
          \n\
          [Install]\n\
          WantedBy=default.target\n",
-        systemd_value(&plan.program.to_string_lossy().replace('$', "$$")),
+        systemd_value(&plan.program.to_string_lossy()),
         plan.environment
             .iter()
             .map(|(name, value)| format!(
