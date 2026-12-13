@@ -9,7 +9,8 @@ class ThreadFolders {
   Future<void> _queue = Future.value();
 
   static final _layout = RegExp(
-    r'[/\\]Documents[/\\]Liquid[/\\]Threads[/\\][^/\\]+$',
+    r'[/\\]Documents[/\\]Liquid[/\\]Threads[/\\][^/\\]+$'
+    r'|[/\\]t3[/\\]scratch$',
   );
 
   static bool isNoProjectFolder(String folder) => _layout.hasMatch(folder);

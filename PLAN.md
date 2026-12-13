@@ -33,7 +33,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Issues: comments, changes, label, assignee and project filters, saved views, close and link actions.
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: limits, daily chart, prices.
-- Sidebar: custom snooze, regenerate title, move to project, drag to reorder, hover card, badges.
+- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet); Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups once T3 0.1.15 is pinned.
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 

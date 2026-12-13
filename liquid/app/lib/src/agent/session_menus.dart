@@ -17,7 +17,7 @@ class RowAction {
     this.detail,
   }) : children = null;
 
-  const RowAction.submenu(this.label, List<RowAction> this.children)
+  const RowAction.submenu(this.label, List<RowAction?> this.children)
     : onSelected = _noAction,
       danger = false,
       enabled = true,
@@ -34,7 +34,7 @@ class RowAction {
 
   final String? detail;
 
-  final List<RowAction>? children;
+  final List<RowAction?>? children;
 }
 
 void _noAction() {}
@@ -61,7 +61,10 @@ class _RowMenuState extends State<RowMenu> {
       else if (action.children case final children?)
         MenuRow.submenu(
           label: action.label,
-          submenu: [for (final child in children) _row(child, choose)],
+          submenu: [
+            for (final child in children)
+              if (child == null) const MenuDivider() else _row(child, choose),
+          ],
         )
       else
         _row(action, choose),

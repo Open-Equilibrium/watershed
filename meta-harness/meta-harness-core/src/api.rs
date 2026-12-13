@@ -237,6 +237,10 @@ pub(crate) enum ProjectCall {
     Search {
         query: String,
     },
+    MoveThread {
+        thread: String,
+        root: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

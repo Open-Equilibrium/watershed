@@ -139,8 +139,43 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
         pinned.placement.pinned && pinned.placement.pin_order_key.is_some(),
         "{pinned:#?}"
     );
+    let first = pinned.placement.pin_order_key.clone();
+    project
+        .change(
+            &id,
+            &ThreadChange::ReorderPinned {
+                before: None,
+                after: first.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    let moved = listed(&project, &id).await.placement.pin_order_key;
+    assert!(
+        moved.is_some() && moved < first,
+        "{moved:?} below {first:?}"
+    );
     project.change(&id, &ThreadChange::Unpin).await.unwrap();
     assert!(!listed(&project, &id).await.placement.pinned);
+
+    let implied = listed(&project, &id).await.placement.active_order_key;
+    project
+        .change(
+            &id,
+            &ThreadChange::ReorderActive {
+                before: None,
+                after: Some(implied.clone()),
+            },
+        )
+        .await
+        .unwrap();
+    let arranged = listed(&project, &id).await.placement.active_order_key;
+    assert!(arranged < implied, "{arranged} above {implied}");
+
+    project
+        .change(&id, &ThreadChange::RegenerateTitle)
+        .await
+        .unwrap();
 
     project.change(&id, &ThreadChange::Settle).await.unwrap();
     let settled = listed(&project, &id).await;
@@ -174,6 +209,41 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
 
     let found = project.search("append one").await.unwrap();
     assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
+
+    project.move_thread(&id, None).await.unwrap();
+    assert!(
+        project.threads().await.unwrap().iter().all(|t| t.id != id),
+        "the thread left the project"
+    );
+    let listed = host.threads().await.unwrap();
+    let moved = listed.iter().find(|t| t.thread.id == id).unwrap();
+    assert!(Path::new(&moved.root).ends_with("t3/scratch"), "{moved:?}");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project() {
+    let (dir, repo, home) = fixture();
+    let other = dir.path().join("other");
+    seed_repo(&other);
+    let other = other.canonicalize().unwrap();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let target = host.project(&other).await.unwrap();
+    for workspace in [Workspace::Checkout, worktree()] {
+        let thread = project
+            .start(start("append one", workspace, Permissions::FullAccess))
+            .await
+            .unwrap();
+        wait(&thread, completed(1)).await;
+        project
+            .move_thread(thread.id(), Some(&other.to_string_lossy()))
+            .await
+            .unwrap();
+        let moved = target.open(thread.id()).await.unwrap();
+        let folder = moved.file_shell().await.unwrap().folder;
+        assert_eq!(Path::new(&folder), other);
+    }
     service.stop().await;
 }
 

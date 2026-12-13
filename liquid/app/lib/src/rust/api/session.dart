@@ -194,11 +194,20 @@ abstract class AgentProject implements RustOpaqueInterface {
 
   Future<GitCheckout> git();
 
+  Future<void> moveThread({required String id, String? root});
+
   Future<bool> onlySessionInWorktree({required String id});
 
   Future<AgentSession> open({required String id});
 
   Future<void> rename({required String id, required String title});
+
+  Future<void> reorderThread({
+    required String id,
+    required bool pinned,
+    String? before,
+    String? after,
+  });
 
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
 
@@ -879,7 +888,15 @@ class BridgeSubscription {
           snapshot == other.snapshot;
 }
 
-enum BridgeThreadChange { pin, unpin, settle, unsettle, unsnooze, markUnread }
+enum BridgeThreadChange {
+  pin,
+  unpin,
+  settle,
+  unsettle,
+  unsnooze,
+  markUnread,
+  regenerateTitle,
+}
 
 class BridgeThreadMatch {
   final String threadId;
@@ -911,6 +928,7 @@ class BridgeThreadPlacement {
   final PlatformInt64? snoozedUntilMs;
   final bool raisedHand;
   final bool completedRun;
+  final String activeOrderKey;
 
   const BridgeThreadPlacement({
     required this.pinned,
@@ -924,6 +942,7 @@ class BridgeThreadPlacement {
     this.snoozedUntilMs,
     required this.raisedHand,
     required this.completedRun,
+    required this.activeOrderKey,
   });
 
   static Future<BridgeThreadPlacement> default_() =>
@@ -941,7 +960,8 @@ class BridgeThreadPlacement {
       settledMs.hashCode ^
       snoozedUntilMs.hashCode ^
       raisedHand.hashCode ^
-      completedRun.hashCode;
+      completedRun.hashCode ^
+      activeOrderKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -958,7 +978,8 @@ class BridgeThreadPlacement {
           settledMs == other.settledMs &&
           snoozedUntilMs == other.snoozedUntilMs &&
           raisedHand == other.raisedHand &&
-          completedRun == other.completedRun;
+          completedRun == other.completedRun &&
+          activeOrderKey == other.activeOrderKey;
 }
 
 enum BridgeThreadState {
@@ -982,6 +1003,7 @@ class BridgeThreadSummary {
   final PlatformInt64? visitedMs;
   final BridgeThreadState? state;
   final BridgeThreadPlacement placement;
+  final bool regeneratingTitle;
 
   const BridgeThreadSummary({
     required this.id,
@@ -994,6 +1016,7 @@ class BridgeThreadSummary {
     this.visitedMs,
     this.state,
     required this.placement,
+    required this.regeneratingTitle,
   });
 
   @override
@@ -1007,7 +1030,8 @@ class BridgeThreadSummary {
       archived.hashCode ^
       visitedMs.hashCode ^
       state.hashCode ^
-      placement.hashCode;
+      placement.hashCode ^
+      regeneratingTitle.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1023,5 +1047,6 @@ class BridgeThreadSummary {
           archived == other.archived &&
           visitedMs == other.visitedMs &&
           state == other.state &&
-          placement == other.placement;
+          placement == other.placement &&
+          regeneratingTitle == other.regeneratingTitle;
 }
