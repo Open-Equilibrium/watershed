@@ -1462,8 +1462,10 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgeTimelineEvent> timeline = [];
 
   @override
-  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async =>
-      changedFiles;
+  Future<List<BridgePullRequestFile>> pullRequestFiles(int number) async {
+    await hook('pullRequestFiles');
+    return changedFiles;
+  }
 
   @override
   Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>

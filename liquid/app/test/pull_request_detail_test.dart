@@ -678,4 +678,69 @@ void main() {
     await tap(tester, find.text('Refresh'));
     expectOne(find.text('0 / 1 viewed'));
   });
+
+  testWidgets('a refresh that cannot read the files keeps the diff and the '
+      'comment being typed', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('diff-comment-field')),
+      'Rename it here',
+    );
+    git.failures['pullRequestFiles'] = StateError('offline');
+    await openMore(tester);
+    await tap(tester, find.text('Refresh'));
+    expectOne(find.text('Rename it here'));
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(startsWith('Could not load the changed files.')),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a range of lines stays within one hunk', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final git = await pump(
+      tester,
+      files: const [
+        BridgePullRequestFile(
+          key: 'src/a.rs',
+          path: 'src/a.rs',
+          added: 3,
+          removed: 0,
+          patch:
+              'diff --git a/src/a.rs b/src/a.rs\n'
+              '--- a/src/a.rs\n'
+              '+++ b/src/a.rs\n'
+              '@@ -0,0 +1,2 @@\n'
+              '+one\n'
+              '+two\n'
+              '@@ -9,0 +20 @@\n'
+              '+twenty\n',
+        ),
+      ],
+    );
+    Future<void> comment(int line, String? extendTo, String text) async {
+      await tester.tap(find.bySemanticsLabel('Comment on line $line'));
+      await tester.pumpAndSettle();
+      if (extendTo != null) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.tap(find.bySemanticsLabel('Comment on line $extendTo'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+      await tap(tester, find.text('Add to review'));
+    }
+
+    await comment(1, '2', 'Both');
+    await comment(1, '20', 'Only the last');
+    await tap(tester, find.text('Submit review (2)'));
+    final [both, last] = git.reviewed.single;
+    expect((both.start?.newLine, both.position.newLine), (1, 2));
+    expect((last.start, last.position.newLine), (null, 20));
+    semantics.dispose();
+  });
 }

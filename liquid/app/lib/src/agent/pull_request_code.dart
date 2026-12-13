@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -300,6 +301,10 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     }
   }
 
+  bool _sameHunk(String path, int from, int to) => !_lines[path]!
+      .sublist(math.min(from, to), math.max(from, to) + 1)
+      .any((line) => line.kind == DiffKind.hunk);
+
   void _endDraft() {
     _draft = null;
     _draftText.clear();
@@ -322,7 +327,11 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       text: _draftText,
       onSelect: (path, index, {required extend}) => setState(() {
         final draft = _draft;
-        _draft = extend && draft != null && draft.path == path
+        _draft =
+            extend &&
+                draft != null &&
+                draft.path == path &&
+                _sameHunk(path, draft.anchor, index)
             ? (path: path, anchor: draft.anchor, end: index)
             : (path: path, anchor: index, end: index);
       }),

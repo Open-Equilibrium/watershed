@@ -138,6 +138,8 @@ class _PullRequestViewState extends State<PullRequestView> {
     return status == null ? 'pull request' : terminologyFor(status).singular;
   }
 
+  _ReadFiles? _lastFiles;
+
   Future<_ReadFiles> _readFiles() async {
     final state = widget.state;
     final at = DateTime.now();
@@ -155,8 +157,21 @@ class _PullRequestViewState extends State<PullRequestView> {
             return null;
           },
         );
-    final files = await _backend.pullRequestFiles(widget.pr.number);
-    return (files: files, viewed: await viewed, at: at);
+    final List<BridgePullRequestFile> files;
+    try {
+      files = await _backend.pullRequestFiles(widget.pr.number);
+    } on Object catch (error) {
+      final last = _lastFiles;
+      if (last == null) rethrow;
+      if (mounted) {
+        state.notify(
+          NoticeLevel.error,
+          'Could not load the changed files. $error',
+        );
+      }
+      return last;
+    }
+    return _lastFiles = (files: files, viewed: await viewed, at: at);
   }
 
   void _reloadTimeline() {
