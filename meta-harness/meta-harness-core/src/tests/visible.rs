@@ -1,4 +1,4 @@
-use crate::visible::{visible, visible_lines};
+use crate::visible::{from_visible, visible, visible_lines};
 
 #[test]
 fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
@@ -24,4 +24,15 @@ fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
             format!("<U+{:04X}>", u32::from(character))
         );
     }
+}
+
+#[test]
+fn text_written_out_for_display_reads_back_as_the_original() {
+    let original = "quote <U+202E> and \u{FE0F}\u{202E}, one\rtwo\r\n<U+0041> <U+zz";
+    let shown = visible_lines(original);
+    assert_eq!(from_visible(&shown), original);
+    assert_eq!(
+        from_visible("typed <U+0041> <U+202E"),
+        "typed <U+0041> <U+202E"
+    );
 }

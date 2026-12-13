@@ -2,7 +2,7 @@ use meta_harness_core::remote::Git;
 use meta_harness_core::{
     GitAction, GitActionRequest, GitProgress, IssueComment, IssueDetail, IssueEdit, IssueQuery,
     IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery, ReviewPosition,
-    ReviewVerdict, visible, visible_lines, visible_name,
+    ReviewVerdict, from_visible, visible, visible_lines, visible_name,
 };
 
 use crate::api::events::BridgeFileChange;
@@ -1008,9 +1008,11 @@ impl GitCheckout {
         comment: String,
         body: String,
     ) -> Result<(), String> {
-        run(self
-            .git
-            .update_comment(u64::try_from(number).unwrap_or_default(), &comment, &body))
+        run(self.git.update_comment(
+            u64::try_from(number).unwrap_or_default(),
+            &comment,
+            &from_visible(&body),
+        ))
     }
 
     pub fn review_guide(&self, number: i64) -> Result<BridgeReviewGuide, String> {

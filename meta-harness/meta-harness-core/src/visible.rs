@@ -22,6 +22,42 @@ pub fn visible_lines(text: &str) -> String {
     shown
 }
 
+pub fn from_visible(shown: &str) -> String {
+    let mut text = String::with_capacity(shown.len());
+    let mut rest = shown;
+    while let Some(at) = rest.find("<U+") {
+        text.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let written = rest[3..]
+            .find('>')
+            .filter(|end| (4..=6).contains(end))
+            .and_then(|end| {
+                let digits = &rest[3..3 + end];
+                let canonical = (end == 4 || !digits.starts_with('0'))
+                    && digits
+                        .bytes()
+                        .all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
+                let character = u32::from_str_radix(digits, 16)
+                    .ok()
+                    .and_then(char::from_u32)?;
+                (canonical && (character == '<' || hides(character)))
+                    .then_some((character, 4 + end))
+            });
+        match written {
+            Some((character, length)) => {
+                text.push(character);
+                rest = &rest[length..];
+            }
+            None => {
+                text.push('<');
+                rest = &rest[1..];
+            }
+        }
+    }
+    text.push_str(rest);
+    text
+}
+
 fn written_out(text: &str, marked: impl Fn(char) -> bool) -> String {
     let mut shown = String::with_capacity(text.len());
     push_written_out(&mut shown, text, marked);
