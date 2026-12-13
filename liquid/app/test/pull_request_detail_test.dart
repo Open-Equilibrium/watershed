@@ -380,25 +380,26 @@ void main() {
     expect(shown.draft.value, contains('Failing checks:\n> lint'));
   });
 
-  BridgeGuideStop stopOf(String title) => BridgeGuideStop(
-    title: title,
-    summary: 'Why $title matters',
-    attentionKind: 'risk',
-    attentionNote: 'Check the error path',
-    excerpts: const [
-      BridgeGuideExcerpt(
-        key: 'src/a.rs',
-        path: 'src/a.rs',
-        side: 'new',
-        start: 1,
-        end: 2,
-        caption: 'The new call',
-      ),
-    ],
-    files: const [],
-    notes: const [],
-    questions: const ['Is the old path still reached?'],
-  );
+  BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
+      BridgeGuideStop(
+        title: title,
+        summary: 'Why $title matters',
+        attentionKind: 'risk',
+        attentionNote: 'Check the error path',
+        excerpts: [
+          BridgeGuideExcerpt(
+            key: 'src/a.rs',
+            path: shown,
+            side: 'new',
+            start: 1,
+            end: 2,
+            caption: 'The new call',
+          ),
+        ],
+        files: const [],
+        notes: const [],
+        questions: const ['Is the old path still reached?'],
+      );
 
   testWidgets('the Guide tab tours the stops and writes a guide on the host', (
     tester,
@@ -439,13 +440,17 @@ void main() {
   testWidgets('Open in Code goes to the excerpt\'s file', (tester) async {
     await pump(
       tester,
-      files: [for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'), aFile],
+      files: [
+        for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'),
+        aFile,
+        for (var n = 12; n < 30; n++) fileOf('docs/f$n.md'),
+      ],
       git: FakeGit()
         ..guide = BridgeReviewGuide(
           guide: BridgeGuide(
             headSha: 'abc1234',
             generatedAt: '2026-12-01T10:00:00.000Z',
-            stops: [stopOf('Parsing')],
+            stops: [stopOf('Parsing', shown: 'src/a<U+202E>.rs')],
           ),
           currentHeadSha: 'abc1234',
         ),
@@ -453,7 +458,9 @@ void main() {
     await tap(tester, find.text('Guide'));
     await tap(tester, find.text('Open in Code'));
     await tester.pumpAndSettle();
-    expect(tester.getRect(find.text('more')).top, lessThan(900));
+    final more = tester.getRect(find.text('more'));
+    expect(more.top, greaterThan(0));
+    expect(more.top, lessThan(900));
   });
 
   testWidgets('the guide says a rewrite failed only for the current head', (

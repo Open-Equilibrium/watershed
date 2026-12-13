@@ -367,7 +367,7 @@ class _Excerpt extends StatelessWidget {
               Expanded(child: Text(excerpt.path, style: mono)),
               GhostButton(
                 label: 'Open in Code',
-                onPressed: () => onOpenCode(excerpt.path),
+                onPressed: () => onOpenCode(excerpt.key),
               ),
             ],
           ),
