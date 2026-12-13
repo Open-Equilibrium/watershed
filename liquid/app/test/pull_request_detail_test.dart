@@ -150,7 +150,8 @@ void main() {
   });
 
   testWidgets('the Code tab hides whitespace changes and test files, folds '
-      'every file and shows one commit at a time', (tester) async {
+      'every file and shows one commit at a time, with the conversations '
+      'listed apart', (tester) async {
     const spaced = BridgePullRequestFile(
       key: 'src/b.rs',
       path: 'src/b.rs',
@@ -169,6 +170,7 @@ void main() {
     final git = await pump(
       tester,
       files: [spaced, fileOf('test/b_test.rs')],
+      threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
       diff: const DiffSettings(hideWhitespace: true),
       timeline: const [
         BridgeTimelineEvent(
@@ -196,14 +198,30 @@ void main() {
     await tap(tester, find.text('Expand all files'));
     expectOne(find.text('after'));
 
+    expectNone(find.text('Conversations not on the current diff'));
     git.commitFiles = {
-      'c1': [fileOf('src/only.rs')],
+      'c1': [
+        const BridgePullRequestFile(
+          key: 'src/b.rs',
+          path: 'src/b.rs',
+          added: 2,
+          removed: 0,
+          patch:
+              'diff --git a/src/b.rs b/src/b.rs\n'
+              '--- a/src/b.rs\n'
+              '+++ b/src/b.rs\n'
+              '@@ -0,0 +1,2 @@\n'
+              '+line of src/b.rs\n'
+              '+second line\n',
+        ),
+      ],
     };
     await tap(tester, find.text('All commits'));
     await tap(tester, find.text('First step'));
     expect(git.calls, ['pr 7 files c1']);
-    expectOne(find.text('src/only.rs'));
-    expectNone(find.text('src/b.rs'));
+    expectOne(find.text('line of src/b.rs'));
+    expectNone(find.text('after'));
+    expectOne(find.text('Conversations not on the current diff'));
   });
 
   testWidgets('a diff longer than the pages Liquid reads says so', (

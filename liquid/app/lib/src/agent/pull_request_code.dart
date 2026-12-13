@@ -460,7 +460,10 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   Iterable<Widget> _below(BridgeFileChange change, DiffLine line) sync* {
     final here = [
       for (final thread in widget.threads)
-        if (thread.key == change.path && _onLine(thread, line)) thread,
+        if (widget.commit == null &&
+            thread.key == change.path &&
+            _onLine(thread, line))
+          thread,
     ];
     final resolved = [
       for (final thread in here)
@@ -492,9 +495,10 @@ class _PullRequestCodeState extends State<PullRequestCode> {
 
   List<BridgeReviewThread> get _offDiff => [
     for (final thread in widget.threads)
-      if (!(_lines[thread.key] ?? const <DiffLine>[]).any(
-        (line) => _onLine(thread, line),
-      ))
+      if (widget.commit != null ||
+          !(_lines[thread.key] ?? const <DiffLine>[]).any(
+            (line) => _onLine(thread, line),
+          ))
         thread,
   ];
 
