@@ -62,17 +62,21 @@ BridgeIssueDetail detailOf({
   String? cursor,
   String body = 'It crashes when the app starts.',
   List<String> added = const [],
+  bool react = false,
+  bool audiences = false,
+  List<BridgeIssueReaction>? reactions,
+  List<BridgeIssueReaction> commentReactions = const [],
 }) => BridgeIssueDetail(
   summary: issueOf(number: 7, title: 'Crash on start'),
   body: body,
-  comments: const [
+  comments: [
     BridgeIssueComment(
       id: 'c1',
       author: 'bo',
       body: 'Same here.',
       at: '2026-11-15T10:00:00.000Z',
       internal: false,
-      reactions: [],
+      reactions: commentReactions,
     ),
   ],
   commentsCursor: cursor,
@@ -116,9 +120,9 @@ BridgeIssueDetail detailOf({
   canLabel: true,
   canAssign: true,
   canSetState: true,
-  canReact: false,
-  commentAudiences: false,
-  reactions: null,
+  canReact: react,
+  commentAudiences: audiences,
+  reactions: reactions,
 );
 
 void main() {
@@ -449,6 +453,182 @@ void main() {
       ['Team', 'Assigned'],
     );
     expectOne(find.text('Assigned'));
+  });
+
+  testWidgets('reactions on an issue and its comments change at once, name '
+      'who reacted, and go back when the tracker refuses', (tester) async {
+    late SessionState state;
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+      onState: (made) => state = made,
+    );
+    git.issueDetail = detailOf(
+      react: true,
+      reactions: const [
+        BridgeIssueReaction(
+          content: 'heart',
+          count: 4,
+          actors: ['ana', 'bo', 'cy'],
+          mine: true,
+        ),
+      ],
+      commentReactions: const [
+        BridgeIssueReaction(
+          content: 'eyes',
+          count: 1,
+          actors: ['dee'],
+          mine: true,
+        ),
+      ],
+    );
+    await tap(tester, find.text('Crash on start'));
+    expectOne(
+      find.byTooltip('You, ana, bo, and 1 other reacted with heart emoji'),
+    );
+    await tap(tester, find.bySemanticsLabel('heart, 4'));
+    expect(git.calls, contains('issue 7 unreact heart'));
+    expectOne(find.bySemanticsLabel('heart, 3'));
+    await tap(tester, find.bySemanticsLabel('eyes, 1'));
+    expect(git.calls, contains('issue 7 unreact eyes on c1'));
+    expect(find.bySemanticsLabel('eyes, 1'), findsNothing);
+
+    git.failures['reactToIssue'] = StateError('no token');
+    await tap(tester, find.byTooltip('Add a reaction').first);
+    await tap(tester, find.bySemanticsLabel('rocket'));
+    expect(git.calls, contains('issue 7 react rocket'));
+    expect(find.bySemanticsLabel('rocket, 1'), findsNothing);
+    expect(
+      state.notices.value.map((notice) => notice.text),
+      contains(startsWith('The reaction could not be saved.')),
+    );
+  });
+
+  testWidgets('a comment goes as an internal note or a reply to the customer '
+      'where the tracker has both, and its draft waits while the issue is '
+      'closed', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git.issueDetail = detailOf(audiences: true);
+    await tap(tester, find.text('Crash on start'));
+    await tester.enterText(find.byKey(const Key('issue comment')), 'Fixed.');
+    await pick(tester, 'issue comment audience', ['Reply to customer']);
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.text('Crash on start'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('issue comment')))
+          .controller!
+          .text,
+      'Fixed.',
+    );
+    expectOne(find.text('Reply to customer'));
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment Fixed. to public'));
+    expectOne(find.text('Internal note'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.text('Crash on start'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('issue comment')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('an issue opened beside a thread links to it and back, and '
+      'names the threads linking it', (tester) async {
+    final git = FakeGit()
+      ..issueListing = listingOf([issueOf(number: 7, title: 'Crash on start')])
+      ..issueDetail = detailOf();
+    final host = FakeAgentHost(
+      session: FakeSession()..gitBackend = git,
+      git: git,
+    )..threadList = [threadOf('thread-1')];
+    final state = SessionState(host);
+    addTearDown(state.dispose);
+    await state.loadStart();
+    await state.open('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: IssuesPage(state: state, onClose: () {}),
+      ),
+      size: const Size(1000, 1200),
+    );
+    await tap(tester, find.text('Crash on start'));
+    expect(find.byKey(const Key('issue linked threads')), findsNothing);
+    git.issueThreadList = [
+      const BridgeIssueThread(
+        id: 'thread-1',
+        projectId: 'project-1',
+        title: 'Fix the crash',
+        archived: false,
+        settled: false,
+      ),
+    ];
+    await tap(tester, find.byTooltip('Link to this thread'));
+    expect(host.calls, contains('link thread-1 7 #7 Crash on start'));
+    expectOne(find.byTooltip('Unlink from this thread'));
+    await tap(tester, find.byKey(const Key('issue linked threads')));
+    expectOne(find.text('Fix the crash'));
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    git.issueThreadList = [];
+    await tap(tester, find.byTooltip('Unlink from this thread'));
+    expect(host.calls, contains('unlink thread-1 7'));
+    expectOne(find.byTooltip('Link to this thread'));
+  });
+
+  testWidgets('without a thread open, an issue is linked to one chosen from '
+      'the active threads of its host', (tester) async {
+    late SessionState state;
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+      onState: (made) => state = made,
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueThreadList = [
+        const BridgeIssueThread(
+          id: 'thread-2',
+          projectId: 'project-1',
+          title: 'Older try',
+          archived: false,
+          settled: true,
+        ),
+      ];
+    state.recent.value = [
+      HostThread(
+        address: null,
+        root: acmeRoot,
+        thread: threadOf('thread-1', title: 'Fix login'),
+      ),
+      HostThread(
+        address: null,
+        root: acmeRoot,
+        thread: threadOf('thread-2', title: 'Older try'),
+      ),
+    ];
+    await tap(tester, find.text('Crash on start'));
+    await tap(tester, find.byTooltip('Link to a thread'));
+    expectOne(find.text('Link issue to a thread'));
+    expectOne(find.text('Linked'));
+    await tester.enterText(
+      find.byKey(const Key('issue thread search')),
+      'nothing',
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('No matching active threads on'));
+    await tester.enterText(find.byKey(const Key('issue thread search')), 'fix');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Fix login'));
+    final host = state.hostOf(null)! as FakeAgentHost;
+    expect(host.calls, contains('link thread-1 7 #7 Crash on start'));
   });
 
   testWidgets('a label picker whose choices cannot be read says so and asks '

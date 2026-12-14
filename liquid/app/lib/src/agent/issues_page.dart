@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'issue_detail.dart';
+import 'issue_links.dart';
 import 'issue_views.dart';
 
 const _states = [('open', 'Open'), ('closed', 'Closed'), ('all', 'All')];
@@ -368,6 +369,18 @@ class _IssuesPageState extends State<IssuesPage> {
                   ),
                 ),
                 const Spacer(),
+                if (open != null)
+                  FutureBuilder<BridgeIssueDetail?>(
+                    future: _detail,
+                    builder: (context, snapshot) => switch (snapshot.data) {
+                      final detail? => IssueThreadLinks(
+                        key: ValueKey(detail.summary.reference),
+                        state: widget.state,
+                        detail: detail,
+                      ),
+                      null => const SizedBox.shrink(),
+                    },
+                  ),
                 LiquidIconButton(
                   icon: LucideIcons.refreshCw,
                   tooltip: open == null ? 'Refresh issues' : 'Refresh issue',
