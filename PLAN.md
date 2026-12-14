@@ -109,9 +109,8 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 The open M3b items follow, in order.
 
 1. The App worker's confinement on Linux and Windows comes with their Liquid clients (ADR-0339, ADR-0340).
-2. Reviewing agent changes, after an approved mockup: what an agent changed is marked on the Page and filterable in History, from Automerge's attributed changes (ADR-0238), and the person can approve or revert it at any time.
-3. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
-4. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
+2. App Blocks and agents in Chats (ADR-0239), including permitted agent actions in the PowerBar.
+3. Web-link Sources, read-only and loaded only when opened, in a built-in browser (ADR-0236), which also shows a pasted link's embed (ADR-0305).
 
 Throughout, Liquid AI, the CLI/API, Apps and Meta-Harness integrations use the same Role, capability, mutation and History pipeline.
 
