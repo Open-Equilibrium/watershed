@@ -112,3 +112,30 @@ fn assignee_choices_carry_the_login_the_issue_holds() {
         ("ana", "ana")
     );
 }
+
+#[test]
+fn a_thread_links_the_issue_by_its_raw_key_and_address_not_as_shown() {
+    use crate::api::git::BridgeIssueRef;
+    use crate::api::session::issue_link;
+    use meta_harness_core::ThreadChange;
+    let change = issue_link(
+        BridgeIssueRef {
+            project_id: "p".to_owned(),
+            tracker: "github".to_owned(),
+            host: "github.com".to_owned(),
+            scope: "o/r".to_owned(),
+            key: "7".to_owned(),
+        },
+        "https://github.com/o/r/issues/7<U+200B>",
+        "#7<U+200B>",
+        "Crash".to_owned(),
+    );
+    let ThreadChange::LinkIssue {
+        url, display_key, ..
+    } = change
+    else {
+        panic!("not a link: {change:?}");
+    };
+    assert_eq!(url, "https://github.com/o/r/issues/7\u{200b}");
+    assert_eq!(display_key, "#7\u{200b}");
+}

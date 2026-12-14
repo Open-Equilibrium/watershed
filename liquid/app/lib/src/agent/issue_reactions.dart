@@ -29,6 +29,7 @@ String _name(String content) =>
     content;
 
 String _list(List<String> names) => switch (names) {
+  [] => '',
   [final only] => only,
   [final first, final last] => '$first and $last',
   _ => '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}',

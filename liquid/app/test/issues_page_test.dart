@@ -392,6 +392,43 @@ void main() {
     expect(find.text('Lost draft'), findsNothing);
   });
 
+  testWidgets('a page still loading when the filters change or a second '
+      'refresh starts neither sticks on Loading nor loses the pages read', (
+    tester,
+  ) async {
+    final git = await pumpPage(
+      tester,
+      listing: pagedOf(
+        [onHost(issueOf(number: 7, title: 'Crash on start'), 'github.com')],
+        next: {'github.com project-1': 'g2'},
+      ),
+    );
+    git.issuePages['g2'] = pagedOf([
+      onHost(issueOf(number: 9, title: 'Lost draft'), 'github.com'),
+    ]);
+    final slow = Completer<void>();
+    git.gates['issuesMore'] = slow;
+    await tap(tester, find.text('Load more'));
+    expectOne(find.text('Loading…'));
+    await pick(tester, 'issue filters', ['State', 'Closed']);
+    slow.complete();
+    await tester.pumpAndSettle();
+    git.gates.remove('issuesMore');
+    expect(find.text('Loading…'), findsNothing);
+    await tap(tester, find.text('Load more'));
+    expect(git.calls.last, 'issues closed all cursors=g2');
+    expectOne(find.text('Lost draft'));
+
+    final refreshing = Completer<void>();
+    git.gates['issuesMore'] = refreshing;
+    await tap(tester, find.byTooltip('Refresh issues'));
+    await tap(tester, find.byTooltip('Refresh issues'));
+    git.gates.remove('issuesMore');
+    refreshing.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Lost draft'));
+  });
+
   testWidgets('the tracker filter lists each tracker host, keeps one that is '
       'not set up out of reach, and asks T3 for that host alone', (
     tester,
@@ -615,7 +652,7 @@ void main() {
       ),
     ];
     await tap(tester, find.text('Crash on start'));
-    await tap(tester, find.byTooltip('Link to a thread'));
+    await tap(tester, find.byTooltip('Link to thread'));
     expectOne(find.text('Link issue to a thread'));
     expectOne(find.text('Linked'));
     await tester.enterText(

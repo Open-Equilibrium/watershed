@@ -679,13 +679,9 @@ impl AgentProject {
         display_key: String,
         title: String,
     ) -> Result<(), String> {
-        let change = ThreadChange::LinkIssue {
-            reference: crate::api::git::core_ref(reference),
-            url,
-            display_key,
-            title,
-        };
-        run(self.project.change(&id, &change))
+        run(self
+            .project
+            .change(&id, &issue_link(reference, &url, &display_key, title)))
     }
 
     pub fn unlink_issue(
@@ -1514,5 +1510,19 @@ impl AgentSession {
             write("record.json", format!("{record:#}"))?;
             write("README.txt", README.to_owned())
         })
+    }
+}
+
+pub(crate) fn issue_link(
+    reference: crate::api::git::BridgeIssueRef,
+    url: &str,
+    display_key: &str,
+    title: String,
+) -> ThreadChange {
+    ThreadChange::LinkIssue {
+        reference: crate::api::git::core_ref(reference),
+        url: meta_harness_core::from_visible(url),
+        display_key: meta_harness_core::from_visible(display_key),
+        title,
     }
 }

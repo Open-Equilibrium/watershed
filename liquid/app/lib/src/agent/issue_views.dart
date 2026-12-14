@@ -1,8 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/git.dart';
+import '../theme/theme.dart';
 
 @immutable
 class IssueFilters {
@@ -101,17 +103,21 @@ class IssueFilters {
     host: host == null ? this.host : host(),
   );
 
-  BridgeIssueQuery get bridgeQuery => BridgeIssueQuery(
-    state: state,
-    involvement: involvement,
-    query: query.isEmpty ? null : query,
-    labels: labels,
-    assignee: assignee,
-    sort: sort == 'updated' ? null : sort,
-    hiddenProjects: hidden,
-    host: host,
-    cursors: const [],
-  );
+  BridgeIssueQuery bridgeQuery([Map<String, String> cursors = const {}]) =>
+      BridgeIssueQuery(
+        state: state,
+        involvement: involvement,
+        query: query.isEmpty ? null : query,
+        labels: labels,
+        assignee: assignee,
+        sort: sort == 'updated' ? null : sort,
+        hiddenProjects: hidden,
+        host: host,
+        cursors: [
+          for (final MapEntry(:key, :value) in cursors.entries)
+            BridgeIssueCursor(key: key, cursor: value),
+        ],
+      );
 
   Map<String, Object?> toJson() => {
     'state': state,
@@ -153,12 +159,16 @@ class IssueViews extends ValueNotifier<List<IssueView>> {
 
   void restore(Map<String, Object?>? json) {
     final views = json?['views'];
-    value = [
-      if (views is List)
-        for (final view in views.whereType<Map<Object?, Object?>>())
-          if (view['name'] case final String name)
-            (name: name, filters: _filtersOf(view['filters'])),
-    ];
+    value =
+        [
+          if (views is List)
+            for (final view in views.whereType<Map<Object?, Object?>>())
+              if (view['name'] case final String name)
+                (name: name, filters: _filtersOf(view['filters'])),
+        ].fold<List<IssueView>>([], (kept, view) {
+          if (issueViewNameProblem(view.name, kept) == null) kept.add(view);
+          return kept;
+        });
     remembered = _filtersOf(json?['filters']);
   }
 
@@ -210,3 +220,69 @@ String escapeHidden(String text) => text.replaceAllMapped(
   (match) =>
       '<U+${match[0]!.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')}>',
 );
+
+class IssueViewNameDialog extends StatefulWidget {
+  const IssueViewNameDialog({
+    super.key,
+    required this.title,
+    required this.initial,
+    this.renaming,
+  });
+
+  final String title;
+  final String initial;
+  final String? renaming;
+
+  @override
+  State<IssueViewNameDialog> createState() => _IssueViewNameDialogState();
+}
+
+class _IssueViewNameDialogState extends State<IssueViewNameDialog> {
+  late final _name = TextEditingController(text: widget.initial);
+  String? _problem;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final problem = issueViewNameProblem(
+      _name.text,
+      issueViews.value,
+      renaming: widget.renaming,
+    );
+    if (problem != null) return setState(() => _problem = problem);
+    Navigator.of(context).pop(_name.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => ActionDialog(
+    title: widget.title,
+    actions: [
+      GhostButton(
+        label: 'Cancel',
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      PrimaryButton(label: 'Save', onPressed: _save),
+    ],
+    children: [
+      Text(
+        'Save your search, filters, and sort order on this device.',
+        style: TextStyle(color: context.ws.textMuted),
+      ),
+      TextField(
+        key: const Key('issue view name'),
+        controller: _name,
+        autofocus: true,
+        onSubmitted: (_) => _save(),
+        decoration: InputDecoration(
+          labelText: 'View name',
+          hintText: 'Issues Assigned to Me',
+          errorText: _problem,
+        ),
+      ),
+    ],
+  );
+}

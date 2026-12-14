@@ -42,7 +42,8 @@ fn detail() -> Value {
     detail["states"] = json!([{"category": "open", "name": "Open"},
         {"category": "closed", "name": "Closed", "closeReason": "completed"}]);
     detail["reactions"] = json!([{"content": "heart", "count": 2, "actors": ["ana", "bo"],
-        "viewerHasReacted": true}]);
+        "viewerHasReacted": true}, {"content": "rocket", "count": 0, "actors": [],
+        "viewerHasReacted": false}]);
     detail["commentAudiences"] = json!(true);
     detail["comments"] = json!([{"id": "c1", "author": {"login": "bo", "name": null,
         "avatarUrl": null}, "body": "Same here.", "createdAt": "2026-11-15T10:00:00.000Z",
@@ -113,7 +114,7 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
         sort: Some("created".to_owned()),
         hidden_projects: vec!["project-2".to_owned()],
         host: Some("github.com".to_owned()),
-        cursors: [("github.com project-1".to_owned(), "page-2".to_owned())].into(),
+        cursors: Default::default(),
     };
     let listed = git.issues(&query).await.unwrap();
     let first = &listed.issues[0];
@@ -144,14 +145,34 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
         [("project-1".to_owned(), "repo".to_owned())]
     );
     assert_eq!(listed.scopes[0].scope, "owner/repo");
+    let later = git
+        .issues(&IssueQuery {
+            cursors: listed.next_cursors.clone(),
+            ..query.clone()
+        })
+        .await
+        .unwrap();
+    assert_eq!(later.issues.len(), 1);
+    assert_eq!(
+        fake.payloads("orchestration.subscribeShell").len(),
+        1,
+        "a later page needs no project names"
+    );
     assert_eq!(
         fake.payloads("issues.list"),
-        vec![json!({
-            "state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
-            "labels": ["bug"], "assignee": "ana", "sort": "created",
-            "excludeProjectIds": ["project-2"], "host": "github.com",
-            "cursors": {"github.com project-1": "page-2"},
-        })]
+        vec![
+            json!({
+                "state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
+                "labels": ["bug"], "assignee": "ana", "sort": "created",
+                "excludeProjectIds": ["project-2"], "host": "github.com",
+            }),
+            json!({
+                "state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
+                "labels": ["bug"], "assignee": "ana", "sort": "created",
+                "excludeProjectIds": ["project-2"], "host": "github.com",
+                "cursors": {"github.com project-1": "page-3"},
+            })
+        ]
     );
 }
 
@@ -177,6 +198,7 @@ async fn an_issue_detail_reads_its_conversation_events_links_states_and_what_the
     assert_eq!(read.states, ["Open", "Closed"]);
     assert!(read.can.comment && read.can.edit && read.can.set_state && read.can.assignees);
     assert!(read.can.react && read.comment_audiences);
+    assert_eq!(read.reactions.as_ref().unwrap().len(), 1, "no empty rocket");
     let hearts = &read.reactions.as_ref().unwrap()[0];
     assert_eq!(
         (hearts.content.as_str(), hearts.count, hearts.mine),

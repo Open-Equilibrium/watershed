@@ -337,6 +337,7 @@ fn reactions_of(value: &Value) -> Vec<IssueReaction> {
                 .collect(),
             mine: reaction["viewerHasReacted"] == true,
         })
+        .filter(|reaction| reaction.count > 0)
         .collect()
 }
 
@@ -421,6 +422,9 @@ pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
         let result = self.client.call("issues.list", payload(query)).await?;
+        if !query.cursors.is_empty() {
+            return Ok(listing_of(&result, Vec::new()));
+        }
         match self.shell_projects().await {
             Ok(projects) => Ok(listing_of(&result, projects)),
             Err(error) => {

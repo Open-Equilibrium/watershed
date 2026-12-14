@@ -907,7 +907,7 @@ impl GitCheckout {
                 .into_iter()
                 .map(|tracker| BridgeIssueTracker {
                     tracker: tracker.tracker,
-                    host: visible_name(&tracker.host),
+                    host: tracker.host,
                     projects: i64::from(tracker.projects),
                     configured: tracker.configured,
                     detail: tracker.detail.as_deref().map(visible),

@@ -93,10 +93,30 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     );
   }
 
+  void _open(String id) {
+    final address = _state.composerAddress;
+    final listed = _state.recent.value
+        .where((l) => l.thread.id == id && l.address == address)
+        .firstOrNull;
+    unawaited(
+      listed == null
+          ? _state.openRelated(id)
+          : _state.open(id, address: address, root: listed.root),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _threads,
-    builder: (context, snapshot) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _state.threadId,
+    builder: (context, _, _) =>
+        FutureBuilder(future: _threads, builder: _links),
+  );
+
+  Widget _links(
+    BuildContext context,
+    AsyncSnapshot<List<BridgeIssueThread>?> snapshot,
+  ) {
+    {
       final done = snapshot.connectionState == ConnectionState.done;
       final threads = snapshot.data;
       final current = _state.session == null ? null : _state.threadId.value;
@@ -118,7 +138,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
                 label: threads == null ? '?' : '${threads.length}',
                 onPressed: () => open?.call(),
               ),
-              onSelected: (id) => unawaited(_state.openRelated(id)),
+              onSelected: _open,
               entries: (choose) => [
                 if (threads == null)
                   MenuWidget(
@@ -163,7 +183,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
           else
             LiquidIconButton(
               icon: LucideIcons.link,
-              tooltip: 'Link to a thread',
+              tooltip: 'Link to thread',
               disabledReason: _busy
                   ? 'Saving the link…'
                   : 'Reading the linked threads…',
@@ -173,8 +193,8 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
             ),
         ],
       );
-    },
-  );
+    }
+  }
 }
 
 class _ThreadChooser extends StatefulWidget {

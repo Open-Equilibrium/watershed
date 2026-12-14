@@ -200,9 +200,11 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     await _run(() async {
       try {
         await _git.commentOnIssue(_reference, body, audience: audience);
+        if (_drafts[_draftKey]?.body.isEmpty ?? false) {
+          _drafts.remove(_draftKey);
+        }
         if (mounted && _comment.text.isEmpty) {
           setState(() => _audience = 'internal');
-          _keepDraft();
         }
       } on Object catch (error) {
         if (!mounted) throw Exception('$error Your comment was: $body');

@@ -87,30 +87,13 @@ class _IssuesPageState extends State<IssuesPage> {
 
   var _listReads = 0;
 
-  BridgeIssueQuery _query(Map<String, String> cursors) {
-    final query = _filters.bridgeQuery;
-    return BridgeIssueQuery(
-      state: query.state,
-      involvement: query.involvement,
-      query: query.query,
-      labels: query.labels,
-      assignee: query.assignee,
-      sort: query.sort,
-      hiddenProjects: query.hiddenProjects,
-      host: query.host,
-      cursors: [
-        for (final MapEntry(:key, :value) in cursors.entries)
-          BridgeIssueCursor(key: key, cursor: value),
-      ],
-    );
-  }
-
   Future<BridgeIssueListing?> _read({bool deep = false}) {
     final read = ++_listReads;
-    final depth = deep ? {..._depth} : const <String, int>{};
-    _depth.clear();
+    _loadingMore = null;
+    if (!deep) _depth.clear();
+    final depth = {..._depth};
     return widget.state.git.value.backend
-        .issues(_query(const {}))
+        .issues(_filters.bridgeQuery())
         .then<BridgeIssueListing?>(
           (listed) async {
             if (read != _listReads) return listed;
@@ -123,6 +106,7 @@ class _IssuesPageState extends State<IssuesPage> {
             _moreProblems.clear();
             for (final MapEntry(key: host, value: pages) in depth.entries) {
               for (var page = 0; page < pages; page++) {
+                if (read != _listReads) return listed;
                 if (!await _loadMore(host, read: read)) break;
               }
             }
@@ -187,6 +171,7 @@ class _IssuesPageState extends State<IssuesPage> {
         if (key.startsWith('$host ')) key: value,
     };
     final reading = read ?? _listReads;
+    if (reading != _listReads) return false;
     if (asked.isEmpty || (read == null && _loadingMore != null)) return false;
     if (mounted) {
       setState(() {
@@ -195,7 +180,9 @@ class _IssuesPageState extends State<IssuesPage> {
       });
     }
     try {
-      final page = await widget.state.git.value.backend.issues(_query(asked));
+      final page = await widget.state.git.value.backend.issues(
+        _filters.bridgeQuery(asked),
+      );
       if (reading != _listReads) return false;
       final known = {for (final issue in _issues) issue.url};
       _issues = [
@@ -208,8 +195,14 @@ class _IssuesPageState extends State<IssuesPage> {
           if (!asked.containsKey(key)) key: value,
         for (final next in page.nextCursors) next.key: next.cursor,
       };
-      _moreProblems.addAll(page.problems);
-      _depth[host] = (_depth[host] ?? 0) + 1;
+      _moreProblems.addAll(
+        page.problems.where(
+          (problem) =>
+              !_moreProblems.contains(problem) &&
+              !(_last?.problems.contains(problem) ?? false),
+        ),
+      );
+      if (read == null) _depth[host] = (_depth[host] ?? 0) + 1;
       return true;
     } on Object catch (error) {
       if (reading == _listReads) _moreFailed[host] = '$error';
@@ -293,7 +286,7 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _saveView() async {
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => _NameDialog(
+      builder: (context) => IssueViewNameDialog(
         title: 'Save issue view',
         initial: _filters.involvement == 'assigned'
             ? 'Issues Assigned to Me'
@@ -311,8 +304,11 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _renameView(String old) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (context) =>
-          _NameDialog(title: 'Rename issue view', initial: old, renaming: old),
+      builder: (context) => IssueViewNameDialog(
+        title: 'Rename issue view',
+        initial: old,
+        renaming: old,
+      ),
     );
     if (name == null) return;
     if (issueViews.value.every((view) => view.name != old)) {
@@ -655,7 +651,7 @@ class _IssuesPageState extends State<IssuesPage> {
                 ),
                 if (host != null && !trackers.containsKey(host))
                   MenuRow(
-                    label: host,
+                    label: escapeHidden(host),
                     checked: true,
                     onTap: () => choose(host),
                   ),
@@ -765,7 +761,7 @@ class _IssuesPageState extends State<IssuesPage> {
           child: Text(
             [
               if (tracker != null) _provider(tracker.tracker),
-              host,
+              escapeHidden(host),
               if (tracker != null) plural(tracker.projects, 'project'),
             ].join(' · '),
             style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
@@ -822,74 +818,10 @@ class _IssuesPageState extends State<IssuesPage> {
 }
 
 String _trackerLabel(BridgeIssueTracker? tracker, String host, int count) {
-  if (tracker == null) return host;
+  final shown = escapeHidden(host);
+  if (tracker == null) return shown;
   final provider = _provider(tracker.tracker);
-  return count > 1 && provider == host ? host : '$provider ($host)';
-}
-
-class _NameDialog extends StatefulWidget {
-  const _NameDialog({
-    required this.title,
-    required this.initial,
-    this.renaming,
-  });
-
-  final String title;
-  final String initial;
-  final String? renaming;
-
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  late final _name = TextEditingController(text: widget.initial);
-  String? _problem;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final problem = issueViewNameProblem(
-      _name.text,
-      issueViews.value,
-      renaming: widget.renaming,
-    );
-    if (problem != null) return setState(() => _problem = problem);
-    Navigator.of(context).pop(_name.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: widget.title,
-    actions: [
-      GhostButton(
-        label: 'Cancel',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      PrimaryButton(label: 'Save', onPressed: _save),
-    ],
-    children: [
-      Text(
-        'Save your search, filters, and sort order on this device.',
-        style: TextStyle(color: context.ws.textMuted),
-      ),
-      TextField(
-        key: const Key('issue view name'),
-        controller: _name,
-        autofocus: true,
-        onSubmitted: (_) => _save(),
-        decoration: InputDecoration(
-          labelText: 'View name',
-          hintText: 'Issues Assigned to Me',
-          errorText: _problem,
-        ),
-      ),
-    ],
-  );
+  return count > 1 && provider == host ? shown : '$provider ($shown)';
 }
 
 String _meta(BridgeIssueSummary issue) {
