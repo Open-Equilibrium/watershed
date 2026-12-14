@@ -509,6 +509,13 @@ pub enum ThreadChange {
         before: Option<String>,
         after: Option<String>,
     },
+    LinkIssue {
+        reference: crate::IssueRef,
+        url: String,
+        display_key: String,
+        title: String,
+    },
+    UnlinkIssue(crate::IssueRef),
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -771,6 +778,28 @@ impl Project {
                 )
                 .ok_or(NO_ROOM)?,
             }),
+            ThreadChange::LinkIssue {
+                reference,
+                url,
+                display_key,
+                title,
+            } => {
+                let mut command = reference.link_fields();
+                command["type"] = json!("thread.issue.link");
+                command["threadId"] = json!(thread);
+                command["projectId"] = json!(reference.project_id);
+                command["url"] = json!(url);
+                command["displayKey"] = json!(display_key);
+                command["title"] = json!(title);
+                command["source"] = json!("manual");
+                command
+            }
+            ThreadChange::UnlinkIssue(reference) => {
+                let mut command = reference.link_fields();
+                command["type"] = json!("thread.issue.unlink");
+                command["threadId"] = json!(thread);
+                command
+            }
         };
         self.client.dispatch(command).await
     }
