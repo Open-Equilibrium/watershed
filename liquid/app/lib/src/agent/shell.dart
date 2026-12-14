@@ -23,6 +23,7 @@ import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
+import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -50,6 +51,7 @@ import '../shortcuts/first_start.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
@@ -676,11 +678,28 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(_chooseThread(state, builtIn: true));
   }
 
-  Future<void> _chooseThread(SessionState state, {bool builtIn = false}) async {
+  Future<void> _chooseThread(
+    SessionState state, {
+    bool builtIn = false,
+    String? draft,
+  }) async {
     if (!await pickProject(context, state) || !mounted) return;
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
+    if (draft != null && draft.isNotEmpty) state.draft.value = draft;
+  }
+
+  Future<void> _askAgent(
+    SessionState state,
+    HostAgent hosted,
+    String draft,
+  ) async {
+    _showSession();
+    _composerFocus.requestFocus();
+    if (await state.agents.show(hosted) && draft.isNotEmpty) {
+      state.draft.value = draft;
+    }
   }
 
   void _newPage() {
@@ -1100,9 +1119,24 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: () => _automations.value = true,
-                onNewBuiltInThread: widget.state == null
-                    ? null
-                    : _newBuiltInThread,
+                agents: [
+                  if (widget.state case final state?) ...[
+                    (
+                      name: 'Liquid AI',
+                      icon: LucideIcons.sparkles,
+                      ask: (draft) => unawaited(
+                        _chooseThread(state, builtIn: true, draft: draft),
+                      ),
+                    ),
+                    for (final hosted in state.agents.list.value)
+                      (
+                        name: hosted.name,
+                        icon: LucideIcons.bot,
+                        ask: (draft) =>
+                            unawaited(_askAgent(state, hosted, draft)),
+                      ),
+                  ],
+                ],
               ),
             ),
         ],

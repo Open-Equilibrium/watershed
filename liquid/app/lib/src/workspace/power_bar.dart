@@ -20,6 +20,7 @@ import 'table_pickers.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
+import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
 const _width = 560.0;
@@ -41,6 +42,12 @@ typedef _Item = ({
   Future<void> Function() run,
 });
 
+typedef AskAgent = ({
+  String name,
+  Object icon,
+  void Function(String draft) ask,
+});
+
 class PowerBar extends StatefulWidget {
   const PowerBar({
     super.key,
@@ -49,7 +56,7 @@ class PowerBar extends StatefulWidget {
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
-    this.onNewBuiltInThread,
+    this.agents = const [],
   });
 
   final WorkspaceState state;
@@ -57,7 +64,7 @@ class PowerBar extends StatefulWidget {
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
-  final VoidCallback? onNewBuiltInThread;
+  final List<AskAgent> agents;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -210,15 +217,6 @@ class _PowerBarState extends State<PowerBar> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
-      if (widget.onNewBuiltInThread case final newThread?)
-        (
-          group: 'Workspace',
-          icon: LucideIcons.sparkles,
-          label: 'New thread with Liquid AI',
-          detail: null,
-          keys: null,
-          run: () async => newThread(),
-        ),
       if (views != null) ...[
         (
           group: 'This Page',
@@ -309,6 +307,38 @@ class _PowerBarState extends State<PowerBar> {
         run: () async => widget.onSettings(),
       ),
     ].where((item) => item.label.toLowerCase().contains(filter)).toList();
+  }
+
+  List<_Item> _asks(String typed) {
+    final page = _state.currentPage.value?.page;
+    final title = page == null
+        ? null
+        : _titleOf(page).replaceAll(RegExp(r'[\[\]]'), '');
+    final wanted = typed.toLowerCase();
+    final named = wanted.startsWith('ask')
+        ? widget.agents.where(
+            (agent) => 'ask ${agent.name}'.toLowerCase().startsWith(wanted),
+          )
+        : const <AskAgent>[];
+    return named.isNotEmpty
+        ? [for (final agent in named) _ask(agent, '', page, title)]
+        : [for (final agent in widget.agents) _ask(agent, typed, page, title)];
+  }
+
+  _Item _ask(AskAgent agent, String question, String? page, String? title) {
+    final link = page == null ? '' : '[$title]($pageLink$page) ';
+    final detail = [
+      if (question.isNotEmpty) '“$question”',
+      if (title != null) 'about $title',
+    ].join(' · ');
+    return (
+      group: 'Ask',
+      icon: agent.icon,
+      label: 'Ask ${agent.name}',
+      detail: detail.isEmpty ? null : detail,
+      keys: null,
+      run: () async => agent.ask('$link$question'),
+    );
   }
 
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
@@ -435,7 +465,8 @@ class _PowerBarState extends State<PowerBar> {
   List<_Item> _items() {
     final typed = _text.text;
     if (typed.startsWith('>')) {
-      return _actions(typed.substring(1).trim().toLowerCase());
+      final question = typed.substring(1).trim();
+      return [..._actions(question.toLowerCase()), ..._asks(question)];
     }
     if (typed.startsWith('/')) {
       final views = _state.currentPage.value;

@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/session_state.dart';
+
+import 'fake_backend.dart';
+import 'page_kit.dart';
+
+void main() {
+  Finder bar() => find.byKey(const Key('power bar'));
+
+  Finder inBar(String text) =>
+      find.descendant(of: bar(), matching: find.text(text));
+
+  String composerText(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('composer')))
+      .controller!
+      .text;
+
+  Future<(PageKit, SessionState, FakeAgentHost)> show(
+    WidgetTester tester, {
+    List<BridgeTranscriptItem> transcript = const [],
+  }) async {
+    final kit = PageKit();
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('thread-1', title: 'Plan')]
+      ..agentList = [agentOf('Muse', thread: 'thread-muse')];
+    host.session.current = snapshotOf(transcript: transcript);
+    final session = SessionState(host);
+    await session.loadStart();
+    await session.agents.load();
+    await session.open('thread-1', root: acmeRoot);
+    await kit.show(
+      tester,
+      const [],
+      fresh: true,
+      session: session,
+      before: () {
+        kit.fake.areas.add(const BridgeArea(id: 'a1', name: 'Home'));
+        kit.fake.pages['a1'] = [
+          const BridgePage(
+            id: 'p1',
+            title: 'Habits',
+            icon: '',
+            template: false,
+            protected: false,
+          ),
+        ];
+      },
+    );
+    return (kit, session, host);
+  }
+
+  Future<void> ask(WidgetTester tester, PageKit kit, String typed) async {
+    kit.workspace.openPageById('p1');
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: bar(), matching: find.byType(TextField)),
+      typed,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a question after > asks Liquid AI about the open Page in a new '
+      'thread', (tester) async {
+    final (kit, session, _) = await show(tester);
+    await ask(tester, kit, '>what is overdue');
+
+    expect(inBar('Ask Liquid AI'), findsOneWidget);
+    expect(inBar('Ask Muse'), findsOneWidget);
+    expect(inBar('“what is overdue” · about Habits'), findsNWidgets(2));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project no project')));
+    await tester.pumpAndSettle();
+
+    expect(session.nextBuiltIn.value, isTrue);
+    expect(session.session, isNull);
+    expect(composerText(tester), '[Habits](liquid://page/p1) what is overdue');
+  });
+
+  testWidgets('Ask with a persistent agent opens its thread with the Page '
+      'linked', (tester) async {
+    final (kit, _, host) = await show(tester);
+    await ask(tester, kit, '>ask mu');
+
+    expect(inBar('Ask Liquid AI'), findsNothing);
+    expect(inBar('about Habits'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(host.calls.last, 'open thread-muse');
+    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+  });
+
+  testWidgets('a question that is part of an agent’s name stays the question', (
+    tester,
+  ) async {
+    final (kit, _, _) = await show(tester);
+    await ask(tester, kit, '>ai');
+
+    expect(inBar('“ai” · about Habits'), findsNWidgets(2));
+  });
+
+  testWidgets('an agent thread that fails to open gets no draft', (
+    tester,
+  ) async {
+    final (kit, _, host) = await show(tester);
+    host.openError = 'the host is busy';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(composerText(tester), isEmpty);
+  });
+
+  testWidgets('a Page link in a sent message shows as the Page and opens it', (
+    tester,
+  ) async {
+    final (kit, _, _) = await show(
+      tester,
+      transcript: [
+        userMessage(1, '[Habits](liquid://page/p1) what is overdue'),
+      ],
+    );
+
+    final message = find.text('Habits what is overdue', findRichText: true);
+    expect(message, findsOneWidget);
+    expect(find.textContaining('liquid://', findRichText: true), findsNothing);
+    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
+    await tester.pumpAndSettle();
+
+    expect(kit.workspace.open.value?.page, 'p1');
+  });
+}
