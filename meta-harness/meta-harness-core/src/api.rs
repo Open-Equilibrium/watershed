@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 17;
+pub const API_VERSION: u32 = 18;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -481,7 +481,15 @@ pub(crate) enum GitCall {
     CommentOnIssue {
         reference: crate::IssueRef,
         body: String,
+        audience: Option<String>,
     },
+    ReactToIssue {
+        reference: crate::IssueRef,
+        subject: Option<String>,
+        content: String,
+        reacted: bool,
+    },
+    IssueThreads(crate::IssueRef),
     UpdateIssue {
         reference: crate::IssueRef,
         edit: crate::IssueEdit,

@@ -11,12 +11,12 @@ use crate::{
     ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
     GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing,
-    Permissions, ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestQuery,
-    PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest, ReviewGuideState,
-    ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
-    ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
-    Watch,
+    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer,
+    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
+    PullRequestQuery, PullRequestSummary, Refs, Repository, RequestId, ResolvedPullRequest,
+    ReviewGuideState, ReviewThread, ReviewVerdict, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary,
+    TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -903,12 +903,38 @@ impl Git {
         .await
     }
 
-    pub async fn comment_on_issue(&self, reference: &IssueRef, body: &str) -> Result<(), String> {
+    pub async fn comment_on_issue(
+        &self,
+        reference: &IssueRef,
+        body: &str,
+        audience: Option<&str>,
+    ) -> Result<(), String> {
         self.call(GitCall::CommentOnIssue {
             reference: reference.clone(),
             body: body.to_owned(),
+            audience: audience.map(str::to_owned),
         })
         .await
+    }
+
+    pub async fn react_to_issue(
+        &self,
+        reference: &IssueRef,
+        subject: Option<&str>,
+        content: &str,
+        reacted: bool,
+    ) -> Result<(), String> {
+        self.call(GitCall::ReactToIssue {
+            reference: reference.clone(),
+            subject: subject.map(str::to_owned),
+            content: content.to_owned(),
+            reacted,
+        })
+        .await
+    }
+
+    pub async fn issue_threads(&self, reference: &IssueRef) -> Result<Vec<IssueThread>, String> {
+        self.call(GitCall::IssueThreads(reference.clone())).await
     }
 
     pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {

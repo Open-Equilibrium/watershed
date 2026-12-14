@@ -353,6 +353,29 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> linkIssue(
+    String root,
+    String id,
+    BridgeIssueRef reference, {
+    required String url,
+    required String displayKey,
+    required String title,
+  }) async {
+    await hook('linkIssue');
+    calls.add('link $id ${reference.key} $displayKey $title');
+  }
+
+  @override
+  Future<void> unlinkIssue(
+    String root,
+    String id,
+    BridgeIssueRef reference,
+  ) async {
+    await hook('unlinkIssue');
+    calls.add('unlink $id ${reference.key}');
+  }
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;
@@ -1528,7 +1551,11 @@ class FakeGit with CallHooks implements GitBackend {
     problems: [],
     projects: [],
     scopes: [],
+    trackers: [],
+    nextCursors: [],
   );
+  final issuePages = <String, BridgeIssueListing>{};
+  List<BridgeIssueThread> issueThreadList = [];
   BridgeIssueDetail? issueDetail;
   final issueDetails = <String, BridgeIssueDetail>{};
   BridgeIssueCommentPage issuePage = const BridgeIssueCommentPage(comments: []);
@@ -1548,9 +1575,35 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async {
+  Future<void> commentOnIssue(
+    BridgeIssueRef reference,
+    String body, {
+    String? audience,
+  }) async {
     await hook('commentOnIssue');
-    calls.add('issue ${reference.key} comment $body');
+    calls.add(
+      'issue ${reference.key} comment $body${audience == null ? '' : ' to $audience'}',
+    );
+  }
+
+  @override
+  Future<void> reactToIssue(
+    BridgeIssueRef reference, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async {
+    calls.add(
+      'issue ${reference.key} ${reacted ? 'react' : 'unreact'} $content${subject == null ? '' : ' on $subject'}',
+    );
+    await hook('reactToIssue');
+  }
+
+  @override
+  Future<List<BridgeIssueThread>> issueThreads(BridgeIssueRef reference) async {
+    calls.add('issue ${reference.key} threads');
+    await hook('issueThreads');
+    return issueThreadList;
   }
 
   @override
@@ -1599,9 +1652,15 @@ class FakeGit with CallHooks implements GitBackend {
         if (query.sort case final sort?) 'sort=$sort',
         if (query.hiddenProjects.isNotEmpty)
           'hidden=${query.hiddenProjects.join(',')}',
+        if (query.host case final host?) 'host=$host',
+        if (query.cursors.isNotEmpty)
+          'cursors=${query.cursors.map((c) => c.cursor).join(',')}',
       ].whereType<String>().join(' '),
     );
-    final listed = issueListing;
+    if (query.cursors.isNotEmpty) await hook('issuesMore');
+    final listed = query.cursors.isEmpty
+        ? issueListing
+        : issuePages[query.cursors.map((c) => c.cursor).join(',')]!;
     await hook('issues');
     return listed;
   }

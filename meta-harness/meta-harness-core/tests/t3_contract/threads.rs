@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{ItemKind, StepStatus, TaskStep};
+use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
@@ -198,6 +198,43 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
     );
     project.change(&id, &ThreadChange::Unsnooze).await.unwrap();
     assert_eq!(listed(&project, &id).await.placement.snoozed_until_ms, None);
+
+    let issue = IssueRef {
+        project_id: "project-of-the-issue".to_owned(),
+        tracker: "github".to_owned(),
+        host: "github.com".to_owned(),
+        scope: "owner/repo".to_owned(),
+        key: "7".to_owned(),
+    };
+    project
+        .change(
+            &id,
+            &ThreadChange::LinkIssue {
+                reference: issue.clone(),
+                url: "https://github.com/owner/repo/issues/7".to_owned(),
+                display_key: "#7".to_owned(),
+                title: "Crash on start".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+    let linking = project.git().issue_threads(&issue).await.unwrap();
+    assert_eq!(
+        linking.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        [id.as_str()]
+    );
+    project
+        .change(&id, &ThreadChange::UnlinkIssue(issue.clone()))
+        .await
+        .unwrap();
+    assert!(
+        project
+            .git()
+            .issue_threads(&issue)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     project
         .change(&id, &ThreadChange::MarkUnread)

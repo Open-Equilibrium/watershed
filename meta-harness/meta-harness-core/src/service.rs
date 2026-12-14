@@ -1132,9 +1132,22 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
         GitCall::IssueComments { reference, cursor } => {
             to(git.issue_comments(&reference, &cursor).await?)
         }
-        GitCall::CommentOnIssue { reference, body } => {
-            to(git.comment_on_issue(&reference, &body).await?)
-        }
+        GitCall::CommentOnIssue {
+            reference,
+            body,
+            audience,
+        } => to(git
+            .comment_on_issue(&reference, &body, audience.as_deref())
+            .await?),
+        GitCall::ReactToIssue {
+            reference,
+            subject,
+            content,
+            reacted,
+        } => to(git
+            .react_to_issue(&reference, subject.as_deref(), &content, reacted)
+            .await?),
+        GitCall::IssueThreads(reference) => to(git.issue_threads(&reference).await?),
         GitCall::UpdateIssue { reference, edit } => to(git.update_issue(&reference, &edit).await?),
         GitCall::SetIssueState { reference, state } => {
             to(git.set_issue_state(&reference, &state).await?)

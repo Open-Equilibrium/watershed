@@ -13,6 +13,14 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'issue_reactions.dart';
+
+final _drafts = <String, ({String body, String audience})>{};
+
+const _audiences = [
+  ('internal', 'Internal note'),
+  ('public', 'Reply to customer'),
+];
 
 String issueEventSentence(BridgeIssueEvent event) {
   final detail = event.detail ?? '';
@@ -70,6 +78,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   late var _labels = _detail.labels;
   late var _people = _detail.assignees;
+  late final _draftKey =
+      '${widget.state.composerAddress}:${_detail.summary.url}';
+  late var _audience = _drafts[_draftKey]?.audience ?? 'internal';
 
   BridgeIssueRef get _reference => _detail.summary.reference;
 
@@ -80,6 +91,36 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     super.initState();
     _cursor = _detail.commentsCursor;
     if (_detail.canLabel || _detail.canAssign) _choices = _readChoices();
+    _comment
+      ..text = _drafts[_draftKey]?.body ?? ''
+      ..addListener(_keepDraft);
+  }
+
+  void _keepDraft() {
+    if (_comment.text.isEmpty && _audience == 'internal') {
+      _drafts.remove(_draftKey);
+    } else {
+      _drafts[_draftKey] = (body: _comment.text, audience: _audience);
+    }
+  }
+
+  Future<bool> _react(String? subject, String content, bool reacted) async {
+    try {
+      await _git.reactToIssue(
+        _reference,
+        subject: subject,
+        content: content,
+        reacted: reacted,
+      );
+      widget.onChanged();
+      return true;
+    } on Object catch (error) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'The reaction could not be saved. $error',
+      );
+      return false;
+    }
   }
 
   @override
@@ -154,10 +195,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   Future<void> _send() async {
     final body = _comment.text;
     if (body.trim().isEmpty) return;
+    final audience = _detail.commentAudiences ? _audience : null;
     _comment.clear();
     await _run(() async {
       try {
-        await _git.commentOnIssue(_reference, body);
+        await _git.commentOnIssue(_reference, body, audience: audience);
+        if (_drafts[_draftKey]?.body.isEmpty ?? false) {
+          _drafts.remove(_draftKey);
+        }
+        if (mounted && _comment.text.isEmpty) {
+          setState(() => _audience = 'internal');
+        }
       } on Object catch (error) {
         if (!mounted) throw Exception('$error Your comment was: $body');
         _comment.text = [
@@ -405,6 +453,12 @@ class _IssueDetailViewState extends State<IssueDetailView> {
             )
           else
             MarkdownView(text: _detail.body, chat: true),
+          if (_detail.reactions case final reactions?)
+            IssueReactionBar(
+              reactions: reactions,
+              canReact: _detail.canReact,
+              onReact: (content, reacted) => _react(null, content, reacted),
+            ),
           if (_detail.canEdit)
             Align(
               alignment: Alignment.centerLeft,
@@ -483,6 +537,13 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                     ],
                   ),
                   MarkdownView(text: comment.body, chat: true),
+                  IssueReactionBar(
+                    key: ValueKey(comment.id),
+                    reactions: comment.reactions,
+                    canReact: _detail.canReact,
+                    onReact: (content, reacted) =>
+                        _react(comment.id, content, reacted),
+                  ),
                 ],
               ),
             )
@@ -518,17 +579,46 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                     controller: _comment,
                     minLines: 2,
                     maxLines: 8,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Leave a comment',
+                      filled:
+                          _detail.commentAudiences && _audience == 'internal',
+                      fillColor: ws.warning.withValues(alpha: 0.08),
                     ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PrimaryButton(
-                    label: _busy ? 'Posting comment' : 'Comment',
-                    onPressed: () => unawaited(_send()),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    if (_detail.commentAudiences)
+                      MenuButton<String>(
+                        key: const Key('issue comment audience'),
+                        tooltip: 'Comment audience',
+                        trigger: (open) => GhostButton(
+                          label: _audiences
+                              .firstWhere((a) => a.$1 == _audience)
+                              .$2,
+                          onPressed: () => open?.call(),
+                        ),
+                        onSelected: (audience) {
+                          setState(() => _audience = audience);
+                          _keepDraft();
+                        },
+                        entries: (choose) => [
+                          for (final (value, label) in _audiences)
+                            MenuRow(
+                              label: label,
+                              checked: _audience == value,
+                              onTap: () => choose(value),
+                            ),
+                        ],
+                      ),
+                    PrimaryButton(
+                      label: _busy ? 'Posting comment' : 'Comment',
+                      onPressed: () => unawaited(_send()),
+                    ),
+                  ],
                 ),
               ],
             ),

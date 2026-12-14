@@ -11,7 +11,8 @@ mod review_guide;
 
 pub use issue::{
     IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
-    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
+    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef, IssueScope,
+    IssueSummary, IssueThread, IssueTracker,
 };
 
 pub use pull_request::{

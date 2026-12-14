@@ -1,8 +1,8 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
     GitAction, GitActionRequest, GitProgress, IssueComment, IssueDetail, IssueEdit, IssueQuery,
-    IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery, ReviewPosition,
-    ReviewVerdict, from_visible, visible, visible_lines, visible_name,
+    IssueReaction, IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery,
+    ReviewPosition, ReviewVerdict, from_visible, visible, visible_lines, visible_name,
 };
 
 use crate::api::events::BridgeFileChange;
@@ -31,7 +31,7 @@ fn issue_ref(reference: IssueRef) -> BridgeIssueRef {
     }
 }
 
-fn core_ref(reference: BridgeIssueRef) -> IssueRef {
+pub(crate) fn core_ref(reference: BridgeIssueRef) -> IssueRef {
     IssueRef {
         project_id: reference.project_id,
         tracker: reference.tracker,
@@ -48,7 +48,24 @@ fn issue_comment(comment: IssueComment) -> BridgeIssueComment {
         body: visible_lines(&comment.body),
         at: comment.at,
         internal: comment.internal,
+        reactions: reactions(comment.reactions),
     }
+}
+
+fn reactions(reactions: Vec<IssueReaction>) -> Vec<BridgeIssueReaction> {
+    reactions
+        .into_iter()
+        .map(|reaction| BridgeIssueReaction {
+            content: reaction.content,
+            count: i64::from(reaction.count),
+            actors: reaction
+                .actors
+                .iter()
+                .map(|actor| visible_name(actor))
+                .collect(),
+            mine: reaction.mine,
+        })
+        .collect()
 }
 
 pub(crate) fn assignee_choice((_, login): (String, String)) -> BridgeIssueChoice {
@@ -73,9 +90,11 @@ pub(crate) fn issue_detail(detail: IssueDetail) -> BridgeIssueDetail {
         raw_body: detail.body,
         labels: labels.into_iter().map(choice).collect(),
         assignees: assignees.into_iter().map(choice).collect(),
+        reactions: detail.reactions.map(reactions),
         comments: detail.comments.into_iter().map(issue_comment).collect(),
         comments_cursor: detail.comments_cursor,
         comments_unavailable: detail.comments_unavailable,
+        comment_audiences: detail.comment_audiences,
         events: detail
             .events
             .into_iter()
@@ -107,6 +126,7 @@ pub(crate) fn issue_detail(detail: IssueDetail) -> BridgeIssueDetail {
         can_label: detail.can.labels,
         can_assign: detail.can.assignees,
         can_set_state: detail.can.set_state,
+        can_react: detail.can.react,
     }
 }
 
@@ -144,6 +164,40 @@ pub struct BridgeIssueQuery {
     pub assignee: Option<String>,
     pub sort: Option<String>,
     pub hidden_projects: Vec<String>,
+    pub host: Option<String>,
+    pub cursors: Vec<BridgeIssueCursor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueCursor {
+    pub key: String,
+    pub cursor: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueTracker {
+    pub tracker: String,
+    pub host: String,
+    pub projects: i64,
+    pub configured: bool,
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueReaction {
+    pub content: String,
+    pub count: i64,
+    pub actors: Vec<String>,
+    pub mine: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIssueThread {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub archived: bool,
+    pub settled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +221,7 @@ pub struct BridgeIssueComment {
     pub body: String,
     pub at: String,
     pub internal: bool,
+    pub reactions: Vec<BridgeIssueReaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,15 +303,19 @@ pub struct BridgeIssueListing {
     pub problems: Vec<String>,
     pub projects: Vec<BridgeIssueProject>,
     pub scopes: Vec<BridgeIssueScope>,
+    pub trackers: Vec<BridgeIssueTracker>,
+    pub next_cursors: Vec<BridgeIssueCursor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueDetail {
     pub summary: BridgeIssueSummary,
     pub body: String,
+    pub reactions: Option<Vec<BridgeIssueReaction>>,
     pub comments: Vec<BridgeIssueComment>,
     pub comments_cursor: Option<String>,
     pub comments_unavailable: bool,
+    pub comment_audiences: bool,
     pub events: Vec<BridgeIssueEvent>,
     pub linked: Vec<BridgeIssueLinkedPullRequest>,
     pub states: Vec<BridgeIssueChoice>,
@@ -269,6 +328,7 @@ pub struct BridgeIssueDetail {
     pub can_label: bool,
     pub can_assign: bool,
     pub can_set_state: bool,
+    pub can_react: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -814,6 +874,12 @@ impl GitCheckout {
             assignee: query.assignee,
             sort: query.sort,
             hidden_projects: query.hidden_projects,
+            host: query.host,
+            cursors: query
+                .cursors
+                .into_iter()
+                .map(|page| (page.key, page.cursor))
+                .collect(),
         }))?;
         Ok(BridgeIssueListing {
             issues: listed.issues.into_iter().map(issue_summary).collect(),
@@ -836,6 +902,22 @@ impl GitCheckout {
                     scope: scope.scope,
                 })
                 .collect(),
+            trackers: listed
+                .trackers
+                .into_iter()
+                .map(|tracker| BridgeIssueTracker {
+                    tracker: tracker.tracker,
+                    host: tracker.host,
+                    projects: i64::from(tracker.projects),
+                    configured: tracker.configured,
+                    detail: tracker.detail.as_deref().map(visible),
+                })
+                .collect(),
+            next_cursors: listed
+                .next_cursors
+                .into_iter()
+                .map(|(key, cursor)| BridgeIssueCursor { key, cursor })
+                .collect(),
         })
     }
 
@@ -855,8 +937,43 @@ impl GitCheckout {
         })
     }
 
-    pub fn comment_on_issue(&self, reference: BridgeIssueRef, body: String) -> Result<(), String> {
-        run(self.git.comment_on_issue(&core_ref(reference), &body))
+    pub fn comment_on_issue(
+        &self,
+        reference: BridgeIssueRef,
+        body: String,
+        audience: Option<String>,
+    ) -> Result<(), String> {
+        run(self
+            .git
+            .comment_on_issue(&core_ref(reference), &body, audience.as_deref()))
+    }
+
+    pub fn react_to_issue(
+        &self,
+        reference: BridgeIssueRef,
+        subject: Option<String>,
+        content: String,
+        reacted: bool,
+    ) -> Result<(), String> {
+        run(self
+            .git
+            .react_to_issue(&core_ref(reference), subject.as_deref(), &content, reacted))
+    }
+
+    pub fn issue_threads(
+        &self,
+        reference: BridgeIssueRef,
+    ) -> Result<Vec<BridgeIssueThread>, String> {
+        Ok(run(self.git.issue_threads(&core_ref(reference)))?
+            .into_iter()
+            .map(|thread| BridgeIssueThread {
+                id: thread.id,
+                project_id: thread.project_id,
+                title: visible_name(&thread.title),
+                archived: thread.archived,
+                settled: thread.settled,
+            })
+            .collect())
     }
 
     pub fn update_issue(

@@ -20,6 +20,8 @@ async fn the_issue_list_reaches_the_pinned_t3_and_holds_with_or_without_a_github
             assignee: Some("octo".to_owned()),
             sort: Some("created".to_owned()),
             hidden_projects: Vec::new(),
+            host: Some("github.com".to_owned()),
+            cursors: Default::default(),
         })
         .await;
     let project_id = match listed {
@@ -48,7 +50,11 @@ async fn the_issue_list_reaches_the_pinned_t3_and_holds_with_or_without_a_github
                 .map(|_| ())
                 .unwrap_err(),
             checkout
-                .comment_on_issue(&reference, "Hi")
+                .comment_on_issue(&reference, "Hi", Some("public"))
+                .await
+                .unwrap_err(),
+            checkout
+                .react_to_issue(&reference, None, "heart", true)
                 .await
                 .unwrap_err(),
             checkout
