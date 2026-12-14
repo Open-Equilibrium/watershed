@@ -114,7 +114,12 @@ impl<S: Store> Workspace<S> {
         let Some(Created::Block { block, .. }) = made.created else {
             return Err(Failure::new("failed", "Liquid could not make the App."));
         };
-        Ok(json!({"app": block.to_string(), "page": page.to_string(), "name": name}))
+        Ok(json!({
+            "app": block.to_string(),
+            "page": page.to_string(),
+            "name": name,
+            "ref": crate::workspace_markdown::block_link(&page, &block),
+        }))
     }
 
     pub(crate) fn apps_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
@@ -201,6 +206,7 @@ impl<S: Store> Workspace<S> {
             "app": block.to_string(),
             "page": page.to_string(),
             "name": name,
+            "ref": crate::workspace_markdown::block_link(&page, &block),
             "files": app.files,
             "declaration": summary.declaration,
             "versions": versions,

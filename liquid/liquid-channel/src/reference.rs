@@ -252,6 +252,7 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
 6. When a check runs clean: liq app check <app> --done.
 7. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+8. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.
 Every command prints one JSON line; a failure carries a code and the message, and App and channel limits also name the limit and its value.
 ";
 

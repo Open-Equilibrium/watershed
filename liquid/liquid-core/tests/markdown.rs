@@ -395,3 +395,37 @@ fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
         .collect();
     assert_eq!(markers, ["[ ] one\r\n", "[X] two\r\n"]);
 }
+
+#[test]
+fn a_link_to_a_block_exports_as_a_link_to_its_page() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    import(
+        &mut workspace,
+        &home,
+        vec![file("Habits.md", "Daily.")],
+        vec![],
+    );
+    let habits = titled(&mut workspace, &home, "Habits");
+    import(
+        &mut workspace,
+        &home,
+        vec![file(
+            "Notes.md",
+            &format!(
+                "[the page](liquid://page/{habits})\n\n[the tracker](liquid://page/{habits}/b1)"
+            ),
+        )],
+        vec![],
+    );
+    let notes = titled(&mut workspace, &home, "Notes");
+
+    let text = workspace.export_markdown(&notes, false).unwrap().files[0]
+        .text
+        .clone();
+
+    assert_eq!(
+        text,
+        "# Notes\n\n[the page](Habits.md)\n\n[the tracker](Habits.md)\n"
+    );
+}
