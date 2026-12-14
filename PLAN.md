@@ -30,10 +30,9 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
   - Server browser tabs: downloads, file choosers, popups and sign-in dialogs; T3's page for a failed load; keyboard choice in a page's select menu; the floating preview when the right panel closes; moving a page to another agent host's browser.
 - Voice input: T3's microphone in the composer and the annotation editor, with its speech models.
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)).
-- Issues: linking an issue to a thread (`thread.issue.link`) and the linked threads; reactions; new issues and templates; Load more past the first 50; Update and Rename saved view; remembered filters; Filter by tracker; the internal or public audience of a comment and its saved draft.
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: environment and provider filters, the Day/Hour breakdown table and the model dialog, type and speed share bars, custom model prices (“Custom model prices”), reset credits and ChatGPT shared usage, the partial-scan notice, and remembering the last tab and window.
-- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet); Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups once T3 0.1.15 is pinned.
+- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet), and a thread's linked issues and pull requests in its right panel; Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups once T3 0.1.15 is pinned.
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 
