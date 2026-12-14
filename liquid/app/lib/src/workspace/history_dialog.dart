@@ -123,6 +123,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
           automation: _automation,
           origin: _origin,
           block: _block?.block,
+          agents: false,
+          toReview: false,
           before: fresh ? null : _entries.lastOrNull?.actions.last,
           limit: _limit,
         ),

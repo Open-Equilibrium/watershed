@@ -133,7 +133,9 @@ fn an_agents_changes_wait_for_review_on_their_page_until_the_person_keeps_them()
     );
 
     assert_eq!(
-        workspace.keep(&scribe, std::slice::from_ref(&changed.action)),
+        workspace
+            .keep(&scribe, std::slice::from_ref(&changed.action))
+            .map(|_| ()),
         Err(Error::NotAllowed),
         "an agent cannot keep its own changes"
     );
@@ -149,7 +151,9 @@ fn an_agents_changes_wait_for_review_on_their_page_until_the_person_keeps_them()
     assert_eq!(left, vec![created.action.clone()]);
     assert!(workspace.review_marks(&page).unwrap().cells.is_empty());
     assert_eq!(
-        workspace.keep(&owner(), std::slice::from_ref(&changed.action)),
+        workspace
+            .keep(&owner(), std::slice::from_ref(&changed.action))
+            .map(|_| ()),
         Err(Error::NoChange),
         "a change is kept once"
     );

@@ -165,6 +165,9 @@ impl<S: Store> Workspace<S> {
             at: 0,
             approver,
         };
+        if crate::reviewable(&action) {
+            written.changed.push(crate::Changed::Reviews);
+        }
         self.record(action, &written.touched, Vec::new(), index)?;
         let mut ran = Vec::new();
         for (trigger, row) in &fired {

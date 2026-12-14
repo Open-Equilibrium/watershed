@@ -196,7 +196,7 @@ impl<S: Store> Workspace<S> {
         Ok(marks)
     }
 
-    pub fn keep(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<ActionId, Error> {
+    pub fn keep(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<crate::Applied, Error> {
         let permission = self.permit(actor)?;
         let pending: HashSet<ActionId> = self
             .store
@@ -226,6 +226,11 @@ impl<S: Store> Workspace<S> {
             approver: None,
         };
         self.record(action, &[], Vec::new(), Vec::new())?;
-        Ok(id)
+        Ok(crate::Applied {
+            action: id,
+            created: None,
+            changed: vec![crate::Changed::Reviews],
+            ran: Vec::new(),
+        })
     }
 }

@@ -267,7 +267,8 @@ impl<S: Store> Workspace<S> {
         recorded: Recorded,
         before: Vec<(crate::Found, String)>,
     ) -> Result<Applied, Error> {
-        let (changed, index) = self.reindex(documents, before)?;
+        let (mut changed, index) = self.reindex(documents, before)?;
+        changed.push(crate::Changed::Reviews);
         self.record_with(action, &[], Vec::new(), index, recorded)?;
         Ok(Applied {
             action: id,

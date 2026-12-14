@@ -1,6 +1,6 @@
 use liquid_core::{
     ActionId, Actor, AutomationId, BlockId, Entry, EntryQuery, Error, Origin, PageId, Permission,
-    Purge, SourceId, Version,
+    Purge, ReviewState, SourceId, Version,
 };
 
 use super::replica::LiquidWorkspace;
@@ -35,6 +35,8 @@ pub struct BridgeEntryQuery {
     pub origin: Option<BridgeOrigin>,
     pub before: Option<String>,
     pub block: Option<String>,
+    pub agents: bool,
+    pub to_review: bool,
     pub limit: i64,
 }
 
@@ -69,6 +71,40 @@ pub struct BridgeEntry {
     pub deleted_table: Option<String>,
     pub deleted_page: Option<String>,
     pub deleted_source: Option<String>,
+    pub to_review: bool,
+    pub kept_by: Option<BridgeActor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePending {
+    pub action: String,
+    pub at: i64,
+    pub actor: BridgeActor,
+    pub title: String,
+    pub pages: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeReviewMarkKind {
+    Block,
+    Row,
+    Cell,
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewMark {
+    pub kind: BridgeReviewMarkKind,
+    pub action: String,
+    pub block: String,
+    pub row: Option<String>,
+    pub field: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReviewMarks {
+    pub created: Option<String>,
+    pub marks: Vec<BridgeReviewMark>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +216,8 @@ impl LiquidWorkspace {
                 .as_ref()
                 .map(|_| id(&asked.block, BlockId::parse, "block"))
                 .transpose()?,
+            agents: asked.agents,
+            to_review: asked.to_review,
             limit: usize::try_from(asked.limit.clamp(1, 500)).unwrap_or(1),
         };
         let mut inner = self.state()?;
@@ -213,6 +251,11 @@ impl LiquidWorkspace {
                 deleted_table: entry.deleted_table.map(|table| table.to_string()),
                 deleted_page: entry.deleted_page.map(|page| page.to_string()),
                 deleted_source: entry.deleted_source.map(|source| source.to_string()),
+                to_review: entry.review == Some(ReviewState::ToReview),
+                kept_by: match &entry.review {
+                    Some(ReviewState::Kept(actor)) => Some(BridgeActor::of(actor)),
+                    _ => None,
+                },
             })
             .collect();
         Ok(BridgeHistory {
@@ -246,6 +289,75 @@ impl LiquidWorkspace {
                 })
             }
             Err(Error::Purged) => Ok(answer(None, false, true)),
+            Err(error) => Err(message(error)),
+        }
+    }
+
+    pub fn to_review(&self) -> Result<Vec<BridgePending>, String> {
+        let pending = self.state()?.workspace.to_review().map_err(message)?;
+        Ok(pending
+            .into_iter()
+            .map(|item| BridgePending {
+                action: item.action.to_string(),
+                at: item.at,
+                actor: BridgeActor::of(&item.actor),
+                title: item.title,
+                pages: item.pages.iter().map(ToString::to_string).collect(),
+            })
+            .collect())
+    }
+
+    pub fn review_marks(&self, page: String) -> Result<BridgeReviewMarks, String> {
+        let page = id(&Some(page), PageId::parse, "page")?;
+        let found = self
+            .state()?
+            .workspace
+            .review_marks(&page)
+            .map_err(message)?;
+        let mark =
+            |kind, action: ActionId, block: BlockId, row: Option<String>, field| BridgeReviewMark {
+                kind,
+                action: action.to_string(),
+                block: block.to_string(),
+                row,
+                field,
+            };
+        let marks = found
+            .blocks
+            .into_iter()
+            .map(|(block, action)| mark(BridgeReviewMarkKind::Block, action, block, None, None))
+            .chain(found.rows.into_iter().map(|(block, row, action)| {
+                mark(
+                    BridgeReviewMarkKind::Row,
+                    action,
+                    block,
+                    Some(row.to_string()),
+                    None,
+                )
+            }))
+            .chain(found.cells.into_iter().map(|(block, row, field, action)| {
+                mark(
+                    BridgeReviewMarkKind::Cell,
+                    action,
+                    block,
+                    Some(row.to_string()),
+                    Some(field.to_string()),
+                )
+            }))
+            .chain(found.removed.into_iter().map(|(block, action)| {
+                mark(BridgeReviewMarkKind::Removed, action, block, None, None)
+            }))
+            .collect();
+        Ok(BridgeReviewMarks {
+            created: found.created.map(|action| action.to_string()),
+            marks,
+        })
+    }
+
+    pub fn keep(&self, actions: Vec<String>) -> Result<(), String> {
+        let actions = ids(&actions)?;
+        match self.change(|workspace, actor| workspace.keep(actor, &actions)) {
+            Ok(_) | Err(Error::NoChange) => Ok(()),
             Err(error) => Err(message(error)),
         }
     }

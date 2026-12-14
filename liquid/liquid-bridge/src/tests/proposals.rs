@@ -55,6 +55,8 @@ fn history(workspace: &LiquidWorkspace) -> Vec<BridgeEntry> {
             origin: None,
             before: None,
             block: None,
+            agents: false,
+            to_review: false,
             limit: 50,
         })
         .unwrap()

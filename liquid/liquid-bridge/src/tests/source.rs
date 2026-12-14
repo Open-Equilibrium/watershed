@@ -298,6 +298,8 @@ fn a_removed_source_deleted_for_good_crosses_the_bridge_without_its_name() {
         origin: None,
         before: None,
         block: None,
+        agents: false,
+        to_review: false,
         limit: 50,
     };
     let removed = workspace.history(query()).unwrap();

@@ -1011,6 +1011,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePen dco_decode_bridge_pen(dynamic raw);
 
   @protected
+  BridgePending dco_decode_bridge_pending(dynamic raw);
+
+  @protected
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
@@ -1142,6 +1145,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewGuide dco_decode_bridge_review_guide(dynamic raw);
+
+  @protected
+  BridgeReviewMark dco_decode_bridge_review_mark(dynamic raw);
+
+  @protected
+  BridgeReviewMarkKind dco_decode_bridge_review_mark_kind(dynamic raw);
+
+  @protected
+  BridgeReviewMarks dco_decode_bridge_review_marks(dynamic raw);
 
   @protected
   BridgeReviewPosition dco_decode_bridge_review_position(dynamic raw);
@@ -1647,6 +1659,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePathEntry> dco_decode_list_bridge_path_entry(dynamic raw);
 
   @protected
+  List<BridgePending> dco_decode_list_bridge_pending(dynamic raw);
+
+  @protected
   List<BridgePreviewAnnotation> dco_decode_list_bridge_preview_annotation(
     dynamic raw,
   );
@@ -1732,6 +1747,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeReviewComment> dco_decode_list_bridge_review_comment(dynamic raw);
+
+  @protected
+  List<BridgeReviewMark> dco_decode_list_bridge_review_mark(dynamic raw);
 
   @protected
   List<BridgeReviewThread> dco_decode_list_bridge_review_thread(dynamic raw);
@@ -3286,6 +3304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePen sse_decode_bridge_pen(SseDeserializer deserializer);
 
   @protected
+  BridgePending sse_decode_bridge_pending(SseDeserializer deserializer);
+
+  @protected
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
@@ -3465,6 +3486,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewGuide sse_decode_bridge_review_guide(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeReviewMark sse_decode_bridge_review_mark(SseDeserializer deserializer);
+
+  @protected
+  BridgeReviewMarkKind sse_decode_bridge_review_mark_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeReviewMarks sse_decode_bridge_review_marks(
     SseDeserializer deserializer,
   );
 
@@ -4174,6 +4208,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgePending> sse_decode_list_bridge_pending(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgePreviewAnnotation> sse_decode_list_bridge_preview_annotation(
     SseDeserializer deserializer,
   );
@@ -4281,6 +4320,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeReviewComment> sse_decode_list_bridge_review_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeReviewMark> sse_decode_list_bridge_review_mark(
     SseDeserializer deserializer,
   );
 
@@ -6341,6 +6385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_pen(BridgePen self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_pending(BridgePending self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_permissions(
     BridgePermissions self,
     SseSerializer serializer,
@@ -6574,6 +6621,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_review_guide(
     BridgeReviewGuide self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_review_mark(
+    BridgeReviewMark self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_review_mark_kind(
+    BridgeReviewMarkKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_review_marks(
+    BridgeReviewMarks self,
     SseSerializer serializer,
   );
 
@@ -7505,6 +7570,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_pending(
+    List<BridgePending> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_preview_annotation(
     List<BridgePreviewAnnotation> self,
     SseSerializer serializer,
@@ -7639,6 +7710,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_review_comment(
     List<BridgeReviewComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_review_mark(
+    List<BridgeReviewMark> self,
     SseSerializer serializer,
   );
 
