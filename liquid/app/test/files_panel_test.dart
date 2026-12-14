@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -8,8 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
@@ -23,6 +26,7 @@ Future<void> _pump(
   ValueChanged<String>? onSaved,
   ValueChanged<String>? onError,
   bool local = true,
+  HostBackend? localHost,
   ValueChanged<String>? onAddToChat,
   Widget? beside,
 }) async {
@@ -41,6 +45,7 @@ Future<void> _pump(
                 onSaved: onSaved ?? (_) {},
                 onError: onError ?? (_) {},
                 local: local,
+                localHost: localHost,
                 onAddToChat: onAddToChat,
               ),
             ),
@@ -56,6 +61,7 @@ Future<void> _pump(
 void main() {
   setUp(() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
+    ChatMarkdown.tasks = plainMarkdownTasks;
   });
 
   testWidgets(
@@ -170,6 +176,11 @@ void main() {
       expect(added, ['@README.md']);
       await menu('Download');
       expect(session.calls, contains('save file README.md'));
+      await tester.tap(find.text('README.md'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Open file in preferred editor'));
+      await tester.pumpAndSettle();
+      expect(session.calls.last, 'open path README.md vscode');
     },
   );
 
@@ -193,6 +204,7 @@ void main() {
       ..fileShellValue = const BridgeFileShell(
         folder: '/work/other',
         reveal: 'finder',
+        remoteTargets: [],
       );
     final files = FilesController();
     await _pump(tester, remote, files, local: false);
@@ -210,17 +222,54 @@ void main() {
     expect(copied, ['/work/other/README.md']);
   });
 
-  testWidgets('a thread on another host offers no Open, Reveal or Open with', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['README.md'] = '# Notes\n';
-    await _pump(tester, session, FilesController(), local: false);
-    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+  testWidgets('a thread on another host offers no Open, Reveal or Open with, '
+      'and opens a file over SSH in this computer\'s editor', (tester) async {
+    final opened = <String>[];
+    runOpener = (program, arguments) async {
+      opened.add(arguments.single);
+      return ProcessResult(0, 0, '', '');
+    };
+    addTearDown(() => runOpener = Process.run);
+    final session = FakeSession()
+      ..files['My Notes.md'] = '# Notes\n'
+      ..fileShellValue = const BridgeFileShell(
+        folder: '/srv/acme',
+        reveal: 'finder',
+        remoteTargets: [
+          BridgeRemoteOpenTarget(
+            kind: 'tailscale',
+            host: 'box',
+            username: 'dev',
+          ),
+        ],
+      );
+    await _pump(
+      tester,
+      session,
+      FilesController(),
+      local: false,
+      localHost: FakeAgentHost()..hostEditors = ['file-manager', 'cursor'],
+    );
+    await tester.tap(find.text('My Notes.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(find.text('Copy path'), findsOneWidget);
     expect(find.text('Open'), findsNothing);
     expect(find.text('Reveal in Finder'), findsNothing);
     expect(find.text('Open with'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('My Notes.md'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open file in preferred editor'));
+    await tester.pumpAndSettle();
+    expect(opened, [
+      'cursor://vscode-remote/ssh-remote+dev%40box/srv/acme/My%20Notes.md:1:1',
+    ]);
+    expect(
+      session.calls.where((call) => call.startsWith('open path')),
+      isEmpty,
+    );
   });
 
   testWidgets('a file dragged from the tree carries its mention', (
@@ -245,6 +294,47 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(dropped, '@README.md');
+  });
+
+  testWidgets('files picked with Shift or Command drag as one set of '
+      'mentions, and the pick clears after the drop', (tester) async {
+    final session = FakeSession()
+      ..files.addAll({'a.md': 'a', 'b.md': 'b', 'c.md': 'c', 'd.md': 'd'});
+    final dropped = <String>[];
+    await _pump(
+      tester,
+      session,
+      FilesController(),
+      beside: DragTarget<FileMention>(
+        onAcceptWithDetails: (details) => dropped.add(details.data.text),
+        builder: (context, _, _) =>
+            const SizedBox(key: Key('drop'), width: 100, height: 100),
+      ),
+    );
+    Future<void> pick(String name, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.tap(find.text(name));
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> dragFrom(String name) async {
+      await tester.drag(
+        find.text(name),
+        tester.getCenter(find.byKey(const Key('drop'))) -
+            tester.getCenter(find.text(name)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('a.md'));
+    await tester.pumpAndSettle();
+    await pick('c.md', LogicalKeyboardKey.shiftLeft);
+    await pick('b.md', LogicalKeyboardKey.metaLeft);
+    await dragFrom('c.md');
+    await dragFrom('c.md');
+    await dragFrom('d.md');
+    expect(dropped, ['@a.md @c.md', '@c.md', '@d.md']);
   });
 
   testWidgets('a notebook shows its cells and saved outputs, 20 at a time', (
@@ -336,6 +426,44 @@ void main() {
       expect(find.byKey(const Key('file unsaved')), findsOneWidget);
     },
   );
+
+  testWidgets('Markdown ticks a task where it is rendered and edits its '
+      'source after Show markdown source', (tester) async {
+    final session = FakeSession()
+      ..files['todo.md'] = '# Plan\n\n- [ ] ship\n- [x] test\n';
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('todo.md');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file editor')), findsNothing);
+    final slow = Completer<void>();
+    session.gates['write'] = slow;
+    await tester.tap(find.byKey(const ValueKey('task 0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('task 1')));
+    await tester.pump();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [ ] test\n');
+
+    await tester.tap(find.byTooltip('Show markdown source'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('file editor')),
+      '# Plan\n\n- [ ] ship\n',
+    );
+    await tester.tap(find.byTooltip('Show rendered markdown'));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n');
+    expect(find.byKey(const ValueKey('task 0')), findsOneWidget);
+    expect(find.text('test'), findsNothing);
+
+    session.files['todo.md'] = '# Plan\n\n- [ ] ship\n- [ ] later\n';
+    await tester.tap(find.byKey(const ValueKey('task 0')));
+    await tester.pumpAndSettle();
+    expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n- [ ] later\n');
+    expect(find.text('later'), findsOneWidget);
+  });
 
   testWidgets('opening another file saves the edit at once', (tester) async {
     final session = FakeSession()

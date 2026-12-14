@@ -641,6 +641,7 @@ impl Session {
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
+            HostCall::Editors => to(host.editors().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::Threads => to(host.threads().await?),

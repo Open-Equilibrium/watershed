@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'dart:io';
+
 import 'package:liquid/src/agent/session_card_settings.dart';
+import 'package:liquid/src/agent/session_menus.dart' show runOpener;
+import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/menu.dart';
 
 import 'card_harness.dart';
@@ -33,6 +38,72 @@ void main() {
     expect(session.calls, contains('open in editor vscode'));
     expect(controller.value.editor, 'vscode');
     expect(find.text('Open in VS Code'), findsOneWidget);
+  });
+
+  testWidgets('Open in editor opens a thread on another host over SSH in this '
+      'computer\'s editor, or says it has no route', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    final opened = <String>[];
+    runOpener = (program, arguments) async {
+      opened.add(arguments.single);
+      return ProcessResult(0, 0, '', '');
+    };
+    addTearDown(() => runOpener = Process.run);
+    final session = FakeSession()
+      ..fileShellValue = const BridgeFileShell(
+        folder: '/srv/acme',
+        reveal: 'finder',
+        remoteTargets: [
+          BridgeRemoteOpenTarget(kind: 'mdns', host: 'box.local'),
+        ],
+      );
+    final computer = FakeAgentHost()
+      ..hostEditors = ['file-manager', 'zed', 'idea', 'trae'];
+    final state = await pumpCard(
+      tester,
+      session: session,
+      address: 'box',
+      computer: computer,
+      height: 1200,
+    );
+
+    await tester.tap(find.text('Open in Zed'));
+    await tester.pumpAndSettle();
+    expect(
+      state.notice.value?.text,
+      'Opened in Zed. Opens over SSH. Needs your key on this machine',
+    );
+    await tester.tap(find.byKey(const Key('choose-editor')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(Menu), matching: find.text('Trae')),
+      findsNothing,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Menu),
+        matching: find.text('IntelliJ IDEA'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(state.notice.value?.text, 'Opened in IntelliJ IDEA');
+    expect(opened, [
+      'zed://ssh/box.local/srv/acme',
+      'jetbrains://gateway/ssh/environment?h=box.local&launchIde=true&'
+          'ideHint=IU&projectHint=%2Fsrv%2Facme',
+    ]);
+    expect(session.calls.where((call) => call.startsWith('open in')), isEmpty);
+
+    await pumpCard(
+      tester,
+      session: FakeSession(),
+      address: 'box',
+      computer: computer,
+      height: 1200,
+    );
+    await tester.tap(find.text('No SSH route to this machine'));
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(2));
   });
 
   testWidgets('Machine load is off until chosen, then shows the host\'s CPU, '

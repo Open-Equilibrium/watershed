@@ -208,6 +208,10 @@ impl Host {
         }
     }
 
+    pub async fn editors(&self) -> Result<Vec<String>, String> {
+        Ok(crate::thread::editor_ids(&self.config().await?))
+    }
+
     pub async fn environment_machine(&self) -> Result<String, String> {
         let config = self.config().await?;
         Ok(config["settings"]["environmentIcon"]

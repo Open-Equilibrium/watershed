@@ -9,7 +9,7 @@ import 'git.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `save_contents`, `save_in`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 class BridgeContentMatch {
   final String path;
@@ -131,11 +131,17 @@ class BridgeFileListing {
 class BridgeFileShell {
   final String folder;
   final String? reveal;
+  final List<BridgeRemoteOpenTarget> remoteTargets;
 
-  const BridgeFileShell({required this.folder, this.reveal});
+  const BridgeFileShell({
+    required this.folder,
+    this.reveal,
+    required this.remoteTargets,
+  });
 
   @override
-  int get hashCode => folder.hashCode ^ reveal.hashCode;
+  int get hashCode =>
+      folder.hashCode ^ reveal.hashCode ^ remoteTargets.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -143,7 +149,32 @@ class BridgeFileShell {
       other is BridgeFileShell &&
           runtimeType == other.runtimeType &&
           folder == other.folder &&
-          reveal == other.reveal;
+          reveal == other.reveal &&
+          remoteTargets == other.remoteTargets;
+}
+
+class BridgeRemoteOpenTarget {
+  final String kind;
+  final String host;
+  final String? username;
+
+  const BridgeRemoteOpenTarget({
+    required this.kind,
+    required this.host,
+    this.username,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ host.hashCode ^ username.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRemoteOpenTarget &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          host == other.host &&
+          username == other.username;
 }
 
 class BridgeTextSpan {

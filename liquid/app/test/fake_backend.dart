@@ -547,6 +547,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<String> environmentMachine() async => 'server';
 
+  List<String> hostEditors = ['vscode'];
+
+  @override
+  Future<List<String>> editors() async => hostEditors;
+
   @override
   Future<List<BridgeAgent>> agents() async {
     await hook('agents');
@@ -1318,6 +1323,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeFileShell fileShellValue = const BridgeFileShell(
     folder: '/work/acme',
     reveal: 'finder',
+    remoteTargets: [],
   );
 
   @override
@@ -2125,6 +2131,14 @@ BridgePullRequestDetail pullRequestDetailOf({
   resolve: true,
 );
 
+Uint32List plainMarkdownTasks(String text) => Uint32List.fromList([
+  for (final marker in RegExp(
+    r'^[ \t]*[-*+][ \t]+(\[)[ xX]\]',
+    multiLine: true,
+  ).allMatches(text))
+    marker.end - 3,
+]);
+
 List<BridgePasted> plainMarkdown(String text, bool ours) {
   final pasted = <BridgePasted>[];
   final code = <String>[];
@@ -2194,6 +2208,13 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       fenced = !fenced;
     } else if (fenced) {
       code.add(text);
+    } else if (text.startsWith('- [ ] ') || text.startsWith('- [x] ')) {
+      pasted.add(
+        line(
+          text.substring(6),
+          text[3] == 'x' ? BridgeTextStyle.done : BridgeTextStyle.todo,
+        ),
+      );
     } else if (text.startsWith('- ')) {
       pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
     } else if (text.trim().isNotEmpty) {

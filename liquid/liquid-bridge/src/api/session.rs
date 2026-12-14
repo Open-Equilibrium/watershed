@@ -1392,6 +1392,15 @@ impl AgentSession {
         run(self.thread.file_shell()).map(|shell| crate::api::files::BridgeFileShell {
             folder: shell.folder,
             reveal: shell.reveal,
+            remote_targets: shell
+                .remote_targets
+                .into_iter()
+                .map(|target| crate::api::files::BridgeRemoteOpenTarget {
+                    kind: target.kind,
+                    host: target.host,
+                    username: target.username,
+                })
+                .collect(),
         })
     }
 

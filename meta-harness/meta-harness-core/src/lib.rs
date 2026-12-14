@@ -92,8 +92,9 @@ pub use t3::{Watch, t3_version};
 pub use thread::{
     Automation, BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport,
     ChatItem, FileShell, Group, HostResources, Lineage, LineageChanges, LineageRow, LocalServer,
-    Pace, ProjectScript, Relation, Repository, RunStatus, Schedule, ScheduleKind, Snapshot,
-    TerminalEvent, Thread, ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
+    Pace, ProjectScript, Relation, RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind,
+    Snapshot, TerminalEvent, Thread, ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits,
+    UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_state::ThreadState;

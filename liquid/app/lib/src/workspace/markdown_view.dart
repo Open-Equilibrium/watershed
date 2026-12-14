@@ -20,14 +20,23 @@ import 'section/section_paragraph.dart';
 abstract final class ChatMarkdown {
   static List<BridgePasted> Function(String text) read = (text) =>
       chatMarkdown(text: text);
+  static List<int> Function(String text) tasks = (text) =>
+      chatMarkdownTasks(text: text);
 }
 
 class MarkdownView extends StatefulWidget {
-  const MarkdownView({super.key, required this.text, this.chat = false});
+  const MarkdownView({
+    super.key,
+    required this.text,
+    this.chat = false,
+    this.onTask,
+  });
 
   final String text;
 
   final bool chat;
+
+  final void Function(int task, bool done)? onTask;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -65,6 +74,7 @@ class _MarkdownViewState extends State<MarkdownView> {
         ? ChatMarkdown.read(widget.text)
         : SectionMarkdown.read(widget.text, true);
     var number = 0;
+    var task = 0;
     return SelectionArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,6 +87,10 @@ class _MarkdownViewState extends State<MarkdownView> {
                 item.paragraph.style == BridgeTextStyle.numbered
                     ? ++number
                     : number = 0,
+                switch (item.paragraph.style) {
+                  BridgeTextStyle.todo || BridgeTextStyle.done => task++,
+                  _ => task,
+                },
               ),
               BridgePastedKind.code => _framed(
                 ws,
@@ -166,7 +180,12 @@ class _MarkdownViewState extends State<MarkdownView> {
     child: child,
   );
 
-  Widget _line(BuildContext context, BridgeParagraph paragraph, int number) {
+  Widget _line(
+    BuildContext context,
+    BridgeParagraph paragraph,
+    int number,
+    int task,
+  ) {
     final ws = context.ws;
     final (size, line, weight, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == BridgeTextStyle.done;
@@ -212,10 +231,14 @@ class _MarkdownViewState extends State<MarkdownView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           marker(
-            Icon(
-              done ? LucideIcons.squareCheck : LucideIcons.square,
-              size: 16,
-              color: done ? ws.accent : ws.textMuted,
+            _box(
+              Icon(
+                done ? LucideIcons.squareCheck : LucideIcons.square,
+                size: 16,
+                color: done ? ws.accent : ws.textMuted,
+              ),
+              task,
+              done,
             ),
           ),
           Expanded(child: text),
@@ -233,6 +256,21 @@ class _MarkdownViewState extends State<MarkdownView> {
     return Padding(
       padding: EdgeInsets.only(top: top, bottom: WsMetrics.space1),
       child: text,
+    );
+  }
+
+  Widget _box(Widget icon, int task, bool done) {
+    final onTask = widget.onTask;
+    return Semantics(
+      checked: done,
+      enabled: onTask != null,
+      child: onTask == null
+          ? icon
+          : InkWell(
+              key: ValueKey('task $task'),
+              onTap: () => onTask(task, !done),
+              child: icon,
+            ),
     );
   }
 

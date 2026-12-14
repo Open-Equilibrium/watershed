@@ -23,6 +23,9 @@ List<BridgePasted> pastedMarkdown({required String text, required bool ours}) =>
 List<BridgePasted> chatMarkdown({required String text}) =>
     RustLib.instance.api.crateApiMarkdownChatMarkdown(text: text);
 
+Uint32List chatMarkdownTasks({required String text}) =>
+    RustLib.instance.api.crateApiMarkdownChatMarkdownTasks(text: text);
+
 class BridgeExport {
   final List<BridgeMarkdownFile> files;
   final List<BridgeLeftOut> leftOut;

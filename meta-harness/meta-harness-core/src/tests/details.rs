@@ -268,7 +268,15 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
                 "server.getConfig" => vec![ok(
                     id,
                     json!({"availableEditors": ["vscode", "file-manager"],
-                       "shellRevealInFileManager": true, "shellRevealInFileManagerKind": "finder"}),
+                       "shellRevealInFileManager": true, "shellRevealInFileManagerKind": "finder",
+                       "remoteOpenTargets": [
+                           {"kind": "tailscale", "host": "box.tail.ts.net", "username": "ann"},
+                           {"kind": "mdns", "host": "box.local"},
+                           {"kind": "ftp", "host": "x"},
+                           {"kind": "mdns", "host": "box/../x"},
+                           {"kind": "mdns", "host": "box.local", "username": "a b"},
+                           {"kind": "mdns", "host": "-Elog"},
+                           {"kind": "mdns", "host": "box.local", "username": "-oX"}]}),
                 )],
                 "shell.openInEditor" | "projects.writeFile" => {
                     seen.lock().unwrap().push((tag.to_owned(), payload.clone()));
@@ -281,6 +289,21 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
     let shell = thread.file_shell().await.unwrap();
     assert_eq!(shell.folder, thread.folder());
     assert_eq!(shell.reveal.as_deref(), Some("finder"));
+    assert_eq!(
+        shell.remote_targets,
+        vec![
+            crate::RemoteOpenTarget {
+                kind: "tailscale".to_owned(),
+                host: "box.tail.ts.net".to_owned(),
+                username: Some("ann".to_owned()),
+            },
+            crate::RemoteOpenTarget {
+                kind: "mdns".to_owned(),
+                host: "box.local".to_owned(),
+                username: None,
+            },
+        ]
+    );
     thread.files().write("notes.md", "# Notes\n").await.unwrap();
     thread
         .open_path("src/main.rs", "vscode", false)

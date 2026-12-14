@@ -68,6 +68,7 @@ abstract interface class HostBackend {
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
+  Future<List<String>> editors();
   Future<List<BridgeProviderStatus>> providerStatuses();
   Future<BridgeUsageReport> usage(int days);
   Future<List<BridgeProviderLimits>> usageLimits({required bool fresh});
@@ -480,6 +481,9 @@ class RustHostBackend implements HostBackend {
 
   @override
   Future<String> environmentMachine() => _host.environmentMachine();
+
+  @override
+  Future<List<String>> editors() => _host.editors();
 
   @override
   Future<List<BridgeAgent>> agents() => _host.agents();

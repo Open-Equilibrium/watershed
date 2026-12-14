@@ -1,20 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../highlight.dart';
 import '../menu.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
+import '../rust/api/markdown.dart';
+import '../rust/api/workspace.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
-import 'card_editor.dart';
+import 'editor_links.dart';
 import 'file_editor.dart';
 import 'file_preview.dart';
 import 'notebook_preview.dart';
@@ -52,6 +56,23 @@ class FilesController extends ChangeNotifier {
     opens++;
     notifyListeners();
   }
+}
+
+typedef _TreeRow = ({BridgePathEntry entry, int depth});
+
+final renderMarkdown = ValueNotifier(true);
+
+String? tickTask(String source, int task, bool done) {
+  final markers = ChatMarkdown.tasks(source);
+  final shown = ChatMarkdown.read(source).where(
+    (item) =>
+        item.kind == BridgePastedKind.paragraph &&
+        (item.paragraph.style == BridgeTextStyle.todo ||
+            item.paragraph.style == BridgeTextStyle.done),
+  );
+  if (shown.length != markers.length || task >= markers.length) return null;
+  final at = markers[task] + 1;
+  return source.replaceRange(at, at + 1, done ? 'x' : ' ');
 }
 
 bool _isMarkdown(String path) {
@@ -106,6 +127,10 @@ class FilesPanel extends StatefulWidget {
     required this.onSaved,
     required this.onError,
     this.local = false,
+    this.localHost,
+    this.place,
+    this.preferredEditor,
+    this.onOpened,
     this.onAddToChat,
   });
 
@@ -114,6 +139,10 @@ class FilesPanel extends StatefulWidget {
   final ValueChanged<String> onSaved;
   final ValueChanged<String> onError;
   final bool local;
+  final HostBackend? localHost;
+  final String? place;
+  final ValueGetter<String?>? preferredEditor;
+  final ValueChanged<String>? onOpened;
   final ValueChanged<String>? onAddToChat;
 
   @override
@@ -138,20 +167,22 @@ class _FilesPanelState extends State<FilesPanel> {
   late SessionBackend _readFrom = widget.session;
   VoidCallback? _flushEditor;
   int? _pendingLine;
+  final _picked = <String>{};
+  String? _anchor;
   bool _unavailable = false;
   late Future<BridgeFileShell?> _shell = _readShell();
-  late Future<List<String>> _editors = _readEditors();
+  late Future<EditorLinks?> _links = _readLinks();
 
   Future<BridgeFileShell?> _readShell() => widget.session
       .fileShell()
       .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
 
-  Future<List<String>> _readEditors() => widget.local
-      ? widget.session.editors().then(
-          (editors) => editors,
-          onError: (Object _) => const <String>[],
-        )
-      : Future.value(const <String>[]);
+  Future<EditorLinks?> _readLinks() => EditorLinks.read(
+    widget.session,
+    local: widget.local,
+    computer: widget.localHost,
+    place: widget.place,
+  ).then<EditorLinks?>((links) => links, onError: (Object _) => null);
 
   @override
   void initState() {
@@ -168,12 +199,16 @@ class _FilesPanelState extends State<FilesPanel> {
       old.files.removeListener(_opened);
       widget.files.addListener(_opened);
     }
-    if (old.session != widget.session || old.local != widget.local) {
+    if (old.session != widget.session ||
+        old.local != widget.local ||
+        old.localHost != widget.localHost) {
       _shell = _readShell();
-      _editors = _readEditors();
+      _links = _readLinks();
     }
     if (old.session != widget.session) {
       _flushEditor?.call();
+      _picked.clear();
+      _anchor = null;
       _children.clear();
       _open.clear();
       _written.clear();
@@ -242,6 +277,25 @@ class _FilesPanelState extends State<FilesPanel> {
     });
   }
 
+  Future<void> _tick(
+    SessionBackend from,
+    BridgeFileContents file,
+    int task,
+    bool done,
+  ) async {
+    final tick = await _write(
+      from,
+      file.path,
+      (disk) => tickTask(disk, task, done),
+      file.text,
+    );
+    if ((tick.written || tick.disk != null) &&
+        mounted &&
+        widget.files.path == file.path) {
+      _opened();
+    }
+  }
+
   Future<void> _save(String path) async {
     try {
       final where = await widget.session.saveFile(path);
@@ -256,7 +310,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<FileWrite> _write(
     SessionBackend session,
     String path,
-    String text,
+    String? Function(String disk) change,
     String baseline,
   ) {
     final done = _writes.then<FileWrite>((_) async {
@@ -272,6 +326,8 @@ class _FilesPanelState extends State<FilesPanel> {
           }
           return (written: false, disk: current.text);
         }
+        final text = change(current.text);
+        if (text == null) return (written: false, disk: null);
         await session.writeFile(path, text);
         if (identical(session, _readFrom)) _written[path] = text;
         return (written: true, disk: null);
@@ -297,6 +353,24 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
+  String? _preferred(EditorLinks links) {
+    final saved = widget.preferredEditor?.call();
+    return links.editors.contains(saved)
+        ? saved
+        : links.editors.where((editor) => editor != 'file-manager').firstOrNull;
+  }
+
+  Future<void> _openIn(EditorLinks links, String editor, String path) async {
+    try {
+      final opened = await links.open(editor, path: path);
+      if (mounted) widget.onOpened?.call(opened);
+    } on Object catch (error) {
+      if (mounted) {
+        widget.onError('Could not open in ${editorName(editor)}. $error');
+      }
+    }
+  }
+
   Future<void> _copy(String text, String failure) async {
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -307,7 +381,9 @@ class _FilesPanelState extends State<FilesPanel> {
 
   Future<void> _menu(BridgePathEntry entry, Offset at) async {
     final shell = await _shell;
-    final editors = await _editors;
+    final editors = widget.local
+        ? (await _links)?.editors ?? const <String>[]
+        : const <String>[];
     if (!mounted) return;
     final path = entry.path;
     final manager = editors.contains('file-manager');
@@ -393,10 +469,7 @@ class _FilesPanelState extends State<FilesPanel> {
     setState(() {});
   }
 
-  List<({BridgePathEntry entry, int depth})> _rows(
-    String directory,
-    int depth,
-  ) => [
+  List<_TreeRow> _rows(String directory, int depth) => [
     for (final entry in _children[directory] ?? const <BridgePathEntry>[]) ...[
       (entry: entry, depth: depth),
       if (entry.directory && _open.contains(entry.path))
@@ -435,25 +508,64 @@ class _FilesPanelState extends State<FilesPanel> {
       itemBuilder: (context, index) {
         final (:entry, :depth) = rows[index];
         final name = _baseName(entry.path);
+        final dragged = _picked.contains(entry.path)
+            ? [
+                for (final row in rows)
+                  if (_picked.contains(row.entry.path)) row.entry.path,
+              ]
+            : [entry.path];
         return Draggable<FileMention>(
           affinity: Axis.horizontal,
-          data: FileMention(fileMention(entry.path)),
+          data: FileMention(dragged.map(fileMention).join(' ')),
+          onDragEnd: (_) => setState(_picked.clear),
           feedback: Material(
             color: ws.surface,
             borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             child: Padding(
               padding: const EdgeInsets.all(WsMetrics.space2),
-              child: Text(name, style: TextStyle(color: ws.text)),
+              child: Text(
+                dragged.length == 1 ? name : plural(dragged.length, 'file'),
+                style: TextStyle(color: ws.text),
+              ),
             ),
           ),
           child: GestureDetector(
             onSecondaryTapUp: (details) =>
                 unawaited(_menu(entry, details.globalPosition)),
-            child: _row(context, entry, depth, name),
+            child: _row(context, entry, depth, name, rows),
           ),
         );
       },
     );
+  }
+
+  void _tap(BridgePathEntry entry, List<_TreeRow> rows) {
+    final keys = HardwareKeyboard.instance;
+    final paths = [for (final row in rows) row.entry.path];
+    final from = _anchor == null ? -1 : paths.indexOf(_anchor!);
+    final to = paths.indexOf(entry.path);
+    if (keys.isShiftPressed && from >= 0 && to >= 0) {
+      setState(
+        () => _picked
+          ..clear()
+          ..addAll(paths.sublist(math.min(from, to), math.max(from, to) + 1)),
+      );
+      return;
+    }
+    if (keys.isMetaPressed || keys.isControlPressed) {
+      setState(() {
+        if (!_picked.remove(entry.path)) _picked.add(entry.path);
+        _anchor = entry.path;
+      });
+      return;
+    }
+    setState(() {
+      _picked
+        ..clear()
+        ..add(entry.path);
+      _anchor = entry.path;
+    });
+    entry.directory ? _toggle(entry) : widget.files.open(entry.path);
   }
 
   Widget _row(
@@ -461,12 +573,14 @@ class _FilesPanelState extends State<FilesPanel> {
     BridgePathEntry entry,
     int depth,
     String name,
+    List<_TreeRow> rows,
   ) {
     final ws = context.ws;
-    final selected = !entry.directory && entry.path == widget.files.path;
+    final selected =
+        _picked.contains(entry.path) ||
+        (!entry.directory && entry.path == widget.files.path);
     return InkWell(
-      onTap: () =>
-          entry.directory ? _toggle(entry) : widget.files.open(entry.path),
+      onTap: () => _tap(entry, rows),
       child: Container(
         height: WsMetrics.rowMenu,
         padding: EdgeInsets.only(
@@ -568,6 +682,36 @@ class _FilesPanelState extends State<FilesPanel> {
                         : const SizedBox.shrink(),
                   ),
                   const Spacer(),
+                  if (_isMarkdown(file.path))
+                    LiquidIconButton(
+                      icon: renderMarkdown.value
+                          ? LucideIcons.code
+                          : LucideIcons.fileText,
+                      tooltip: renderMarkdown.value
+                          ? 'Show markdown source'
+                          : 'Show rendered markdown',
+                      onPressed: () {
+                        renderMarkdown.value = !renderMarkdown.value;
+                        _opened();
+                      },
+                    ),
+                  FutureBuilder(
+                    future: _links,
+                    builder: (context, snapshot) {
+                      final links = snapshot.data;
+                      final editor = links == null ? null : _preferred(links);
+                      return LiquidIconButton(
+                        icon: LucideIcons.externalLink,
+                        tooltip: 'Open file in preferred editor',
+                        disabledReason:
+                            links?.unavailable ?? 'No installed editors found',
+                        onPressed: links == null || editor == null
+                            ? null
+                            : () =>
+                                  unawaited(_openIn(links, editor, file.path)),
+                      );
+                    },
+                  ),
                   GhostButton(
                     label: 'Save file',
                     icon: LucideIcons.download,
@@ -577,10 +721,17 @@ class _FilesPanelState extends State<FilesPanel> {
               ),
             ),
             Expanded(
-              child: _isMarkdown(file.path)
+              child: _isMarkdown(file.path) && renderMarkdown.value
                   ? SingleChildScrollView(
                       padding: const EdgeInsets.all(WsMetrics.space3),
-                      child: MarkdownView(text: file.text, chat: true),
+                      child: MarkdownView(
+                        text: file.text,
+                        chat: true,
+                        onTask: file.truncated || file.readOnly
+                            ? null
+                            : (task, done) =>
+                                  unawaited(_tick(from, file, task, done)),
+                      ),
                     )
                   : file.truncated || file.readOnly
                   ? _codeView(context, file)
@@ -593,7 +744,7 @@ class _FilesPanelState extends State<FilesPanel> {
                           : null,
                       opens: widget.files.opens,
                       write: (text, baseline) =>
-                          _write(from, file.path, text, baseline),
+                          _write(from, file.path, (_) => text, baseline),
                       unsaved: _unsaved,
                       register: (flush) => _flushEditor = flush,
                       unregister: (flush) {

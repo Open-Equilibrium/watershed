@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 16;
+pub const API_VERSION: u32 = 17;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -123,6 +123,7 @@ pub(crate) enum HostCall {
     Providers,
     EnvironmentName,
     EnvironmentMachine,
+    Editors,
     EnvironmentId,
     TextGenerationModel,
     SetTextGenerationModel(ModelChoice),

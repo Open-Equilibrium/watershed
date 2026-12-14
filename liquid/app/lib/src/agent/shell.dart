@@ -1220,6 +1220,17 @@ class _AgentShellState extends State<AgentShell> {
                                     onError: (text) =>
                                         state.notify(NoticeLevel.error, text),
                                     local: state.sessionAddress == null,
+                                    localHost: state.hostOf(null),
+                                    place: switch (state.sessionAddress) {
+                                      final address? => state.hostLabel?.call(
+                                        address,
+                                      ),
+                                      null => null,
+                                    },
+                                    preferredEditor: () =>
+                                        _cardSettings.value.editor,
+                                    onOpened: (text) =>
+                                        state.notify(NoticeLevel.info, text),
                                     onAddToChat: _addToChat,
                                   ),
                                   null => const SizedBox.shrink(),

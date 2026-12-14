@@ -1097,6 +1097,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRefs dco_decode_bridge_refs(dynamic raw);
 
   @protected
+  BridgeRemoteOpenTarget dco_decode_bridge_remote_open_target(dynamic raw);
+
+  @protected
   BridgeRenderHeight dco_decode_bridge_render_height(dynamic raw);
 
   @protected
@@ -1687,6 +1690,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeRef> dco_decode_list_bridge_ref(dynamic raw);
 
   @protected
+  List<BridgeRemoteOpenTarget> dco_decode_list_bridge_remote_open_target(
+    dynamic raw,
+  );
+
+  @protected
   List<BridgeRenderHeight> dco_decode_list_bridge_render_height(dynamic raw);
 
   @protected
@@ -1850,6 +1858,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -3364,6 +3375,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRefs sse_decode_bridge_refs(SseDeserializer deserializer);
 
   @protected
+  BridgeRemoteOpenTarget sse_decode_bridge_remote_open_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRenderHeight sse_decode_bridge_render_height(
     SseDeserializer deserializer,
   );
@@ -4170,6 +4186,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeRef> sse_decode_list_bridge_ref(SseDeserializer deserializer);
 
   @protected
+  List<BridgeRemoteOpenTarget> sse_decode_list_bridge_remote_open_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeRenderHeight> sse_decode_list_bridge_render_height(
     SseDeserializer deserializer,
   );
@@ -4393,6 +4414,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -6393,6 +6417,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_refs(BridgeRefs self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_remote_open_target(
+    BridgeRemoteOpenTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_render_height(
     BridgeRenderHeight self,
     SseSerializer serializer,
@@ -7455,6 +7485,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_remote_open_target(
+    List<BridgeRemoteOpenTarget> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_render_height(
     List<BridgeRenderHeight> self,
     SseSerializer serializer,
@@ -7754,6 +7790,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
     SseSerializer serializer,
   );
 

@@ -65,6 +65,14 @@ pub struct BridgeFileContents {
 pub struct BridgeFileShell {
     pub folder: String,
     pub reveal: Option<String>,
+    pub remote_targets: Vec<BridgeRemoteOpenTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRemoteOpenTarget {
+    pub kind: String,
+    pub host: String,
+    pub username: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

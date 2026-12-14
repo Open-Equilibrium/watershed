@@ -7,35 +7,9 @@ import '../menu.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'editor_links.dart';
 import 'session_card_rows.dart';
 import 'session_card_settings.dart';
-
-const _editorLabels = {
-  'cursor': 'Cursor',
-  'trae': 'Trae',
-  'kiro': 'Kiro',
-  'vscode': 'VS Code',
-  'vscode-insiders': 'VS Code Insiders',
-  'vscodium': 'VSCodium',
-  'zed': 'Zed',
-  'antigravity': 'Antigravity',
-  'idea': 'IntelliJ IDEA',
-  'aqua': 'Aqua',
-  'clion': 'CLion',
-  'datagrip': 'DataGrip',
-  'dataspell': 'DataSpell',
-  'goland': 'GoLand',
-  'phpstorm': 'PhpStorm',
-  'pycharm': 'PyCharm',
-  'rider': 'Rider',
-  'rubymine': 'RubyMine',
-  'rustrover': 'RustRover',
-  'webstorm': 'WebStorm',
-  'file-manager': 'File Manager',
-  'devin': 'Devin',
-};
-
-String editorName(String id) => _editorLabels[id] ?? id;
 
 class OpenInEditorRow extends StatefulWidget {
   const OpenInEditorRow({
@@ -52,7 +26,9 @@ class OpenInEditorRow extends StatefulWidget {
 }
 
 class _OpenInEditorRowState extends State<OpenInEditorRow> {
-  List<String> _editors = const [];
+  EditorLinks? _links;
+
+  List<String> get _editors => _links?.editors ?? const [];
 
   @override
   void initState() {
@@ -61,30 +37,32 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
   }
 
   Future<void> _read() async {
-    final session = widget.state.session;
+    final state = widget.state;
+    final session = state.session;
     if (session == null) return;
+    final address = state.sessionAddress;
     try {
-      final editors = await session.editors();
-      if (mounted) setState(() => _editors = editors);
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.warning,
-        'Could not list the editors: $error',
+      final links = await EditorLinks.read(
+        session,
+        local: address == null,
+        computer: state.hostOf(null),
+        place: address == null ? null : state.hostLabel?.call(address),
       );
+      if (mounted) setState(() => _links = links);
+    } on Object catch (error) {
+      state.notify(NoticeLevel.warning, 'Could not list the editors: $error');
     }
   }
 
   Future<void> _open(String editor) async {
-    final session = widget.state.session;
-    if (session == null) return;
-    final name = editorName(editor);
+    final links = _links;
+    if (links == null) return;
     try {
-      await session.openInEditor(editor);
-      widget.state.notify(NoticeLevel.info, 'Opened in $name');
+      widget.state.notify(NoticeLevel.info, await links.open(editor));
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,
-        'Could not open the folder in $name: $error',
+        'Could not open the folder in ${editorName(editor)}: $error',
       );
     }
   }
@@ -109,9 +87,10 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
               Icon(LucideIcons.externalLink, size: 16, color: ws.textFaint),
               Flexible(
                 child: Text(
-                  preferred == null
-                      ? 'Open in editor'
-                      : 'Open in ${editorName(preferred)}',
+                  _links?.unavailable ??
+                      (preferred == null
+                          ? 'Open in editor'
+                          : 'Open in ${editorName(preferred)}'),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

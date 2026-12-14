@@ -37,6 +37,10 @@ async fn a_thread_lists_and_reads_its_checkout_files_as_t3_does() {
             .join("README.md")
             .is_file()
     );
+    assert_eq!(
+        host.editors().await.unwrap(),
+        thread.editors().await.unwrap()
+    );
     service.stop().await;
 }
 

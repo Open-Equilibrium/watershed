@@ -208,11 +208,12 @@ bool _isLoopbackHttp(String url) {
       const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
 }
 
+Future<ProcessResult> systemOpen(String target) =>
+    runOpener(Platform.isMacOS ? 'open' : 'xdg-open', [target]);
+
 Future<void> _openWithSystem(SessionState state, String target) async {
   try {
-    final result = await runOpener(Platform.isMacOS ? 'open' : 'xdg-open', [
-      target,
-    ]);
+    final result = await systemOpen(target);
     if (result.exitCode != 0) {
       state.notify(
         NoticeLevel.error,

@@ -35,6 +35,10 @@ impl Host {
         self.call(Call::Host(HostCall::EnvironmentMachine)).await
     }
 
+    pub async fn editors(&self) -> Result<Vec<String>, String> {
+        self.call(Call::Host(HostCall::Editors)).await
+    }
+
     pub async fn environment_id(&self) -> Result<String, String> {
         self.call(Call::Host(HostCall::EnvironmentId)).await
     }
