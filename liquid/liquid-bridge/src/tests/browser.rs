@@ -1,17 +1,19 @@
-use meta_harness_core::{BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport};
+use meta_harness_core::{
+    BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+};
 
 use crate::api::browser::{
-    BridgeBrowserTab, BridgeBrowserTabState, BridgeBrowserViewKind, BridgeBrowserViewport,
-    BridgeBrowserViewportKind, core_viewport, view_item,
+    BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
+    BridgeServerBrowserTab, BridgeServerBrowserTabState, core_viewport, view_item,
 };
 
 #[test]
 fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_bridge() {
-    let tab = BridgeBrowserTab::from(BrowserTab {
+    let tab = BridgeServerBrowserTab::from(ServerBrowserTab {
         tab: "tab-1".to_owned(),
         url: Some("http://localhost:3000/".to_owned()),
         title: Some("Dev".to_owned()),
-        state: BrowserTabState::Failed {
+        state: ServerBrowserTabState::Failed {
             code: -105,
             description: "Name not resolved".to_owned(),
         },
@@ -29,7 +31,7 @@ fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_brid
         color_scheme: Some("dark".to_owned()),
         zoom_factor: Some(1.5),
     });
-    assert_eq!(tab.state, BridgeBrowserTabState::Failed);
+    assert_eq!(tab.state, BridgeServerBrowserTabState::Failed);
     assert_eq!(
         (tab.failure_code, tab.failure.as_deref()),
         (Some(-105), Some("Name not resolved"))

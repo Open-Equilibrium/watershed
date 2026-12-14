@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use meta_harness_core::{
-    BrowserAdjust, BrowserTab, BrowserTabState, BrowserViewItem, BrowserViewport, Watch,
+    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState, Watch,
 };
 
 use super::session::{AgentSession, RUNTIME, run};
@@ -10,7 +10,7 @@ use crate::frb_generated::StreamSink;
 use crate::stream::{self, Generation, attach, attach_results, until_ended};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BridgeBrowserTabState {
+pub enum BridgeServerBrowserTabState {
     Idle,
     Loading,
     Ready,
@@ -18,11 +18,11 @@ pub enum BridgeBrowserTabState {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct BridgeBrowserTab {
+pub struct BridgeServerBrowserTab {
     pub tab: String,
     pub url: Option<String>,
     pub title: Option<String>,
-    pub state: BridgeBrowserTabState,
+    pub state: BridgeServerBrowserTabState,
     pub failure_code: Option<i64>,
     pub failure: Option<String>,
     pub can_go_back: bool,
@@ -69,20 +69,22 @@ pub struct BridgeBrowserViewItem {
 #[flutter_rust_bridge::frb(ignore)]
 #[derive(Default)]
 pub(crate) struct BrowserState {
-    tabs: Mutex<Option<Watch<Vec<BrowserTab>>>>,
+    tabs: Mutex<Option<Watch<Vec<ServerBrowserTab>>>>,
     tabs_generation: Generation,
     views: Mutex<HashMap<String, Generation>>,
 }
 
-impl From<BrowserTab> for BridgeBrowserTab {
-    fn from(tab: BrowserTab) -> Self {
+impl From<ServerBrowserTab> for BridgeServerBrowserTab {
+    fn from(tab: ServerBrowserTab) -> Self {
         let (state, failure_code, failure) = match tab.state {
-            BrowserTabState::Idle => (BridgeBrowserTabState::Idle, None, None),
-            BrowserTabState::Loading => (BridgeBrowserTabState::Loading, None, None),
-            BrowserTabState::Ready => (BridgeBrowserTabState::Ready, None, None),
-            BrowserTabState::Failed { code, description } => {
-                (BridgeBrowserTabState::Failed, Some(code), Some(description))
-            }
+            ServerBrowserTabState::Idle => (BridgeServerBrowserTabState::Idle, None, None),
+            ServerBrowserTabState::Loading => (BridgeServerBrowserTabState::Loading, None, None),
+            ServerBrowserTabState::Ready => (BridgeServerBrowserTabState::Ready, None, None),
+            ServerBrowserTabState::Failed { code, description } => (
+                BridgeServerBrowserTabState::Failed,
+                Some(code),
+                Some(description),
+            ),
         };
         Self {
             tab: tab.tab,
@@ -151,8 +153,8 @@ pub(crate) fn core_viewport(viewport: BridgeBrowserViewport) -> Result<BrowserVi
     })
 }
 
-fn tabs(list: Vec<BrowserTab>) -> Vec<BridgeBrowserTab> {
-    list.into_iter().map(BridgeBrowserTab::from).collect()
+fn tabs(list: Vec<ServerBrowserTab>) -> Vec<BridgeServerBrowserTab> {
+    list.into_iter().map(BridgeServerBrowserTab::from).collect()
 }
 
 pub(crate) fn view_item(item: BrowserViewItem) -> Result<BridgeBrowserViewItem, String> {
@@ -184,7 +186,7 @@ fn dimension(value: i64) -> Result<u16, String> {
 }
 
 impl AgentSession {
-    pub fn browser_tabs_subscribe(&self) -> Result<Vec<BridgeBrowserTab>, String> {
+    pub fn browser_tabs_subscribe(&self) -> Result<Vec<BridgeServerBrowserTab>, String> {
         let watch = run(self.thread.browser_tabs())?;
         let current = tabs(watch.current());
         *self
@@ -197,7 +199,7 @@ impl AgentSession {
 
     pub fn browser_tabs_events(
         &self,
-        sink: StreamSink<Vec<BridgeBrowserTab>>,
+        sink: StreamSink<Vec<BridgeServerBrowserTab>>,
     ) -> Result<(), String> {
         attach(sink, |mut deliver| {
             let watch = self
@@ -235,9 +237,10 @@ impl AgentSession {
         &self,
         url: Option<String>,
         viewport: Option<BridgeBrowserViewport>,
-    ) -> Result<BridgeBrowserTab, String> {
+    ) -> Result<BridgeServerBrowserTab, String> {
         let viewport = viewport.map(core_viewport).transpose()?;
-        run(self.thread.browser_open(url.as_deref(), viewport.as_ref())).map(BridgeBrowserTab::from)
+        run(self.thread.browser_open(url.as_deref(), viewport.as_ref()))
+            .map(BridgeServerBrowserTab::from)
     }
 
     pub fn browser_adjust(

@@ -9,7 +9,7 @@ import 'browser_viewport.dart';
 const serverMoveFailed = 'Unable to move the browser tab';
 const serverCloseFailed = 'Unable to close the browser tab';
 
-String serverTabTitle(BridgeBrowserTab tab) {
+String serverTabTitle(BridgeServerBrowserTab tab) {
   if (tab.title case final title? when title.isNotEmpty) return title;
   final host = Uri.tryParse(tab.url ?? '')?.authority ?? '';
   return host.isEmpty ? 'Browser' : host;
@@ -57,17 +57,17 @@ class ServerTabs extends ChangeNotifier {
   final ValueChanged<ServerReveal> onReveal;
   final ValueChanged<String> onError;
   final _suppressed = <String>{};
-  final _opened = <BridgeBrowserTab>[];
-  List<BridgeBrowserTab>? _listed;
-  StreamSubscription<List<BridgeBrowserTab>>? _changes;
+  final _opened = <BridgeServerBrowserTab>[];
+  List<BridgeServerBrowserTab>? _listed;
+  StreamSubscription<List<BridgeServerBrowserTab>>? _changes;
   var _disposed = false;
 
-  List<BridgeBrowserTab> get tabs => [
+  List<BridgeServerBrowserTab> get tabs => [
     for (final tab in [...?_listed, ..._opened])
       if (!tab.hidden && !_suppressed.contains(tab.tab)) tab,
   ];
 
-  BridgeBrowserTab? tab(String id) {
+  BridgeServerBrowserTab? tab(String id) {
     for (final tab in tabs) {
       if (tab.tab == id) return tab;
     }
@@ -90,7 +90,7 @@ class ServerTabs extends ChangeNotifier {
     }
   }
 
-  void _list(List<BridgeBrowserTab> next) {
+  void _list(List<BridgeServerBrowserTab> next) {
     final before = {for (final tab in tabs) tab.tab: tab};
     final previous = {for (final tab in _listed ?? const []) tab.tab: tab};
     final reveals = [
@@ -112,7 +112,7 @@ class ServerTabs extends ChangeNotifier {
     reveals.forEach(onReveal);
   }
 
-  Future<BridgeBrowserTab?> open({
+  Future<BridgeServerBrowserTab?> open({
     String? url,
     BridgeBrowserViewport? viewport,
   }) async {

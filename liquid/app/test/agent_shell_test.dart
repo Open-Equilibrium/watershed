@@ -1036,7 +1036,7 @@ void main() {
 
   Future<void> listServerTabs(
     WidgetTester tester,
-    List<BridgeBrowserTab> tabs,
+    List<BridgeServerBrowserTab> tabs,
   ) async {
     project.session.browserTabUpdates.add(tabs);
     await tester.pumpAndSettle();
