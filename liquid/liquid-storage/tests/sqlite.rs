@@ -448,3 +448,85 @@ fn undo_revert_and_restore_refuse_while_a_change_from_a_newer_liquid_lies_after_
         Err(Error::Storage(_))
     ));
 }
+
+#[test]
+fn the_agent_changes_left_to_review_survive_a_reopen_and_an_older_replica() {
+    let scratch = Scratch::new("reviews");
+    let (mut workspace, page, _) = lisbon(&scratch.db());
+    apply(
+        &mut workspace,
+        Mutation::AllowAgentGrant {
+            thread: "thread-scribe".into(),
+            profile: liquid_core::AgentProfileId::new("scribe"),
+            role: liquid_core::Template::CanManage.id(),
+            area: None,
+            expires: None,
+        },
+    );
+    let scribe = Actor::Agent {
+        profile: liquid_core::AgentProfileId::new("scribe"),
+        for_person: PersonId::new("benni"),
+        thread: "thread-scribe".into(),
+    };
+    let mut add = |text: &str| {
+        workspace
+            .apply(Request {
+                actor: scribe.clone(),
+                origin: Origin::Cli,
+                mutation: Mutation::AddSection {
+                    page: page.clone(),
+                    after: None,
+                    text: text.into(),
+                },
+            })
+            .unwrap()
+            .action
+    };
+    let kept = add("Tram 28");
+    let left = add("Pastéis");
+    let reverted = add("Bica");
+    let restored = add("Ginjinha");
+    let area = workspace.areas().unwrap()[0].id.clone();
+    let Some(Created::Page(sintra)) = workspace
+        .apply(Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation: Mutation::CreatePage {
+                area,
+                parent: None,
+                title: "Sintra".into(),
+            },
+        })
+        .unwrap()
+        .created
+    else {
+        panic!("a Page")
+    };
+    workspace.keep(&owner(), &[kept]).unwrap();
+    workspace.revert(&owner(), &[reverted]).unwrap();
+    workspace
+        .revert(&owner(), std::slice::from_ref(&restored))
+        .unwrap();
+    workspace.undo(&owner()).unwrap().unwrap();
+    drop(workspace);
+    let pending = |path: &Path| -> Vec<ActionId> {
+        Workspace::open(Sqlite::open(path, &KEY).unwrap())
+            .unwrap()
+            .to_review()
+            .unwrap()
+            .into_iter()
+            .map(|item| item.action)
+            .collect()
+    };
+    assert_eq!(pending(&scratch.db()).len(), 3);
+
+    let hex = "07".repeat(32);
+    rusqlite::Connection::open(scratch.db())
+        .unwrap()
+        .execute_batch(&format!(
+            r#"PRAGMA key = "x'{hex}'"; DROP TABLE reviews; PRAGMA user_version = 4;
+               DELETE FROM chunks WHERE document = 'page/{sintra}';"#
+        ))
+        .unwrap();
+    assert_eq!(pending(&scratch.db()), vec![restored, left]);
+}

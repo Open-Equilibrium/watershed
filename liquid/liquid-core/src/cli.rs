@@ -758,6 +758,8 @@ impl<S: Store> Workspace<S> {
             origin: None,
             before: None,
             block: None,
+            agents: false,
+            to_review: false,
             limit,
         };
         let entries = self.entries(&query)?.entries;

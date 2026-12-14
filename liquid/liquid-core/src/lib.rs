@@ -27,6 +27,7 @@ mod order;
 mod patch;
 mod proposal;
 mod purge;
+mod review;
 mod revision;
 mod revision_changes;
 mod revision_restore;
@@ -109,6 +110,7 @@ pub use mutation::{
     Request, TextStyle,
 };
 pub use proposal::Proposal;
+pub use review::{Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
 pub use role::{

@@ -354,7 +354,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         let target = self.own_newest_first(actor, |action, undone, kept, _| {
-            if undone.contains(&action.id) {
+            if undone.contains(&action.id) || matches!(action.operation, Operation::Keep { .. }) {
                 return Visit::Next;
             }
             if !kept {

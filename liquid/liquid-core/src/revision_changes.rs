@@ -53,6 +53,29 @@ fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn paths(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let deps = change.deps().to_vec();
+    let mut found: Vec<Vec<String>> = Vec::new();
+    for patch in doc.diff(&deps, &[*hash]) {
+        let last = match &patch.action {
+            automerge::PatchAction::PutMap { key, .. }
+            | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
+            _ => None,
+        };
+        let path = keys(&patch.path, last);
+        if !found.contains(&path) {
+            found.push(path);
+        }
+    }
+    (deps, found)
+}
+
 fn target(document: &Document, keys: &[String]) -> Option<Target> {
     let at = |index: usize| keys.get(index).cloned();
     match (document, keys.first().map(String::as_str)) {
@@ -117,7 +140,7 @@ fn scalars(doc: &AutoCommit, obj: &automerge::ObjId, out: &mut Vec<String>) {
     }
 }
 
-fn object(doc: &AutoCommit, path: &[&str]) -> Option<automerge::ObjId> {
+pub(crate) fn object(doc: &AutoCommit, path: &[&str]) -> Option<automerge::ObjId> {
     let mut obj = ROOT;
     for key in path {
         obj = model::child(doc, &obj, key)?;
@@ -192,20 +215,11 @@ impl<S: Store> Workspace<S> {
         document: &Document,
         hash: &ChangeHash,
     ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
-        let doc = self.doc(document)?;
-        let Some(change) = doc.get_change_by_hash(hash) else {
-            return Ok(Vec::new());
-        };
-        let deps = change.deps().to_vec();
+        let (deps, paths) = paths(self.doc(document)?, hash);
         let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
         let mut seen: HashSet<Target> = HashSet::new();
-        for patch in doc.diff(&deps, &[*hash]) {
-            let last = match &patch.action {
-                automerge::PatchAction::PutMap { key, .. }
-                | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
-                _ => None,
-            };
-            if let Some(target) = target(document, &keys(&patch.path, last))
+        for path in paths {
+            if let Some(target) = target(document, &path)
                 && seen.insert(target.clone())
             {
                 found.push((target, deps.clone()));

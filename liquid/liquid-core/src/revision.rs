@@ -21,6 +21,8 @@ pub struct EntryQuery {
     pub origin: Option<Origin>,
     pub before: Option<ActionId>,
     pub block: Option<BlockId>,
+    pub agents: bool,
+    pub to_review: bool,
     pub limit: usize,
 }
 
@@ -40,6 +42,7 @@ pub struct Entry {
     pub deleted_table: Option<BlockId>,
     pub deleted_page: Option<PageId>,
     pub deleted_source: Option<SourceId>,
+    pub review: Option<crate::ReviewState>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,6 +133,12 @@ impl<S: Store> Workspace<S> {
             Some(page) => Some(self.page_documents(page)?),
             None => None,
         };
+        let pending: HashSet<ActionId> = self
+            .store
+            .reviews()?
+            .into_iter()
+            .map(|action| action.id)
+            .collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;
@@ -155,6 +164,8 @@ impl<S: Store> Workspace<S> {
                         .as_ref()
                         .is_none_or(|origin| *origin == action.origin);
                 let shown = shown
+                    && (!query.agents || crate::by_agent(&action.actor))
+                    && (!query.to_review || pending.contains(&action.id))
                     && query
                         .block
                         .as_ref()
@@ -166,6 +177,9 @@ impl<S: Store> Workspace<S> {
                     starts += 1;
                 }
                 listed.push(action);
+            }
+            if query.to_review && listed.len() == pending.len() {
+                break;
             }
         }
         let oldest: Vec<ActionId> = listed
@@ -180,6 +194,14 @@ impl<S: Store> Workspace<S> {
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
             .collect();
+        let mut kept_by: HashMap<&ActionId, &Actor> = HashMap::new();
+        for action in known.values() {
+            if let Operation::Keep { kept } = &action.operation {
+                for id in kept {
+                    kept_by.insert(id, &action.actor);
+                }
+            }
+        }
         let titles = self.page_titles()?;
         let mut entries: Vec<Entry> = Vec::new();
         let mut more = false;
@@ -190,6 +212,9 @@ impl<S: Store> Workspace<S> {
                     && undone.contains(&newer.id) == undone.contains(&action.id)
             });
             if joins && let Some(entry) = entries.last_mut() {
+                if pending.contains(&action.id) {
+                    entry.review = Some(crate::ReviewState::ToReview);
+                }
                 entry.actions.push(action.id.clone());
                 last = Some(action);
                 continue;
@@ -250,6 +275,13 @@ impl<S: Store> Workspace<S> {
                 deleted_table,
                 deleted_page,
                 deleted_source,
+                review: if pending.contains(&action.id) {
+                    Some(crate::ReviewState::ToReview)
+                } else {
+                    kept_by
+                        .get(&action.id)
+                        .map(|actor| crate::ReviewState::Kept((*actor).clone()))
+                },
             });
             last = Some(action);
         }
@@ -320,6 +352,10 @@ impl<S: Store> Workspace<S> {
             Operation::Proposed { description, .. } => format!("Proposed: {description}"),
             Operation::Denied { description, .. } => format!("Denied: {description}"),
             Operation::CreateWorkspace => "Created the Workspace".into(),
+            Operation::Keep { kept } => match kept.len() {
+                1 => "Kept 1 change".into(),
+                count => format!("Kept {count} changes"),
+            },
             Operation::Purged { kind } => {
                 format!("{} · content deleted for good", purged_title(kind))
             }

@@ -107,6 +107,10 @@ impl Store for Flaky {
         self.inner.history(before, limit)
     }
 
+    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+        self.inner.reviews()
+    }
+
     fn history_of(
         &mut self,
         documents: &[Document],

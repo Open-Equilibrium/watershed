@@ -177,6 +177,8 @@ fn deleting_a_removed_source_for_good_leaves_no_trace_and_keeps_the_other_histor
                 origin: None,
                 before: None,
                 block: None,
+                agents: false,
+                to_review: false,
                 limit: 10,
             })
             .unwrap()
