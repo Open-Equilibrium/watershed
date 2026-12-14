@@ -344,11 +344,42 @@ class FakeWorkspace implements LiquidWorkspace {
     final shown = entries
         .skip(start)
         .where((entry) => asked.page == null || entry.page == asked.page)
+        .where(
+          (entry) => !asked.agents || entry.actor.kind == BridgeActorKind.agent,
+        )
+        .where((entry) => !asked.toReview || entry.toReview)
         .toList();
     return BridgeHistory(
       entries: shown.take(asked.limit.toInt()).toList(),
       more: shown.length > asked.limit.toInt(),
     );
+  }
+
+  final pending = <BridgePending>[];
+  final reviewMarksOf = <String, BridgeReviewMarks>{};
+  final kept = <List<String>>[];
+
+  @override
+  Future<List<BridgePending>> toReview() async => List.of(pending);
+
+  @override
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
+      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+
+  @override
+  Future<void> keep({required List<String> actions}) async {
+    kept.add(actions);
+    pending.removeWhere((item) => actions.contains(item.action));
+    for (final MapEntry(:key, :value) in reviewMarksOf.entries.toList()) {
+      reviewMarksOf[key] = BridgeReviewMarks(
+        created: actions.contains(value.created) ? null : value.created,
+        marks: [
+          for (final mark in value.marks)
+            if (!actions.contains(mark.action)) mark,
+        ],
+      );
+    }
+    _changed(const BridgeResource(kind: BridgeResourceKind.reviews));
   }
 
   final reverted = <List<String>>[];

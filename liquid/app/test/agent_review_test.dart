@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+
+import 'history_test.dart' show entry, inHistory, you;
+import 'page_kit.dart';
+
+BridgeActor liquidAi(PageKit kit) =>
+    BridgeActor(kind: BridgeActorKind.agent, id: kit.workspace.builtInAgent);
+
+BridgePending pendingOf(
+  PageKit kit,
+  String action,
+  String title, {
+  List<String>? pages,
+}) => BridgePending(
+  action: action,
+  at: DateTime.now().millisecondsSinceEpoch,
+  actor: liquidAi(kit),
+  title: title,
+  pages: pages ?? [kit.page],
+);
+
+Future<void> announce(WidgetTester tester, PageKit kit) async {
+  kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('an agent’s changes are marked on the Page, stepped through on '
+      'the review bar and kept', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+    final text = kit.fake.views[kit.page]![0].block;
+    final table = kit.fake.views[kit.page]![1].block;
+    kit.fake.pending.addAll([
+      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
+      pendingOf(kit, 'a1', 'Added a Text Block'),
+    ]);
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: text,
+        ),
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.cell,
+          action: 'a2',
+          block: table,
+          row: 'r1',
+          field: 'amount',
+        ),
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.removed,
+          action: 'a2',
+          block: table,
+        ),
+      ],
+    );
+    await announce(tester, kit);
+
+    expect(find.byKey(Key('review mark $text')), findsOneWidget);
+    expect(find.byKey(const Key('review cell r1 amount')), findsOneWidget);
+    expect(find.text('1 row removed by Liquid AI'), findsOneWidget);
+    expect(find.text('Liquid AI · 2 changes'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('Changed a cell of “Expenses”'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('review next')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+    expect(find.text('Added a Text Block'), findsOneWidget);
+
+    kit.fake.pending.insert(0, pendingOf(kit, 'a3', 'Added a row'));
+    await announce(tester, kit);
+    expect(find.text('3 of 3'), findsOneWidget);
+    expect(find.text('Added a Text Block'), findsOneWidget);
+    kit.fake.pending.removeAt(0);
+    await announce(tester, kit);
+
+    await tester.tap(find.byKey(const Key('review keep')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.kept, [
+      ['a1'],
+    ]);
+    expect(find.byKey(Key('review mark $text')), findsNothing);
+    expect(find.text('Liquid AI · 1 change'), findsOneWidget);
+
+    await tester.tap(find.text('Keep all'));
+    await tester.pumpAndSettle();
+    expect(kit.fake.kept.last, ['a2']);
+    expect(find.byKey(const Key('review bar')), findsNothing);
+    expect(find.byKey(const Key('review cell r1 amount')), findsNothing);
+  });
+
+  testWidgets('Revert on the review bar reverts the shown change, and a '
+      'refused one says why', (tester) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, const [TextPart('Groceries')]);
+    final text = kit.fake.views[kit.page]![0].block;
+    kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: text,
+        ),
+      ],
+    );
+    await announce(tester, kit);
+
+    await tester.tap(find.byKey(const Key('review revert')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.reverted, [
+      ['a1'],
+    ]);
+
+    kit.fake.revertOutcome = const BridgeReverted(
+      conflict: true,
+      purged: false,
+      laterTitle: 'Edited text on “Budget”',
+    );
+    await tester.tap(find.byKey(const Key('review revert')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('“Edited text on “Budget”” changed it later'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the sidebar counts each Page’s changes to review', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('Groceries')]);
+    kit.fake.pending.addAll([
+      pendingOf(kit, 'a2', 'Changed a cell'),
+      pendingOf(kit, 'a1', 'Added a row'),
+    ]);
+    await announce(tester, kit);
+
+    final count = find.byKey(Key('review count ${kit.page}'));
+    expect(
+      find.descendant(of: count, matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(count).label,
+      contains('2 agent changes to review'),
+    );
+  });
+
+  testWidgets('a Page an agent created says so and is kept from its banner', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('Vendors')]);
+    kit.fake.pending.add(pendingOf(kit, 'a1', 'Created the Page “Vendors”'));
+    kit.fake.reviewMarksOf[kit.page] = const BridgeReviewMarks(
+      created: 'a1',
+      marks: [],
+    );
+    await announce(tester, kit);
+
+    expect(find.textContaining('Liquid AI created this Page'), findsOneWidget);
+    expect(find.byKey(const Key('review bar')), findsNothing);
+    await tester.tap(find.byKey(const Key('review banner keep')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.kept, [
+      ['a1'],
+    ]);
+    expect(find.textContaining('Liquid AI created this Page'), findsNothing);
+  });
+
+  testWidgets('History filters to agents and to what is left to review, and '
+      'keeps an entry', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries
+      ..add(
+        entry(
+          'e2',
+          'Added a row to “Expenses”',
+          actor: liquidAi(kit),
+          toReview: true,
+        ),
+      )
+      ..add(entry('e1', 'Changed a cell', actor: liquidAi(kit), keptBy: you))
+      ..add(entry('e0', 'Edited text on “Budget”'));
+    kit.fake.pending.add(pendingOf(kit, 'e2', 'Added a row to “Expenses”'));
+    await tester.tap(find.byKey(const Key('sidebar history')));
+    await tester.pumpAndSettle();
+
+    expect(inHistory(find.text('To review')), findsWidgets);
+    expect(inHistory(find.text('Kept by you')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('filter actor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agents').last);
+    await tester.pumpAndSettle();
+    expect(kit.fake.historyAsked.last.agents, isTrue);
+    expect(inHistory(find.text('Edited text on “Budget”')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('filter to review')));
+    await tester.pumpAndSettle();
+    expect(kit.fake.historyAsked.last.toReview, isTrue);
+    expect(inHistory(find.text('Changed a cell')), findsNothing);
+
+    await tester.tap(inHistory(find.byKey(const Key('history keep'))));
+    await tester.pumpAndSettle();
+    expect(kit.fake.kept, [
+      ['e2'],
+    ]);
+  });
+}

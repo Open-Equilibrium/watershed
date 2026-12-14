@@ -15,6 +15,7 @@ import '../rust/api/section.dart';
 import '../rust/api/source.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
+import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import 'agent_work.dart';
@@ -351,6 +352,55 @@ class WorkspaceState {
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
+  final reviews = ValueNotifier<List<BridgePending>>(const []);
+
+  Future<void> _readReviews() async {
+    final read = await workspace.toReview();
+    if (!_disposed) reviews.value = read;
+  }
+
+  Future<void> keep(List<String> actions) => track(_keep(actions));
+
+  Future<void> _keep(List<String> actions) async {
+    await _applied;
+    try {
+      await workspace.keep(actions: actions);
+    } on Object catch (error) {
+      report('Liquid did not keep this: $error');
+    }
+  }
+
+  Future<BridgeReverted?> revertChanges(
+    List<String> actions, {
+    bool explain = true,
+  }) => track(_revertChanges(actions, explain));
+
+  Future<BridgeReverted?> _revertChanges(
+    List<String> actions,
+    bool explain,
+  ) async {
+    await _applied;
+    final BridgeReverted reverted;
+    try {
+      reverted = await workspace.revert(actions: actions);
+    } on Object catch (error) {
+      report('Liquid did not revert this: $error');
+      return null;
+    }
+    if (reverted.purged) {
+      report('Its content was deleted for good, so it cannot be reverted.');
+    } else if (reverted.conflict && explain) {
+      report(switch (reverted.laterTitle) {
+        final title? =>
+          'It cannot be reverted cleanly: “$title” changed it later. '
+              'History can restore a version of the Page.',
+        null =>
+          'It cannot be reverted cleanly: a later change touched the same '
+              'thing. History can restore a version of the Page.',
+      });
+    }
+    return reverted;
+  }
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
@@ -739,6 +789,10 @@ class WorkspaceState {
       const BridgeResource(kind: BridgeResourceKind.workspace),
       _Reread(_readNamed),
     );
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.reviews),
+      _Reread(_readReviews),
+    );
     final first = await workspace.query(query: query(BridgeQueryKind.areas));
     if (first.count == 0) {
       final private = await apply(
@@ -1100,6 +1154,7 @@ class WorkspaceState {
     apps.dispose();
     pageHistory.dispose();
     history.dispose();
+    reviews.dispose();
     named.dispose();
     folded.dispose();
     open.dispose();

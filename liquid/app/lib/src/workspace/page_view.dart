@@ -23,6 +23,7 @@ import 'math_block.dart';
 import 'explorer.dart';
 import 'page_delete.dart';
 import 'media_block.dart';
+import 'agent_review.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
 import 'app_block.dart';
@@ -82,6 +83,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
     onKeyEvent: (_, event) => _titleKey(event),
   );
   late final _views = PageViews(widget.state, widget.open.page)..start();
+  late final _review = widget.version
+      ? null
+      : (PageReview(widget.state, widget.open.page, widget.agents)
+          ..addListener(_reveal));
+  String? _revealed;
 
   final _scroll = ScrollController();
   static bool get _plain {
@@ -128,22 +134,57 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _title.dispose();
     _titleFocus.dispose();
     _views.caret.removeListener(_seek);
+    _review?.dispose();
     _scroll.dispose();
     _views.dispose();
     super.dispose();
   }
 
   Future<void> _seek() async {
-    final view = _views.caret.value?.view;
-    final count = _views.count ?? 0;
+    if (_views.caret.value?.view case final view?) await _scrollTo(view);
+  }
+
+  Future<BuildContext?> _scrollTo(String view) async {
     for (var tries = 0; tries < 50; tries++) {
-      if (view == null || !mounted || !_scroll.hasClients || count == 0) return;
-      if (_views.keyFor(view).currentContext != null) return;
+      final count = _views.count ?? 0;
+      if (!mounted || !_scroll.hasClients || count == 0) return null;
+      if (_views.keyFor(view).currentContext case final shown?) return shown;
       final index = _views.indexOf(view);
-      if (index == null) return;
-      final position = _scroll.position;
-      _scroll.jumpTo(position.maxScrollExtent * index / count);
+      if (index == null) return null;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent * index / count);
       await WidgetsBinding.instance.endOfFrame;
+    }
+    return null;
+  }
+
+  @override
+  void didUpdateWidget(WorkspacePage old) {
+    super.didUpdateWidget(old);
+    _review?.agents = widget.agents;
+  }
+
+  Future<void> _reveal() async {
+    final review = _review;
+    final action = review?.shown?.action;
+    if (review == null || action == null || action == _revealed) return;
+    _revealed = action;
+    final block = review.marks.marks
+        .where((mark) => mark.action == action)
+        .firstOrNull
+        ?.block;
+    if (block == null) return;
+    final count = _views.count ?? 0;
+    String? view;
+    for (var index = 0; index < count; index++) {
+      if (_views.at(index) case final shown? when shown.block == block) {
+        view = shown.id;
+        break;
+      }
+    }
+    if (view == null) return;
+    final shown = await _scrollTo(view);
+    if (shown != null && shown.mounted) {
+      await Scrollable.ensureVisible(shown, alignment: 0.3);
     }
   }
 
@@ -351,7 +392,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget _marked(BridgeView view, Widget child) {
     final marks = widget.marks;
-    if (!widget.version || marks == null) return child;
+    if (!widget.version) return ReviewMarked(block: view.block, child: child);
+    if (marks == null) return child;
     final ws = context.ws;
     final returning = marks.returning.contains(view.block);
     final changing = marks.changing.contains(view.block);
@@ -456,7 +498,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
         _firstAdopted = true;
       },
     );
-    return Column(
+    final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!widget.version)
@@ -470,6 +512,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     onArrange: () => _views.arranging.value = true,
                   ),
           ),
+        if (_review case final review?) ReviewBanner(review: review),
         ValueListenableBuilder(
           valueListenable: widget.state.problem,
           builder: (context, problem, _) => problem == null
@@ -482,140 +525,149 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 ),
         ),
         Expanded(
-          child: _withFullBoard(
-            ListenableBuilder(
-              listenable: Listenable.merge([
-                _views,
-                _views.ready,
-                _views.arranging,
-              ]),
-              builder: (context, _) => CustomScrollView(
-                controller: _scroll,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      WsMetrics.space7,
-                      28,
-                      WsMetrics.space7,
-                      WsMetrics.space4,
-                    ),
-                    sliver: SliverToBoxAdapter(
-                      child: _column(
-                        maxWidth: _views.arranged || _views.arranging.value
-                            ? arrangedWidth
-                            : readingWidth,
-                        _titled(
-                          context,
-                          TextField(
-                            key: const Key('page-title'),
-                            controller: _title.take(),
-                            focusNode: _titleFocus,
-                            maxLines: null,
-                            keyboardType: TextInputType.text,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(
-                                RegExp(r'[\n\r]'),
-                                replacementString: ' ',
-                              ),
-                            ],
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsDisplay,
-                              height: WsMetrics.lhDisplay / WsMetrics.fsDisplay,
-                              fontWeight: WsMetrics.fwBold,
-                              color: ws.text,
-                            ),
-                            decoration: InputDecoration.collapsed(
-                              hintText: untitled,
-                              hintStyle: TextStyle(color: ws.textFaint),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      WsMetrics.space7,
-                      0,
-                      WsMetrics.space7,
-                      WsMetrics.space8,
-                    ),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        if (_views.count == 0)
-                          SliverToBoxAdapter(
-                            key: const ValueKey('first line'),
-                            child: _column(
-                              BlankLineInk(views: _views, child: firstLine),
-                            ),
-                          ),
-                        if (_views.arranged || _views.arranging.value)
-                          ArrangedPage(
-                            key: const ValueKey('arranged'),
-                            views: _views,
-                            block: _block,
-                          )
-                        else
-                          SliverList.builder(
-                            key: const ValueKey('Blocks'),
-                            itemCount: _views.count ?? 0,
-                            findChildIndexCallback: (key) =>
-                                _views.indexOf((key as ValueKey<String>).value),
-                            itemBuilder: (context, index) {
-                              final view = _views.at(index);
-                              if (view == null) {
-                                return const SizedBox(
-                                  height: WsMetrics.lhProse,
-                                );
-                              }
-                              return _Floor(
-                                key: ValueKey(view.id),
-                                floor: _views.floorOf(view.id) ?? 0,
-                                onHeight: (height) =>
-                                    _views.measured(view.id, height),
-                                onAttach: (box) => _views.placed(view.id, box),
-                                onDetach: (box) =>
-                                    _views.unplaced(view.id, box),
-                                child: ValueListenableBuilder(
-                                  valueListenable: _views.blockRange,
-                                  builder: (context, _, child) => ColoredBox(
-                                    color: _views.inRange(view.id)
-                                        ? ws.selected
-                                        : const Color(0x00000000),
-                                    child: child,
-                                  ),
-                                  child: _block(
-                                    view,
-                                    index,
-                                    wide: false,
-                                    flow: true,
-                                    keyed: false,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!(_views.arranged || _views.arranging.value))
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: GestureDetector(
-                        key: const Key('page-tail'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _tailTapped,
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          child: Stack(
+            children: [
+              Positioned.fill(child: _content(ws, firstLine)),
+              if (_review case final review?)
+                Positioned(
+                  left: WsMetrics.space5,
+                  right: WsMetrics.space5,
+                  bottom: WsMetrics.space5,
+                  child: Center(child: ReviewBar(review: review)),
+                ),
+            ],
           ),
         ),
       ],
     );
+    return switch (_review) {
+      final review? => ReviewScope(review: review, child: page),
+      null => page,
+    };
   }
+
+  Widget _content(WsPalette ws, Widget firstLine) => _withFullBoard(
+    ListenableBuilder(
+      listenable: Listenable.merge([_views, _views.ready, _views.arranging]),
+      builder: (context, _) => CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              WsMetrics.space7,
+              28,
+              WsMetrics.space7,
+              WsMetrics.space4,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: _column(
+                maxWidth: _views.arranged || _views.arranging.value
+                    ? arrangedWidth
+                    : readingWidth,
+                _titled(
+                  context,
+                  TextField(
+                    key: const Key('page-title'),
+                    controller: _title.take(),
+                    focusNode: _titleFocus,
+                    maxLines: null,
+                    keyboardType: TextInputType.text,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.deny(
+                        RegExp(r'[\n\r]'),
+                        replacementString: ' ',
+                      ),
+                    ],
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsDisplay,
+                      height: WsMetrics.lhDisplay / WsMetrics.fsDisplay,
+                      fontWeight: WsMetrics.fwBold,
+                      color: ws.text,
+                    ),
+                    decoration: InputDecoration.collapsed(
+                      hintText: untitled,
+                      hintStyle: TextStyle(color: ws.textFaint),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              WsMetrics.space7,
+              0,
+              WsMetrics.space7,
+              WsMetrics.space8,
+            ),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                if (_views.count == 0)
+                  SliverToBoxAdapter(
+                    key: const ValueKey('first line'),
+                    child: _column(
+                      BlankLineInk(views: _views, child: firstLine),
+                    ),
+                  ),
+                if (_views.arranged || _views.arranging.value)
+                  ArrangedPage(
+                    key: const ValueKey('arranged'),
+                    views: _views,
+                    block: _block,
+                  )
+                else
+                  SliverList.builder(
+                    key: const ValueKey('Blocks'),
+                    itemCount: _views.count ?? 0,
+                    findChildIndexCallback: (key) =>
+                        _views.indexOf((key as ValueKey<String>).value),
+                    itemBuilder: (context, index) {
+                      final view = _views.at(index);
+                      if (view == null) {
+                        return const SizedBox(height: WsMetrics.lhProse);
+                      }
+                      return _Floor(
+                        key: ValueKey(view.id),
+                        floor: _views.floorOf(view.id) ?? 0,
+                        onHeight: (height) => _views.measured(view.id, height),
+                        onAttach: (box) => _views.placed(view.id, box),
+                        onDetach: (box) => _views.unplaced(view.id, box),
+                        child: ValueListenableBuilder(
+                          valueListenable: _views.blockRange,
+                          builder: (context, _, child) => ColoredBox(
+                            color: _views.inRange(view.id)
+                                ? ws.selected
+                                : const Color(0x00000000),
+                            child: child,
+                          ),
+                          child: _block(
+                            view,
+                            index,
+                            wide: false,
+                            flow: true,
+                            keyed: false,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          if (!(_views.arranged || _views.arranging.value))
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: GestureDetector(
+                key: const Key('page-tail'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _tailTapped,
+                child: const SizedBox.expand(),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Floor extends SingleChildRenderObjectWidget {

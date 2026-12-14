@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
+import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
@@ -613,6 +614,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                   ),
                                 ),
                               ),
+                            ReviewRemoved(table: _block),
                           ],
                         ),
                       ),
