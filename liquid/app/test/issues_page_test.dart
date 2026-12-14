@@ -429,6 +429,21 @@ void main() {
     expectOne(find.text('Lost draft'));
   });
 
+  test('saved views from before the name rules stay, and only a repeated or '
+      'empty name is dropped', () {
+    final long = 'L' * 90;
+    issueViews.restore({
+      'views': [
+        for (final name in [long, 'Mine', 'mine', 'Mine', ' '])
+          {'name': name, 'filters': const <String, Object?>{}},
+      ],
+    });
+    expect(
+      [for (final view in issueViews.value) view.name],
+      [long, 'Mine', 'mine'],
+    );
+  });
+
   testWidgets('the tracker filter lists each tracker host, keeps one that is '
       'not set up out of reach, and asks T3 for that host alone', (
     tester,

@@ -166,7 +166,10 @@ class IssueViews extends ValueNotifier<List<IssueView>> {
               if (view['name'] case final String name)
                 (name: name, filters: _filtersOf(view['filters'])),
         ].fold<List<IssueView>>([], (kept, view) {
-          if (issueViewNameProblem(view.name, kept) == null) kept.add(view);
+          if (view.name.trim().isNotEmpty &&
+              kept.every((held) => held.name != view.name)) {
+            kept.add(view);
+          }
           return kept;
         });
     remembered = _filtersOf(json?['filters']);
