@@ -16,7 +16,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
+import 'app_embed.dart';
 import 'chat_settings.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
@@ -289,6 +291,7 @@ class _ChatViewState extends State<ChatView> {
                                       null => ItemTile(
                                         item: item,
                                         state: state,
+                                        workspace: widget.cards?.workspace,
                                       ),
                                     },
                                   },
@@ -695,12 +698,41 @@ String _approvalTitle(String kind) => switch (kind) {
 };
 
 class ItemTile extends StatelessWidget {
-  const ItemTile({super.key, required this.item, required this.state});
+  const ItemTile({
+    super.key,
+    required this.item,
+    required this.state,
+    this.workspace,
+  });
 
   final ItemView item;
   final SessionState state;
+  final WorkspaceState? workspace;
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
+
+  Widget _markdown(String text) {
+    final workspace = this.workspace;
+    return MarkdownView(
+      text: text,
+      chat: true,
+      embed: workspace == null
+          ? null
+          : (page, block, link) => AppEmbed(
+              state: workspace,
+              page: page,
+              block: block,
+              link: link,
+            ),
+      openPage: workspace == null
+          ? null
+          : (page) {
+              if (!workspace.openPageById(page)) {
+                workspace.report('This Page is no longer in the Workspace.');
+              }
+            },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -728,7 +760,7 @@ class ItemTile extends StatelessWidget {
                   color: ws.textMuted,
                 ),
               ),
-              MarkdownView(text: sent, chat: true),
+              _markdown(sent),
             ],
           );
         }
@@ -780,7 +812,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.assistantMessage => _HoverActions(
             end: false,
-            message: MarkdownView(text: text, chat: true),
+            message: _markdown(text),
             actions: [
               GhostButton(
                 label: 'Copy message',

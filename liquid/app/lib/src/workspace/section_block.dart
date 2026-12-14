@@ -748,9 +748,7 @@ class SectionBlockState extends State<SectionBlock> {
         items.any((item) => item.kind != BridgePastedKind.paragraph)) {
       return _pasteBlocks(editor, text);
     }
-    final page = text.trim().startsWith(pageLink)
-        ? text.trim().substring(pageLink.length)
-        : null;
+    final page = liquidReference(text.trim())?.page;
     editor.paste(
       text,
       linkTitle:
@@ -852,8 +850,8 @@ class SectionBlockState extends State<SectionBlock> {
   }
 
   void _openLink(String url) {
-    if (url.startsWith(pageLink)) {
-      if (!_state.openPageById(url.substring(pageLink.length))) {
+    if (liquidReference(url) case (:final page, block: _)) {
+      if (!_state.openPageById(page)) {
         _state.report('This Page is no longer in the Workspace.');
       }
       return;
