@@ -443,11 +443,15 @@ impl<S: Store> Workspace<S> {
                 redact.extend(redacted(kept, &gone, &marks, created));
             }
         }
+        let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
         let skipped: &[Document] = if removed { &gone } else { &[] };
         let forgotten = self.forgotten(candidates, skipped)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
+        if reviewed {
+            changed.push(Changed::Reviews);
+        }
         let mut index = Vec::new();
         if let Purge::Page(page) = target {
             index.extend(self.unindexed_page(page)?);

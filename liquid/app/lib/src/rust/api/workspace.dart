@@ -1159,6 +1159,7 @@ enum BridgeResourceKind {
   automations,
   roles,
   proposals,
+  reviews,
 }
 
 class BridgeShown {

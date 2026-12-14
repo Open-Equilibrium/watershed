@@ -8,7 +8,7 @@ use liquid_core::{
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 
 const SCHEMA: &str = "
     CREATE TABLE chunks (
@@ -34,6 +34,14 @@ const ACTION_DOCUMENTS: &str = "
 
 const ACTION_DOCUMENT_SEQ: &str =
     "CREATE INDEX IF NOT EXISTS action_documents_by_seq ON action_documents (seq);";
+
+const REVIEWS: &str = "
+    CREATE TABLE IF NOT EXISTS reviews (
+        seq INTEGER PRIMARY KEY,
+        action TEXT NOT NULL UNIQUE,
+        hidden INTEGER NOT NULL DEFAULT 0
+    );
+";
 
 const ATTACHMENTS: &str = "
     CREATE TABLE parts (
@@ -127,10 +135,13 @@ impl Sqlite {
             )
             .map_err(failed)?;
         let create = match version {
-            0 => format!("{SCHEMA} {ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
-            1 => format!("{ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
-            2 => format!("{ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ}"),
-            3 => ACTION_DOCUMENT_SEQ.to_string(),
+            0 => {
+                format!("{SCHEMA} {ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ} {REVIEWS}")
+            }
+            1 => format!("{ATTACHMENTS} {ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ} {REVIEWS}"),
+            2 => format!("{ACTION_DOCUMENTS} {ACTION_DOCUMENT_SEQ} {REVIEWS}"),
+            3 => format!("{ACTION_DOCUMENT_SEQ} {REVIEWS}"),
+            4 => REVIEWS.to_string(),
             VERSION => String::new(),
             newer => {
                 return Err(Error::Storage(format!(
@@ -147,6 +158,9 @@ impl Sqlite {
             .map_err(failed)?;
         if (1..=2).contains(&version) {
             index_actions(&transaction)?;
+        }
+        if (1..VERSION).contains(&version) {
+            index_reviews(&transaction)?;
         }
         transaction
             .execute_batch(&format!("PRAGMA user_version = {VERSION};"))
@@ -220,6 +234,79 @@ fn index_actions(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
             continue;
         };
         index_documents(transaction, seq, &action)?;
+    }
+    Ok(())
+}
+
+fn index_reviews(transaction: &rusqlite::Transaction<'_>) -> Result<(), Error> {
+    transaction
+        .execute("DELETE FROM reviews", [])
+        .map_err(failed)?;
+    let mut query = transaction
+        .prepare("SELECT seq, record FROM actions ORDER BY seq")
+        .map_err(failed)?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    for row in rows {
+        let (seq, record) = row.map_err(failed)?;
+        let Ok(action) = serde_json::from_str::<Action>(&record) else {
+            continue;
+        };
+        let mut gone = false;
+        for (document, _) in &action.changes {
+            gone |= !transaction
+                .prepare_cached("SELECT EXISTS (SELECT 1 FROM chunks WHERE document = ?1)")
+                .and_then(|mut exists| {
+                    exists.query_row([document.key()], |row| row.get::<_, bool>(0))
+                })
+                .map_err(failed)?;
+        }
+        if gone {
+            continue;
+        }
+        review(transaction, seq, &action, &[])?;
+    }
+    Ok(())
+}
+
+fn review(
+    transaction: &rusqlite::Transaction<'_>,
+    seq: i64,
+    action: &Action,
+    redact: &[Action],
+) -> Result<(), Error> {
+    for id in redact
+        .iter()
+        .map(|redacted| &redacted.id)
+        .chain(liquid_core::settled(action))
+    {
+        transaction
+            .prepare_cached("DELETE FROM reviews WHERE action = ?1")
+            .and_then(|mut delete| delete.execute([id.as_str()]))
+            .map_err(failed)?;
+    }
+    let reverting = liquid_core::reverting(action, |id| {
+        let record: Option<String> = transaction
+            .prepare_cached("SELECT record FROM actions WHERE id = ?1")
+            .and_then(|mut select| select.query_row([id.as_str()], |row| row.get(0)))
+            .optional()
+            .map_err(failed)?;
+        Ok::<_, Error>(record.and_then(|record| serde_json::from_str::<Action>(&record).ok()))
+    })?;
+    for (id, hidden) in reverting {
+        transaction
+            .prepare_cached("UPDATE reviews SET hidden = ?2 WHERE action = ?1")
+            .and_then(|mut update| update.execute(params![id.as_str(), hidden]))
+            .map_err(failed)?;
+    }
+    if liquid_core::reviewable(action) {
+        transaction
+            .prepare_cached("INSERT INTO reviews (seq, action) VALUES (?1, ?2)")
+            .and_then(|mut insert| insert.execute(params![seq, action.id.as_str()]))
+            .map_err(failed)?;
     }
     Ok(())
 }
@@ -358,6 +445,7 @@ impl Store for Sqlite {
             .map_err(failed)?;
         let seq = transaction.last_insert_rowid();
         index_documents(&transaction, seq, commit.action)?;
+        review(&transaction, seq, commit.action, &commit.redact)?;
         let erased = !commit.redact.is_empty()
             || commit
                 .writes
@@ -394,6 +482,20 @@ impl Store for Sqlite {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         history_page(&self.connection, Some(documents), before, limit, false)
+    }
+
+    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+        let mut query = self
+            .connection
+            .prepare_cached(
+                "SELECT actions.record FROM reviews JOIN actions ON actions.seq = reviews.seq \
+                 WHERE reviews.hidden = 0 ORDER BY reviews.seq DESC",
+            )
+            .map_err(failed)?;
+        let records = query
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(failed)?;
+        decoded(records, usize::MAX, false)
     }
 
     fn history_strict(

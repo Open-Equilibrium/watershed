@@ -619,7 +619,16 @@ extension _TableBlockGrid on _TableBlockState {
                               color: ws.accent.withValues(alpha: 0.06),
                               border: Border.all(color: ws.accent, width: 2),
                             )
-                          : _cells.mark(context, rowIndex, index),
+                          : _cells.mark(context, rowIndex, index) ??
+                                (row == null || index >= fields.length
+                                    ? null
+                                    : reviewCellMark(
+                                        context,
+                                        _block,
+                                        row.id,
+                                        fields[index].id,
+                                        index,
+                                      )),
                       picking: (index) =>
                           _cells.picking &&
                           _cells.selected == (rowIndex, index),
@@ -648,7 +657,7 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           );
                         }
-                        return Align(
+                        final shownCell = Align(
                           alignment: switch (field.kind) {
                             BridgeFieldKind.number ||
                             BridgeFieldKind.formula => Alignment.centerRight,
@@ -663,6 +672,15 @@ extension _TableBlockGrid on _TableBlockState {
                                 : _cells.uploadsOf(row.id, field.id),
                           ),
                         );
+                        return row == null
+                            ? shownCell
+                            : reviewedCell(
+                                context,
+                                _block,
+                                row.id,
+                                field.id,
+                                shownCell,
+                              );
                       },
                     ),
                   );

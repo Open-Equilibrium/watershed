@@ -54,6 +54,9 @@ pub enum Operation {
         #[serde(default)]
         targets: Vec<String>,
     },
+    Keep {
+        kept: Vec<ActionId>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

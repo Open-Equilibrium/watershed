@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ids`, `of`, `of`, `role_name`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -47,6 +47,8 @@ class BridgeEntry {
   final String? deletedTable;
   final String? deletedPage;
   final String? deletedSource;
+  final bool toReview;
+  final BridgeActor? keptBy;
 
   const BridgeEntry({
     required this.actions,
@@ -63,6 +65,8 @@ class BridgeEntry {
     this.deletedTable,
     this.deletedPage,
     this.deletedSource,
+    required this.toReview,
+    this.keptBy,
   });
 
   @override
@@ -80,7 +84,9 @@ class BridgeEntry {
       purged.hashCode ^
       deletedTable.hashCode ^
       deletedPage.hashCode ^
-      deletedSource.hashCode;
+      deletedSource.hashCode ^
+      toReview.hashCode ^
+      keptBy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -100,7 +106,9 @@ class BridgeEntry {
           purged == other.purged &&
           deletedTable == other.deletedTable &&
           deletedPage == other.deletedPage &&
-          deletedSource == other.deletedSource;
+          deletedSource == other.deletedSource &&
+          toReview == other.toReview &&
+          keptBy == other.keptBy;
 }
 
 class BridgeEntryQuery {
@@ -109,6 +117,8 @@ class BridgeEntryQuery {
   final BridgeOrigin? origin;
   final String? before;
   final String? block;
+  final bool agents;
+  final bool toReview;
   final PlatformInt64 limit;
 
   const BridgeEntryQuery({
@@ -117,6 +127,8 @@ class BridgeEntryQuery {
     this.origin,
     this.before,
     this.block,
+    required this.agents,
+    required this.toReview,
     required this.limit,
   });
 
@@ -127,6 +139,8 @@ class BridgeEntryQuery {
       origin.hashCode ^
       before.hashCode ^
       block.hashCode ^
+      agents.hashCode ^
+      toReview.hashCode ^
       limit.hashCode;
 
   @override
@@ -139,6 +153,8 @@ class BridgeEntryQuery {
           origin == other.origin &&
           before == other.before &&
           block == other.block &&
+          agents == other.agents &&
+          toReview == other.toReview &&
           limit == other.limit;
 }
 
@@ -190,6 +206,41 @@ class BridgeObjectChange {
 
 enum BridgeOrigin { app, api, automation, cli }
 
+class BridgePending {
+  final String action;
+  final PlatformInt64 at;
+  final BridgeActor actor;
+  final String title;
+  final List<String> pages;
+
+  const BridgePending({
+    required this.action,
+    required this.at,
+    required this.actor,
+    required this.title,
+    required this.pages,
+  });
+
+  @override
+  int get hashCode =>
+      action.hashCode ^
+      at.hashCode ^
+      actor.hashCode ^
+      title.hashCode ^
+      pages.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePending &&
+          runtimeType == other.runtimeType &&
+          action == other.action &&
+          at == other.at &&
+          actor == other.actor &&
+          title == other.title &&
+          pages == other.pages;
+}
+
 class BridgeReverted {
   final String? action;
   final bool conflict;
@@ -223,6 +274,61 @@ class BridgeReverted {
           purged == other.purged &&
           laterAction == other.laterAction &&
           laterTitle == other.laterTitle;
+}
+
+class BridgeReviewMark {
+  final BridgeReviewMarkKind kind;
+  final String action;
+  final String block;
+  final String? row;
+  final String? field;
+
+  const BridgeReviewMark({
+    required this.kind,
+    required this.action,
+    required this.block,
+    this.row,
+    this.field,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      action.hashCode ^
+      block.hashCode ^
+      row.hashCode ^
+      field.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeReviewMark &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          action == other.action &&
+          block == other.block &&
+          row == other.row &&
+          field == other.field;
+}
+
+enum BridgeReviewMarkKind { block, row, cell, removed }
+
+class BridgeReviewMarks {
+  final String? created;
+  final List<BridgeReviewMark> marks;
+
+  const BridgeReviewMarks({this.created, required this.marks});
+
+  @override
+  int get hashCode => created.hashCode ^ marks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeReviewMarks &&
+          runtimeType == other.runtimeType &&
+          created == other.created &&
+          marks == other.marks;
 }
 
 class BridgeVersion {

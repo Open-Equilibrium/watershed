@@ -859,6 +859,7 @@ pub enum Changed {
     Automations,
     Roles,
     Proposals,
+    Reviews,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

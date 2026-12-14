@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -709,6 +711,7 @@ class _AreaState extends State<_Area> {
                     nests: nests,
                     expanded: _expanded.contains(page.id),
                     selected: page.id == open,
+                    reviews: widget.state.reviews,
                     onOpen: () => widget.state.open.value = OpenPage(
                       widget.area.id,
                       page.id,
@@ -761,6 +764,7 @@ class _PageRow extends StatelessWidget {
     required this.nests,
     required this.expanded,
     required this.selected,
+    required this.reviews,
     required this.onOpen,
     required this.onToggle,
     required this.onAddInside,
@@ -777,6 +781,7 @@ class _PageRow extends StatelessWidget {
   final bool nests;
   final bool expanded;
   final bool selected;
+  final ValueListenable<List<BridgePending>> reviews;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
   final VoidCallback onAddInside;
@@ -877,6 +882,39 @@ class _PageRow extends StatelessWidget {
                 height: WsMetrics.lhSide / WsMetrics.fsSide,
               ),
             ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: reviews,
+            builder: (context, pending, _) {
+              final count = pending
+                  .where((item) => item.pages.contains(page.id))
+                  .length;
+              if (count == 0) return const SizedBox.shrink();
+              return Semantics(
+                key: ValueKey('review count ${page.id}'),
+                label:
+                    '$count agent ${count == 1 ? 'change' : 'changes'} to review',
+                child: ExcludeSemantics(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18),
+                    height: 18,
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ws.accent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsSmall,
+                        color: ws.onAccent,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           _AddInside(shown: shown, onAdd: onAddInside),
           menu,

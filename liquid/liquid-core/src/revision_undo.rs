@@ -267,7 +267,8 @@ impl<S: Store> Workspace<S> {
         recorded: Recorded,
         before: Vec<(crate::Found, String)>,
     ) -> Result<Applied, Error> {
-        let (changed, index) = self.reindex(documents, before)?;
+        let (mut changed, index) = self.reindex(documents, before)?;
+        changed.push(crate::Changed::Reviews);
         self.record_with(action, &[], Vec::new(), index, recorded)?;
         Ok(Applied {
             action: id,
@@ -354,7 +355,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         let target = self.own_newest_first(actor, |action, undone, kept, _| {
-            if undone.contains(&action.id) {
+            if undone.contains(&action.id) || matches!(action.operation, Operation::Keep { .. }) {
                 return Visit::Next;
             }
             if !kept {

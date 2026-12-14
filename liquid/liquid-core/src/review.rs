@@ -1,0 +1,236 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::model::{BLOCKS, DELETED, PAGES};
+use crate::revision_changes::{object, paths};
+
+const ROWS: &str = "rows";
+const CELLS: &str = "cells";
+use crate::store::Store;
+use crate::workspace::Workspace;
+use crate::{
+    Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, Origin, PageId, RowId,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReviewState {
+    ToReview,
+    Kept(Actor),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pending {
+    pub action: ActionId,
+    pub at: i64,
+    pub actor: Actor,
+    pub title: String,
+    pub pages: Vec<PageId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReviewMarks {
+    pub created: Option<ActionId>,
+    pub blocks: Vec<(BlockId, ActionId)>,
+    pub rows: Vec<(BlockId, RowId, ActionId)>,
+    pub cells: Vec<(BlockId, RowId, FieldId, ActionId)>,
+    pub removed: Vec<(BlockId, ActionId)>,
+}
+
+pub fn by_agent(actor: &Actor) -> bool {
+    match actor {
+        Actor::Agent { .. } => true,
+        Actor::App { caller, .. } => by_agent(caller),
+        Actor::Person(_) | Actor::Automation(_) => false,
+    }
+}
+
+pub fn reviewable(action: &Action) -> bool {
+    by_agent(&action.actor)
+        && action.approver.is_none()
+        && !action.changes.is_empty()
+        && matches!(
+            action.operation,
+            Operation::Mutation(_) | Operation::App { .. }
+        )
+}
+
+pub fn settled(action: &Action) -> &[ActionId] {
+    match &action.operation {
+        Operation::Keep { kept } => kept,
+        _ => &[],
+    }
+}
+
+pub fn reverting<E>(
+    action: &Action,
+    mut load: impl FnMut(&ActionId) -> Result<Option<Action>, E>,
+) -> Result<Vec<(ActionId, bool)>, E> {
+    let Operation::Revert { reverted, .. } = &action.operation else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    let mut open: Vec<(ActionId, bool)> = reverted.iter().map(|id| (id.clone(), true)).collect();
+    while let Some((id, hidden)) = open.pop() {
+        match load(&id)? {
+            Some(Action {
+                operation: Operation::Revert { reverted, .. },
+                ..
+            }) => open.extend(reverted.into_iter().map(|id| (id, !hidden))),
+            _ => found.push((id, hidden)),
+        }
+    }
+    Ok(found)
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn to_review(&mut self) -> Result<Vec<Pending>, Error> {
+        let titles = self.page_titles()?;
+        let known = HashMap::new();
+        let mut pending = Vec::new();
+        for action in self.store.reviews()? {
+            let mut pages: Vec<PageId> = Vec::new();
+            for (document, _) in &action.changes {
+                let shown = match document {
+                    Document::Page(page) => vec![page.clone()],
+                    Document::Table(table) => self
+                        .table_views(table)
+                        .map(|views| views.into_iter().map(|(page, _)| page).collect())
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                for page in shown {
+                    if titles.contains_key(&page) && !pages.contains(&page) {
+                        pages.push(page);
+                    }
+                }
+            }
+            pending.push(Pending {
+                title: self.title(&action.operation, &titles, &known),
+                action: action.id,
+                at: action.at,
+                actor: action.actor,
+                pages,
+            });
+        }
+        Ok(pending)
+    }
+
+    pub fn review_marks(&mut self, page: &PageId) -> Result<ReviewMarks, Error> {
+        let mut documents = self.page_documents(page)?;
+        documents.push(Document::Area(self.area_of(page)?));
+        let mut marks = ReviewMarks::default();
+        let mut seen: HashSet<(&str, String, String, String)> = HashSet::new();
+        for action in self.store.reviews()? {
+            for (document, hash) in &action.changes {
+                if !documents.contains(document) {
+                    continue;
+                }
+                let doc = self.doc(document)?;
+                let (_, paths) = paths(doc, hash);
+                let id = &action.id;
+                let added: HashSet<(&str, &str)> = paths
+                    .iter()
+                    .filter_map(|path| match path.as_slice() {
+                        [blocks, table, rows, row] if blocks == BLOCKS && rows == ROWS => {
+                            Some((table.as_str(), row.as_str()))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                for path in &paths {
+                    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+                    match (document, path.as_slice()) {
+                        (Document::Area(_), [PAGES, created])
+                            if *created == page.as_str() && marks.created.is_none() =>
+                        {
+                            marks.created = Some(id.clone());
+                        }
+                        (Document::Page(_), [BLOCKS, block, ..])
+                            if seen.insert((
+                                "block",
+                                block.to_string(),
+                                String::new(),
+                                String::new(),
+                            )) =>
+                        {
+                            marks.blocks.push((BlockId::stored(block), id.clone()));
+                        }
+                        (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
+                            let live = object(doc, &[BLOCKS, table, ROWS, row]).is_some();
+                            let key = |kind, field: &str| {
+                                (kind, table.to_string(), row.to_string(), field.to_string())
+                            };
+                            match rest {
+                                [] | [DELETED] if !live => {
+                                    if seen.insert(key("removed", "")) {
+                                        marks.removed.push((BlockId::stored(table), id.clone()));
+                                    }
+                                }
+                                [] => {
+                                    if seen.insert(key("row", "")) {
+                                        marks.rows.push((
+                                            BlockId::stored(table),
+                                            RowId::stored(row),
+                                            id.clone(),
+                                        ));
+                                    }
+                                }
+                                [CELLS, field, ..]
+                                    if !added.contains(&(*table, *row))
+                                        && seen.insert(key("cell", field)) =>
+                                {
+                                    marks.cells.push((
+                                        BlockId::stored(table),
+                                        RowId::stored(row),
+                                        FieldId::stored(field),
+                                        id.clone(),
+                                    ));
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Ok(marks)
+    }
+
+    pub fn keep(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<crate::Applied, Error> {
+        let permission = self.permit(actor)?;
+        let pending: HashSet<ActionId> = self
+            .store
+            .reviews()?
+            .into_iter()
+            .map(|action| action.id)
+            .collect();
+        let mut kept: Vec<ActionId> = Vec::new();
+        for id in ids {
+            if pending.contains(id) && !kept.contains(id) {
+                kept.push(id.clone());
+            }
+        }
+        if kept.is_empty() {
+            return Err(Error::NoChange);
+        }
+        let id = ActionId::new()?;
+        let action = Action {
+            id: id.clone(),
+            actor: actor.clone(),
+            origin: Origin::Ui,
+            permission,
+            operation: Operation::Keep { kept },
+            changes: Vec::new(),
+            heads: Vec::new(),
+            at: 0,
+            approver: None,
+        };
+        self.record(action, &[], Vec::new(), Vec::new())?;
+        Ok(crate::Applied {
+            action: id,
+            created: None,
+            changed: vec![crate::Changed::Reviews],
+            ran: Vec::new(),
+        })
+    }
+}

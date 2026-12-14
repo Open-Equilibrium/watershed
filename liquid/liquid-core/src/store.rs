@@ -33,6 +33,7 @@ pub trait Store {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
+    fn reviews(&mut self) -> Result<Vec<Action>, Error>;
     fn history_of(
         &mut self,
         documents: &[Document],
@@ -72,6 +73,7 @@ pub trait Store {
 pub struct MemoryStore {
     chunks: HashMap<Document, Vec<Vec<u8>>>,
     actions: Vec<Action>,
+    reviews: Vec<(ActionId, bool)>,
     uploads: HashMap<String, Vec<Vec<u8>>>,
     attachments: HashMap<AttachmentId, (u64, Vec<Vec<u8>>)>,
     device: Vec<(String, String)>,
@@ -150,6 +152,25 @@ impl Store for MemoryStore {
                 *kept = redacted.clone();
             }
         }
+        let settled: Vec<&ActionId> = commit
+            .redact
+            .iter()
+            .map(|redacted| &redacted.id)
+            .chain(crate::settled(commit.action))
+            .collect();
+        self.reviews.retain(|(id, _)| !settled.contains(&id));
+        let actions = &self.actions;
+        let reverting = crate::reverting(commit.action, |id| {
+            Ok::<_, Error>(actions.iter().find(|action| action.id == *id).cloned())
+        })?;
+        for (id, hidden) in reverting {
+            if let Some(entry) = self.reviews.iter_mut().find(|(pending, _)| *pending == id) {
+                entry.1 = hidden;
+            }
+        }
+        if crate::reviewable(commit.action) {
+            self.reviews.push((commit.action.id.clone(), false));
+        }
         self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
         Ok(())
@@ -157,6 +178,16 @@ impl Store for MemoryStore {
 
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
         self.write_chunks(writes)
+    }
+
+    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+        Ok(self
+            .actions
+            .iter()
+            .rev()
+            .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
+            .cloned()
+            .collect())
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {

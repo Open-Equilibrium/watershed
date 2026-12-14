@@ -23,6 +23,8 @@ BridgeEntry entry(
   String? deletedSource,
   BridgeActor actor = you,
   BridgeActor? approver,
+  bool toReview = false,
+  BridgeActor? keptBy,
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
@@ -38,6 +40,8 @@ BridgeEntry entry(
   deletedTable: deletedTable,
   deletedPage: deletedPage,
   deletedSource: deletedSource,
+  toReview: toReview,
+  keptBy: keptBy,
 );
 
 Finder inHistory(Finder finder) =>

@@ -27,6 +27,11 @@ String dayOf(DateTime at, DateTime now) {
   return DateFormat.yMMMd('en_US').format(at);
 }
 
+String whenOf(int at) {
+  final time = DateTime.fromMillisecondsSinceEpoch(at);
+  return '${dayOf(time, DateTime.now())} ${DateFormat.Hm('en_US').format(time)}';
+}
+
 DateTime timeOf(BridgeEntry entry) =>
     DateTime.fromMillisecondsSinceEpoch(entry.at.toInt());
 
@@ -34,29 +39,28 @@ String actorName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
-) =>
-    switch (actor.kind) {
-      BridgeActorKind.person => 'You',
-      BridgeActorKind.automation =>
-        state.automations.value
-                .where((automation) => automation.id == actor.id)
-                .firstOrNull
-                ?.setup
-                .name ??
-            'An Automation',
-      BridgeActorKind.agent =>
-        '${actor.id == state.builtInAgent ? 'Liquid AI' : _agentName(agents, actor.id)} for you',
-    };
+) => switch (actor.kind) {
+  BridgeActorKind.person => 'You',
+  BridgeActorKind.automation =>
+    state.automations.value
+            .where((automation) => automation.id == actor.id)
+            .firstOrNull
+            ?.setup
+            .name ??
+        'An Automation',
+  BridgeActorKind.agent => '${agentName(state, actor, agents)} for you',
+};
 
-String _agentName(List<HostAgent> agents, String id) =>
-    agents.where((hosted) => hosted.agent.id == id).firstOrNull?.name ??
-    'An agent';
-
-String byLine(
+String agentName(
   WorkspaceState state,
-  BridgeEntry entry,
+  BridgeActor actor,
   List<HostAgent> agents,
-) {
+) => actor.id == state.builtInAgent
+    ? 'Liquid AI'
+    : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
+          'An agent';
+
+String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
   final by = actorName(state, entry.actor, agents);
   final approver = entry.approver;
   if (approver == null) return by;
@@ -98,6 +102,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
   int _changing = 0;
   String? _page;
   String? _automation;
+  bool _agents = false;
+  bool _toReview = false;
   BridgeOrigin? _origin;
   late HistoryShown? _block = widget.block?.block == null ? null : widget.block;
   bool _more = true;
@@ -123,6 +129,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
           automation: _automation,
           origin: _origin,
           block: _block?.block,
+          agents: _agents,
+          toReview: _toReview,
           before: fresh ? null : _entries.lastOrNull?.actions.last,
           limit: _limit,
         ),
@@ -216,19 +224,9 @@ class _HistoryDialogState extends State<HistoryDialog> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    final BridgeReverted reverted;
-    try {
-      reverted = await _state.workspace.revert(actions: entry.actions);
-    } on Object catch (error) {
-      _state.report('Liquid did not revert this: $error');
-      return;
-    }
-    if (!mounted) return;
-    if (reverted.purged) {
-      _state.report(
-        'Its content was deleted for good, so it cannot be reverted.',
-      );
-    } else if (reverted.conflict) {
+    final reverted = await _state.revertChanges(entry.actions, explain: false);
+    if (!mounted || reverted == null) return;
+    if (reverted.conflict) {
       await _conflict(entry, reverted);
       return;
     }
@@ -423,17 +421,47 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ),
         filter(
           'actor',
-          switch (_state.automations.value
-              .where((automation) => automation.id == _automation)
-              .firstOrNull) {
-            final automation? => automation.setup.name,
-            null => 'Anyone',
-          },
+          _agents
+              ? 'Agents'
+              : switch (_state.automations.value
+                    .where((automation) => automation.id == _automation)
+                    .firstOrNull) {
+                  final automation? => automation.setup.name,
+                  null => 'Anyone',
+                },
           [
-            (const Text('Anyone'), () => _automation = null),
+            (
+              const Text('Anyone'),
+              () {
+                _automation = null;
+                _agents = false;
+              },
+            ),
+            (
+              const Text('Agents'),
+              () {
+                _automation = null;
+                _agents = true;
+              },
+            ),
             for (final automation in _state.automations.value)
-              (Text(automation.setup.name), () => _automation = automation.id),
+              (
+                Text(automation.setup.name),
+                () {
+                  _automation = automation.id;
+                  _agents = false;
+                },
+              ),
           ],
+        ),
+        GhostButton(
+          key: const Key('filter to review'),
+          label: 'To review',
+          on: _toReview,
+          onPressed: () {
+            setState(() => _toReview = !_toReview);
+            unawaited(_read(fresh: true));
+          },
         ),
         filter(
           'origin',
@@ -492,6 +520,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           entry: entry,
           chosen: entry == _chosen,
           by: byLine(_state, entry, widget.agents),
+          review: _review(entry),
           onTap: () => _choose(entry),
         ),
       );
@@ -519,6 +548,19 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ),
       ],
     );
+  }
+
+  String? _review(BridgeEntry entry) => entry.toReview
+      ? 'To review'
+      : switch (entry.keptBy) {
+          final by? =>
+            'Kept by ${_lowerFirst(actorName(_state, by, widget.agents))}',
+          null => null,
+        };
+
+  Future<void> _keep(BridgeEntry entry) async {
+    await _state.keep(entry.actions);
+    if (mounted) await _read(fresh: true);
   }
 
   Widget _detail(BuildContext context) {
@@ -554,6 +596,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
       ),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', pageTitle.isEmpty ? untitled : pageTitle),
+      if (_review(entry) case final review?) ('Review', review),
     ];
     return ListView(
       key: const Key('history detail'),
@@ -588,6 +631,12 @@ class _HistoryDialogState extends State<HistoryDialog> {
                   : null,
               disabledReason: 'This change cannot be reverted',
             ),
+            if (entry.toReview)
+              PrimaryButton(
+                key: const Key('history keep'),
+                label: 'Keep',
+                onPressed: () => unawaited(_keep(entry)),
+              ),
           ],
         ),
         const SizedBox(height: WsMetrics.space5),
@@ -642,12 +691,14 @@ class _EntryRow extends StatelessWidget {
     required this.entry,
     required this.chosen,
     required this.by,
+    required this.review,
     required this.onTap,
   });
 
   final BridgeEntry entry;
   final bool chosen;
   final String by;
+  final String? review;
   final VoidCallback onTap;
 
   @override
@@ -704,6 +755,23 @@ class _EntryRow extends StatelessWidget {
                         ),
                       ),
                       if (entry.undone) Text('Undone', style: faint),
+                      if (review case final review?)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: entry.toReview ? ws.accentSubtle : ws.subtle,
+                            borderRadius: BorderRadius.circular(
+                              WsMetrics.radiusSm,
+                            ),
+                          ),
+                          child: Text(
+                            review,
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
+                              color: entry.toReview ? ws.accent : ws.textMuted,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ],

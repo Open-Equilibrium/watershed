@@ -101,6 +101,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> paths,
   });
 
+  Future<void> keep({required List<String> actions});
+
   Future<String?> liqNotice();
 
   Future<void> locateSource({required String sourceId, required String path});
@@ -169,6 +171,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeReverted> revert({required List<String> actions});
 
+  Future<BridgeReviewMarks> reviewMarks({required String page});
+
   Future<String> revokeAgentGrant({required String thread});
 
   Future<String> runAppAction({
@@ -218,6 +222,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<BridgeRan> test({required String automation});
+
+  Future<List<BridgePending>> toReview();
 
   Future<bool> undo();
 
