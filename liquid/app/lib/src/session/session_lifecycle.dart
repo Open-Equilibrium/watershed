@@ -24,7 +24,7 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  Future<void> open(String id, {String? address, required String root}) async {
+  Future<bool> open(String id, {String? address, required String root}) async {
     final switchRequest = ++_switchRequests;
     try {
       _attach(
@@ -33,8 +33,10 @@ extension SessionLifecycle on SessionState {
         address,
         root,
       );
+      return switchRequest == _switchRequests;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open the thread: $error');
+      return false;
     }
   }
 

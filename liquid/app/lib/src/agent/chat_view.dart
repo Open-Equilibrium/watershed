@@ -26,6 +26,7 @@ import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'plan_card.dart';
 import 'new_agent_page.dart';
+import 'sent_text.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
 
@@ -711,6 +712,16 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
+  void Function(String page)? get _openPage {
+    final workspace = this.workspace;
+    if (workspace == null) return null;
+    return (page) {
+      if (!workspace.openPageById(page)) {
+        workspace.report('This Page is no longer in the Workspace.');
+      }
+    };
+  }
+
   Widget _markdown(String text) {
     final workspace = this.workspace;
     return MarkdownView(
@@ -724,13 +735,7 @@ class ItemTile extends StatelessWidget {
               block: block,
               link: link,
             ),
-      openPage: workspace == null
-          ? null
-          : (page) {
-              if (!workspace.openPageById(page)) {
-                workspace.report('This Page is no longer in the Workspace.');
-              }
-            },
+      openPage: _openPage,
     );
   }
 
@@ -794,7 +799,7 @@ class ItemTile extends StatelessWidget {
                   color: ws.hover,
                   borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
                 ),
-                child: Text(text, style: prose),
+                child: SentText(text, style: prose, openPage: _openPage),
               ),
             ),
             actions: [

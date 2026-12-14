@@ -79,9 +79,9 @@ class AgentsState {
     }
   }
 
-  Future<void> show(HostAgent hosted, [String? thread]) async {
+  Future<bool> show(HostAgent hosted, [String? thread]) async {
     composing.value = false;
-    await _state.open(
+    return _state.open(
       thread ?? hosted.agent.thread,
       address: hosted.address,
       root: hosted.agent.root,
