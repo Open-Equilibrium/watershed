@@ -30,9 +30,15 @@ class MarkdownView extends StatefulWidget {
     required this.text,
     this.chat = false,
     this.onTask,
+    this.embed,
+    this.openPage,
   });
 
   final String text;
+
+  final Widget Function(String page, String block, Widget link)? embed;
+
+  final void Function(String page)? openPage;
 
   final bool chat;
 
@@ -60,8 +66,12 @@ class _MarkdownViewState extends State<MarkdownView> {
 
   TapGestureRecognizer? _open(String? url) {
     if (url == null) return null;
+    final page = liquidReference(url)?.page;
+    final open = widget.openPage;
     final tap = TapGestureRecognizer()
-      ..onTap = () => unawaited(Links.browse(url));
+      ..onTap = () => page != null && open != null
+          ? open(page)
+          : unawaited(Links.browse(url));
     _taps.add(tap);
     return tap;
   }
@@ -81,16 +91,19 @@ class _MarkdownViewState extends State<MarkdownView> {
         children: [
           for (final item in items)
             switch (item.kind) {
-              BridgePastedKind.paragraph => _line(
-                context,
+              BridgePastedKind.paragraph => _embedOr(
                 item.paragraph,
-                item.paragraph.style == BridgeTextStyle.numbered
-                    ? ++number
-                    : number = 0,
-                switch (item.paragraph.style) {
-                  BridgeTextStyle.todo || BridgeTextStyle.done => task++,
-                  _ => task,
-                },
+                _line(
+                  context,
+                  item.paragraph,
+                  item.paragraph.style == BridgeTextStyle.numbered
+                      ? ++number
+                      : number = 0,
+                  switch (item.paragraph.style) {
+                    BridgeTextStyle.todo || BridgeTextStyle.done => task++,
+                    _ => task,
+                  },
+                ),
               ),
               BridgePastedKind.code => _framed(
                 ws,
@@ -272,6 +285,20 @@ class _MarkdownViewState extends State<MarkdownView> {
               child: icon,
             ),
     );
+  }
+
+  Widget _embedOr(BridgeParagraph paragraph, Widget link) {
+    final embed = widget.embed;
+    if (embed == null ||
+        paragraph.style != BridgeTextStyle.paragraph ||
+        paragraph.runs.length != 1) {
+      return link;
+    }
+    final url = _url(paragraph.runs.single);
+    final reference = url == null ? null : liquidReference(url);
+    final block = reference?.block;
+    if (reference == null || block == null) return link;
+    return embed(reference.page, block, link);
   }
 
   static String? _url(BridgeRun run) => run.marks

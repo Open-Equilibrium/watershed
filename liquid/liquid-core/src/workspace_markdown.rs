@@ -96,6 +96,10 @@ fn value_text(value: &crate::Value) -> String {
 
 pub const PAGE_LINK: &str = "liquid://page/";
 
+pub fn block_link(page: &crate::PageId, block: &crate::BlockId) -> String {
+    format!("{PAGE_LINK}{page}/{block}")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarkdownFile {
     pub path: String,
@@ -606,6 +610,7 @@ impl<S: Store> Workspace<S> {
                 let Some(target) = url.strip_prefix(PAGE_LINK) else {
                     return url.to_string();
                 };
+                let target = target.split('/').next().unwrap_or(target);
                 match paths.iter().find(|(other, _, _)| other.as_str() == target) {
                     Some((_, _, to)) => relative(path, to),
                     None => format!(

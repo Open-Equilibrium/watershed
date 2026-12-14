@@ -888,6 +888,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final appSources = <String, (String, Map<String, String>)>{};
   bool appViewsAnswer = true;
   final appViews = <int, StreamController<BridgeAppView>>{};
+  final openedViews = <(String, String)>[];
   final appEvents = <(int, int, String)>[];
   final appConfirms = <(int, int)>[];
 
@@ -901,6 +902,7 @@ class FakeWorkspace implements LiquidWorkspace {
     _live();
     final controller = StreamController<BridgeAppView>();
     appViews[view] = controller;
+    openedViews.add((page, block));
     if (appViewsAnswer) {
       controller.add(appTree({'type': 'Stack', 'props': {}, 'children': []}));
     }

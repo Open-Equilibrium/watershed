@@ -2276,6 +2276,26 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       );
     } else if (text.startsWith('- ')) {
       pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
+    } else if (RegExp(r'^\[(.+)\]\((\S+)\)$').firstMatch(text)
+        case final link?) {
+      pasted.add(
+        BridgePasted(
+          kind: BridgePastedKind.paragraph,
+          paragraph: BridgeParagraph(
+            indent: 0,
+            id: '',
+            style: BridgeTextStyle.paragraph,
+            runs: [
+              BridgeRun(
+                text: link[1]!,
+                marks: [BridgeMark(kind: BridgeMarkKind.link, url: link[2])],
+              ),
+            ],
+          ),
+          language: '',
+          text: '',
+        ),
+      );
     } else if (text.trim().isNotEmpty) {
       pasted.add(line(text, BridgeTextStyle.paragraph));
     }

@@ -398,3 +398,22 @@ fn the_tables_a_draft_would_drop_are_data_the_caller_reads_before_apply() {
         ["the Table Items with its rows"]
     );
 }
+
+#[test]
+fn a_new_or_read_app_names_the_reference_a_reply_shows_it_by() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    let made = run(
+        &mut workspace,
+        &actor,
+        "app new",
+        json!({"page": "Habits", "name": "Habits"}),
+    )
+    .unwrap();
+    let page = workspace.apps().unwrap()[0].page.clone();
+    let reference = format!("liquid://page/{page}/{}", made["app"].as_str().unwrap());
+
+    assert_eq!(made["ref"], json!(reference));
+    let read = run(&mut workspace, &actor, "app read", json!({"app": "Habits"})).unwrap();
+    assert_eq!(read["ref"], json!(reference));
+}

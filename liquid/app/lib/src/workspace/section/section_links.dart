@@ -13,6 +13,19 @@ typedef LinkRun = ({int para, int start, int end, String url});
 
 const pageLink = 'liquid://page/';
 
+({String page, String? block})? liquidReference(String url) {
+  if (!url.startsWith(pageLink)) return null;
+  final parts = url.substring(pageLink.length).split('/');
+  return switch (parts) {
+    [final page] when page.isNotEmpty => (page: page, block: null),
+    [final page, final block] when page.isNotEmpty && block.isNotEmpty => (
+      page: page,
+      block: block,
+    ),
+    _ => null,
+  };
+}
+
 final _whitespace = RegExp(r'\s');
 
 String? pastedAddress(String text) {
