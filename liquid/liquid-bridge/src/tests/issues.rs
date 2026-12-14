@@ -52,7 +52,7 @@ fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_charact
 #[test]
 fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
     use crate::api::git::issue_detail;
-    use meta_harness_core::{IssueAbilities, IssueDetail};
+    use meta_harness_core::{IssueAbilities, IssueDetail, IssueReaction};
     let heart = "Love it \u{2764}\u{fe0f}";
     let detail = issue_detail(IssueDetail {
         summary: IssueSummary {
@@ -76,9 +76,16 @@ fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
             comments: 0,
         },
         body: heart.to_owned(),
+        reactions: Some(vec![IssueReaction {
+            content: "heart".to_owned(),
+            count: 2,
+            actors: vec!["ana".to_owned(), "b\u{202e}o".to_owned()],
+            mine: true,
+        }]),
         comments: Vec::new(),
         comments_cursor: None,
         comments_unavailable: false,
+        comment_audiences: true,
         events: Vec::new(),
         linked: Vec::new(),
         states: vec!["Open".to_owned(), "Won\u{200d}t fix".to_owned()],
@@ -90,6 +97,10 @@ fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
     assert_eq!(detail.labels[0].value, "good \u{200d} first");
     assert_eq!(detail.labels[0].shown, "good <U+200D> first");
     assert_eq!(detail.states[1].value, "Won\u{200d}t fix");
+    let hearts = &detail.reactions.unwrap()[0];
+    assert_eq!((hearts.count, hearts.mine), (2, true));
+    assert_eq!(hearts.actors, ["ana", "b<U+202E>o"]);
+    assert!(detail.comment_audiences);
 }
 
 #[test]

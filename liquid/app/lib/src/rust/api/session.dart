@@ -199,6 +199,14 @@ abstract class AgentProject implements RustOpaqueInterface {
 
   Future<GitCheckout> git();
 
+  Future<void> linkIssue({
+    required String id,
+    required BridgeIssueRef reference,
+    required String url,
+    required String displayKey,
+    required String title,
+  });
+
   Future<void> moveThread({required String id, String? root});
 
   Future<bool> onlySessionInWorktree({required String id});
@@ -241,6 +249,11 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+  });
+
+  Future<void> unlinkIssue({
+    required String id,
+    required BridgeIssueRef reference,
   });
 }
 

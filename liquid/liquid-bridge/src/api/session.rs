@@ -671,6 +671,32 @@ impl AgentProject {
         run(self.project.change(&id, &convert::thread_change(change)))
     }
 
+    pub fn link_issue(
+        &self,
+        id: String,
+        reference: crate::api::git::BridgeIssueRef,
+        url: String,
+        display_key: String,
+        title: String,
+    ) -> Result<(), String> {
+        let change = ThreadChange::LinkIssue {
+            reference: crate::api::git::core_ref(reference),
+            url,
+            display_key,
+            title,
+        };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn unlink_issue(
+        &self,
+        id: String,
+        reference: crate::api::git::BridgeIssueRef,
+    ) -> Result<(), String> {
+        let change = ThreadChange::UnlinkIssue(crate::api::git::core_ref(reference));
+        run(self.project.change(&id, &change))
+    }
+
     pub fn reorder_thread(
         &self,
         id: String,

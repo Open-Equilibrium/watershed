@@ -64,6 +64,15 @@ abstract interface class HostBackend {
     String? after,
   });
   Future<void> moveThread(String root, String id, String? target);
+  Future<void> linkIssue(
+    String root,
+    String id,
+    BridgeIssueRef reference, {
+    required String url,
+    required String displayKey,
+    required String title,
+  });
+  Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference);
   Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
@@ -353,7 +362,18 @@ abstract interface class GitBackend {
     BridgeIssueRef reference,
     String cursor,
   );
-  Future<void> commentOnIssue(BridgeIssueRef reference, String body);
+  Future<void> commentOnIssue(
+    BridgeIssueRef reference,
+    String body, {
+    String? audience,
+  });
+  Future<void> reactToIssue(
+    BridgeIssueRef reference, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  });
+  Future<List<BridgeIssueThread>> issueThreads(BridgeIssueRef reference);
   Future<void> updateIssue(BridgeIssueRef reference, BridgeIssueEdit edit);
   Future<void> setIssueState(BridgeIssueRef reference, String state);
   Future<BridgeIssueCandidates> issueCandidates(
@@ -647,6 +667,30 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> moveThread(String root, String id, String? target) => _projects
       .use(root, (project) => project.moveThread(id: id, root: target));
+  @override
+  Future<void> linkIssue(
+    String root,
+    String id,
+    BridgeIssueRef reference, {
+    required String url,
+    required String displayKey,
+    required String title,
+  }) => _projects.use(
+    root,
+    (project) => project.linkIssue(
+      id: id,
+      reference: reference,
+      url: url,
+      displayKey: displayKey,
+      title: title,
+    ),
+  );
+  @override
+  Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference) =>
+      _projects.use(
+        root,
+        (project) => project.unlinkIssue(id: id, reference: reference),
+      );
   @override
   Future<void> changeThread(
     String root,
@@ -1151,8 +1195,31 @@ class RustGitBackend implements GitBackend {
     String cursor,
   ) async => (await _git).issueComments(reference: reference, cursor: cursor);
   @override
-  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async =>
-      (await _git).commentOnIssue(reference: reference, body: body);
+  Future<void> commentOnIssue(
+    BridgeIssueRef reference,
+    String body, {
+    String? audience,
+  }) async => (await _git).commentOnIssue(
+    reference: reference,
+    body: body,
+    audience: audience,
+  );
+  @override
+  Future<void> reactToIssue(
+    BridgeIssueRef reference, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async => (await _git).reactToIssue(
+    reference: reference,
+    subject: subject,
+    content: content,
+    reacted: reacted,
+  );
+  @override
+  Future<List<BridgeIssueThread>> issueThreads(
+    BridgeIssueRef reference,
+  ) async => (await _git).issueThreads(reference: reference);
   @override
   Future<void> updateIssue(
     BridgeIssueRef reference,

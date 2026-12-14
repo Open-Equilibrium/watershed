@@ -553,8 +553,22 @@ class NoCheckout implements GitBackend {
     String cursor,
   ) async => _unanswered();
   @override
-  Future<void> commentOnIssue(BridgeIssueRef reference, String body) async =>
-      _unanswered();
+  Future<void> commentOnIssue(
+    BridgeIssueRef reference,
+    String body, {
+    String? audience,
+  }) async => _unanswered();
+  @override
+  Future<void> reactToIssue(
+    BridgeIssueRef reference, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async => _unanswered();
+  @override
+  Future<List<BridgeIssueThread>> issueThreads(
+    BridgeIssueRef reference,
+  ) async => _unanswered();
   @override
   Future<void> updateIssue(
     BridgeIssueRef reference,

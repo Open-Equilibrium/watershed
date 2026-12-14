@@ -8,8 +8,8 @@ import 'events.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `assignee_choice`, `changed_files`, `choice`, `core_ref`, `file_patch`, `issue_comment`, `issue_detail`, `issue_ref`, `issue_summary`, `line_comment`, `line`, `new`, `review_position`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `assignee_choice`, `changed_files`, `choice`, `core_ref`, `file_patch`, `issue_comment`, `issue_detail`, `issue_ref`, `issue_summary`, `line_comment`, `line`, `new`, `reactions`, `review_position`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
@@ -33,6 +33,7 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<void> commentOnIssue({
     required BridgeIssueRef reference,
     required String body,
+    String? audience,
   });
 
   Future<void> commentOnPullRequest({
@@ -56,6 +57,10 @@ abstract class GitCheckout implements RustOpaqueInterface {
   Future<BridgeIssueCommentPage> issueComments({
     required BridgeIssueRef reference,
     required String cursor,
+  });
+
+  Future<List<BridgeIssueThread>> issueThreads({
+    required BridgeIssueRef reference,
   });
 
   Future<BridgeIssueListing> issues({required BridgeIssueQuery query});
@@ -97,6 +102,13 @@ abstract class GitCheckout implements RustOpaqueInterface {
 
   Future<List<BridgePullRequestSummary>> pullRequests({
     required BridgePullRequestFilter filter,
+  });
+
+  Future<void> reactToIssue({
+    required BridgeIssueRef reference,
+    String? subject,
+    required String content,
+    required bool reacted,
   });
 
   Future<BridgeRefs> refs({
@@ -625,6 +637,7 @@ class BridgeIssueComment {
   final String body;
   final String at;
   final bool internal;
+  final List<BridgeIssueReaction> reactions;
 
   const BridgeIssueComment({
     required this.id,
@@ -632,6 +645,7 @@ class BridgeIssueComment {
     required this.body,
     required this.at,
     required this.internal,
+    required this.reactions,
   });
 
   @override
@@ -640,7 +654,8 @@ class BridgeIssueComment {
       author.hashCode ^
       body.hashCode ^
       at.hashCode ^
-      internal.hashCode;
+      internal.hashCode ^
+      reactions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -651,7 +666,8 @@ class BridgeIssueComment {
           author == other.author &&
           body == other.body &&
           at == other.at &&
-          internal == other.internal;
+          internal == other.internal &&
+          reactions == other.reactions;
 }
 
 class BridgeIssueCommentPage {
@@ -672,12 +688,32 @@ class BridgeIssueCommentPage {
           more == other.more;
 }
 
+class BridgeIssueCursor {
+  final String key;
+  final String cursor;
+
+  const BridgeIssueCursor({required this.key, required this.cursor});
+
+  @override
+  int get hashCode => key.hashCode ^ cursor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueCursor &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          cursor == other.cursor;
+}
+
 class BridgeIssueDetail {
   final BridgeIssueSummary summary;
   final String body;
+  final List<BridgeIssueReaction>? reactions;
   final List<BridgeIssueComment> comments;
   final String? commentsCursor;
   final bool commentsUnavailable;
+  final bool commentAudiences;
   final List<BridgeIssueEvent> events;
   final List<BridgeIssueLinkedPullRequest> linked;
   final List<BridgeIssueChoice> states;
@@ -690,13 +726,16 @@ class BridgeIssueDetail {
   final bool canLabel;
   final bool canAssign;
   final bool canSetState;
+  final bool canReact;
 
   const BridgeIssueDetail({
     required this.summary,
     required this.body,
+    this.reactions,
     required this.comments,
     this.commentsCursor,
     required this.commentsUnavailable,
+    required this.commentAudiences,
     required this.events,
     required this.linked,
     required this.states,
@@ -709,15 +748,18 @@ class BridgeIssueDetail {
     required this.canLabel,
     required this.canAssign,
     required this.canSetState,
+    required this.canReact,
   });
 
   @override
   int get hashCode =>
       summary.hashCode ^
       body.hashCode ^
+      reactions.hashCode ^
       comments.hashCode ^
       commentsCursor.hashCode ^
       commentsUnavailable.hashCode ^
+      commentAudiences.hashCode ^
       events.hashCode ^
       linked.hashCode ^
       states.hashCode ^
@@ -729,7 +771,8 @@ class BridgeIssueDetail {
       canEdit.hashCode ^
       canLabel.hashCode ^
       canAssign.hashCode ^
-      canSetState.hashCode;
+      canSetState.hashCode ^
+      canReact.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -738,9 +781,11 @@ class BridgeIssueDetail {
           runtimeType == other.runtimeType &&
           summary == other.summary &&
           body == other.body &&
+          reactions == other.reactions &&
           comments == other.comments &&
           commentsCursor == other.commentsCursor &&
           commentsUnavailable == other.commentsUnavailable &&
+          commentAudiences == other.commentAudiences &&
           events == other.events &&
           linked == other.linked &&
           states == other.states &&
@@ -752,7 +797,8 @@ class BridgeIssueDetail {
           canEdit == other.canEdit &&
           canLabel == other.canLabel &&
           canAssign == other.canAssign &&
-          canSetState == other.canSetState;
+          canSetState == other.canSetState &&
+          canReact == other.canReact;
 }
 
 class BridgeIssueEdit {
@@ -865,17 +911,26 @@ class BridgeIssueListing {
   final List<String> problems;
   final List<BridgeIssueProject> projects;
   final List<BridgeIssueScope> scopes;
+  final List<BridgeIssueTracker> trackers;
+  final List<BridgeIssueCursor> nextCursors;
 
   const BridgeIssueListing({
     required this.issues,
     required this.problems,
     required this.projects,
     required this.scopes,
+    required this.trackers,
+    required this.nextCursors,
   });
 
   @override
   int get hashCode =>
-      issues.hashCode ^ problems.hashCode ^ projects.hashCode ^ scopes.hashCode;
+      issues.hashCode ^
+      problems.hashCode ^
+      projects.hashCode ^
+      scopes.hashCode ^
+      trackers.hashCode ^
+      nextCursors.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -885,7 +940,9 @@ class BridgeIssueListing {
           issues == other.issues &&
           problems == other.problems &&
           projects == other.projects &&
-          scopes == other.scopes;
+          scopes == other.scopes &&
+          trackers == other.trackers &&
+          nextCursors == other.nextCursors;
 }
 
 class BridgeIssueProject {
@@ -914,6 +971,8 @@ class BridgeIssueQuery {
   final String? assignee;
   final String? sort;
   final List<String> hiddenProjects;
+  final String? host;
+  final List<BridgeIssueCursor> cursors;
 
   const BridgeIssueQuery({
     required this.state,
@@ -923,6 +982,8 @@ class BridgeIssueQuery {
     this.assignee,
     this.sort,
     required this.hiddenProjects,
+    this.host,
+    required this.cursors,
   });
 
   @override
@@ -933,7 +994,9 @@ class BridgeIssueQuery {
       labels.hashCode ^
       assignee.hashCode ^
       sort.hashCode ^
-      hiddenProjects.hashCode;
+      hiddenProjects.hashCode ^
+      host.hashCode ^
+      cursors.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -946,7 +1009,37 @@ class BridgeIssueQuery {
           labels == other.labels &&
           assignee == other.assignee &&
           sort == other.sort &&
-          hiddenProjects == other.hiddenProjects;
+          hiddenProjects == other.hiddenProjects &&
+          host == other.host &&
+          cursors == other.cursors;
+}
+
+class BridgeIssueReaction {
+  final String content;
+  final PlatformInt64 count;
+  final List<String> actors;
+  final bool mine;
+
+  const BridgeIssueReaction({
+    required this.content,
+    required this.count,
+    required this.actors,
+    required this.mine,
+  });
+
+  @override
+  int get hashCode =>
+      content.hashCode ^ count.hashCode ^ actors.hashCode ^ mine.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueReaction &&
+          runtimeType == other.runtimeType &&
+          content == other.content &&
+          count == other.count &&
+          actors == other.actors &&
+          mine == other.mine;
 }
 
 class BridgeIssueRef {
@@ -1073,6 +1166,76 @@ class BridgeIssueSummary {
           labels == other.labels &&
           assignees == other.assignees &&
           comments == other.comments;
+}
+
+class BridgeIssueThread {
+  final String id;
+  final String projectId;
+  final String title;
+  final bool archived;
+  final bool settled;
+
+  const BridgeIssueThread({
+    required this.id,
+    required this.projectId,
+    required this.title,
+    required this.archived,
+    required this.settled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      projectId.hashCode ^
+      title.hashCode ^
+      archived.hashCode ^
+      settled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueThread &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          projectId == other.projectId &&
+          title == other.title &&
+          archived == other.archived &&
+          settled == other.settled;
+}
+
+class BridgeIssueTracker {
+  final String tracker;
+  final String host;
+  final PlatformInt64 projects;
+  final bool configured;
+  final String? detail;
+
+  const BridgeIssueTracker({
+    required this.tracker,
+    required this.host,
+    required this.projects,
+    required this.configured,
+    this.detail,
+  });
+
+  @override
+  int get hashCode =>
+      tracker.hashCode ^
+      host.hashCode ^
+      projects.hashCode ^
+      configured.hashCode ^
+      detail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIssueTracker &&
+          runtimeType == other.runtimeType &&
+          tracker == other.tracker &&
+          host == other.host &&
+          projects == other.projects &&
+          configured == other.configured &&
+          detail == other.detail;
 }
 
 class BridgeLineComment {

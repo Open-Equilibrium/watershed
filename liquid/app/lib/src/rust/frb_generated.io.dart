@@ -835,6 +835,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueCommentPage dco_decode_bridge_issue_comment_page(dynamic raw);
 
   @protected
+  BridgeIssueCursor dco_decode_bridge_issue_cursor(dynamic raw);
+
+  @protected
   BridgeIssueDetail dco_decode_bridge_issue_detail(dynamic raw);
 
   @protected
@@ -858,6 +861,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueQuery dco_decode_bridge_issue_query(dynamic raw);
 
   @protected
+  BridgeIssueReaction dco_decode_bridge_issue_reaction(dynamic raw);
+
+  @protected
   BridgeIssueRef dco_decode_bridge_issue_ref(dynamic raw);
 
   @protected
@@ -865,6 +871,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueSummary dco_decode_bridge_issue_summary(dynamic raw);
+
+  @protected
+  BridgeIssueThread dco_decode_bridge_issue_thread(dynamic raw);
+
+  @protected
+  BridgeIssueTracker dco_decode_bridge_issue_tracker(dynamic raw);
 
   @protected
   BridgeItem dco_decode_bridge_item(dynamic raw);
@@ -1547,6 +1559,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeIssueComment> dco_decode_list_bridge_issue_comment(dynamic raw);
 
   @protected
+  List<BridgeIssueCursor> dco_decode_list_bridge_issue_cursor(dynamic raw);
+
+  @protected
   List<BridgeIssueEvent> dco_decode_list_bridge_issue_event(dynamic raw);
 
   @protected
@@ -1557,10 +1572,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeIssueProject> dco_decode_list_bridge_issue_project(dynamic raw);
 
   @protected
+  List<BridgeIssueReaction> dco_decode_list_bridge_issue_reaction(dynamic raw);
+
+  @protected
   List<BridgeIssueScope> dco_decode_list_bridge_issue_scope(dynamic raw);
 
   @protected
   List<BridgeIssueSummary> dco_decode_list_bridge_issue_summary(dynamic raw);
+
+  @protected
+  List<BridgeIssueThread> dco_decode_list_bridge_issue_thread(dynamic raw);
+
+  @protected
+  List<BridgeIssueTracker> dco_decode_list_bridge_issue_tracker(dynamic raw);
 
   @protected
   List<BridgeLeftOut> dco_decode_list_bridge_left_out(dynamic raw);
@@ -2070,6 +2094,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<BridgeIssueReaction>? dco_decode_opt_list_bridge_issue_reaction(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeProjectAction>? dco_decode_opt_list_bridge_project_action(
@@ -3041,6 +3070,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeIssueCursor sse_decode_bridge_issue_cursor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeIssueDetail sse_decode_bridge_issue_detail(
     SseDeserializer deserializer,
   );
@@ -3070,6 +3104,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueQuery sse_decode_bridge_issue_query(SseDeserializer deserializer);
 
   @protected
+  BridgeIssueReaction sse_decode_bridge_issue_reaction(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeIssueRef sse_decode_bridge_issue_ref(SseDeserializer deserializer);
 
   @protected
@@ -3077,6 +3116,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueSummary sse_decode_bridge_issue_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeIssueThread sse_decode_bridge_issue_thread(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeIssueTracker sse_decode_bridge_issue_tracker(
     SseDeserializer deserializer,
   );
 
@@ -3989,6 +4038,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeIssueCursor> sse_decode_list_bridge_issue_cursor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeIssueEvent> sse_decode_list_bridge_issue_event(
     SseDeserializer deserializer,
   );
@@ -4005,12 +4059,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeIssueReaction> sse_decode_list_bridge_issue_reaction(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeIssueScope> sse_decode_list_bridge_issue_scope(
     SseDeserializer deserializer,
   );
 
   @protected
   List<BridgeIssueSummary> sse_decode_list_bridge_issue_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeIssueThread> sse_decode_list_bridge_issue_thread(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeIssueTracker> sse_decode_list_bridge_issue_tracker(
     SseDeserializer deserializer,
   );
 
@@ -4704,6 +4773,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeIssueReaction>? sse_decode_opt_list_bridge_issue_reaction(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeProjectAction>? sse_decode_opt_list_bridge_project_action(
@@ -5976,6 +6050,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_issue_cursor(
+    BridgeIssueCursor self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_issue_detail(
     BridgeIssueDetail self,
     SseSerializer serializer,
@@ -6018,6 +6098,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_issue_reaction(
+    BridgeIssueReaction self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_issue_ref(
     BridgeIssueRef self,
     SseSerializer serializer,
@@ -6032,6 +6118,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_issue_summary(
     BridgeIssueSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_issue_thread(
+    BridgeIssueThread self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_issue_tracker(
+    BridgeIssueTracker self,
     SseSerializer serializer,
   );
 
@@ -7233,6 +7331,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_issue_cursor(
+    List<BridgeIssueCursor> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_issue_event(
     List<BridgeIssueEvent> self,
     SseSerializer serializer,
@@ -7251,6 +7355,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_issue_reaction(
+    List<BridgeIssueReaction> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_issue_scope(
     List<BridgeIssueScope> self,
     SseSerializer serializer,
@@ -7259,6 +7369,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_issue_summary(
     List<BridgeIssueSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_issue_thread(
+    List<BridgeIssueThread> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_issue_tracker(
+    List<BridgeIssueTracker> self,
     SseSerializer serializer,
   );
 
@@ -8140,6 +8262,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_bridge_issue_reaction(
+    List<BridgeIssueReaction>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_bridge_project_action(
