@@ -181,9 +181,8 @@ class SessionState {
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (_session == null) {
-        if (_offeredDefault(providers.value) case final offered?) {
-          model.value = offered;
-        }
+        model.value =
+            _offeredDefault(providers.value) ?? _firstModel(providers.value);
       }
     }
   }

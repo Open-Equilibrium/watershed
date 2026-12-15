@@ -223,6 +223,20 @@ void main() {
       );
       expect(composer.model.value, choiceOf('claude-sonnet'));
     });
+
+    test('clearing the model setting recomputes the host default at once, '
+        'and the next thread starts with it', () async {
+      final chat = ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+      );
+      final composer = await composerWith(chat);
+
+      chat.value = chat.value.copyWith(newThreadModel: () => null);
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+
+      await composer.newSession();
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+    });
   });
 
   group('a citation source', () {
