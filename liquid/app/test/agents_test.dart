@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
@@ -151,6 +152,42 @@ void main() {
     expectNone(find.text('Not named yet'));
     expect(find.text('Avalon'), findsWidgets);
     expectOne(find.text('Summarize the news.'));
+  });
+
+  testWidgets('the agent row menu renames the agent and changes its icon', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+
+    await tester.tap(find.text('news-bot'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Rename…'));
+    await tester.enterText(find.byKey(const Key('agent-text')), 'Avalon');
+    await tap(tester, find.text('Rename').last);
+    expect(
+      project.calls,
+      contains(
+        'agent update agent-news-bot rename=Avalon model=null permissions=null',
+      ),
+    );
+    expectOne(find.text('Avalon'));
+
+    await tester.tap(find.text('Avalon'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Change icon…'));
+    await tester.enterText(find.byKey(const Key('icon search')), 'mon');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('💰').last);
+    expect(
+      project.calls,
+      contains(
+        'agent update agent-news-bot rename=null icon=💰 model=null permissions=null',
+      ),
+    );
   });
 
   testWidgets('agents are listed above the threads, and their threads only '

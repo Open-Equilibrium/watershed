@@ -357,7 +357,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
 class IconPicker extends StatefulWidget {
   const IconPicker({
     super.key,
-    required this.state,
+    this.state,
     required this.icon,
     required this.onIcon,
   });

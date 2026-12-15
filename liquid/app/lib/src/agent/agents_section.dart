@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
 import '../workspace/page_icon.dart';
+import 'agent_dialogs.dart';
 import 'session_menus.dart';
 import 'sidebar.dart';
 
@@ -182,6 +183,15 @@ class _AgentRow extends StatelessWidget {
           'Continue on another agent host…',
           () => onMove?.call(listed!),
           enabled: listed != null && onMove != null,
+        ),
+        null,
+        RowAction(
+          'Rename…',
+          () => unawaited(showRenameAgent(context, state.agents, hosted)),
+        ),
+        RowAction(
+          'Change icon…',
+          () => unawaited(showAgentIcon(context, state.agents, hosted)),
         ),
         null,
         RowAction(

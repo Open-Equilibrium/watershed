@@ -109,7 +109,8 @@ class _AgentSectionState extends State<AgentSection> {
       children: [
         const CardHeading(title: 'Agent'),
         CardRow(
-          onTap: () => unawaited(showRenameAgent(context, agents)),
+          onTap: () =>
+              unawaited(showRenameAgent(context, agents, widget.hosted)),
           children: [
             const Flexible(
               child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis),
