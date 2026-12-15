@@ -54,6 +54,10 @@ fn missing_skills_are_installed_at_start_and_a_second_install_changes_nothing() 
     assert!(!installed.skills["liquid-apps"]["SKILL.md"].contains("{{LIQ}}"));
     install_with(&host, LIQ).unwrap();
     assert!(run(host.host.pending()).unwrap().is_empty());
+    assert_eq!(
+        run(host.host.config()).unwrap().blocks.skills,
+        installed.skills
+    );
     RUNTIME.block_on(service.stop());
 }
 
