@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
+import 'package:liquid/src/workspace/section_block.dart';
 
 import 'page_kit.dart';
 
@@ -59,6 +60,37 @@ void main() {
       ['x'],
     ]);
   });
+
+  testWidgets(
+    'a click below a Section that ends in text adds a paragraph to it',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      await tester.tap(find.byKey(const Key('page-tail')));
+      await tester.pumpAndSettle();
+      expect(kit.fake.views[kit.page], hasLength(1));
+      expect(find.byType(SectionDivider), findsNothing);
+      expect(sections(), [
+        ['Hello', ''],
+      ]);
+      expect(editorOf(tester, 0).caret, (para: 1, offset: 0));
+    },
+  );
+
+  testWidgets(
+    'a click below a Section whose last paragraph is empty only moves the caret there',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      await place(tester, 0, (para: 0, offset: 5));
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.byKey(const Key('page-tail')));
+      await tester.pumpAndSettle();
+      expect(kit.fake.views[kit.page], hasLength(1));
+      expect(sections(), [
+        ['Hello', ''],
+      ]);
+      expect(editorOf(tester, 0).caret, (para: 1, offset: 0));
+    },
+  );
 
   testWidgets('arrows leave a Section for the Block next to it', (
     tester,

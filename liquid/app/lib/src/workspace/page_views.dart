@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../rust/api/section.dart' show BridgeSectionEditKind;
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
+import 'section/section_model.dart' show edit;
 import 'media_block.dart';
 import 'paste.dart';
 import 'windowed_list.dart';
@@ -310,21 +312,37 @@ class PageViews extends ChangeNotifier {
     }
     final last = await viewAt(count - 1);
     if (last == null) return;
-    if (last.kind == BridgeBlockKind.section &&
-        await sectionLength(last.block) == 0) {
-      moveCaret(Caret(last.id, 0));
+    if (last.kind != BridgeBlockKind.section) {
+      final added = await write(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: page,
+          after: last.id,
+          text: '',
+        ),
+        const [],
+      );
+      moveCaret(Caret(added.view!, 0));
       return;
     }
-    final added = await write(
+    final paragraphs = (await state.read(
+      query(BridgeQueryKind.section, page: page, block: last.block),
+    )).section;
+    if (paragraphs.last.runs.every((run) => run.text.isEmpty)) {
+      moveCaret(Caret(last.id, caretEnd));
+      return;
+    }
+    final at = await sectionLength(last.block) + 1;
+    await write(
       mutation(
-        BridgeMutationKind.addSection,
+        BridgeMutationKind.editSection,
         page: page,
-        after: last.id,
-        text: '',
+        block: last.block,
+        edits: [edit(BridgeSectionEditKind.split, at: at)],
       ),
-      const [],
+      [last.block],
     );
-    moveCaret(Caret(added.view!, 0));
+    moveCaret(Caret(last.id, at));
   }
 
   final _pending = <String, int>{};
