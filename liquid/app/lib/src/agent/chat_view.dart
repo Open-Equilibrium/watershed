@@ -526,7 +526,7 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
       ToolCallVisibility.showAll => items,
       ToolCallVisibility.hideSuccessful => [
         for (final item in items)
-          if (!(_isToolCall(item) && item.outcome.value?.failed == false)) item,
+          if (!(_isToolCall(item) && _succeeded(item))) item,
       ],
       ToolCallVisibility.hideAll => [
         for (final item in items)
@@ -537,6 +537,11 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
           if (!_isToolCall(item) && item.kind != BridgeItemKind.reasoning) item,
       ],
     };
+
+bool _succeeded(ItemView item) {
+  final outcome = item.outcome.value;
+  return outcome != null && !outcome.failed && !outcome.stopped;
+}
 
 bool _isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&

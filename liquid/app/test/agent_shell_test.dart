@@ -472,6 +472,44 @@ void main() {
     expectOne(find.text('Steer'));
   });
 
+  testWidgets('Hide successful keeps a stopped tool call visible and hides a '
+      'successful one', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(toolCalls: ToolCallVisibility.hideSuccessful),
+      ),
+      transcript: [
+        userMessage(1, 'Run the checks'),
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+            stopped: true,
+          ),
+          1,
+          '',
+        ),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm run lint',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.textContaining('npm test'));
+    expect(find.textContaining('npm run lint'), findsNothing);
+  });
+
   testWidgets('a system notice reads as the agent\'s notice, and a warning '
       'is shown as one', (tester) async {
     await show(
