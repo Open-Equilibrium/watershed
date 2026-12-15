@@ -18,6 +18,7 @@ class SlashCommand {
     this.description,
     this.layout = BridgeLayout.table,
     this.template,
+    this.formula = false,
   });
 
   final String? template;
@@ -30,7 +31,11 @@ class SlashCommand {
 
   final BridgeBlockKind? block;
 
+  final bool formula;
+
   final String? description;
+
+  bool get isText => style != null || formula;
 
   String? get shortcut => block == BridgeBlockKind.code
       ? codeShortcut
@@ -74,6 +79,12 @@ const slashCommands = [
     style: BridgeTextStyle.todo,
   ),
   SlashCommand('Quote', LucideIcons.textQuote, style: BridgeTextStyle.quote),
+  SlashCommand(
+    'Inline calculation',
+    LucideIcons.functionSquare,
+    formula: true,
+    description: 'A value computed inside the text',
+  ),
   SlashCommand(
     'Code',
     LucideIcons.code,
@@ -180,8 +191,7 @@ class SlashCommands extends StatelessWidget {
   final ValueChanged<int> onHover;
 
   static double heightFor(List<SlashCommand> choices) {
-    final headings = {for (final choice in choices) choice.style == null}
-        .length;
+    final headings = {for (final choice in choices) choice.isText}.length;
     return Menu.heightOf([
       for (var group = 0; group < headings; group++) const MenuHeading(''),
       for (final choice in choices) MenuRow(label: choice.label),
@@ -193,9 +203,8 @@ class SlashCommands extends StatelessWidget {
     final ws = context.ws;
     final before = <int, MenuEntry>{};
     for (final (index, choice) in choices.indexed) {
-      if (index == 0 ||
-          (choices[index - 1].style == null) != (choice.style == null)) {
-        before[index] = MenuHeading(choice.style == null ? 'Blocks' : 'Text');
+      if (index == 0 || choices[index - 1].isText != choice.isText) {
+        before[index] = MenuHeading(choice.isText ? 'Text' : 'Blocks');
       }
     }
     return KeyedSubtree(

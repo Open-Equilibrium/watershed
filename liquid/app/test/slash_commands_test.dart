@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -118,5 +119,30 @@ void main() {
       reason: 'the line below stays for typing, as other slash Blocks leave it',
     );
     expect(boardTools.tool, BoardTool.pen);
+  });
+
+  testWidgets('/calc offers the Calculation Block and the inline calculation', (
+    tester,
+  ) async {
+    await show(tester, ['']);
+    await tester.tap(section(0));
+    await tester.pump();
+    await typeIn(tester, '/');
+    await typeIn(tester, 'calc');
+    expect(item('Calculation'), findsOneWidget);
+    expect(item('Inline calculation'), findsOneWidget);
+  });
+
+  testWidgets('the inline calculation opens a formula where the slash was', (
+    tester,
+  ) async {
+    await show(tester, ['']);
+    await tester.tap(section(0));
+    await tester.pump();
+    await typeIn(tester, '/');
+    await typeIn(tester, 'inline');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(find.byType(FormulaField), findsOneWidget);
+    expect(sectionText('/inline'), findsNothing);
   });
 }

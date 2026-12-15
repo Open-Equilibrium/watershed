@@ -568,6 +568,7 @@ class SectionBlockState extends State<SectionBlock> {
     model.delete((para: para, offset: 0), model.end(para));
     editor?.select((para: para, offset: 0));
     if (choice.style case final style?) return model.restyle(para, style);
+    if (choice.formula) return editor?.typeText('=');
     final views = widget.views;
     if (choice.template case final template?) {
       return _insert(para, (after) async {
