@@ -765,6 +765,72 @@ fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_a
 }
 
 #[test]
+fn a_fully_bold_legacy_block_does_not_spread_its_bold_into_the_next_paragraph() {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::{ObjType, ScalarValue};
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
+    use crate::{Paragraph, TextMark};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    for (block, text, bold, sort) in [
+        ("old-bold", "Hello", true, "a0"),
+        ("old-plain", "World", false, "a1"),
+    ] {
+        let entry = model::insert(
+            &mut doc,
+            BLOCKS,
+            block,
+            &[(KIND, "text"), (STYLE, "paragraph")],
+        )
+        .unwrap();
+        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
+        doc.splice_text(&content, 0, 0, text).unwrap();
+        if bold {
+            doc.mark(
+                &content,
+                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 5),
+                ExpandMark::None,
+            )
+            .unwrap();
+        }
+        model::insert(
+            &mut doc,
+            VIEWS,
+            &format!("{block}-view"),
+            &[(BLOCK, block), (SORT, sort)],
+        )
+        .unwrap();
+    }
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1, "one Section replaces both text Blocks");
+    let paragraphs: Vec<Paragraph> = opened.section(&page, &views[0].block).unwrap().unwrap();
+    let runs: Vec<Vec<(String, Vec<TextMark>)>> = paragraphs
+        .iter()
+        .map(|paragraph| {
+            paragraph
+                .runs
+                .iter()
+                .map(|run| (run.text.clone(), run.marks.clone()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            vec![("Hello".to_owned(), vec![TextMark::Bold])],
+            vec![("World".to_owned(), Vec::new())],
+        ]
+    );
+}
+
+#[test]
 fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     use automerge::ActorId;
 

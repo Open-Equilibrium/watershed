@@ -564,15 +564,19 @@ fn adopt_legacy_text(doc: &mut AutoCommit, run: &[(String, String)]) -> Result<B
     doc.put(&entry, KIND, "section")?;
     doc.delete(&entry, STYLE)?;
     let content = doc.put_object(&entry, TEXT, ObjType::Text)?;
+    let mut marks = Vec::new();
     for paragraph in paragraphs {
         let end = doc.length(&content);
         start(doc, &content, end, paragraph.style)?;
         let base = end + 1;
         doc.splice_text(&content, base, 0, &paragraph.text)?;
         for (name, value, from, to) in paragraph.marks {
-            let span = Mark::new(name.clone(), value, base + from, base + to);
-            doc.mark(&content, span, expand(&name))?;
+            marks.push((name, value, base + from, base + to));
         }
+    }
+    for (name, value, from, to) in marks {
+        let mode = expand(&name);
+        doc.mark(&content, Mark::new(name, value, from, to), mode)?;
     }
     Ok(BlockId::stored(first))
 }
