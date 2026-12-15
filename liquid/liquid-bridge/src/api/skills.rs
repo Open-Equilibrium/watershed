@@ -56,7 +56,7 @@ fn changes_names(changes: &[Change]) -> impl Iterator<Item = &str> {
     })
 }
 
-fn is_ours(name: &str) -> bool {
+pub(crate) fn is_ours(name: &str) -> bool {
     TEMPLATES
         .iter()
         .any(|template| front_matter(template, "name") == Some(name))

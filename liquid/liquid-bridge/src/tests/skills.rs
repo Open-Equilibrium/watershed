@@ -10,10 +10,10 @@ const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
 const MOVED: &str = "/Users/someone/Applications/Liquid/bin/liq";
 const MOVED_AGAIN: &str = "/Volumes/Work/Liquid/bin/liq";
 
-struct Home(PathBuf);
+pub(super) struct Home(pub(super) PathBuf);
 
 impl Home {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("liquid-skills-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -27,7 +27,7 @@ impl Drop for Home {
     }
 }
 
-fn start(home: &Path) -> (Service, AgentHost) {
+pub(super) fn start(home: &Path) -> (Service, AgentHost) {
     let t3 = std::env::var_os("META_HARNESS_T3").expect("META_HARNESS_T3 names the pinned t3");
     let service = RUNTIME
         .block_on(Service::start(ServiceConfig {

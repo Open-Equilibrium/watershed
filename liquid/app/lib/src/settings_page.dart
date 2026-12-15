@@ -26,6 +26,7 @@ enum SettingsSection {
   chat('Chat'),
   diffs('Diffs & pull requests'),
   shortcuts('Shortcuts'),
+  agents('Agents'),
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
@@ -54,7 +55,12 @@ const _groups = [
   ),
   (
     'Agents',
-    [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
+    [
+      SettingsSection.agents,
+      SettingsSection.providers,
+      SettingsSection.threads,
+      SettingsSection.roles,
+    ],
   ),
   (
     'Code',
@@ -91,6 +97,7 @@ class SettingsPage extends StatefulWidget {
     this.appearance,
     this.cardSettings,
     this.general,
+    this.agents,
     this.providers,
     this.threads,
     this.chat,
@@ -118,6 +125,7 @@ class SettingsPage extends StatefulWidget {
   final SessionCardSettingsController? cardSettings;
 
   final Widget? general;
+  final Widget? agents;
   final Widget? providers;
   final Widget? threads;
   final Widget? chat;
@@ -171,6 +179,7 @@ class _SettingsPageState extends State<SettingsPage> {
       null => null,
     },
     SettingsSection.shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
+    SettingsSection.agents => widget.agents,
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,
@@ -212,6 +221,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Shortcuts(
         shortcuts: activateKeys,
         child: InkWell(
+          key: Key('settings ${section.name}'),
           onTap: () => _open(section),
           borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
           child: Ink(

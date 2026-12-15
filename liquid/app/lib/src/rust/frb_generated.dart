@@ -8,6 +8,7 @@ import 'api/attachments.dart';
 import 'api/automation.dart';
 import 'api/browser.dart';
 import 'api/calculation.dart';
+import 'api/central_config.dart';
 import 'api/chart.dart';
 import 'api/database.dart';
 import 'api/details.dart';
@@ -96,7 +97,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2103959342;
+  int get rustContentHash => -2145929651;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1479,6 +1480,22 @@ abstract class RustLibApi extends BaseApi {
   Future<BridgeThreadPlacement> crateApiSessionBridgeThreadPlacementDefault();
 
   Future<BridgeUsage> crateApiEventsBridgeUsageDefault();
+
+  Future<BridgeCentralConfig> crateApiCentralConfigCentralConfig();
+
+  Future<void> crateApiCentralConfigCentralConfigApprove({
+    required PlatformInt64 number,
+  });
+
+  Future<PlatformInt64> crateApiCentralConfigCentralConfigProposeInstruction({
+    required String name,
+    required String text,
+  });
+
+  Future<PlatformInt64> crateApiCentralConfigCentralConfigProposeSkill({
+    required String name,
+    required String text,
+  });
 
   List<BridgePasted> crateApiMarkdownChatMarkdown({required String text});
 
@@ -11705,6 +11722,138 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "bridge_usage_default", argNames: []);
 
   @override
+  Future<BridgeCentralConfig> crateApiCentralConfigCentralConfig() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 260,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_central_config,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCentralConfigCentralConfigConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCentralConfigCentralConfigConstMeta =>
+      const TaskConstMeta(debugName: "central_config", argNames: []);
+
+  @override
+  Future<void> crateApiCentralConfigCentralConfigApprove({
+    required PlatformInt64 number,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(number, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 261,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCentralConfigCentralConfigApproveConstMeta,
+        argValues: [number],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCentralConfigCentralConfigApproveConstMeta =>
+      const TaskConstMeta(
+        debugName: "central_config_approve",
+        argNames: ["number"],
+      );
+
+  @override
+  Future<PlatformInt64> crateApiCentralConfigCentralConfigProposeInstruction({
+    required String name,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 262,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta:
+            kCrateApiCentralConfigCentralConfigProposeInstructionConstMeta,
+        argValues: [name, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiCentralConfigCentralConfigProposeInstructionConstMeta =>
+      const TaskConstMeta(
+        debugName: "central_config_propose_instruction",
+        argNames: ["name", "text"],
+      );
+
+  @override
+  Future<PlatformInt64> crateApiCentralConfigCentralConfigProposeSkill({
+    required String name,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 263,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCentralConfigCentralConfigProposeSkillConstMeta,
+        argValues: [name, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCentralConfigCentralConfigProposeSkillConstMeta =>
+      const TaskConstMeta(
+        debugName: "central_config_propose_skill",
+        argNames: ["name", "text"],
+      );
+
+  @override
   List<BridgePasted> crateApiMarkdownChatMarkdown({required String text}) {
     return handler.executeSync(
       SyncTask(
@@ -11714,7 +11863,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 260,
+            funcId: 264,
           )!;
         },
         codec: SseCodec(
@@ -11741,7 +11890,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 261,
+            funcId: 265,
           )!;
         },
         codec: SseCodec(
@@ -11768,7 +11917,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 262,
+            funcId: 266,
             port: port_,
           );
         },
@@ -11798,7 +11947,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 263,
+            funcId: 267,
             port: port_,
           );
         },
@@ -11828,7 +11977,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 264,
+            funcId: 268,
           )!;
         },
         codec: SseCodec(
@@ -11859,7 +12008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 265,
+            funcId: 269,
             port: port_,
           );
         },
@@ -11893,7 +12042,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 266,
+            funcId: 270,
           )!;
         },
         codec: SseCodec(
@@ -11923,7 +12072,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 267,
+            funcId: 271,
             port: port_,
           );
         },
@@ -11956,7 +12105,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 268,
+            funcId: 272,
             port: port_,
           );
         },
@@ -13287,6 +13436,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeCentralConfig dco_decode_bridge_central_config(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeCentralConfig(
+      instructions: dco_decode_list_bridge_config_item(arr[0]),
+      skills: dco_decode_list_bridge_config_item(arr[1]),
+      mcpServers: dco_decode_list_bridge_config_item(arr[2]),
+    );
+  }
+
+  @protected
   BridgeChange dco_decode_bridge_change(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -13410,6 +13572,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: dco_decode_bridge_config_kind(arr[0]),
       name: dco_decode_String(arr[1]),
       direction: dco_decode_bridge_direction(arr[2]),
+    );
+  }
+
+  @protected
+  BridgeConfigItem dco_decode_bridge_config_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeConfigItem(
+      name: dco_decode_String(arr[0]),
+      text: dco_decode_String(arr[1]),
+      liquid: dco_decode_bool(arr[2]),
     );
   }
 
@@ -16990,6 +17165,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeConfigItem> dco_decode_list_bridge_config_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_config_item).toList();
+  }
+
+  @protected
   List<BridgeContentMatch> dco_decode_list_bridge_content_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_content_match).toList();
@@ -19817,6 +19998,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeCentralConfig sse_decode_bridge_central_config(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_instructions = sse_decode_list_bridge_config_item(deserializer);
+    var var_skills = sse_decode_list_bridge_config_item(deserializer);
+    var var_mcpServers = sse_decode_list_bridge_config_item(deserializer);
+    return BridgeCentralConfig(
+      instructions: var_instructions,
+      skills: var_skills,
+      mcpServers: var_mcpServers,
+    );
+  }
+
+  @protected
   BridgeChange sse_decode_bridge_change(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_resource = sse_decode_bridge_resource(deserializer);
@@ -19940,6 +20136,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: var_name,
       direction: var_direction,
     );
+  }
+
+  @protected
+  BridgeConfigItem sse_decode_bridge_config_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_liquid = sse_decode_bool(deserializer);
+    return BridgeConfigItem(name: var_name, text: var_text, liquid: var_liquid);
   }
 
   @protected
@@ -24336,6 +24541,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeConfigItem> sse_decode_list_bridge_config_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeConfigItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_config_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<BridgeContentMatch> sse_decode_list_bridge_content_match(
     SseDeserializer deserializer,
   ) {
@@ -28438,6 +28657,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_central_config(
+    BridgeCentralConfig self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_config_item(self.instructions, serializer);
+    sse_encode_list_bridge_config_item(self.skills, serializer);
+    sse_encode_list_bridge_config_item(self.mcpServers, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_change(BridgeChange self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_resource(self.resource, serializer);
@@ -28546,6 +28776,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_config_kind(self.kind, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_bridge_direction(self.direction, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_config_item(
+    BridgeConfigItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_bool(self.liquid, serializer);
   }
 
   @protected
@@ -31856,6 +32097,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_config_change(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_config_item(
+    List<BridgeConfigItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_config_item(item, serializer);
     }
   }
 
