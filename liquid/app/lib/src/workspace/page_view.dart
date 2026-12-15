@@ -665,7 +665,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 child: SizedBox(
                   width: double.infinity,
                   height: math.max(
-                    constraints.remainingPaintExtent,
+                    constraints.viewportMainAxisExtent -
+                        constraints.precedingScrollExtent,
                     WsMetrics.lhProse,
                   ),
                 ),

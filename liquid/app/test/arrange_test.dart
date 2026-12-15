@@ -74,9 +74,10 @@ void main() {
           for (var line = 0; line < 60; line++) TextPart('Line $line'),
         ]);
         if (arranged) await arrange(tester);
-        await tester.drag(
+        await tester.fling(
           find.byType(CustomScrollView).last,
           const Offset(0, -10000),
+          8000,
         );
         await tester.pumpAndSettle();
         expect(
@@ -86,6 +87,41 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'deleting a tall last Block while scrolled down brings the Page back to its content',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        TextPart(
+          [for (var line = 0; line < 60; line++) 'Line $line'].join('\n'),
+        ),
+      ]);
+      final plan = views().first;
+      final page = tester.getRect(find.byType(CustomScrollView).last);
+      await tester.flingFrom(
+        Offset(page.left + 2, page.center.dy),
+        const Offset(0, -10000),
+        8000,
+      );
+      await tester.pumpAndSettle();
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.removeView,
+          page: kit.page,
+          view: views().last.id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(plan.id)), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(ValueKey(plan.id))).dy,
+        greaterThanOrEqualTo(
+          tester.getTopLeft(find.byType(CustomScrollView).last).dy,
+        ),
+      );
+    },
+  );
 
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '
       'it', (tester) async {
