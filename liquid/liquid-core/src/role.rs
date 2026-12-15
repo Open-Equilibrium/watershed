@@ -659,6 +659,40 @@ impl<S: Store> Workspace<S> {
         self.set_protected(scope, false)
     }
 
+    pub(crate) fn carry_page_protection(
+        &mut self,
+        area: &AreaId,
+        page: &PageId,
+        table: &BlockId,
+    ) -> Result<(), Error> {
+        if !protected_in(
+            self.doc(&Document::Area(area.clone()))?,
+            PAGES,
+            page.as_str(),
+        ) {
+            return Ok(());
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        for mut role in read(doc) {
+            let Some(allows) = role
+                .setup
+                .grants
+                .iter()
+                .find(|grant| grant.target == Target::Page(page.clone()))
+                .map(|grant| grant.allows)
+            else {
+                continue;
+            };
+            role.setup.grants.push(Grant {
+                target: Target::Table(table.clone()),
+                allows,
+            });
+            put(doc, &role.id, &role.setup)?;
+        }
+        self.set_protected(&Scope::Table(table.clone()), true)?;
+        Ok(())
+    }
+
     fn set_protected(&mut self, scope: &Scope, protected: bool) -> Result<Written, Error> {
         match scope {
             Scope::Table(table) => {

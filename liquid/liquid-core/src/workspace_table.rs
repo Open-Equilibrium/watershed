@@ -206,6 +206,7 @@ impl<S: Store> Workspace<S> {
                 table.as_str(),
                 &[(NAME, &name), (AREA, area.as_str()), (SORT, &sort)],
             )?;
+            self.carry_page_protection(&area, page, &table)?;
             let (touched, _) = self.link_table(&table, &doc)?;
             written.touched.extend(touched);
             for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {

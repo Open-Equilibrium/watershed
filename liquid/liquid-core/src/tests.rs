@@ -1363,6 +1363,111 @@ fn a_migrated_section_follows_later_edits_to_the_legacy_database_on_its_page() {
 }
 
 #[test]
+fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write_access() {
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    apply(
+        &mut workspace,
+        Mutation::ProtectPage {
+            page: page.clone(),
+            roles: Vec::new(),
+        },
+    )
+    .unwrap();
+    let Created::Role(area_writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Area writer".into(),
+                grants: vec![Grant {
+                    target: Target::Area(area),
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+                sensitive: Vec::new(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let Created::Role(page_writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Page writer".into(),
+                grants: vec![Grant {
+                    target: Target::Page(page.clone()),
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+                sensitive: Vec::new(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let legacy = legacy_store(store, vec![(page, doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let scribe = AgentProfileId::new("scribe");
+    let row = || Mutation::AddRow {
+        block: trips.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let as_agent = |thread: &str| Actor::Agent {
+        profile: scribe.clone(),
+        for_person: PersonId::new("benni"),
+        thread: thread.into(),
+    };
+    for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
+        apply(
+            &mut opened,
+            Mutation::AllowAgentGrant {
+                thread: thread.into(),
+                profile: scribe.clone(),
+                role: role.clone(),
+                area: None,
+                expires: None,
+            },
+        )
+        .unwrap();
+        apply(
+            &mut opened,
+            Mutation::SetAgentRole {
+                agent: scribe.clone(),
+                role: role.clone(),
+            },
+        )
+        .unwrap();
+        let written = apply_as(&mut opened, &as_agent(thread), row());
+        assert_eq!(written.is_ok(), *role == page_writer, "{thread}");
+    }
+}
+
+#[test]
 fn a_migrated_table_is_listed_as_the_linker_of_the_table_it_links_to() {
     let Legacy {
         store,
