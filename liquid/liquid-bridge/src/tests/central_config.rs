@@ -16,7 +16,7 @@ const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
 fn an_instruction_is_filed_and_approved_in_one_call() {
     let home = Home::new("instruction");
     let (service, host) = start(&home.0);
-    assert!(propose_instruction_with(&host, "news-bot", "Read the feeds.", "").unwrap());
+    assert!(propose_instruction_with(&host, "news-bot", "Read the feeds.", None).unwrap());
     assert!(run(host.host.pending()).unwrap().is_empty());
     let config = central_config_with(&host).unwrap();
     let instruction = config
@@ -44,7 +44,7 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
     }];
     let number = run(host.host.propose("Add weekly review", seeded)).unwrap();
     run(host.host.approve(number)).unwrap();
-    assert!(propose_skill_with(&host, "liquid-apps", "edited", "").is_err());
+    assert!(propose_skill_with(&host, "liquid-apps", "edited", Some("")).is_err());
     assert_eq!(
         run(host.host.config()).unwrap().blocks.skills["liquid-apps"],
         liquid_before
@@ -54,7 +54,7 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
             &host,
             "weekly-review",
             "Summarize the week again.",
-            "Summarize the week.",
+            Some("Summarize the week."),
         )
         .unwrap()
     );
@@ -102,7 +102,7 @@ fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
             &host,
             "news-bot",
             "Read the feeds hourly.",
-            "Read the feeds."
+            Some("Read the feeds.")
         )
         .unwrap()
     );
@@ -111,7 +111,7 @@ fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
             &host,
             "weekly-review",
             "Summarize the week hourly.",
-            "Summarize the week.",
+            Some("Summarize the week."),
         )
         .unwrap()
     );
@@ -120,7 +120,7 @@ fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
             &host,
             "news-bot",
             "Read the feeds twice.",
-            "Read the feeds."
+            Some("Read the feeds.")
         )
         .unwrap()
     );
@@ -129,7 +129,7 @@ fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
             &host,
             "weekly-review",
             "Summarize the week twice.",
-            "Summarize the week.",
+            Some("Summarize the week."),
         )
         .unwrap()
     );
@@ -139,6 +139,43 @@ fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
         config.skills["weekly-review"]["SKILL.md"],
         "Summarize the week hourly."
     );
+    assert!(run(host.host.pending()).unwrap().is_empty());
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn a_save_is_refused_when_the_block_it_was_loaded_from_was_deleted_even_if_it_was_empty() {
+    let home = Home::new("deleted-block");
+    let (service, host) = start(&home.0);
+    let seeded = vec![
+        Change::Instruction {
+            name: "empty-bot".to_owned(),
+            text: Some(String::new()),
+        },
+        Change::Skill {
+            name: "empty-skill".to_owned(),
+            files: Some(BTreeMap::from([("SKILL.md".to_owned(), String::new())])),
+        },
+    ];
+    let number = run(host.host.propose("Seed config", seeded)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    let deleted = vec![
+        Change::Instruction {
+            name: "empty-bot".to_owned(),
+            text: None,
+        },
+        Change::Skill {
+            name: "empty-skill".to_owned(),
+            files: None,
+        },
+    ];
+    let number = run(host.host.propose("Delete config", deleted)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    assert!(!propose_instruction_with(&host, "empty-bot", "Read the feeds.", Some("")).unwrap());
+    assert!(!propose_skill_with(&host, "empty-skill", "Summarize the week.", Some("")).unwrap());
+    let config = run(host.host.config()).unwrap().blocks;
+    assert!(!config.instructions.contains_key("empty-bot"));
+    assert!(!config.skills.contains_key("empty-skill"));
     assert!(run(host.host.pending()).unwrap().is_empty());
     RUNTIME.block_on(service.stop());
 }

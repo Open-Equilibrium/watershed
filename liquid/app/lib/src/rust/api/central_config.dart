@@ -15,7 +15,7 @@ Future<BridgeCentralConfig> centralConfig() =>
 Future<bool> centralConfigProposeInstruction({
   required String name,
   required String text,
-  required String base,
+  String? base,
 }) => RustLib.instance.api.crateApiCentralConfigCentralConfigProposeInstruction(
   name: name,
   text: text,
@@ -25,7 +25,7 @@ Future<bool> centralConfigProposeInstruction({
 Future<bool> centralConfigProposeSkill({
   required String name,
   required String text,
-  required String base,
+  String? base,
 }) => RustLib.instance.api.crateApiCentralConfigCentralConfigProposeSkill(
   name: name,
   text: text,

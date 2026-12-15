@@ -1486,13 +1486,13 @@ abstract class RustLibApi extends BaseApi {
   Future<bool> crateApiCentralConfigCentralConfigProposeInstruction({
     required String name,
     required String text,
-    required String base,
+    String? base,
   });
 
   Future<bool> crateApiCentralConfigCentralConfigProposeSkill({
     required String name,
     required String text,
-    required String base,
+    String? base,
   });
 
   List<BridgePasted> crateApiMarkdownChatMarkdown({required String text});
@@ -11750,7 +11750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<bool> crateApiCentralConfigCentralConfigProposeInstruction({
     required String name,
     required String text,
-    required String base,
+    String? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11758,7 +11758,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
           sse_encode_String(text, serializer);
-          sse_encode_String(base, serializer);
+          sse_encode_opt_String(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11789,7 +11789,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<bool> crateApiCentralConfigCentralConfigProposeSkill({
     required String name,
     required String text,
-    required String base,
+    String? base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11797,7 +11797,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
           sse_encode_String(text, serializer);
-          sse_encode_String(base, serializer);
+          sse_encode_opt_String(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,

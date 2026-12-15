@@ -22,17 +22,17 @@ pub fn central_config() -> Result<BridgeCentralConfig, String> {
 pub fn central_config_propose_instruction(
     name: String,
     text: String,
-    base: String,
+    base: Option<String>,
 ) -> Result<bool, String> {
-    propose_instruction_with(&AgentHost::connect(None)?, &name, &text, &base)
+    propose_instruction_with(&AgentHost::connect(None)?, &name, &text, base.as_deref())
 }
 
 pub fn central_config_propose_skill(
     name: String,
     text: String,
-    base: String,
+    base: Option<String>,
 ) -> Result<bool, String> {
-    propose_skill_with(&AgentHost::connect(None)?, &name, &text, &base)
+    propose_skill_with(&AgentHost::connect(None)?, &name, &text, base.as_deref())
 }
 
 pub(crate) fn central_config_with(host: &AgentHost) -> Result<BridgeCentralConfig, String> {
@@ -73,14 +73,10 @@ pub(crate) fn propose_instruction_with(
     host: &AgentHost,
     name: &str,
     text: &str,
-    base: &str,
+    base: Option<&str>,
 ) -> Result<bool, String> {
-    let current = run(host.host.config())?
-        .blocks
-        .instructions
-        .remove(name)
-        .unwrap_or_default();
-    if current != base {
+    let current = run(host.host.config())?.blocks.instructions.remove(name);
+    if current.as_deref() != base {
         return Ok(false);
     }
     let change = Change::Instruction {
@@ -95,21 +91,21 @@ pub(crate) fn propose_skill_with(
     host: &AgentHost,
     name: &str,
     text: &str,
-    base: &str,
+    base: Option<&str>,
 ) -> Result<bool, String> {
     if is_ours(name) {
         return Err(format!(
             "{name} is one of Liquid's own skills, which Liquid keeps current."
         ));
     }
-    let mut files = run(host.host.config())?
-        .blocks
-        .skills
-        .remove(name)
-        .unwrap_or_default();
-    if files.get("SKILL.md").map_or("", String::as_str) != base {
+    let files = run(host.host.config())?.blocks.skills.remove(name);
+    let current = files
+        .as_ref()
+        .map(|files| files.get("SKILL.md").map_or("", String::as_str));
+    if current != base {
         return Ok(false);
     }
+    let mut files = files.unwrap_or_default();
     files.insert("SKILL.md".to_owned(), text.to_owned());
     let change = Change::Skill {
         name: name.to_owned(),
