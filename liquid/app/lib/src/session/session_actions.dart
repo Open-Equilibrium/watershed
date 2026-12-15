@@ -118,8 +118,10 @@ extension SessionActions on SessionState {
       shotsAt = target.address;
       final switchRequest = ++_switchRequests;
       final SessionBackend next;
+      final HostBackend host;
       try {
-        next = await _connected(target.address).start(
+        host = _connected(target.address);
+        next = await host.start(
           target.root,
           text,
           chosen,
@@ -141,7 +143,7 @@ extension SessionActions on SessionState {
         rethrow;
       }
       if (switchRequest == _switchRequests) threadStarted.value = next.id;
-      _attach(next, switchRequest, target.address, target.root);
+      _attach(next, switchRequest, host, target.address, target.root);
       nextBuiltIn.value = false;
       unawaited(loadStart());
       return true;

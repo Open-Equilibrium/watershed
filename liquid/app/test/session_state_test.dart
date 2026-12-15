@@ -98,6 +98,19 @@ void main() {
       event(BridgeEventKind.itemStarted, sequence, turn: turn, item: started);
 
   group('a session', () {
+    test('a thread is not shown when its host is removed while its '
+        'environment is read', () async {
+      final read = Completer<void>();
+      project.gates['environmentId'] = read;
+      await state.open('thread-1', root: acmeRoot);
+      await pumpEventQueue();
+      await state.removeHost(null);
+
+      read.complete();
+      await pumpEventQueue();
+      expect(state.session, isNull);
+    });
+
     test('a slower turn read cannot replace a newer one', () async {
       final delayed = DelayedReads();
       await switchTo(delayed);

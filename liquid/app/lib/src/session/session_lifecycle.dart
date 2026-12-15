@@ -1,15 +1,6 @@
 part of 'session_state.dart';
 
 extension SessionLifecycle on SessionState {
-  Future<void> showMoved(
-    SessionBackend session,
-    String? address,
-    String root,
-  ) async {
-    _attach(session, ++_switchRequests, address, root);
-    await loadStart();
-  }
-
   Future<void> newSession({bool builtIn = false}) async {
     agents.composing.value = false;
     nextBuiltIn.value = builtIn;
@@ -28,12 +19,8 @@ extension SessionLifecycle on SessionState {
     agents.composing.value = false;
     final switchRequest = ++_switchRequests;
     try {
-      _attach(
-        await _connected(address).open(root, id),
-        switchRequest,
-        address,
-        root,
-      );
+      final host = _connected(address);
+      _attach(await host.open(root, id), switchRequest, host, address, root);
       return switchRequest == _switchRequests;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open the thread: $error');
@@ -86,6 +73,7 @@ extension SessionLifecycle on SessionState {
   void _attach(
     SessionBackend next,
     int switchRequest,
+    HostBackend host,
     String? address,
     String root,
   ) {
@@ -95,8 +83,8 @@ extension SessionLifecycle on SessionState {
     }
     unawaited(
       _detach().then((_) async {
-        final host = _agents[address];
-        if (switchRequest != _switchRequests || host == null) {
+        if (switchRequest != _switchRequests ||
+            !_stillRegistered(address, host)) {
           next.close();
           return;
         }
@@ -108,7 +96,8 @@ extension SessionLifecycle on SessionState {
           notify(NoticeLevel.error, 'Could not open the thread: $error');
           return;
         }
-        if (switchRequest != _switchRequests) {
+        if (switchRequest != _switchRequests ||
+            !_stillRegistered(address, host)) {
           next.close();
           return;
         }
@@ -175,6 +164,9 @@ extension SessionLifecycle on SessionState {
       }),
     );
   }
+
+  bool _stillRegistered(String? address, HostBackend host) =>
+      identical(_agents[address], host);
 
   Future<void> _detach() async {
     _generation++;
