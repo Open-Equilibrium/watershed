@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../agent/chat_settings.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/attachments.dart';
@@ -87,12 +88,14 @@ class SessionState {
     ProjectList? projects,
     this.folders,
     ReviewDrafts? reviewDrafts,
+    this.chatSettings,
   }) : _startAddress = startsOn,
        projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
+    chatSettings?.addListener(_chatDefaultsChanged);
   }
 
   final _agents = AgentHostSet();
@@ -104,6 +107,8 @@ class SessionState {
   final ProjectList projects;
 
   final ThreadFolders? folders;
+
+  final ChatSettingsController? chatSettings;
 
   final startRoot = ValueNotifier<String?>(null);
 
@@ -144,9 +149,19 @@ class SessionState {
 
   String? get startAddress => _startAddress;
 
-  BridgePermissions get defaultPermissions => startRoot.value == null
-      ? BridgePermissions.supervised
-      : BridgePermissions.fullAccess;
+  BridgePermissions get defaultPermissions =>
+      chatSettings?.value.newThreadPermissions ??
+      (startRoot.value == null
+          ? BridgePermissions.supervised
+          : BridgePermissions.fullAccess);
+
+  BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
+
+  void _chatDefaultsChanged() {
+    if (_session != null) return;
+    permissions.value = defaultPermissions;
+    if (defaultModel case final choice?) model.value = choice;
+  }
 
   String? get _startHostAddress =>
       startRoot.value == null ? null : _projectAddress;
@@ -354,6 +369,7 @@ class SessionState {
   int? _confirmingFor;
 
   Future<void> dispose() async {
+    chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
     await _detach();

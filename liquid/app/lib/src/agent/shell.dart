@@ -1010,7 +1010,7 @@ class _AgentShellState extends State<AgentShell> {
                 onClose: _toggleSettings,
                 saveFailure: _saveFailure,
                 onDismissSaveFailure: () => _saveFailure.value = null,
-                chat: ChatPane(settings: _chatSettings),
+                chat: ChatPane(settings: _chatSettings, state: widget.state),
                 diffs: DiffsPane(settings: _diffSettings),
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null

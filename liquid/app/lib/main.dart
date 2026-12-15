@@ -48,10 +48,14 @@ Future<void> main() async {
     SettingsFile(File('$settings/projects.json')),
     first: launchProject(Platform.environment),
   );
+  final chatSettings = await ChatSettingsController.load(
+    SettingsFile(File('$settings/chat.json')),
+  );
   final launch = launchFromEnvironment(
     Platform.environment,
     startAddress: agentHosts.activeAddress,
     projects: projects,
+    chatSettings: chatSettings,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
   unawaited(
@@ -118,9 +122,7 @@ Future<void> main() async {
         ShortcutStore(File('$settings/shortcuts.json')),
         const ChannelLiquidKeyHost(),
       ),
-      chatSettings: await ChatSettingsController.load(
-        SettingsFile(File('$settings/chat.json')),
-      ),
+      chatSettings: chatSettings,
       diffSettings: await DiffSettingsController.load(
         SettingsFile(File('$settings/diff.json')),
       ),

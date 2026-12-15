@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart'
     show PermissionsMenu, RunOnMenu;
@@ -43,7 +44,9 @@ void main() {
     List<BridgeThreadSummary> threads = const [],
     Size size = const Size(1600, 900),
     DiffSettingsController? diff,
+    ChatSettingsController? chat,
   }) async {
+    chat ??= ChatSettingsController();
     await tester.binding.setSurfaceSize(size);
     project = FakeAgentHost()
       ..providerList =
@@ -58,9 +61,13 @@ void main() {
           ]
       ..threadList = threads
       ..gitBackend.refList.add(refOf('develop'));
-    state = SessionState(project)..chooseStartRoot(acmeRoot);
+    state = SessionState(project, chatSettings: chat)
+      ..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state, diffSettings: diff));
+    await pumpApp(
+      tester,
+      AgentShell(state: state, diffSettings: diff, chatSettings: chat),
+    );
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {
@@ -149,6 +156,35 @@ void main() {
     await tap(tester, find.textContaining('What should we build'));
     expect(find.text('Claude Opus 5.5 · Low'), findsOneWidget);
     expect(state.model.value?.values, ['low']);
+  });
+
+  testWidgets('a Chat default starts every new thread with its model and '
+      'permissions', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        ChatSettings(
+          newThreadModel: choiceOf('claude-sonnet-5-5'),
+          newThreadPermissions: BridgePermissions.auto,
+        ),
+      ),
+    );
+    expect(find.byType(PermissionsMenu), findsNothing);
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, contains('claude-sonnet-5-5'));
+    expect(project.calls.single, endsWith(' auto'));
+  });
+
+  testWidgets('New threads in Chat settings sets the permissions a new '
+      'thread starts with', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Chat')));
+    await tap(tester, inSettings(find.text('Auto')));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, endsWith(' auto'));
   });
 
   testWidgets('a thread is archived from its menu, and a running one is not', (

@@ -188,7 +188,11 @@ extension SessionActions on SessionState {
     final host = _startHostAddress;
     startRoot.value = root;
     if (root != null) _projectAddress = address;
-    if (_startHostAddress != host && _session == null) model.value = null;
+    if (defaultModel case final choice?) {
+      model.value = choice;
+    } else if (_startHostAddress != host && _session == null) {
+      model.value = null;
+    }
     base.value = null;
     worktree.value = null;
     permissions.value = defaultPermissions;

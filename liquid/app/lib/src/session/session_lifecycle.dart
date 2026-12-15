@@ -19,7 +19,11 @@ extension SessionLifecycle on SessionState {
     await _detach();
     worktree.value = null;
     if (left) permissions.value = defaultPermissions;
-    if (from != _startHostAddress) model.value = null;
+    if (defaultModel case final choice?) {
+      model.value = choice;
+    } else if (from != _startHostAddress) {
+      model.value = null;
+    }
     _showStartCheckout();
     unawaited(loadStart());
   }
