@@ -115,6 +115,25 @@ void main() {
   });
 
   testWidgets(
+    'a click while the Section above is read cancels a ⌫ that makes the Code Block a Section',
+    (tester) async {
+      await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
+      await caretInCode(tester, 0);
+      kit.fake.deferredKinds = {BridgeQueryKind.section};
+      kit.fake.deferred = [];
+      await key(tester, LogicalKeyboardKey.backspace);
+      await tester.tap(find.byKey(const Key('page-title')));
+      await tester.pump();
+      for (final read in [...kit.fake.deferred!]) {
+        read.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(kit.applied(BridgeMutationKind.turnIntoText), isEmpty);
+      expect(find.byType(CodeBlock), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     '↓ from the title to a visible Code Block focuses it and the Page '
     'stays where it is',
     (tester) async {

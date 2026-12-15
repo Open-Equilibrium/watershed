@@ -334,6 +334,7 @@ class SectionBlockState extends State<SectionBlock>
     final request = widget.views.beginRequest();
     _then((block, view) async {
       final length = await widget.views.sectionLength(above.block);
+      if (!widget.views.isCurrent(request)) return;
       await widget.views.write(
         mutation(BridgeMutationKind.joinSection, page: _page, view: view),
         [above.block, block],

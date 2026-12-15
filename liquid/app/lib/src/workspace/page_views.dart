@@ -619,6 +619,7 @@ class PageViews extends ChangeNotifier {
     final offset = above != null && above.kind == BridgeBlockKind.section
         ? await sectionLength(above.block) + 1
         : 0;
+    if (!isCurrent(request)) return;
     final applied = await write(
       mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
       [view.block],

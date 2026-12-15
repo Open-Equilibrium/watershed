@@ -100,6 +100,24 @@ void main() {
   );
 
   testWidgets(
+    'a click while the Section above is read cancels a ⌫ that joins into it',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
+      await place(tester, 1, (para: 0, offset: 0));
+      kit.fake.deferredKinds = {BridgeQueryKind.section};
+      kit.fake.deferred = [];
+      await key(tester, LogicalKeyboardKey.backspace);
+      await tester.tap(find.byKey(const Key('page-title')));
+      await tester.pump();
+      for (final read in [...kit.fake.deferred!]) {
+        read.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(kit.applied(BridgeMutationKind.joinSection), isEmpty);
+    },
+  );
+
+  testWidgets(
     'a click below a Section whose last paragraph is empty only moves the caret there',
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
