@@ -19119,6 +19119,7 @@ impl SseDecode for crate::api::section::BridgeSectionEditKind {
             6 => crate::api::section::BridgeSectionEditKind::Clear,
             7 => crate::api::section::BridgeSectionEditKind::Value,
             8 => crate::api::section::BridgeSectionEditKind::Indent,
+            9 => crate::api::section::BridgeSectionEditKind::Append,
             _ => unreachable!("Invalid variant for BridgeSectionEditKind: {}", inner),
         };
     }
@@ -30648,6 +30649,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::section::BridgeSectionEditKin
             Self::Clear => 6.into_dart(),
             Self::Value => 7.into_dart(),
             Self::Indent => 8.into_dart(),
+            Self::Append => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -36074,6 +36076,7 @@ impl SseEncode for crate::api::section::BridgeSectionEditKind {
                 crate::api::section::BridgeSectionEditKind::Clear => 6,
                 crate::api::section::BridgeSectionEditKind::Value => 7,
                 crate::api::section::BridgeSectionEditKind::Indent => 8,
+                crate::api::section::BridgeSectionEditKind::Append => 9,
                 _ => {
                     unimplemented!("");
                 }

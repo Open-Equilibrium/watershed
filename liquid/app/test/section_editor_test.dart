@@ -383,6 +383,50 @@ void main() {
         expect(find.byType(ParagraphView), findsNWidgets(2));
       },
     );
+
+    testWidgets(
+      'a tail click after a collapsed toggle with an empty hidden paragraph types into a visible top-level paragraph',
+      (tester) async {
+        final section = Section([
+          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('', indent: 1),
+        ]);
+        final editor = await section.pump(tester);
+        await tester.tap(find.byKey(const Key('toggle')));
+        await tester.pump();
+        editor.place(section.model.tail());
+        type(editor, 'Next');
+        await tester.pump();
+        expect(section.texts, ['Days', '', 'Next']);
+        expect(section.model.paras.last.indent, 0);
+        expect(section.model.folded().last, isFalse);
+        expect(editor.caret, (para: 2, offset: 4));
+        expect(
+          section.sent.map((edit) => edit.kind),
+          contains(BridgeSectionEditKind.append),
+        );
+      },
+    );
+
+    testWidgets(
+      'a tail click after a collapsed toggle with hidden text types into a visible top-level paragraph',
+      (tester) async {
+        final section = Section([
+          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Monday', indent: 1),
+        ]);
+        final editor = await section.pump(tester);
+        await tester.tap(find.byKey(const Key('toggle')));
+        await tester.pump();
+        editor.place(section.model.tail());
+        type(editor, 'Next');
+        await tester.pump();
+        expect(section.texts, ['Days', 'Monday', 'Next']);
+        expect(section.model.paras.last.indent, 0);
+        expect(section.model.folded().last, isFalse);
+        expect(editor.caret, (para: 2, offset: 4));
+      },
+    );
   });
 
   group('a formula value in a Section', () {

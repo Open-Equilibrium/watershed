@@ -136,4 +136,5 @@ enum BridgeSectionEditKind {
   clear,
   value,
   indent,
+  append,
 }

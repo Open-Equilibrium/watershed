@@ -299,6 +299,26 @@ class SectionModel extends ChangeNotifier {
     return (para: at.para + 1, offset: 0);
   }
 
+  Pos tail() {
+    final last = paras.length - 1;
+    if (folded()[last]) {
+      send([
+        edit(
+          BridgeSectionEditKind.append,
+          at: length,
+          style: BridgeTextStyle.paragraph,
+        ),
+      ]);
+      paras.add(Para('', BridgeTextStyle.paragraph, '', []));
+      notifyListeners();
+      return (para: last + 1, offset: 0);
+    }
+    final at = end(last);
+    return paras[last].text.isEmpty
+        ? at
+        : split(at, style: BridgeTextStyle.paragraph);
+  }
+
   void cut(int para) {
     if (para > 0) {
       paras.removeRange(para, paras.length);

@@ -120,6 +120,9 @@ pub enum SectionEdit {
         at: usize,
         level: u8,
     },
+    Append {
+        style: TextStyle,
+    },
 }
 
 impl SectionEdit {
@@ -361,6 +364,10 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             }
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
             doc.put(&found, INDENT, u64::from(*level))?;
+        }
+        SectionEdit::Append { style } => {
+            let end = doc.length(text);
+            start(doc, text, end, *style)?;
         }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;

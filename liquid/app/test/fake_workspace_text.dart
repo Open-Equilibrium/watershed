@@ -160,6 +160,9 @@ extension FakeSections on FakeWorkspace {
         styles.insert(index, edit.style);
       case BridgeSectionEditKind.indent:
         break;
+      case BridgeSectionEditKind.append:
+        texts[block] = text + marker;
+        styles.add(edit.style);
       case BridgeSectionEditKind.style:
         if (text[edit.at] != marker) throw 'out of range';
         styles[_paragraphAt(block, edit.at)] = edit.style;
