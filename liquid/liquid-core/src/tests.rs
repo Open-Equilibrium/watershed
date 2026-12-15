@@ -1094,6 +1094,7 @@ struct Legacy {
     places: BlockId,
     trips: BlockId,
     place: crate::FieldId,
+    visits: crate::FieldId,
     lisbon: crate::RowId,
 }
 
@@ -1197,8 +1198,8 @@ fn legacy_linked_tables() -> Legacy {
         Mark::new(
             "value".to_owned(),
             ScalarValue::Str(formula.as_str().into()),
-            7,
-            9,
+            8,
+            10,
         ),
         ExpandMark::None,
     )
@@ -1219,6 +1220,7 @@ fn legacy_linked_tables() -> Legacy {
         places,
         trips,
         place,
+        visits,
         lisbon,
     }
 }
@@ -1261,6 +1263,37 @@ fn legacy_databases_keep_their_ids_so_links_and_formulas_still_resolve() {
     );
     let mut reopened = Workspace::open(opened.into_store()).unwrap();
     assert_eq!(reopened.tables().unwrap().len(), 2);
+}
+
+#[test]
+fn a_migrated_section_follows_later_edits_to_the_legacy_database_on_its_page() {
+    use crate::Cell;
+
+    let Legacy {
+        store,
+        page,
+        spent,
+        places,
+        visits,
+        lisbon,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&page, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    apply(
+        &mut opened,
+        Mutation::SetCell {
+            block: places,
+            row: lisbon,
+            field: visits,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(&mut opened), "Spent: 50");
 }
 
 #[test]

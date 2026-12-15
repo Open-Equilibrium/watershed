@@ -8,7 +8,7 @@ use crate::model;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
-use crate::workspace::Workspace;
+use crate::workspace::{Loaded, Workspace};
 use crate::{BlockId, BlockKind, Changed, Document, Error, PageId};
 
 const REGISTRY: &str = "section-values";
@@ -256,12 +256,17 @@ impl<S: Store> Workspace<S> {
         if written.new.is_empty() && migrated.is_empty() {
             return Ok(());
         }
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
         for block in &migrated {
             self.register_section(page, block)?;
         }
         written = written.also(vec![Document::Page(page.clone()), Document::Workspace]);
         let mut writes = Vec::new();
         for (document, mut doc) in written.new {
+            self.docs.remove(&document);
             writes.push(Write::Replace {
                 document,
                 snapshot: doc.save(),
