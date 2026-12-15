@@ -308,3 +308,54 @@ async fn a_renamed_agent_is_announced_on_its_thread() {
     assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    host.agent_create(NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    })
+    .await
+    .unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let agent = host.agents().await.unwrap().into_iter().next().unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    let (_, mut events) = thread.subscribe().await.unwrap();
+    host.agent_update("news-bot", None, None, None, None)
+        .await
+        .unwrap();
+    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
+        .await
+        .unwrap();
+    let announced = |event: &meta_harness_core::ThreadEvent| {
+        matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
+    };
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while let Some(event) = events.recv().await {
+            if announced(&event) {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("the rename is announced on its thread");
+    let repeated = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(event) = events.recv().await {
+            if announced(&event) {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(
+        repeated.is_err(),
+        "the update that changed nothing is not announced"
+    );
+    service.stop().await;
+}

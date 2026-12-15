@@ -206,6 +206,7 @@ async fn update_agent(
     permissions: Option<crate::Permissions>,
 ) -> Result<Value, String> {
     let agent = named(shared, name)?;
+    let changed = rename.is_some() || icon.is_some() || model.is_some() || permissions.is_some();
     if let Some(rename) = rename {
         rename_to(shared, &agent, &rename).await?;
     }
@@ -228,7 +229,9 @@ async fn update_agent(
             }
         })?;
     }
-    announce(shared, &agent.thread);
+    if changed {
+        announce(shared, &agent.thread);
+    }
     to(named(shared, &agent.id)?)
 }
 
