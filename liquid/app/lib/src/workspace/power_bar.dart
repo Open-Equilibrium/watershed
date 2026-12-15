@@ -161,16 +161,17 @@ class _PowerBarState extends State<PowerBar> {
 
   Future<void> _showBlock(
     String page,
-    String block, {
+    String block,
+    Object request, {
     required bool caret,
   }) async {
     final state = _state;
     for (var tries = 0; tries < 30; tries++) {
       await WidgetsBinding.instance.endOfFrame;
+      if (!state.navigationIsCurrent(request)) return;
       final views = state.currentPage.value;
       final count = views?.count;
       if (views == null || views.page != page || count == null) continue;
-      final request = views.beginRequest();
       for (var at = 0; at < count; at++) {
         final view = await views.viewAt(at);
         if (!views.isCurrent(request)) return;
@@ -582,9 +583,10 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
+                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
                   await _openPage(page);
-                  await _showBlock(page, hit.id, caret: true);
+                  await _showBlock(page, hit.id, request, caret: true);
                 }
               },
             ),
@@ -595,9 +597,10 @@ class _PowerBarState extends State<PowerBar> {
               detail: 'Row in ${_tableNameOf(hit.id)}',
               keys: null,
               run: () async {
+                final request = _state.beginNavigation();
                 final [table, row] = hit.id.split('/');
                 if (tables.containsKey(table)) {
-                  _state.openTable(table, row: row);
+                  _state.openTable(table, row: row, request: request);
                 }
               },
             ),
@@ -608,9 +611,10 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
+                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
                   await _openPage(page);
-                  await _showBlock(page, hit.id, caret: false);
+                  await _showBlock(page, hit.id, request, caret: false);
                 }
               },
             ),

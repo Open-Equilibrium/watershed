@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
 
@@ -172,4 +173,43 @@ void main() {
         .where((editor) => editor.focus.hasFocus);
     expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
   });
+
+  testWidgets(
+    'a click on the Page title while a text hit is still opening its Page cancels the hit',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plans')]);
+      final area = kit.workspace.open.value!.area;
+      await kit.workspace.newPage(area, show: false);
+      await kit.workspace.readPages(area);
+      final other = kit.workspace
+          .pages(area)
+          .value
+          .firstWhere((page) => page.id != kit.page);
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: other.id,
+          text: 'Book the flat in Alfama',
+        ),
+      );
+      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.deferred = [];
+      await open(tester);
+      await type(tester, 'alfa');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('page-title')));
+      await tester.pump();
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .stateList<SectionEditorState>(find.byType(SectionEditor))
+            .where((editor) => editor.focus.hasFocus),
+        isEmpty,
+      );
+    },
+  );
 }

@@ -333,19 +333,16 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
-  Object? _request;
   Object? _running;
   Caret? _seek;
   int _gated = 0;
 
   bool get navigating => _running != null;
 
-  Object beginRequest() {
-    cancelNavigation();
-    return _request = Object();
-  }
+  Object beginRequest() => state.beginNavigation();
 
-  bool isCurrent(Object request) => !_disposed && identical(_request, request);
+  bool isCurrent(Object request) =>
+      !_disposed && state.navigationIsCurrent(request);
 
   bool focusFor(Object? request, VoidCallback apply) {
     if (request == null || !isCurrent(request)) return false;
@@ -367,10 +364,11 @@ class PageViews extends ChangeNotifier {
   }
 
   void cancelNavigation() {
-    _request = null;
+    if (_disposed) return;
+    state.endNavigation();
     _running = null;
     _seek = null;
-    if (!_disposed) caret.value = null;
+    caret.value = null;
   }
 
   Future<void> _navigate(Future<void> Function(Object request) step) async {

@@ -906,6 +906,7 @@ class _AgentShellState extends State<AgentShell> {
                                                 state: widget.workspace!,
                                                 table: table,
                                                 row: open?.row,
+                                                request: open?.request,
                                               )
                                             else if (open?.app case final app?)
                                               AppPage(

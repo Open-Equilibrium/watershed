@@ -70,6 +70,7 @@ class TableBlock extends StatefulWidget {
     required this.view,
     this.fullPage = false,
     this.row,
+    this.request,
   });
 
   final PageViews views;
@@ -78,6 +79,8 @@ class TableBlock extends StatefulWidget {
   final bool fullPage;
 
   final String? row;
+
+  final Object? request;
 
   @override
   State<TableBlock> createState() => _TableBlockState();
@@ -248,11 +251,13 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     widget.views.focusFor(caret.request, () => _nameFocus.requestFocus());
   }
 
-  Future<void> _selectRow(String row) async {
+  Future<void> _selectRow(String row, Object request) async {
     await _rows.load(0);
     for (var at = 0; at < (_rows.count ?? 0); at++) {
-      if ((await _rows.load(at))?.id == row) {
-        if (mounted) _cells.tap(at, 0);
+      final found = (await _rows.load(at))?.id == row;
+      if (!mounted || !_state.navigationIsCurrent(request)) return;
+      if (found) {
+        _cells.tap(at, 0);
         return;
       }
     }
@@ -262,9 +267,10 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   void initState() {
     super.initState();
     _rows.addListener(_changed);
-    if (widget.row case final row?) {
+    final request = widget.request;
+    if (widget.row case final row? when request != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_selectRow(row));
+        if (mounted) unawaited(_selectRow(row, request));
       });
     }
     widget.views.cellDrops[widget.view.id] = this;

@@ -179,13 +179,14 @@ class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
+      request = null,
       source = null,
       inside = '',
       app = null,
       title = '',
       review = false;
 
-  const OpenPage.table(String this.table, {this.row})
+  const OpenPage.table(String this.table, {this.row, this.request})
     : area = '',
       page = '',
       fresh = false,
@@ -200,6 +201,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       app = null,
       title = '',
       review = false;
@@ -209,6 +211,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       source = null,
       inside = '';
 
@@ -222,6 +225,8 @@ class OpenPage {
   final String? table;
 
   final String? row;
+
+  final Object? request;
 
   final String? source;
 
@@ -463,6 +468,17 @@ class WorkspaceState {
   final open = ValueNotifier<OpenPage?>(null);
 
   final currentPage = ValueNotifier<PageViews?>(null);
+
+  Object? _navigation;
+
+  Object beginNavigation() {
+    currentPage.value?.cancelNavigation();
+    return _navigation = Object();
+  }
+
+  void endNavigation() => _navigation = null;
+
+  bool navigationIsCurrent(Object request) => identical(_navigation, request);
 
   final recent = ValueNotifier<List<String>>(const []);
 
@@ -884,9 +900,9 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table, {String? row}) {
+  void openTable(String table, {String? row, Object? request}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table, row: row);
+    open.value = OpenPage.table(table, row: row, request: request);
   }
 
   Future<void> deleteTable(String table) async {

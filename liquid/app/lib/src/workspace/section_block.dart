@@ -365,13 +365,13 @@ class SectionBlockState extends State<SectionBlock>
 
   void _turnInto(
     int para,
-    BridgeBlockKind kind, {
+    BridgeBlockKind kind,
+    Object request, {
     String? code,
     String? language,
   }) {
     final at = model.marker(para);
     model.cut(para);
-    final request = widget.views.beginRequest();
     final window = widget.index + 1;
     _then((block, view) async {
       final views = widget.views;
@@ -625,12 +625,13 @@ class SectionBlockState extends State<SectionBlock>
     }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
-        return _turnInto(para, choice.block!);
+        return _turnInto(para, choice.block!, views.beginRequest());
       case BridgeBlockKind.media:
         final picked = await _pickFiles();
         if (picked.isEmpty || !mounted) return;
         return _insert(para, (after) => addMedia(views, picked, after: after));
       case BridgeBlockKind.whiteboard:
+        final request = views.beginRequest();
         return _insert(para, (after) async {
           final added = await views.write(
             mutation(
@@ -640,7 +641,7 @@ class SectionBlockState extends State<SectionBlock>
             ),
             const [],
           );
-          views.focusBoard.value = added.view;
+          if (views.isCurrent(request)) views.focusBoard.value = added.view;
         });
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
         final kind = choice.block == BridgeBlockKind.chart
@@ -733,6 +734,8 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   Future<void> _paste() async {
+    final views = widget.views;
+    final request = views.beginRequest();
     final Pasted pasted;
     try {
       pasted = await readClipboard();
@@ -742,7 +745,6 @@ class SectionBlockState extends State<SectionBlock>
     }
     final editor = this.editor;
     if (!mounted || editor == null) return;
-    final views = widget.views;
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;
       final sources = image != null
@@ -758,6 +760,7 @@ class SectionBlockState extends State<SectionBlock>
       return _turnInto(
         _emptyAt(editor.caret.para),
         BridgeBlockKind.code,
+        request,
         code: code,
         language: pasted.language,
       );
@@ -777,7 +780,9 @@ class SectionBlockState extends State<SectionBlock>
       if (!mounted) return;
       _state.copiedBlock = null;
     }
-    if (text == null || text.isEmpty || !mounted) return;
+    if (text == null || text.isEmpty || !mounted || !views.isCurrent(request)) {
+      return;
+    }
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
     if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
       return _turnInto(
@@ -785,13 +790,14 @@ class SectionBlockState extends State<SectionBlock>
         only.kind == BridgePastedKind.code
             ? BridgeBlockKind.code
             : BridgeBlockKind.math,
+        request,
         code: only.text,
         language: only.language,
       );
     }
     if (items.length > 1 &&
         items.any((item) => item.kind != BridgePastedKind.paragraph)) {
-      return _pasteBlocks(editor, text);
+      return _pasteBlocks(editor, text, request);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -807,7 +813,7 @@ class SectionBlockState extends State<SectionBlock>
     );
   }
 
-  void _pasteBlocks(SectionEditorState editor, String text) {
+  void _pasteBlocks(SectionEditorState editor, String text, Object request) {
     if (!editor.collapsed) {
       final (a, b) = editor.ordered;
       editor.select(model.delete(a, b));
@@ -816,7 +822,6 @@ class SectionBlockState extends State<SectionBlock>
     if (editor.caret.offset > 0) para = model.split(editor.caret).para;
     final at = model.marker(para);
     if (at > 0) model.cut(para);
-    final request = widget.views.beginRequest();
     final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
@@ -937,7 +942,8 @@ class SectionBlockState extends State<SectionBlock>
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,
-      onTurnInto: (para, kind) => _turnInto(para, kind),
+      onTurnInto: (para, kind) =>
+          _turnInto(para, kind, widget.views.beginRequest()),
       onKey: _key,
       onLink: _openLink,
       onFormula: _formulaAt,

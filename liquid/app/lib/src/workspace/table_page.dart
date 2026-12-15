@@ -25,11 +25,13 @@ class TablePage extends StatefulWidget {
     required this.state,
     required this.table,
     this.row,
+    this.request,
   });
 
   final WorkspaceState state;
   final String table;
   final String? row;
+  final Object? request;
 
   @override
   State<TablePage> createState() => _TablePageState();
@@ -375,6 +377,7 @@ class _TablePageState extends State<TablePage> {
                         views: _views,
                         fullPage: true,
                         row: widget.row,
+                        request: widget.request,
                         view: BridgeView(
                           id: 'table ${widget.table}',
                           block: widget.table,
