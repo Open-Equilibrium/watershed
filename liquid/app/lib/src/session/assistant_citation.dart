@@ -104,6 +104,14 @@ String assistantCitationLink(AssistantCitation citation) =>
   return (body: body.trim(), citations: citations);
 }
 
+List<({int start, int end, AssistantCitation citation})> assistantCitationsIn(
+  String text,
+) => [
+  for (final match in _link.allMatches(text))
+    if (_parse(match[1]!) case final citation?)
+      (start: match.start, end: match.end, citation: citation),
+];
+
 String _href(AssistantCitation citation) {
   final path = [
     citation.environmentId,

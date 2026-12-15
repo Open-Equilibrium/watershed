@@ -19,6 +19,7 @@ import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
@@ -135,7 +136,7 @@ class AgentShell extends StatefulWidget {
 }
 
 class _AgentShellState extends State<AgentShell> {
-  var _composer = TextEditingController();
+  TextEditingController _composer = CitationText();
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
@@ -792,7 +793,7 @@ class _AgentShellState extends State<AgentShell> {
     final host = widget.state?.startHost;
     if (_composerReplaced) {
       _composerReplaced = false;
-      _composer = adoptController(_composer);
+      _composer = adoptController(_composer, create: CitationText.fromValue);
     }
     return AppMenuBar(
       keys: keys,

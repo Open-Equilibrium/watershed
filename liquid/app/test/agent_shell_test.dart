@@ -1382,6 +1382,96 @@ void main() {
     expectOne(find.text('Why slow?'));
   });
 
+  AssistantCitation quote() => AssistantCitation(
+    environmentId: 'env',
+    threadId: state.session!.id,
+    messageId: '1',
+    text: 'Use the cache',
+    start: 0,
+    end: 13,
+    prefix: '',
+    suffix: '',
+  );
+
+  testWidgets('a cited quote shows as one chip in the composer, not as its '
+      'link text', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final composer = find.byKey(const Key('composer'));
+    expectOne(
+      find.descendant(of: composer, matching: find.text('Use the cache')),
+    );
+    expectOne(
+      find.descendant(
+        of: composer,
+        matching: find.byIcon(LucideIcons.textQuote),
+      ),
+    );
+    expect(
+      tester
+          .state<EditableTextState>(
+            find.descendant(of: composer, matching: find.byType(EditableText)),
+          )
+          .renderEditable
+          .text!
+          .toPlainText(),
+      isNot(contains('t3-citation')),
+    );
+  });
+
+  testWidgets('Backspace after a cited quote removes the whole link in one '
+      'step', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Why slow?  ');
+  });
+
+  testWidgets('the caret skips over a cited quote instead of entering it', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .selection,
+      const TextSelection.collapsed(offset: 11),
+    );
+  });
+
+  testWidgets('a cited quote stays a chip while other text is being composed', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!;
+    controller.value = controller.value.copyWith(
+      composing: const TextRange(start: 0, end: 3),
+    );
+    await tester.pump();
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('composer')),
+        matching: find.text('Use the cache'),
+      ),
+    );
+  });
+
   testWidgets('a chip made in one thread stays in that thread', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await showTwoThreads(tester, engines);
