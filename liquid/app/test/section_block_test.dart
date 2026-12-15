@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 
@@ -136,6 +137,37 @@ void main() {
         ['Hello'],
       ]);
       expect(kit.fake.views[kit.page], hasLength(121));
+    },
+  );
+
+  testWidgets(
+    '↓ in the title lands on the same Section before and after its window loads',
+    (tester) async {
+      await kit.show(tester, [
+        const CodePart('x = 1'),
+        for (var table = 0; table < 120; table++) const TablePart([]),
+        const TextPart('Hello'),
+      ]);
+      final section = kit.fake.views[kit.page]![121].id;
+      final views = PageViews(kit.workspace, kit.page);
+      addTearDown(views.dispose);
+      await views.viewAt(0);
+      await views.caretAfter(-1, sectionFirst: true);
+      expect(views.caret.value?.view, section);
+      expect(views.textFrom(0, 1)?.id, section);
+    },
+  );
+
+  testWidgets(
+    '↓ in the title of a Page with only a Code Block enters that Block',
+    (tester) async {
+      await kit.show(tester, const [CodePart('x = 1')]);
+      final views = PageViews(kit.workspace, kit.page);
+      addTearDown(views.dispose);
+      await views.viewAt(0);
+      await views.caretAfter(-1, sectionFirst: true);
+      expect(views.caret.value?.view, kit.fake.views[kit.page]!.single.id);
+      expect(kit.fake.views[kit.page], hasLength(1));
     },
   );
 

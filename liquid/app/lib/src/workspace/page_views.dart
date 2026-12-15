@@ -303,17 +303,30 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
-  Future<void> caretAfter(int index) async {
-    if (!ready.value || _disposed) return;
+  Future<bool> _caretToFirst(int index, bool Function(BridgeView) takes) async {
     final count = this.count ?? 0;
     for (var at = index + 1; at < count; at++) {
       final view = await viewAt(at);
-      if (view == null) return;
-      if (_takesCaret(view)) {
+      if (view == null) return true;
+      if (takes(view)) {
         moveCaret(Caret(view.id, 0, kind: view.kind));
-        return;
+        return true;
       }
     }
+    return false;
+  }
+
+  Future<void> caretAfter(int index, {bool sectionFirst = false}) async {
+    if (!ready.value || _disposed) return;
+    final count = this.count ?? 0;
+    if (sectionFirst &&
+        await _caretToFirst(
+          index,
+          (view) => view.kind == BridgeBlockKind.section,
+        )) {
+      return;
+    }
+    if (await _caretToFirst(index, _takesCaret)) return;
     try {
       final last = await viewAt(count - 1);
       if (last == null) return;

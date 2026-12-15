@@ -213,7 +213,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      unawaited(_views.caretAfter(-1));
+      unawaited(_views.caretAfter(-1, sectionFirst: true));
     }
     return KeyEventResult.handled;
   }
