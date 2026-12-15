@@ -88,7 +88,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       : (PageReview(widget.state, widget.open.page, widget.agents)
           ..addListener(_reveal));
   String? _revealed;
-  Future<void>? _entering;
+  Object? _entering;
 
   final _scroll = ScrollController();
   static bool get _plain {
@@ -114,6 +114,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _tree.addListener(_titleChanged);
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
+    _titleFocus.addListener(_titleFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -203,6 +204,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (_title.controller.text != title) _title.show(title);
   }
 
+  void _titleFocusChanged() {
+    if (!_titleFocus.hasFocus) _entering = null;
+  }
+
   void _readied() {
     if (mounted) setState(() {});
   }
@@ -223,9 +228,18 @@ class _WorkspacePageState extends State<WorkspacePage> {
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      _entering = _views
-          .caretAfter(-1, sectionFirst: true)
-          .whenComplete(() => _entering = null);
+      final request = _entering = Object();
+      unawaited(
+        _views
+            .caretAfter(
+              -1,
+              sectionFirst: true,
+              wanted: () => identical(_entering, request),
+            )
+            .whenComplete(() {
+              if (identical(_entering, request)) _entering = null;
+            }),
+      );
     }
     return KeyEventResult.handled;
   }

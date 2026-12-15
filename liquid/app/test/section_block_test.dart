@@ -206,6 +206,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    '↓ in the title, then a click into a Table before its reads finish, starts no Section and moves nothing',
+    (tester) async {
+      await kit.show(tester, [
+        TablePart(expenses),
+        for (var table = 0; table < 119; table++) const TablePart([]),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      final scroll = find.byType(CustomScrollView).last;
+      final top = tester.widget<CustomScrollView>(scroll).controller!.offset;
+      kit.fake.deferred = [];
+      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      await tester.pumpAndSettle();
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(kit.applied(BridgeMutationKind.addSection), isEmpty);
+      expect(kit.fake.views[kit.page], hasLength(120));
+      expect(kit.workspace.currentPage.value?.caret.value, isNull);
+      expect(tester.widget<CustomScrollView>(scroll).controller!.offset, top);
+    },
+  );
+
   testWidgets('a click below the Blocks while arranging adds nothing', (
     tester,
   ) async {
