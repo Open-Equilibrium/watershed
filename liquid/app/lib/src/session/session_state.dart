@@ -144,7 +144,7 @@ class SessionState {
 
   String? get startAddress => _startAddress;
 
-  BridgePermissions get _defaultPermissions => startRoot.value == null
+  BridgePermissions get defaultPermissions => startRoot.value == null
       ? BridgePermissions.supervised
       : BridgePermissions.fullAccess;
 

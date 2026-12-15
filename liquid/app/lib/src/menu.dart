@@ -569,10 +569,12 @@ class MenuButton<T> extends StatefulWidget {
     this.controller,
     this.onOpen,
     this.onClose,
+    this.group,
   });
 
   final Widget? child;
   final IconData? icon;
+  final Object? group;
   final Widget Function(VoidCallback? open)? trigger;
   final List<MenuEntry> Function(ValueChanged<T> choose) entries;
   final ValueChanged<T>? onSelected;
@@ -652,6 +654,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
     }
     return AnchoredMenu(
       controller: _menu,
+      group: widget.group,
       end: widget.end,
       width: widget.width,
       height: Menu.heightOf(widget.entries(_choose)),

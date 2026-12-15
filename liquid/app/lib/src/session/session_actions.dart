@@ -191,7 +191,7 @@ extension SessionActions on SessionState {
     if (_startHostAddress != host && _session == null) model.value = null;
     base.value = null;
     worktree.value = null;
-    permissions.value = _defaultPermissions;
+    permissions.value = defaultPermissions;
     if (_session == null) _showStartCheckout();
     unawaited(loadStart());
   }

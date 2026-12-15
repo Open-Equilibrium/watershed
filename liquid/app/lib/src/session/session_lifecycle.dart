@@ -18,7 +18,7 @@ extension SessionLifecycle on SessionState {
     final from = left ? _sessionAddress : _startHostAddress;
     await _detach();
     worktree.value = null;
-    if (left) permissions.value = _defaultPermissions;
+    if (left) permissions.value = defaultPermissions;
     if (from != _startHostAddress) model.value = null;
     _showStartCheckout();
     unawaited(loadStart());

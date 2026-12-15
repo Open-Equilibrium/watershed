@@ -4,6 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/start_page.dart'
+    show PermissionsMenu, RunOnMenu;
+import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -87,19 +90,37 @@ void main() {
     );
   });
 
-  testWidgets('the permissions menu picks a mode', (tester) async {
+  testWidgets('the model picker footer picks the permission mode, and a mode '
+      'other than the default shows its chip in the row', (tester) async {
     await show(tester);
+    expect(find.byType(PermissionsMenu), findsNothing);
+    await tap(tester, find.text('Claude Opus 5.5'));
     await tap(tester, find.text('Full access'));
     await tap(tester, find.text('Auto-accept edits'));
+    await tap(tester, find.textContaining('What should we build'));
+    expect(find.byType(PermissionsMenu), findsOneWidget);
     expect(find.text('Auto-accept edits'), findsOneWidget);
 
     await sendFirst(tester, 'Fix login');
     expect(project.calls.single, endsWith(' autoAcceptEdits'));
   });
 
-  testWidgets('a model option such as effort is chosen from its chip', (
-    tester,
-  ) async {
+  testWidgets('the run-on host and the new thread environment sit in a strip '
+      'under the composer, not in its row', (tester) async {
+    await show(tester);
+    final composerBottom = tester.getBottomLeft(find.byType(InputCard)).dy;
+    expect(
+      tester.getTopLeft(find.byType(RunOnMenu)).dy,
+      greaterThan(composerBottom),
+    );
+    expect(
+      tester.getTopLeft(find.text('From main')).dy,
+      greaterThan(composerBottom),
+    );
+  });
+
+  testWidgets('a model option such as effort is chosen in the model picker, '
+      'and the model button shows it', (tester) async {
     await show(
       tester,
       providers: [
@@ -122,9 +143,11 @@ void main() {
         ),
       ],
     );
+    await tap(tester, find.text('Claude Opus 5.5 · High'));
     await tap(tester, find.text('High'));
     await tap(tester, find.text('Low'));
-    expect(find.text('Low'), findsOneWidget);
+    await tap(tester, find.textContaining('What should we build'));
+    expect(find.text('Claude Opus 5.5 · Low'), findsOneWidget);
     expect(state.model.value?.values, ['low']);
   });
 

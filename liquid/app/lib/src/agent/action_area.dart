@@ -689,7 +689,7 @@ class _ComposerState extends State<Composer> {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    return DragTarget<FileMention>(
+    final card = DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
@@ -759,7 +759,6 @@ class _ComposerState extends State<Composer> {
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
                   .firstOrNull;
-              final starting = state.items.value.isEmpty;
               final stopOnly = busy && !sendable && editing == null;
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -927,10 +926,7 @@ class _ComposerState extends State<Composer> {
                       Expanded(
                         child: Row(
                           children: [
-                            if (starting)
-                              Flexible(child: StartChips(state: state))
-                            else
-                              Flexible(child: _ThreadChips(state: state)),
+                            Flexible(child: ComposerChips(state: state)),
                           ],
                         ),
                       ),
@@ -982,6 +978,22 @@ class _ComposerState extends State<Composer> {
           ),
         ),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        ListenableBuilder(
+          listenable: state.items,
+          builder: (context, _) => state.items.value.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  child: StartStrip(state: state),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
   }
 }
@@ -1086,35 +1098,4 @@ class _Queue extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ThreadChips extends StatelessWidget {
-  const _ThreadChips({required this.state});
-
-  final SessionState state;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      state.model,
-      state.providers,
-      state.favorites,
-      state.permissions,
-    ]),
-    builder: (context, _) => ComposerControls(
-      children: [
-        ModelMenu(
-          providers: state.providers.value,
-          favorites: state.favorites.value,
-          choice: state.model.value,
-          onChanged: (next) => unawaited(state.setModel(next)),
-          onFavorite: (model) => unawaited(state.toggleFavorite(model)),
-        ),
-        PermissionsMenu(
-          value: state.permissions.value,
-          onChanged: (next) => unawaited(state.setPermissions(next)),
-        ),
-      ],
-    ),
-  );
 }
