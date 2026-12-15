@@ -542,6 +542,48 @@ void main() {
     ]);
   });
 
+  testWidgets('a message sent while approvals wait stays on their thread when '
+      'another thread is opened before the declines finish', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    final origin = project.session;
+    final declined = Completer<void>();
+    origin.gates['respond a1'] = declined;
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    final other = FakeSession(id: 'thread-2');
+    project.session = other;
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    declined.complete();
+    await tester.pumpAndSettle();
+
+    expect(origin.calls.where((call) => !call.startsWith('changes')), [
+      'respond a1 decline',
+      'respond a2 decline',
+      'steer Use the other flag',
+    ]);
+    expect(other.calls.where((call) => !call.startsWith('changes')), isEmpty);
+  });
+
   testWidgets('a running turn shows Working for its time at the end of the '
       'chat until the turn ends', (tester) async {
     final started = DateTime.now().millisecondsSinceEpoch - 90000;

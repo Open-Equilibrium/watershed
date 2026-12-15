@@ -605,10 +605,11 @@ class _ComposerState extends State<Composer> {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
-    final thread = widget.state.session?.id;
+    final origin = widget.state.session;
+    final thread = origin?.id;
     widget.state.removeAnnotations(previewAnnotations);
     for (final request in decline) {
-      await widget.state.respond(request, 'decline');
+      await widget.state.respond(request, 'decline', origin: origin);
     }
     final sent = await widget.state.send(
       text,
@@ -616,6 +617,7 @@ class _ComposerState extends State<Composer> {
       attachments: attachments,
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
+      origin: origin,
     );
     if (sent) _attachments.clear();
     if (sent && reviewComments.isNotEmpty) {

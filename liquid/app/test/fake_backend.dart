@@ -897,8 +897,10 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<void> respond(String request, String decision) async =>
-      calls.add('respond $request $decision');
+  Future<void> respond(String request, String decision) async {
+    calls.add('respond $request $decision');
+    await hook('respond $request');
+  }
 
   @override
   Future<void> answer(

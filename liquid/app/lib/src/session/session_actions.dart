@@ -63,8 +63,9 @@ extension SessionActions on SessionState {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    SessionBackend? origin,
   }) async {
-    final session = _session;
+    final session = origin ?? _session;
     var shotsAt = composerAddress;
     final shots = <BridgeAttachment>[];
     try {
@@ -259,8 +260,12 @@ extension SessionActions on SessionState {
     'remove the queued message',
   );
 
-  Future<void> respond(BridgeRequest request, String decision) =>
-      _act(() => _session!.respond(request.id, decision), 'answer');
+  Future<void> respond(
+    BridgeRequest request,
+    String decision, {
+    SessionBackend? origin,
+  }) =>
+      _act(() => (origin ?? _session)!.respond(request.id, decision), 'answer');
 
   Future<void> answer(
     BridgeRequest request,
