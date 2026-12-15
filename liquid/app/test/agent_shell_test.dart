@@ -650,6 +650,66 @@ void main() {
     expect(composerText(tester), 'Use the other flag');
   });
 
+  testWidgets(
+    'a message sent while approvals wait keeps its files with its '
+    'draft when the thread opened before the declines finish asks a question',
+    (tester) async {
+      final pickFiles = MediaPlatform.pickFiles;
+      MediaPlatform.pickFiles = () async => [
+        MediaSource.bytes('notes.txt', Uint8List(3)),
+      ];
+      addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+      await show(
+        tester,
+        transcript: [
+          userMessage(1, 'Run the build'),
+          chatItem(
+            item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+            1,
+            '',
+          ),
+        ],
+        turns: [running(1)],
+        requests: [approvalOf('a1')],
+      );
+      final origin = project.session..failsAfterClose = true;
+      final declined = Completer<void>();
+      origin.gates['respond a1'] = declined;
+      await tap(tester, find.byTooltip('Attach files'));
+      await typeInComposer(tester, 'Use the other flag');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      project.session = FakeSession(id: 'thread-2')
+        ..current = snapshotOf(
+          requests: [
+            questionsOf('q1', const [
+              BridgeQuestion(
+                id: 'scope',
+                header: 'scope',
+                question: 'Which scope?',
+                options: ['Small', 'Large'],
+                descriptions: ['', ''],
+                multiSelect: false,
+                custom: false,
+              ),
+            ]),
+          ],
+        );
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expectOne(find.text('Which scope?'));
+
+      declined.complete();
+      await tester.pumpAndSettle();
+      project.session = origin;
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Use the other flag');
+      expectOne(find.text('notes.txt'));
+    },
+  );
+
   testWidgets('a message sent while approvals wait keeps its draft when the '
       'thread opened before the declines finish asks a question', (
     tester,

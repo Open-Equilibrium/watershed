@@ -20,6 +20,7 @@ import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
+import 'composer_attachments.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
@@ -140,6 +141,11 @@ class _AgentShellState extends State<AgentShell> {
   late TextEditingController _composer = CitationText(onOpen: _openCitation);
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
+  late final _attachments = ComposerAttachments(
+    upload: (address, kind, name, mimeType, bytes) =>
+        widget.state!.uploadAttachment(address, kind, name, mimeType, bytes),
+    discard: (address, id) => widget.state!.discardAttachment(address, id),
+  );
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
@@ -393,6 +399,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.threadStarted.removeListener(_threadStarted);
     _composer.dispose();
     _composerFocus.dispose();
+    _attachments.dispose();
     _rightTab.dispose();
     _floating.dispose();
     _serverTab.dispose();
@@ -1213,6 +1220,7 @@ class _AgentShellState extends State<AgentShell> {
                         composerFocus: _composerFocus,
                         onSent: _sent,
                         onRestore: _restoreDraft,
+                        attachments: _attachments,
                         chatSettings: _chatSettings,
                       ),
                     );

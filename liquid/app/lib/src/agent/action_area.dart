@@ -50,6 +50,7 @@ class ActionArea extends StatefulWidget {
     required this.composer,
     required this.onSent,
     required this.onRestore,
+    required this.attachments,
     this.composerFocus,
     this.chatSettings,
   });
@@ -60,6 +61,7 @@ class ActionArea extends StatefulWidget {
 
   final VoidCallback onSent;
   final ValueChanged<TextEditingValue> onRestore;
+  final ComposerAttachments attachments;
 
   final ChatSettingsController? chatSettings;
 
@@ -145,6 +147,7 @@ class _ActionAreaState extends State<ActionArea> {
                       focusNode: widget.composerFocus,
                       onSent: widget.onSent,
                       onRestore: widget.onRestore,
+                      attachments: widget.attachments,
                       chatSettings: widget.chatSettings,
                     );
             },
@@ -224,6 +227,7 @@ class Composer extends StatefulWidget {
     required this.controller,
     required this.onSent,
     required this.onRestore,
+    required this.attachments,
     this.focusNode,
     this.chatSettings,
   });
@@ -233,6 +237,7 @@ class Composer extends StatefulWidget {
   final FocusNode? focusNode;
   final VoidCallback onSent;
   final ValueChanged<TextEditingValue> onRestore;
+  final ComposerAttachments attachments;
 
   final ChatSettingsController? chatSettings;
 
@@ -248,11 +253,7 @@ class _ComposerState extends State<Composer> {
   String? _foundFor;
   var _chosen = 0;
   String? _dismissedFor;
-  late final _attachments = ComposerAttachments(
-    upload: (address, kind, name, mimeType, bytes) =>
-        widget.state.uploadAttachment(address, kind, name, mimeType, bytes),
-    discard: (address, id) => widget.state.discardAttachment(address, id),
-  );
+  ComposerAttachments get _attachments => widget.attachments;
 
   List<BridgeRequest> get _waitingApprovals => [
     for (final request in widget.state.requests.value)
@@ -396,7 +397,6 @@ class _ComposerState extends State<Composer> {
     widget.state.lastCitation.removeListener(_citeAdded);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
-    _attachments.dispose();
     super.dispose();
   }
 
