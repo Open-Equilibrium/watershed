@@ -81,6 +81,18 @@ void main() {
     expect(split.citations.single.text, 'Use the cache');
   });
 
+  test('a link with a malformed escape stays plain text', () {
+    for (final href in [
+      't3-citation://v1/env-1/thread-1/7?text=%&start=4&end=17&prefix=&suffix=',
+      't3-citation://v1/env%zz/thread-1/7?text=Use&start=4&end=17&prefix=&suffix=',
+    ]) {
+      final text = '[Assistant quote]($href)';
+      expect(splitAssistantCitations(text).body, text);
+      expect(splitAssistantCitations(text).citations, isEmpty);
+      expect(assistantCitationsIn(text), isEmpty);
+    }
+  });
+
   test('a citation is labelled by its first 64 characters', () {
     expect(_cite.label, 'Use the cache');
     const long = AssistantCitation(

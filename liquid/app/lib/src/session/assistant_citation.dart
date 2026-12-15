@@ -175,6 +175,8 @@ AssistantCitation? _parse(String href) {
     );
   } on FormatException {
     return null;
+  } on ArgumentError {
+    return null;
   }
 }
 
