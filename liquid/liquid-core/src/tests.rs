@@ -1363,6 +1363,117 @@ fn a_migrated_section_follows_later_edits_to_the_legacy_database_on_its_page() {
 }
 
 #[test]
+fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
+    use crate::Cell;
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(places) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(visits) = created(
+        &mut source,
+        Mutation::AddField {
+            block: places.clone(),
+            place: Place::Last,
+            name: "Visits".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(lisbon) = created(
+        &mut source,
+        Mutation::AddRow {
+            block: places.clone(),
+            place: Place::Last,
+            cells: vec![(visits.clone(), Cell::Number(42.0))],
+        },
+    ) else {
+        panic!("a Row")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, first) = new_page(&mut workspace);
+    let Created::Page(second) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area,
+            parent: None,
+            title: "Places".into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let Created::Block { block: spent, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: first.clone(),
+            after: None,
+            text: "Spent: 42".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut first_doc = legacy_page(&mut store, &first);
+    let text = crate::model::section_object(&first_doc, spent.as_str()).unwrap();
+    let formula = format!("SUM({{{}.{}}})", places.as_str(), visits.as_str());
+    first_doc
+        .mark(
+            &text,
+            Mark::new(
+                "value".to_owned(),
+                ScalarValue::Str(formula.as_str().into()),
+                8,
+                10,
+            ),
+            ExpandMark::None,
+        )
+        .unwrap();
+    let mut second_doc = legacy_page(&mut store, &second);
+    copy_database(
+        &mut source,
+        &places,
+        "Places",
+        &mut second_doc,
+        "places-view",
+        "a0",
+    );
+    let legacy = legacy_store(
+        store,
+        vec![(first.clone(), first_doc), (second, second_doc)],
+    );
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&first, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    apply(
+        &mut opened,
+        Mutation::SetCell {
+            block: places,
+            row: lisbon,
+            field: visits,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(&mut opened), "Spent: 50");
+}
+
+#[test]
 fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write_access() {
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
