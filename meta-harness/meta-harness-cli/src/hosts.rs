@@ -84,16 +84,6 @@ pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
             println!("Revoked {name}.");
             Ok(())
         }
-        ["agents", "on"] => {
-            host.host_agents(true).await?;
-            println!("Agents from other hosts are on here.");
-            Ok(())
-        }
-        ["agents", "off"] => {
-            host.host_agents(false).await?;
-            println!("Agents from other hosts are off here.");
-            Ok(())
-        }
         _ => Err(format!("unknown host command\n{USAGE}")),
     }
 }

@@ -321,10 +321,6 @@ impl Host {
         self.call(Call::Hosts(HostsCall::List)).await
     }
 
-    pub async fn host_agents(&self, on: bool) -> Result<(), String> {
-        self.call(Call::Hosts(HostsCall::Agents(on))).await
-    }
-
     pub async fn agents(&self) -> Result<Vec<crate::Agent>, String> {
         self.call(Call::Agents(AgentsCall::List)).await
     }

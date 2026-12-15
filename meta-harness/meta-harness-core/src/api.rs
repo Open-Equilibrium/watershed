@@ -212,7 +212,6 @@ pub(crate) enum HostsCall {
     },
     List,
     Remove(String),
-    Agents(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

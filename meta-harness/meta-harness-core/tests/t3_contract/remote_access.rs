@@ -20,7 +20,6 @@ async fn pairing_names_the_client_and_the_handshake_limit_are_checked_before_use
         clients[0].name, "phonelaptop",
         "meta host list prints the name"
     );
-    local.host_agents(true).await.unwrap();
     assert_handshake_cap(&format!("127.0.0.1:{port}")).await;
 }
 
@@ -103,7 +102,6 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
             .is_err()
     );
     assert!(device.hosts().await.is_err());
-    assert!(device.host_agents(true).await.is_err());
 
     drop(local);
     service.stop().await;
