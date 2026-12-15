@@ -87,6 +87,7 @@ extension SessionEvents on SessionState {
 
   void _status() {
     request.value = _requests.values.firstOrNull;
+    requests.value = _requests.values.toList();
     final tasks = items.value.lastWhere(
       (item) => item.kind == BridgeItemKind.taskList,
       orElse: () => ItemView(id: 0, kind: BridgeItemKind.taskList, turn: 0),

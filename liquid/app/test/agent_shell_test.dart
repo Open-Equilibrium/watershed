@@ -353,6 +353,30 @@ void main() {
     expect(approval, lessThan(after));
   });
 
+  testWidgets('every pending approval shows inline in its own turn, not only '
+      'the first', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(21, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          'First',
+        ),
+        chatItem(
+          item(22, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          'Second',
+        ),
+      ],
+      requests: [
+        approvalOf('a1', prompt: 'rm one'),
+        approvalOf('a2', prompt: 'rm two'),
+      ],
+    );
+    expect(find.byType(ApprovalRow), findsNWidgets(2));
+  });
+
   testWidgets('a steer reads Steer · waiting to be read until the agent reads '
       'it, then Steer', (tester) async {
     await show(

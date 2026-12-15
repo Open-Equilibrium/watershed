@@ -179,6 +179,7 @@ class _ChatViewState extends State<ChatView> {
           state.items,
           state.readingChat,
           state.request,
+          state.requests,
           state.agents.mentions,
           state.agents.composing,
           state.turns,
@@ -186,7 +187,9 @@ class _ChatViewState extends State<ChatView> {
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final pending = state.request.value?.id;
+          final pending = {
+            for (final request in state.requests.value) request.id,
+          };
           final items = [
             for (final item in _shown(
               state.items.value,
@@ -194,7 +197,7 @@ class _ChatViewState extends State<ChatView> {
                   ToolCallVisibility.showAll,
             ))
               if (item.kind != BridgeItemKind.approvalRequest ||
-                  item.requestId == pending)
+                  pending.contains(item.requestId))
                 item,
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
@@ -957,10 +960,13 @@ class ItemTile extends StatelessWidget {
           },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
           BridgeItemKind.approvalRequest => ValueListenableBuilder(
-            valueListenable: state.request,
-            builder: (context, request, _) {
+            valueListenable: state.requests,
+            builder: (context, requests, _) {
+              final request = requests
+                  .where((request) => request.id == item.requestId)
+                  .firstOrNull;
               final approval = request?.approval;
-              return approval != null && request?.id == item.requestId
+              return approval != null
                   ? ApprovalRow(
                       state: state,
                       request: request!,

@@ -182,6 +182,7 @@ extension SessionLifecycle on SessionState {
     items.value = const [];
     runningInstances.value = const [];
     request.value = null;
+    requests.value = const [];
     queued.value = const [];
     turns.value = const [];
     totals.value = const SessionTotals();

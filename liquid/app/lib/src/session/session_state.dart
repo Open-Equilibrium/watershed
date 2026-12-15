@@ -191,6 +191,7 @@ class SessionState {
   final readingChat = ValueNotifier(false);
 
   final request = ValueNotifier<BridgeRequest?>(null);
+  final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final sessionTitle = ValueNotifier<String?>(null);
   final renaming = ValueNotifier<bool>(false);
   final nextBuiltIn = ValueNotifier(false);
