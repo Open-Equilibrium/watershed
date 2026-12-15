@@ -434,3 +434,30 @@ async fn an_update_with_an_invalid_icon_changes_neither_the_name_nor_the_heading
     assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let mut announcements = host.agent_announcements().await.unwrap();
+    host.agent_create(NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
+        .await
+        .expect("the created agent is announced")
+        .expect("the announcement stream stays open");
+    host.agent_remove("news-bot").await.unwrap();
+    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
+        .await
+        .expect("the removed agent is announced")
+        .expect("the announcement stream stays open");
+    service.stop().await;
+}

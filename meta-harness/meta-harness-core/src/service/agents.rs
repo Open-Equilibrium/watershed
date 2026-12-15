@@ -97,6 +97,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(error);
             }
             shared.agents.start(shared, &agent.id);
+            announce(shared);
             to(agent)
         }
         AgentsCall::Remove(name) => remove_agent(shared, &name).await,
@@ -194,6 +195,7 @@ async fn remove_agent(shared: &Shared, name: &str) -> Result<Value, String> {
     }
     agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
+    announce(shared);
     to(agent.memory)
 }
 
@@ -350,6 +352,7 @@ pub(super) async fn adopt(
     match place(shared, thread, &agent, carry, permissions, &mut routines).await {
         Ok(()) => {
             shared.agents.start(shared, &agent.id);
+            announce(shared);
             Ok(())
         }
         Err(error) => {
@@ -441,6 +444,7 @@ pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), S
     }
     agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
+    announce(shared);
     Ok(())
 }
 
