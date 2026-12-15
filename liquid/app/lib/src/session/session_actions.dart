@@ -85,8 +85,9 @@ extension SessionActions on SessionState {
           }
         }
         for (final request in decline) {
-          await respond(request, 'decline', origin: session);
-          if (moved()) return false;
+          if (!await respond(request, 'decline', origin: session) || moved()) {
+            return false;
+          }
         }
         if (moved()) return false;
         if (mention) return await agents.mention(text);
@@ -277,7 +278,7 @@ extension SessionActions on SessionState {
     'remove the queued message',
   );
 
-  Future<void> respond(
+  Future<bool> respond(
     BridgeRequest request,
     String decision, {
     SessionBackend? origin,

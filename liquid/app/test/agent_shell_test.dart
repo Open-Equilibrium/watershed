@@ -611,6 +611,36 @@ void main() {
     expect(composerText(tester), 'Use the other flag');
   });
 
+  testWidgets('a message sent while several approvals wait stops at a decline '
+      'that fails: nothing is sent and the draft stays', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    project.session.failures['respond a1'] = StateError('host refused');
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(actions(), ['respond a1 decline']);
+    expect(composerText(tester), 'Use the other flag');
+    expectOne(find.textContaining('Could not answer'));
+  });
+
   testWidgets('a running turn shows Working for its time at the end of the '
       'chat until the turn ends', (tester) async {
     final started = DateTime.now().millisecondsSinceEpoch - 90000;
