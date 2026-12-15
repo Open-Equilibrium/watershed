@@ -16,6 +16,7 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -547,6 +548,7 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
+      final agents = widget.state.agents;
       unawaited(
         _deliver(
           text,
@@ -555,6 +557,7 @@ class _ComposerState extends State<Composer> {
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
+          attempt: agents.composing.value ? agents.composeAttempt : null,
         ),
       );
     }
@@ -581,6 +584,7 @@ class _ComposerState extends State<Composer> {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    ComposeAttempt? attempt,
   }) async {
     final thread = widget.state.session?.id;
     widget.state.removeAnnotations(previewAnnotations);
@@ -602,7 +606,9 @@ class _ComposerState extends State<Composer> {
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (sent || !mounted) return;
+    final stillThere =
+        attempt == null || attempt == widget.state.agents.composeAttempt;
+    if (sent || !mounted || !stillThere) return;
     final typed = widget.controller.text;
     final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
     writeText(

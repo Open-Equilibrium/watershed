@@ -378,6 +378,49 @@ void main() {
     expectOne(find.text('What should this agent do?'));
   });
 
+  testWidgets('a creation that fails after its New agent page was left does '
+      'not put its request back into the composer', (tester) async {
+    await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    project.gates['agentStart'] = creating;
+    project.failures['agentStart'] = 'the host is busy';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('new agent back')));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    expectOne(find.textContaining('Could not start the agent'));
+  });
+
+  testWidgets('a creation that fails on the New agent page still puts its '
+      'request back into the composer', (tester) async {
+    await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    project.failures['agentStart'] = 'the host is busy';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      'Triage new issues.',
+    );
+  });
+
   testWidgets('a new agent starts as a Chat whose first message is its '
       'job', (tester) async {
     await show(tester, open: null);

@@ -22,6 +22,8 @@ class HostAgent {
 
 const mentionPoll = Duration(seconds: 2);
 
+typedef ComposeAttempt = ({int navigations, int left});
+
 class AgentsState {
   AgentsState(this._state);
 
@@ -113,14 +115,16 @@ class AgentsState {
     }
   }
 
+  ComposeAttempt get composeAttempt =>
+      (navigations: _state.navigations, left: _leftCompose);
+
   Future<bool> start(String request) async {
     final model = _state.model.value;
     if (model == null) {
       _state.notify(NoticeLevel.error, 'No model is available.');
       return false;
     }
-    final navigations = _state.navigations;
-    final leftCompose = _leftCompose;
+    final attempt = composeAttempt;
     final mode = _state.permissions.value;
     final project = _state.startRoot.value != null;
     try {
@@ -136,8 +140,7 @@ class AgentsState {
         if (!project) await _state.discardFolder(target.root);
         rethrow;
       }
-      bool owned() =>
-          navigations == _state.navigations && leftCompose == _leftCompose;
+      bool owned() => attempt == composeAttempt;
       if (owned()) composing.value = false;
       await load();
       if (!owned()) return true;
