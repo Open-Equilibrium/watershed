@@ -19,16 +19,12 @@ pub fn central_config() -> Result<BridgeCentralConfig, String> {
     central_config_with(&AgentHost::connect(None)?)
 }
 
-pub fn central_config_propose_instruction(name: String, text: String) -> Result<i64, String> {
+pub fn central_config_propose_instruction(name: String, text: String) -> Result<(), String> {
     propose_instruction_with(&AgentHost::connect(None)?, &name, &text)
 }
 
-pub fn central_config_propose_skill(name: String, text: String) -> Result<i64, String> {
+pub fn central_config_propose_skill(name: String, text: String) -> Result<(), String> {
     propose_skill_with(&AgentHost::connect(None)?, &name, &text)
-}
-
-pub fn central_config_approve(number: i64) -> Result<(), String> {
-    approve_with(&AgentHost::connect(None)?, number)
 }
 
 pub(crate) fn central_config_with(host: &AgentHost) -> Result<BridgeCentralConfig, String> {
@@ -68,7 +64,7 @@ pub(crate) fn propose_instruction_with(
     host: &AgentHost,
     name: &str,
     text: &str,
-) -> Result<i64, String> {
+) -> Result<(), String> {
     let change = Change::Instruction {
         name: name.to_owned(),
         text: Some(text.to_owned()),
@@ -76,7 +72,7 @@ pub(crate) fn propose_instruction_with(
     propose(host, &format!("Update instruction {name}"), change)
 }
 
-pub(crate) fn propose_skill_with(host: &AgentHost, name: &str, text: &str) -> Result<i64, String> {
+pub(crate) fn propose_skill_with(host: &AgentHost, name: &str, text: &str) -> Result<(), String> {
     if is_ours(name) {
         return Err(format!(
             "{name} is one of Liquid's own skills, which Liquid keeps current."
@@ -95,12 +91,7 @@ pub(crate) fn propose_skill_with(host: &AgentHost, name: &str, text: &str) -> Re
     propose(host, &format!("Update skill {name}"), change)
 }
 
-fn propose(host: &AgentHost, summary: &str, change: Change) -> Result<i64, String> {
+fn propose(host: &AgentHost, summary: &str, change: Change) -> Result<(), String> {
     let number = run(host.host.propose(summary, vec![change]))?;
-    i64::try_from(number).map_err(|error| error.to_string())
-}
-
-pub(crate) fn approve_with(host: &AgentHost, number: i64) -> Result<(), String> {
-    let number = u64::try_from(number).map_err(|error| error.to_string())?;
     run(host.host.approve(number)).map(drop)
 }

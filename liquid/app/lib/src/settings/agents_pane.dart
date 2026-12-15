@@ -173,17 +173,10 @@ class _ItemDialogState extends State<_ItemDialog> {
       _problem = null;
     });
     try {
-      final number = switch (widget.kind) {
-        _Kind.skill => await widget.config.proposeSkill(
-          widget.item.name,
-          _text.text,
-        ),
-        _ => await widget.config.proposeInstruction(
-          widget.item.name,
-          _text.text,
-        ),
+      await switch (widget.kind) {
+        _Kind.skill => widget.config.proposeSkill(widget.item.name, _text.text),
+        _ => widget.config.proposeInstruction(widget.item.name, _text.text),
       };
-      await widget.config.approve(number);
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {
       if (mounted) {

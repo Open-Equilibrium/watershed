@@ -7,12 +7,12 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `approve_with`, `central_config_with`, `propose_instruction_with`, `propose_skill_with`, `propose`
+// These functions are ignored because they are not marked as `pub`: `central_config_with`, `propose_instruction_with`, `propose_skill_with`, `propose`
 
 Future<BridgeCentralConfig> centralConfig() =>
     RustLib.instance.api.crateApiCentralConfigCentralConfig();
 
-Future<PlatformInt64> centralConfigProposeInstruction({
+Future<void> centralConfigProposeInstruction({
   required String name,
   required String text,
 }) => RustLib.instance.api.crateApiCentralConfigCentralConfigProposeInstruction(
@@ -20,18 +20,13 @@ Future<PlatformInt64> centralConfigProposeInstruction({
   text: text,
 );
 
-Future<PlatformInt64> centralConfigProposeSkill({
+Future<void> centralConfigProposeSkill({
   required String name,
   required String text,
 }) => RustLib.instance.api.crateApiCentralConfigCentralConfigProposeSkill(
   name: name,
   text: text,
 );
-
-Future<void> centralConfigApprove({required PlatformInt64 number}) => RustLib
-    .instance
-    .api
-    .crateApiCentralConfigCentralConfigApprove(number: number);
 
 class BridgeCentralConfig {
   final List<BridgeConfigItem> instructions;

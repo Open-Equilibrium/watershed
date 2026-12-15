@@ -2,9 +2,8 @@ import '../rust/api/central_config.dart';
 
 abstract interface class CentralConfig {
   Future<BridgeCentralConfig> read();
-  Future<int> proposeInstruction(String name, String text);
-  Future<int> proposeSkill(String name, String text);
-  Future<void> approve(int number);
+  Future<void> proposeInstruction(String name, String text);
+  Future<void> proposeSkill(String name, String text);
 }
 
 class RustCentralConfig implements CentralConfig {
@@ -14,13 +13,10 @@ class RustCentralConfig implements CentralConfig {
   Future<BridgeCentralConfig> read() => centralConfig();
 
   @override
-  Future<int> proposeInstruction(String name, String text) =>
+  Future<void> proposeInstruction(String name, String text) =>
       centralConfigProposeInstruction(name: name, text: text);
 
   @override
-  Future<int> proposeSkill(String name, String text) =>
+  Future<void> proposeSkill(String name, String text) =>
       centralConfigProposeSkill(name: name, text: text);
-
-  @override
-  Future<void> approve(int number) => centralConfigApprove(number: number);
 }

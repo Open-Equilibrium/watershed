@@ -14,7 +14,6 @@ import 'focus_kit.dart';
 
 class FakeCentralConfig implements CentralConfig {
   final calls = <String>[];
-  var _proposals = 0;
 
   @override
   Future<BridgeCentralConfig> read() async => BridgeCentralConfig(
@@ -47,20 +46,13 @@ class FakeCentralConfig implements CentralConfig {
   );
 
   @override
-  Future<int> proposeInstruction(String name, String text) async {
+  Future<void> proposeInstruction(String name, String text) async {
     calls.add('propose instruction $name');
-    return ++_proposals;
   }
 
   @override
-  Future<int> proposeSkill(String name, String text) async {
+  Future<void> proposeSkill(String name, String text) async {
     calls.add('propose skill $name');
-    return ++_proposals;
-  }
-
-  @override
-  Future<void> approve(int number) async {
-    calls.add('approve $number');
   }
 }
 
@@ -109,7 +101,7 @@ void main() {
     expectNone(find.text('Edit'));
   });
 
-  testWidgets('saving an edited instruction proposes it, then approves it at '
+  testWidgets('saving an edited instruction proposes it, which approves it at '
       'once', (tester) async {
     final config = FakeCentralConfig();
     await openAgents(tester, config);
@@ -120,7 +112,7 @@ void main() {
       'Read the feeds twice.',
     );
     await tap(tester, find.text('Save'));
-    expect(config.calls, ['propose instruction news-bot', 'approve 1']);
+    expect(config.calls, ['propose instruction news-bot']);
   });
 
   testWidgets('saving an unchanged instruction closes the editor without '
