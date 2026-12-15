@@ -445,6 +445,45 @@ void main() {
     expectNone(find.textContaining('Working for'));
   });
 
+  testWidgets('a running turn waiting on an approval says so instead of '
+      'Working for its time', (tester) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+      requests: [approvalOf('a1')],
+    );
+    expectOne(find.text('Waiting for approval'));
+    expectNone(find.textContaining('Working for'));
+  });
+
+  testWidgets('a running turn waiting on a question says Waiting for input', (
+    tester,
+  ) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+      requests: [
+        questionsOf('q1', [
+          const BridgeQuestion(
+            id: 'scope',
+            header: 'scope',
+            question: 'Which scope?',
+            options: ['Small', 'Large'],
+            descriptions: ['', ''],
+            multiSelect: false,
+            custom: false,
+          ),
+        ]),
+      ],
+    );
+    expectOne(find.text('Waiting for input'));
+    expectNone(find.textContaining('Working for'));
+  });
+
   testWidgets('reasoning sits in its tool group with a brain and its first '
       'line, and empty reasoning is hidden', (tester) async {
     await show(

@@ -220,7 +220,15 @@ class _ChatViewState extends State<ChatView> {
               .lastOrNull;
           final above = [
             if (working != null)
-              WorkingRow(startedMs: working.startedMs?.toInt()),
+              WorkingRow(
+                startedMs: working.startedMs?.toInt(),
+                awaiting: switch (state.request.value) {
+                  null => null,
+                  final request when request.approval != null =>
+                    'Waiting for approval',
+                  _ => 'Waiting for input',
+                },
+              ),
             ...?widget.cards?.of(state.session?.id),
           ];
           final offset = above.length;
@@ -1017,9 +1025,11 @@ class ReasoningRow extends StatelessWidget {
 }
 
 class WorkingRow extends StatefulWidget {
-  const WorkingRow({super.key, this.startedMs});
+  const WorkingRow({super.key, this.startedMs, this.awaiting});
 
   final int? startedMs;
+
+  final String? awaiting;
 
   @override
   State<WorkingRow> createState() => _WorkingRowState();
@@ -1055,7 +1065,7 @@ class _WorkingRowState extends State<WorkingRow> {
       _ => formatDuration(seconds * 1000),
     };
     return Text(
-      time == null ? 'Working...' : 'Working for $time',
+      widget.awaiting ?? (time == null ? 'Working...' : 'Working for $time'),
       style: TextStyle(
         color: context.ws.textMuted,
         fontSize: WsMetrics.fsCompact,
