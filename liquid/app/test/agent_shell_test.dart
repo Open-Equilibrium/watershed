@@ -17,6 +17,7 @@ import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -251,7 +252,7 @@ void main() {
       turns: [turnOf(1, prompt: 'Fix login')],
     );
     await hover(tester, find.text('Done'));
-    await tester.tap(find.text('Fork from this response'));
+    await tester.tap(find.byTooltip('Fork from this response'));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
@@ -471,6 +472,64 @@ void main() {
     expectOne(find.byKey(const Key('tool group')));
     expectOne(find.byIcon(LucideIcons.brain));
     expectOne(find.text('Plan the change'));
+  });
+
+  testWidgets('the final reply of a finished turn offers Copy, Fork and Reply '
+      'as icons with tooltips, and its time; the actions show on hover unless '
+      'tool calls follow the reply', (tester) async {
+    final ended = DateTime(2026, 12, 15, 9, 41).millisecondsSinceEpoch;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login', endedMs: ended)],
+    );
+    for (final tip in [
+      'Copy message',
+      'Reply to this response',
+      'Fork from this response',
+    ]) {
+      expectOne(find.byTooltip(tip));
+    }
+    final replyRow = find
+        .ancestor(
+          of: find.byTooltip('Copy message'),
+          matching: find.byType(Opacity),
+        )
+        .first;
+    expectNone(
+      find.descendant(of: replyRow, matching: find.text('Copy message')),
+    );
+    expectOne(find.text(formatClockMs(ended)));
+    double opacity() => tester.widget<Opacity>(replyRow).opacity;
+    expect(opacity(), 0);
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        chatItem(
+          item(
+            13,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+      turns: [turnOf(1, prompt: 'Fix login', endedMs: ended)],
+    );
+    expect(opacity(), 1);
+
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, prompt: 'Fix login')],
+    );
+    expectNone(find.byTooltip('Copy message'));
   });
 
   testWidgets('an approval names its kind and warning, Approve answers it, '

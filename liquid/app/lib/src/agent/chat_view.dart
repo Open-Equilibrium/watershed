@@ -209,6 +209,10 @@ class _ChatViewState extends State<ChatView> {
                 : StartPage(state: state);
           }
           final extras = agentExtras(state, items);
+          final replies = _replyPlaces(items, {
+            for (final turn in state.turns.value)
+              if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
+          });
           final rows = _rows(items, extras);
           final working = state.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
@@ -303,6 +307,7 @@ class _ChatViewState extends State<ChatView> {
                                         item: item,
                                         state: state,
                                         workspace: widget.cards?.workspace,
+                                        replyPlace: replies[item.id],
                                       ),
                                     },
                                   },
@@ -730,11 +735,13 @@ class ItemTile extends StatelessWidget {
     required this.item,
     required this.state,
     this.workspace,
+    this.replyPlace,
   });
 
   final ItemView item;
   final SessionState state;
   final WorkspaceState? workspace;
+  final ({bool last, bool alwaysVisible})? replyPlace;
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
@@ -850,27 +857,43 @@ class ItemTile extends StatelessWidget {
               ),
             ],
           ),
-          BridgeItemKind.assistantMessage => _HoverActions(
-            end: false,
-            message: _markdown(text),
-            actions: [
-              GhostButton(
-                label: 'Copy message',
-                onPressed: () =>
-                    unawaited(Clipboard.setData(ClipboardData(text: text))),
-              ),
-              if (item.outcome.value != null) ...[
-                GhostButton(
-                  label: 'Reply to this response',
-                  onPressed: () => state.draft.value = _quoted(text),
+          BridgeItemKind.assistantMessage => switch (replyPlace) {
+            null => _markdown(text),
+            final place => _HoverActions(
+              end: false,
+              alwaysVisible: place.alwaysVisible,
+              message: _markdown(text),
+              actions: [
+                LiquidIconButton(
+                  icon: LucideIcons.copy,
+                  tooltip: 'Copy message',
+                  onPressed: () =>
+                      unawaited(Clipboard.setData(ClipboardData(text: text))),
                 ),
-                GhostButton(
-                  label: 'Fork from this response',
-                  onPressed: () => unawaited(state.fork(item.turn)),
-                ),
+                if (item.outcome.value != null) ...[
+                  LiquidIconButton(
+                    icon: LucideIcons.reply,
+                    tooltip: 'Reply to this response',
+                    onPressed: () => state.draft.value = _quoted(text),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.gitFork,
+                    tooltip: 'Fork from this response',
+                    onPressed: () => unawaited(state.fork(item.turn)),
+                  ),
+                ],
+                if (place.last)
+                  if (_endedAt(state, item.turn) case final ended?)
+                    Text(
+                      formatClockMs(ended),
+                      style: TextStyle(
+                        color: ws.textMuted,
+                        fontSize: WsMetrics.fsSmall,
+                      ),
+                    ),
               ],
-            ],
-          ),
+            ),
+          },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
           BridgeItemKind.approvalRequest => ValueListenableBuilder(
             valueListenable: state.request,
@@ -1027,16 +1050,48 @@ class _SteerMarker extends StatelessWidget {
 String _quoted(String text) =>
     '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
 
+Map<int, ({bool last, bool alwaysVisible})> _replyPlaces(
+  List<ItemView> items,
+  Set<int> running,
+) {
+  final found = <int, ({bool last, bool alwaysVisible})>{};
+  final after = <int, ({bool reply, bool tools})>{};
+  for (final item in items.reversed) {
+    final tail = after[item.turn] ?? (reply: false, tools: false);
+    final reply =
+        item.kind == BridgeItemKind.assistantMessage && item.turnEnd == null;
+    if (reply && !running.contains(item.turn)) {
+      found[item.id] = (
+        last: !tail.reply,
+        alwaysVisible: !tail.reply && tail.tools,
+      );
+    }
+    after[item.turn] = (
+      reply: tail.reply || reply,
+      tools: tail.tools || _isToolCall(item),
+    );
+  }
+  return found;
+}
+
+int? _endedAt(SessionState state, int turn) => state.turns.value
+    .where((item) => item.number.toInt() == turn)
+    .firstOrNull
+    ?.endedMs
+    ?.toInt();
+
 class _HoverActions extends StatefulWidget {
   const _HoverActions({
     required this.end,
     required this.message,
     required this.actions,
+    this.alwaysVisible = false,
   });
 
   final bool end;
   final Widget message;
   final List<Widget> actions;
+  final bool alwaysVisible;
 
   @override
   State<_HoverActions> createState() => _HoverActionsState();
@@ -1056,9 +1111,9 @@ class _HoverActionsState extends State<_HoverActions> {
       children: [
         widget.message,
         Opacity(
-          opacity: _hovered ? 1 : 0,
+          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
           child: IgnorePointer(
-            ignoring: !_hovered,
+            ignoring: !_hovered && !widget.alwaysVisible,
             child: Wrap(
               alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
               children: widget.actions,

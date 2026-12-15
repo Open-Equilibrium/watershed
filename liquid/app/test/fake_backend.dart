@@ -2007,11 +2007,13 @@ BridgeTurn turnOf(
   int removed = 0,
   bool checkpoint = true,
   int? startedMs,
+  int? endedMs,
 }) => BridgeTurn(
   number: number,
   status: status,
   prompt: prompt,
   startedMs: startedMs,
+  endedMs: endedMs,
   files: files,
   added: added,
   removed: removed,

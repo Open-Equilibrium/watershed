@@ -96,6 +96,7 @@ abstract final class LucideIcons {
   static const bot = IconData(0xe1bb, fontFamily: _family);
   static const messagesSquare = IconData(0xe40d, fontFamily: _family);
   static const gitFork = IconData(0xe28d, fontFamily: _family);
+  static const reply = IconData(0xe22a, fontFamily: _family);
   static const unplug = IconData(0xe45d, fontFamily: _family);
   static const chevronUp = IconData(0xe070, fontFamily: _family);
   static const code = IconData(0xe093, fontFamily: _family);
