@@ -54,6 +54,12 @@ void main() {
 
   testWidgets('Escape closes the Cite toolbar, and Tab then Enter cites the '
       'selection', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.inactive,
+      ),
+    );
     await show(tester, 'Use the cache first.');
     await selectAll(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

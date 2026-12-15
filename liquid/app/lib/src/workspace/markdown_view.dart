@@ -66,6 +66,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   OverlayEntry? _toolbar;
   var _selected = '';
   var _anchor = Offset.zero;
+  var _focusingCite = false;
 
   @override
   void dispose() {
@@ -81,6 +82,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   }
 
   void _selectionChanged(String? content) {
+    if (content == null && _focusingCite) return;
     _selected = content ?? '';
     final region = _body.currentContext
         ?.findAncestorStateOfType<SelectableRegionState>();
@@ -185,7 +187,10 @@ class _MarkdownViewState extends State<MarkdownView> {
         if (event.logicalKey == LogicalKeyboardKey.escape) {
           _dismissToolbar();
         } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+          _focusingCite = true;
           _citeFocus.requestFocus();
+          FocusManager.instance.applyFocusChangesIfNeeded();
+          _focusingCite = false;
         } else {
           return KeyEventResult.ignored;
         }
