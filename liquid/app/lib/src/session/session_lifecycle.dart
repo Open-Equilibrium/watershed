@@ -69,9 +69,29 @@ extension SessionLifecycle on SessionState {
     await open(id, address: _sessionAddress, root: root);
   }
 
-  Future<void> openSource(String id) async {
+  Future<void> openSource(String id, {required String environment}) async {
     if (session?.id == id) return;
-    await openRelated(id);
+    try {
+      for (final address in _agents.connected) {
+        final host = _agents[address];
+        if (host == null || await host.environmentId() != environment) {
+          continue;
+        }
+        final listed = (await host.threads())
+            .where((entry) => entry.thread.id == id)
+            .firstOrNull;
+        if (listed != null) {
+          await open(id, address: address, root: listed.root);
+          return;
+        }
+      }
+      notify(
+        NoticeLevel.error,
+        'Could not open that thread: its folder is unknown.',
+      );
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not open that thread: $error');
+    }
   }
 
   Future<void> draftFor(BridgeCheckedOut checked) async {

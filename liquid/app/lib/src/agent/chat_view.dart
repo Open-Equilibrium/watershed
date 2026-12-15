@@ -829,7 +829,9 @@ class ItemTile extends StatelessWidget {
         for (final cite in split.citations)
           CitationChip(
             cite,
-            onOpen: () => unawaited(state.openSource(cite.threadId)),
+            onOpen: () => unawaited(
+              state.openSource(cite.threadId, environment: cite.environmentId),
+            ),
           ),
         if (split.body.isNotEmpty)
           SentText(split.body, style: prose, openPage: _openPage),

@@ -1355,7 +1355,7 @@ void main() {
   });
 
   AssistantCitation citedIn(String thread) => AssistantCitation(
-    environmentId: 'env',
+    environmentId: fakeEnvironment,
     threadId: thread,
     messageId: '1',
     text: 'Use the cache',

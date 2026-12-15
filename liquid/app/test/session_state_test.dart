@@ -191,6 +191,23 @@ void main() {
     });
   });
 
+  group('a citation source', () {
+    test('opens on the agent host that its citation recorded', () async {
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(studio.calls, contains('open studio-thread'));
+      expect(state.session, same(studioSession));
+    });
+  });
+
   group('a thread that is archived or deleted', () {
     BridgePreviewAnnotation annotation() => BridgePreviewAnnotation(
       pageUrl: 'https://example.com',

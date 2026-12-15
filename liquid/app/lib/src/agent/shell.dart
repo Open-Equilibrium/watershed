@@ -637,8 +637,9 @@ class _AgentShellState extends State<AgentShell> {
     _focus.requestFocus();
   }
 
-  void _openCitation(AssistantCitation cite) =>
-      unawaited(widget.state?.openSource(cite.threadId));
+  void _openCitation(AssistantCitation cite) => unawaited(
+    widget.state?.openSource(cite.threadId, environment: cite.environmentId),
+  );
 
   void _jumpToThread(SessionState state, int index) {
     final threads = sidebarThreads(state);
