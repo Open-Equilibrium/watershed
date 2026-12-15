@@ -491,6 +491,32 @@ void main() {
     );
   });
 
+  testWidgets('a system notice keeps its warning text in every tool-call '
+      'visibility mode', (tester) async {
+    for (final mode in ToolCallVisibility.values) {
+      await show(
+        tester,
+        chat: ChatSettingsController(ChatSettings(toolCalls: mode)),
+        transcript: [
+          userMessage(1, 'Run it'),
+          chatItem(
+            item(11, BridgeItemKind.dynamicToolCall, tool: 'bash', ended: true),
+            1,
+            '',
+          ),
+          chatItem(
+            item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
+            1,
+            'Rate limit reached',
+          ),
+        ],
+        turns: [turnOf(1, prompt: 'Run it')],
+      );
+      expectOne(find.text('Rate limit reached'));
+      expectOne(find.byType(WarningNotice));
+    }
+  });
+
   testWidgets('a message sent while an approval waits declines it first, '
       'then steers the turn', (tester) async {
     await show(

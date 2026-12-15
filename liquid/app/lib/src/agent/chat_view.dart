@@ -548,6 +548,7 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.reasoning ||
       BridgeItemKind.approvalRequest ||
       BridgeItemKind.error ||
+      BridgeItemKind.systemNotice ||
       BridgeItemKind.taskList ||
       BridgeItemKind.proposedPlan => false,
       _ => true,
