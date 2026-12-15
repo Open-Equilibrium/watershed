@@ -853,8 +853,9 @@ class WorkspaceState {
         text: '',
       ),
     );
-    if (show)
+    if (show) {
       open.value = OpenPage(area, created.page!, fresh: true, request: request);
+    }
   }
 
   List<(String, BridgePage)> get templates => [

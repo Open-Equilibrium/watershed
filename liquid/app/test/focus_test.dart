@@ -77,7 +77,7 @@ void main() {
     await workspace.start(show: true);
     await show(tester, workspace: workspace);
     expect(workspace.open.value, isNotNull);
-    workspace.history.value = (block: null, name: '');
+    workspace.history.value = (block: null, name: '', request: null);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('history')), findsOneWidget);
 
