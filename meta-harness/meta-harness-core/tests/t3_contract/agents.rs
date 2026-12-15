@@ -207,11 +207,18 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
     assert_eq!(
         (
             mentions[0].name.as_str(),
+            mentions[0].title.as_str(),
             mentions[0].message.as_str(),
             mentions[0].answered,
             mentions[0].answer.as_str()
         ),
-        ("news-bot", message.as_str(), true, "Done.")
+        (
+            named.name.as_str(),
+            "news-bot",
+            message.as_str(),
+            true,
+            "Done."
+        )
     );
 
     host.agent_remove(&key).await.unwrap();
