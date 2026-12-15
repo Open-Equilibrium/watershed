@@ -164,4 +164,54 @@ void main() {
       expect(source, findsNothing);
     },
   );
+
+  testWidgets(
+    'a caret at either end of a Math source taller than the viewport stays in view',
+    (tester) async {
+      await math(tester, r'\frac{a}{b}');
+      final block = kit.fake.views[kit.page]![0].block;
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.editText,
+          page: kit.page,
+          block: block,
+          delete: kit.fake.texts[block]!.length,
+          text: [for (var line = 0; line < 60; line++) 'x_{$line}'].join('\n'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final views = kit.workspace.currentPage.value!;
+      final view = views.at(0)!.id;
+      bool visible() {
+        final field = find.descendant(
+          of: source,
+          matching: find.byType(EditableText),
+        );
+        final editable = tester.state<EditableTextState>(field).renderEditable;
+        final at = tester
+            .widget<EditableText>(field)
+            .controller
+            .selection
+            .extentOffset;
+        final local = editable.getLocalRectForCaret(TextPosition(offset: at));
+        final shown = Rect.fromPoints(
+          editable.localToGlobal(local.topLeft),
+          editable.localToGlobal(local.bottomRight),
+        );
+        final bounds = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is CustomScrollView && widget.controller != null,
+          ),
+        );
+        return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+      }
+
+      views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
+      await tester.pumpAndSettle();
+      expect(visible(), isTrue);
+      views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
+      await tester.pumpAndSettle();
+      expect(visible(), isTrue);
+    },
+  );
 }

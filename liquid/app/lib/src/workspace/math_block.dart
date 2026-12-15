@@ -3,6 +3,7 @@ import 'history_dialog.dart' show LiveFocusNode;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
@@ -27,8 +28,9 @@ class MathBlock extends StatefulWidget {
   State<MathBlock> createState() => _MathBlockState();
 }
 
-class _MathBlockState extends State<MathBlock> {
+class _MathBlockState extends State<MathBlock> implements CaretRect {
   final _text = TextEditingController();
+  final _source = GlobalKey();
   late final _focus = LiveFocusNode(
     debugLabel: 'Math Block',
     onKeyEvent: (_, event) => _key(event),
@@ -78,6 +80,28 @@ class _MathBlockState extends State<MathBlock> {
   void _left() {
     if (_focus.hasFocus) return;
     if (_editing && mounted) setState(() => _editing = false);
+  }
+
+  @override
+  Rect? caretRect() {
+    final editable = _editable(_source.currentContext?.findRenderObject());
+    if (editable == null || !editable.attached || !editable.hasSize)
+      return null;
+    final at = _text.selection.extentOffset.clamp(0, _text.text.length);
+    final local = editable.getLocalRectForCaret(TextPosition(offset: at));
+    return Rect.fromPoints(
+      editable.localToGlobal(local.topLeft),
+      editable.localToGlobal(local.bottomRight),
+    );
+  }
+
+  static RenderEditable? _editable(RenderObject? node) {
+    if (node is RenderEditable) return node;
+    RenderEditable? found;
+    node?.visitChildren((child) {
+      found ??= _editable(child);
+    });
+    return found;
   }
 
   void _report(Object error) {
@@ -308,6 +332,7 @@ class _MathBlockState extends State<MathBlock> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
+                      key: _source,
                       padding: const EdgeInsets.symmetric(
                         horizontal: WsMetrics.space4,
                         vertical: WsMetrics.space3,
