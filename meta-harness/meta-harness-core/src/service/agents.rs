@@ -340,10 +340,6 @@ pub(super) async fn adopt(
         },
         thread.id(),
     )?;
-    if carry.named && !carry.title.is_empty() {
-        agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
-    }
-    agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
     let mut routines = Vec::new();
     match place(shared, thread, &agent, carry, permissions, &mut routines).await {
         Ok(()) => {
@@ -370,6 +366,10 @@ async fn place(
     permissions: Permissions,
     routines: &mut Vec<Value>,
 ) -> Result<(), String> {
+    if carry.named && !carry.title.is_empty() {
+        agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
+    }
+    agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
     for routine in &carry.routines {

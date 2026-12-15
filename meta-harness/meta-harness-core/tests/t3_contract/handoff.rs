@@ -231,6 +231,37 @@ async fn a_carry_with_a_title_too_long_for_this_host_leaves_no_agent_so_a_retry_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_carry_whose_icon_cannot_be_saved_leaves_no_agent_so_a_retry_can_succeed() {
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let store = dir.path().join("b").join("meta-harness.sqlite");
+    rusqlite::Connection::open(&store)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_icon BEFORE UPDATE OF icon ON agent_profile \
+             BEGIN SELECT RAISE(ABORT, 'icon refused'); END;",
+        )
+        .unwrap();
+    let mut iconned = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    iconned.icon = "lucide:newspaper".to_owned();
+    assert!(carrier.adopt_agent(&id, iconned.clone()).await.is_err());
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+    rusqlite::Connection::open(&store)
+        .unwrap()
+        .execute_batch("DROP TRIGGER refuse_icon")
+        .unwrap();
+    carrier.adopt_agent(&id, iconned).await.unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
