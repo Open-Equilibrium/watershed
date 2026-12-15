@@ -17,6 +17,7 @@ import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
@@ -1063,6 +1064,37 @@ void main() {
       find.byKey(const Key('minimap mark')).evaluate().length,
       lessThan(40),
     );
+  });
+
+  testWidgets('a minimap mark that covers several prompts lists them, so the '
+      'newest prompt is reachable', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 400),
+      transcript: [
+        for (var turn = 1; turn <= 40; turn++) ...[
+          userMessage(turn, 'Prompt $turn'),
+          reply(turn, 'Done $turn'),
+        ],
+      ],
+      turns: [
+        for (var turn = 1; turn <= 40; turn++)
+          turnOf(turn, prompt: 'Prompt $turn'),
+      ],
+    );
+    final last = find.byKey(const Key('minimap mark')).last;
+    await hover(tester, last);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expectOne(find.byType(Menu));
+    final newest = find.descendant(
+      of: find.byType(Menu),
+      matching: find.text('Prompt 40'),
+    );
+    expectOne(newest);
+    await tester.tap(newest);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(Menu));
   });
 
   testWidgets('a minimap mark stays hidden until the pointer reaches the '

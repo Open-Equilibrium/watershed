@@ -451,6 +451,23 @@ class _Minimap extends StatefulWidget {
 class _MinimapState extends State<_Minimap> {
   var _hovered = false;
 
+  Future<void> _open(BuildContext mark, List<ItemView> group) async {
+    if (group.length == 1) {
+      widget.onJump(group.single);
+      return;
+    }
+    final box = mark.findRenderObject()! as RenderBox;
+    final chosen = await showContextMenu<ItemView>(
+      context,
+      box.localToGlobal(Offset(box.size.width, 0)),
+      (choose) => [
+        for (final prompt in group)
+          MenuRow(label: prompt.text.value, onTap: () => choose(prompt)),
+      ],
+    );
+    if (chosen != null && mounted) widget.onJump(chosen);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -472,17 +489,19 @@ class _MinimapState extends State<_Minimap> {
                 ))
                   Tooltip(
                     message: group.first.text.value,
-                    child: InkWell(
-                      onTap: () => widget.onJump(group.first),
-                      child: SizedBox(
-                        width: WsMetrics.space7,
-                        height: _minimapMarkHeight,
-                        child: Center(
-                          child: Container(
-                            key: const Key('minimap mark'),
-                            width: WsMetrics.space4,
-                            height: 2,
-                            color: ws.textFaint,
+                    child: Builder(
+                      builder: (mark) => InkWell(
+                        onTap: () => unawaited(_open(mark, group)),
+                        child: SizedBox(
+                          width: WsMetrics.space7,
+                          height: _minimapMarkHeight,
+                          child: Center(
+                            child: Container(
+                              key: const Key('minimap mark'),
+                              width: WsMetrics.space4,
+                              height: 2,
+                              color: ws.textFaint,
+                            ),
                           ),
                         ),
                       ),
