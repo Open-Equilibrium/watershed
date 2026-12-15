@@ -32,7 +32,7 @@ class ItemView {
   final String? marker;
 
   final String? routine;
-  final String? requestId;
+  String? requestId;
   final bool warning;
   final BridgeOpening opening;
   final ValueNotifier<String> text = ValueNotifier('');

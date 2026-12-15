@@ -166,11 +166,16 @@ extension SessionEvents on SessionState {
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
       case BridgeEventKind.itemUpdated:
-        _byId[event.item!.id]
-          ?..steps.value = event.item!.steps
-          ..steer.value = event.item!.steer
-          ..render.value = event.item!.render
-          ..sent.value = event.item!.sent;
+        final view = _byId[event.item!.id];
+        if (view != null) {
+          view
+            ..steps.value = event.item!.steps
+            ..steer.value = event.item!.steer
+            ..render.value = event.item!.render
+            ..sent.value = event.item!.sent
+            ..requestId = event.item!.requestId;
+          items.value = [...items.value];
+        }
       case BridgeEventKind.itemCompleted:
         final view = _byId[event.item!.id];
         if (view != null) {

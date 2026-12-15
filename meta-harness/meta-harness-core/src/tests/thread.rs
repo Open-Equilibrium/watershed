@@ -369,6 +369,12 @@ async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens
         .filter(|event| matches!(event, AgentEvent::RequestOpened { .. }))
         .count();
     assert_eq!(opened, 1);
+    assert!(seen.contains(&AgentEvent::ItemUpdated {
+        item: ItemId(1),
+        detail: ItemDetail::Request {
+            request: RequestId("req-10".to_owned()),
+        },
+    }));
     assert!(seen.contains(&AgentEvent::RequestOpened {
         request: PendingRequest {
             id: RequestId("req-10".to_owned()),

@@ -789,6 +789,40 @@ void main() {
     expect(opacity(), 1);
   });
 
+  testWidgets('an approval whose request id arrives after the request opens '
+      'shows its controls', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemStarted,
+        seq,
+        turn: 1,
+        item: item(12, BridgeItemKind.approvalRequest),
+      ),
+    );
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectNone(find.text('Command approval'));
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemUpdated,
+        seq,
+        turn: 1,
+        item: item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+      ),
+    );
+    expectOne(find.text('Command approval'));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(

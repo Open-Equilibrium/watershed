@@ -114,6 +114,7 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                                 | ItemDetail::HtmlRender(_)
                                 | ItemDetail::Sent { .. }
                                 | ItemDetail::Steer { .. }
+                                | ItemDetail::Request { .. }
                         ) =>
                 {
                     events.push(AgentEvent::ItemUpdated { item, detail });
