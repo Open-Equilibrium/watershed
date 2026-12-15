@@ -177,6 +177,19 @@ void main() {
     expect(composerText(tester), isEmpty);
   });
 
+  testWidgets('a Power Bar question whose agent thread cannot name its '
+      'environment is kept and shows when that thread opens', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.failures['environmentId'] = 'the host is offline';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+  });
+
   testWidgets('a Page link in a sent message shows as the Page and opens it', (
     tester,
   ) async {

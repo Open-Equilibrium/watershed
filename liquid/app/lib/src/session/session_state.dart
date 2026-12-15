@@ -89,6 +89,8 @@ class SessionState {
 
   DraftKey? _threadDraft;
 
+  final _askDrafts = <(String?, String), String>{};
+
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : _threadDraft ?? startDraft,
   );

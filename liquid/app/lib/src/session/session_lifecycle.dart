@@ -41,6 +41,17 @@ extension SessionLifecycle on SessionState {
     }
   }
 
+  Future<bool> askAgent(HostAgent hosted, String draft) {
+    if (draft.isNotEmpty) {
+      _askDrafts.update(
+        (hosted.address, hosted.agent.thread),
+        (held) => '$held\n\n$draft',
+        ifAbsent: () => draft,
+      );
+    }
+    return agents.show(hosted);
+  }
+
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 
   bool isNoProjectRoot(String root) =>
@@ -104,12 +115,15 @@ extension SessionLifecycle on SessionState {
         _session = next;
         _showPending();
         threadId.value = next.id;
-        _threadDraft = (
+        final threadKey = (
           environment: environment,
           thread: next.id,
           newAgent: false,
         );
+        _threadDraft = threadKey;
         _syncDraftKey();
+        final ask = _askDrafts.remove((address, next.id));
+        if (ask != null) composerDrafts.merge(threadKey, ask);
         readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;

@@ -688,12 +688,7 @@ class _AgentShellState extends State<AgentShell> {
   ) async {
     _showSession();
     _composerFocus.requestFocus();
-    if (await state.agents.show(hosted) && draft.isNotEmpty) {
-      state.composerDrafts.merge(
-        await state.threadDraftKey(hosted.address, hosted.agent.thread),
-        draft,
-      );
-    }
+    await state.askAgent(hosted, draft);
   }
 
   void _newPage() {
