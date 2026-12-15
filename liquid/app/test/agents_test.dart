@@ -490,6 +490,26 @@ void main() {
     expect(composerText(tester), 'Ask the bot.');
   });
 
+  testWidgets('undo in one thread never brings back text typed in another', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tester.pump(const Duration(seconds: 1));
+    await typeInComposer(tester, '');
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.text('news-bot'));
+    await tester.tap(find.byKey(const Key('composer')));
+    await tester.pumpAndSettle();
+
+    await undo(tester);
+    expect(composerText(tester), isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('a send that fails after its thread was left goes back into that '
       'thread, not into the one open now', (tester) async {
     await show(

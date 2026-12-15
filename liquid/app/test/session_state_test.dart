@@ -62,6 +62,7 @@ class SlowCancel extends FakeSession {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeSession session;
   late FakeAgentHost project;
   late SessionState state;

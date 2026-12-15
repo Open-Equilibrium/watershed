@@ -24,7 +24,13 @@ class ComposerDrafts extends ChangeNotifier {
     if (next == _key) return;
     _keep(_key, _composer.value);
     _key = next;
-    _write(_stored.remove(next) ?? TextEditingValue.empty);
+    _composer = adoptController(
+      _composer,
+      create: (_) => TextEditingController.fromValue(
+        _stored.remove(next) ?? TextEditingValue.empty,
+      ),
+    );
+    notifyListeners();
   }
 
   void merge(DraftKey target, String draft) {
