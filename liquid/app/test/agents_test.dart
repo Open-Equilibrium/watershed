@@ -765,4 +765,29 @@ void main() {
     expectOne(inMenu('morning-desk'));
     expectNone(inMenu('news-bot'));
   });
+
+  testWidgets('an agent without an icon shows the whole first character of its '
+      'name', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', title: '👍🏽 Ops', thread: 'thread-2')],
+    );
+    expectOne(find.text('👍🏽'));
+  });
+
+  testWidgets('the mention picker shows the whole first character of an agent '
+      'name', (tester) async {
+    await show(
+      tester,
+      agents: [agentOf('news-bot', title: '👍🏽 Ops', thread: 'thread-2')],
+    );
+    await typeInComposer(tester, '@Ops');
+    expectOne(
+      find.descendant(
+        of: find.byType(MentionMenu),
+        matching: find.text('👍🏽'),
+      ),
+    );
+  });
 }

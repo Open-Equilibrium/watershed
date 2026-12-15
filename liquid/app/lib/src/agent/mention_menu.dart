@@ -102,7 +102,7 @@ class MentionMenu extends StatelessWidget {
       return MenuRow.custom(
         leading: switch (choice.kind) {
           MentionKind.agent => AgentInitial(
-            (choice.label ?? choice.name)[0].toUpperCase(),
+            (choice.label ?? choice.name).characters.first.toUpperCase(),
           ),
           MentionKind.instance => Icon(
             LucideIcons.loader,
