@@ -568,8 +568,10 @@ void main() {
     ]);
   });
 
-  testWidgets('a message sent while approvals wait stays on their thread when '
-      'another thread is opened before the declines finish', (tester) async {
+  testWidgets('a message sent while approvals wait is cancelled when another '
+      'thread is opened before the declines finish, and its draft stays', (
+    tester,
+  ) async {
     await show(
       tester,
       transcript: [
@@ -604,10 +606,9 @@ void main() {
 
     expect(origin.calls.where((call) => !call.startsWith('changes')), [
       'respond a1 decline',
-      'respond a2 decline',
-      'steer Use the other flag',
     ]);
     expect(other.calls.where((call) => !call.startsWith('changes')), isEmpty);
+    expect(composerText(tester), 'Use the other flag');
   });
 
   testWidgets('a running turn shows Working for its time at the end of the '

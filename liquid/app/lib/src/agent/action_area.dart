@@ -608,15 +608,13 @@ class _ComposerState extends State<Composer> {
     final origin = widget.state.session;
     final thread = origin?.id;
     widget.state.removeAnnotations(previewAnnotations);
-    for (final request in decline) {
-      await widget.state.respond(request, 'decline', origin: origin);
-    }
     final sent = await widget.state.send(
       text,
       steer: steer,
       attachments: attachments,
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
+      decline: decline,
       origin: origin,
     );
     if (sent) _attachments.clear();

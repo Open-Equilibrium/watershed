@@ -63,32 +63,47 @@ extension SessionActions on SessionState {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeRequest> decline = const [],
     SessionBackend? origin,
   }) async {
     final session = origin ?? _session;
     var shotsAt = composerAddress;
     final shots = <BridgeAttachment>[];
+    bool moved() => !identical(session, _session);
     try {
       if (session != null) {
-        if (agents.isMention(text)) {
+        final mention = agents.isMention(text);
+        if (mention) {
           final refusal = _agentRefusal(
             attachments,
             reviewComments,
             previewAnnotations,
           );
-          if (refusal == null) return await agents.mention(text);
-          notify(NoticeLevel.error, refusal);
+          if (refusal != null) {
+            notify(NoticeLevel.error, refusal);
+            return false;
+          }
+        }
+        for (final request in decline) {
+          await respond(request, 'decline', origin: session);
+          if (moved()) return false;
+        }
+        if (moved()) return false;
+        if (mention) return await agents.mention(text);
+        final uploaded = await _withShots(
+          attachments,
+          previewAnnotations,
+          shotsAt,
+          shots,
+        );
+        if (moved()) {
+          _discardShots(shotsAt, shots);
           return false;
         }
         await session.send(
           text,
           steer: steer,
-          attachments: await _withShots(
-            attachments,
-            previewAnnotations,
-            shotsAt,
-            shots,
-          ),
+          attachments: uploaded,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
         );
@@ -147,13 +162,15 @@ extension SessionActions on SessionState {
       unawaited(loadStart());
       return true;
     } on Object catch (error) {
-      for (final shot in shots) {
-        unawaited(
-          discardAttachment(shotsAt, shot.id).catchError((Object _) {}),
-        );
-      }
+      _discardShots(shotsAt, shots);
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
+    }
+  }
+
+  void _discardShots(String? address, List<BridgeAttachment> shots) {
+    for (final shot in shots) {
+      unawaited(discardAttachment(address, shot.id).catchError((Object _) {}));
     }
   }
 

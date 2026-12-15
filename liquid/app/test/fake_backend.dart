@@ -183,6 +183,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
+    next.closed = false;
     return next;
   }
 
@@ -797,6 +798,12 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   void close() => closed = true;
+
+  @override
+  Future<void> hook(String call) async {
+    if (closed) throw StateError('$id is closed');
+    return super.hook(call);
+  }
 
   @override
   Future<BridgeSubscription> subscribe() async {
