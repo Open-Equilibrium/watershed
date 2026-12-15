@@ -163,6 +163,26 @@ void main() {
       },
     );
 
+    test(
+      'a rename missed during a stream gap is read after the snapshot recovery',
+      () async {
+        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
+        session.sessionTitle = 'Old name';
+        await open();
+        expect(state.sessionTitle.value, 'Old name');
+
+        project.agentList = [
+          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        ];
+        session.sessionTitle = 'New name';
+        session.emit(event(BridgeEventKind.fellBehind, 1));
+        await pumpEventQueue();
+
+        expect(state.sessionTitle.value, 'New name');
+        expect(state.agents.list.value.single.agent.title, 'Avalon');
+      },
+    );
+
     test('a refused model or permission change keeps the old one', () async {
       session.chosen = choiceOf('claude-haiku');
       await open();

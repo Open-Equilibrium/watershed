@@ -265,6 +265,8 @@ extension SessionEvents on SessionState {
       final held = _held ?? const <BridgeEvent>[];
       _restore(snapshot);
       _replay(held, snapshot.sequence);
+      unawaited(_readTitle());
+      unawaited(agents.load());
       unawaited(readChanges());
       unawaited(readStatistics());
     } on Object catch (error) {
