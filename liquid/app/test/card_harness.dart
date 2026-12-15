@@ -43,6 +43,7 @@ Future<SessionState> pumpCard(
   VoidCallback? onPullRequest,
   String? address,
   FakeAgentHost? computer,
+  String root = acmeRoot,
 }) async {
   final project = FakeAgentHost(session: session)
     ..agentList = agents
@@ -55,7 +56,7 @@ Future<SessionState> pumpCard(
   addTearDown(state.dispose);
   if (address != null) await state.addHost(address, project);
   await state.loadStart();
-  await state.open('thread-1', address: address, root: acmeRoot);
+  await state.open('thread-1', address: address, root: root);
   await pumpApp(
     tester,
     Material(
