@@ -61,18 +61,6 @@ typedef HtmlRenderView = Widget Function(HtmlRenderPage page);
 String cssHex(Color color) =>
     '#${[color.r, color.g, color.b].map((c) => (c * 255).round().toRadixString(16).padLeft(2, '0')).join()}';
 
-String htmlWithBackground(String html, String background) {
-  final style = '<style>html,body{background:$background}</style>';
-  final head = RegExp('<head[^>]*>', caseSensitive: false).firstMatch(html);
-  if (head != null) return html.replaceRange(head.end, head.end, style);
-  final doctype = RegExp(
-    r'^\s*<!doctype[^>]*>',
-    caseSensitive: false,
-  ).firstMatch(html);
-  final at = doctype?.end ?? 0;
-  return html.replaceRange(at, at, style);
-}
-
 Map<String, Object> htmlRenderTheme(BuildContext context) {
   final ws = context.ws;
   final dark = Theme.of(context).brightness == Brightness.dark;

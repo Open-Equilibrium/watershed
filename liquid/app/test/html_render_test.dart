@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/html_render.dart';
+import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'focus_kit.dart';
 
@@ -18,30 +20,28 @@ const sales = BridgeHtmlRender(
   ],
 );
 
-void main() {
-  test('a rendered page starts on the chat surface, in its own head', () {
-    final page = htmlWithBackground(
-      '<!doctype html><html><head><title>t</title></head><body>b</body></html>',
-      '#101010',
-    );
-    expect(
-      page,
-      contains(
-        '<head><style>html,body{background:#101010}</style><title>t</title>',
-      ),
-    );
-  });
+class _LoadedPage implements WebViewController {
+  String? html;
 
-  test('a page whose head start tag is omitted keeps its doctype first', () {
-    final page = htmlWithBackground(
-      '<!doctype html><html><body>b</body></html>',
-      '#101010',
+  @override
+  Future<void> loadHtmlString(String html, {String? baseUrl}) async {
+    this.html = html;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  test('a page whose head start tag is omitted loads exactly as sent, so its '
+      'doctype stays first', () async {
+    const source = '<!doctype html><html><body>b</body></html>';
+    final loaded = _LoadedPage();
+    await loadRenderedPage(
+      loaded,
+      HtmlRenderPage(html: source, theme: const {}, zoom: 1, onHeight: (_) {}),
     );
-    expect(
-      page,
-      '<!doctype html><style>html,body{background:#101010}</style>'
-      '<html><body>b</body></html>',
-    );
+    expect(loaded.html, source);
   });
 
   test('the frame fits the page as T3 sizes it', () {

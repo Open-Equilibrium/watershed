@@ -17,6 +17,22 @@ const _sizeScript = '''
   post();
 })();''';
 
+const _canvasScript = '''
+(function (css) {
+  var style = document.getElementById('liquid-canvas');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'liquid-canvas';
+    document.head.prepend(style);
+  }
+  style.textContent = css;
+})''';
+
+Future<void> loadRenderedPage(
+  WebViewController controller,
+  HtmlRenderPage page,
+) => controller.loadHtmlString(page.html);
+
 Widget webKitHtmlRenderView(HtmlRenderPage page) =>
     _WebKitHtmlRenderView(page: page);
 
@@ -50,11 +66,7 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   @override
   void initState() {
     super.initState();
-    unawaited(
-      _controller.loadHtmlString(
-        htmlWithBackground(widget.page.html, _canvas(widget.page.theme)),
-      ),
-    );
+    unawaited(loadRenderedPage(_controller, widget.page));
   }
 
   @override
@@ -85,12 +97,12 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
         'styles': {'variables': theme['variables']},
       },
     };
+    final css = 'html,body{background:${_canvas(theme)}}';
     try {
       await _controller.runJavaScript(
         '$_sizeScript\n'
         'document.documentElement.style.zoom = "${widget.page.zoom}";\n'
-        'document.documentElement.style.background = '
-        '${jsonEncode(_canvas(widget.page.theme))};\n'
+        '$_canvasScript(${jsonEncode(css)});\n'
         'window.postMessage(${jsonEncode(message)}, "*");',
       );
     } on Object {
