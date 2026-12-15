@@ -586,12 +586,14 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
-      final approval = widget.state.request.value;
-      final declining = approval?.approval == null ? null : approval;
+      final declining = [
+        for (final request in widget.state.requests.value)
+          if (request.approval != null) request,
+      ];
       unawaited(
         _deliver(
           text,
-          steer: steer || declining != null,
+          steer: steer || declining.isNotEmpty,
           decline: declining,
           draft: draft,
           attachments: files,
@@ -620,7 +622,7 @@ class _ComposerState extends State<Composer> {
   Future<void> _deliver(
     String text, {
     required bool steer,
-    BridgeRequest? decline,
+    List<BridgeRequest> decline = const [],
     required TextEditingValue draft,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
@@ -629,7 +631,7 @@ class _ComposerState extends State<Composer> {
   }) async {
     final thread = widget.state.session?.id;
     widget.state.removeAnnotations(previewAnnotations);
-    if (decline case final request?) {
+    for (final request in decline) {
       await widget.state.respond(request, 'decline');
     }
     final sent = await widget.state.send(

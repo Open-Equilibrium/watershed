@@ -476,6 +476,36 @@ void main() {
     expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
   });
 
+  testWidgets('a message sent while several approvals wait declines each of '
+      'them, then steers the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), [
+      'respond a1 decline',
+      'respond a2 decline',
+      'steer Use the other flag',
+    ]);
+  });
+
   testWidgets('a running turn shows Working for its time at the end of the '
       'chat until the turn ends', (tester) async {
     final started = DateTime.now().millisecondsSinceEpoch - 90000;
