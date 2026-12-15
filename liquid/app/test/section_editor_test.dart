@@ -103,6 +103,17 @@ void commit(SectionEditorState editor) {
 }
 
 void main() {
+  testWidgets('a numbered item goes on counting past a deeper item', (
+    tester,
+  ) async {
+    await Section([
+      paragraph('a', style: BridgeTextStyle.numbered),
+      paragraph('x', style: BridgeTextStyle.bullet, indent: 1),
+      paragraph('b', style: BridgeTextStyle.numbered),
+    ]).pump(tester);
+    expect(find.text('2.'), findsOneWidget);
+  });
+
   testWidgets('↑ into an empty Paragraph lands at its start and types there', (
     tester,
   ) async {

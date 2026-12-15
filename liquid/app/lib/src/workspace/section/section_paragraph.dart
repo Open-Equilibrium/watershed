@@ -150,9 +150,14 @@ class ParagraphViewState extends State<ParagraphView> {
 
   int get number {
     final paras = widget.editor.model.paras;
+    final level = widget.para.indent;
     var number = 1;
     for (var index = widget.index - 1; index >= 0; index--) {
-      if (paras[index].style != BridgeTextStyle.numbered) break;
+      final above = paras[index];
+      if (above.indent > level) continue;
+      if (above.indent < level || above.style != BridgeTextStyle.numbered) {
+        break;
+      }
       number++;
     }
     return number;
