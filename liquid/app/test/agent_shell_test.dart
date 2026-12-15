@@ -590,7 +590,7 @@ void main() {
       turns: [running(1)],
       requests: [approvalOf('a1'), approvalOf('a2')],
     );
-    final origin = project.session;
+    final origin = project.session..failsAfterClose = true;
     final declined = Completer<void>();
     origin.gates['respond a1'] = declined;
     await typeInComposer(tester, 'Use the other flag');
