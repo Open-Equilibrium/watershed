@@ -665,21 +665,15 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: &BlockId,
     ) -> Result<(), Error> {
-        if !protected_in(
-            self.doc(&Document::Area(area.clone()))?,
-            PAGES,
-            page.as_str(),
-        ) {
-            return Ok(());
-        }
         let doc = self.doc(&Document::Workspace)?;
         for mut role in read(doc) {
             let Some(allows) = role
                 .setup
                 .grants
                 .iter()
-                .find(|grant| grant.target == Target::Page(page.clone()))
+                .filter(|grant| grant.target == Target::Page(page.clone()))
                 .map(|grant| grant.allows)
+                .reduce(Allows::with)
             else {
                 continue;
             };
@@ -689,7 +683,13 @@ impl<S: Store> Workspace<S> {
             });
             put(doc, &role.id, &role.setup)?;
         }
-        self.set_protected(&Scope::Table(table.clone()), true)?;
+        if protected_in(
+            self.doc(&Document::Area(area.clone()))?,
+            PAGES,
+            page.as_str(),
+        ) {
+            self.set_protected(&Scope::Table(table.clone()), true)?;
+        }
         Ok(())
     }
 

@@ -1578,6 +1578,111 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
     }
 }
 
+fn migrated_trips(
+    protected: bool,
+    grants: impl FnOnce(&PageId) -> Vec<Vec<Grant>>,
+) -> (Workspace<MemoryStore>, BlockId, PageId, Vec<RoleId>) {
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    if protected {
+        apply(
+            &mut workspace,
+            Mutation::ProtectPage {
+                page: page.clone(),
+                roles: Vec::new(),
+            },
+        )
+        .unwrap();
+    }
+    let roles = grants(&page)
+        .into_iter()
+        .map(|grants| {
+            let setup = RoleSetup {
+                name: "Role".into(),
+                grants,
+                sensitive: Vec::new(),
+            };
+            let Created::Role(role) = created(&mut workspace, Mutation::CreateRole { setup })
+            else {
+                panic!("a Role")
+            };
+            role
+        })
+        .collect();
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+    (Workspace::open(legacy).unwrap(), trips, page, roles)
+}
+
+#[test]
+fn a_role_with_a_direct_grant_on_an_unprotected_page_keeps_access_to_the_migrated_table() {
+    let (mut opened, trips, _, roles) = migrated_trips(false, |page| {
+        vec![vec![Grant {
+            target: Target::Page(page.clone()),
+            allows: Allows {
+                read: true,
+                apply: true,
+                ..Allows::default()
+            },
+        }]]
+    });
+
+    assert_eq!(
+        opened.allows(&roles[0], &trips).unwrap(),
+        Allows {
+            read: true,
+            apply: true,
+            ..Allows::default()
+        },
+    );
+}
+
+#[test]
+fn two_direct_grants_on_a_protected_page_combine_on_its_migrated_table() {
+    let (mut opened, trips, _, roles) = migrated_trips(true, |page| {
+        vec![vec![
+            Grant {
+                target: Target::Page(page.clone()),
+                allows: Allows {
+                    read: true,
+                    ..Allows::default()
+                },
+            },
+            Grant {
+                target: Target::Page(page.clone()),
+                allows: Allows {
+                    apply: true,
+                    ..Allows::default()
+                },
+            },
+        ]]
+    });
+
+    assert_eq!(
+        opened.allows(&roles[0], &trips).unwrap(),
+        Allows {
+            read: true,
+            apply: true,
+            ..Allows::default()
+        },
+    );
+}
+
 #[test]
 fn a_migrated_table_is_listed_as_the_linker_of_the_table_it_links_to() {
     let Legacy {
