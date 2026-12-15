@@ -155,9 +155,9 @@ class ComposerAttachments extends ChangeNotifier {
     }
   }
 
-  void clear() {
-    _items.clear();
-    _bytes.clear();
+  void removeSent(List<BridgeAttachment> sent) {
+    final ids = {for (final attachment in sent) attachment.id};
+    _items.removeWhere((item) => ids.contains(item.uploaded?.id));
     notifyListeners();
   }
 

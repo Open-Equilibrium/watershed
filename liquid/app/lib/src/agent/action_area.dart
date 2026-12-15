@@ -626,7 +626,7 @@ class _ComposerState extends State<Composer> {
       decline: decline,
       origin: origin,
     );
-    if (sent) _attachments.clear();
+    if (sent) _attachments.removeSent(attachments);
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,

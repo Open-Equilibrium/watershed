@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -109,6 +110,24 @@ void main() {
           'attachments=att-1',
         ),
       );
+    });
+
+    testWidgets('a send removes only the files it sent, keeping a file added '
+        'while it was pending', (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Attach files'));
+      await tester.pumpAndSettle();
+      final sending = Completer<void>();
+      project.session.gates['send'] = sending;
+      await tap(tester, find.text('Submit message'));
+      MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
+      await tap(tester, find.byTooltip('Attach files'));
+      await tester.pumpAndSettle();
+      sending.complete();
+      await tester.pumpAndSettle();
+      expect(project.session.calls.last, endsWith('attachments=att-1'));
+      expect(find.text('later.txt'), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
     });
   });
 }
