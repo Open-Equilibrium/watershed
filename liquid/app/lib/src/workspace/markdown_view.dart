@@ -29,17 +29,44 @@ List<List<String>> _tableRows(String text) => [
   for (final line in text.split('\n')) line.split('\t'),
 ];
 
-String chatMarkdownPlainText(String text) => [
-  for (final block in ChatMarkdown.read(text))
-    switch (block.kind) {
-      BridgePastedKind.paragraph =>
-        block.paragraph.runs.map((run) => run.text).join(),
-      BridgePastedKind.table => _tableRows(
-        block.text,
-      ).expand((row) => row).join(),
-      _ => block.text,
-    },
-].join();
+List<String> _listMarkers(List<BridgePasted> blocks) {
+  final numbers = <int>[];
+  return [
+    for (final block in blocks)
+      block.kind == BridgePastedKind.paragraph
+          ? _markerOf(block.paragraph, numbers)
+          : '',
+  ];
+}
+
+String _markerOf(BridgeParagraph paragraph, List<int> numbers) {
+  final level = paragraph.indent;
+  if (paragraph.style != BridgeTextStyle.numbered) {
+    if (numbers.length > level) numbers.length = level;
+    return paragraph.style == BridgeTextStyle.bullet ? '•' : '';
+  }
+  if (numbers.length > level + 1) numbers.length = level + 1;
+  while (numbers.length <= level) {
+    numbers.add(0);
+  }
+  return '${++numbers[level]}.';
+}
+
+String chatMarkdownPlainText(String text) {
+  final blocks = ChatMarkdown.read(text);
+  final markers = _listMarkers(blocks);
+  return [
+    for (final (index, block) in blocks.indexed)
+      switch (block.kind) {
+        BridgePastedKind.paragraph =>
+          markers[index] + block.paragraph.runs.map((run) => run.text).join(),
+        BridgePastedKind.table => _tableRows(
+          block.text,
+        ).expand((row) => row).join(),
+        _ => block.text,
+      },
+  ].join();
+}
 
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
@@ -171,19 +198,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     final items = widget.chat
         ? ChatMarkdown.read(widget.text)
         : SectionMarkdown.read(widget.text, true);
-    final numbers = <int>[];
-    int numberOf(BridgeParagraph paragraph) {
-      final level = paragraph.indent;
-      if (paragraph.style != BridgeTextStyle.numbered) {
-        if (numbers.length > level) numbers.length = level;
-        return 0;
-      }
-      if (numbers.length > level + 1) numbers.length = level + 1;
-      while (numbers.length <= level) {
-        numbers.add(0);
-      }
-      return ++numbers[level];
-    }
+    final markers = _listMarkers(items);
 
     var task = 0;
     return Focus(
@@ -212,14 +227,14 @@ class _MarkdownViewState extends State<MarkdownView> {
           key: _body,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final item in items)
+            for (final (index, item) in items.indexed)
               switch (item.kind) {
                 BridgePastedKind.paragraph => _embedOr(
                   item.paragraph,
                   _line(
                     context,
                     item.paragraph,
-                    numberOf(item.paragraph),
+                    markers[index],
                     switch (item.paragraph.style) {
                       BridgeTextStyle.todo || BridgeTextStyle.done => task++,
                       _ => task,
@@ -320,7 +335,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _line(
     BuildContext context,
     BridgeParagraph paragraph,
-    int number,
+    String label,
     int task,
   ) {
     final ws = context.ws;
@@ -350,17 +365,10 @@ class _MarkdownViewState extends State<MarkdownView> {
     );
     Widget marker(Widget child) => SizedBox(width: 24, child: child);
     text = switch (paragraph.style) {
-      BridgeTextStyle.bullet => Row(
+      BridgeTextStyle.bullet || BridgeTextStyle.numbered => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          marker(Text('•', style: base)),
-          Expanded(child: text),
-        ],
-      ),
-      BridgeTextStyle.numbered => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          marker(Text('$number.', style: base)),
+          marker(Text(label, style: base)),
           Expanded(child: text),
         ],
       ),

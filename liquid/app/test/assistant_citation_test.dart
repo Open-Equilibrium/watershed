@@ -284,4 +284,33 @@ void main() {
     expect(cite?.start, 4);
     expect(cite?.end, 12);
   });
+
+  test('a citation source carries list markers as the list draws them, '
+      'numbered per nesting level', () {
+    final original = ChatMarkdown.read;
+    addTearDown(() => ChatMarkdown.read = original);
+    BridgePasted line(BridgeTextStyle style, int indent, String text) =>
+        BridgePasted(
+          kind: BridgePastedKind.paragraph,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: style,
+            indent: indent,
+            runs: [BridgeRun(text: text, marks: const [])],
+          ),
+          language: '',
+          text: '',
+        );
+    ChatMarkdown.read = (_) => [
+      line(BridgeTextStyle.numbered, 0, 'First'),
+      line(BridgeTextStyle.numbered, 0, 'Second'),
+      line(BridgeTextStyle.numbered, 1, 'Nested'),
+      line(BridgeTextStyle.bullet, 0, 'Bullet'),
+      line(BridgeTextStyle.paragraph, 0, 'Plain'),
+    ];
+    expect(
+      chatMarkdownPlainText('ignored'),
+      '1.First2.Second1.Nested•BulletPlain',
+    );
+  });
 }

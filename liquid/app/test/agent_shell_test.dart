@@ -1827,6 +1827,43 @@ void main() {
     expect(composerText(tester), 'Why slow?');
   });
 
+  testWidgets('a bulleted list selected whole is cited, its markers included '
+      'as Flutter selects them', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-7',
+          ),
+          1,
+          '- Use the cache\n- Add an index',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expect(
+      assistantCitationsIn(composerText(tester))
+          .map((cite) => cite.citation.text),
+      ['•Use the cache•Add an index'],
+    );
+  });
+
   testWidgets('a reply is cited by the message id T3 Code knows it by', (
     tester,
   ) async {
