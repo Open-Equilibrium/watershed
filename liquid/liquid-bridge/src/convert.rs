@@ -444,6 +444,10 @@ pub(crate) fn thread_title(title: String) -> String {
     visible_name(&title)
 }
 
+pub(crate) fn thread_title_input(title: String) -> String {
+    meta_harness_core::from_visible(&title)
+}
+
 pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
     BridgeThreadSummary {
         id: thread.id,

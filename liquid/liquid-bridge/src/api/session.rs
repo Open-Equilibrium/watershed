@@ -664,7 +664,9 @@ impl AgentProject {
     }
 
     pub fn rename(&self, id: String, title: String) -> Result<(), String> {
-        run(self.project.rename(&id, &title))
+        run(self
+            .project
+            .rename(&id, &convert::thread_title_input(title)))
     }
 
     pub fn change_thread(&self, id: String, change: BridgeThreadChange) -> Result<(), String> {
