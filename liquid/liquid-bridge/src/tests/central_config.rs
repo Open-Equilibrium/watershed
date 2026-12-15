@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use meta_harness_core::Change;
+use meta_harness_core::{Change, McpServer};
+use serde_json::json;
 
 use crate::api::central_config::{
     central_config_with, propose_instruction_with, propose_skill_with,
@@ -66,5 +67,55 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
         .find(|skill| skill.name == "liquid-apps")
         .unwrap();
     assert!(liquid.liquid);
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn mcp_servers_reach_the_app_with_their_credentials_redacted() {
+    let home = Home::new("mcp-redacted");
+    let (service, host) = start(&home.0);
+    let servers = vec![
+        Change::McpServer {
+            name: "docs".to_owned(),
+            server: Some(McpServer::Command {
+                command: "docs-mcp".to_owned(),
+                args: vec![
+                    "--api-key".to_owned(),
+                    "sk-live-123".to_owned(),
+                    "--port=8080".to_owned(),
+                ],
+                env: BTreeMap::from([("GITHUB_TOKEN".to_owned(), "ghp-secret".to_owned())]),
+            }),
+        },
+        Change::McpServer {
+            name: "remote".to_owned(),
+            server: Some(McpServer::Url {
+                url: "https://user:pass@example.com/mcp?token=abc".to_owned(),
+            }),
+        },
+    ];
+    let number = run(host.host.propose("Add MCP servers", servers)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    let config = central_config_with(&host).unwrap();
+    let shown = |name: &str| {
+        let item = config
+            .mcp_servers
+            .iter()
+            .find(|item| item.name == name)
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(&item.text).unwrap()
+    };
+    assert_eq!(
+        shown("docs"),
+        json!({"command": {
+            "command": "docs-mcp",
+            "args": ["••••", "••••", "--port=8080"],
+            "env": {"GITHUB_TOKEN": "••••"}
+        }})
+    );
+    assert_eq!(
+        shown("remote"),
+        json!({"url": {"url": "https://example.com/mcp"}})
+    );
     RUNTIME.block_on(service.stop());
 }
