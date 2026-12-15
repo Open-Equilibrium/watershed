@@ -254,7 +254,7 @@ class SectionModel extends ChangeNotifier {
     return a;
   }
 
-  Pos split(Pos at) {
+  Pos split(Pos at, {BridgeTextStyle? style}) {
     final para = paras[at.para];
     if (at.offset == 0) {
       send([
@@ -271,7 +271,7 @@ class SectionModel extends ChangeNotifier {
       notifyListeners();
       return (para: at.para + 1, offset: 0);
     }
-    final next = continued(para.style);
+    final next = style ?? continued(para.style);
     send([edit(BridgeSectionEditKind.split, at: flat(at), style: next)]);
     final tail = Para('', next, para.text.substring(at.offset), [
       for (final span in para.marks)

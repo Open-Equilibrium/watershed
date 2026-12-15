@@ -113,6 +113,24 @@ void main() {
     },
   );
 
+  testWidgets(
+    'typing right after a click below a focused Section lands in the paragraph that click adds',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      await place(tester, 0, (para: 0, offset: 5));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+      await tester.tap(find.byKey(const Key('page-tail')));
+      await typeIn(tester, 'Next');
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello', 'Next'],
+      ]);
+      expect(editorOf(tester, 0).caret, (para: 1, offset: 4));
+    },
+  );
+
   testWidgets('a click below a Page that cannot be written raises no error', (
     tester,
   ) async {

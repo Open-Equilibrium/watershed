@@ -208,7 +208,19 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }
 
   @override
-  void tailParagraph() => _then(widget.views.tailParagraph);
+  void tailParagraph() {
+    final editor = this.editor;
+    if (editor == null) {
+      _then(widget.views.tailParagraph);
+      return;
+    }
+    final last = model.end(model.paras.length - 1);
+    editor.place(
+      model.paras[last.para].text.isEmpty
+          ? last
+          : model.split(last, style: BridgeTextStyle.paragraph),
+    );
+  }
 
   Future<void> settled() async {
     for (var writing = _writing; writing != null; writing = _writing) {
