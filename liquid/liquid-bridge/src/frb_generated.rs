@@ -16891,6 +16891,7 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_render =
             <Option<crate::api::events::BridgeHtmlRender>>::sse_decode(deserializer);
         let mut var_sent = <Option<String>>::sse_decode(deserializer);
+        let mut var_steer = <Option<crate::api::events::BridgeSteer>>::sse_decode(deserializer);
         return crate::api::events::BridgeItem {
             id: var_id,
             kind: var_kind,
@@ -16906,6 +16907,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             opening: var_opening,
             render: var_render,
             sent: var_sent,
+            steer: var_steer,
         };
     }
 }
@@ -19211,6 +19213,18 @@ impl SseDecode for crate::api::thread::BridgeStatistics {
             turns: var_turns,
             started_ms: var_startedMs,
             ended_ms: var_endedMs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::events::BridgeSteer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_waiting = <bool>::sse_decode(deserializer);
+        let mut var_promoted = <bool>::sse_decode(deserializer);
+        return crate::api::events::BridgeSteer {
+            waiting: var_waiting,
+            promoted: var_promoted,
         };
     }
 }
@@ -22848,6 +22862,17 @@ impl SseDecode for Option<crate::api::skills::BridgeSkillsOffer> {
             return Some(<crate::api::skills::BridgeSkillsOffer>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::events::BridgeSteer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::events::BridgeSteer>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -27785,6 +27810,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.opening.into_into_dart().into_dart(),
             self.render.into_into_dart().into_dart(),
             self.sent.into_into_dart().into_dart(),
+            self.steer.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -30842,6 +30868,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeStatistics>
     for crate::api::thread::BridgeStatistics
 {
     fn into_into_dart(self) -> crate::api::thread::BridgeStatistics {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeSteer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.waiting.into_into_dart().into_dart(),
+            self.promoted.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::events::BridgeSteer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeSteer>
+    for crate::api::events::BridgeSteer
+{
+    fn into_into_dart(self) -> crate::api::events::BridgeSteer {
         self
     }
 }
@@ -34322,6 +34369,7 @@ impl SseEncode for crate::api::events::BridgeItem {
         <crate::api::events::BridgeOpening>::sse_encode(self.opening, serializer);
         <Option<crate::api::events::BridgeHtmlRender>>::sse_encode(self.render, serializer);
         <Option<String>>::sse_encode(self.sent, serializer);
+        <Option<crate::api::events::BridgeSteer>>::sse_encode(self.steer, serializer);
     }
 }
 
@@ -36095,6 +36143,14 @@ impl SseEncode for crate::api::thread::BridgeStatistics {
         <Vec<crate::api::thread::BridgeTurnStatistics>>::sse_encode(self.turns, serializer);
         <Option<i64>>::sse_encode(self.started_ms, serializer);
         <Option<i64>>::sse_encode(self.ended_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::events::BridgeSteer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.waiting, serializer);
+        <bool>::sse_encode(self.promoted, serializer);
     }
 }
 
@@ -38812,6 +38868,16 @@ impl SseEncode for Option<crate::api::skills::BridgeSkillsOffer> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::skills::BridgeSkillsOffer>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::events::BridgeSteer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::events::BridgeSteer>::sse_encode(value, serializer);
         }
     }
 }

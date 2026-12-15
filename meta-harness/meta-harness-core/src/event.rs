@@ -28,6 +28,7 @@ pub enum ItemDetail {
     HtmlRender(HtmlRender),
     Sent { text: String },
     Request { request: RequestId },
+    Steer { waiting: bool, promoted: bool },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

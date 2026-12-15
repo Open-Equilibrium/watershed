@@ -751,6 +751,7 @@ class ItemTile extends StatelessWidget {
         item.outcome,
         item.render,
         item.sent,
+        item.steer,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -789,20 +790,28 @@ class ItemTile extends StatelessWidget {
         return switch (item.kind) {
           BridgeItemKind.userMessage => _HoverActions(
             end: true,
-            message: Align(
-              alignment: Alignment.centerRight,
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: readingWidth * 0.8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space5,
-                  vertical: WsMetrics.space4,
+            message: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (item.steer.value case final steer?) _SteerMarker(steer),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      maxWidth: readingWidth * 0.8,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space5,
+                      vertical: WsMetrics.space4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ws.hover,
+                      borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                    ),
+                    child: SentText(text, style: prose, openPage: _openPage),
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: ws.hover,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                ),
-                child: SentText(text, style: prose, openPage: _openPage),
-              ),
+              ],
             ),
             actions: [
               GhostButton(
@@ -861,6 +870,42 @@ class ItemTile extends StatelessWidget {
           _ => ToolRow(item: item),
         };
       },
+    );
+  }
+}
+
+class _SteerMarker extends StatelessWidget {
+  const _SteerMarker(this.steer);
+
+  final BridgeSteer steer;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final waiting = steer.waiting;
+    return Tooltip(
+      message: waiting
+          ? 'Waiting for the agent to read this. It reads steers between steps, after a running command finishes.'
+          : steer.promoted
+          ? 'Originally queued, then promoted to steer the active turn'
+          : 'Steered the active turn',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: WsMetrics.space1,
+          children: [
+            Icon(LucideIcons.redo2, size: 12, color: ws.textMuted),
+            Text(
+              waiting ? 'Steer · waiting to be read' : 'Steer',
+              style: TextStyle(
+                color: ws.textMuted,
+                fontSize: WsMetrics.fsSmall,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -131,7 +131,8 @@ fn message(item: &ChatItem) -> Option<Message> {
         | ItemDetail::Opening { .. }
         | ItemDetail::HtmlRender(_)
         | ItemDetail::Sent { .. }
-        | ItemDetail::Request { .. } => "",
+        | ItemDetail::Request { .. }
+        | ItemDetail::Steer { .. } => "",
     };
     let (role, kind, body) = match item.kind {
         ItemKind::UserMessage => (Role::User, "user_message", item.text.clone()),

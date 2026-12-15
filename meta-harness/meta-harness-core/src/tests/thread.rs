@@ -431,6 +431,55 @@ async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_steer_says_whether_the_agent_has_read_it() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "s1", "runId": "r2", "type": "user_message", "status": "pending",
+                "inputIntent": "steer", "text": "You okay?"}],
+        })),
+        5,
+    )
+    .await;
+    let steer = ItemDetail::Steer {
+        waiting: true,
+        promoted: false,
+    };
+    assert_eq!(thread.snapshot().transcript[0].detail, steer);
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "s1", "runId": "r2", "type": "user_message",
+            "status": "completed", "inputIntent": "steer", "text": "You okay?"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemUpdated {
+                item: ItemId(1),
+                detail: ItemDetail::Steer {
+                    waiting: false,
+                    promoted: false,
+                },
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(1),
+                kind: ItemKind::UserMessage,
+                text: "You okay?".to_owned(),
+                status: ItemStatus::Completed,
+                duration_ms: None,
+            },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let (fake, thread) = follow(
         projection(json!({

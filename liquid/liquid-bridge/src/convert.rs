@@ -17,7 +17,7 @@ use crate::api::details::{
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
     BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeRenderHeight, BridgeRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -82,6 +82,7 @@ fn item(
         | ItemDetail::Opening { .. }
         | ItemDetail::HtmlRender(_)
         | ItemDetail::Request { .. }
+        | ItemDetail::Steer { .. }
         | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
@@ -137,6 +138,13 @@ fn item(
         stopped: status == Some(ItemStatus::Stopped),
         request_id: match detail {
             ItemDetail::Request { request } => Some(request.0.clone()),
+            _ => None,
+        },
+        steer: match detail {
+            ItemDetail::Steer { waiting, promoted } => Some(BridgeSteer {
+                waiting: *waiting,
+                promoted: *promoted,
+            }),
             _ => None,
         },
         duration_ms: duration_ms.map(int),

@@ -348,6 +348,42 @@ void main() {
     expect(approval, lessThan(after));
   });
 
+  testWidgets('a steer reads Steer · waiting to be read until the agent reads '
+      'it, then Steer', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: true, promoted: false),
+          ),
+          1,
+          'You okay?',
+        ),
+      ],
+    );
+    expectOne(find.text('Steer · waiting to be read'));
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemUpdated,
+        seq,
+        turn: 1,
+        item: item(
+          11,
+          BridgeItemKind.userMessage,
+          ended: true,
+          steer: const BridgeSteer(waiting: false, promoted: false),
+        ),
+      ),
+    );
+    expectOne(find.text('Steer'));
+    expectNone(find.text('Steer · waiting to be read'));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(

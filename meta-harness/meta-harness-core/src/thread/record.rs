@@ -205,7 +205,13 @@ fn message_detail(item: &Value) -> ItemDetail {
             handoff: generation > 0,
         }
     } else {
-        ItemDetail::None
+        match item["inputIntent"].as_str() {
+            intent @ Some("steer" | "promoted_queued_to_steer") => ItemDetail::Steer {
+                waiting: item["status"] == "pending",
+                promoted: intent == Some("promoted_queued_to_steer"),
+            },
+            _ => ItemDetail::None,
+        }
     }
 }
 

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -208,6 +208,7 @@ class BridgeItem {
   final BridgeOpening opening;
   final BridgeHtmlRender? render;
   final String? sent;
+  final BridgeSteer? steer;
 
   const BridgeItem({
     required this.id,
@@ -224,6 +225,7 @@ class BridgeItem {
     required this.opening,
     this.render,
     this.sent,
+    this.steer,
   });
 
   @override
@@ -241,7 +243,8 @@ class BridgeItem {
       routine.hashCode ^
       opening.hashCode ^
       render.hashCode ^
-      sent.hashCode;
+      sent.hashCode ^
+      steer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -261,7 +264,8 @@ class BridgeItem {
           routine == other.routine &&
           opening == other.opening &&
           render == other.render &&
-          sent == other.sent;
+          sent == other.sent &&
+          steer == other.steer;
 }
 
 enum BridgeItemKind {
@@ -366,6 +370,24 @@ class BridgeRequest {
           turn == other.turn &&
           approval == other.approval &&
           questions == other.questions;
+}
+
+class BridgeSteer {
+  final bool waiting;
+  final bool promoted;
+
+  const BridgeSteer({required this.waiting, required this.promoted});
+
+  @override
+  int get hashCode => waiting.hashCode ^ promoted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSteer &&
+          runtimeType == other.runtimeType &&
+          waiting == other.waiting &&
+          promoted == other.promoted;
 }
 
 enum BridgeStepStatus { pending, running, completed }

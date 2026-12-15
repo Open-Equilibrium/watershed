@@ -25,6 +25,7 @@ extension SessionEvents on SessionState {
   ItemView _settled(ItemView view, BridgeTranscriptItem entry) {
     view.text.value = entry.text;
     view.steps.value = entry.item.steps;
+    view.steer.value = entry.item.steer;
     if (entry.item.ended) {
       view.outcome.value = (
         failed: entry.item.failed,
@@ -47,6 +48,7 @@ extension SessionEvents on SessionState {
           opening: item.opening,
         )
         ..steps.value = item.steps
+        ..steer.value = item.steer
         ..render.value = item.render
         ..sent.value = item.sent;
 
@@ -164,6 +166,7 @@ extension SessionEvents on SessionState {
       case BridgeEventKind.itemUpdated:
         _byId[event.item!.id]
           ?..steps.value = event.item!.steps
+          ..steer.value = event.item!.steer
           ..render.value = event.item!.render
           ..sent.value = event.item!.sent;
       case BridgeEventKind.itemCompleted:

@@ -58,6 +58,13 @@ pub struct BridgeItem {
     pub opening: BridgeOpening,
     pub render: Option<BridgeHtmlRender>,
     pub sent: Option<String>,
+    pub steer: Option<BridgeSteer>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeSteer {
+    pub waiting: bool,
+    pub promoted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
