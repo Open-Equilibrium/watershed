@@ -96,6 +96,7 @@ class SessionState {
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
     _permissionSetting = chatSettings?.value.newThreadPermissions;
+    _modelSetting = chatSettings?.value.newThreadModel;
     permissions.value = defaultPermissions;
     chatSettings?.addListener(_chatDefaultsChanged);
   }
@@ -160,6 +161,7 @@ class SessionState {
   BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
 
   BridgePermissions? _permissionSetting;
+  BridgeModelChoice? _modelSetting;
 
   BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
     final choice = defaultModel;
@@ -175,9 +177,14 @@ class SessionState {
       _permissionSetting = setting;
       if (_session == null) permissions.value = defaultPermissions;
     }
-    if (_session != null) return;
-    if (_offeredDefault(providers.value) case final choice?) {
-      model.value = choice;
+    final choice = chatSettings?.value.newThreadModel;
+    if (choice != _modelSetting) {
+      _modelSetting = choice;
+      if (_session == null) {
+        if (_offeredDefault(providers.value) case final offered?) {
+          model.value = offered;
+        }
+      }
     }
   }
 

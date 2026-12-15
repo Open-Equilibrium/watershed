@@ -191,6 +191,40 @@ void main() {
     });
   });
 
+  group('the composer model', () {
+    Future<SessionState> composerWith(ChatSettingsController chat) async {
+      project.providerList = [
+        providerOf(
+          models: [
+            modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+            modelOf('claude-haiku', 'Claude Haiku'),
+            modelOf('claude-sonnet', 'Claude Sonnet'),
+          ],
+        ),
+      ];
+      final composer = SessionState(project, chatSettings: chat);
+      await composer.loadStart();
+      return composer;
+    }
+
+    test('an unrelated Chat setting keeps the composer choice, and a change '
+        'to the model setting applies it', () async {
+      final chat = ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+      );
+      final composer = await composerWith(chat);
+      await composer.setModel(choiceOf('claude-opus-5-5'));
+
+      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+
+      chat.value = chat.value.copyWith(
+        newThreadModel: () => choiceOf('claude-sonnet'),
+      );
+      expect(composer.model.value, choiceOf('claude-sonnet'));
+    });
+  });
+
   group('a citation source', () {
     test('opens on the agent host that its citation recorded', () async {
       final studioSession = FakeSession(id: 'studio-thread');
