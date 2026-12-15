@@ -243,4 +243,25 @@ void main() {
     expect(shownTitle(tester), 'Porto');
     expect(inSidebar('Porto'), findsOneWidget);
   });
+
+  testWidgets('a Page row’s Rename… that the store refuses shows the stored '
+      'title again', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    kit.fake.refuseNext = 1;
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Trip');
+    expect(shownTitle(tester), 'Trip');
+    expectOne(inSidebar('Trip'));
+    expectNone(inSidebar('Porto'));
+  });
 }

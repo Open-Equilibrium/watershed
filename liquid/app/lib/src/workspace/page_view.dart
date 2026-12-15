@@ -188,9 +188,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
   }
 
+  late String _treeTitle = _page?.title ?? '';
+
   void _titleChanged() {
-    if (_titleFocus.hasFocus) return;
     final title = _page?.title ?? '';
+    final typing = _titleFocus.hasFocus && _title.controller.text != _treeTitle;
+    _treeTitle = title;
+    if (typing) return;
     if (_title.controller.text != title) _title.show(title);
   }
 
