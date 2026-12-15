@@ -1000,6 +1000,195 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
     assert_eq!(names(&mut opened), ["Places", "Later"]);
 }
 
+fn row_query() -> crate::RowQuery {
+    crate::RowQuery {
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: crate::GroupUnit::default(),
+        within: None,
+        start: 0,
+        limit: 10,
+        search: None,
+        totals: Vec::new(),
+    }
+}
+
+struct Legacy {
+    store: MemoryStore,
+    page: PageId,
+    spent: BlockId,
+    places: BlockId,
+    trips: BlockId,
+    place: crate::FieldId,
+    lisbon: crate::RowId,
+}
+
+fn legacy_linked_tables() -> Legacy {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    use crate::Cell;
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(places) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(visits) = created(
+        &mut source,
+        Mutation::AddField {
+            block: places.clone(),
+            place: Place::Last,
+            name: "Visits".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(lisbon) = created(
+        &mut source,
+        Mutation::AddRow {
+            block: places.clone(),
+            place: Place::Last,
+            cells: vec![(visits.clone(), Cell::Number(42.0))],
+        },
+    ) else {
+        panic!("a Row")
+    };
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(place) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut source,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: place.clone(),
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+            cells: vec![(place.clone(), Cell::Links(vec![lisbon.clone()]))],
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: spent, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 42".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    let text = crate::model::section_object(&doc, spent.as_str()).unwrap();
+    let formula = format!("SUM({{{}.{}}})", places.as_str(), visits.as_str());
+    doc.mark(
+        &text,
+        Mark::new(
+            "value".to_owned(),
+            ScalarValue::Str(formula.as_str().into()),
+            7,
+            9,
+        ),
+        ExpandMark::None,
+    )
+    .unwrap();
+    copy_database(
+        &mut source,
+        &places,
+        "Places",
+        &mut doc,
+        "places-view",
+        "a1",
+    );
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a2");
+    Legacy {
+        store: legacy_store(store, vec![(page.clone(), doc)]),
+        page,
+        spent,
+        places,
+        trips,
+        place,
+        lisbon,
+    }
+}
+
+#[test]
+fn legacy_databases_keep_their_ids_so_links_and_formulas_still_resolve() {
+    use crate::Cell;
+
+    let Legacy {
+        store,
+        page,
+        spent,
+        places,
+        trips,
+        place,
+        lisbon,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    let ids: Vec<BlockId> = opened
+        .tables()
+        .unwrap()
+        .into_iter()
+        .map(|table| table.id)
+        .collect();
+    assert_eq!(
+        ids.len(),
+        2,
+        "one Table per legacy database, no second copy"
+    );
+    assert!(ids.contains(&places) && ids.contains(&trips));
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&page, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    let rows = opened.rows(&trips, &row_query()).unwrap().rows;
+    assert_eq!(
+        rows[0].cells,
+        vec![(place.clone(), Cell::Links(vec![lisbon.clone()]))]
+    );
+    let mut reopened = Workspace::open(opened.into_store()).unwrap();
+    assert_eq!(reopened.tables().unwrap().len(), 2);
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();

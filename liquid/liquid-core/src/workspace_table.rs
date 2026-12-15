@@ -162,7 +162,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let mut written = Written::default();
         for (view, block, name) in legacy {
-            let table = BlockId::new()?;
+            let table = block.clone();
             let mut doc = model::document(&self.device);
             model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
             database::copy(self.page_doc(page)?, &block, &mut doc, &table)?;
