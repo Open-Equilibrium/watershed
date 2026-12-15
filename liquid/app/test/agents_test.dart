@@ -6,6 +6,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -188,6 +189,48 @@ void main() {
         'agent update agent-news-bot rename=null icon=💰 model=null permissions=null',
       ),
     );
+  });
+
+  Future<void> rowMenuBesideTheRow(WidgetTester tester) async {
+    final row = find.byKey(const Key('agent-agent-news-bot'));
+    final at = tester.getCenter(row);
+
+    await tester.tap(row, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Rename…'));
+    expect(tester.getSize(find.byType(Menu)).width, 200);
+    expect(tester.getTopLeft(find.byType(Menu)), at);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.text('Rename…'));
+
+    await tester.tap(row, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(380, 760));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Rename…'));
+    expectOne(row);
+  }
+
+  testWidgets('a right-click on an agent row opens its menu beside the row, '
+      'and Escape or a click elsewhere closes it', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    await rowMenuBesideTheRow(tester);
+  });
+
+  testWidgets('the agent row menu opens beside its row while the New agent '
+      'page is open', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await rowMenuBesideTheRow(tester);
   });
 
   testWidgets('agents are listed above the threads, and their threads only '

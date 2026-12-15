@@ -497,10 +497,10 @@ class _MenuRoute<T> extends PopupRoute<T> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => CustomSingleChildLayout(
-    delegate: _MenuPlacement(at),
-    child: Material(
-      type: MaterialType.transparency,
+  ) => Material(
+    type: MaterialType.transparency,
+    child: CustomSingleChildLayout(
+      delegate: _MenuPlacement(at),
       child: CallbackShortcuts(
         bindings: {
           const Keys(LogicalKeyboardKey.escape).activator: () =>
@@ -522,6 +522,10 @@ class _MenuPlacement extends SingleChildLayoutDelegate {
   _MenuPlacement(this.at);
 
   final Offset at;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
