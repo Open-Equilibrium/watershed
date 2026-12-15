@@ -64,6 +64,7 @@ abstract final class LucideIcons {
   static const heading3 = IconData(0xe387, fontFamily: _family);
   static const list = IconData(0xe106, fontFamily: _family);
   static const listOrdered = IconData(0xe1d1, fontFamily: _family);
+  static const quote = IconData(0xe239, fontFamily: _family);
   static const textQuote = IconData(0xe49e, fontFamily: _family);
   static const slidersHorizontal = IconData(0xe29a, fontFamily: _family);
   static const fileDiff = IconData(0xe317, fontFamily: _family);

@@ -211,8 +211,6 @@ class SessionState {
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
   final _shots = Expando<Uint8List>();
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final _citations = <String?, List<AssistantCitation>>{};
-  final citations = ValueNotifier<List<AssistantCitation>>(const []);
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
@@ -312,29 +310,9 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
-  void _showPending() {
-    annotations.value = _pending[_session?.id] ?? const [];
-    citations.value = _citations[_session?.id] ?? const [];
-  }
+  void _showPending() => annotations.value = _pending[_session?.id] ?? const [];
 
-  void setCitations(List<AssistantCitation> next) {
-    if (next.isEmpty) {
-      _citations.remove(_session?.id);
-    } else {
-      _citations[_session?.id] = next;
-    }
-    citations.value = next;
-  }
-
-  void addCitation(AssistantCitation cite) {
-    setCitations([...citations.value, cite]);
-    lastCitation.value = cite;
-  }
-
-  void restoreCitations(String? thread, List<AssistantCitation> cited) {
-    _citations[thread] = [...cited, ...?_citations[thread]];
-    if (thread == _session?.id) citations.value = _citations[thread]!;
-  }
+  void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
   void _setPending(String? thread, List<BridgePreviewAnnotation> next) {
     if (next.isEmpty) {
@@ -348,10 +326,8 @@ class SessionState {
   void _threadStartedAnnotations() {
     final id = threadStarted.value;
     final draft = _pending.remove(null);
-    final cited = _citations.remove(null);
-    if (id == null || (draft == null && cited == null)) return;
-    if (draft != null) _pending[id] = [...?_pending[id], ...draft];
-    if (cited != null) _citations[id] = [...?_citations[id], ...cited];
+    if (id == null || draft == null) return;
+    _pending[id] = [...?_pending[id], ...draft];
     _showPending();
   }
 

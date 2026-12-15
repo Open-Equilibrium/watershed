@@ -25,7 +25,6 @@ import '../theme/tokens.g.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
 import 'attachment_strip.dart';
-import 'citation_comment.dart';
 import 'composer_attachments.dart';
 import 'files_panel.dart';
 import 'mention_menu.dart';
@@ -281,21 +280,6 @@ class _ComposerState extends State<Composer> {
     );
     widget.focusNode?.requestFocus();
   }
-
-  void _removeToken(String token) {
-    final value = widget.controller.value;
-    if (!value.text.contains(token)) return;
-    final text = value.text.replaceAll(token, '');
-    widget.controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-
-  List<AssistantCitation> _quoted(String typed) => [
-    for (final cite in widget.state.citations.value)
-      if (typed.contains(assistantCitationLink(cite))) cite,
-  ];
 
   bool _watchPaste(KeyEvent event) {
     if (event is KeyDownEvent &&
@@ -562,17 +546,14 @@ class _ComposerState extends State<Composer> {
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
     final annotations = widget.state.annotations.value;
-    final cited = _quoted(typed);
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
-            annotations.isEmpty &&
-            cited.isEmpty) ||
+            annotations.isEmpty) ||
         !_attachmentsCanSend()) {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    widget.state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
     final target = _editing;
@@ -596,7 +577,6 @@ class _ComposerState extends State<Composer> {
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
-          cited: cited,
         ),
       );
     }
@@ -624,7 +604,6 @@ class _ComposerState extends State<Composer> {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
-    List<AssistantCitation> cited = const [],
   }) async {
     final thread = widget.state.session?.id;
     widget.state.removeAnnotations(previewAnnotations);
@@ -639,7 +618,6 @@ class _ComposerState extends State<Composer> {
       previewAnnotations: previewAnnotations,
     );
     if (sent) _attachments.clear();
-    if (!sent && cited.isNotEmpty) widget.state.restoreCitations(thread, cited);
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,
@@ -666,8 +644,7 @@ class _ComposerState extends State<Composer> {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
     final root = state.sessionRoot;
-    final cited = _quoted(typed);
-    if ((typed.isEmpty && files.isEmpty && cited.isEmpty) ||
+    if ((typed.isEmpty && files.isEmpty) ||
         !_attachments.canSend ||
         _attachments.elsewhere(state.composerAddress) ||
         state.session == null ||
@@ -675,7 +652,6 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
     state.chooseStartRoot(
@@ -684,13 +660,7 @@ class _ComposerState extends State<Composer> {
     );
     unawaited(
       state.newSession().then(
-        (_) => _deliver(
-          text,
-          steer: false,
-          draft: draft,
-          attachments: files,
-          cited: cited,
-        ),
+        (_) => _deliver(text, steer: false, draft: draft, attachments: files),
       ),
     );
   }
@@ -854,39 +824,6 @@ class _ComposerState extends State<Composer> {
                                                 state.removeAnnotations([
                                                   annotation,
                                                 ]),
-                                          ),
-                                        ),
-                                ),
-                                ValueListenableBuilder(
-                                  valueListenable: state.citations,
-                                  builder: (context, cited, _) => cited.isEmpty
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: WsMetrics.space2,
-                                          ),
-                                          child: ChipRow(
-                                            items: cited,
-                                            label: (cite) => cite.label,
-                                            removeTooltip: 'Remove citation',
-                                            maxWidth: double.infinity,
-                                            onTap: (cite) => unawaited(
-                                              editCitationComment(
-                                                context,
-                                                state,
-                                                cite,
-                                              ),
-                                            ),
-                                            onRemove: (cite) {
-                                              _removeToken(
-                                                assistantCitationLink(cite),
-                                              );
-                                              state.setCitations([
-                                                for (final kept in cited)
-                                                  if (!identical(kept, cite))
-                                                    kept,
-                                              ]);
-                                            },
                                           ),
                                         ),
                                 ),

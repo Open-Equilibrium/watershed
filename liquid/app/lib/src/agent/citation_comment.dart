@@ -3,27 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/assistant_citation.dart';
-import '../session/session_state.dart';
 
-Future<void> editCitationComment(
-  BuildContext context,
-  SessionState state,
-  AssistantCitation cite,
-) async {
-  final comment = await showDialog<String>(
-    context: context,
-    builder: (_) => _CitationCommentDialog(initial: cite.comment ?? ''),
-  );
-  if (comment == null) return;
-  final next = comment.trim();
-  state.setCitations([
-    for (final kept in state.citations.value)
-      if (identical(kept, cite))
-        cite.withComment(next.isEmpty ? null : next)
-      else
-        kept,
-  ]);
-}
+Future<String?> askCitationComment(BuildContext context, String? comment) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _CitationCommentDialog(initial: comment ?? ''),
+    );
 
 class _CitationCommentDialog extends StatefulWidget {
   const _CitationCommentDialog({required this.initial});
