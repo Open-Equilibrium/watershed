@@ -304,16 +304,33 @@ async fn a_lagged_announcement_still_tells_the_thread_its_agent_changed() {
     let (_events, events_rx) = tokio::sync::mpsc::channel(8);
     let (announced, changed) = tokio::sync::broadcast::channel(2);
     for _ in 0..3 {
-        announced.send("another-thread".to_owned()).unwrap();
+        announced.send(()).unwrap();
     }
-    let mut items = Box::pin(crate::service::thread_items(
-        events_rx,
-        changed,
-        "thread-1".to_owned(),
-    ));
+    let mut items = Box::pin(crate::service::thread_items(events_rx, changed));
     let first = tokio::time::timeout(WAIT, items.next())
         .await
         .expect("the thread hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+    let event: ThreadEvent = serde_json::from_value(first).unwrap();
+    assert_eq!(
+        event,
+        ThreadEvent {
+            sequence: 0,
+            event: AgentEvent::AgentChanged,
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_change_to_an_agent_reaches_every_thread_that_follows_the_agent_list() {
+    let (_events, events_rx) = tokio::sync::mpsc::channel(8);
+    let (announced, changed) = tokio::sync::broadcast::channel(8);
+    let mut items = Box::pin(crate::service::thread_items(events_rx, changed));
+    announced.send(()).unwrap();
+    let first = tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the other thread hears of the change")
         .expect("the stream stays open")
         .expect("the change is readable");
     let event: ThreadEvent = serde_json::from_value(first).unwrap();

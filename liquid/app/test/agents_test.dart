@@ -158,6 +158,24 @@ void main() {
     expectOne(find.text('Summarize the news.'));
   });
 
+  testWidgets('an agent that names itself in the background updates the list '
+      'while another thread is open', (tester) async {
+    await show(
+      tester,
+      agents: [agentOf('news-bot', named: false, thread: 'thread-agent')],
+    );
+    expectOne(find.text('New agent'));
+
+    project.agentList = [
+      agentOf('news-bot', title: 'Avalon', thread: 'thread-agent'),
+    ];
+    project.session.emit(event(BridgeEventKind.agentChanged, 0));
+    await tester.pumpAndSettle();
+
+    expectNone(find.text('New agent'));
+    expectOne(find.text('Avalon'));
+  });
+
   testWidgets('a rename retitles the open thread in its header at once', (
     tester,
   ) async {

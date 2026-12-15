@@ -117,7 +117,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 .into_iter()
                 .find(|task| task["id"] == added.id.as_str());
             absorb(shared, &agent, |seen| seen.routines.extend(task))?;
-            announce(shared, &agent.thread);
+            announce(shared);
             to(added)
         }
         AgentsCall::RemoveRoutine { name, id } => {
@@ -138,7 +138,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             absorb(shared, &agent, |seen| {
                 seen.routines.retain(|task| task["id"] != id.as_str());
             })?;
-            announce(shared, &agent.thread);
+            announce(shared);
             to(())
         }
         AgentsCall::Update {
@@ -161,13 +161,13 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Undo { name, change } => {
             let agent = named(shared, &name)?;
             undo(shared, &agent, change).await?;
-            announce(shared, &agent.thread);
+            announce(shared);
             to(())
         }
         AgentsCall::Apply { name, change } => {
             let agent = named(shared, &name)?;
             apply(shared, &agent, change).await?;
-            announce(shared, &agent.thread);
+            announce(shared);
             to(())
         }
         AgentsCall::Mention {
@@ -236,7 +236,7 @@ async fn update_agent(
         })?;
     }
     if changed {
-        announce(shared, &agent.thread);
+        announce(shared);
     }
     to(named(shared, &agent.id)?)
 }
@@ -500,7 +500,7 @@ async fn set_instructions(shared: &Shared, agent: &Agent, text: &str) -> Result<
     }
     agents::write_instructions(agent, text)?;
     absorb(shared, agent, |seen| seen.instructions = text.to_owned())?;
-    announce(shared, &agent.thread);
+    announce(shared);
     Ok(())
 }
 
@@ -622,8 +622,8 @@ async fn restore(
     Ok(())
 }
 
-fn announce(shared: &Shared, thread: &str) {
-    let _ = shared.announced.send(thread.to_owned());
+fn announce(shared: &Shared) {
+    let _ = shared.announced.send(());
 }
 
 async fn existing(shared: &Shared, root: &str, id: &str) -> Result<Option<Thread>, String> {
@@ -739,7 +739,7 @@ async fn notice(
         )?;
     }
     if changed {
-        announce(shared, thread.id());
+        announce(shared);
     }
     agents::set_seen(&shared.store.db(), &agent.id, &baseline(now, &held))
 }

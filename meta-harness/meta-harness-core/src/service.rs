@@ -89,7 +89,7 @@ struct Shared {
     stopping: tokio::sync::watch::Receiver<bool>,
     _lock: std::fs::File,
     revoked: tokio::sync::broadcast::Sender<String>,
-    announced: tokio::sync::broadcast::Sender<String>,
+    announced: tokio::sync::broadcast::Sender<()>,
     name: String,
     remote_bind: Option<Vec<IpAddr>>,
     remote: std::sync::Mutex<listener::Remote>,
@@ -468,27 +468,18 @@ fn to(value: impl Serialize) -> Result<Value, String> {
 
 pub(super) fn thread_items(
     events: mpsc::Receiver<ThreadEvent>,
-    changed: tokio::sync::broadcast::Receiver<String>,
-    thread: String,
+    changed: tokio::sync::broadcast::Receiver<()>,
 ) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
-    unfold((events, changed), move |(mut events, mut changed)| {
-        let thread = thread.clone();
-        async move {
-            loop {
-                tokio::select! {
-                    event = events.recv() => {
-                        return Some((to(event?), (events, changed)));
-                    }
-                    announced = changed.recv() => match announced {
-                        Ok(announced) if announced != thread => {}
-                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                            let event = ThreadEvent { sequence: 0, event: AgentEvent::AgentChanged };
-                            return Some((to(event), (events, changed)));
-                        }
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-                    },
+    unfold((events, changed), |(mut events, mut changed)| async move {
+        tokio::select! {
+            event = events.recv() => Some((to(event?), (events, changed))),
+            announced = changed.recv() => match announced {
+                Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let event = ThreadEvent { sequence: 0, event: AgentEvent::AgentChanged };
+                    Some((to(event), (events, changed)))
                 }
-            }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => None,
+            },
         }
     })
 }
@@ -850,7 +841,7 @@ impl Session {
             Stream::Subscribe { root, id: thread } => {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
-                let items = thread_items(events, self.shared.announced.subscribe(), thread);
+                let items = thread_items(events, self.shared.announced.subscribe());
                 answer(out, id, to(snapshot)?, items).await;
             }
             Stream::Servers { root, id: thread } => {
