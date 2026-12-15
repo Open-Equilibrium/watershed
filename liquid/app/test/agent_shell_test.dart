@@ -174,6 +174,29 @@ void main() {
     expect(composerText(tester), 'Hello agent');
   });
 
+  testWidgets('an edited queued message says Saving until the edit is saved', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+      ],
+    );
+    final saving = Completer<void>();
+    project.session.gates['editQueued'] = saving;
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await typeInComposer(tester, 'Add a fix');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expectOne(find.text('Saving'));
+    saving.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Saving'));
+  });
+
   testWidgets('a queued message that starts while it is edited is sent as a '
       'new message', (tester) async {
     await show(

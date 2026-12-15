@@ -236,10 +236,24 @@ extension SessionActions on SessionState {
     () => _session!.sendQueuedNow(turn.number),
     'send the queued message',
   );
-  Future<void> editQueued(BridgeTurn turn, String text) => _act(
+  Future<void> editQueued(BridgeTurn turn, String text) => _savingQueued(
+    turn,
     () => _session!.editQueued(turn.number, text),
     'update the queued message',
   );
+  Future<void> _savingQueued(
+    BridgeTurn turn,
+    Future<void> Function() action,
+    String what,
+  ) async {
+    savingQueued.value = {...savingQueued.value, turn.number};
+    try {
+      await _act(action, what);
+    } finally {
+      savingQueued.value = {...savingQueued.value}..remove(turn.number);
+    }
+  }
+
   Future<void> cancelQueued(BridgeTurn turn) => _act(
     () => _session!.cancelQueued(turn.number),
     'remove the queued message',

@@ -945,8 +945,10 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> sendQueuedNow(int turn) async => calls.add('send now $turn');
 
   @override
-  Future<void> editQueued(int turn, String text) async =>
-      calls.add('edit $turn $text');
+  Future<void> editQueued(int turn, String text) async {
+    await hook('editQueued');
+    calls.add('edit $turn $text');
+  }
 
   @override
   Future<void> cancelQueued(int turn) async => calls.add('cancel $turn');

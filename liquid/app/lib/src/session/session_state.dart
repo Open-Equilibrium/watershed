@@ -218,6 +218,7 @@ class SessionState {
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
+  final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
   final statistics = ValueNotifier<BridgeStatistics?>(null);
 

@@ -1100,9 +1100,14 @@ class _Queue extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Queued message ${index + 1} of ${turns.length}, not sent',
-                        style: small,
+                      ValueListenableBuilder(
+                        valueListenable: state.savingQueued,
+                        builder: (context, saving, _) => Text(
+                          saving.contains(turn.number)
+                              ? 'Saving'
+                              : 'Queued message ${index + 1} of ${turns.length}, not sent',
+                          style: small,
+                        ),
                       ),
                       Text(
                         turn.prompt,
