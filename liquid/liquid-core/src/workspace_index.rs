@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::database_query;
 use crate::store::Store;
@@ -131,24 +131,27 @@ impl<S: Store> Workspace<S> {
     }
 
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
-        let mut pages: HashMap<PageId, Option<Vec<BlockId>>> = HashMap::new();
+        let mut pages: HashMap<PageId, Option<HashSet<String>>> = HashMap::new();
         let mut stale = Vec::new();
         for (id, page) in self.store.text_entries()? {
             let live = match &page {
                 Some(page) => {
                     if !pages.contains_key(page) {
-                        let blocks = match self.text_blocks(page) {
-                            Err(Error::NotFound) => Some(Vec::new()),
+                        let blocks: Option<HashSet<String>> = match self.text_blocks(page) {
+                            Err(Error::NotFound) => Some(HashSet::new()),
                             Err(_) => None,
-                            Ok(blocks) => Some(blocks),
+                            Ok(blocks) => Some(
+                                blocks
+                                    .iter()
+                                    .map(|block| block.as_str().to_owned())
+                                    .collect(),
+                            ),
                         };
                         self.close_page(page);
                         pages.insert(page.clone(), blocks);
                     }
                     match &pages[page] {
-                        Some(blocks) => blocks
-                            .iter()
-                            .any(|block| block.as_str() == crate::search::block_of(&id)),
+                        Some(blocks) => blocks.contains(crate::search::block_of(&id)),
                         None => true,
                     }
                 }
