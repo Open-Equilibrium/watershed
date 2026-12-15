@@ -9,7 +9,8 @@ use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
-use crate::{BlockId, BlockKind, Changed, Document, Error, PageId};
+use crate::workspace_index::unindexed;
+use crate::{BlockId, BlockKind, Changed, Document, Error, Found, PageId};
 
 const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
@@ -273,6 +274,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn migrate_sections(&mut self, page: &PageId) -> Result<(), Error> {
+        let absorbed = section::absorbed_blocks(self.page_doc(page)?);
         let migrated = section::migrate_page(self.page_doc(page)?)?;
         if migrated.is_empty() {
             return Ok(());
@@ -282,7 +284,12 @@ impl<S: Store> Workspace<S> {
         }
         self.write_migrated(
             Written::default().also(vec![Document::Page(page.clone()), Document::Workspace]),
-        )
+        )?;
+        let mut removed = Vec::new();
+        for block in &absorbed {
+            removed.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
+        }
+        self.store.index(&removed, None)
     }
 
     fn write_migrated(&mut self, written: Written) -> Result<(), Error> {

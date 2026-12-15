@@ -581,6 +581,13 @@ fn adopt_legacy_text(doc: &mut AutoCommit, run: &[(String, String)]) -> Result<B
     Ok(BlockId::stored(first))
 }
 
+pub(crate) fn absorbed_blocks(doc: &AutoCommit) -> Vec<BlockId> {
+    legacy_text_runs(doc)
+        .iter()
+        .flat_map(|run| run.iter().skip(1).map(|(_, block)| BlockId::stored(block)))
+        .collect()
+}
+
 pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> {
     let mut migrated = Vec::new();
     for run in legacy_text_runs(doc) {

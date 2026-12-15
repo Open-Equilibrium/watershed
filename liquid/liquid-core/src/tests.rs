@@ -696,13 +696,11 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
 }
 
-#[test]
-fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_and_marks() {
+fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
     use automerge::marks::{ExpandMark, Mark};
     use automerge::{ObjType, ScalarValue};
 
     use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
-    use crate::{Paragraph, TextMark, TextStyle};
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
@@ -750,7 +748,14 @@ fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_a
         ),
         (Document::Page(page.clone()), doc.save()),
     ]);
+    (legacy, page)
+}
 
+#[test]
+fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_and_marks() {
+    use crate::{Paragraph, TextMark, TextStyle};
+
+    let (legacy, page) = legacy_heading_and_paragraph();
     let mut opened = Workspace::open(legacy).unwrap();
     let views = opened.views(&page, 0, 10).unwrap();
     assert_eq!(views.len(), 1, "one Section replaces both text Blocks");
@@ -762,6 +767,59 @@ fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_a
     assert_eq!(paragraphs[1].style, TextStyle::Paragraph);
     assert_eq!(paragraphs[0].runs[0].text, "He");
     assert_eq!(paragraphs[0].runs[0].marks, [TextMark::Bold]);
+}
+
+#[test]
+fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_removed() {
+    use crate::{IndexEntry, IndexWrite, SectionEdit, block_of};
+
+    let (mut legacy, page) = legacy_heading_and_paragraph();
+    let indexed = |text: &str| IndexEntry {
+        page: Some(page.clone()),
+        text: text.into(),
+    };
+    legacy
+        .index(
+            &[
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-heading#0".into(),
+                    entry: Some(indexed("Hello")),
+                },
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-paragraph#0".into(),
+                    entry: Some(indexed("World")),
+                },
+            ],
+            Some(0),
+        )
+        .unwrap();
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    let hits: Vec<String> = opened
+        .search("world", Found::Text, 10)
+        .unwrap()
+        .iter()
+        .map(|hit| block_of(&hit.id).to_owned())
+        .collect();
+    assert_eq!(hits, [section.as_str()]);
+
+    apply(
+        &mut opened,
+        Mutation::EditSection {
+            page: page.clone(),
+            block: section,
+            edits: vec![SectionEdit::Splice {
+                at: 7,
+                delete: 5,
+                insert: String::new(),
+            }],
+        },
+    )
+    .unwrap();
+    assert!(opened.search("world", Found::Text, 10).unwrap().is_empty());
 }
 
 #[test]
