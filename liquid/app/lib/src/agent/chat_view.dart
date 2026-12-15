@@ -826,14 +826,16 @@ class ItemTile extends StatelessWidget {
     final thread = state.session?.id;
     final host = state.hostOf(state.sessionAddress);
     final message = item.messageId;
-    if (thread == null || host == null || message == null) return;
-    final cite = citationOf(
-      environmentId: await host.environmentId(),
-      threadId: thread,
-      messageId: message,
-      source: chatMarkdownPlainText(item.text.value),
-      selected: selected,
-    );
+    if (thread == null || host == null) return;
+    final cite = message == null
+        ? null
+        : citationOf(
+            environmentId: await host.environmentId(),
+            threadId: thread,
+            messageId: message,
+            source: chatMarkdownPlainText(item.text.value),
+            selected: selected,
+          );
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;

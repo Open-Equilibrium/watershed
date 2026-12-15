@@ -1587,6 +1587,35 @@ void main() {
     );
   });
 
+  testWidgets('a reply without a T3 Code message id cannot be cited, and says '
+      'so', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(12, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Use the cache first.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expectOne(find.text('That selection cannot be cited.'));
+    expect(assistantCitationsIn(composerText(tester)), isEmpty);
+  });
+
   testWidgets('a cited quote puts its link at the caret', (tester) async {
     await show(tester);
     await typeInComposer(tester, 'Why slow?  ');
