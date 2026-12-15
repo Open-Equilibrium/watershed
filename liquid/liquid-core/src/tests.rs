@@ -764,6 +764,112 @@ fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_a
     assert_eq!(paragraphs[0].runs[0].marks, [TextMark::Bold]);
 }
 
+#[test]
+fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
+    use automerge::ActorId;
+
+    use crate::model::{self, BLOCK, BLOCKS, NAME, SORT, VIEWS};
+    use crate::{Cell, GroupUnit, RowQuery};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(table) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(city) = created(
+        &mut source,
+        Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "City".into(),
+            kind: FieldKind::Text,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let cells = vec![(city.clone(), Cell::Text("Lisbon".into()))];
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells,
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+    let table_doc = model::load(
+        &source
+            .chunks(&Document::Table(table.clone()))
+            .unwrap()
+            .concat(),
+        &ActorId::random(),
+    )
+    .unwrap();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &ActorId::random(),
+    )
+    .unwrap();
+    let old = BlockId::stored("old-trips");
+    crate::database::copy(&table_doc, &table, &mut doc, &old).unwrap();
+    let entry = model::live(&doc, BLOCKS, old.as_str()).unwrap();
+    doc.put(&entry, NAME, "Trips").unwrap();
+    model::insert(
+        &mut doc,
+        VIEWS,
+        "old-trips-view",
+        &[(BLOCK, old.as_str()), (SORT, "a0")],
+    )
+    .unwrap();
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store.chunks(&Document::Area(area)).unwrap().concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let tables = opened.tables().unwrap();
+    assert_eq!(tables.len(), 1, "the Block becomes one Table");
+    assert_eq!(tables[0].name, "Trips");
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].kind, BlockKind::Database);
+    assert_eq!(views[0].block, tables[0].id);
+    let query = RowQuery {
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: GroupUnit::default(),
+        within: None,
+        start: 0,
+        limit: 10,
+        search: None,
+        totals: Vec::new(),
+    };
+    let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells, vec![(city, Cell::Text("Lisbon".into()))]);
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();

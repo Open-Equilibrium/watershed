@@ -234,28 +234,38 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
         let mut writes = Vec::new();
-        let mut registry_changed = false;
+        let mut workspace_changed = false;
         let mut complete = true;
         for area in self.areas()? {
             for page in self.pages(&area.id)? {
-                let Ok(doc) = self.page_doc(&page.id) else {
+                if self.page_doc(&page.id).is_err() {
                     complete = false;
                     continue;
-                };
+                }
+                let tables = self.migrate_database_blocks(&page.id)?;
+                let converted = !tables.is_empty();
+                let doc = self.page_doc(&page.id)?;
                 let migrated = section::migrate_page(doc)?;
-                if !migrated.is_empty() {
+                if converted || !migrated.is_empty() {
                     writes.push(Write::Replace {
                         document: Document::Page(page.id.clone()),
                         snapshot: doc.save(),
                     });
                 }
-                for block in &migrated {
-                    registry_changed |= self.register_section(&page.id, block)?;
+                for (table, snapshot) in tables {
+                    writes.push(Write::Replace {
+                        document: Document::Table(table),
+                        snapshot,
+                    });
                 }
+                for block in &migrated {
+                    workspace_changed |= self.register_section(&page.id, block)?;
+                }
+                workspace_changed |= converted;
                 self.close_page(&page.id);
             }
         }
-        if registry_changed {
+        if workspace_changed {
             writes.push(Write::Replace {
                 document: Document::Workspace,
                 snapshot: self.doc(&Document::Workspace)?.save(),
