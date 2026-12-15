@@ -1,8 +1,9 @@
-use super::Dir;
+use super::{Dir, WAIT};
 use crate::agents::{self, AgentChangeKind, NewAgent};
 use crate::store::Store;
-use crate::{ModelChoice, Permissions};
+use crate::{AgentEvent, ModelChoice, Permissions, ThreadEvent};
 use base64::Engine as _;
+use futures_util::StreamExt as _;
 
 fn new_agent(name: &str) -> NewAgent {
     NewAgent {
@@ -287,4 +288,31 @@ fn a_mention_names_its_agent_by_the_display_name() {
     let agent = agents::get(&db, &home, &agent.id).unwrap().unwrap();
     agents::add_mention(&db, &agent, "source-1", "msg-1", "Hi").unwrap();
     assert_eq!(agents::mentions(&db, "source-1").unwrap()[0].name, "Avalon");
+}
+
+#[tokio::test]
+async fn a_lagged_announcement_still_tells_the_thread_its_agent_changed() {
+    let (_events, events_rx) = tokio::sync::mpsc::channel(8);
+    let (announced, changed) = tokio::sync::broadcast::channel(2);
+    for _ in 0..3 {
+        announced.send("another-thread".to_owned()).unwrap();
+    }
+    let mut items = Box::pin(crate::service::thread_items(
+        events_rx,
+        changed,
+        "thread-1".to_owned(),
+    ));
+    let first = tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the thread hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+    let event: ThreadEvent = serde_json::from_value(first).unwrap();
+    assert_eq!(
+        event,
+        ThreadEvent {
+            sequence: 0,
+            event: AgentEvent::AgentChanged,
+        }
+    );
 }

@@ -466,6 +466,33 @@ fn to(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
 
+pub(super) fn thread_items(
+    events: mpsc::Receiver<ThreadEvent>,
+    changed: tokio::sync::broadcast::Receiver<String>,
+    thread: String,
+) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
+    unfold((events, changed), move |(mut events, mut changed)| {
+        let thread = thread.clone();
+        async move {
+            loop {
+                tokio::select! {
+                    event = events.recv() => {
+                        return Some((to(event?), (events, changed)));
+                    }
+                    announced = changed.recv() => match announced {
+                        Ok(announced) if announced != thread => {}
+                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            let event = ThreadEvent { sequence: 0, event: AgentEvent::AgentChanged };
+                            return Some((to(event), (events, changed)));
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                    },
+                }
+            }
+        }
+    })
+}
+
 fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
     watch: Watch<T>,
 ) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
@@ -823,27 +850,7 @@ impl Session {
             Stream::Subscribe { root, id: thread } => {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
-                let changed = self.shared.announced.subscribe();
-                let items = unfold((events, changed), move |(mut events, mut changed)| {
-                    let thread = thread.clone();
-                    async move {
-                        loop {
-                            tokio::select! {
-                                event = events.recv() => {
-                                    return Some((to(event?), (events, changed)));
-                                }
-                                announced = changed.recv() => match announced {
-                                    Ok(announced) if announced == thread => {
-                                        let event = ThreadEvent { sequence: 0, event: AgentEvent::AgentChanged };
-                                        return Some((to(event), (events, changed)));
-                                    }
-                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-                                    _ => {}
-                                },
-                            }
-                        }
-                    }
-                });
+                let items = thread_items(events, self.shared.announced.subscribe(), thread);
                 answer(out, id, to(snapshot)?, items).await;
             }
             Stream::Servers { root, id: thread } => {
