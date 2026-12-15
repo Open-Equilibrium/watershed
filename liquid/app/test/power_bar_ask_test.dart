@@ -99,6 +99,7 @@ void main() {
 
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(bar(), findsNothing);
   });
 
   testWidgets('a Power Bar question to an agent keeps the draft that agent has '
@@ -177,21 +178,32 @@ void main() {
     expect(composerText(tester), isEmpty);
   });
 
-  testWidgets('a Power Bar question whose agent thread cannot name its '
-      'environment is kept and shows when that thread opens', (tester) async {
-    final (kit, session, host) = await show(tester);
+  testWidgets('a Power Bar question whose agent cannot name its environment '
+      'keeps the bar with its text and reports the error', (tester) async {
+    final (kit, _, host) = await show(tester);
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
     host.failures['environmentId'] = 'the host is offline';
     await ask(tester, kit, '>ask mu');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    await session.open('thread-muse', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu',
+    );
+    expect(notices, ['Liquid could not ask Muse: the host is offline']);
+    expect(host.calls, isNot(contains('open thread-muse')));
   });
 
-  testWidgets('a held Power Bar question does not show when the same thread '
-      'opens on another environment', (tester) async {
+  testWidgets('a Power Bar question does not show when the same thread opens '
+      'on another environment', (tester) async {
     final (kit, session, host) = await show(tester);
     host.openError = 'the host is busy';
     await ask(tester, kit, '>ask mu');

@@ -46,7 +46,7 @@ typedef AskAgent = ({
   String name,
   String? slug,
   Object icon,
-  void Function(String draft) ask,
+  Future<void> Function(String draft) ask,
 });
 
 class PowerBar extends StatefulWidget {
@@ -342,8 +342,17 @@ class _PowerBarState extends State<PowerBar> {
       label: 'Ask ${agent.name}',
       detail: detail.isEmpty ? null : detail,
       keys: null,
-      run: () async => agent.ask('$link$question'),
+      run: () => _send(agent, '$link$question'),
     );
+  }
+
+  Future<void> _send(AskAgent agent, String text) async {
+    try {
+      await agent.ask(text);
+      widget.onClose();
+    } on Object catch (error) {
+      _state.report('Liquid could not ask ${agent.name}: $error');
+    }
   }
 
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
@@ -604,7 +613,7 @@ class _PowerBarState extends State<PowerBar> {
   }
 
   Future<void> _run(_Item item) async {
-    widget.onClose();
+    if (item.group != 'Ask') widget.onClose();
     await item.run();
   }
 

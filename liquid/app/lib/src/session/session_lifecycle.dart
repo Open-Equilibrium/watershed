@@ -28,34 +28,17 @@ extension SessionLifecycle on SessionState {
     }
   }
 
-  Future<bool> askAgent(HostAgent hosted, String draft) async {
-    if (draft.isNotEmpty) await _holdAsk(hosted, draft);
-    return agents.show(hosted);
-  }
-
-  Future<void> _holdAsk(HostAgent hosted, String draft) async {
-    final address = hosted.address;
-    final thread = hosted.agent.thread;
-    final host = _agents[address];
-    if (host != null) {
-      try {
-        _environments[address] = await host.environmentId();
-      } on Object catch (_) {}
+  Future<void> askAgent(HostAgent hosted, String draft) async {
+    final navigation = navigations;
+    final environment = await _connected(hosted.address).environmentId();
+    if (draft.isNotEmpty) {
+      composerDrafts.merge((
+        environment: environment,
+        thread: hosted.agent.thread,
+        newAgent: false,
+      ), draft);
     }
-    final environment = _environments[address];
-    if (environment != null) {
-      _askDrafts.update(
-        (environment, thread),
-        (held) => '$held\n\n$draft',
-        ifAbsent: () => draft,
-      );
-    } else if (host != null) {
-      _heldAsks.update(
-        (address, thread),
-        (held) => (host: host, text: '${held.text}\n\n$draft'),
-        ifAbsent: () => (host: host, text: draft),
-      );
-    }
+    if (navigation == navigations) await agents.show(hosted);
   }
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
@@ -128,15 +111,8 @@ extension SessionLifecycle on SessionState {
           thread: next.id,
           newAgent: false,
         );
-        _environments[address] = environment;
         _threadDraft = threadKey;
         _syncDraftKey();
-        final ask = _askDrafts.remove((environment, next.id));
-        if (ask != null) composerDrafts.merge(threadKey, ask);
-        final held = _heldAsks.remove((address, next.id));
-        if (held != null && identical(held.host, host)) {
-          composerDrafts.merge(threadKey, held.text);
-        }
         readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;

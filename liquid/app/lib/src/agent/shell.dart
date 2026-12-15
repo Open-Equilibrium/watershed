@@ -686,9 +686,10 @@ class _AgentShellState extends State<AgentShell> {
     HostAgent hosted,
     String draft,
   ) async {
+    await state.askAgent(hosted, draft);
+    if (!mounted) return;
     _showSession();
     _composerFocus.requestFocus();
-    await state.askAgent(hosted, draft);
   }
 
   void _newPage() {
@@ -1114,17 +1115,15 @@ class _AgentShellState extends State<AgentShell> {
                       name: 'Liquid AI',
                       slug: null,
                       icon: LucideIcons.sparkles,
-                      ask: (draft) => unawaited(
-                        _chooseThread(state, builtIn: true, draft: draft),
-                      ),
+                      ask: (draft) =>
+                          _chooseThread(state, builtIn: true, draft: draft),
                     ),
                     for (final hosted in state.agents.list.value)
                       (
                         name: hosted.title,
                         slug: hosted.name,
                         icon: LucideIcons.bot,
-                        ask: (draft) =>
-                            unawaited(_askAgent(state, hosted, draft)),
+                        ask: (draft) => _askAgent(state, hosted, draft),
                       ),
                   ],
                 ],

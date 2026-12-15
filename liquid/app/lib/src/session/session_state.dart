@@ -89,10 +89,6 @@ class SessionState {
 
   DraftKey? _threadDraft;
 
-  final _askDrafts = <(String, String), String>{};
-  final _heldAsks = <(String?, String), ({HostBackend host, String text})>{};
-  final _environments = <String?, String>{};
-
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : _threadDraft ?? startDraft,
   );

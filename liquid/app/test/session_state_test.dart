@@ -112,40 +112,47 @@ void main() {
       expect(state.session, isNull);
     });
 
-    test('a question asked before its host named its environment shows when '
-        'its thread opens on that host', () async {
-      project
-        ..failures['environmentId'] = StateError('the host is offline')
-        ..openError = StateError('the host is busy');
-      await state.askAgent(
-        HostAgent(
-          address: null,
-          agent: agentOf('news-bot', thread: 'thread-2'),
+    test('a question whose host cannot name its environment is not held and '
+        'does not open its thread', () async {
+      project.failures['environmentId'] = StateError('the host is offline');
+      await expectLater(
+        state.askAgent(
+          HostAgent(
+            address: null,
+            agent: agentOf('news-bot', thread: 'thread-2'),
+          ),
+          'Summarize the feeds.',
         ),
-        'Summarize the feeds.',
+        throwsA(isA<StateError>()),
       );
-      project.openError = null;
-      await state.open('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
-    });
-
-    test('a question asked before its host named its environment is dropped '
-        'when another host takes the address', () async {
-      project
-        ..failures['environmentId'] = StateError('the host is offline')
-        ..openError = StateError('the host is busy');
-      await state.askAgent(
-        HostAgent(
-          address: null,
-          agent: agentOf('news-bot', thread: 'thread-2'),
-        ),
-        'Summarize the feeds.',
-      );
-      await state.addHost(null, FakeAgentHost());
+      expect(project.calls, isNot(contains('open thread-2')));
       await state.open('thread-2', root: acmeRoot);
       await pumpEventQueue();
       expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a question asked while another thread opens is kept for its thread '
+        'and does not open that thread late', () async {
+      final read = Completer<void>();
+      project.gates['environmentId'] = read;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+      );
+      await pumpEventQueue();
+      await state.open('thread-3', root: acmeRoot);
+      read.complete();
+      await asked;
+      await pumpEventQueue();
+      expect(project.calls, contains('open thread-3'));
+      expect(project.calls, isNot(contains('open thread-2')));
+      expect(state.composerDrafts.composer.text, isEmpty);
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
     });
 
     test('a slower turn read cannot replace a newer one', () async {
