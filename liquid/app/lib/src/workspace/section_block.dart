@@ -743,13 +743,13 @@ class SectionBlockState extends State<SectionBlock>
       return;
     }
     final editor = this.editor;
-    if (!mounted || editor == null) return;
+    if (!mounted || editor == null || !views.isCurrent(request)) return;
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;
       final sources = image != null
           ? [MediaSource.bytes('Pasted image.png', image)]
           : await sourcesAt(_state, pasted.files);
-      if (sources.isEmpty || !mounted) return;
+      if (sources.isEmpty || !mounted || !views.isCurrent(request)) return;
       return _insert(
         _emptyAt(editor.caret.para),
         (after) => addMedia(views, sources, after: after),
@@ -768,6 +768,7 @@ class SectionBlockState extends State<SectionBlock>
     if (_state.copiedView case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
+      if (!mounted || !views.isCurrent(request)) return;
       if (await views.pasteCopy(copied, _view)) return;
       if (!mounted) return;
       _state.copiedView = null;
@@ -775,6 +776,7 @@ class SectionBlockState extends State<SectionBlock>
     if (_state.copiedBlock case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
+      if (!mounted || !views.isCurrent(request)) return;
       if (await views.pasteBlock(copied, _view)) return;
       if (!mounted) return;
       _state.copiedBlock = null;

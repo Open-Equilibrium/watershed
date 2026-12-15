@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -119,5 +122,25 @@ void main() {
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(kit.fake.textsOf(kit.page), ['Shares round:']);
     expect(kit.fake.texts[kit.fake.views[kit.page]![1].block], 'share()');
+  });
+
+  testWidgets('a click during the clipboard read cancels a pasted code Block', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Shares round:')]);
+    final read = Completer<Pasted>();
+    readClipboard = () => read.future;
+    await tester.tap(section(0));
+    await tester.pump();
+    await place(tester, 0, (para: 0, offset: 13));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await key(tester, LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pump();
+    read.complete(const Pasted(code: 'share()'));
+    await tester.pumpAndSettle();
+    expect(kinds(), [BridgeBlockKind.section]);
+    expect(kit.fake.textsOf(kit.page), ['Shares round:']);
   });
 }
