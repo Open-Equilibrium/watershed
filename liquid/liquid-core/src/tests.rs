@@ -701,46 +701,11 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
 }
 
 fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
-    use automerge::marks::{ExpandMark, Mark};
-    use automerge::{ObjType, ScalarValue};
-
-    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
-
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
     let mut store = workspace.into_store();
-    let mut doc = model::load(
-        &store
-            .chunks(&Document::Page(page.clone()))
-            .unwrap()
-            .concat(),
-        &automerge::ActorId::random(),
-    )
-    .unwrap();
-    for (block, style, text, sort) in [
-        ("old-heading", "heading1", "Hello", "a0"),
-        ("old-paragraph", "paragraph", "World", "a1"),
-    ] {
-        let entry =
-            model::insert(&mut doc, BLOCKS, block, &[(KIND, "text"), (STYLE, style)]).unwrap();
-        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
-        doc.splice_text(&content, 0, 0, text).unwrap();
-        if block == "old-heading" {
-            doc.mark(
-                &content,
-                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 2),
-                ExpandMark::None,
-            )
-            .unwrap();
-        }
-        model::insert(
-            &mut doc,
-            VIEWS,
-            &format!("{block}-view"),
-            &[(BLOCK, block), (SORT, sort)],
-        )
-        .unwrap();
-    }
+    let mut doc = legacy_page(&mut store, &page);
+    add_heading_and_paragraph(&mut doc);
     let legacy = MemoryStore::holding(vec![
         (
             Document::Workspace,
@@ -753,6 +718,37 @@ fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
         (Document::Page(page.clone()), doc.save()),
     ]);
     (legacy, page)
+}
+
+fn add_heading_and_paragraph(doc: &mut AutoCommit) {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::{ObjType, ScalarValue};
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
+
+    for (block, style, text, sort) in [
+        ("old-heading", "heading1", "Hello", "a0"),
+        ("old-paragraph", "paragraph", "World", "a1"),
+    ] {
+        let entry = model::insert(doc, BLOCKS, block, &[(KIND, "text"), (STYLE, style)]).unwrap();
+        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
+        doc.splice_text(&content, 0, 0, text).unwrap();
+        if block == "old-heading" {
+            doc.mark(
+                &content,
+                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 2),
+                ExpandMark::None,
+            )
+            .unwrap();
+        }
+        model::insert(
+            doc,
+            VIEWS,
+            &format!("{block}-view"),
+            &[(BLOCK, block), (SORT, sort)],
+        )
+        .unwrap();
+    }
 }
 
 #[test]
@@ -882,6 +878,64 @@ fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_nex
         words_found(&mut opened),
         [section.as_str()],
         "the next open finds only the Section that absorbed those Blocks"
+    );
+}
+
+#[test]
+fn a_page_whose_database_cannot_migrate_does_not_keep_another_pages_absorbed_search_entries() {
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, VIEWS};
+    use crate::{IndexEntry, IndexWrite, block_of};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, broken_page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    add_heading_and_paragraph(&mut doc);
+    let mut broken = legacy_page(&mut store, &broken_page);
+    model::insert(&mut broken, BLOCKS, "broken", &[(KIND, "database")]).unwrap();
+    model::insert(
+        &mut broken,
+        VIEWS,
+        "broken-view",
+        &[(BLOCK, "broken"), (SORT, "a0")],
+    )
+    .unwrap();
+    let mut legacy = legacy_store(store, vec![(page.clone(), doc), (broken_page, broken)]);
+    legacy
+        .index(
+            &[IndexWrite {
+                found: Found::Text,
+                id: "old-paragraph#0".into(),
+                entry: Some(IndexEntry {
+                    page: Some(page.clone()),
+                    text: "World".into(),
+                }),
+            }],
+            Some(0),
+        )
+        .unwrap();
+
+    let interrupted = Workspace::open(Flaky {
+        inner: legacy,
+        index_failing: true,
+        ..Flaky::default()
+    })
+    .unwrap();
+    let mut store = interrupted.into_store();
+    store.index_failing = false;
+    let mut opened = Workspace::open(store).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    let found: Vec<String> = opened
+        .search("world", Found::Text, 10)
+        .unwrap()
+        .iter()
+        .map(|hit| block_of(&hit.id).to_owned())
+        .collect();
+    assert_eq!(
+        found,
+        [section.as_str()],
+        "the absorbed entry survived a reopen while another Page could not migrate"
     );
 }
 

@@ -123,32 +123,34 @@ impl<S: Store> Workspace<S> {
                 Err(_) => complete = false,
             }
         }
-        if complete {
-            match self.stale_text() {
-                Ok(stale) => self.store.index(&stale, None)?,
-                Err(_) => complete = false,
-            }
+        match self.stale_text() {
+            Ok(stale) => self.store.index(&stale, None)?,
+            Err(_) => complete = false,
         }
         self.store.index(&tables, complete.then_some(INDEX_VERSION))
     }
 
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
-        let mut pages: HashMap<PageId, Vec<BlockId>> = HashMap::new();
+        let mut pages: HashMap<PageId, Option<Vec<BlockId>>> = HashMap::new();
         let mut stale = Vec::new();
         for (id, page) in self.store.text_entries()? {
             let live = match &page {
                 Some(page) => {
                     if !pages.contains_key(page) {
                         let blocks = match self.text_blocks(page) {
-                            Err(Error::NotFound) => Vec::new(),
-                            read => read?,
+                            Err(Error::NotFound) => Some(Vec::new()),
+                            Err(_) => None,
+                            Ok(blocks) => Some(blocks),
                         };
                         self.close_page(page);
                         pages.insert(page.clone(), blocks);
                     }
-                    pages[page]
-                        .iter()
-                        .any(|block| block.as_str() == crate::search::block_of(&id))
+                    match &pages[page] {
+                        Some(blocks) => blocks
+                            .iter()
+                            .any(|block| block.as_str() == crate::search::block_of(&id)),
+                        None => true,
+                    }
                 }
                 None => false,
             };
