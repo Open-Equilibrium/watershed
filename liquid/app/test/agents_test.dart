@@ -75,7 +75,7 @@ void main() {
 
   late FakeAgentHost project;
 
-  Future<void> show(
+  Future<SessionState> show(
     WidgetTester tester, {
     List<BridgeAgent> agents = const [],
     List<BridgeThreadSummary> threads = const [],
@@ -102,6 +102,7 @@ void main() {
     await state.loadStart();
     if (open != null) await state.open(open, root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    return state;
   }
 
   testWidgets('an agent shows its display name, not its slug, and no earlier '
@@ -471,6 +472,55 @@ void main() {
     await tap(tester, find.text('news-bot'));
     await tap(tester, find.text('Feeds'));
     expect(composerText(tester), isEmpty);
+  });
+
+  testWidgets(
+    'the same thread id on two hosts keeps each host\'s draft apart',
+    (tester) async {
+      final state = await show(
+        tester,
+        threads: [threadOf('thread-1', title: 'Feeds')],
+      );
+      await typeInComposer(tester, 'Local draft.');
+      await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
+      await state.open('thread-1', address: 'remote', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), isEmpty);
+
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Local draft.');
+    },
+  );
+
+  testWidgets('an unsent draft survives a Workspace switch, which remounts the '
+      'shell', (tester) async {
+    final state = await show(tester);
+    await typeInComposer(tester, 'Unsent draft.');
+    await pumpApp(
+      tester,
+      AgentShell(key: UniqueKey(), state: state, parseDiff: parsePatch),
+    );
+    expect(composerText(tester), 'Unsent draft.');
+  });
+
+  testWidgets('a send that fails after a question card replaced the composer '
+      'returns its text when the composer is back', (tester) async {
+    final state = await show(tester);
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    project.session.failures['send'] = 'the host is busy';
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.request.value = questionsOf('q1', [questionOf('q1', 'Which feed?')]);
+    await tester.pumpAndSettle();
+
+    sending.complete();
+    await tester.pumpAndSettle();
+    state.request.value = null;
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Summarize the feeds.');
   });
 
   testWidgets('the agent row menu opens beside its row while the New agent '
