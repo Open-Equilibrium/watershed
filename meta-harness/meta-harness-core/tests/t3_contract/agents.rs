@@ -402,3 +402,35 @@ async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
     );
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_with_an_invalid_icon_changes_neither_the_name_nor_the_heading() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    host.agent_create(NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    })
+    .await
+    .unwrap();
+    let before = host.agent_instructions("news-bot").await.unwrap();
+
+    let rejected = host
+        .agent_update(
+            "news-bot",
+            Some("Avalon".to_owned()),
+            Some("x".repeat(201)),
+            None,
+            None,
+        )
+        .await;
+
+    assert!(rejected.is_err(), "the icon is refused");
+    assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
+    assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
+    service.stop().await;
+}
