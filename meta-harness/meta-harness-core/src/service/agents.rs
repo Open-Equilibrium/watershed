@@ -142,9 +142,10 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Update {
             name,
             rename,
+            icon,
             model,
             permissions,
-        } => update_agent(shared, &name, rename, model, permissions).await,
+        } => update_agent(shared, &name, rename, icon, model, permissions).await,
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
             let agent = named(shared, &name)?;
@@ -196,12 +197,16 @@ async fn update_agent(
     shared: &Shared,
     name: &str,
     rename: Option<String>,
+    icon: Option<String>,
     model: Option<crate::ModelChoice>,
     permissions: Option<crate::Permissions>,
 ) -> Result<Value, String> {
     let agent = named(shared, name)?;
     if let Some(rename) = rename {
         rename_to(shared, &agent, &rename).await?;
+    }
+    if let Some(icon) = icon {
+        agents::set_icon(&shared.store.db(), &agent.id, &icon)?;
     }
     if model.is_some() || permissions.is_some() {
         let model = model.unwrap_or_else(|| agent.model.clone());
@@ -323,6 +328,10 @@ pub(super) async fn adopt(
         },
         thread.id(),
     )?;
+    if carry.named && !carry.title.is_empty() {
+        agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
+    }
+    agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
     let mut routines = Vec::new();
     match place(shared, thread, &agent, carry, permissions, &mut routines).await {
         Ok(()) => {
@@ -442,7 +451,7 @@ fn absorb(
 }
 
 async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), String> {
-    agents::rename(&shared.store.db(), &shared.home, &agent.id, name)?;
+    agents::rename(&shared.store.db(), &agent.id, name)?;
     let text = agents::with_heading(&agents::instructions(agent)?, name);
     agents::write_instructions(agent, &text)?;
     absorb(shared, agent, |seen| {
@@ -456,9 +465,9 @@ async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), Str
 
 async fn set_instructions(shared: &Shared, agent: &Agent, text: &str) -> Result<(), String> {
     if let Some(name) = agents::heading(text)
-        && name != agent.name
+        && name != agent.title
     {
-        agents::rename(&shared.store.db(), &shared.home, &agent.id, name)?;
+        agents::rename(&shared.store.db(), &agent.id, name)?;
         if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
             thread.set_title(name).await?;
         }
@@ -653,7 +662,7 @@ async fn notice(
     let (held, kept): (Vec<_>, Vec<_>) = agents::differences(&seen, &now)
         .into_iter()
         .filter(|(kind, _, after)| {
-            *kind != AgentChangeKind::Name || after.as_deref() != Some(agent.name.as_str())
+            *kind != AgentChangeKind::Name || after.as_deref() != Some(agent.title.as_str())
         })
         .partition(|change| {
             routine
@@ -682,7 +691,7 @@ async fn notice(
     crate::util::lock(&shared.agents.unreverted).remove(&agent.id);
     for change in kept {
         if let (AgentChangeKind::Name, Some(name)) = (change.0, &change.2) {
-            if agents::rename(&shared.store.db(), &shared.home, &agent.id, name).is_err() {
+            if agents::rename(&shared.store.db(), &agent.id, name).is_err() {
                 continue;
             }
             thread.set_title(name).await?;

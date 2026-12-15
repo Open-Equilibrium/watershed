@@ -363,12 +363,14 @@ impl Host {
         &self,
         name: &str,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
     ) -> Result<crate::Agent, String> {
         self.call(Call::Agents(AgentsCall::Update {
             name: name.to_owned(),
             rename,
+            icon,
             model,
             permissions,
         }))

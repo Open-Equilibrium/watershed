@@ -46,6 +46,7 @@ impl Store {
             crate::agents::SCHEMA
         ))
         .map_err(failed)?;
+        crate::agents::migrate(&db)?;
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),

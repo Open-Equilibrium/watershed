@@ -1,12 +1,8 @@
 use super::*;
 
-async fn change_at(host: &remote::Host, index: usize) -> AgentChange {
+async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange {
     settle(host, "the agent's change is noticed", |host| async move {
-        host.agent_changes("news-bot")
-            .await
-            .unwrap()
-            .get(index)
-            .cloned()
+        host.agent_changes(key).await.unwrap().get(index).cloned()
     })
     .await
 }
@@ -109,9 +105,10 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
         },
     )
     .await;
-    assert_eq!(named.name, "news-bot");
+    assert_eq!(named.title, "news-bot");
     assert_eq!(named.memory, created.memory);
-    let changes = host.agent_changes("news-bot").await.unwrap();
+    let key = named.id.clone();
+    let changes = host.agent_changes(&key).await.unwrap();
     let kinds: Vec<AgentChangeKind> = changes.clone().into_iter().map(|c| c.kind).collect();
     assert_eq!(
         kinds,
@@ -120,68 +117,75 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
     assert_eq!(changes[1].turn, Some(1));
 
     let routine = host
-        .agent_routine_add("news-bot", every_hour("Morning", "reinstruct"))
+        .agent_routine_add(&key, every_hour("Morning", "reinstruct"))
         .await
         .unwrap();
-    host.agent_undo("news-bot", changes[1].id).await.unwrap();
-    assert_eq!(instructions(&host).await, "");
-    assert!(host.agent_undo("news-bot", changes[1].id).await.is_err());
-    let after = host.agent_changes("news-bot").await.unwrap();
+    host.agent_undo(&key, changes[1].id).await.unwrap();
+    assert_eq!(host.agent_instructions(&key).await.unwrap(), "");
+    assert!(host.agent_undo(&key, changes[1].id).await.is_err());
+    let after = host.agent_changes(&key).await.unwrap();
     assert_eq!(after.len(), 2, "the person's changes are not the agent's");
     assert!(after[1].undone);
 
     thread.run_automation_now(&routine.id).await.unwrap();
     wait(&thread, completed(2)).await;
-    let held = change_at(&host, 2).await;
+    let held = change_at(&host, &key, 2).await;
     assert_eq!(held.kind, AgentChangeKind::Instructions);
     assert!(held.held, "a change from a routine waits for approval");
-    assert_eq!(instructions(&host).await, "", "and is undone until then");
-    host.agent_apply("news-bot", held.id).await.unwrap();
     assert_eq!(
-        instructions(&host).await,
+        host.agent_instructions(&key).await.unwrap(),
+        "",
+        "and is undone until then"
+    );
+    host.agent_apply(&key, held.id).await.unwrap();
+    assert_eq!(
+        host.agent_instructions(&key).await.unwrap(),
         "# news-bot\n\nRead the feeds twice.\n"
     );
-    assert!(!host.agent_changes("news-bot").await.unwrap()[2].held);
-    assert!(host.agent_apply("news-bot", held.id).await.is_err());
+    assert!(!host.agent_changes(&key).await.unwrap()[2].held);
+    assert!(host.agent_apply(&key, held.id).await.is_err());
 
     let stopped = host
-        .agent_routine_add("news-bot", every_hour("Stopped", "rewrite-wait"))
+        .agent_routine_add(&key, every_hour("Stopped", "rewrite-wait"))
         .await
         .unwrap();
     thread.run_automation_now(&stopped.id).await.unwrap();
     until_running(&thread).await;
+    let watched = key.clone();
     settle(
         &host,
         "the stopped routine run rewrites the instructions first",
-        |host| async move {
-            (instructions(host).await == "# news-bot\n\nRead the feeds three times.\n")
-                .then_some(())
+        move |host| {
+            let key = watched.clone();
+            async move {
+                (host.agent_instructions(&key).await.unwrap()
+                    == "# news-bot\n\nRead the feeds three times.\n")
+                    .then_some(())
+            }
         },
     )
     .await;
     thread.stop().await.unwrap();
-    let aborted = change_at(&host, 3).await;
+    let aborted = change_at(&host, &key, 3).await;
     assert!(aborted.held, "a routine run that was stopped is held too");
     assert_eq!(
-        instructions(&host).await,
+        host.agent_instructions(&key).await.unwrap(),
         "# news-bot\n\nRead the feeds twice.\n"
     );
-    host.agent_set_instructions("news-bot", "# news-bot\n\nRead.\n")
+    host.agent_set_instructions(&key, "# news-bot\n\nRead.\n")
         .await
         .unwrap();
     assert!(
-        host.agent_apply("news-bot", aborted.id).await.is_err(),
+        host.agent_apply(&key, aborted.id).await.is_err(),
         "a held change does not overwrite what changed since"
     );
-    host.agent_undo("news-bot", aborted.id).await.unwrap();
+    host.agent_undo(&key, aborted.id).await.unwrap();
     assert_eq!(
-        instructions(&host).await,
+        host.agent_instructions(&key).await.unwrap(),
         "# news-bot\n\nRead.\n",
         "discarding a held change keeps the current instructions"
     );
-    host.agent_routine_remove("news-bot", &stopped.id)
-        .await
-        .unwrap();
+    host.agent_routine_remove(&key, &stopped.id).await.unwrap();
 
     let chat = project
         .start(start(
@@ -193,12 +197,7 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
         .unwrap();
     wait(&chat, completed(1)).await;
     let message = host
-        .agent_mention(
-            "news-bot",
-            &repo.to_string_lossy(),
-            chat.id(),
-            "Is main green?",
-        )
+        .agent_mention(&key, &repo.to_string_lossy(), chat.id(), "Is main green?")
         .await
         .unwrap();
     let answered = wait(&thread, completed(3)).await;
@@ -216,10 +215,10 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
             mentions[0].answered,
             mentions[0].answer.as_str()
         ),
-        ("news-bot", message.as_str(), true, "Done.")
+        (key.as_str(), message.as_str(), true, "Done.")
     );
 
-    host.agent_remove("news-bot").await.unwrap();
+    host.agent_remove(&key).await.unwrap();
     assert!(host.agent_mentions(chat.id()).await.unwrap().is_empty());
     service.stop().await;
 }
@@ -256,26 +255,26 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
             .find(|c| c.kind == AgentChangeKind::Name && c.held)
     })
     .await;
-    host.agent_update("news-bot", Some("news-room".to_owned()), None, None)
+    host.agent_update("news-bot", Some("news-room".to_owned()), None, None, None)
         .await
         .unwrap();
     assert!(
-        host.agent_apply("news-room", stale.id).await.is_err(),
+        host.agent_apply("news-bot", stale.id).await.is_err(),
         "a held rename does not overwrite a newer rename"
     );
-    assert_eq!(host.agents().await.unwrap()[0].name, "news-room");
+    assert_eq!(host.agents().await.unwrap()[0].title, "news-room");
 
     thread.run_automation_now(&routine.id).await.unwrap();
     let stale = stale.id;
     let current = settle(&host, "the next rename waits", move |host| async move {
-        host.agent_changes("news-room")
+        host.agent_changes("news-bot")
             .await
             .unwrap()
             .into_iter()
             .find(|c| c.kind == AgentChangeKind::Name && c.held && c.id > stale)
     })
     .await;
-    host.agent_apply("news-room", current.id).await.unwrap();
-    assert_eq!(host.agents().await.unwrap()[0].name, "news-desk");
+    host.agent_apply("news-bot", current.id).await.unwrap();
+    assert_eq!(host.agents().await.unwrap()[0].title, "news-desk");
     service.stop().await;
 }

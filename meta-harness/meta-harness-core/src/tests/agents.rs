@@ -209,7 +209,8 @@ fn saving_instructions_leaves_a_memory_file_named_like_its_temporary_file_alone(
 #[test]
 fn an_agent_s_name_is_the_heading_of_its_instructions() {
     assert_eq!(agents::heading("# news-bot\n\nRead.\n"), Some("news-bot"));
-    assert_eq!(agents::heading("# Not A Name\n"), None);
+    assert_eq!(agents::heading("# Not A Name\n"), Some("Not A Name"));
+    assert_eq!(agents::heading("#  \n"), None);
     assert_eq!(
         agents::with_heading("# news-bot\n\nRead.\n", "morning-news"),
         "# morning-news\n\nRead.\n"
@@ -217,5 +218,42 @@ fn an_agent_s_name_is_the_heading_of_its_instructions() {
     assert_eq!(
         agents::with_heading("Read.\n", "news-bot"),
         "# news-bot\nRead.\n"
+    );
+}
+
+#[test]
+fn an_agent_has_a_display_name_and_an_icon_apart_from_its_slug() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    assert_eq!(agent.title, "news-bot");
+    assert_eq!(agent.icon, "");
+
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    agents::set_icon(&db, &agent.id, "lucide:newspaper").unwrap();
+    let read = agents::get(&db, &home, "news-bot").unwrap().unwrap();
+    assert_eq!(read.name, "news-bot");
+    assert_eq!(read.title, "Avalon");
+    assert_eq!(read.icon, "lucide:newspaper");
+    assert!(agents::set_icon(&db, &agent.id, &"x".repeat(201)).is_err());
+}
+
+#[test]
+fn a_store_from_before_display_names_gains_their_columns() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    store
+        .db()
+        .execute_batch("ALTER TABLE agent_profile DROP COLUMN title; ALTER TABLE agent_profile DROP COLUMN icon;")
+        .unwrap();
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    let agent = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
+    assert_eq!(
+        (agent.title.as_str(), agent.icon.as_str()),
+        ("news-bot", "")
     );
 }

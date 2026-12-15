@@ -90,6 +90,7 @@ pub(crate) enum AgentsCall {
     Update {
         name: String,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
     },

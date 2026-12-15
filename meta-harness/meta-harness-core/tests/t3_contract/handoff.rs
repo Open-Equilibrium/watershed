@@ -113,6 +113,8 @@ fn carried(
 ) -> AgentCarry {
     AgentCarry {
         name: name.to_owned(),
+        title: name.to_owned(),
+        icon: String::new(),
         named: true,
         model: start("", worktree(), permissions).model,
         permissions,
