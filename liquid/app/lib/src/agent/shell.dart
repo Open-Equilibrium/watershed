@@ -1115,8 +1115,9 @@ class _AgentShellState extends State<AgentShell> {
                       name: 'Liquid AI',
                       slug: null,
                       icon: LucideIcons.sparkles,
-                      ask: (draft) =>
-                          _chooseThread(state, builtIn: true, draft: draft),
+                      ask: (draft) async => unawaited(
+                        _chooseThread(state, builtIn: true, draft: draft),
+                      ),
                     ),
                     for (final hosted in state.agents.list.value)
                       (
