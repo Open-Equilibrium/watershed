@@ -85,7 +85,10 @@ class SessionState {
     agents.composing.addListener(_syncDraftKey);
   }
 
-  final composerDrafts = ComposerDrafts();
+  late final composerDrafts = ComposerDrafts(
+    upload: uploadAttachment,
+    discard: discardAttachment,
+  );
 
   DraftKey? _threadDraft;
 

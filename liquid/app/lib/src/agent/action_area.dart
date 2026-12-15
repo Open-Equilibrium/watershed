@@ -232,11 +232,8 @@ class _ComposerState extends State<Composer> {
   String? _dismissedFor;
   var _lookups = 0;
   late DraftKey _draftKey;
-  late final _attachments = ComposerAttachments(
-    upload: (address, kind, name, mimeType, bytes) =>
-        widget.state.uploadAttachment(address, kind, name, mimeType, bytes),
-    discard: (address, id) => widget.state.discardAttachment(address, id),
-  );
+  ComposerAttachments get _attachments =>
+      widget.state.composerDrafts.attachments;
 
   bool get steerFirst =>
       (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
@@ -375,7 +372,6 @@ class _ComposerState extends State<Composer> {
     widget.state.attachPaths.removeListener(_attachRequested);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
-    _attachments.dispose();
     super.dispose();
   }
 
@@ -556,6 +552,7 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final from = _attachments;
     final restore = widget.state.composerDrafts.takeSent();
     final target = _editing;
     final editing = widget.state.queued.value
@@ -570,6 +567,7 @@ class _ComposerState extends State<Composer> {
           text,
           steer: steer,
           restore: restore,
+          from: from,
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
@@ -596,6 +594,7 @@ class _ComposerState extends State<Composer> {
     String text, {
     required bool steer,
     required VoidCallback restore,
+    required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
@@ -609,7 +608,7 @@ class _ComposerState extends State<Composer> {
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
     );
-    if (sent) _attachments.clear();
+    if (sent) from.clear();
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,
@@ -635,6 +634,7 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final from = _attachments;
     final restore = state.composerDrafts.takeSent();
     state.chooseStartRoot(
       state.isNoProjectRoot(root) ? null : root,
@@ -642,8 +642,13 @@ class _ComposerState extends State<Composer> {
     );
     unawaited(
       state.newSession().then(
-        (_) =>
-            _deliver(text, steer: false, restore: restore, attachments: files),
+        (_) => _deliver(
+          text,
+          steer: false,
+          restore: restore,
+          from: from,
+          attachments: files,
+        ),
       ),
     );
   }

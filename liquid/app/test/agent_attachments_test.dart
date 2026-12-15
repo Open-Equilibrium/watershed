@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -109,6 +110,52 @@ void main() {
           'attachments=att-1',
         ),
       );
+    });
+
+    testWidgets('files attached to one thread stay with it when the composer '
+        'moves to another', (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Attach files'));
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsOneWidget);
+
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsNothing);
+      await tester.enterText(find.byKey(const Key('composer')), 'Hello');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Submit message'));
+      expect(project.session.calls, contains('send Hello'));
+
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsOneWidget);
+    });
+
+    testWidgets('a send that fails after the composer moved returns its text '
+        'and files to the thread it was sent from', (tester) async {
+      await show(tester);
+      await tap(tester, find.byTooltip('Attach files'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Hello');
+      await tester.pumpAndSettle();
+      final sending = Completer<void>();
+      project.session
+        ..gates['send'] = sending
+        ..sendError = StateError('offline');
+      await tap(tester, find.text('Submit message'));
+
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      sending.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsNothing);
+      expect(state.composerDrafts.composer.text, isEmpty);
+
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsOneWidget);
+      expect(state.composerDrafts.composer.text, 'Hello');
     });
   });
 }

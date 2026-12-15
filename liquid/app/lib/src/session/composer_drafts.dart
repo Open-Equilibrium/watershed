@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../agent/composer_attachments.dart';
 import '../text.dart';
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
@@ -12,18 +13,28 @@ const DraftKey newAgentDraft = (
 );
 
 class ComposerDrafts extends ChangeNotifier {
+  ComposerDrafts({required this.upload, required this.discard});
+
+  final AttachmentUpload upload;
+  final AttachmentDiscard discard;
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
+  final _storedFiles = <DraftKey, ComposerAttachments>{};
   var _key = startDraft;
+  late var _files = _newFiles();
 
   TextEditingController get composer => _composer;
+
+  ComposerAttachments get attachments => _files;
 
   DraftKey get key => _key;
 
   void moveTo(DraftKey next) {
     if (next == _key) return;
     _keep(_key, _composer.value);
+    _keepFiles(_key, _files);
     _key = next;
+    _files = _storedFiles.remove(next) ?? _newFiles();
     _composer = adoptController(
       _composer,
       create: (_) => TextEditingController.fromValue(
@@ -31,6 +42,17 @@ class ComposerDrafts extends ChangeNotifier {
       ),
     );
     notifyListeners();
+  }
+
+  ComposerAttachments _newFiles() =>
+      ComposerAttachments(upload: upload, discard: discard);
+
+  void _keepFiles(DraftKey target, ComposerAttachments files) {
+    if (files.items.isEmpty) {
+      _storedFiles.remove(target);
+    } else {
+      _storedFiles[target] = files;
+    }
   }
 
   void merge(DraftKey target, String draft) {
