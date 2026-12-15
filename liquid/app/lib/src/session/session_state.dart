@@ -83,7 +83,7 @@ class SessionState {
     threadStarted.addListener(_threadStartedAnnotations);
   }
 
-  final _agents = AgentHostSet();
+  late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
 
   late final agents = AgentsState(this);
 

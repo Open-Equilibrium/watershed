@@ -567,6 +567,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   void close() => closed = true;
 
+  final announcements = StreamController<BridgeEvent>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeEvent> agentAnnouncements() => announcements.stream;
+
+  void announceAgentChange() =>
+      announcements.add(event(BridgeEventKind.agentChanged, 0));
+
   @override
   Future<String> environmentMachine() async => 'server';
 

@@ -19,7 +19,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
     BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeEvent, BridgeFileChange};
+use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -341,6 +341,7 @@ pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
 pub struct AgentHost {
     pub(crate) host: Host,
     pub(crate) local: bool,
+    announcements: stream::Generation,
 }
 
 impl AgentHost {
@@ -351,7 +352,11 @@ impl AgentHost {
         };
         let host = run(Host::connect(&folder, "liquid"))
             .map_err(|error| format!("{error} Liquid looked in {} ({found}).", folder.display()))?;
-        Ok(Self { host, local: true })
+        Ok(Self {
+            host,
+            local: true,
+            announcements: stream::Generation::default(),
+        })
     }
 
     pub fn connect_remote(address: String) -> Result<Self, String> {
@@ -363,11 +368,55 @@ impl AgentHost {
             format!("Liquid holds no device token for {address}; forget that agent host and pair it again.")
         })?;
         let host = run(Host::connect_to(address, &token, "liquid"))?;
-        Ok(Self { host, local: false })
+        Ok(Self {
+            host,
+            local: false,
+            announcements: stream::Generation::default(),
+        })
     }
 
     pub(crate) fn answers_devices(&self) -> Result<(), String> {
         run(self.host.status()).map(drop)
+    }
+
+    pub fn agent_announcements(&self, sink: StreamSink<BridgeEvent>) -> Result<(), String> {
+        attach(sink, |deliver| self.agent_announcements_with(deliver))
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub fn agent_announcements_with(
+        &self,
+        mut deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let host = self.host.clone();
+        let mut ended = self.announcements.replace();
+        RUNTIME.spawn(async move {
+            let Some(Ok(mut announcements)) =
+                stream::reconnect(&mut ended, || host.agent_announcements()).await
+            else {
+                return;
+            };
+            loop {
+                match stream::until_ended(&mut ended, announcements.recv()).await {
+                    None => return,
+                    Some(Some(())) => {}
+                    Some(None) => {
+                        match stream::reconnect(&mut ended, || host.agent_announcements()).await {
+                            Some(Ok(reopened)) => announcements = reopened,
+                            _ => return,
+                        }
+                    }
+                }
+                if !deliver(convert::event(BridgeEventKind::AgentChanged, 0)) {
+                    return;
+                }
+            }
+        });
+        Ok(())
+    }
+
+    pub fn agent_announcements_stop(&self) {
+        self.announcements.stop();
     }
 
     pub fn providers(&self) -> Result<Vec<BridgeProvider>, String> {

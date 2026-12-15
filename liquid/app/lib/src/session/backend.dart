@@ -168,6 +168,7 @@ abstract interface class HostBackend {
     String text,
   );
   Future<List<BridgeMention>> agentMentions(String thread);
+  Stream<BridgeEvent> agentAnnouncements();
 
   void close();
 }
@@ -573,6 +574,10 @@ class RustHostBackend implements HostBackend {
   @override
   Future<List<BridgeMention>> agentMentions(String thread) =>
       _host.agentMentions(thread: thread);
+
+  @override
+  Stream<BridgeEvent> agentAnnouncements() =>
+      stopOnCancel(_host.agentAnnouncements(), _host.agentAnnouncementsStop);
 
   @override
   Future<SessionBackend> start(
