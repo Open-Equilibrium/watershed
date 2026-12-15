@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,7 @@ import 'focus_kit.dart';
 class FakeCentralConfig implements CentralConfig {
   final calls = <String>[];
   String newsBot = 'Read the feeds.';
+  Completer<void>? gate;
 
   @override
   Future<BridgeCentralConfig> read() async => BridgeCentralConfig(
@@ -45,6 +48,7 @@ class FakeCentralConfig implements CentralConfig {
   @override
   Future<bool> proposeInstruction(String name, String text, String base) async {
     calls.add('propose instruction $name over $base');
+    await gate?.future;
     if (base != newsBot) return false;
     newsBot = text;
     return true;
@@ -142,6 +146,35 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('news-bot'));
     expectOne(find.text('Read the feeds hourly.'));
+  });
+
+  testWidgets('while a save is pending the editor is read-only and cannot be '
+      'cancelled', (tester) async {
+    final config = FakeCentralConfig();
+    await openAgents(tester, config);
+    await tap(tester, find.text('news-bot'));
+    await tap(tester, find.text('Edit'));
+    final saving = Completer<void>();
+    config.gate = saving;
+    await tester.enterText(
+      find.byKey(const Key('config text')),
+      'Read the feeds twice.',
+    );
+    await tap(tester, find.text('Save'));
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('config text'))).readOnly,
+      isTrue,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Cancel'));
+    expectOne(find.byKey(const Key('config text')));
+
+    saving.complete();
+    await tester.pumpAndSettle();
+    expect(config.newsBot, 'Read the feeds twice.');
+    expectNone(find.byKey(const Key('config text')));
   });
 
   testWidgets('saving an unchanged instruction closes the editor without '

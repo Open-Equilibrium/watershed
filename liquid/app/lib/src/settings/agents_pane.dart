@@ -207,6 +207,8 @@ class _ItemDialogState extends State<_ItemDialog> {
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: widget.item.name,
+    dismissible: !_saving,
+    dismissReason: 'Wait until the change is saved',
     actions: [
       if (_editing)
         PrimaryButton(label: 'Save', onPressed: _save)
@@ -221,6 +223,7 @@ class _ItemDialogState extends State<_ItemDialog> {
         TextField(
           key: const Key('config text'),
           controller: _text,
+          readOnly: _saving,
           autofocus: true,
           keyboardType: TextInputType.multiline,
           maxLines: 12,
