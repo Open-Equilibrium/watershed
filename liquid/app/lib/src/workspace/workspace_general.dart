@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
+import 'focus_gate.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -20,7 +21,7 @@ Future<void> renameArea(
   WorkspaceState state,
   BridgeArea area,
 ) async {
-  final name = await _askName(context, 'Rename area', area.name);
+  final name = await _askName(context, state, 'Rename area', area.name);
   if (name == null || name.trim().isEmpty || name == area.name) return;
   try {
     await state.renameArea(area.id, name.trim());
@@ -34,7 +35,7 @@ Future<void> renamePage(
   WorkspaceState state,
   BridgePage page,
 ) async {
-  final title = await _askName(context, 'Rename page', page.title);
+  final title = await _askName(context, state, 'Rename page', page.title);
   if (title == null || title.trim().isEmpty || title == page.title) return;
   try {
     await state.rename(page.id, title.trim());
@@ -47,30 +48,59 @@ Future<void> renamePage(
   }
 }
 
-Future<String?> _askName(BuildContext context, String heading, String name) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _RenameName(heading: heading, name: name),
-    );
+Future<String?> _askName(
+  BuildContext context,
+  WorkspaceState state,
+  String heading,
+  String name,
+) {
+  final request = state.beginNavigation();
+  return showDialog<String>(
+    context: context,
+    builder: (_) =>
+        _RenameName(heading: heading, name: name, request: request),
+  );
+}
 
 class _RenameName extends StatefulWidget {
-  const _RenameName({required this.heading, required this.name});
+  const _RenameName({
+    required this.heading,
+    required this.name,
+    required this.request,
+  });
 
   final String heading;
   final String name;
+  final Object request;
 
   @override
   State<_RenameName> createState() => _RenameNameState();
 }
 
 class _RenameNameState extends State<_RenameName> {
-  late final _name = TextEditingController(
-    text: widget.name,
-  )..selection = TextSelection(baseOffset: 0, extentOffset: widget.name.length);
+  late final _name = TextEditingController(text: widget.name);
+  final _focus = FocusNode(debugLabel: 'Name');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      focusAfterWait(
+        widget.request,
+        _focus,
+        text: _name,
+        selection: TextSelection(
+          baseOffset: 0,
+          extentOffset: widget.name.length,
+        ),
+      );
+    });
+  }
 
   @override
   void dispose() {
     _name.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -86,7 +116,7 @@ class _RenameNameState extends State<_RenameName> {
       TextField(
         key: const Key('rename name'),
         controller: _name,
-        autofocus: true,
+        focusNode: _focus,
         onSubmitted: (_) => _rename(),
       ),
     ],

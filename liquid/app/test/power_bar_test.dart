@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -316,4 +319,43 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'a row hit chosen again on an open Table selects its first cell without opening the editor',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester);
+      await type(tester, 'electric');
+      await enter(tester);
+      await open(tester);
+      await type(tester, 'electric');
+      await enter(tester);
+      expect(find.byKey(const Key('cell editor')), findsNothing);
+    },
+  );
+
+  testWidgets('a pointer-down inside a dialog cancels a pending navigation', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plans')]);
+    final request = kit.workspace.beginNavigation();
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(AgentShell)),
+        builder: (_) => const Center(child: Text('Dialog body')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dialog body'));
+    expect(kit.workspace.navigationIsCurrent(request), isFalse);
+  });
+
+  testWidgets('the window becoming inactive cancels a pending navigation', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plans')]);
+    final request = kit.workspace.beginNavigation();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(kit.workspace.navigationIsCurrent(request), isFalse);
+  });
 }

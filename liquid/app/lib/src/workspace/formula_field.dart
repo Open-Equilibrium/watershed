@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 import 'formula_text.dart';
 
 const formulaHint = 'A value, or = and a formula';
@@ -21,7 +22,7 @@ class FormulaField extends StatefulWidget {
     required this.onDone,
     this.linked,
     this.always = false,
-    this.autofocus = true,
+    this.focusRequest,
     this.onSpace,
   });
 
@@ -32,7 +33,7 @@ class FormulaField extends StatefulWidget {
   final Future<void> Function(String formula) onCommit;
   final VoidCallback onDone;
   final bool always;
-  final bool autofocus;
+  final Object? focusRequest;
   final VoidCallback? onSpace;
 
   @override
@@ -66,9 +67,10 @@ class _FormulaFieldState extends State<FormulaField> {
       ..load(text, chips);
     _text.addListener(_typed);
     _focus.addListener(_left);
-    if (!widget.autofocus) return;
+    final request = widget.focusRequest;
+    if (request == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(request, _focus);
     });
   }
 

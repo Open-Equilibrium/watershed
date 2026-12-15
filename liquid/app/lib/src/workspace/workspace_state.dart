@@ -24,7 +24,7 @@ import 'page_views.dart';
 
 const window = 500;
 
-typedef HistoryShown = ({String? block, String name});
+typedef HistoryShown = ({String? block, String name, Object? request});
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -176,10 +176,9 @@ class EditChain {
 
 @immutable
 class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false})
+  const OpenPage(this.area, this.page, {this.fresh = false, this.request})
     : table = null,
       row = null,
-      request = null,
       source = null,
       inside = '',
       app = null,
@@ -270,6 +269,16 @@ abstract final class SourcePlatform {
   };
 }
 
+class NavigationRequest {
+  NavigationRequest._(this._state, this._inputs);
+
+  final WorkspaceState _state;
+  final int _inputs;
+
+  bool get current =>
+      identical(this, _state._navigation) && _inputs == _state._inputs;
+}
+
 class _Reread {
   _Reread(this._read);
 
@@ -355,7 +364,7 @@ class WorkspaceState {
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  final pageHistory = ValueNotifier<String?>(null);
+  final pageHistory = ValueNotifier<({String page, Object? request})?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
@@ -469,19 +478,17 @@ class WorkspaceState {
 
   final currentPage = ValueNotifier<PageViews?>(null);
 
-  Object? _navigation;
+  NavigationRequest? _navigation;
 
-  Object beginNavigation() {
-    cancelNavigation();
-    return _navigation = Object();
-  }
+  var _inputs = 0;
 
-  void cancelNavigation() {
-    _navigation = null;
-    currentPage.value?.cancelNavigation();
-  }
+  void personInput() => _inputs++;
 
-  bool navigationIsCurrent(Object request) => identical(_navigation, request);
+  NavigationRequest beginNavigation() =>
+      _navigation = NavigationRequest._(this, _inputs);
+
+  bool navigationIsCurrent(Object request) =>
+      request is NavigationRequest && request.current;
 
   final recent = ValueNotifier<List<String>>(const []);
 
@@ -837,6 +844,7 @@ class WorkspaceState {
   }
 
   Future<void> newPage(String area, {String? parent, bool show = true}) async {
+    final request = beginNavigation();
     final created = await apply(
       mutation(
         BridgeMutationKind.createPage,
@@ -845,7 +853,8 @@ class WorkspaceState {
         text: '',
       ),
     );
-    if (show) open.value = OpenPage(area, created.page!, fresh: true);
+    if (show)
+      open.value = OpenPage(area, created.page!, fresh: true, request: request);
   }
 
   List<(String, BridgePage)> get templates => [

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'focus_gate.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -118,8 +120,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
     });
     widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
+      final request = widget.open.request;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _titleFocus.requestFocus();
+        if (mounted) focusAfterWait(request, _titleFocus);
       });
     }
   }
@@ -287,10 +290,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
-      _views.focusFor(
-        _views.beginRequest(),
-        () => _firstLine.currentState?.editor?.place((para: 0, offset: 0)),
-      );
+      final request = _views.beginRequest();
+      final editor = _firstLine.currentState?.editor;
+      if (editor != null) {
+        focusAfterWait(
+          request,
+          editor.focus,
+          then: () => editor.place((para: 0, offset: 0)),
+        );
+      }
     } else {
       unawaited(_views.caretAfter(count - 1));
     }
@@ -307,9 +315,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
           if (board != null)
             Positioned.fill(
               child: DrawingFullScreen(
-                key: ValueKey('full ${board.id}'),
+                key: ValueKey('full ${board.view.id}'),
                 views: _views,
-                view: board,
+                view: board.view,
+                request: board.request,
               ),
             ),
         ],
@@ -585,7 +594,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 : _Breadcrumb(
                     state: widget.state,
                     open: widget.open,
-                    onArrange: () => _views.arranging.value = true,
+                    onArrange: _views.startArranging,
                   ),
           ),
         if (_review case final review?) ReviewBanner(review: review),
@@ -989,7 +998,10 @@ class _Breadcrumb extends StatelessWidget {
               LiquidIconButton(
                 icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                onPressed: () => state.pageHistory.value = open.page,
+                onPressed: () => state.pageHistory.value = (
+                  page: open.page,
+                  request: state.beginNavigation(),
+                ),
               ),
               InkWell(
                 key: const Key('arrange'),

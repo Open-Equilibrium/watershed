@@ -107,7 +107,12 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _changeSource() async {
-    final table = await pickSourceTable(context, _state, _block);
+    final table = await pickSourceTable(
+      context,
+      _state,
+      _block,
+      request: widget.views.beginRequest(),
+    );
     if (table == null || !mounted || table.id == _block) return;
     unawaited(
       _write(

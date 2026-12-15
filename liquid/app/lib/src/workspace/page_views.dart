@@ -135,6 +135,12 @@ class PageViews extends ChangeNotifier {
   final narrowPreview = ValueNotifier(false);
 
   final selected = ValueNotifier<String?>(null);
+  Object? selectRequest;
+
+  void select(String view, Object request) {
+    selectRequest = request;
+    selected.value = view;
+  }
 
   final tileTops = <String, double>{};
 
@@ -190,6 +196,13 @@ class PageViews extends ChangeNotifier {
   void arrange(String view) {
     selected.value = null;
     _arrangeFrom = view;
+    startArranging();
+  }
+
+  Object? arrangeRequest;
+
+  void startArranging() {
+    arrangeRequest = beginRequest();
     arranging.value = true;
   }
 
@@ -247,9 +260,9 @@ class PageViews extends ChangeNotifier {
     }
   }
 
-  final fullBoard = ValueNotifier<BridgeView?>(null);
+  final fullBoard = ValueNotifier<({BridgeView view, Object request})?>(null);
 
-  final focusBoard = ValueNotifier<String?>(null);
+  final focusBoard = ValueNotifier<({String? view, Object request})?>(null);
 
   final cellDrops = <String, CellDrop>{};
 
@@ -343,18 +356,6 @@ class PageViews extends ChangeNotifier {
   bool isCurrent(Object request) =>
       !_disposed && state.navigationIsCurrent(request);
 
-  bool focusFor(Object? request, VoidCallback apply) {
-    if (request == null || !isCurrent(request)) return false;
-    apply();
-    return true;
-  }
-
-  void cancelNavigation() {
-    if (_disposed) return;
-    _seek = null;
-    caret.value = null;
-  }
-
   Future<void> _navigate(Future<void> Function(Object request) step) async {
     final request = beginRequest();
     _running = request;
@@ -381,7 +382,9 @@ class PageViews extends ChangeNotifier {
     final caret = _seek;
     if (caret == null || indexOf(caret.view) == null) return;
     _seek = null;
-    _publish(caret);
+    if (caret.request case final request? when isCurrent(request)) {
+      _publish(caret);
+    }
   }
 
   void _viewsChanged() {

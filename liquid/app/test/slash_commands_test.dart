@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/table_block.dart';
+import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
@@ -145,4 +148,57 @@ void main() {
     expect(find.byType(FormulaField), findsOneWidget);
     expect(sectionText('/inline'), findsNothing);
   });
+
+  testWidgets(
+    'a Whiteboard from a slash command takes no focus after a person input',
+    (tester) async {
+      await show(tester, ['']);
+      await tester.tap(section(0));
+      await tester.pump();
+      await typeIn(tester, '/');
+      await typeIn(tester, 'whiteboard');
+      kit.fake.gatedKinds = {BridgeMutationKind.addWhiteboardBlock};
+      kit.fake.gate = Completer<void>();
+      await key(tester, LogicalKeyboardKey.enter);
+      kit.fake.gate!.complete();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      kit.workspace.personInput();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(DrawingFrame), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Drawing'));
+      kit.fake.gate = null;
+      kit.fake.gatedKinds = null;
+    },
+  );
+
+  testWidgets(
+    'an inline calculation opens without focus when a person input lands before its references',
+    (tester) async {
+      await show(tester, ['']);
+      await tester.tap(section(0));
+      await tester.pump();
+      await typeIn(tester, '/');
+      await typeIn(tester, 'inline');
+      kit.fake.deferredKinds = {BridgeQueryKind.tables};
+      kit.fake.deferred = [];
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(kit.fake.deferred, isNotEmpty);
+      kit.workspace.personInput();
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      kit.fake.deferredKinds = {};
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(FormulaField), findsOneWidget);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<FormulaField>(),
+        isNull,
+      );
+    },
+  );
 }

@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
 import 'explorer.dart' show untitled;
 import 'field_panel.dart' show fieldKindIcon;
+import 'focus_gate.dart';
 import 'link_cells.dart';
 import 'table_cells.dart';
 import 'table_view_parts.dart';
@@ -30,6 +31,7 @@ class TableData {
     required this.press,
     required this.numbers,
     required this.days,
+    required this.beginRequest,
   });
 
   final String page;
@@ -40,6 +42,7 @@ class TableData {
   final Future<void> Function(String row, String field) press;
   final NumberFormat numbers;
   final String days;
+  final Object Function() beginRequest;
 
   Map<String, BridgeOption> get options => {
     for (final field in database.fields)
@@ -186,6 +189,7 @@ class RowPopover extends StatefulWidget {
     required this.row,
     required this.onClose,
     required this.group,
+    this.request,
   });
 
   final TableData data;
@@ -193,6 +197,7 @@ class RowPopover extends StatefulWidget {
   final VoidCallback onClose;
 
   final Object group;
+  final Object? request;
 
   static const width = 360.0;
 
@@ -204,6 +209,7 @@ class _RowPopoverState extends State<RowPopover> {
   final _focus = FocusNode(debugLabel: 'Row popover');
   final _picks = <String, OverlayPortalController>{};
   final _pickText = TextEditingController();
+  Object? _pickRequest;
   final _texts = <String, TextEditingController>{};
   final _typedLast = <String, String>{};
 
@@ -211,7 +217,7 @@ class _RowPopoverState extends State<RowPopover> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(widget.request, _focus);
     });
   }
 
@@ -380,6 +386,7 @@ class _RowPopoverState extends State<RowPopover> {
           onTapOutside: (_) => _closePick(),
           menu: (_) => date
               ? DatePicker(
+                  request: _pickRequest,
                   text: _pickText,
                   locale: _data.days,
                   onDay: (day) {
@@ -411,6 +418,7 @@ class _RowPopoverState extends State<RowPopover> {
                 )
               : SelectPicker(
                   field: field,
+                  request: _pickRequest,
                   text: _pickText,
                   onPick: (option) {
                     _write(field, textValue(BridgeCellKind.select, option.id));
@@ -431,6 +439,7 @@ class _RowPopoverState extends State<RowPopover> {
               final day = date ? DateTime.tryParse(held?.text ?? '') : null;
               final typed = day == null ? '' : days.format(day);
               _pickText.text = typed;
+              _pickRequest = widget.data.beginRequest();
               _picks[field.id]?.show();
             },
             child: Align(alignment: Alignment.centerLeft, child: shown),
@@ -455,6 +464,7 @@ class _RowPopoverState extends State<RowPopover> {
             behavior: HitTestBehavior.opaque,
             onTap: () {
               _closePick();
+              _pickRequest = widget.data.beginRequest();
               _picks[field.id]?.show();
             },
             child: Align(

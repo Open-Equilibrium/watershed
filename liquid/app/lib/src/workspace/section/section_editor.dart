@@ -12,6 +12,7 @@ import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../menu.dart';
 import '../../theme/tokens.g.dart';
+import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 import '../text_edit.dart' show rebased;
 import 'section_links.dart';
@@ -79,6 +80,7 @@ class SectionEditor extends StatefulWidget {
     this.onDragOut,
     this.onMove,
     this.placeholder,
+    this.beginRequest,
   });
 
   final SectionModel model;
@@ -97,6 +99,7 @@ class SectionEditor extends StatefulWidget {
   final void Function(int by)? onExtend;
   final bool Function(Offset global)? onDragOut;
   final String? placeholder;
+  final Object Function()? beginRequest;
 
   @override
   State<SectionEditor> createState() => SectionEditorState();
@@ -295,17 +298,7 @@ class SectionEditorState extends State<SectionEditor>
     _syncIme();
   }
 
-  void place(Pos at, {double? x}) {
-    if (x != null) {
-      _goalX = x;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final offset = _offsetAtX(at.para, x, at.offset == 0);
-        if (offset != null) select((para: at.para, offset: offset), null, true);
-      });
-    }
-    select(at, null, x != null);
-    focus.requestFocus();
-  }
+  void place(Pos at) => select(at);
 
   bool get _atEndEdge {
     final para = model.paras[caret.para];
@@ -599,6 +592,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   Future<void> editLink([LinkRun? run]) async {
+    final request = widget.beginRequest?.call();
     hovered.value = null;
     run ??= collapsed
         ? linkAt(caret) ??
@@ -620,6 +614,7 @@ class SectionEditorState extends State<SectionEditor>
       context,
       title: run == null ? null : para!.text.substring(run.start, run.end),
       url: run?.url ?? '',
+      request: request,
     );
     if (choice == null || !mounted) return;
     final span = kept == null ? null : _resolve(kept);
@@ -638,7 +633,7 @@ class SectionEditorState extends State<SectionEditor>
     }
     select(span?.$1 ?? a, span?.$2 ?? b);
     pasteLink(choice.url);
-    focus.requestFocus();
+    focusAfterWait(request, focus);
   }
 
   void hoverLink(LinkRun run, Rect rect) {

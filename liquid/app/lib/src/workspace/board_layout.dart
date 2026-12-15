@@ -54,6 +54,7 @@ class _BoardLayoutState extends State<BoardLayout> {
   final _limits = <String, int>{};
   int _reads = 0;
   String? _open;
+  Object? _openRequest;
   final _popover = Object();
 
   @override
@@ -164,6 +165,7 @@ class _BoardLayoutState extends State<BoardLayout> {
             when field != widget.group!.id)
           field: shown,
     };
+    _openRequest = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow(cells);
       if (mounted) setState(() => _open = row);
@@ -239,7 +241,10 @@ class _BoardLayoutState extends State<BoardLayout> {
     Widget shown = GestureDetector(
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _open = row.id),
+      onTap: () {
+        _openRequest = widget.data.beginRequest();
+        setState(() => _open = row.id);
+      },
       child: face(),
     );
     if (_open == row.id) {
@@ -254,6 +259,7 @@ class _BoardLayoutState extends State<BoardLayout> {
           row: row,
           onClose: () => setState(() => _open = null),
           group: _popover,
+          request: _openRequest,
         ),
         child: shown,
       );

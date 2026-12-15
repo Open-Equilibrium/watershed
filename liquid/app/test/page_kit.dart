@@ -441,7 +441,9 @@ SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
 Future<void> place(WidgetTester tester, int index, Pos at) async {
-  editorOf(tester, index).place(at);
+  final editor = editorOf(tester, index);
+  editor.place(at);
+  editor.focus.requestFocus();
   await tester.pump();
 }
 

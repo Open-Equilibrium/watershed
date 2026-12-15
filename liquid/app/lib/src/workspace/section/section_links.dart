@@ -7,6 +7,7 @@ import '../../controls.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 
 typedef LinkRun = ({int para, int start, int end, String url});
@@ -72,16 +73,18 @@ Future<LinkChoice?> showLinkDialog(
   BuildContext context, {
   String? title,
   String url = '',
+  Object? request,
 }) => showDialog<LinkChoice>(
   context: context,
-  builder: (_) => _LinkDialog(title: title, url: url),
+  builder: (_) => _LinkDialog(title: title, url: url, request: request),
 );
 
 class _LinkDialog extends StatefulWidget {
-  const _LinkDialog({required this.title, required this.url});
+  const _LinkDialog({required this.title, required this.url, this.request});
 
   final String? title;
   final String url;
+  final Object? request;
 
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
@@ -90,14 +93,25 @@ class _LinkDialog extends StatefulWidget {
 class _LinkDialogState extends State<_LinkDialog> {
   late final _title = TextEditingController(text: widget.title);
   late final _address = TextEditingController(text: widget.url);
+  final _addressFocus = FocusNode(debugLabel: 'Link address');
   String? _error;
 
   bool get _adding => widget.url.isEmpty;
 
   @override
+  void initState() {
+    super.initState();
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _addressFocus);
+    });
+  }
+
+  @override
   void dispose() {
     _title.dispose();
     _address.dispose();
+    _addressFocus.dispose();
     super.dispose();
   }
 
@@ -140,7 +154,7 @@ class _LinkDialogState extends State<_LinkDialog> {
       TextField(
         key: const Key('link address'),
         controller: _address,
-        autofocus: true,
+        focusNode: _addressFocus,
         decoration: InputDecoration(
           labelText: 'Address',
           hintText: 'https://',

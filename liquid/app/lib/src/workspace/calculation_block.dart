@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'follow.dart';
+import 'focus_gate.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
@@ -37,6 +38,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _settled;
   String? _editing;
+  Object? _request;
   String? _labelled;
   List<Suggestion> _references = const [];
   Map<String, List<Suggestion>> _linkTargets = const {};
@@ -173,6 +175,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   Future<void> _add() async {
     final lines = _lines;
     if (lines == null) return;
+    _request = widget.views.beginRequest();
     try {
       final added = await _write(
         mutation(
@@ -257,10 +260,12 @@ class _CalculationBlockState extends State<CalculationBlock> {
               finishing: _state.finishing,
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
+              request: _request,
               known: () => _known(line),
               linked: (token) => _linkTargets[token],
               onEdit: () {
                 if (_references.isEmpty) unawaited(_loadReferences());
+                _request = widget.views.beginRequest();
                 setState(() => _editing = line.id);
               },
               onDone: () => setState(() {
@@ -291,6 +296,7 @@ class _Line extends StatefulWidget {
     required this.finishing,
     required this.editing,
     required this.focusLabel,
+    required this.request,
     required this.known,
     required this.linked,
     required this.onEdit,
@@ -304,6 +310,7 @@ class _Line extends StatefulWidget {
   final Set<VoidCallback> finishing;
   final bool editing;
   final bool focusLabel;
+  final Object? request;
   final List<Suggestion> Function() known;
   final List<Suggestion>? Function(String token) linked;
   final VoidCallback onEdit;
@@ -353,7 +360,7 @@ class _LineState extends State<_Line> {
     if (!widget.focusLabel) return;
     widget.onLabelled();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _labelFocus.requestFocus();
+      if (mounted) focusAfterWait(widget.request, _labelFocus);
     });
   }
 
@@ -445,6 +452,7 @@ class _LineState extends State<_Line> {
               if (widget.editing)
                 Expanded(
                   child: FormulaField(
+                    focusRequest: widget.request,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,

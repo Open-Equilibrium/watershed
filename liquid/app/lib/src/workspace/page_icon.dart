@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const lucidePrefix = 'lucide:';
@@ -286,6 +287,12 @@ class TitleIconButton extends StatefulWidget {
 class _TitleIconButtonState extends State<TitleIconButton> {
   final _menu = OverlayPortalController();
   var _focused = false;
+  Object? _request;
+
+  void _open(VoidCallback change) {
+    _request = widget.state.beginNavigation();
+    setState(change);
+  }
 
   void _close() {
     if (mounted && _menu.isShowing) setState(_menu.hide);
@@ -306,6 +313,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
         child: IconPicker(
           state: widget.state,
           icon: widget.icon,
+          request: _request,
           onIcon: (icon) => unawaited(_set(icon)),
         ),
       ),
@@ -315,7 +323,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
               duration: WsMetrics.motionFast,
               child: TextButton.icon(
                 key: const Key('add page icon'),
-                onPressed: () => setState(_menu.show),
+                onPressed: () => _open(_menu.show),
                 onFocusChange: (focused) => setState(() => _focused = focused),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
@@ -337,7 +345,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
               child: InkWell(
                 key: const Key('page icon'),
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () => setState(_menu.toggle),
+                onTap: () => _open(_menu.toggle),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: WsMetrics.space1,
@@ -360,11 +368,13 @@ class IconPicker extends StatefulWidget {
     this.state,
     required this.icon,
     required this.onIcon,
+    this.request,
   });
 
   final WorkspaceState? state;
   final String icon;
   final ValueChanged<String> onIcon;
+  final Object? request;
 
   @override
   State<IconPicker> createState() => _IconPickerState();
@@ -375,11 +385,22 @@ class _IconPickerState extends State<IconPicker> {
   var _icons = false;
   var _query = '';
   List<String> _recent = const [];
+  final _search = FocusNode(debugLabel: 'Icon search');
 
   @override
   void initState() {
     super.initState();
     unawaited(_readRecent());
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _search);
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _readRecent() async {
@@ -510,7 +531,7 @@ class _IconPickerState extends State<IconPicker> {
             padding: const EdgeInsets.all(WsMetrics.space2),
             child: TextField(
               key: const Key('icon search'),
-              autofocus: true,
+              focusNode: _search,
               onChanged: (text) => setState(() => _query = text),
               style: const TextStyle(fontSize: WsMetrics.fsCompact),
               decoration: InputDecoration(

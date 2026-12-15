@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const mathSize = 20.0;
@@ -85,8 +86,9 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   @override
   Rect? caretRect() {
     final editable = _editable(_source.currentContext?.findRenderObject());
-    if (editable == null || !editable.attached || !editable.hasSize)
+    if (editable == null || !editable.attached || !editable.hasSize) {
       return null;
+    }
     final at = _text.selection.extentOffset.clamp(0, _text.text.length);
     final local = editable.getLocalRectForCaret(TextPosition(offset: at));
     return Rect.fromPoints(
@@ -203,12 +205,14 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
     setState(() => _editing = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final focused = widget.views.focusFor(request, () {
-        _focus.requestFocus();
-        _text.selection = TextSelection.collapsed(
+      final focused = focusAfterWait(
+        request,
+        _focus,
+        text: _text,
+        selection: TextSelection.collapsed(
           offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
-        );
-      });
+        ),
+      );
       if (!focused) setState(() => _editing = false);
     });
   }

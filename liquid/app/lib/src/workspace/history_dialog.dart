@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -112,10 +114,22 @@ class _HistoryDialogState extends State<HistoryDialog> {
 
   WorkspaceState get _state => widget.state;
 
+  final _root = FocusNode(debugLabel: 'History');
+
   @override
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
+    final request = widget.block?.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _root);
+    });
+  }
+
+  @override
+  void dispose() {
+    _root.dispose();
+    super.dispose();
   }
 
   Future<void> _read({bool fresh = false}) async {
@@ -268,7 +282,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
     );
     if (!mounted) return;
     if (choice == 'restore' && page != null) {
-      _state.pageHistory.value = page;
+      _state.pageHistory.value = (
+        page: page,
+        request: _state.beginNavigation(),
+      );
       widget.onClose();
     } else if (choice == 'later') {
       _choose(
@@ -324,7 +341,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
-        autofocus: true,
+        focusNode: _root,
         child: Container(
           key: const Key('history'),
           width: historyWidth,

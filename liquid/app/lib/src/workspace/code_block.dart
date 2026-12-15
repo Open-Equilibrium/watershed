@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const codeLanguages = [
@@ -316,12 +317,14 @@ class _CodeBlockState extends State<CodeBlock> {
       return;
     }
     widget.views.caret.value = null;
-    widget.views.focusFor(caret.request, () {
-      _focus.requestFocus();
-      _text.selection = TextSelection.collapsed(
+    focusAfterWait(
+      caret.request,
+      _focus,
+      text: _text,
+      selection: TextSelection.collapsed(
         offset: caret.offset.clamp(0, _text.text.length),
-      );
-    });
+      ),
+    );
   }
 
   bool get _editable => _stored != null && widget.views.ready.value;
@@ -408,6 +411,7 @@ class _CodeBlockState extends State<CodeBlock> {
   }
 
   void _openPicker() {
+    final request = widget.views.beginRequest();
     _search.clear();
     setState(
       () => _chosen = math.max(
@@ -416,6 +420,9 @@ class _CodeBlockState extends State<CodeBlock> {
       ),
     );
     _picker.show();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      focusAfterWait(request, _searchFocus);
+    });
   }
 
   void _closePicker() {
@@ -475,7 +482,6 @@ class _CodeBlockState extends State<CodeBlock> {
               key: const Key('language search'),
               controller: _search,
               focusNode: _searchFocus,
-              autofocus: true,
               onChanged: (_) => setState(() => _chosen = 0),
               style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               decoration: InputDecoration(

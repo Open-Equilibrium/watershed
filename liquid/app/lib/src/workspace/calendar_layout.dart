@@ -68,6 +68,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   ({int shown, int count}) _dated = (shown: 0, count: 0);
   int _reads = 0;
   String? _open;
+  Object? _openRequest;
   final _popover = Object();
   String? _listed;
   String? _hovered;
@@ -171,6 +172,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Future<void> _add(String day) async {
+    _openRequest = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow({
         widget.date!.id: textValue(BridgeCellKind.date, day),
@@ -240,10 +242,13 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       childWhenDragging: Opacity(opacity: 0.4, child: face()),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() {
-          _listed = null;
-          _open = row.id;
-        }),
+        onTap: () {
+          _openRequest = widget.data.beginRequest();
+          setState(() {
+            _listed = null;
+            _open = row.id;
+          });
+        },
         child: face(),
       ),
     );
@@ -263,6 +268,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         row: open,
         onClose: () => setState(() => _open = null),
         group: _popover,
+        request: _openRequest,
       ),
       child: child,
     );

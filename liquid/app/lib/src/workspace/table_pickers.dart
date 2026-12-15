@@ -24,9 +24,15 @@ String _named(String name) => name.isEmpty ? untitled : name;
 Future<TableChoice?> pickTable(
   BuildContext context,
   WorkspaceState state,
-  BridgeLayout layout,
-) async {
-  final choice = await _choose(context, state, newTable: true);
+  BridgeLayout layout, {
+  Object? request,
+}) async {
+  final choice = await _choose(
+    context,
+    state,
+    newTable: true,
+    request: request,
+  );
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) return (table: null, tabs: const <BridgeTab>[]);
@@ -63,15 +69,22 @@ Future<TableChoice?> pickTable(
 Future<BridgeTable?> pickSourceTable(
   BuildContext context,
   WorkspaceState state,
-  String current,
-) async =>
-    (await _choose(context, state, newTable: false, current: current))?.item;
+  String current, {
+  Object? request,
+}) async => (await _choose(
+  context,
+  state,
+  newTable: false,
+  current: current,
+  request: request,
+))?.item;
 
 Future<Choice<BridgeTable>?> _choose(
   BuildContext context,
   WorkspaceState state, {
   required bool newTable,
   String? current,
+  Object? request,
 }) => chooseOne<BridgeTable>(
   context,
   dialogKey: const Key('table picker'),
@@ -80,6 +93,7 @@ Future<Choice<BridgeTable>?> _choose(
   none: 'No Tables yet',
   items: state.tables.value,
   withNew: newTable,
+  request: request,
   label: (table) => table == null ? 'New Table' : _named(table.name),
   icon: (table) => table == null
       ? Icon(

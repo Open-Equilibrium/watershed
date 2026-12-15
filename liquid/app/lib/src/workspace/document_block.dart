@@ -13,6 +13,7 @@ import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/document_pages.dart';
 import 'document_find.dart';
+import 'focus_gate.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'pdf_notes.dart';
@@ -44,6 +45,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
   var _placed = false;
   var _width = 0.0;
   var _finding = false;
+  final _findFocus = FocusNode(debugLabel: 'Document find');
   var _query = '';
   var _current = 0;
   var _marks = <Rect>[];
@@ -60,7 +62,9 @@ class _DocumentBlockState extends State<DocumentBlock> {
     try {
       final pdf = media.size <= maxShown
           ? await PdfPages.open(
-              await state.workspace.readAttachment(attachment: media.attachment),
+              await state.workspace.readAttachment(
+                attachment: media.attachment,
+              ),
             )
           : await PdfPages.openRanged(
               media.size,
@@ -128,8 +132,19 @@ class _DocumentBlockState extends State<DocumentBlock> {
     }
   }
 
+  @override
+  void dispose() {
+    _findFocus.dispose();
+    super.dispose();
+  }
+
   void _openFind() {
-    if (_board.pages?.hasText ?? false) setState(() => _finding = true);
+    if (!(_board.pages?.hasText ?? false)) return;
+    final request = widget.views.beginRequest();
+    setState(() => _finding = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _findFocus);
+    });
   }
 
   void _closeFind() {
@@ -251,6 +266,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
                   top: WsMetrics.space3,
                   right: WsMetrics.space3,
                   child: DocumentFind(
+                    focusNode: _findFocus,
                     label: _label,
                     onQuery: (query) => unawaited(_search(query)),
                     onStep: _step,

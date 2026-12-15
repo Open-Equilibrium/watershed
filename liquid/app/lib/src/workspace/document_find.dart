@@ -64,7 +64,6 @@ class DocumentFind extends StatelessWidget {
                   key: const Key('document find field'),
                   controller: controller,
                   focusNode: focusNode,
-                  autofocus: true,
                   onChanged: onQuery,
                   onSubmitted: (_) =>
                       onStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1),

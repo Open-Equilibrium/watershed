@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -63,6 +65,7 @@ class PowerBar extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
+    this.request,
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
@@ -72,6 +75,7 @@ class PowerBar extends StatefulWidget {
   final WorkspaceState state;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
+  final Object? request;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
@@ -98,8 +102,9 @@ class _PowerBarState extends State<PowerBar> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(request, _focus);
     });
   }
 
@@ -179,7 +184,7 @@ class _PowerBarState extends State<PowerBar> {
           if (caret) {
             await views.land(request, Caret(view!.id, 0));
           } else {
-            views.selected.value = view!.id;
+            views.select(view!.id, request);
           }
           return;
         }
@@ -223,7 +228,7 @@ class _PowerBarState extends State<PowerBar> {
           label: 'Arrange',
           detail: null,
           keys: null,
-          run: () async => views.arranging.value = true,
+          run: () async => views.startArranging(),
         ),
       (
         group: 'Workspace',
@@ -295,7 +300,11 @@ class _PowerBarState extends State<PowerBar> {
         label: 'History',
         detail: null,
         keys: null,
-        run: () async => _state.history.value = (block: null, name: ''),
+        run: () async => _state.history.value = (
+          block: null,
+          name: '',
+          request: _state.beginNavigation(),
+        ),
       ),
       (
         group: 'Workspace',
@@ -312,7 +321,10 @@ class _PowerBarState extends State<PowerBar> {
           label: 'Page history',
           detail: null,
           keys: null,
-          run: () async => _state.pageHistory.value = views.page,
+          run: () async => _state.pageHistory.value = (
+            page: views.page,
+            request: _state.beginNavigation(),
+          ),
         ),
       (
         group: 'Workspace',
@@ -379,6 +391,7 @@ class _PowerBarState extends State<PowerBar> {
       Navigator.of(context).context,
       state,
       page: views.page,
+      request: views.beginRequest(),
     );
     if (app == null) return;
     final after = await _after(views);
@@ -400,7 +413,12 @@ class _PowerBarState extends State<PowerBar> {
     final state = _state;
     if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
-        ? await pickTable(Navigator.of(context).context, state, command.layout)
+        ? await pickTable(
+            Navigator.of(context).context,
+            state,
+            command.layout,
+            request: views.beginRequest(),
+          )
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);

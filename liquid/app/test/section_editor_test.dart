@@ -395,6 +395,7 @@ void main() {
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         editor.place(section.model.tail());
+        editor.focus.requestFocus();
         type(editor, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', '', 'Next']);
@@ -419,6 +420,7 @@ void main() {
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         editor.place(section.model.tail());
+        editor.focus.requestFocus();
         type(editor, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', 'Monday', 'Next']);

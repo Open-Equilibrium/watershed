@@ -5,6 +5,7 @@ import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 
 typedef Choice<T> = ({T? item});
 
@@ -20,10 +21,12 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Key Function(T?) rowKey,
   bool withNew = false,
   bool Function(T?)? current,
+  Object? request,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
   builder: (_) => _Chooser<T>(
+    request: request,
     dialogKey: dialogKey,
     searchKey: searchKey,
     search: search,
@@ -49,6 +52,7 @@ class _Chooser<T extends Object> extends StatefulWidget {
     required this.icon,
     required this.rowKey,
     this.current,
+    this.request,
   });
 
   final Key dialogKey;
@@ -61,13 +65,30 @@ class _Chooser<T extends Object> extends StatefulWidget {
   final Widget Function(T?) icon;
   final Key Function(T?) rowKey;
   final bool Function(T?)? current;
+  final Object? request;
 
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
 }
 
 class _ChooserState<T extends Object> extends State<_Chooser<T>> {
+  final _search = FocusNode(debugLabel: 'Chooser search');
   var _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _search);
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +129,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                         ),
                         child: TextField(
                           key: widget.searchKey,
-                          autofocus: true,
+                          focusNode: _search,
                           onChanged: (text) => setState(() => _query = text),
                           style: const TextStyle(fontSize: WsMetrics.fsCompact),
                           decoration: InputDecoration(

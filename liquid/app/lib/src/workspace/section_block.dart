@@ -25,6 +25,7 @@ import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 typedef _Write = Future<void> Function(String block, String view);
@@ -188,10 +189,14 @@ class SectionBlockState extends State<SectionBlock>
     if (!model.same(answer.section)) model.load(answer.section);
     if (_wanted case final wanted? when wanted.offset <= _length) {
       _wanted = null;
-      widget.views.focusFor(
-        wanted.request,
-        () => editor?.place(model.at(wanted.offset)),
-      );
+      final editor = this.editor;
+      if (editor != null) {
+        focusAfterWait(
+          wanted.request,
+          editor.focus,
+          then: () => editor.place(model.at(wanted.offset)),
+        );
+      }
     }
     if (_valueAt case final at?) {
       _valueAt = null;
@@ -227,7 +232,11 @@ class SectionBlockState extends State<SectionBlock>
   Future<void> tailParagraph(Object request) async {
     final editor = this.editor;
     if (editor != null) {
-      widget.views.focusFor(request, () => editor.place(model.tail()));
+      focusAfterWait(
+        request,
+        editor.focus,
+        then: () => editor.place(model.tail()),
+      );
       return;
     }
     _then((block, view) => widget.views.tailParagraph(block, view, request));
@@ -304,9 +313,10 @@ class SectionBlockState extends State<SectionBlock>
     final editor = this.editor;
     if (editor == null) return;
     widget.views.caret.value = null;
-    widget.views.focusFor(
+    focusAfterWait(
       caret.request,
-      () => editor.place(
+      editor.focus,
+      then: () => editor.place(
         caret.offset > _length
             ? model.end(model.paras.length - 1)
             : model.at(caret.offset),
@@ -641,7 +651,7 @@ class SectionBlockState extends State<SectionBlock>
             ),
             const [],
           );
-          if (views.isCurrent(request)) views.focusBoard.value = added.view;
+          views.focusBoard.value = (view: added.view, request: request);
         });
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
         final kind = choice.block == BridgeBlockKind.chart
@@ -654,7 +664,12 @@ class SectionBlockState extends State<SectionBlock>
           );
         });
       case BridgeBlockKind.app:
-        final app = await pickApp(context, _state, page: _page);
+        final app = await pickApp(
+          context,
+          _state,
+          page: _page,
+          request: views.beginRequest(),
+        );
         if (app == null || !mounted) return;
         return _insert(para, (after) async {
           await views.write(
@@ -672,7 +687,12 @@ class SectionBlockState extends State<SectionBlock>
     }
     TableChoice? picked;
     if (choice.block == BridgeBlockKind.database) {
-      picked = await pickTable(context, _state, choice.layout);
+      picked = await pickTable(
+        context,
+        _state,
+        choice.layout,
+        request: views.beginRequest(),
+      );
       if (picked == null || !mounted) return;
     }
     final request = views.beginRequest();
@@ -840,14 +860,18 @@ class SectionBlockState extends State<SectionBlock>
     });
   }
 
-  void _formulaAt(Pos at, Rect rect) =>
-      unawaited(_openFormula(_FormulaEdit(at: at, rect: rect)));
+  void _formulaAt(Pos at, Rect rect) => unawaited(
+    _openFormula(
+      _FormulaEdit(at: at, rect: rect, request: widget.views.beginRequest()),
+    ),
+  );
 
   void _editFormula(ValueRun run, Rect rect) => unawaited(
     _openFormula(
       _FormulaEdit(
         at: (para: run.para, offset: run.start),
         rect: rect,
+        request: widget.views.beginRequest(),
         run: run,
       ),
     ),
@@ -913,7 +937,15 @@ class SectionBlockState extends State<SectionBlock>
     unawaited(Links.browse(url));
   }
 
-  void _jump(int para) => editor?.place((para: para, offset: 0));
+  void _jump(int para) {
+    final editor = this.editor;
+    if (editor == null) return;
+    focusAfterWait(
+      widget.views.beginRequest(),
+      editor.focus,
+      then: () => editor.place((para: para, offset: 0)),
+    );
+  }
 
   void _toggleToDo() {
     final editor = this.editor;
@@ -938,6 +970,7 @@ class SectionBlockState extends State<SectionBlock>
       key: _editor,
       model: model,
       focusNode: _focus,
+      beginRequest: () => widget.views.beginRequest(),
       placeholder: widget.placeholder,
       onMove: _moved,
       onLeave: _leave,
@@ -1007,10 +1040,16 @@ class SectionBlockState extends State<SectionBlock>
 }
 
 class _FormulaEdit {
-  const _FormulaEdit({required this.at, required this.rect, this.run});
+  const _FormulaEdit({
+    required this.at,
+    required this.rect,
+    required this.request,
+    this.run,
+  });
 
   final Pos at;
   final Rect rect;
+  final Object request;
   final ValueRun? run;
 }
 
@@ -1044,6 +1083,7 @@ class _FormulaCard extends StatelessWidget {
       ),
       child: FormulaField(
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
+        focusRequest: edit.request,
         formula: formula,
         names: tokenNames(
           formula,

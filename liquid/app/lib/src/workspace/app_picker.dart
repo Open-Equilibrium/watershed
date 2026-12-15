@@ -13,6 +13,7 @@ Future<BridgeAppEntry?> pickApp(
   BuildContext context,
   WorkspaceState state, {
   required String page,
+  Object? request,
 }) async {
   final choice = await chooseOne<BridgeAppEntry>(
     context,
@@ -22,6 +23,7 @@ Future<BridgeAppEntry?> pickApp(
     none: 'No Apps yet',
     items: state.apps.value,
     withNew: state.askLiquid != null,
+    request: request,
     label: (app) => app == null
         ? 'New App…'
         : app.name.isEmpty

@@ -151,6 +151,7 @@ extension _TableBlockEdits on _TableBlockState {
 
   void _togglePanel() {
     if (_panel.isShowing) return _panel.hide();
+    _panelRequest = widget.views.beginRequest();
     _fieldMenus.close();
     _panelOpened++;
     final box = _plusKey.currentContext?.findRenderObject();
