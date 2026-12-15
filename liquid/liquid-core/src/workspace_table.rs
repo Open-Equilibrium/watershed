@@ -157,13 +157,10 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn migrate_database_blocks(
-        &mut self,
-        page: &PageId,
-    ) -> Result<Vec<(BlockId, Vec<u8>)>, Error> {
+    pub(crate) fn migrate_database_blocks(&mut self, page: &PageId) -> Result<Written, Error> {
         let legacy = legacy_databases(self.page_doc(page)?);
         let area = self.area_of(page)?;
-        let mut migrated = Vec::new();
+        let mut written = Written::default();
         for (view, block, name) in legacy {
             let table = BlockId::new()?;
             let mut doc = model::document(&self.device);
@@ -188,9 +185,9 @@ impl<S: Store> Workspace<S> {
             tab::start(page_doc, &shown, &view, &TabSetup::of(Layout::Table))?;
             let blocks = model::child(page_doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
             page_doc.delete(&blocks, block.as_str())?;
-            migrated.push((table, doc.save()));
+            written.new.push((Document::Table(table), doc));
         }
-        Ok(migrated)
+        Ok(written)
     }
 
     pub(crate) fn write_create_table(

@@ -233,8 +233,6 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
-        let mut writes = Vec::new();
-        let mut workspace_changed = false;
         let mut complete = true;
         for area in self.areas()? {
             for page in self.pages(&area.id)? {
@@ -242,37 +240,38 @@ impl<S: Store> Workspace<S> {
                     complete = false;
                     continue;
                 }
-                let tables = self.migrate_database_blocks(&page.id)?;
-                let converted = !tables.is_empty();
-                let doc = self.page_doc(&page.id)?;
-                let migrated = section::migrate_page(doc)?;
-                if converted || !migrated.is_empty() {
-                    writes.push(Write::Replace {
-                        document: Document::Page(page.id.clone()),
-                        snapshot: doc.save(),
-                    });
+                if self.migrate_page_values(&page.id).is_err() {
+                    self.docs.clear();
+                    complete = false;
                 }
-                for (table, snapshot) in tables {
-                    writes.push(Write::Replace {
-                        document: Document::Table(table),
-                        snapshot,
-                    });
-                }
-                for block in &migrated {
-                    workspace_changed |= self.register_section(&page.id, block)?;
-                }
-                workspace_changed |= converted;
                 self.close_page(&page.id);
             }
         }
-        if workspace_changed {
+        Ok(complete)
+    }
+
+    fn migrate_page_values(&mut self, page: &PageId) -> Result<(), Error> {
+        let mut written = self.migrate_database_blocks(page)?;
+        let migrated = section::migrate_page(self.page_doc(page)?)?;
+        if written.new.is_empty() && migrated.is_empty() {
+            return Ok(());
+        }
+        for block in &migrated {
+            self.register_section(page, block)?;
+        }
+        written = written.also(vec![Document::Page(page.clone()), Document::Workspace]);
+        let mut writes = Vec::new();
+        for (document, mut doc) in written.new {
             writes.push(Write::Replace {
-                document: Document::Workspace,
-                snapshot: self.doc(&Document::Workspace)?.save(),
+                document,
+                snapshot: doc.save(),
             });
         }
-        self.store.migrate(&writes)?;
-        Ok(complete)
+        for document in written.touched {
+            let snapshot = self.doc(&document)?.save();
+            writes.push(Write::Replace { document, snapshot });
+        }
+        self.store.migrate(&writes)
     }
 
     pub(crate) fn refresh_section_values(
