@@ -156,6 +156,24 @@ void main() {
     expectOne(find.text('Summarize the news.'));
   });
 
+  testWidgets('a rename retitles the open thread in its header at once', (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    final header = find.byKey(const Key('session-header'));
+    expectOne(find.descendant(of: header, matching: find.text('Session')));
+
+    project.agentList = [
+      agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+    ];
+    project.session.sessionTitle = 'Avalon';
+    project.session.emit(event(BridgeEventKind.agentChanged, 0));
+    await tester.pumpAndSettle();
+
+    expectOne(find.descendant(of: header, matching: find.text('Avalon')));
+    expectNone(find.descendant(of: header, matching: find.text('Session')));
+  });
+
   testWidgets('the agent row menu renames the agent and changes its icon', (
     tester,
   ) async {

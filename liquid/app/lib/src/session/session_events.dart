@@ -139,6 +139,7 @@ extension SessionEvents on SessionState {
   void _apply(BridgeEvent event) {
     if (event.kind == BridgeEventKind.agentChanged) {
       unawaited(agents.agentChanged());
+      unawaited(_readTitle());
       return;
     }
     if (event.kind == BridgeEventKind.fellBehind ||
@@ -222,6 +223,18 @@ extension SessionEvents on SessionState {
       }
     } on Object catch (error) {
       notify(NoticeLevel.warning, 'Could not read the turns: $error');
+    }
+  }
+
+  Future<void> _readTitle() async {
+    final session = _session;
+    final generation = _generation;
+    if (session == null) return;
+    try {
+      final title = await session.title();
+      if (generation == _generation) sessionTitle.value = title;
+    } on Object catch (error) {
+      notify(NoticeLevel.warning, 'Could not read the title: $error');
     }
   }
 
