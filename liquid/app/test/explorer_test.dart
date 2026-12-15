@@ -100,6 +100,29 @@ void main() {
     expect(storedTitle(), 'Porto');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('a Page read that answers an earlier rename does not replace a '
+      'title typed since', (tester) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    await typeTitle(tester, 'A');
+    await typeTitle(tester, 'AB');
+
+    final area = kit.fake.areas.single.id;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: pageId(),
+        title: 'A',
+        icon: '',
+        template: false,
+        protected: false,
+      ),
+    ];
+    await kit.workspace.readPages(area);
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'AB');
+  });
+
   testWidgets('the area’s + and ⇧⌘N add Pages, which nest', (tester) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
