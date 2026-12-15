@@ -643,4 +643,37 @@ void main() {
       expect(views.caret.value, isNull);
     },
   );
+
+  testWidgets(
+    'a caret at either end of a Section taller than the viewport stays in view',
+    (tester) async {
+      await kit.show(tester, [
+        TextPart(
+          [for (var line = 0; line < 60; line++) 'line $line'].join('\n'),
+        ),
+      ]);
+      final views = kit.workspace.currentPage.value!;
+      final view = views.at(0)!.id;
+      bool visible(String text) {
+        final shown = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is RichText && widget.text.toPlainText() == text,
+          ),
+        );
+        final bounds = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is CustomScrollView && widget.controller != null,
+          ),
+        );
+        return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+      }
+
+      views.moveCaret(Caret(view, caretEnd));
+      await tester.pumpAndSettle();
+      expect(visible('line 59'), isTrue);
+      views.moveCaret(Caret(view, 0));
+      await tester.pumpAndSettle();
+      expect(visible('line 0'), isTrue);
+    },
+  );
 }

@@ -145,19 +145,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
     final caret = _views.caret.value;
     if (caret == null) return;
     final request = caret.request;
+    bool live() => request != null && _views.isCurrent(request);
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
-      final shown = await _scrollTo(
-        caret.view,
-        () => request != null && _views.isCurrent(request),
-      );
-      if (shown == null || !shown.mounted) return;
-      if (!_inView(shown)) {
-        await Scrollable.ensureVisible(shown, alignment: 0.3);
-      }
+      final shown = await _scrollTo(caret.view, live);
+      if (shown == null || !shown.mounted || !live()) return;
+      if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-      settled = shown.mounted && _inView(shown) ? settled + 1 : 0;
+      if (!mounted || !live()) return;
+      settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
     }
   }
 
@@ -188,16 +184,35 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _ => false,
   };
 
-  bool _inView(BuildContext context) {
+  bool _inView(BuildContext context, String view) {
     final box = context.findRenderObject();
-    final view = RenderAbstractViewport.maybeOf(box) as RenderBox?;
-    if (box is! RenderBox || view == null) return false;
-    if (!box.attached || !box.hasSize || !view.attached || !view.hasSize) {
+    final scroll = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (box is! RenderBox || scroll == null) return false;
+    if (!box.attached || !box.hasSize || !scroll.attached || !scroll.hasSize) {
       return false;
     }
-    final shown = box.localToGlobal(Offset.zero) & box.size;
-    final bounds = view.localToGlobal(Offset.zero) & view.size;
+    final shown = _shownRect(box, view);
+    final bounds = scroll.localToGlobal(Offset.zero) & scroll.size;
     return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+  }
+
+  Rect _shownRect(RenderBox box, String view) =>
+      _views.caretRectOf(view) ?? (box.localToGlobal(Offset.zero) & box.size);
+
+  void _showCaret(BuildContext context, String view) {
+    final box = context.findRenderObject()! as RenderBox;
+    final shown = _shownRect(box, view);
+    final local = box.globalToLocal(shown.topLeft) & shown.size;
+    final offset = RenderAbstractViewport.of(box)
+        .getOffsetToReveal(box, 0.3, rect: local)
+        .offset;
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      math.min(
+        math.max(offset, position.minScrollExtent),
+        position.maxScrollExtent,
+      ),
+    );
   }
 
   double _offsetOf(String view, int index, int count) {

@@ -1072,6 +1072,9 @@ class SectionEditorState extends State<SectionEditor>
         : at;
   }
 
+  Rect? caretRect() =>
+      views[caret.para]?.renderParagraph == null ? null : _caretRect(caret);
+
   Rect _caretRect(Pos at) {
     final view = views[at.para];
     final paragraph = view?.renderParagraph;

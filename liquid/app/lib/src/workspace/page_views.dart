@@ -42,6 +42,10 @@ abstract interface class ParagraphTail {
   Future<void> tailParagraph(Object request);
 }
 
+abstract interface class CaretRect {
+  Rect? caretRect();
+}
+
 const keptViewWindows = 10;
 
 class PageViews extends ChangeNotifier {
@@ -605,6 +609,11 @@ class PageViews extends ChangeNotifier {
 
   GlobalKey keyFor(String view) =>
       _keys.putIfAbsent(view, () => GlobalKey(debugLabel: view));
+
+  Rect? caretRectOf(String view) => switch (keyFor(view).currentState) {
+    final CaretRect block => block.caretRect(),
+    _ => null,
+  };
 
   void adoptKey(String view, GlobalKey key) => _keys[view] = key;
 

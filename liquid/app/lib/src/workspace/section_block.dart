@@ -55,7 +55,7 @@ class SectionBlock extends StatefulWidget {
 
 class SectionBlockState extends State<SectionBlock>
     with AutomaticKeepAliveClientMixin<SectionBlock>
-    implements ParagraphTail {
+    implements ParagraphTail, CaretRect {
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
@@ -219,6 +219,9 @@ class SectionBlockState extends State<SectionBlock>
     _queue.add(write);
     unawaited(_pump());
   }
+
+  @override
+  Rect? caretRect() => editor?.caretRect();
 
   @override
   Future<void> tailParagraph(Object request) async {
