@@ -59,10 +59,6 @@ class AssistantCitation {
   }
 }
 
-/// Locates a selection in the message's rendered text. Offsets count
-/// normalized whitespace, as T3 Code's citations do. A phrase that occurs
-/// more than once is not located: a selection does not say which occurrence
-/// it is.
 AssistantCitation? citationOf({
   required String environmentId,
   required String threadId,
@@ -95,7 +91,6 @@ AssistantCitation? citationOf({
 String assistantCitationLink(AssistantCitation citation) =>
     '[Assistant quote](${_href(citation)})';
 
-/// Splits a sent message into its text and the citations its links carry.
 ({String body, List<AssistantCitation> citations}) splitAssistantCitations(
   String text,
 ) {
