@@ -1015,7 +1015,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 }
 
 #[test]
-fn an_export_names_its_folder_by_the_title_with_its_hidden_characters() {
+fn an_export_names_its_folder_by_the_title_without_its_format_characters() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
@@ -1031,7 +1031,7 @@ fn an_export_names_its_folder_by_the_title_with_its_hidden_characters() {
         .expect("exported");
     assert_eq!(
         folder.file_name().and_then(|name| name.to_str()),
-        Some("Plan\u{200B}x – record 2026-11-15")
+        Some("Planx – record 2026-11-15")
     );
     stop(service);
 }
