@@ -18,6 +18,7 @@ extension SessionEvents on SessionState {
     _requests
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
+    requests.value = _requests.values.toList();
     _setTurns(snapshot.turns);
     _status();
   }
@@ -88,7 +89,13 @@ extension SessionEvents on SessionState {
 
   void _status() {
     request.value = _requests.values.firstOrNull;
-    requests.value = _requests.values.toList();
+    final pending = _requests.values.toList();
+    if (!listEquals(
+      [for (final r in pending) r.id],
+      [for (final r in requests.value) r.id],
+    )) {
+      requests.value = pending;
+    }
     final tasks = items.value.lastWhere(
       (item) => item.kind == BridgeItemKind.taskList,
       orElse: () => ItemView(id: 0, kind: BridgeItemKind.taskList, turn: 0),

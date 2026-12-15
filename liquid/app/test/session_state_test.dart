@@ -141,6 +141,42 @@ void main() {
       },
     );
 
+    test(
+      'a content delta does not republish unchanged pending requests',
+      () async {
+        await open();
+        session.emit(startItem(1, 1, item(1, BridgeItemKind.assistantMessage)));
+        session.emit(
+          event(BridgeEventKind.requestOpened, 2, request: approvalOf('a1')),
+        );
+        await pumpEventQueue();
+        var published = 0;
+        state.requests.addListener(() => published++);
+
+        session.emit(textDelta(3, 'streaming'));
+        await pumpEventQueue();
+        expect(published, 0);
+
+        session.emit(
+          event(BridgeEventKind.requestResolved, 4, requestId: 'a1'),
+        );
+        await pumpEventQueue();
+        expect(published, 1);
+      },
+    );
+
+    test('a snapshot restore republishes the pending requests', () async {
+      session.current = snapshotOf(requests: [approvalOf('a1')]);
+      await open();
+      var published = 0;
+      state.requests.addListener(() => published++);
+
+      session.emit(event(BridgeEventKind.fellBehind, 1));
+      await pumpEventQueue();
+      expect(published, 1);
+      expect(state.requests.value.single.id, 'a1');
+    });
+
     test('a refused model or permission change keeps the old one', () async {
       session.chosen = choiceOf('claude-haiku');
       await open();
