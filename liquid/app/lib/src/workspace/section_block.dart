@@ -613,7 +613,7 @@ class SectionBlockState extends State<SectionBlock> {
           );
         });
       case BridgeBlockKind.app:
-        final app = await pickApp(context, _state);
+        final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
         return _insert(para, (after) async {
           await views.write(

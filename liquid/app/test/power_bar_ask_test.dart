@@ -361,4 +361,22 @@ void main() {
 
     expect(kit.workspace.open.value?.page, 'p1');
   });
+
+  testWidgets('New App… in the App picker starts a Liquid AI thread with the '
+      'Page linked and the draft unsent', (tester) async {
+    final (kit, session, _) = await show(tester);
+    await ask(tester, kit, '/app');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('new app')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project no project')));
+    await tester.pumpAndSettle();
+
+    expect(session.nextBuiltIn.value, isTrue);
+    expect(
+      composerText(tester),
+      '[Habits](liquid://page/p1) Build an App here: ',
+    );
+  });
 }

@@ -372,7 +372,11 @@ class _PowerBarState extends State<PowerBar> {
   }
 
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
-    final app = await pickApp(Navigator.of(context).context, state);
+    final app = await pickApp(
+      Navigator.of(context).context,
+      state,
+      page: views.page,
+    );
     if (app == null) return;
     final after = await _after(views);
     await views.write(

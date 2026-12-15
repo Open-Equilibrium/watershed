@@ -516,6 +516,8 @@ class WorkspaceState {
     _queued.clear();
   }
 
+  void Function(String draft)? askLiquid;
+
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};

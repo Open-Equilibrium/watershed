@@ -229,6 +229,11 @@ class _AgentShellState extends State<AgentShell> {
     }
     widget.workspace?.open.addListener(_pageOpened);
     widget.workspace?.notify = widget.state?.notify;
+    final askState = widget.state;
+    widget.workspace?.askLiquid = askState == null
+        ? null
+        : (draft) =>
+              unawaited(_chooseThread(askState, builtIn: true, draft: draft));
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
