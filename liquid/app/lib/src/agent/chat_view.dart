@@ -22,6 +22,7 @@ import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
 import 'app_embed.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -825,7 +826,7 @@ class ItemTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: WsMetrics.space2,
       children: [
-        for (final cite in split.citations) _CitedQuote(cite),
+        for (final cite in split.citations) CitationChip(cite),
         if (split.body.isNotEmpty)
           SentText(split.body, style: prose, openPage: _openPage),
       ],
@@ -1100,33 +1101,6 @@ class _WorkingRowState extends State<WorkingRow> {
       style: TextStyle(
         color: context.ws.textMuted,
         fontSize: WsMetrics.fsCompact,
-      ),
-    );
-  }
-}
-
-class _CitedQuote extends StatelessWidget {
-  const _CitedQuote(this.cite);
-
-  final AssistantCitation cite;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space3,
-        vertical: WsMetrics.space1,
-      ),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
-      child: Text(
-        cite.label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
       ),
     );
   }
