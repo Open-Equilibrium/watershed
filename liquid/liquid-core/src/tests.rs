@@ -1189,6 +1189,18 @@ fn legacy_databases_keep_their_ids_so_links_and_formulas_still_resolve() {
     assert_eq!(reopened.tables().unwrap().len(), 2);
 }
 
+#[test]
+fn a_migrated_table_is_listed_as_the_linker_of_the_table_it_links_to() {
+    let Legacy {
+        store,
+        places,
+        trips,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    assert_eq!(opened.link_dependents(&places).unwrap(), [trips]);
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();

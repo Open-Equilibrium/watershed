@@ -178,6 +178,8 @@ impl<S: Store> Workspace<S> {
                 table.as_str(),
                 &[(NAME, &name), (AREA, area.as_str()), (SORT, &sort)],
             )?;
+            let (touched, _) = self.link_table(&table, &doc)?;
+            written.touched.extend(touched);
             let page_doc = self.page_doc(page)?;
             let shown = model::live(page_doc, VIEWS, &view).ok_or(Error::NotFound)?;
             page_doc.delete(&shown, BLOCK)?;
@@ -216,19 +218,28 @@ impl<S: Store> Workspace<S> {
             Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
             None => database::create(&mut doc, &table)?,
         }
-        let fields = database::read(&doc, &table)?.map_or_else(Vec::new, |read| read.fields);
-        let (touched, changed) = connection::connect(self, connection::of_table(&table, &fields))?;
-        let targets: Vec<BlockId> = fields
-            .iter()
-            .filter_map(|field| field.link.clone())
-            .collect();
-        link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
+        let (touched, changed) = self.link_table(&table, &doc)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
         written.touched.extend(touched);
         written.changed.extend(changed);
         written.new.push((Document::Table(table.clone()), doc));
         Ok((table, written))
+    }
+
+    fn link_table(
+        &mut self,
+        table: &BlockId,
+        doc: &AutoCommit,
+    ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+        let fields = database::read(doc, table)?.map_or_else(Vec::new, |read| read.fields);
+        let (touched, changed) = connection::connect(self, connection::of_table(table, &fields))?;
+        let targets: Vec<BlockId> = fields
+            .iter()
+            .filter_map(|field| field.link.clone())
+            .collect();
+        link_index::relink(self.doc(&Document::Workspace)?, table, &targets)?;
+        Ok((touched, changed))
     }
 
     pub(crate) fn write_table_field(
