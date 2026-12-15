@@ -92,14 +92,19 @@ void main() {
     matching: finder,
   );
 
-  testWidgets('rows show tokens, time, tool calls and context', (tester) async {
+  testWidgets('the card shows context and one Statistics row, which opens the '
+      'statistics view', (tester) async {
     await show(tester, sessionWith(), settings: contextShown);
 
     expect(inCard(find.text('Context')), findsOneWidget);
     expect(inCard(find.text('68.2 k / 200 k')), findsOneWidget);
-    expect(inCard(find.text('1.85 M')), findsOneWidget);
-    expect(inCard(find.text('14m 32s')), findsOneWidget);
-    expect(inCard(find.textContaining('6 failed · 86')), findsOneWidget);
+    expect(inCard(find.text('1.85 M')), findsNothing);
+    expect(inCard(find.text('14m 32s')), findsNothing);
+    expect(inCard(find.textContaining('6 failed · 86')), findsNothing);
     expect(inCard(find.text('Statistics')), findsOneWidget);
+
+    await tester.tap(inCard(find.text('Statistics')));
+    await tester.pumpAndSettle();
+    expect(state.statisticsOpen.value, isTrue);
   });
 }
