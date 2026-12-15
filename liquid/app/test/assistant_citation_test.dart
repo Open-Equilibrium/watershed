@@ -93,6 +93,84 @@ void main() {
     }
   });
 
+  test('a link that T3 Code rejects stays plain text', () {
+    final long = 'a' * 8001;
+    String link(String path, String query) =>
+        '[Assistant quote](t3-citation://v1/$path?$query)';
+    final links = {
+      'an empty range': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=4&prefix=&suffix=',
+      ),
+      'a blank quote': link(
+        'env-1/thread-1/7',
+        'text=%20%20&start=4&end=17&prefix=&suffix=',
+      ),
+      'a quote over 8000 characters': link(
+        'env-1/thread-1/7',
+        'text=$long&start=0&end=8001&prefix=&suffix=',
+      ),
+      'context over 32 characters': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=17&prefix=${'a' * 33}&suffix=',
+      ),
+      'a comment over 8000 characters': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=17&prefix=&suffix=&comment=$long',
+      ),
+      'a blank thread id': link(
+        'env-1/%20/7',
+        'text=Use&start=4&end=17&prefix=&suffix=',
+      ),
+      'an offset beyond the safe integer range': link(
+        'env-1/thread-1/7',
+        'text=Use&start=0&end=9007199254740992&prefix=&suffix=',
+      ),
+      'a missing key': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=17&prefix=',
+      ),
+      'a repeated key': link(
+        'env-1/thread-1/7',
+        'text=Use&text=Use&start=4&end=17&prefix=&suffix=',
+      ),
+      'an unknown key': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=17&prefix=&suffix=&extra=1',
+      ),
+      'a fragment': link(
+        'env-1/thread-1/7',
+        'text=Use&start=4&end=17&prefix=&suffix=#x',
+      ),
+    };
+    for (final MapEntry(:key, :value) in links.entries) {
+      expect(splitAssistantCitations(value).body, value, reason: key);
+      expect(splitAssistantCitations(value).citations, isEmpty, reason: key);
+      expect(assistantCitationsIn(value), isEmpty, reason: key);
+    }
+  });
+
+  test('a link at T3 Code limits is still a citation', () {
+    final link = assistantCitationLink(
+      AssistantCitation(
+        environmentId: 'env-1',
+        threadId: 'thread-1',
+        messageId: '7',
+        text: 'a' * 8000,
+        start: 0,
+        end: 9007199254740991,
+        prefix: 'p' * 32,
+        suffix: '',
+        comment: 'c' * 8000,
+      ),
+    );
+    final parsed = splitAssistantCitations(link).citations.single;
+    expect(parsed.text, 'a' * 8000);
+    expect(parsed.end, 9007199254740991);
+    expect(parsed.prefix, 'p' * 32);
+    expect(parsed.comment, 'c' * 8000);
+  });
+
   test('a citation is labelled by its first 64 characters', () {
     expect(_cite.label, 'Use the cache');
     const long = AssistantCitation(

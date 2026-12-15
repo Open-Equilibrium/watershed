@@ -4,6 +4,9 @@ const assistantCitationMaxLength = 8000;
 const assistantCitationMaxCommentLength = 8000;
 const _contextLength = 32;
 const _labelLength = 64;
+const _maxIdLength = 4096;
+const _maxSafeInteger = 9007199254740991;
+const _requiredKeys = ['text', 'start', 'end', 'prefix', 'suffix'];
 const _hrefPrefix = 't3-citation://v1/';
 
 final _link = RegExp(r'\[Assistant quote\]\((t3-citation://v1/[^\s)]+)\)');
@@ -140,29 +143,41 @@ String _pathPart(String value) => Uri.encodeComponent(value).replaceAllMapped(
 
 AssistantCitation? _parse(String href) {
   if (!href.startsWith(_hrefPrefix)) return null;
-  final body = href.substring(_hrefPrefix.length);
-  final split = body.indexOf('?');
+  final fragment = href.indexOf('#');
+  if (fragment >= 0 && fragment < href.length - 1) return null;
+  final url = fragment < 0 ? href : href.substring(0, fragment);
+  final split = url.indexOf('?');
   if (split < 0) return null;
   try {
-    final ids = [
-      for (final part in body.substring(0, split).split('/'))
-        Uri.decodeComponent(part),
-    ];
-    final query = Uri.splitQueryString(body.substring(split + 1));
-    if (ids.length != 3 ||
-        const [
-          'text',
-          'start',
-          'end',
-          'prefix',
-          'suffix',
-        ].any((key) => !query.containsKey(key))) {
+    final parts = url.substring(_hrefPrefix.length, split).split('/');
+    final query = <String, String>{};
+    for (final pair in url.substring(split + 1).split('&')) {
+      if (pair.isEmpty) continue;
+      final equals = pair.indexOf('=');
+      final key = Uri.decodeQueryComponent(
+        equals < 0 ? pair : pair.substring(0, equals),
+      );
+      if (query.containsKey(key)) return null;
+      query[key] = Uri.decodeQueryComponent(
+        equals < 0 ? '' : pair.substring(equals + 1),
+      );
+    }
+    if (parts.length != 3 ||
+        !query.keys.every(
+          (key) => key == 'comment' || _requiredKeys.contains(key),
+        ) ||
+        !_requiredKeys.every(query.containsKey)) {
       return null;
     }
+    final ids = [for (final part in parts) Uri.decodeComponent(part).trim()];
     final start = query['start']!;
     final end = query['end']!;
-    if (!_offset.hasMatch(start) || !_offset.hasMatch(end)) return null;
-    return AssistantCitation(
+    if (ids.any((id) => id.isEmpty || id.length > _maxIdLength) ||
+        !_offset.hasMatch(start) ||
+        !_offset.hasMatch(end)) {
+      return null;
+    }
+    final citation = AssistantCitation(
       environmentId: ids[0],
       threadId: ids[1],
       messageId: ids[2],
@@ -173,12 +188,22 @@ AssistantCitation? _parse(String href) {
       suffix: query['suffix']!,
       comment: query['comment'],
     );
+    return _withinSchema(citation) ? citation : null;
   } on FormatException {
     return null;
   } on ArgumentError {
     return null;
   }
 }
+
+bool _withinSchema(AssistantCitation citation) =>
+    citation.end > citation.start &&
+    citation.end <= _maxSafeInteger &&
+    citation.text.trim().isNotEmpty &&
+    citation.text.length <= assistantCitationMaxLength &&
+    (citation.comment?.length ?? 0) <= assistantCitationMaxCommentLength &&
+    citation.prefix.length <= _contextLength &&
+    citation.suffix.length <= _contextLength;
 
 String _normalized(String text) => text.replaceAll(_whitespace, ' ');
 
