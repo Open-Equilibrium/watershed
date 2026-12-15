@@ -54,12 +54,57 @@ class MarkdownView extends StatefulWidget {
 
 class _MarkdownViewState extends State<MarkdownView> {
   final _taps = <TapGestureRecognizer>[];
+  final _body = GlobalKey();
+  final _citeFocus = FocusNode(debugLabel: 'Cite toolbar');
+  OverlayEntry? _toolbar;
   var _selected = '';
+  var _anchor = Offset.zero;
 
   @override
   void dispose() {
+    _dismissToolbar();
+    _citeFocus.dispose();
     _drop();
     super.dispose();
+  }
+
+  void _dismissToolbar() {
+    _toolbar?.remove();
+    _toolbar = null;
+  }
+
+  void _selectionChanged(String? content) {
+    _selected = content ?? '';
+    final region = _body.currentContext
+        ?.findAncestorStateOfType<SelectableRegionState>();
+    if (widget.onCite == null || region == null || _selected.isEmpty) {
+      _dismissToolbar();
+      return;
+    }
+    _anchor = region.contextMenuAnchors.primaryAnchor;
+    if (_toolbar case final toolbar?) {
+      toolbar.markNeedsBuild();
+      return;
+    }
+    _toolbar = OverlayEntry(
+      builder: (_) => _CiteToolbar(
+        anchor: _anchor,
+        tooLong: _selected.length > assistantCitationMaxLength,
+        focus: _citeFocus,
+        onCite: () => _cite(region),
+        onDismiss: _dismissToolbar,
+      ),
+    );
+    Overlay.of(context).insert(_toolbar!);
+  }
+
+  void _cite(SelectableRegionState? region) {
+    final cite = widget.onCite;
+    final selected = _selected;
+    _dismissToolbar();
+    region?.clearSelection();
+    region?.hideToolbar();
+    if (cite != null) cite(selected);
   }
 
   void _drop() {
@@ -83,8 +128,6 @@ class _MarkdownViewState extends State<MarkdownView> {
 
   Widget _selectionMenu(BuildContext context, SelectableRegionState region) {
     final selected = _selected;
-    final cite = widget.onCite;
-    final tooLong = selected.length > assistantCitationMaxLength;
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: region.contextMenuAnchors,
       buttonItems: [
@@ -99,18 +142,6 @@ class _MarkdownViewState extends State<MarkdownView> {
           type: ContextMenuButtonType.selectAll,
           onPressed: () => region.selectAll(SelectionChangedCause.toolbar),
         ),
-        if (cite != null)
-          ContextMenuButtonItem(
-            type: ContextMenuButtonType.custom,
-            label: tooLong ? 'Shorten selection' : 'Cite',
-            onPressed: tooLong
-                ? null
-                : () {
-                    region.clearSelection();
-                    region.hideToolbar();
-                    cite(selected);
-                  },
-          ),
       ],
     );
   }
@@ -137,67 +168,87 @@ class _MarkdownViewState extends State<MarkdownView> {
     }
 
     var task = 0;
-    return SelectionArea(
-      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
-      contextMenuBuilder: _selectionMenu,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final item in items)
-            switch (item.kind) {
-              BridgePastedKind.paragraph => _embedOr(
-                item.paragraph,
-                _line(
-                  context,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent || _toolbar == null) {
+          return KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _dismissToolbar();
+        } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+          _citeFocus.requestFocus();
+        } else {
+          return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: SelectionArea(
+        onSelectionChanged: (content) => _selectionChanged(content?.plainText),
+        contextMenuBuilder: _selectionMenu,
+        child: Column(
+          key: _body,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final item in items)
+              switch (item.kind) {
+                BridgePastedKind.paragraph => _embedOr(
                   item.paragraph,
-                  numberOf(item.paragraph),
-                  switch (item.paragraph.style) {
-                    BridgeTextStyle.todo || BridgeTextStyle.done => task++,
-                    _ => task,
-                  },
+                  _line(
+                    context,
+                    item.paragraph,
+                    numberOf(item.paragraph),
+                    switch (item.paragraph.style) {
+                      BridgeTextStyle.todo || BridgeTextStyle.done => task++,
+                      _ => task,
+                    },
+                  ),
                 ),
-              ),
-              BridgePastedKind.code => _framed(
-                ws,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.chat)
-                      Row(
-                        children: [
-                          Text(
-                            item.language,
-                            style: TextStyle(
-                              color: ws.textMuted,
-                              fontSize: WsMetrics.fsSmall,
+                BridgePastedKind.code => _framed(
+                  ws,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.chat)
+                        Row(
+                          children: [
+                            Text(
+                              item.language,
+                              style: TextStyle(
+                                color: ws.textMuted,
+                                fontSize: WsMetrics.fsSmall,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          GhostButton(
-                            label: 'Copy',
-                            onPressed: () => unawaited(
-                              Clipboard.setData(ClipboardData(text: item.text)),
+                            const Spacer(),
+                            GhostButton(
+                              label: 'Copy',
+                              onPressed: () => unawaited(
+                                Clipboard.setData(
+                                  ClipboardData(text: item.text),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      Text.rich(
+                        highlight(context, item.text, language: item.language),
+                        style: const TextStyle(
+                          fontFamilyFallback: WsMetrics.fontMono,
+                          fontSize: WsMetrics.fsCompact,
+                        ),
                       ),
-                    Text.rich(
-                      highlight(context, item.text, language: item.language),
-                      style: const TextStyle(
-                        fontFamilyFallback: WsMetrics.fontMono,
-                        fontSize: WsMetrics.fsCompact,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              BridgePastedKind.table => _table(ws, item.text),
-              BridgePastedKind.math => _framed(
-                ws,
-                Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
-              ),
-            },
-        ],
+                BridgePastedKind.table => _table(ws, item.text),
+                BridgePastedKind.math => _framed(
+                  ws,
+                  Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
+                ),
+              },
+          ],
+        ),
       ),
     );
   }
@@ -361,4 +412,46 @@ class _MarkdownViewState extends State<MarkdownView> {
       .where((mark) => mark.kind == BridgeMarkKind.link)
       .firstOrNull
       ?.url;
+}
+
+class _CiteToolbar extends StatelessWidget {
+  const _CiteToolbar({
+    required this.anchor,
+    required this.tooLong,
+    required this.focus,
+    required this.onCite,
+    required this.onDismiss,
+  });
+
+  final Offset anchor;
+  final bool tooLong;
+  final FocusNode focus;
+  final VoidCallback onCite;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: anchor.dx,
+    top: anchor.dy - WsMetrics.space6,
+    child: Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.escape) {
+          return KeyEventResult.ignored;
+        }
+        onDismiss();
+        return KeyEventResult.handled;
+      },
+      child: FloatingPanel(
+        padding: const EdgeInsets.all(WsMetrics.space1),
+        child: GhostButton(
+          label: tooLong ? 'Shorten selection' : 'Cite',
+          icon: LucideIcons.textQuote,
+          focusNode: focus,
+          onPressed: tooLong ? () {} : onCite,
+        ),
+      ),
+    ),
+  );
 }
