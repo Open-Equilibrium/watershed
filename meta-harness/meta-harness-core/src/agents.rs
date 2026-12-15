@@ -117,6 +117,7 @@ pub struct AgentChange {
 pub struct Mention {
     pub agent: String,
     pub name: String,
+    pub title: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -786,22 +787,23 @@ pub(crate) fn add_mention(
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     let mut query = db
         .prepare(
-            "SELECT m.agent, COALESCE(p.title, p.name), m.thread, m.message, m.created_ms, p.root, m.text
+            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text
              FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
              WHERE m.source = ?1 ORDER BY m.id",
         )
         .map_err(failed)?;
     let rows = query
         .query_map([source], |row| {
-            let created: i64 = row.get(4)?;
+            let created: i64 = row.get(5)?;
             Ok(Mention {
                 agent: row.get(0)?,
                 name: row.get(1)?,
-                thread: row.get(2)?,
-                message: row.get(3)?,
+                title: row.get(2)?,
+                thread: row.get(3)?,
+                message: row.get(4)?,
                 created_ms: u64::try_from(created).unwrap_or_default(),
-                root: row.get(5)?,
-                text: row.get(6)?,
+                root: row.get(6)?,
+                text: row.get(7)?,
                 answered: false,
                 answer: String::new(),
             })

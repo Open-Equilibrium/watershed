@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
@@ -826,6 +827,45 @@ void main() {
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
   });
 
+  testWidgets('a mention names the agent by its slug in the message and shows '
+      'its display title', (tester) async {
+    await show(
+      tester,
+      agents: [agentOf('news-bot', title: 'Morning Desk', thread: 'thread-7')],
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Fix the move dialog.',
+        ),
+      ],
+      turns: [turnOf(1, startedMs: 1000)],
+      mentions: [
+        BridgeMention(
+          agent: 'agent-news-bot',
+          name: 'news-bot',
+          title: 'Morning Desk',
+          thread: 'thread-7',
+          message: 'msg-1',
+          text: 'is main green?',
+          createdMs: 2000,
+          answered: true,
+          answer: 'Yes, CI passed at 10:12.',
+        ),
+      ],
+    );
+
+    expectOne(find.text('@news-bot is main green?'));
+    expectNone(find.text('@Morning Desk is main green?'));
+    expect(
+      find.descendant(
+        of: find.byType(MentionBlock),
+        matching: find.text('Morning Desk'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a message starting with an agent goes to that agent and shows '
       'its answer', (tester) async {
     await show(
@@ -843,6 +883,7 @@ void main() {
         BridgeMention(
           agent: 'agent-release-watch',
           name: 'release-watch',
+          title: 'release-watch',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',

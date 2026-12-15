@@ -50,6 +50,7 @@ pub struct BridgeAgentChange {
 pub struct BridgeMention {
     pub agent: String,
     pub name: String,
+    pub title: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -237,6 +238,7 @@ fn mention(mention: Mention) -> BridgeMention {
     BridgeMention {
         agent: mention.agent,
         name: visible_name(&mention.name),
+        title: visible_name(&mention.title),
         thread: mention.thread,
         message: mention.message,
         text: visible(&mention.text),

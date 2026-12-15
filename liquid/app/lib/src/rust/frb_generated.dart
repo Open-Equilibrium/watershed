@@ -15006,17 +15006,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMention dco_decode_bridge_mention(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeMention(
       agent: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
-      thread: dco_decode_String(arr[2]),
-      message: dco_decode_String(arr[3]),
-      text: dco_decode_String(arr[4]),
-      createdMs: dco_decode_i_64(arr[5]),
-      answered: dco_decode_bool(arr[6]),
-      answer: dco_decode_String(arr[7]),
+      title: dco_decode_String(arr[2]),
+      thread: dco_decode_String(arr[3]),
+      message: dco_decode_String(arr[4]),
+      text: dco_decode_String(arr[5]),
+      createdMs: dco_decode_i_64(arr[6]),
+      answered: dco_decode_bool(arr[7]),
+      answer: dco_decode_String(arr[8]),
     );
   }
 
@@ -21837,6 +21838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_agent = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
     var var_thread = sse_decode_String(deserializer);
     var var_message = sse_decode_String(deserializer);
     var var_text = sse_decode_String(deserializer);
@@ -21846,6 +21848,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeMention(
       agent: var_agent,
       name: var_name,
+      title: var_title,
       thread: var_thread,
       message: var_message,
       text: var_text,
@@ -30062,6 +30065,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.agent, serializer);
     sse_encode_String(self.name, serializer);
+    sse_encode_String(self.title, serializer);
     sse_encode_String(self.thread, serializer);
     sse_encode_String(self.message, serializer);
     sse_encode_String(self.text, serializer);

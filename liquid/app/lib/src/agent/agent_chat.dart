@@ -328,9 +328,9 @@ class MentionBlock extends StatelessWidget {
           Row(
             spacing: WsMetrics.space2,
             children: [
-              AgentInitial(mention.name[0].toUpperCase()),
+              AgentInitial(mention.title.characters.first.toUpperCase()),
               Text(
-                mention.name,
+                mention.title,
                 style: TextStyle(
                   fontSize: WsMetrics.fsCompact,
                   fontWeight: WsMetrics.fwSemibold,
