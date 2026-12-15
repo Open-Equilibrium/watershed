@@ -265,8 +265,16 @@ class _ChatViewState extends State<ChatView> {
                           ),
                         );
                       }
-                      final row = rows[rows.length - 1 - (index - offset)];
+                      final at = rows.length - 1 - (index - offset);
+                      final row = rows[at];
                       final item = row.first;
+                      final before = at > 0 ? rows[at - 1] : null;
+                      final continuesSteer =
+                          before != null &&
+                          before.length == 1 &&
+                          before.first.kind == BridgeItemKind.userMessage &&
+                          before.first.steer.value != null &&
+                          item.steer.value != null;
                       return Center(
                         key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
@@ -321,6 +329,7 @@ class _ChatViewState extends State<ChatView> {
                                           state: state,
                                           workspace: widget.cards?.workspace,
                                           replyPlace: replies[item.id],
+                                          continuesSteer: continuesSteer,
                                         ),
                                       },
                                     },
@@ -779,12 +788,14 @@ class ItemTile extends StatelessWidget {
     required this.state,
     this.workspace,
     this.replyPlace,
+    this.continuesSteer = false,
   });
 
   final ItemView item;
   final SessionState state;
   final WorkspaceState? workspace;
   final ({bool last, bool alwaysVisible})? replyPlace;
+  final bool continuesSteer;
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
@@ -888,7 +899,8 @@ class ItemTile extends StatelessWidget {
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (item.steer.value case final steer?) _SteerMarker(steer),
+                if (!continuesSteer)
+                  if (item.steer.value case final steer?) _SteerMarker(steer),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Container(

@@ -436,6 +436,42 @@ void main() {
     expectNone(find.text('Steer · waiting to be read'));
   });
 
+  testWidgets('a run of steers shows one Steer marker, on its first message', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(10, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Run it',
+        ),
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: false, promoted: false),
+          ),
+          1,
+          'You okay?',
+        ),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: false, promoted: false),
+          ),
+          1,
+          'Hello?',
+        ),
+      ],
+    );
+    expectOne(find.text('Steer'));
+  });
+
   testWidgets('a system notice reads as the agent\'s notice, and a warning '
       'is shown as one', (tester) async {
     await show(
