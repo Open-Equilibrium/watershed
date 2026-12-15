@@ -142,6 +142,7 @@ class _MenuState extends State<Menu> {
   final _rows = <int, GlobalKey>{};
   final _opened = <int>{};
   int? _highlight;
+  int? _pointed;
 
   List<_Shown> get _shown => [
     for (final (top, entry) in widget.entries.indexed) ...[
@@ -169,8 +170,11 @@ class _MenuState extends State<Menu> {
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
     if (widget.highlight case final index? when index != old.highlight) {
-      _reveal(index);
+      if (index != _pointed) {
+        _reveal(index, down: index > (old.highlight ?? -1));
+      }
     }
+    _pointed = null;
     final last = _shown.length - 1;
     if (_highlight case final at? when at > last) {
       _highlight = last < 0 ? null : last;
@@ -213,15 +217,30 @@ class _MenuState extends State<Menu> {
     widget.onHighlight?.call(index);
   }
 
-  void _reveal(int index) => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final context = _rows[index]?.currentContext;
-    if (mounted && context != null) Scrollable.ensureVisible(context);
-  });
+  void _hover(int index) {
+    if (index == _at) return;
+    _pointed = index;
+    _highlightAt(index);
+  }
+
+  void _reveal(int index, {required bool down}) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = _rows[index]?.currentContext;
+        if (mounted && context != null) {
+          Scrollable.ensureVisible(
+            context,
+            alignmentPolicy: down
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+                : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          );
+        }
+      });
 
   void _move(int? index) {
     if (index == null) return;
+    final down = index > (_at ?? -1);
     _highlightAt(index);
-    _reveal(index);
+    _reveal(index, down: down);
   }
 
   int? _flatOf(int top) =>
@@ -309,7 +328,7 @@ class _MenuState extends State<Menu> {
     final reason = row.disabledReason;
     final shown = MouseRegion(
       onEnter: (_) {
-        if (_actionable(index)) _highlightAt(index);
+        if (_actionable(index)) _hover(index);
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
