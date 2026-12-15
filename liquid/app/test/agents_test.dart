@@ -342,6 +342,18 @@ void main() {
     ]);
   });
 
+  testWidgets('selecting New agent again keeps the open New agent page with '
+      'its typed text and its Back destination', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await typeInComposer(tester, 'Triage new issues.');
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expect(composerText(tester), 'Triage new issues.');
+
+    await tap(tester, find.byKey(const Key('new agent back')));
+    expect(project.calls.last, 'open thread-1');
+  });
+
   testWidgets('a creation from an open thread keeps the draft of that thread '
       'for when it is opened again, and the new agent starts with an empty '
       'composer', (tester) async {

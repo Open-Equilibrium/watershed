@@ -102,6 +102,7 @@ class AgentsState {
   bool get creating => _creating;
 
   Future<void> compose() async {
+    if (composing.value) return;
     final thread = _state.session?.id;
     final root = _state.sessionRoot;
     _composeFrom = thread;
