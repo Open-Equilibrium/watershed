@@ -248,7 +248,10 @@ impl Host {
             &link,
             id,
             Waiter::Call(answer),
-            &api::Request::Call { id, call },
+            &api::Request::Call {
+                id,
+                call: Box::new(call),
+            },
         )?;
         let _waiter = WaiterGuard {
             link: link.clone(),

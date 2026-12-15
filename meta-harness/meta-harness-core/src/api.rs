@@ -573,7 +573,7 @@ pub(crate) enum Stream {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub(crate) enum Request {
-    Call { id: u64, call: Call },
+    Call { id: u64, call: Box<Call> },
     Stream { id: u64, stream: Stream },
     Cancel { cancel: u64 },
     Credit { credit: u64 },
