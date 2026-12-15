@@ -26,6 +26,7 @@ pub enum ItemDetail {
     Tasks { steps: Vec<TaskStep> },
     Routine { task: String },
     Opening { handoff: bool },
+    Message { message_id: String },
     HtmlRender(HtmlRender),
     Sent { text: String },
     Request { request: RequestId },

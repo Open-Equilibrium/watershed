@@ -825,11 +825,12 @@ class ItemTile extends StatelessWidget {
   Future<void> _citeSelection(String selected) async {
     final thread = state.session?.id;
     final host = state.hostOf(state.sessionAddress);
-    if (thread == null || host == null) return;
+    final message = item.messageId;
+    if (thread == null || host == null || message == null) return;
     final cite = citationOf(
       environmentId: await host.environmentId(),
       threadId: thread,
-      messageId: '${item.id}',
+      messageId: message,
       source: chatMarkdownPlainText(item.text.value),
       selected: selected,
     );

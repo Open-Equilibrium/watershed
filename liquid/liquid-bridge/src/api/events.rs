@@ -53,6 +53,7 @@ pub struct BridgeItem {
     pub failed: bool,
     pub stopped: bool,
     pub request_id: Option<String>,
+    pub message_id: Option<String>,
     pub duration_ms: Option<i64>,
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,

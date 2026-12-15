@@ -129,6 +129,7 @@ fn message(item: &ChatItem) -> Option<Message> {
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
+        | ItemDetail::Message { .. }
         | ItemDetail::HtmlRender(_)
         | ItemDetail::Sent { .. }
         | ItemDetail::Request { .. }

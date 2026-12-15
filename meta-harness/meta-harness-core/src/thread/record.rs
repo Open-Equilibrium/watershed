@@ -195,6 +195,14 @@ fn opening(item: &Value) -> Option<u64> {
     crate::agents::opening_generation(item["messageId"].as_str()?)
 }
 
+fn assistant_detail(item: &Value) -> ItemDetail {
+    item["messageId"]
+        .as_str()
+        .map_or(ItemDetail::None, |id| ItemDetail::Message {
+            message_id: id.to_owned(),
+        })
+}
+
 fn message_detail(item: &Value) -> ItemDetail {
     if let Some(task) = item["scheduledTaskId"].as_str() {
         ItemDetail::Routine {
@@ -348,7 +356,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     };
     Some(match item["type"].as_str()? {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
-        "assistant_message" => (ItemKind::AssistantMessage, ItemDetail::None),
+        "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
         "command_execution" => (
             ItemKind::CommandExecution,

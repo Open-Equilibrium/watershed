@@ -81,6 +81,7 @@ fn item(
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
+        | ItemDetail::Message { .. }
         | ItemDetail::HtmlRender(_)
         | ItemDetail::Request { .. }
         | ItemDetail::Steer { .. }
@@ -140,6 +141,10 @@ fn item(
         stopped: status == Some(ItemStatus::Stopped),
         request_id: match detail {
             ItemDetail::Request { request } => Some(request.0.clone()),
+            _ => None,
+        },
+        message_id: match detail {
+            ItemDetail::Message { message_id } => Some(message_id.clone()),
             _ => None,
         },
         warning: matches!(detail, ItemDetail::Notice { warning: true }),

@@ -1468,6 +1468,47 @@ void main() {
     ]);
   });
 
+  testWidgets('a reply is cited by the message id T3 Code knows it by', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-42',
+          ),
+          1,
+          'Use the cache first.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    final composer = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!
+        .text;
+    expect(
+      assistantCitationsIn(composer).map((cite) => cite.citation.messageId),
+      ['msg-42'],
+    );
+  });
+
   testWidgets('a cited quote puts its link at the caret', (tester) async {
     await show(tester);
     await typeInComposer(tester, 'Why slow?  ');

@@ -14568,8 +14568,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeItem dco_decode_bridge_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return BridgeItem(
       id: dco_decode_i_64(arr[0]),
       kind: dco_decode_bridge_item_kind(arr[1]),
@@ -14579,14 +14579,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       failed: dco_decode_bool(arr[5]),
       stopped: dco_decode_bool(arr[6]),
       requestId: dco_decode_opt_String(arr[7]),
-      durationMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
-      steps: dco_decode_list_bridge_task_step(arr[9]),
-      routine: dco_decode_opt_String(arr[10]),
-      opening: dco_decode_bridge_opening(arr[11]),
-      render: dco_decode_opt_box_autoadd_bridge_html_render(arr[12]),
-      sent: dco_decode_opt_String(arr[13]),
-      steer: dco_decode_opt_box_autoadd_bridge_steer(arr[14]),
-      warning: dco_decode_bool(arr[15]),
+      messageId: dco_decode_opt_String(arr[8]),
+      durationMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      steps: dco_decode_list_bridge_task_step(arr[10]),
+      routine: dco_decode_opt_String(arr[11]),
+      opening: dco_decode_bridge_opening(arr[12]),
+      render: dco_decode_opt_box_autoadd_bridge_html_render(arr[13]),
+      sent: dco_decode_opt_String(arr[14]),
+      steer: dco_decode_opt_box_autoadd_bridge_steer(arr[15]),
+      warning: dco_decode_bool(arr[16]),
     );
   }
 
@@ -21406,6 +21407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_failed = sse_decode_bool(deserializer);
     var var_stopped = sse_decode_bool(deserializer);
     var var_requestId = sse_decode_opt_String(deserializer);
+    var var_messageId = sse_decode_opt_String(deserializer);
     var var_durationMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_steps = sse_decode_list_bridge_task_step(deserializer);
     var var_routine = sse_decode_opt_String(deserializer);
@@ -21425,6 +21427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       failed: var_failed,
       stopped: var_stopped,
       requestId: var_requestId,
+      messageId: var_messageId,
       durationMs: var_durationMs,
       steps: var_steps,
       routine: var_routine,
@@ -29759,6 +29762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.failed, serializer);
     sse_encode_bool(self.stopped, serializer);
     sse_encode_opt_String(self.requestId, serializer);
+    sse_encode_opt_String(self.messageId, serializer);
     sse_encode_opt_box_autoadd_i_64(self.durationMs, serializer);
     sse_encode_list_bridge_task_step(self.steps, serializer);
     sse_encode_opt_String(self.routine, serializer);

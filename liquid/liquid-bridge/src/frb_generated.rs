@@ -16884,6 +16884,7 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_failed = <bool>::sse_decode(deserializer);
         let mut var_stopped = <bool>::sse_decode(deserializer);
         let mut var_requestId = <Option<String>>::sse_decode(deserializer);
+        let mut var_messageId = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_steps = <Vec<crate::api::events::BridgeTaskStep>>::sse_decode(deserializer);
         let mut var_routine = <Option<String>>::sse_decode(deserializer);
@@ -16902,6 +16903,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             failed: var_failed,
             stopped: var_stopped,
             request_id: var_requestId,
+            message_id: var_messageId,
             duration_ms: var_durationMs,
             steps: var_steps,
             routine: var_routine,
@@ -27809,6 +27811,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.failed.into_into_dart().into_dart(),
             self.stopped.into_into_dart().into_dart(),
             self.request_id.into_into_dart().into_dart(),
+            self.message_id.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.steps.into_into_dart().into_dart(),
             self.routine.into_into_dart().into_dart(),
@@ -34371,6 +34374,7 @@ impl SseEncode for crate::api::events::BridgeItem {
         <bool>::sse_encode(self.failed, serializer);
         <bool>::sse_encode(self.stopped, serializer);
         <Option<String>>::sse_encode(self.request_id, serializer);
+        <Option<String>>::sse_encode(self.message_id, serializer);
         <Option<i64>>::sse_encode(self.duration_ms, serializer);
         <Vec<crate::api::events::BridgeTaskStep>>::sse_encode(self.steps, serializer);
         <Option<String>>::sse_encode(self.routine, serializer);

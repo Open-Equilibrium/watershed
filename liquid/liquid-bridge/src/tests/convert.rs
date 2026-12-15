@@ -775,3 +775,20 @@ fn a_system_notice_crosses_as_a_notice_entry_that_says_whether_it_warns() {
     assert_eq!(item.kind, BridgeItemKind::SystemNotice);
     assert!(item.warning);
 }
+
+#[test]
+fn an_assistant_message_crosses_with_the_message_id_t3_cites_it_by() {
+    let started = sequenced(
+        8,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(6),
+            kind: ItemKind::AssistantMessage,
+            detail: ItemDetail::Message {
+                message_id: "msg-42".to_owned(),
+            },
+        },
+    );
+    let item = started.item.expect("the message item");
+    assert_eq!(item.message_id.as_deref(), Some("msg-42"));
+}

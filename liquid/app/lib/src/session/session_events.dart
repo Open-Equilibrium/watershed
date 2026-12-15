@@ -45,6 +45,7 @@ extension SessionEvents on SessionState {
           target: item.target,
           routine: item.routine,
           requestId: item.requestId,
+          messageId: item.messageId,
           warning: item.warning,
           opening: item.opening,
         )

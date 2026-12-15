@@ -481,6 +481,27 @@ async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
 }
 
 #[tokio::test]
+async fn an_assistant_message_names_the_message_t3_cites_it_by() {
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [
+                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed",
+                    "messageId": "msg-42", "text": "Hi"},
+            ],
+        })),
+        5,
+    )
+    .await;
+    assert_eq!(
+        thread.snapshot().transcript[0].detail,
+        ItemDetail::Message {
+            message_id: "msg-42".to_owned()
+        }
+    );
+}
+
+#[tokio::test]
 async fn a_steer_says_whether_the_agent_has_read_it() {
     let (fake, thread) = follow(
         projection(json!({
