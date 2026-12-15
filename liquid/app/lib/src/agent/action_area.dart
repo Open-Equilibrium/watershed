@@ -55,7 +55,7 @@ class ActionArea extends StatefulWidget {
   final TextEditingController composer;
   final FocusNode? composerFocus;
 
-  final VoidCallback onSent;
+  final VoidCallback Function() onSent;
 
   final ChatSettingsController? chatSettings;
 
@@ -220,7 +220,7 @@ class Composer extends StatefulWidget {
   final SessionState state;
   final TextEditingController controller;
   final FocusNode? focusNode;
-  final VoidCallback onSent;
+  final VoidCallback Function() onSent;
 
   final ChatSettingsController? chatSettings;
 
@@ -538,8 +538,7 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final draft = widget.controller.value;
-    widget.onSent();
+    final restore = widget.onSent();
     final target = _editing;
     final editing = widget.state.queued.value
         .where((turn) => turn.number == target?.number)
@@ -553,7 +552,7 @@ class _ComposerState extends State<Composer> {
         _deliver(
           text,
           steer: steer,
-          draft: draft,
+          restore: restore,
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
@@ -580,7 +579,7 @@ class _ComposerState extends State<Composer> {
   Future<void> _deliver(
     String text, {
     required bool steer,
-    required TextEditingValue draft,
+    required VoidCallback restore,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
@@ -609,15 +608,7 @@ class _ComposerState extends State<Composer> {
     final stillThere =
         attempt == null || attempt == widget.state.agents.composeAttempt;
     if (sent || !mounted || !stillThere) return;
-    final typed = widget.controller.text;
-    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
-    writeText(
-      widget.controller,
-      TextEditingValue(
-        text: kept,
-        selection: TextSelection.collapsed(offset: kept.length),
-      ),
-    );
+    restore();
   }
 
   void _sendInNewThread(SessionState state) {
@@ -632,15 +623,15 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final draft = widget.controller.value;
-    widget.onSent();
+    final restore = widget.onSent();
     state.chooseStartRoot(
       state.isNoProjectRoot(root) ? null : root,
       address: state.sessionAddress,
     );
     unawaited(
       state.newSession().then(
-        (_) => _deliver(text, steer: false, draft: draft, attachments: files),
+        (_) =>
+            _deliver(text, steer: false, restore: restore, attachments: files),
       ),
     );
   }

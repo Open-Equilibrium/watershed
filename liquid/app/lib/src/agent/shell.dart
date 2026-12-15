@@ -137,10 +137,14 @@ class AgentShell extends StatefulWidget {
   State<AgentShell> createState() => _AgentShellState();
 }
 
+typedef _DraftKey = ({String? thread, bool newAgent});
+
+const _DraftKey _startDraft = (thread: null, newAgent: false);
+
 class _AgentShellState extends State<AgentShell> {
   var _composer = TextEditingController();
-  TextEditingValue? _beforeCompose;
-  final _threadDrafts = <String?, TextEditingValue>{};
+  final _drafts = <_DraftKey, TextEditingValue>{};
+  _DraftKey _draftKey = _startDraft;
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
@@ -222,9 +226,10 @@ class _AgentShellState extends State<AgentShell> {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
+      _draftKey = _keyOf(state);
       state.draft.addListener(_applyDraft);
-      state.agents.composing.addListener(_composingChanged);
-      state.threadId.addListener(_threadChanged);
+      state.agents.composing.addListener(_draftKeyChanged);
+      state.threadId.addListener(_draftKeyChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
@@ -301,7 +306,12 @@ class _AgentShellState extends State<AgentShell> {
     if (writeText(_composer, value)) setState(() => _composerReplaced = true);
   }
 
-  void _sent() => _writeComposer(TextEditingValue.empty);
+  VoidCallback _sent() {
+    final key = _draftKey;
+    final sent = _composer.value;
+    _writeComposer(TextEditingValue.empty);
+    return () => _mergeDraft(key, sent.text);
+  }
 
   void _addToChat(String mention) {
     final text = withMention(_composer.text, mention);
@@ -314,46 +324,44 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.requestFocus();
   }
 
-  void _composingChanged() {
-    final agents = widget.state!.agents;
-    if (agents.composing.value) {
-      _beforeCompose = _composer.value;
-      _writeComposer(TextEditingValue.empty);
-    } else if (_beforeCompose case final before?) {
-      _beforeCompose = null;
-      if (agents.creating) {
-        _threadDrafts[agents.composeFrom] = before;
-      } else {
-        _writeComposer(before);
-      }
+  _DraftKey _keyOf(SessionState state) => state.agents.composing.value
+      ? (thread: null, newAgent: true)
+      : (thread: state.threadId.value, newAgent: false);
+
+  void _draftKeyChanged() {
+    final key = _keyOf(widget.state!);
+    if (key == _draftKey) return;
+    _drafts[_draftKey] = _composer.value;
+    _draftKey = key;
+    _writeComposer(_drafts.remove(key) ?? TextEditingValue.empty);
+  }
+
+  void _mergeDraft(_DraftKey key, String draft) {
+    if (key == _draftKey) {
+      _writeComposer(_merged(_composer.value, draft));
+    } else {
+      _drafts[key] = _merged(_drafts[key] ?? TextEditingValue.empty, draft);
     }
   }
 
-  void _threadChanged() {
-    if (widget.state!.threadId.value case final thread?) _restoreDraft(thread);
-  }
-
-  void _restoreDraft(String? thread) {
-    if (_threadDrafts.remove(thread) case final draft?) _writeComposer(draft);
+  TextEditingValue _merged(TextEditingValue typed, String draft) {
+    final bare = typed.text.trim();
+    final text = bare.isEmpty
+        ? draft
+        : bare == draft.trim()
+        ? typed.text
+        : '$draft\n\n${typed.text}';
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   void _applyDraft() {
     final state = widget.state!;
     final draft = state.draft.value;
     if (draft == null) return;
-    final typed = _composer.text;
-    final bare = typed.trim();
-    final text = bare.isEmpty
-        ? draft
-        : bare == draft.trim()
-        ? typed
-        : '$draft\n\n$typed';
-    _writeComposer(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
+    _mergeDraft(_draftKey, draft);
     state.draft.value = null;
   }
 
@@ -392,8 +400,8 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
-    widget.state?.agents.composing.removeListener(_composingChanged);
-    widget.state?.threadId.removeListener(_threadChanged);
+    widget.state?.agents.composing.removeListener(_draftKeyChanged);
+    widget.state?.threadId.removeListener(_draftKeyChanged);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
@@ -720,8 +728,7 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
-    _restoreDraft(null);
-    if (draft != null && draft.isNotEmpty) state.draft.value = draft;
+    if (draft != null && draft.isNotEmpty) _mergeDraft(_startDraft, draft);
   }
 
   Future<void> _askAgent(
@@ -732,7 +739,7 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _composerFocus.requestFocus();
     if (await state.agents.show(hosted) && draft.isNotEmpty) {
-      state.draft.value = draft;
+      _mergeDraft((thread: hosted.agent.thread, newAgent: false), draft);
     }
   }
 
