@@ -38,8 +38,7 @@ Future<void> renamePage(
   if (title == null || title.trim().isEmpty || title == page.title) return;
   try {
     await state.rename(page.id, title.trim());
-  } on Object catch (error) {
-    state.report('Liquid did not rename this page: $error');
+  } on Object catch (_) {
     if (state.areaOfPage(page.id) case final area?) {
       try {
         await state.readPages(area);

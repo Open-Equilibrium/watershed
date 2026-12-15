@@ -264,4 +264,28 @@ void main() {
     expectOne(inSidebar('Trip'));
     expectNone(inSidebar('Porto'));
   });
+
+  testWidgets('a Page row’s Rename… that the store refuses shows one notice', (
+    tester,
+  ) async {
+    await show(tester);
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    await typeTitle(tester, 'Trip');
+    kit.fake.refuseNext = 1;
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(
+      notices.where((text) => text.startsWith('Liquid did not')),
+      hasLength(1),
+    );
+  });
 }
