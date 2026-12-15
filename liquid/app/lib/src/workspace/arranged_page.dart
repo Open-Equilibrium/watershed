@@ -76,6 +76,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _keep?.cancel();
     _keepHeights();
     _keys.dispose();
+    _views.tileTops.clear();
     super.dispose();
   }
 
@@ -503,6 +504,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
           0.0,
           (most, rect) => math.max(most, rect.bottom),
         );
+        _views.tileTops
+          ..clear()
+          ..addAll({
+            for (final (index, tile) in tiles.indexed)
+              tile.lead.id:
+                  constraints.precedingScrollExtent + rects[index].top,
+          });
         final from = constraints.scrollOffset - 600;
         final to =
             constraints.scrollOffset + constraints.remainingPaintExtent + 600;

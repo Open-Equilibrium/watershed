@@ -152,10 +152,18 @@ class _WorkspacePageState extends State<WorkspacePage> {
       if (_views.keyFor(view).currentContext case final shown?) return shown;
       final index = _views.indexOf(view);
       if (index == null) return null;
-      _scroll.jumpTo(_scroll.position.maxScrollExtent * index / count);
+      _scroll.jumpTo(_offsetOf(view, index, count));
       await WidgetsBinding.instance.endOfFrame;
     }
     return null;
+  }
+
+  double _offsetOf(String view, int index, int count) {
+    final extent = _scroll.position.maxScrollExtent;
+    return switch (_views.tileTops[view]) {
+      final top? => math.min(top, extent),
+      null => extent * index / count,
+    };
   }
 
   @override

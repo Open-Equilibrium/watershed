@@ -108,6 +108,8 @@ class PageViews extends ChangeNotifier {
 
   final selected = ValueNotifier<String?>(null);
 
+  final tileTops = <String, double>{};
+
   final blockRange = ValueNotifier<BlockRange?>(null);
 
   final _blockBoxes = <String, RenderBox>{};
