@@ -237,6 +237,51 @@ void main() {
       await composer.newSession();
       expect(composer.model.value, choiceOf('claude-opus-5-5'));
     });
+
+    test('a saved model is applied only while an available provider still '
+        'offers it; otherwise the host default is', () async {
+      final cases = <(List<BridgeProvider>, BridgeModelChoice)>[
+        (
+          [
+            providerOf(models: [modelOf('claude-opus-5-5', 'Claude Opus 5.5')]),
+          ],
+          choiceOf('claude-opus-5-5'),
+        ),
+        (
+          [
+            BridgeProvider(
+              instance: 'claudeAgent',
+              name: 'Claude',
+              available: false,
+              models: [modelOf('claude-haiku', 'Claude Haiku')],
+            ),
+            BridgeProvider(
+              instance: 'other',
+              name: 'Other',
+              available: true,
+              models: [modelOf('other-model', 'Other model')],
+            ),
+          ],
+          const BridgeModelChoice(
+            instance: 'other',
+            model: 'other-model',
+            optionIds: [],
+            values: [],
+          ),
+        ),
+      ];
+      for (final (providers, expected) in cases) {
+        project.providerList = providers;
+        final composer = SessionState(
+          project,
+          chatSettings: ChatSettingsController(
+            ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+          ),
+        );
+        await composer.loadStart();
+        expect(composer.model.value, expected);
+      }
+    });
   });
 
   group('a citation source', () {

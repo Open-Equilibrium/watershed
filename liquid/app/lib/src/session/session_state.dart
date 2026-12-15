@@ -166,7 +166,12 @@ class SessionState {
   BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
     final choice = defaultModel;
     return choice != null &&
-            offered.any((provider) => provider.instance == choice.instance)
+            offered.any(
+              (provider) =>
+                  provider.available &&
+                  provider.instance == choice.instance &&
+                  provider.models.any((model) => model.id == choice.model),
+            )
         ? choice
         : null;
   }
