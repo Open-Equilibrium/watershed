@@ -379,4 +379,27 @@ void main() {
       '[Habits](liquid://page/p1) Build an App here: ',
     );
   });
+
+  testWidgets('⏎ on a search that matches Apps adds the first matching App, '
+      'not New App…', (tester) async {
+    final (kit, session, _) = await show(tester);
+    kit.fake.apps.addAll(const [
+      BridgeAppEntry(id: 'app-notes', page: 'p1', name: 'Notes'),
+      BridgeAppEntry(id: 'app-notebook', page: 'p1', name: 'Notebook'),
+    ]);
+    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    await ask(tester, kit, '/app');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('app search')), 'note');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(session.nextBuiltIn.value, isFalse);
+    expect(
+      kit.applied(BridgeMutationKind.addAppView).single.block,
+      'app-notes',
+    );
+  });
 }

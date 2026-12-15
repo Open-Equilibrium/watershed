@@ -78,6 +78,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
         if (widget.label(item).toLowerCase().contains(typed)) item,
     ];
     final rows = <T?>[if (widget.withNew) null, ...found];
+    final firstFound = widget.withNew ? 1 : 0;
     return CallbackShortcuts(
       bindings: {escapeKey: () => Navigator.of(context).pop()},
       child: Dialog(
@@ -98,10 +99,9 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                   child: SingleChildScrollView(
                     child: ChoiceList(
                       count: rows.length,
-                      headings: {
-                        if (found.isNotEmpty)
-                          (widget.withNew ? 1 : 0): 'Existing',
-                      },
+                      initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
+                      resetOn: _query,
+                      headings: {if (found.isNotEmpty) firstFound: 'Existing'},
                       header: Padding(
                         padding: const EdgeInsets.only(
                           bottom: WsMetrics.space2,
