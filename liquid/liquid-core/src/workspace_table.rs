@@ -184,7 +184,7 @@ impl<S: Store> Workspace<S> {
             let shown = model::live(page_doc, VIEWS, &view).ok_or(Error::NotFound)?;
             page_doc.delete(&shown, BLOCK)?;
             page_doc.put(&shown, TABLE, table.as_str())?;
-            tab::start(page_doc, &shown, &view, &TabSetup::of(Layout::Table))?;
+            tab::keep(page_doc, &shown, &view)?;
             let blocks = model::child(page_doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
             page_doc.delete(&blocks, block.as_str())?;
             written.new.push((Document::Table(table), doc));

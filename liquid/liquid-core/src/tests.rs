@@ -1201,6 +1201,74 @@ fn a_migrated_table_is_listed_as_the_linker_of_the_table_it_links_to() {
     assert_eq!(opened.link_dependents(&places).unwrap(), [trips]);
 }
 
+#[test]
+fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, ROW_FILTER, ROW_SORT, VIEWS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(amount) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Amount".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let view = model::live(&doc, VIEWS, "trips-view").unwrap();
+    doc.put(
+        &view,
+        ROW_SORT,
+        format!(r#"[{{"field":"{}","descending":true}}]"#, amount.as_str()),
+    )
+    .unwrap();
+    doc.put(
+        &view,
+        ROW_FILTER,
+        format!(
+            r#"[{{"field":"{}","matches":"NotEmpty"}}]"#,
+            amount.as_str()
+        ),
+    )
+    .unwrap();
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].kind, BlockKind::Database);
+    let setup = &views[0].tabs[0].setup;
+    assert_eq!(
+        setup.sorts,
+        vec![crate::Sort {
+            field: amount.clone(),
+            descending: true,
+        }]
+    );
+    assert_eq!(setup.filters.len(), 1);
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();
