@@ -167,7 +167,7 @@ void main() {
     await tester.tap(find.text('news-bot'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Rename…'));
-    await tester.enterText(find.byKey(const Key('agent-text')), 'Avalon');
+    await tester.enterText(find.byKey(const Key('agent-text')), ' Avalon  ');
     await tap(tester, find.text('Rename').last);
     expect(
       project.calls,

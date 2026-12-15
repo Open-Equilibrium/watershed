@@ -20,7 +20,7 @@ Future<void> showRenameAgent(
   final hosted = target ?? agents.open.value;
   if (hosted == null) return;
   final name = hosted.agent.title;
-  final chosen = await showDialog<String>(
+  final typed = await showDialog<String>(
     context: context,
     builder: (_) => _TextDialog(
       title: 'Rename agent',
@@ -29,7 +29,8 @@ Future<void> showRenameAgent(
       hint: 'Up to 40 characters.',
     ),
   );
-  if (chosen != null && chosen != name) {
+  final chosen = typed?.trim();
+  if (chosen != null && chosen.isNotEmpty && chosen != name) {
     await agents.renameOf(hosted, chosen);
   }
 }
