@@ -257,3 +257,15 @@ fn a_store_from_before_display_names_gains_their_columns() {
         ("news-bot", "")
     );
 }
+
+#[test]
+fn a_mention_names_its_agent_by_the_display_name() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    let agent = agents::get(&db, &home, &agent.id).unwrap().unwrap();
+    agents::add_mention(&db, &agent, "source-1", "msg-1", "Hi").unwrap();
+    assert_eq!(agents::mentions(&db, "source-1").unwrap()[0].name, "Avalon");
+}

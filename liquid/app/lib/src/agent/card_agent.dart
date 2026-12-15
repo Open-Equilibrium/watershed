@@ -111,7 +111,7 @@ class _AgentSectionState extends State<AgentSection> {
             ),
             Expanded(
               child: Text(
-                agent.named ? agent.name : 'Not named yet',
+                agent.named ? agent.title : 'Not named yet',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.end,

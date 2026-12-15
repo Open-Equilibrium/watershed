@@ -1130,7 +1130,7 @@ class _AgentShellState extends State<AgentShell> {
                     ),
                     for (final hosted in state.agents.list.value)
                       (
-                        name: hosted.name,
+                        name: hosted.title,
                         icon: LucideIcons.bot,
                         ask: (draft) =>
                             unawaited(_askAgent(state, hosted, draft)),

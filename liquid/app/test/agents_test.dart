@@ -94,6 +94,17 @@ void main() {
     await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
   }
 
+  testWidgets('an agent shows its display name, not its slug, and no earlier '
+      'name', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('agent-3f2a', title: 'Avalon', thread: 'thread-2')],
+    );
+    expectOne(find.text('Avalon'));
+    expectNone(find.text('agent-3f2a'));
+  });
+
   testWidgets('agents are listed above the threads, and their threads only '
       'there', (tester) async {
     await show(
@@ -286,7 +297,7 @@ void main() {
         'permissions=null',
       ),
     );
-    expect(project.agentList.single.name, 'morning-news');
+    expect(project.agentList.single.title, 'morning-news');
 
     await tap(tester, find.byKey(const Key('add-routine')));
     await tap(tester, find.text('Webhook'));

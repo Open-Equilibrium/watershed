@@ -769,7 +769,7 @@ pub(crate) fn add_mention(
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     let mut query = db
         .prepare(
-            "SELECT m.agent, p.name, m.thread, m.message, m.created_ms, p.root, m.text
+            "SELECT m.agent, COALESCE(p.title, p.name), m.thread, m.message, m.created_ms, p.root, m.text
              FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
              WHERE m.source = ?1 ORDER BY m.id",
         )

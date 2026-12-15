@@ -185,6 +185,7 @@ abstract class RustLibApi extends BaseApi {
     required AgentHost that,
     required String name,
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   });
@@ -2057,6 +2058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required AgentHost that,
     required String name,
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) {
@@ -2070,6 +2072,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(name, serializer);
           sse_encode_opt_String(rename, serializer);
+          sse_encode_opt_String(icon, serializer);
           sse_encode_opt_box_autoadd_bridge_model_choice(model, serializer);
           sse_encode_opt_box_autoadd_bridge_permissions(
             permissions,
@@ -2087,7 +2090,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostAgentUpdateConstMeta,
-        argValues: [that, name, rename, model, permissions],
+        argValues: [that, name, rename, icon, model, permissions],
         apiImpl: this,
       ),
     );
@@ -2096,7 +2099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostAgentUpdateConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_agent_update",
-        argNames: ["that", "name", "rename", "model", "permissions"],
+        argNames: ["that", "name", "rename", "icon", "model", "permissions"],
       );
 
   @override
@@ -12801,19 +12804,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAgent dco_decode_bridge_agent(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeAgent(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
-      named: dco_decode_bool(arr[2]),
-      root: dco_decode_String(arr[3]),
-      model: dco_decode_bridge_model_choice(arr[4]),
-      permissions: dco_decode_bridge_permissions(arr[5]),
-      memory: dco_decode_String(arr[6]),
-      thread: dco_decode_String(arr[7]),
-      threads: dco_decode_list_String(arr[8]),
-      nextRunMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      title: dco_decode_String(arr[2]),
+      icon: dco_decode_String(arr[3]),
+      named: dco_decode_bool(arr[4]),
+      root: dco_decode_String(arr[5]),
+      model: dco_decode_bridge_model_choice(arr[6]),
+      permissions: dco_decode_bridge_permissions(arr[7]),
+      memory: dco_decode_String(arr[8]),
+      thread: dco_decode_String(arr[9]),
+      threads: dco_decode_list_String(arr[10]),
+      nextRunMs: dco_decode_opt_box_autoadd_i_64(arr[11]),
     );
   }
 
@@ -19292,6 +19297,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_icon = sse_decode_String(deserializer);
     var var_named = sse_decode_bool(deserializer);
     var var_root = sse_decode_String(deserializer);
     var var_model = sse_decode_bridge_model_choice(deserializer);
@@ -19303,6 +19310,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeAgent(
       id: var_id,
       name: var_name,
+      title: var_title,
+      icon: var_icon,
       named: var_named,
       root: var_root,
       model: var_model,
@@ -28119,6 +28128,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.icon, serializer);
     sse_encode_bool(self.named, serializer);
     sse_encode_String(self.root, serializer);
     sse_encode_bridge_model_choice(self.model, serializer);
@@ -34516,12 +34527,14 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
   Future<BridgeAgent> agentUpdate({
     required String name,
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) => RustLib.instance.api.crateApiSessionAgentHostAgentUpdate(
     that: this,
     name: name,
     rename: rename,
+    icon: icon,
     model: model,
     permissions: permissions,
   );

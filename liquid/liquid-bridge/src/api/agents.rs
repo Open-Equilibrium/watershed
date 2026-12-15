@@ -12,6 +12,8 @@ use crate::threads;
 pub struct BridgeAgent {
     pub id: String,
     pub name: String,
+    pub title: String,
+    pub icon: String,
     pub named: bool,
     pub root: String,
     pub model: BridgeModelChoice,
@@ -108,13 +110,14 @@ impl AgentHost {
         &self,
         name: String,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<BridgeModelChoice>,
         permissions: Option<BridgePermissions>,
     ) -> Result<BridgeAgent, String> {
         let model = model.map(convert::to_model_choice).transpose()?;
         run(self
             .host
-            .agent_update(&name, rename, model, permissions.map(permissions_of)))
+            .agent_update(&name, rename, icon, model, permissions.map(permissions_of)))
         .map(agent)
     }
 
@@ -187,6 +190,8 @@ impl AgentHost {
 fn agent(agent: Agent) -> BridgeAgent {
     BridgeAgent {
         name: visible_name(&agent.name),
+        title: visible_name(&agent.title),
+        icon: agent.icon,
         named: agent.named,
         model: convert::model_choice(&agent.model),
         permissions: match agent.permissions {

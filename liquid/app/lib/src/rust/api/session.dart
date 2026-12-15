@@ -76,6 +76,7 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeAgent> agentUpdate({
     required String name,
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   });

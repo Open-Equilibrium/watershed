@@ -737,6 +737,7 @@ fn wire__crate__api__session__AgentHost_agent_update_impl(
             >>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_rename = <Option<String>>::sse_decode(&mut deserializer);
+            let api_icon = <Option<String>>::sse_decode(&mut deserializer);
             let api_model =
                 <Option<crate::api::session::BridgeModelChoice>>::sse_decode(&mut deserializer);
             let api_permissions =
@@ -762,6 +763,7 @@ fn wire__crate__api__session__AgentHost_agent_update_impl(
                         &*api_that_guard,
                         api_name,
                         api_rename,
+                        api_icon,
                         api_model,
                         api_permissions,
                     )?;
@@ -14483,6 +14485,8 @@ impl SseDecode for crate::api::agents::BridgeAgent {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_icon = <String>::sse_decode(deserializer);
         let mut var_named = <bool>::sse_decode(deserializer);
         let mut var_root = <String>::sse_decode(deserializer);
         let mut var_model = <crate::api::session::BridgeModelChoice>::sse_decode(deserializer);
@@ -14495,6 +14499,8 @@ impl SseDecode for crate::api::agents::BridgeAgent {
         return crate::api::agents::BridgeAgent {
             id: var_id,
             name: var_name,
+            title: var_title,
+            icon: var_icon,
             named: var_named,
             root: var_root,
             model: var_model,
@@ -24626,6 +24632,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::agents::BridgeAgent {
         [
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.icon.into_into_dart().into_dart(),
             self.named.into_into_dart().into_dart(),
             self.root.into_into_dart().into_dart(),
             self.model.into_into_dart().into_dart(),
@@ -32568,6 +32576,8 @@ impl SseEncode for crate::api::agents::BridgeAgent {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.icon, serializer);
         <bool>::sse_encode(self.named, serializer);
         <String>::sse_encode(self.root, serializer);
         <crate::api::session::BridgeModelChoice>::sse_encode(self.model, serializer);

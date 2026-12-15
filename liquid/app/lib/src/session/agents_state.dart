@@ -16,6 +16,8 @@ class HostAgent {
   final BridgeAgent agent;
 
   String get name => agent.name;
+
+  String get title => agent.title;
 }
 
 const mentionPoll = Duration(seconds: 2);

@@ -34,6 +34,8 @@ class BridgeAddedRoutine {
 class BridgeAgent {
   final String id;
   final String name;
+  final String title;
+  final String icon;
   final bool named;
   final String root;
   final BridgeModelChoice model;
@@ -46,6 +48,8 @@ class BridgeAgent {
   const BridgeAgent({
     required this.id,
     required this.name,
+    required this.title,
+    required this.icon,
     required this.named,
     required this.root,
     required this.model,
@@ -60,6 +64,8 @@ class BridgeAgent {
   int get hashCode =>
       id.hashCode ^
       name.hashCode ^
+      title.hashCode ^
+      icon.hashCode ^
       named.hashCode ^
       root.hashCode ^
       model.hashCode ^
@@ -76,6 +82,8 @@ class BridgeAgent {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
+          title == other.title &&
+          icon == other.icon &&
           named == other.named &&
           root == other.root &&
           model == other.model &&

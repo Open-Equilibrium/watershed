@@ -654,6 +654,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<BridgeAgent> agentUpdate(
     String id, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) async {
@@ -664,7 +665,9 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final agent = agentList.firstWhere((agent) => agent.id == id);
     final next = BridgeAgent(
       id: agent.id,
-      name: rename ?? agent.name,
+      name: agent.name,
+      title: rename ?? agent.title,
+      icon: icon ?? agent.icon,
       named: agent.named,
       root: agent.root,
       model: model ?? agent.model,
@@ -736,12 +739,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
 BridgeAgent agentOf(
   String name, {
   bool named = true,
+  String? title,
+  String icon = '',
   String? thread,
   List<String>? threads,
   int? nextRunMs,
 }) => BridgeAgent(
   id: 'agent-$name',
   name: name,
+  title: title ?? name,
+  icon: icon,
   named: named,
   root: '/work/acme-api',
   model: const BridgeModelChoice(

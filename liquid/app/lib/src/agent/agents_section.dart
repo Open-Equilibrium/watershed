@@ -204,9 +204,9 @@ class _AgentRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             child: _Row(
               selected: selected,
-              initial: agent.named ? agent.name[0].toUpperCase() : '?',
+              initial: agent.named ? agent.title[0].toUpperCase() : '?',
               empty: !agent.named,
-              name: agent.named ? agent.name : 'New agent',
+              name: agent.named ? agent.title : 'New agent',
               trailing: Stack(
                 alignment: Alignment.centerRight,
                 children: [

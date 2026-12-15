@@ -146,6 +146,7 @@ abstract interface class HostBackend {
   Future<BridgeAgent> agentUpdate(
     String name, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   });
@@ -525,11 +526,13 @@ class RustHostBackend implements HostBackend {
   Future<BridgeAgent> agentUpdate(
     String name, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) => _host.agentUpdate(
     name: name,
     rename: rename,
+    icon: icon,
     model: model,
     permissions: permissions,
   );

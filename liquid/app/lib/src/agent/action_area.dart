@@ -407,6 +407,7 @@ class _ComposerState extends State<Composer> {
                       hosted != own)
                     (
                       name: hosted.name,
+                      label: hosted.title,
                       detail: 'Agent',
                       kind: MentionKind.agent,
                     ),
@@ -435,6 +436,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: entry.path,
                   detail: entry.directory ? 'Folder' : 'File',
+                  label: null,
                   kind: MentionKind.file,
                 ),
             ]
@@ -461,6 +463,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: skill.name,
                   detail: skill.description,
+                  label: null,
                   kind: MentionKind.skill,
                 ),
           ]
@@ -470,6 +473,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: command.name,
                   detail: command.description,
+                  label: null,
                   kind: MentionKind.command,
                 ),
           ];
@@ -695,7 +699,7 @@ class _ComposerState extends State<Composer> {
                   children: [
                     Expanded(
                       child: Text(
-                        'An earlier thread of ${state.agents.open.value?.name}. '
+                        'An earlier thread of ${state.agents.open.value?.title}. '
                         'It stays as it was.',
                         style: TextStyle(color: ws.textMuted),
                       ),
