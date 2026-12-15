@@ -310,39 +310,42 @@ class PageViews extends ChangeNotifier {
         return;
       }
     }
-    final last = await viewAt(count - 1);
-    if (last == null) return;
-    if (last.kind != BridgeBlockKind.section) {
-      final added = await write(
+    try {
+      final last = await viewAt(count - 1);
+      if (last == null) return;
+      if (last.kind != BridgeBlockKind.section) {
+        final added = await write(
+          mutation(
+            BridgeMutationKind.addSection,
+            page: page,
+            after: last.id,
+            text: '',
+          ),
+          const [],
+        );
+        moveCaret(Caret(added.view!, 0));
+        return;
+      }
+      final paragraphs = (await state.read(
+        query(BridgeQueryKind.section, page: page, block: last.block),
+      )).section;
+      if (paragraphs.lastOrNull?.runs.every((run) => run.text.isEmpty) ??
+          true) {
+        moveCaret(Caret(last.id, caretEnd));
+        return;
+      }
+      final at = await sectionLength(last.block) + 1;
+      await write(
         mutation(
-          BridgeMutationKind.addSection,
+          BridgeMutationKind.editSection,
           page: page,
-          after: last.id,
-          text: '',
+          block: last.block,
+          edits: [edit(BridgeSectionEditKind.split, at: at)],
         ),
-        const [],
+        [last.block],
       );
-      moveCaret(Caret(added.view!, 0));
-      return;
-    }
-    final paragraphs = (await state.read(
-      query(BridgeQueryKind.section, page: page, block: last.block),
-    )).section;
-    if (paragraphs.last.runs.every((run) => run.text.isEmpty)) {
-      moveCaret(Caret(last.id, caretEnd));
-      return;
-    }
-    final at = await sectionLength(last.block) + 1;
-    await write(
-      mutation(
-        BridgeMutationKind.editSection,
-        page: page,
-        block: last.block,
-        edits: [edit(BridgeSectionEditKind.split, at: at)],
-      ),
-      [last.block],
-    );
-    moveCaret(Caret(last.id, at));
+      moveCaret(Caret(last.id, at));
+    } on Object catch (_) {}
   }
 
   final _pending = <String, int>{};

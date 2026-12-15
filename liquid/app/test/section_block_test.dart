@@ -92,6 +92,16 @@ void main() {
     },
   );
 
+  testWidgets('a click below a Page that cannot be written raises no error', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    kit.fake.refuse = 'read-only';
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the caret is as tall as the text and centred on its glyphs', (
     tester,
   ) async {
