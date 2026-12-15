@@ -34,6 +34,25 @@ fn legacy_databases(doc: &AutoCommit) -> Vec<(String, BlockId, String)> {
         .collect()
 }
 
+pub(crate) fn adopt_views(doc: &mut AutoCommit, tables: &[BlockId]) -> Result<(), Error> {
+    for (view, block, _) in legacy_databases(doc) {
+        if tables.contains(&block) {
+            point_view_at_table(doc, &view, &block)?;
+        }
+    }
+    Ok(())
+}
+
+fn point_view_at_table(doc: &mut AutoCommit, view: &str, table: &BlockId) -> Result<(), Error> {
+    let shown = model::live(doc, VIEWS, view).ok_or(Error::NotFound)?;
+    doc.delete(&shown, BLOCK)?;
+    doc.put(&shown, TABLE, table.as_str())?;
+    tab::keep(doc, &shown, view)?;
+    let blocks = model::child(doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
+    doc.delete(&blocks, table.as_str())?;
+    Ok(())
+}
+
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
     let mut written = Written::new(
         Document::Table(table.clone()),
@@ -180,13 +199,7 @@ impl<S: Store> Workspace<S> {
             )?;
             let (touched, _) = self.link_table(&table, &doc)?;
             written.touched.extend(touched);
-            let page_doc = self.page_doc(page)?;
-            let shown = model::live(page_doc, VIEWS, &view).ok_or(Error::NotFound)?;
-            page_doc.delete(&shown, BLOCK)?;
-            page_doc.put(&shown, TABLE, table.as_str())?;
-            tab::keep(page_doc, &shown, &view)?;
-            let blocks = model::child(page_doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
-            page_doc.delete(&blocks, block.as_str())?;
+            point_view_at_table(self.page_doc(page)?, &view, &table)?;
             written.new.push((Document::Table(table), doc));
         }
         Ok(written)

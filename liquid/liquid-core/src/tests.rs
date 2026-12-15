@@ -1269,6 +1269,132 @@ fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
     assert_eq!(setup.filters.len(), 1);
 }
 
+#[test]
+fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_placeholder() {
+    use crate::model::{self, BLOCKS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    copy_database(
+        &mut source,
+        &trips,
+        "Trips",
+        workspace.page_doc(&page).unwrap(),
+        "trips-view",
+        "a0",
+    );
+    let point = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Later".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let mut store = workspace.into_store();
+    store.index(&[], Some(0)).unwrap();
+
+    let mut opened = Workspace::open(store).unwrap();
+    assert_eq!(opened.tables().unwrap().len(), 1);
+    opened
+        .restore(&Actor::Person(PersonId::new("benni")), &page, &point)
+        .unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    let database: Vec<_> = views
+        .iter()
+        .filter(|view| view.kind == BlockKind::Database)
+        .collect();
+    assert_eq!(database.len(), 1);
+    assert_eq!(database[0].block, trips);
+    assert!(model::live(opened.page_doc(&page).unwrap(), BLOCKS, trips.as_str()).is_none());
+}
+
+#[test]
+fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_view() {
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, NAME, SORT, TABLE, VIEWS};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let Created::Table(trips) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let doc = workspace.page_doc(&page).unwrap();
+    model::insert(
+        doc,
+        BLOCKS,
+        trips.as_str(),
+        &[(KIND, "database"), (NAME, "Trips")],
+    )
+    .unwrap();
+    model::insert(
+        doc,
+        VIEWS,
+        "trips-view",
+        &[(BLOCK, trips.as_str()), (SORT, "a0")],
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Before".into(),
+        },
+    )
+    .unwrap();
+    let doc = workspace.page_doc(&page).unwrap();
+    let view = model::live(doc, VIEWS, "trips-view").unwrap();
+    doc.delete(&view, BLOCK).unwrap();
+    doc.put(&view, TABLE, trips.as_str()).unwrap();
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS).unwrap();
+    doc.delete(&blocks, trips.as_str()).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "After".into(),
+        },
+    )
+    .unwrap();
+
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    let views = workspace.views(&page, 0, 10).unwrap();
+    let database: Vec<_> = views
+        .iter()
+        .filter(|view| view.kind == BlockKind::Database)
+        .collect();
+    assert_eq!(database.len(), 1);
+    assert_eq!(database[0].block, trips);
+    assert!(model::live(workspace.page_doc(&page).unwrap(), BLOCKS, trips.as_str()).is_none());
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();
