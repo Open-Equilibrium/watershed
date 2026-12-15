@@ -113,4 +113,30 @@ void main() {
     expect(find.byType(CodeBlock), findsNothing);
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
+
+  testWidgets(
+    '↓ from the title to a visible Code Block focuses it and the Page '
+    'stays where it is',
+    (tester) async {
+      await kit.show(tester, [
+        const TablePart([]),
+        const CodePart('x = 1'),
+        for (var table = 0; table < 120; table++) const TablePart([]),
+      ]);
+      final page = Scrollable.of(
+        tester.element(find.byKey(const Key('page-title'))),
+      ).position;
+      await tester.tap(find.byKey(const Key('page-title')));
+      await tester.pumpAndSettle();
+      final before = page.pixels;
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump();
+        expect(page.pixels, before, reason: 'frame $frame');
+      }
+
+      expect(codeField(tester).focusNode!.hasFocus, isTrue);
+    },
+  );
 }

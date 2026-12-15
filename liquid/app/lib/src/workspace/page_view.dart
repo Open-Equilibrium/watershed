@@ -359,6 +359,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
             ),
             BridgeBlockKind.code => CodeBlock(
+              key: _views.keyFor(view.id),
               views: _views,
               view: view,
               index: index,
@@ -377,7 +378,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
             ),
             BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-            BridgeBlockKind.math => MathBlock(views: _views, view: view),
+            BridgeBlockKind.math => MathBlock(
+              key: _views.keyFor(view.id),
+              views: _views,
+              view: view,
+            ),
             BridgeBlockKind.app => AppBlock(
               views: _views,
               view: view,
