@@ -1135,6 +1135,7 @@ class _AgentShellState extends State<AgentShell> {
                         title: listed.thread.title,
                         project: projectName(listed.root),
                         open: () async {
+                          _showSession();
                           await state.open(
                             listed.thread.id,
                             address: listed.address,

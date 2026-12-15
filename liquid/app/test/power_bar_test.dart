@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
+import 'fake_workspace.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -59,6 +63,24 @@ void main() {
     await enter(tester);
     expect(bar(), findsNothing);
     expect(host.calls, contains('open one'));
+  });
+
+  testWidgets('a thread found in the PowerBar shows the Chat over an open '
+      'Page', (tester) async {
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('one', title: 'Fix login')];
+    final state = SessionState(host);
+    await state.loadStart();
+    final workspace = WorkspaceState(FakeWorkspace());
+    addTearDown(workspace.dispose);
+    await workspace.start(show: true);
+    await pumpApp(tester, AgentShell(state: state, workspace: workspace));
+    expect(workspace.open.value, isNotNull);
+    await open(tester);
+    await type(tester, 'login');
+    await enter(tester);
+    expect(bar(), findsNothing);
+    expect(workspace.open.value, isNull);
   });
 
   testWidgets('Automations opens the Automations dialog', (tester) async {
