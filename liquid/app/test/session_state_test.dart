@@ -336,6 +336,32 @@ void main() {
       expect(state.session, same(studioSession));
     });
 
+    test(
+      'a citation skips a host whose environment lookup fails or differs',
+      () async {
+        final reconnecting = FakeAgentHost(session: FakeSession(id: 'other'))
+          ..environment = 'studio-env'
+          ..failures['environmentId'] = StateError('reconnecting');
+        final elsewhere =
+            FakeAgentHost(session: FakeSession(id: 'studio-thread'))
+              ..environment = 'other-env'
+              ..threadList = [threadOf('studio-thread', title: 'Elsewhere')];
+        final studioSession = FakeSession(id: 'studio-thread');
+        final studio = FakeAgentHost(session: studioSession)
+          ..environment = 'studio-env'
+          ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+        await state.addHost('ws://reconnecting.local:3774', reconnecting);
+        await state.addHost('ws://elsewhere.local:3774', elsewhere);
+        await state.addHost('ws://studio.local:3774', studio);
+        await open();
+
+        await state.openSource('studio-thread', environment: 'studio-env');
+        await pumpEventQueue();
+
+        expect(state.session, same(studioSession));
+      },
+    );
+
     test('a citation whose thread lookup finishes after a newer selection '
         'does not take over', () async {
       final studio = FakeAgentHost(session: FakeSession(id: 'studio-thread'))

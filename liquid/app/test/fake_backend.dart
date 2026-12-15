@@ -197,7 +197,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
       calls.add('delete $id worktree=$worktree');
 
   @override
-  Future<String> environmentId() async => environment;
+  Future<String> environmentId() async {
+    await hook('environmentId');
+    return environment;
+  }
 
   @override
   Future<List<BridgeHostProject>> hostProjects() async {

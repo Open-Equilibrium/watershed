@@ -75,7 +75,7 @@ extension SessionLifecycle on SessionState {
     try {
       for (final address in _agents.connected) {
         final host = _agents[address];
-        if (host == null || await host.environmentId() != environment) {
+        if (host == null || await _environmentOf(host) != environment) {
           continue;
         }
         final listed = (await host.threads())
@@ -97,6 +97,14 @@ extension SessionLifecycle on SessionState {
       );
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open that thread: $error');
+    }
+  }
+
+  Future<String?> _environmentOf(HostBackend host) async {
+    try {
+      return await host.environmentId();
+    } on Object {
+      return null;
     }
   }
 
