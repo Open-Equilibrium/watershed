@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +35,7 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'fake_backend.dart';
@@ -677,6 +679,30 @@ void main() {
     expect(actions(), ['respond a1 decline']);
     expect(composerText(tester), 'Use the other flag');
     expectOne(find.textContaining('Could not answer'));
+  });
+
+  testWidgets('in a short window the Submit button stays on screen with a long '
+      'draft and an attachment', (tester) async {
+    final pickFiles = MediaPlatform.pickFiles;
+    MediaPlatform.pickFiles = () async => [
+      MediaSource.bytes('notes.txt', Uint8List(3)),
+    ];
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Why slow?')],
+      size: const Size(900, 240),
+    );
+    await typeInComposer(
+      tester,
+      List.generate(30, (line) => 'line $line').join('\n'),
+    );
+    await tap(tester, find.byTooltip('Attach files'));
+    expectOne(find.text('notes.txt'));
+    expect(
+      tester.getBottomLeft(find.text('Submit message')).dy,
+      lessThanOrEqualTo(420),
+    );
   });
 
   testWidgets('while an approval waits, the primary button steers even when '

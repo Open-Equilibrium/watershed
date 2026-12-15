@@ -99,51 +99,53 @@ class _ActionAreaState extends State<ActionArea> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
-        ListenableBuilder(
-          listenable: Listenable.merge([state.request, state.handoff]),
-          builder: (context, _) {
-            final move = state.handoff.value;
-            if (move != null) {
-              return SizedBox(
-                height: actionAreaHeight,
-                child: HandoffNotice(
-                  state: state,
-                  handoff: move,
-                  onRetry: () {
-                    final listed = state.handoffListing;
-                    if (listed != null) {
-                      unawaited(
-                        handoffSession(
-                          context,
-                          state,
-                          listed,
-                          nameOf: (address) =>
-                              state.hostLabel?.call(address) ?? 'Agent host',
-                        ),
-                      );
-                    }
-                  },
-                ),
-              );
-            }
-            final request = state.request.value;
-            return request != null && request.approval == null
-                ? SizedBox(
-                    height: actionAreaHeight,
-                    child: QuestionCard(
-                      key: ValueKey(request.id),
-                      request: request,
-                      state: state,
-                    ),
-                  )
-                : Composer(
+        Flexible(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([state.request, state.handoff]),
+            builder: (context, _) {
+              final move = state.handoff.value;
+              if (move != null) {
+                return SizedBox(
+                  height: actionAreaHeight,
+                  child: HandoffNotice(
                     state: state,
-                    controller: widget.composer,
-                    focusNode: widget.composerFocus,
-                    onSent: widget.onSent,
-                    chatSettings: widget.chatSettings,
-                  );
-          },
+                    handoff: move,
+                    onRetry: () {
+                      final listed = state.handoffListing;
+                      if (listed != null) {
+                        unawaited(
+                          handoffSession(
+                            context,
+                            state,
+                            listed,
+                            nameOf: (address) =>
+                                state.hostLabel?.call(address) ?? 'Agent host',
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                );
+              }
+              final request = state.request.value;
+              return request != null && request.approval == null
+                  ? SizedBox(
+                      height: actionAreaHeight,
+                      child: QuestionCard(
+                        key: ValueKey(request.id),
+                        request: request,
+                        state: state,
+                      ),
+                    )
+                  : Composer(
+                      state: state,
+                      controller: widget.composer,
+                      focusNode: widget.composerFocus,
+                      onSent: widget.onSent,
+                      chatSettings: widget.chatSettings,
+                    );
+            },
+          ),
         ),
       ],
     );
@@ -775,130 +777,145 @@ class _ComposerState extends State<Composer> {
                         onCancelEdit: () => setState(() => _editing = null),
                       ),
                     ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (editing == null)
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: actionAreaHeight / 2,
-                          ),
-                          child: SingleChildScrollView(
-                            child: Column(
-                              children: [
-                                ValueListenableBuilder(
-                                  valueListenable: state.diff.comments,
-                                  builder: (context, comments, _) =>
-                                      comments.isEmpty
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: WsMetrics.space2,
-                                          ),
-                                          child: ChipRow(
-                                            items: comments,
-                                            label: reviewCommentLabel,
-                                            removeTooltip:
-                                                'Remove review comment',
-                                            maxWidth: double.infinity,
-                                            onRemove: (comment) => _keepReviews(
-                                              state,
-                                              comments,
-                                              removing: comment,
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (editing == null)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: actionAreaHeight / 2,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  ValueListenableBuilder(
+                                    valueListenable: state.diff.comments,
+                                    builder: (context, comments, _) =>
+                                        comments.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
+                                            ),
+                                            child: ChipRow(
+                                              items: comments,
+                                              label: reviewCommentLabel,
+                                              removeTooltip:
+                                                  'Remove review comment',
+                                              maxWidth: double.infinity,
+                                              onRemove: (comment) =>
+                                                  _keepReviews(
+                                                    state,
+                                                    comments,
+                                                    removing: comment,
+                                                  ),
                                             ),
                                           ),
-                                        ),
-                                ),
-                                ValueListenableBuilder(
-                                  valueListenable: state.annotations,
-                                  builder: (context, annotations, _) =>
-                                      annotations.isEmpty
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: WsMetrics.space2,
+                                  ),
+                                  ValueListenableBuilder(
+                                    valueListenable: state.annotations,
+                                    builder: (context, annotations, _) =>
+                                        annotations.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
+                                            ),
+                                            child: ChipRow(
+                                              items: annotations,
+                                              label: browserAnnotationLabel,
+                                              removeTooltip:
+                                                  'Remove annotation',
+                                              onRemove: (annotation) =>
+                                                  state.removeAnnotations([
+                                                    annotation,
+                                                  ]),
+                                            ),
                                           ),
-                                          child: ChipRow(
-                                            items: annotations,
-                                            label: browserAnnotationLabel,
-                                            removeTooltip: 'Remove annotation',
-                                            onRemove: (annotation) =>
-                                                state.removeAnnotations([
-                                                  annotation,
-                                                ]),
-                                          ),
-                                        ),
-                                ),
-                                AttachmentStrip(attachments: _attachments),
-                              ],
+                                  ),
+                                  AttachmentStrip(attachments: _attachments),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      CallbackShortcuts(
-                        bindings: keys.bind({
-                          Command.send: () => _send(steer: busy && steerFirst),
-                          Command.queue: () =>
-                              _send(steer: busy && !steerFirst),
-                          Command.steerQueued: () => _sendQueuedNow(state),
-                          Command.sendInNewThread: () =>
-                              _sendInNewThread(state),
-                          if (busy) Command.stop: state.stop,
-                        }),
-                        child: Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          onKeyEvent: (node, event) =>
-                              _menuKey(event) == KeyEventResult.handled
-                              ? KeyEventResult.handled
-                              : event is KeyRepeatEvent &&
-                                    [Command.send, Command.queue, Command.stop]
-                                        .expand(keys.bindings)
-                                        .any(
-                                          (held) => held.repeating.accepts(
-                                            event,
-                                            HardwareKeyboard.instance,
-                                          ),
-                                        )
-                              ? KeyEventResult.handled
-                              : KeyEventResult.ignored,
-                          child: AnchoredMenu(
-                            controller: _menu,
-                            height: MentionMenu.heightFor(_choices),
-                            menu: (context) => MentionMenu(
-                              choices: _choices,
-                              chosen: _chosen,
-                              onChoose: _take,
-                              onHover: (index) =>
-                                  setState(() => _chosen = index),
-                            ),
-                            child: composingField(
-                              controller,
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: composerFieldMaxHeight,
+                        Flexible(
+                          child: CallbackShortcuts(
+                            bindings: keys.bind({
+                              Command.send: () =>
+                                  _send(steer: busy && steerFirst),
+                              Command.queue: () =>
+                                  _send(steer: busy && !steerFirst),
+                              Command.steerQueued: () => _sendQueuedNow(state),
+                              Command.sendInNewThread: () =>
+                                  _sendInNewThread(state),
+                              if (busy) Command.stop: state.stop,
+                            }),
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onKeyEvent: (node, event) =>
+                                  _menuKey(event) == KeyEventResult.handled
+                                  ? KeyEventResult.handled
+                                  : event is KeyRepeatEvent &&
+                                        [
+                                              Command.send,
+                                              Command.queue,
+                                              Command.stop,
+                                            ]
+                                            .expand(keys.bindings)
+                                            .any(
+                                              (held) => held.repeating.accepts(
+                                                event,
+                                                HardwareKeyboard.instance,
+                                              ),
+                                            )
+                                  ? KeyEventResult.handled
+                                  : KeyEventResult.ignored,
+                              child: AnchoredMenu(
+                                controller: _menu,
+                                height: MentionMenu.heightFor(_choices),
+                                menu: (context) => MentionMenu(
+                                  choices: _choices,
+                                  chosen: _chosen,
+                                  onChoose: _take,
+                                  onHover: (index) =>
+                                      setState(() => _chosen = index),
                                 ),
-                                child: TextField(
-                                  key: const Key('composer'),
-                                  controller: controller,
-                                  focusNode: widget.focusNode,
-                                  minLines: 2,
-                                  maxLines: null,
-                                  style: Theme.of(context).textTheme.bodyLarge,
-                                  decoration: InputDecoration.collapsed(
-                                    hintText: approving
-                                        ? 'Send a message to decline and redirect the agent'
-                                        : state.agents.composing.value
-                                        ? 'Describe the agent’s job…'
-                                        : 'Ask anything. @ files, \$ skills, / commands',
-                                    hintStyle: TextStyle(color: ws.textFaint),
+                                child: composingField(
+                                  controller,
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: composerFieldMaxHeight,
+                                    ),
+                                    child: TextField(
+                                      key: const Key('composer'),
+                                      controller: controller,
+                                      focusNode: widget.focusNode,
+                                      minLines: 2,
+                                      maxLines: null,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge,
+                                      decoration: InputDecoration.collapsed(
+                                        hintText: approving
+                                            ? 'Send a message to decline and redirect the agent'
+                                            : state.agents.composing.value
+                                            ? 'Describe the agent’s job…'
+                                            : 'Ask anything. @ files, \$ skills, / commands',
+                                        hintStyle: TextStyle(
+                                          color: ws.textFaint,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   Row(
                     children: [
@@ -962,7 +979,7 @@ class _ComposerState extends State<Composer> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        card,
+        Flexible(child: card),
         ListenableBuilder(
           listenable: state.items,
           builder: (context, _) => state.items.value.isEmpty
