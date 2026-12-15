@@ -66,6 +66,27 @@ void main() {
     null => null,
   };
 
+  for (final arranged in [false, true]) {
+    testWidgets(
+      'the click area below the Blocks is never empty, ${arranged ? 'on an arranged Page' : 'when the Page is taller than the window'}',
+      (tester) async {
+        await kit.show(tester, [
+          for (var line = 0; line < 60; line++) TextPart('Line $line'),
+        ]);
+        if (arranged) await arrange(tester);
+        await tester.drag(
+          find.byType(CustomScrollView).last,
+          const Offset(0, -10000),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(find.byKey(const Key('page-tail'))).height,
+          greaterThanOrEqualTo(WsMetrics.lhProse),
+        );
+      },
+    );
+  }
+
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '
       'it', (tester) async {
     await trip(tester);

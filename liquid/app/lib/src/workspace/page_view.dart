@@ -210,8 +210,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     if (_views.textFrom(0, 1) case final first?) {
       _views.caret.value = Caret(first.id, 0);
-    } else if (_views.count == 0) {
-      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
+    } else {
+      _tailTapped();
     }
     return KeyEventResult.handled;
   }
@@ -654,16 +654,22 @@ class _WorkspacePageState extends State<WorkspacePage> {
               ],
             ),
           ),
-          if (!(_views.arranged || _views.arranging.value))
-            SliverFillRemaining(
-              hasScrollBody: false,
+          SliverLayoutBuilder(
+            builder: (context, constraints) => SliverToBoxAdapter(
               child: GestureDetector(
                 key: const Key('page-tail'),
                 behavior: HitTestBehavior.opaque,
                 onTap: _tailTapped,
-                child: const SizedBox.expand(),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: math.max(
+                    constraints.remainingPaintExtent,
+                    WsMetrics.lhProse,
+                  ),
+                ),
               ),
             ),
+          ),
         ],
       ),
     ),

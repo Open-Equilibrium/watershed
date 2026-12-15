@@ -48,6 +48,18 @@ void main() {
     ]);
   });
 
+  testWidgets('⏎ in the title of a Page with only Tables starts a Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await key(tester, LogicalKeyboardKey.enter);
+    await typeIn(tester, 'x');
+    expect(sections(), [
+      ['x'],
+    ]);
+  });
+
   testWidgets('arrows leave a Section for the Block next to it', (
     tester,
   ) async {

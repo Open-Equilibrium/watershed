@@ -310,23 +310,21 @@ class PageViews extends ChangeNotifier {
     }
     final last = await viewAt(count - 1);
     if (last == null) return;
-    try {
-      if (last.kind == BridgeBlockKind.section &&
-          await sectionLength(last.block) == 0) {
-        moveCaret(Caret(last.id, 0));
-        return;
-      }
-      final added = await write(
-        mutation(
-          BridgeMutationKind.addSection,
-          page: page,
-          after: last.id,
-          text: '',
-        ),
-        const [],
-      );
-      moveCaret(Caret(added.view!, 0));
-    } on Object catch (_) {}
+    if (last.kind == BridgeBlockKind.section &&
+        await sectionLength(last.block) == 0) {
+      moveCaret(Caret(last.id, 0));
+      return;
+    }
+    final added = await write(
+      mutation(
+        BridgeMutationKind.addSection,
+        page: page,
+        after: last.id,
+        text: '',
+      ),
+      const [],
+    );
+    moveCaret(Caret(added.view!, 0));
   }
 
   final _pending = <String, int>{};
