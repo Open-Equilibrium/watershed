@@ -195,6 +195,29 @@ void main() {
     expectNone(find.descendant(of: header, matching: find.text('Session')));
   });
 
+  testWidgets('an earlier title read that finishes after a later one does not '
+      'replace the later title', (tester) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    final header = find.byKey(const Key('session-header'));
+    final slow = Completer<void>();
+    project.session.gates['title'] = slow;
+
+    project.agentList = [
+      agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+    ];
+    project.session.emit(event(BridgeEventKind.agentChanged, 0));
+    await tester.pump();
+    project.session.sessionTitle = 'Avalon';
+    project.session.emit(event(BridgeEventKind.threadChanged, 1));
+    await tester.pumpAndSettle();
+    expectOne(find.descendant(of: header, matching: find.text('Avalon')));
+
+    slow.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.descendant(of: header, matching: find.text('Avalon')));
+    expectNone(find.descendant(of: header, matching: find.text('Session')));
+  });
+
   testWidgets('the agent row menu renames the agent and changes its icon', (
     tester,
   ) async {

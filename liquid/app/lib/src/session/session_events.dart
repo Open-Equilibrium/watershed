@@ -215,9 +215,10 @@ extension SessionEvents on SessionState {
       }
       if (ended) {
         unawaited(_readRepositories(generation, session));
+        final titleRead = ++_titleReads;
         final title = await session.title();
         if (generation != _generation) return;
-        sessionTitle.value = title;
+        if (titleRead == _titleReads) sessionTitle.value = title;
         unawaited(readChanges());
         unawaited(readStatistics());
         unawaited(loadStart());
@@ -231,9 +232,12 @@ extension SessionEvents on SessionState {
     final session = _session;
     final generation = _generation;
     if (session == null) return;
+    final titleRead = ++_titleReads;
     try {
       final title = await session.title();
-      if (generation == _generation) sessionTitle.value = title;
+      if (generation == _generation && titleRead == _titleReads) {
+        sessionTitle.value = title;
+      }
     } on Object catch (error) {
       notify(NoticeLevel.warning, 'Could not read the title: $error');
     }

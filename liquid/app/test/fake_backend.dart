@@ -970,8 +970,9 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<String> title() async {
+    final title = sessionTitle;
     await hook('title');
-    return sessionTitle;
+    return title;
   }
 
   bool isBuiltIn = false;

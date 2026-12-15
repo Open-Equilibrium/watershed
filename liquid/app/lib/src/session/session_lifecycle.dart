@@ -118,9 +118,10 @@ extension SessionLifecycle on SessionState {
               }
             },
           );
+          final titleRead = ++_titleReads;
           final title = await next.title();
           if (generation != _generation) return;
-          sessionTitle.value = title;
+          if (titleRead == _titleReads) sessionTitle.value = title;
           sessionBuiltIn.value = await next.builtIn();
           if (generation != _generation) return;
           final chosen = await next.model();
