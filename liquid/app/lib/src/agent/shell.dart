@@ -347,6 +347,7 @@ class _AgentShellState extends State<AgentShell> {
     _liquidAlone?.cancel();
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
+    widget.workspace?.askLiquid = null;
     _powerBar.dispose();
     _automations.dispose();
     _filePicker.dispose();
