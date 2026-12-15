@@ -625,4 +625,16 @@ void main() {
       expect(editorOf(tester, 0).focus.hasFocus, isTrue);
     },
   );
+
+  testWidgets(
+    'a caret target past the end of a loaded Section lands at its end',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      final views = kit.workspace.currentPage.value!;
+      views.moveCaret(Caret(kit.fake.views[kit.page]![0].id, 99));
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 5));
+      expect(views.caret.value, isNull);
+    },
+  );
 }

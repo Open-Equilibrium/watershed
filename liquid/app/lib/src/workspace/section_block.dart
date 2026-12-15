@@ -62,6 +62,7 @@ class SectionBlockState extends State<SectionBlock>
   final _focus = FocusNode(debugLabel: 'Section');
 
   String? _block;
+  Caret? _wanted;
   String? _view;
   late bool _loaded = widget.view == null;
   final _queue = <Object>[];
@@ -156,6 +157,7 @@ class SectionBlockState extends State<SectionBlock>
       widget.views.lastFocused = _view;
     } else {
       _closeMenu();
+      _wanted = null;
       widget.views.focusLeft();
     }
   }
@@ -185,6 +187,13 @@ class SectionBlockState extends State<SectionBlock>
     if (answer.section.isEmpty) return;
     _chain = EditChain();
     if (!model.same(answer.section)) model.load(answer.section);
+    if (_wanted case final wanted? when wanted.offset <= _length) {
+      _wanted = null;
+      widget.views.focusFor(
+        wanted.request,
+        () => editor?.place(model.at(wanted.offset)),
+      );
+    }
     if (_valueAt case final at?) {
       _valueAt = null;
       if (model.valueAt(at) case final value?) {
@@ -291,12 +300,12 @@ class SectionBlockState extends State<SectionBlock>
     }
     final editor = this.editor;
     if (editor == null) return;
-    if (caret.offset < caretEnd && caret.offset > _length) return;
     widget.views.caret.value = null;
+    _wanted = caret.offset < caretEnd && caret.offset > _length ? caret : null;
     widget.views.focusFor(
       caret.request,
       () => editor.place(
-        caret.offset >= caretEnd
+        caret.offset > _length
             ? model.end(model.paras.length - 1)
             : model.at(caret.offset),
       ),
