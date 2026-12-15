@@ -809,7 +809,7 @@ class ItemTile extends StatelessWidget {
       environmentId: await host.environmentId(),
       threadId: thread,
       messageId: '${item.id}',
-      source: item.text.value,
+      source: chatMarkdownPlainText(item.text.value),
       selected: selected,
     );
     if (cite == null) {
@@ -817,6 +817,19 @@ class ItemTile extends StatelessWidget {
       return;
     }
     state.addCitation(cite);
+  }
+
+  Widget _sentText(String text, TextStyle? prose) {
+    final split = splitAssistantCitations(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: WsMetrics.space2,
+      children: [
+        for (final cite in split.citations) _CitedQuote(cite),
+        if (split.body.isNotEmpty)
+          SentText(split.body, style: prose, openPage: _openPage),
+      ],
+    );
   }
 
   void Function(String page)? get _openPage {
@@ -915,7 +928,7 @@ class ItemTile extends StatelessWidget {
                       color: ws.hover,
                       borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
                     ),
-                    child: SentText(text, style: prose, openPage: _openPage),
+                    child: _sentText(text, prose),
                   ),
                 ),
               ],
@@ -1087,6 +1100,33 @@ class _WorkingRowState extends State<WorkingRow> {
       style: TextStyle(
         color: context.ws.textMuted,
         fontSize: WsMetrics.fsCompact,
+      ),
+    );
+  }
+}
+
+class _CitedQuote extends StatelessWidget {
+  const _CitedQuote(this.cite);
+
+  final AssistantCitation cite;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WsMetrics.space3,
+        vertical: WsMetrics.space1,
+      ),
+      decoration: BoxDecoration(
+        color: ws.subtle,
+        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      ),
+      child: Text(
+        cite.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
       ),
     );
   }

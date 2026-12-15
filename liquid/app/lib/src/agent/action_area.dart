@@ -274,7 +274,7 @@ class _ComposerState extends State<Composer> {
     final at = value.selection.isValid
         ? value.selection
         : TextSelection.collapsed(offset: value.text.length);
-    final token = assistantCitationToken(cite);
+    final token = assistantCitationLink(cite);
     widget.controller.value = TextEditingValue(
       text: value.text.replaceRange(at.start, at.end, token),
       selection: TextSelection.collapsed(offset: at.start + token.length),
@@ -294,7 +294,7 @@ class _ComposerState extends State<Composer> {
 
   List<AssistantCitation> _quoted(String typed) => [
     for (final cite in widget.state.citations.value)
-      if (typed.contains(assistantCitationToken(cite))) cite,
+      if (typed.contains(assistantCitationLink(cite))) cite,
   ];
 
   bool _watchPaste(KeyEvent event) {
@@ -571,10 +571,7 @@ class _ComposerState extends State<Composer> {
         !_attachmentsCanSend()) {
       return;
     }
-    final text = expandAssistantCitations(
-      typed.isEmpty && cited.isEmpty ? attachmentOnlyPrompt : typed,
-      cited,
-    );
+    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     widget.state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
@@ -677,10 +674,7 @@ class _ComposerState extends State<Composer> {
         root == null) {
       return;
     }
-    final text = expandAssistantCitations(
-      typed.isEmpty && cited.isEmpty ? attachmentOnlyPrompt : typed,
-      cited,
-    );
+    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
@@ -885,7 +879,7 @@ class _ComposerState extends State<Composer> {
                                             ),
                                             onRemove: (cite) {
                                               _removeToken(
-                                                assistantCitationToken(cite),
+                                                assistantCitationLink(cite),
                                               );
                                               state.setCitations([
                                                 for (final kept in cited)

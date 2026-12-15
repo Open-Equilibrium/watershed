@@ -25,6 +25,13 @@ abstract final class ChatMarkdown {
       chatMarkdownTasks(text: text);
 }
 
+String chatMarkdownPlainText(String text) => [
+  for (final block in ChatMarkdown.read(text))
+    block.kind == BridgePastedKind.paragraph
+        ? block.paragraph.runs.map((run) => run.text).join()
+        : block.text,
+].join('\n');
+
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
     super.key,

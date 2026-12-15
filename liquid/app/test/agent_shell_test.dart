@@ -1306,8 +1306,8 @@ void main() {
     expectOne(find.text('Why not a channel?'));
   });
 
-  testWidgets('a cited quote puts its token at the caret, and removing its '
-      'chip takes the token out', (tester) async {
+  testWidgets('a cited quote puts its link at the caret, and removing its '
+      'chip takes the link out', (tester) async {
     await show(tester);
     await typeInComposer(tester, 'Why slow?  ');
     final cite = AssistantCitation(
@@ -1327,7 +1327,7 @@ void main() {
           .widget<TextField>(find.byKey(const Key('composer')))
           .controller!
           .text,
-      'Why slow?  [quote:1:0-13]',
+      'Why slow?  ${assistantCitationLink(cite)}',
     );
     await tester.tap(find.byTooltip('Remove citation'));
     await tester.pumpAndSettle();
@@ -1338,6 +1338,48 @@ void main() {
           .text,
       'Why slow?  ',
     );
+  });
+
+  testWidgets('a message with a cited quote is sent as its link, and the sent '
+      'message shows the quote as a chip', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    final cite = AssistantCitation(
+      environmentId: 'env',
+      threadId: state.session!.id,
+      messageId: '1',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    state.addCitation(cite);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), ['send Why slow?  ${assistantCitationLink(cite)}']);
+  });
+
+  testWidgets('a sent link shows as a citation chip, not as its link text', (
+    tester,
+  ) async {
+    const cite = AssistantCitation(
+      environmentId: 'env',
+      threadId: 'thread-1',
+      messageId: '1',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Why slow? ${assistantCitationLink(cite)}')],
+    );
+    expectOne(find.text('Use the cache'));
+    expectNone(find.textContaining('t3-citation'));
+    expectOne(find.text('Why slow?'));
   });
 
   testWidgets('a chip made in one thread stays in that thread', (tester) async {
