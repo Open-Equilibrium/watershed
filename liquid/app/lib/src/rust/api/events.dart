@@ -201,6 +201,7 @@ class BridgeItem {
   final bool ended;
   final bool failed;
   final bool stopped;
+  final String? requestId;
   final PlatformInt64? durationMs;
   final List<BridgeTaskStep> steps;
   final String? routine;
@@ -216,6 +217,7 @@ class BridgeItem {
     required this.ended,
     required this.failed,
     required this.stopped,
+    this.requestId,
     this.durationMs,
     required this.steps,
     this.routine,
@@ -233,6 +235,7 @@ class BridgeItem {
       ended.hashCode ^
       failed.hashCode ^
       stopped.hashCode ^
+      requestId.hashCode ^
       durationMs.hashCode ^
       steps.hashCode ^
       routine.hashCode ^
@@ -252,6 +255,7 @@ class BridgeItem {
           ended == other.ended &&
           failed == other.failed &&
           stopped == other.stopped &&
+          requestId == other.requestId &&
           durationMs == other.durationMs &&
           steps == other.steps &&
           routine == other.routine &&
@@ -270,6 +274,7 @@ enum BridgeItemKind {
   error,
   taskList,
   proposedPlan,
+  approvalRequest,
 }
 
 enum BridgeOpening { none, start, handoff }

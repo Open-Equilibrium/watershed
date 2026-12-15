@@ -741,3 +741,21 @@ fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
     let item = stopped.item.expect("the stopped item");
     assert!(item.ended && item.stopped && !item.failed);
 }
+
+#[test]
+fn an_approval_request_item_crosses_as_its_timeline_entry_naming_its_request() {
+    let started = sequenced(
+        6,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(4),
+            kind: ItemKind::ApprovalRequest,
+            detail: ItemDetail::Request {
+                request: RequestId("req-5".to_owned()),
+            },
+        },
+    );
+    let item = started.item.expect("the approval item");
+    assert_eq!(item.kind, BridgeItemKind::ApprovalRequest);
+    assert_eq!(item.request_id.as_deref(), Some("req-5"));
+}

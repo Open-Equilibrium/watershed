@@ -39,6 +39,7 @@ pub enum BridgeItemKind {
     Error,
     TaskList,
     ProposedPlan,
+    ApprovalRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +51,7 @@ pub struct BridgeItem {
     pub ended: bool,
     pub failed: bool,
     pub stopped: bool,
+    pub request_id: Option<String>,
     pub duration_ms: Option<i64>,
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,

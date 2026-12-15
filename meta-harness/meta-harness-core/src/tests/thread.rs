@@ -122,6 +122,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     let item = |id: &str| {
         ItemId(match id {
             "c1" => 1,
+            "ap1" => 3,
             _ => 2,
         })
     };
@@ -253,6 +254,13 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             delta("a1", "Hi"),
             delta("a1", " there"),
             completed("a1", ItemKind::AssistantMessage, "Hi there", None),
+            started(
+                "ap1",
+                ItemKind::ApprovalRequest,
+                ItemDetail::Request {
+                    request: RequestId("req-9".to_owned())
+                }
+            ),
             AgentEvent::RequestOpened { request },
             AgentEvent::RequestResolved {
                 request: RequestId("req-9".to_owned())
@@ -319,6 +327,14 @@ async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request
     assert_eq!(
         seen,
         vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(1),
+                kind: ItemKind::ApprovalRequest,
+                detail: ItemDetail::Request {
+                    request: RequestId("req-10".to_owned())
+                },
+            },
             AgentEvent::RequestOpened { request },
             AgentEvent::RequestResolved {
                 request: RequestId("req-10".to_owned())
@@ -373,6 +389,43 @@ async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() 
                 status: ItemStatus::Stopped,
                 duration_ms: None,
             },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "runtimeRequests": [{"id": "req-5", "status": "pending"}],
+            "turnItems": [
+                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "First"},
+                {"id": "ap1", "runId": "r2", "type": "approval_request", "requestId": "req-5", "requestKind": "command",
+                    "prompt": "rm -rf build", "status": "waiting", "options": []},
+                {"id": "a2", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "Last"},
+            ],
+        })),
+        5,
+    )
+    .await;
+    let places: Vec<(ItemKind, ItemDetail)> = thread
+        .snapshot()
+        .transcript
+        .into_iter()
+        .map(|item| (item.kind, item.detail))
+        .collect();
+    assert_eq!(
+        places,
+        vec![
+            (ItemKind::AssistantMessage, ItemDetail::None),
+            (
+                ItemKind::ApprovalRequest,
+                ItemDetail::Request {
+                    request: RequestId("req-5".to_owned())
+                }
+            ),
+            (ItemKind::AssistantMessage, ItemDetail::None),
         ]
     );
 }

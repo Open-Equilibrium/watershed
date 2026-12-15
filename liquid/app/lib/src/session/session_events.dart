@@ -43,6 +43,7 @@ extension SessionEvents on SessionState {
           tool: item.tool,
           target: item.target,
           routine: item.routine,
+          requestId: item.requestId,
           opening: item.opening,
         )
         ..steps.value = item.steps

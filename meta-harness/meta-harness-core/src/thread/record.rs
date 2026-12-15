@@ -354,6 +354,12 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         ),
         "error" => (ItemKind::Error, ItemDetail::None),
         "proposed_plan" => (ItemKind::ProposedPlan, ItemDetail::None),
+        "approval_request" => (
+            ItemKind::ApprovalRequest,
+            ItemDetail::Request {
+                request: RequestId(item["requestId"].as_str().unwrap_or_default().to_owned()),
+            },
+        ),
         "todo_list" => (
             ItemKind::TaskList,
             ItemDetail::Tasks {

@@ -317,11 +317,49 @@ void main() {
     expect(find.byIcon(LucideIcons.loader), findsNothing);
   });
 
+  testWidgets('an approval sits where the agent asked, between the replies '
+      'before and after it', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(21, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Before',
+        ),
+        chatItem(
+          item(22, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(23, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'After',
+        ),
+      ],
+      requests: [approvalOf('a1')],
+    );
+    final before = tester.getBottomLeft(find.text('Before')).dy;
+    final approval = tester.getTopLeft(find.text('Command approval')).dy;
+    final after = tester.getTopLeft(find.text('After')).dy;
+    expect(approval, greaterThan(before));
+    expect(approval, lessThan(after));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
       tester,
-      transcript: [userMessage(1, 'Run the build')],
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
       requests: [
         approvalOf(
           'a1',
@@ -346,7 +384,14 @@ void main() {
 
     await show(
       tester,
-      transcript: [userMessage(1, 'Run the build')],
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
       requests: [approvalOf('a1')],
     );
     await tap(tester, find.text('More'));

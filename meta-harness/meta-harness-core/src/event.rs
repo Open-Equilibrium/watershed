@@ -15,6 +15,7 @@ pub enum ItemKind {
     Error,
     TaskList,
     ProposedPlan,
+    ApprovalRequest,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub enum ItemDetail {
     Opening { handoff: bool },
     HtmlRender(HtmlRender),
     Sent { text: String },
+    Request { request: RequestId },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

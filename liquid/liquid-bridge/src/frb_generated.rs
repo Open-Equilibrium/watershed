@@ -16883,6 +16883,7 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_ended = <bool>::sse_decode(deserializer);
         let mut var_failed = <bool>::sse_decode(deserializer);
         let mut var_stopped = <bool>::sse_decode(deserializer);
+        let mut var_requestId = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_steps = <Vec<crate::api::events::BridgeTaskStep>>::sse_decode(deserializer);
         let mut var_routine = <Option<String>>::sse_decode(deserializer);
@@ -16898,6 +16899,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             ended: var_ended,
             failed: var_failed,
             stopped: var_stopped,
+            request_id: var_requestId,
             duration_ms: var_durationMs,
             steps: var_steps,
             routine: var_routine,
@@ -16922,6 +16924,7 @@ impl SseDecode for crate::api::events::BridgeItemKind {
             6 => crate::api::events::BridgeItemKind::Error,
             7 => crate::api::events::BridgeItemKind::TaskList,
             8 => crate::api::events::BridgeItemKind::ProposedPlan,
+            9 => crate::api::events::BridgeItemKind::ApprovalRequest,
             _ => unreachable!("Invalid variant for BridgeItemKind: {}", inner),
         };
     }
@@ -27775,6 +27778,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.ended.into_into_dart().into_dart(),
             self.failed.into_into_dart().into_dart(),
             self.stopped.into_into_dart().into_dart(),
+            self.request_id.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.steps.into_into_dart().into_dart(),
             self.routine.into_into_dart().into_dart(),
@@ -27809,6 +27813,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItemKind {
             Self::Error => 6.into_dart(),
             Self::TaskList => 7.into_dart(),
             Self::ProposedPlan => 8.into_dart(),
+            Self::ApprovalRequest => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -34310,6 +34315,7 @@ impl SseEncode for crate::api::events::BridgeItem {
         <bool>::sse_encode(self.ended, serializer);
         <bool>::sse_encode(self.failed, serializer);
         <bool>::sse_encode(self.stopped, serializer);
+        <Option<String>>::sse_encode(self.request_id, serializer);
         <Option<i64>>::sse_encode(self.duration_ms, serializer);
         <Vec<crate::api::events::BridgeTaskStep>>::sse_encode(self.steps, serializer);
         <Option<String>>::sse_encode(self.routine, serializer);
@@ -34333,6 +34339,7 @@ impl SseEncode for crate::api::events::BridgeItemKind {
                 crate::api::events::BridgeItemKind::Error => 6,
                 crate::api::events::BridgeItemKind::TaskList => 7,
                 crate::api::events::BridgeItemKind::ProposedPlan => 8,
+                crate::api::events::BridgeItemKind::ApprovalRequest => 9,
                 _ => {
                     unimplemented!("");
                 }

@@ -183,10 +183,17 @@ class _ChatViewState extends State<ChatView> {
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final items = _shown(
-            state.items.value,
-            widget.chatSettings?.value.toolCalls ?? ToolCallVisibility.showAll,
-          );
+          final pending = state.request.value?.id;
+          final items = [
+            for (final item in _shown(
+              state.items.value,
+              widget.chatSettings?.value.toolCalls ??
+                  ToolCallVisibility.showAll,
+            ))
+              if (item.kind != BridgeItemKind.approvalRequest ||
+                  item.requestId == pending)
+                item,
+          ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
             return state.session != null && state.readingChat.value
@@ -201,13 +208,7 @@ class _ChatViewState extends State<ChatView> {
           }
           final extras = agentExtras(state, items);
           final rows = _rows(items, extras);
-          final request = state.request.value;
-          final approval = request?.approval;
-          final above = [
-            if (approval != null)
-              ApprovalRow(state: state, request: request!, approval: approval),
-            ...?widget.cards?.of(state.session?.id),
-          ];
+          final above = [...?widget.cards?.of(state.session?.id)];
           final offset = above.length;
           return Stack(
             children: [
@@ -459,6 +460,7 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
       BridgeItemKind.reasoning ||
+      BridgeItemKind.approvalRequest ||
       BridgeItemKind.error ||
       BridgeItemKind.taskList ||
       BridgeItemKind.proposedPlan => false,
@@ -839,6 +841,19 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.reasoning => Text(
             item.outcome.value == null ? 'Thinking' : 'Thought',
             style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+          ),
+          BridgeItemKind.approvalRequest => ValueListenableBuilder(
+            valueListenable: state.request,
+            builder: (context, request, _) {
+              final approval = request?.approval;
+              return approval != null && request?.id == item.requestId
+                  ? ApprovalRow(
+                      state: state,
+                      request: request!,
+                      approval: approval,
+                    )
+                  : const SizedBox.shrink();
+            },
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item, state: state),

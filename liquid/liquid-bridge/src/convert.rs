@@ -63,6 +63,7 @@ fn item_kind(kind: ItemKind) -> BridgeItemKind {
         ItemKind::Error => BridgeItemKind::Error,
         ItemKind::TaskList => BridgeItemKind::TaskList,
         ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
+        ItemKind::ApprovalRequest => BridgeItemKind::ApprovalRequest,
     }
 }
 
@@ -80,6 +81,7 @@ fn item(
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
         | ItemDetail::HtmlRender(_)
+        | ItemDetail::Request { .. }
         | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
@@ -133,6 +135,10 @@ fn item(
         ended: status.is_some(),
         failed: status == Some(ItemStatus::Failed),
         stopped: status == Some(ItemStatus::Stopped),
+        request_id: match detail {
+            ItemDetail::Request { request } => Some(request.0.clone()),
+            _ => None,
+        },
         duration_ms: duration_ms.map(int),
         steps,
         routine,

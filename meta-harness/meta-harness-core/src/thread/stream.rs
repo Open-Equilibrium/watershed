@@ -84,13 +84,13 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
             if !state.projection.visible(payload) {
                 return Vec::new();
             }
-            if let Some(request) = pending(&state.projection, payload)
-                && before.is_none()
-            {
-                return vec![AgentEvent::RequestOpened { request }];
-            }
+            let opened = before
+                .is_none()
+                .then(|| pending(&state.projection, payload))
+                .flatten()
+                .map(|request| AgentEvent::RequestOpened { request });
             let Some((kind, detail)) = describe(payload) else {
-                return Vec::new();
+                return opened.into_iter().collect();
             };
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
@@ -133,6 +133,7 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                     duration_ms: duration(payload),
                 });
             }
+            events.extend(opened);
             events
         }
         Change::ProviderTurn => match usage_of(payload) {
