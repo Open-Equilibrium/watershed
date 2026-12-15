@@ -299,6 +299,29 @@ void main() {
       expect(studio.calls, contains('open studio-thread'));
       expect(state.session, same(studioSession));
     });
+
+    test('a citation whose thread lookup finishes after a newer selection '
+        'does not take over', () async {
+      final studio = FakeAgentHost(session: FakeSession(id: 'studio-thread'))
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+      final lookup = Completer<void>();
+      studio.gates['threads'] = lookup;
+
+      final cited = state.openSource(
+        'studio-thread',
+        environment: 'studio-env',
+      );
+      await pumpEventQueue();
+      await switchTo(FakeSession(id: 'thread-2'));
+      lookup.complete();
+      await cited;
+      await pumpEventQueue();
+
+      expect(state.session?.id, 'thread-2');
+    });
   });
 
   group('a thread that is archived or deleted', () {

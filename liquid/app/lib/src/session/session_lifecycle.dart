@@ -71,6 +71,7 @@ extension SessionLifecycle on SessionState {
 
   Future<void> openSource(String id, {required String environment}) async {
     if (session?.id == id) return;
+    final switchRequest = ++_switchRequests;
     try {
       for (final address in _agents.connected) {
         final host = _agents[address];
@@ -81,7 +82,12 @@ extension SessionLifecycle on SessionState {
             .where((entry) => entry.thread.id == id)
             .firstOrNull;
         if (listed != null) {
-          await open(id, address: address, root: listed.root);
+          _attach(
+            await _connected(address).open(listed.root, id),
+            switchRequest,
+            address,
+            listed.root,
+          );
           return;
         }
       }
