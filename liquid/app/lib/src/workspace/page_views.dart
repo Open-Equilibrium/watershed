@@ -28,6 +28,10 @@ class Caret {
   final int offset;
 }
 
+abstract interface class ParagraphTail {
+  void tailParagraph();
+}
+
 const keptViewWindows = 10;
 
 class PageViews extends ChangeNotifier {
@@ -326,26 +330,33 @@ class PageViews extends ChangeNotifier {
         moveCaret(Caret(added.view!, 0));
         return;
       }
-      final paragraphs = (await state.read(
-        query(BridgeQueryKind.section, page: page, block: last.block),
-      )).section;
-      if (paragraphs.lastOrNull?.runs.every((run) => run.text.isEmpty) ??
-          true) {
-        moveCaret(Caret(last.id, caretEnd));
+      if (keyFor(last.id).currentState case final ParagraphTail section) {
+        section.tailParagraph();
         return;
       }
-      final at = await sectionLength(last.block) + 1;
-      await write(
-        mutation(
-          BridgeMutationKind.editSection,
-          page: page,
-          block: last.block,
-          edits: [edit(BridgeSectionEditKind.split, at: at)],
-        ),
-        [last.block],
-      );
-      moveCaret(Caret(last.id, at));
+      await tailParagraph(last.block, last.id);
     } on Object catch (_) {}
+  }
+
+  Future<void> tailParagraph(String block, String view) async {
+    final paragraphs = (await state.read(
+      query(BridgeQueryKind.section, page: page, block: block),
+    )).section;
+    if (paragraphs.lastOrNull?.runs.every((run) => run.text.isEmpty) ?? true) {
+      moveCaret(Caret(view, caretEnd));
+      return;
+    }
+    final at = await sectionLength(block) + 1;
+    await write(
+      mutation(
+        BridgeMutationKind.editSection,
+        page: page,
+        block: block,
+        edits: [edit(BridgeSectionEditKind.split, at: at)],
+      ),
+      [block],
+    );
+    moveCaret(Caret(view, at));
   }
 
   final _pending = <String, int>{};

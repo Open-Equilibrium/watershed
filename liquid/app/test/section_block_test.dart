@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -87,6 +89,24 @@ void main() {
       expect(kit.fake.views[kit.page], hasLength(1));
       expect(sections(), [
         ['Hello', ''],
+      ]);
+      expect(editorOf(tester, 0).caret, (para: 1, offset: 0));
+    },
+  );
+
+  testWidgets(
+    'a click below a Section with typed text still in flight adds the paragraph after that text',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      await place(tester, 0, (para: 0, offset: 5));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+      await typeIn(tester, ' world');
+      await tester.tap(find.byKey(const Key('page-tail')));
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello world', ''],
       ]);
       expect(editorOf(tester, 0).caret, (para: 1, offset: 0));
     },

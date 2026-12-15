@@ -53,7 +53,7 @@ class SectionBlock extends StatefulWidget {
   State<SectionBlock> createState() => SectionBlockState();
 }
 
-class SectionBlockState extends State<SectionBlock> {
+class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
@@ -206,6 +206,9 @@ class SectionBlockState extends State<SectionBlock> {
     _queue.add(write);
     unawaited(_pump());
   }
+
+  @override
+  void tailParagraph() => _then(widget.views.tailParagraph);
 
   Future<void> settled() async {
     for (var writing = _writing; writing != null; writing = _writing) {
