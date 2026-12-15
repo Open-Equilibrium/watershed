@@ -17,41 +17,62 @@ class _MarkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 100, size.height / 100);
     const square = Rect.fromLTWH(0, 0, 100, 100);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(square, const Radius.circular(23)),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF3D9BFF), Color(0xFF0057C2)],
-        ).createShader(square),
-    );
-    Paint stroke(double opacity, double width) => Paint()
-      ..color = const Color(0xFFFFFFFF).withValues(alpha: opacity)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width;
-    for (final (width, height, opacity) in [
-      (70.0, 16.0, 0.35),
-      (44.0, 10.0, 0.65),
+    canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(square, const Radius.circular(23)))
+      ..drawRect(
+        square,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0B1A3A), Color(0xFF050914)],
+          ).createShader(square),
+      );
+    for (final (center, color) in [
+      (const Offset(66, 34), const Color(0x7322D3EE)),
+      (const Offset(34, 70), const Color(0x808B5CF6)),
     ]) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: const Offset(47, 75),
-          width: width,
-          height: height,
-        ),
-        stroke(opacity, 2.5),
+      canvas.drawCircle(
+        center,
+        24,
+        Paint()
+          ..color = color
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
       );
     }
-    canvas.drawPath(
-      Path()
-        ..moveTo(40, 18)
-        ..lineTo(40, 66)
-        ..lineTo(64, 66),
-      stroke(1, 13)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    canvas.restore();
+    const tile = Rect.fromLTWH(18, 18, 64, 64);
+    final glass = RRect.fromRectAndRadius(tile, const Radius.circular(18));
+    canvas
+      ..drawRRect(
+        glass,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x59FFFFFF), Color(0x0FFFFFFF)],
+          ).createShader(tile),
+      )
+      ..drawRRect(
+        glass,
+        Paint()
+          ..color = const Color(0x59FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(40, 30)
+          ..lineTo(40, 66)
+          ..lineTo(62, 66),
+        Paint()
+          ..color = const Color(0xFFFFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
   }
 
   @override
