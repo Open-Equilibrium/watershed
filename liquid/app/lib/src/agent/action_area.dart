@@ -16,6 +16,7 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -229,6 +230,8 @@ class _ComposerState extends State<Composer> {
   String? _foundFor;
   var _chosen = 0;
   String? _dismissedFor;
+  var _lookups = 0;
+  late DraftKey _draftKey;
   late final _attachments = ComposerAttachments(
     upload: (address, kind, name, mimeType, bytes) =>
         widget.state.uploadAttachment(address, kind, name, mimeType, bytes),
@@ -243,6 +246,8 @@ class _ComposerState extends State<Composer> {
   @override
   void initState() {
     super.initState();
+    _draftKey = widget.state.composerDrafts.key;
+    widget.state.composerDrafts.addListener(_draftsChanged);
     widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
     widget.state.runningInstances.addListener(_offer);
@@ -344,8 +349,24 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  void _draftsChanged() {
+    final key = widget.state.composerDrafts.key;
+    if (key == _draftKey) return;
+    _draftKey = key;
+    _lookups++;
+    _menu.hide();
+    setState(() {
+      _choices = const [];
+      _found = const [];
+      _foundFor = null;
+      _chosen = 0;
+      _dismissedFor = null;
+    });
+  }
+
   @override
   void dispose() {
+    widget.state.composerDrafts.removeListener(_draftsChanged);
     widget.controller.removeListener(_offer);
     widget.chatSettings?.removeListener(_settingsChanged);
     widget.state.runningInstances.removeListener(_offer);
@@ -376,8 +397,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _offer() {
-    final value = widget.controller.value;
     final state = widget.state;
+    if (!identical(widget.controller, state.composerDrafts.composer)) return;
+    final value = widget.controller.value;
     final mention = mentionOf(value);
     final key = mention == null ? null : '${mention.trigger}${mention.query}';
     if (key != _foundFor) {
@@ -420,6 +442,7 @@ class _ComposerState extends State<Composer> {
   }
 
   Future<void> _find(String trigger, String query) async {
+    final lookups = _lookups;
     final List<MentionChoice> found;
     try {
       found = trigger == '@'
@@ -440,7 +463,9 @@ class _ComposerState extends State<Composer> {
     } on Object {
       return;
     }
-    if (!mounted || '$trigger$query' != _foundFor) return;
+    if (!mounted || lookups != _lookups || '$trigger$query' != _foundFor) {
+      return;
+    }
     _found = found;
     _offer();
   }

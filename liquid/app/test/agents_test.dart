@@ -14,6 +14,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -1151,5 +1152,51 @@ void main() {
         matching: find.text('👍🏽'),
       ),
     );
+  });
+
+  testWidgets(
+    'switching threads closes an open mention picker and its choices',
+    (tester) async {
+      final state = await show(
+        tester,
+        agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
+      );
+      await typeInComposer(tester, '@Avalon');
+      expectOne(find.byType(MentionMenu));
+
+      await state.open('thread-3', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expectNone(find.byType(MentionMenu));
+      expect(composerText(tester), isEmpty);
+    },
+  );
+
+  testWidgets('a file search that answers after another thread searched does '
+      'not replace its files', (tester) async {
+    final state = await show(tester);
+    Finder inMenu(String text) => find.descendant(
+      of: find.byType(MentionMenu),
+      matching: find.text(text),
+    );
+    final git = project.session.gitBackend;
+    final release = Completer<void>();
+    git
+      ..pathList = [
+        BridgePathEntry(path: 'old.md', directory: false, ignored: false),
+      ]
+      ..gates['searchEntries'] = release;
+    await typeInComposer(tester, '@md');
+    await state.open('thread-3', root: acmeRoot);
+    await tester.pumpAndSettle();
+    git.pathList = [
+      BridgePathEntry(path: 'new.md', directory: false, ignored: false),
+    ];
+    await typeInComposer(tester, '@md');
+    expectOne(inMenu('new.md'));
+
+    release.complete();
+    await tester.pumpAndSettle();
+    expectOne(inMenu('new.md'));
+    expectNone(inMenu('old.md'));
   });
 }

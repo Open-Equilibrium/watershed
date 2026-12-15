@@ -1432,11 +1432,14 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
-      [
-        for (final entry in pathList)
-          if (entry.path.contains(query)) entry,
-      ].take(limit).toList();
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async {
+    final found = [
+      for (final entry in pathList)
+        if (entry.path.contains(query)) entry,
+    ].take(limit).toList();
+    await hook('searchEntries');
+    return found;
+  }
 
   @override
   Future<void> switchTo(String name) async {
