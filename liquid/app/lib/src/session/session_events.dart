@@ -190,6 +190,7 @@ extension SessionEvents on SessionState {
         unawaited(readStatistics());
       case BridgeEventKind.threadChanged:
         unawaited(readHandoff());
+        unawaited(_readTitle());
       case BridgeEventKind.requestOpened:
         _requests[event.request!.id] = event.request!;
       case BridgeEventKind.requestResolved:
