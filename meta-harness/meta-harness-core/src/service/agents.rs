@@ -310,6 +310,10 @@ pub(super) async fn adopt(
     if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
         return Err("This thread already has an agent.".to_owned());
     }
+    if carry.named && !carry.title.is_empty() {
+        agents::check_title(&carry.title)?;
+    }
+    agents::check_icon(&carry.icon)?;
     let permissions = carry.permissions.min(caller.permissions());
     let name = if carry.named {
         Some(agents::free_name(

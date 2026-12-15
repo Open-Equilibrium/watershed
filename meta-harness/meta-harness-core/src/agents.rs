@@ -363,7 +363,7 @@ fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
-fn check_title(title: &str) -> Result<(), String> {
+pub(crate) fn check_title(title: &str) -> Result<(), String> {
     if !title.is_empty() && title.chars().count() <= MAX_NAME_CHARS {
         Ok(())
     } else {
@@ -535,12 +535,18 @@ pub(crate) fn rename(db: &Connection, id: &str, title: &str) -> Result<(), Strin
     )
 }
 
-pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
+pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
     if icon.len() > MAX_ICON_BYTES {
-        return Err(format!(
+        Err(format!(
             "An agent's icon takes up to {MAX_ICON_BYTES} bytes."
-        ));
+        ))
+    } else {
+        Ok(())
     }
+}
+
+pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
+    check_icon(icon)?;
     update(
         db,
         id,

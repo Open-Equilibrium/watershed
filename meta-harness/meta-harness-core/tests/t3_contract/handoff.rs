@@ -201,6 +201,36 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_carry_with_a_title_too_long_for_this_host_leaves_no_agent_so_a_retry_can_succeed() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut too_long = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    too_long.title = "A".repeat(41);
+    assert!(carrier.adopt_agent(&id, too_long).await.is_err());
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+    carrier
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
