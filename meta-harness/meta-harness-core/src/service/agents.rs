@@ -87,6 +87,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(listed)
         }
         AgentsCall::Create(new) => {
+            configured(shared, &new.model).await?;
             let thread = crate::t3::fresh_id("thread");
             let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             if let Err(error) = current(shared, &agent).await {
@@ -213,6 +214,9 @@ async fn update_agent(
     }
     if let Some(icon) = &icon {
         agents::check_icon(icon)?;
+    }
+    if let Some(model) = &model {
+        configured(shared, model).await?;
     }
     let changed = rename.is_some() || icon.is_some() || model.is_some() || permissions.is_some();
     if let Some(rename) = rename {
@@ -465,6 +469,21 @@ fn label(title: &str) -> String {
 fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
     agents::get(&shared.store.db(), &shared.home, name)?
         .ok_or_else(|| format!("No agent is named {name}."))
+}
+
+async fn configured(shared: &Shared, model: &crate::ModelChoice) -> Result<(), String> {
+    let known = shared.host.providers().await?.iter().any(|provider| {
+        provider.instance == model.instance
+            && provider.models.iter().any(|known| known.id == model.model)
+    });
+    if known {
+        Ok(())
+    } else {
+        Err(format!(
+            "The host does not configure the model {} of {}.",
+            model.model, model.instance
+        ))
+    }
 }
 
 fn absorb(

@@ -461,3 +461,38 @@ async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
         .expect("the announcement stream stays open");
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_model_the_host_does_not_configure_is_refused_on_create_and_on_update() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let configured = start("", Workspace::Checkout, Permissions::FullAccess).model;
+    let mut unconfigured = configured.clone();
+    unconfigured.instance = "no-such-instance".to_owned();
+    let new_agent = |model: ModelChoice| NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    };
+    assert!(
+        host.agent_create(new_agent(unconfigured.clone()))
+            .await
+            .is_err(),
+        "the unconfigured model is refused on create"
+    );
+    assert!(host.agents().await.unwrap().is_empty());
+    host.agent_create(new_agent(configured.clone()))
+        .await
+        .unwrap();
+    assert!(
+        host.agent_update("news-bot", None, None, Some(unconfigured), None)
+            .await
+            .is_err(),
+        "the unconfigured model is refused on update"
+    );
+    assert_eq!(host.agents().await.unwrap()[0].model, configured);
+    service.stop().await;
+}
