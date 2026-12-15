@@ -318,7 +318,6 @@ class SessionState {
     unawaited(_archived.close());
     await _detach();
     git.value.dispose();
-    composerDrafts.dispose();
     _agents.closeAll();
   }
 }

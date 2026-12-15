@@ -70,10 +70,4 @@ class ComposerDrafts extends ChangeNotifier {
       selection: TextSelection.collapsed(offset: text.length),
     );
   }
-
-  @override
-  void dispose() {
-    _composer.dispose();
-    super.dispose();
-  }
 }
