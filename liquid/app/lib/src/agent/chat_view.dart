@@ -826,7 +826,11 @@ class ItemTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: WsMetrics.space2,
       children: [
-        for (final cite in split.citations) CitationChip(cite),
+        for (final cite in split.citations)
+          CitationChip(
+            cite,
+            onOpen: () => unawaited(state.openSource(cite.threadId)),
+          ),
         if (split.body.isNotEmpty)
           SentText(split.body, style: prose, openPage: _openPage),
       ],

@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/assistant_citation.dart';
@@ -12,9 +13,12 @@ import '../workspace/inline_math.dart' show hiddenSize;
 import 'citation_comment.dart';
 
 class CitationText extends TextEditingController {
-  CitationText({super.text});
+  CitationText({super.text, required this.onOpen});
 
-  CitationText.fromValue(super.value) : super.fromValue();
+  CitationText.fromValue(super.value, {required this.onOpen})
+    : super.fromValue();
+
+  final void Function(AssistantCitation citation) onOpen;
 
   @override
   set value(TextEditingValue next) => super.value = _guarded(value, next);
@@ -56,7 +60,12 @@ class CitationText extends TextEditingController {
             alignment: PlaceholderAlignment.middle,
             child: CitationChip(
               cite.citation,
+              onOpen: () => onOpen(cite.citation),
               onEdit: (context) => unawaited(_editComment(context, cite)),
+              onBack: (context) => _placeCaret(
+                context.findAncestorStateOfType<EditableTextState>(),
+                cite.end,
+              ),
             ),
           ),
         )
@@ -103,72 +112,143 @@ class CitationText extends TextEditingController {
     BuildContext context,
     ({int start, int end, AssistantCitation citation}) cited,
   ) async {
+    final field = context.findAncestorStateOfType<EditableTextState>();
     final comment = await askCitationComment(context, cited.citation.comment);
-    if (comment == null) return;
-    final next = comment.trim();
-    final link = assistantCitationLink(
-      cited.citation.withComment(next.isEmpty ? null : next),
-    );
-    super.value = TextEditingValue(
-      text: text.replaceRange(cited.start, cited.end, link),
-      selection: TextSelection.collapsed(offset: cited.start + link.length),
-    );
+    var caret = cited.end;
+    if (comment != null) {
+      final next = comment.trim();
+      final link = assistantCitationLink(
+        cited.citation.withComment(next.isEmpty ? null : next),
+      );
+      caret = cited.start + link.length;
+      super.value = TextEditingValue(
+        text: text.replaceRange(cited.start, cited.end, link),
+        selection: TextSelection.collapsed(offset: caret),
+      );
+    }
+    _placeCaret(field, caret);
+  }
+
+  void _placeCaret(EditableTextState? field, int offset) {
+    selection = TextSelection.collapsed(offset: offset);
+    if (field != null && field.mounted) field.requestKeyboard();
   }
 }
 
 class CitationChip extends StatelessWidget {
-  const CitationChip(this.cite, {super.key, this.onEdit});
+  const CitationChip(
+    this.cite, {
+    super.key,
+    required this.onOpen,
+    this.onEdit,
+    this.onBack,
+  });
 
   final AssistantCitation cite;
+  final VoidCallback onOpen;
   final void Function(BuildContext context)? onEdit;
+  final void Function(BuildContext context)? onBack;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final edit = onEdit;
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space3,
-        vertical: WsMetrics.space1,
-      ),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(LucideIcons.quote, size: 12, color: ws.textMuted),
-          const SizedBox(width: WsMetrics.space2),
-          Flexible(
-            child: Text(
-              cite.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsSmall,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    final back = onBack;
+    final tip = cite.comment == null
+        ? 'Add comment to citation'
+        : 'Edit citation comment';
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: WsMetrics.fsSmall * 16),
-      child: edit == null
-          ? chip
-          : Shortcuts(
-              shortcuts: activateKeys,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-                onTap: () => edit(context),
-                child: chip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: WsMetrics.space3,
+          vertical: WsMetrics.space1,
+        ),
+        decoration: BoxDecoration(
+          color: ws.subtle,
+          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Semantics(
+                link: true,
+                label: 'View cited assistant text: ${cite.label}',
+                child: Shortcuts(
+                  shortcuts: activateKeys,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    onTap: onOpen,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.quote, size: 12, color: ws.textMuted),
+                        const SizedBox(width: WsMetrics.space2),
+                        Flexible(
+                          child: Text(
+                            cite.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.textMuted,
+                              fontSize: WsMetrics.fsSmall,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
+            if (edit != null) ...[
+              const SizedBox(width: WsMetrics.space1),
+              Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (node, event) {
+                  if (back == null || !_plainTab(event)) {
+                    return KeyEventResult.ignored;
+                  }
+                  back(context);
+                  return KeyEventResult.handled;
+                },
+                child: Tooltip(
+                  message: tip,
+                  child: Semantics(
+                    button: true,
+                    label: tip,
+                    child: Shortcuts(
+                      shortcuts: activateKeys,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                        onTap: () => edit(context),
+                        child: Icon(
+                          LucideIcons.pencil,
+                          size: 12,
+                          color: ws.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
+
+bool _plainTab(KeyEvent event) =>
+    event is KeyDownEvent &&
+    event.logicalKey == LogicalKeyboardKey.tab &&
+    !HardwareKeyboard.instance.isShiftPressed &&
+    !HardwareKeyboard.instance.isAltPressed &&
+    !HardwareKeyboard.instance.isControlPressed &&
+    !HardwareKeyboard.instance.isMetaPressed;
 
 TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
   if (before.text == next.text) return _settled(next, before.selection);

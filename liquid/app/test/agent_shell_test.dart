@@ -1278,9 +1278,9 @@ void main() {
     expectNone(find.text('Make this larger.'));
   });
 
-  AssistantCitation quote() => AssistantCitation(
+  AssistantCitation citedIn(String thread) => AssistantCitation(
     environmentId: 'env',
-    threadId: state.session!.id,
+    threadId: thread,
     messageId: '1',
     text: 'Use the cache',
     start: 0,
@@ -1289,7 +1289,34 @@ void main() {
     suffix: '',
   );
 
-  testWidgets('tapping a citation chip in the composer opens its comment '
+  AssistantCitation quote() => citedIn(state.session!.id);
+
+  Finder composerLabel() => find.descendant(
+    of: find.byKey(const Key('composer')),
+    matching: find.text('Use the cache'),
+  );
+
+  Finder composerPencil() => find.descendant(
+    of: find.byKey(const Key('composer')),
+    matching: find.byIcon(LucideIcons.pencil),
+  );
+
+  bool composerHasFocus(WidgetTester tester) => tester
+      .widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('composer')),
+          matching: find.byType(EditableText),
+        ),
+      )
+      .focusNode
+      .hasFocus;
+
+  TextSelection composerSelection(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('composer')))
+      .controller!
+      .selection;
+
+  testWidgets('the pencil of a citation chip in the composer opens its comment '
       'editor, and the saved comment rewrites the chip and the sent link', (
     tester,
   ) async {
@@ -1297,12 +1324,7 @@ void main() {
     await typeInComposer(tester, 'Why slow?  ');
     state.addCitation(quote());
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('composer')),
-        matching: find.text('Use the cache'),
-      ),
-    );
+    await tester.tap(composerPencil());
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('citation-comment')),
@@ -1491,25 +1513,103 @@ void main() {
     },
   );
 
-  testWidgets('Enter on a focused citation chip opens its comment editor', (
-    tester,
-  ) async {
+  testWidgets('Enter on the focused pencil of a citation chip opens its '
+      'comment editor', (tester) async {
     await show(tester);
     await typeInComposer(tester, 'Why slow?  ');
     state.addCitation(quote());
     await tester.pumpAndSettle();
-    Focus.of(
-      tester.element(
-        find.descendant(
-          of: find.byKey(const Key('composer')),
-          matching: find.text('Use the cache'),
-        ),
-      ),
-    ).requestFocus();
+    Focus.of(tester.element(composerPencil())).requestFocus();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('citation-comment')));
+  });
+
+  testWidgets("clicking a citation chip's label opens its source thread, not "
+      'its comment editor', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(citedIn('thread-2'));
+    await tester.pumpAndSettle();
+    await tester.tap(composerLabel());
+    await tester.pumpAndSettle();
+    expect(project.calls, contains('open thread-2'));
+    expectNone(find.byKey(const Key('citation-comment')));
+  });
+
+  testWidgets(
+    'Tab from a citation chip reaches its pencil, which Enter opens',
+    (tester) async {
+      await show(tester);
+      await typeInComposer(tester, 'Why slow?  ');
+      state.addCitation(quote());
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(composerLabel())).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectOne(find.byKey(const Key('citation-comment')));
+    },
+  );
+
+  testWidgets('Tab from a citation chip pencil returns focus to the composer '
+      'text, with the caret after the chip', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(composerLabel())).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(composerHasFocus(tester), isTrue);
+    expect(
+      composerSelection(tester),
+      TextSelection.collapsed(offset: composerText(tester).length),
+    );
+  });
+
+  testWidgets('focus returns to the composer after the comment dialog closes, '
+      'with the caret after the chip', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(composerHasFocus(tester), isTrue);
+    expect(
+      composerSelection(tester),
+      TextSelection.collapsed(offset: composerText(tester).length),
+    );
+  });
+
+  testWidgets('a sent citation chip has no pencil, and its label opens its '
+      'source thread', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-2', title: 'Add tests')],
+      transcript: [
+        userMessage(
+          1,
+          'Why slow? ${assistantCitationLink(citedIn('thread-2'))}',
+        ),
+      ],
+    );
+    expectNone(find.byIcon(LucideIcons.pencil));
+    await tester.tap(find.text('Use the cache'));
+    await tester.pumpAndSettle();
+    expect(project.calls, contains('open thread-2'));
   });
 
   testWidgets('a chip made in one thread stays in that thread', (tester) async {

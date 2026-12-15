@@ -25,6 +25,7 @@ import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
+import '../session/assistant_citation.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
@@ -136,7 +137,7 @@ class AgentShell extends StatefulWidget {
 }
 
 class _AgentShellState extends State<AgentShell> {
-  TextEditingController _composer = CitationText();
+  late TextEditingController _composer = CitationText(onOpen: _openCitation);
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
@@ -636,6 +637,9 @@ class _AgentShellState extends State<AgentShell> {
     _focus.requestFocus();
   }
 
+  void _openCitation(AssistantCitation cite) =>
+      unawaited(widget.state?.openSource(cite.threadId));
+
   void _jumpToThread(SessionState state, int index) {
     final threads = sidebarThreads(state);
     if (index >= threads.length) return;
@@ -793,7 +797,10 @@ class _AgentShellState extends State<AgentShell> {
     final host = widget.state?.startHost;
     if (_composerReplaced) {
       _composerReplaced = false;
-      _composer = adoptController(_composer, create: CitationText.fromValue);
+      _composer = adoptController(
+        _composer,
+        create: (value) => CitationText.fromValue(value, onOpen: _openCitation),
+      );
     }
     return AppMenuBar(
       keys: keys,

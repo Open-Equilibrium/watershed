@@ -69,6 +69,11 @@ extension SessionLifecycle on SessionState {
     await open(id, address: _sessionAddress, root: root);
   }
 
+  Future<void> openSource(String id) async {
+    if (session?.id == id) return;
+    await openRelated(id);
+  }
+
   Future<void> draftFor(BridgeCheckedOut checked) async {
     await newSession();
     worktree.value = checked.worktree;
