@@ -10,10 +10,12 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/markdown_export.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 Future<void> settle(WidgetTester tester) async {
@@ -90,6 +92,41 @@ void main() {
     });
     expect(find.text('Exported “$title” as Markdown.'), findsOneWidget);
     await tester.pump(noticeFade);
+  });
+
+  testWidgets('a numbered line keeps its count across a nested bullet', (
+    tester,
+  ) async {
+    final original = ChatMarkdown.read;
+    addTearDown(() => ChatMarkdown.read = original);
+    ChatMarkdown.read = (_) => [
+      for (final (style, text, indent) in [
+        (BridgeTextStyle.numbered, 'a', 0),
+        (BridgeTextStyle.bullet, 'x', 1),
+        (BridgeTextStyle.numbered, 'b', 0),
+      ])
+        BridgePasted(
+          kind: BridgePastedKind.paragraph,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: style,
+            indent: indent,
+            runs: [BridgeRun(text: text, marks: const [])],
+          ),
+          language: '',
+          text: '',
+        ),
+    ];
+    await pumpApp(
+      tester,
+      const Scaffold(body: MarkdownView(text: '', chat: true)),
+    );
+    expectOne(find.text('2.'));
+    expect(
+      tester.getTopLeft(find.text('•')).dx -
+          tester.getTopLeft(find.text('1.')).dx,
+      24,
+    );
   });
 
   testWidgets('pasted Markdown becomes styled Paragraphs, and code a Block', (

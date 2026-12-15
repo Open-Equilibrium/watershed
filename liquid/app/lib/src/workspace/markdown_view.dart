@@ -83,7 +83,20 @@ class _MarkdownViewState extends State<MarkdownView> {
     final items = widget.chat
         ? ChatMarkdown.read(widget.text)
         : SectionMarkdown.read(widget.text, true);
-    var number = 0;
+    final numbers = <int>[];
+    int numberOf(BridgeParagraph paragraph) {
+      final level = paragraph.indent;
+      if (paragraph.style != BridgeTextStyle.numbered) {
+        if (numbers.length > level) numbers.length = level;
+        return 0;
+      }
+      if (numbers.length > level + 1) numbers.length = level + 1;
+      while (numbers.length <= level) {
+        numbers.add(0);
+      }
+      return ++numbers[level];
+    }
+
     var task = 0;
     return SelectionArea(
       child: Column(
@@ -96,9 +109,7 @@ class _MarkdownViewState extends State<MarkdownView> {
                 _line(
                   context,
                   item.paragraph,
-                  item.paragraph.style == BridgeTextStyle.numbered
-                      ? ++number
-                      : number = 0,
+                  numberOf(item.paragraph),
                   switch (item.paragraph.style) {
                     BridgeTextStyle.todo || BridgeTextStyle.done => task++,
                     _ => task,
@@ -267,7 +278,11 @@ class _MarkdownViewState extends State<MarkdownView> {
       _ => text,
     };
     return Padding(
-      padding: EdgeInsets.only(top: top, bottom: WsMetrics.space1),
+      padding: EdgeInsets.only(
+        top: top,
+        bottom: WsMetrics.space1,
+        left: 24.0 * paragraph.indent,
+      ),
       child: text,
     );
   }
