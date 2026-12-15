@@ -291,7 +291,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     assert_eq!(pulls[0]["title"], "Renamed PR");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request_turns_pending() {
     let (fake, thread) = follow(
         projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
@@ -343,7 +343,7 @@ async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens_then() {
     let (fake, thread) = follow(
         projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
@@ -387,7 +387,7 @@ async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens
     }));
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() {
     let (fake, thread) = follow(
         projection(json!({
@@ -437,7 +437,7 @@ async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() 
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
     let (_fake, thread) = follow(
         projection(json!({
@@ -474,7 +474,7 @@ async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_steer_says_whether_the_agent_has_read_it() {
     let (fake, thread) = follow(
         projection(json!({
@@ -523,7 +523,7 @@ async fn a_steer_says_whether_the_agent_has_read_it() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_system_notice_is_a_timeline_entry_that_warns_when_its_level_is_not_info() {
     let (fake, thread) = follow(
         projection(json!({
