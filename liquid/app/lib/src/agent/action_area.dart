@@ -945,6 +945,30 @@ class _ComposerState extends State<Composer> {
 
 String _nameOf(String path) => path.split(RegExp(r'[/\\]')).last;
 
+class _QueueIcon extends StatelessWidget {
+  const _QueueIcon({
+    required this.icon,
+    required this.message,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String message;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: message,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        child: Icon(icon, size: 12, color: context.ws.textFaint),
+      ),
+    ),
+  );
+}
+
 class _Queue extends StatelessWidget {
   const _Queue({
     required this.state,
@@ -1002,22 +1026,15 @@ class _Queue extends StatelessWidget {
                     icon: LucideIcons.arrowUp,
                     onPressed: () => unawaited(state.sendQueuedNow(turn)),
                   ),
-                  GhostButton(label: 'Edit', onPressed: () => onEdit(turn)),
-                  Tooltip(
+                  _QueueIcon(
+                    icon: LucideIcons.pencil,
+                    message: 'Edit in the composer',
+                    onTap: () => onEdit(turn),
+                  ),
+                  _QueueIcon(
+                    icon: LucideIcons.x,
                     message: 'Remove from queue',
-                    child: InkWell(
-                      onTap: () => unawaited(state.cancelQueued(turn)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space2,
-                        ),
-                        child: Icon(
-                          LucideIcons.x,
-                          size: 12,
-                          color: ws.textFaint,
-                        ),
-                      ),
-                    ),
+                    onTap: () => unawaited(state.cancelQueued(turn)),
                   ),
                 ],
               ],

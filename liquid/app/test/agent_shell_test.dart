@@ -181,7 +181,8 @@ void main() {
         turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
       ],
     );
-    await tap(tester, find.text('Edit'));
+    expectOne(find.byIcon(LucideIcons.pencil));
+    await tap(tester, find.byTooltip('Edit in the composer'));
     project.session.turnList = [running(1), running(2)];
     await emit(
       tester,
@@ -1088,7 +1089,7 @@ void main() {
         turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
       ],
     );
-    await tap(tester, find.text('Edit'));
+    await tap(tester, find.byTooltip('Edit in the composer'));
     await openBrowser(tester);
     await browseTo(tester, 'example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
