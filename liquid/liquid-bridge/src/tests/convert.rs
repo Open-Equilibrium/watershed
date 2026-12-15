@@ -1,10 +1,10 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
-    ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId,
-    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep,
-    ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelUsage, PendingRequest,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
+    RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus,
+    TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -723,4 +723,21 @@ fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
         updated.item.expect("the sent item").sent.as_deref(),
         Some("## Draft")
     );
+}
+
+#[test]
+fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
+    let stopped = sequenced(
+        5,
+        AgentEvent::ItemCompleted {
+            turn: TurnId(1),
+            item: ItemId(9),
+            kind: ItemKind::CommandExecution,
+            text: String::new(),
+            status: ItemStatus::Stopped,
+            duration_ms: Some(40),
+        },
+    );
+    let item = stopped.item.expect("the stopped item");
+    assert!(item.ended && item.stopped && !item.failed);
 }

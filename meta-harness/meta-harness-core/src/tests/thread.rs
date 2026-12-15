@@ -328,6 +328,56 @@ async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "c1", "runId": "r2", "type": "command_execution", "status": "interrupted",
+                "input": "npm test", "startedAt": "2026-11-15T10:02:00.000Z", "completedAt": "2026-11-15T10:02:01.000Z"}],
+        })),
+        5,
+    )
+    .await;
+    assert_eq!(
+        thread.snapshot().transcript[0].status,
+        Some(ItemStatus::Stopped)
+    );
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "c2", "runId": "r2", "type": "command_execution",
+            "status": "cancelled", "input": "npm test"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::CommandExecution,
+                detail: ItemDetail::Tool {
+                    name: "bash".to_owned(),
+                    target: "npm test".to_owned()
+                },
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::CommandExecution,
+                text: String::new(),
+                status: ItemStatus::Stopped,
+                duration_ms: None,
+            },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let (fake, thread) = follow(
         projection(json!({

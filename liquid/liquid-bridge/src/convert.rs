@@ -132,6 +132,7 @@ fn item(
         target,
         ended: status.is_some(),
         failed: status == Some(ItemStatus::Failed),
+        stopped: status == Some(ItemStatus::Stopped),
         duration_ms: duration_ms.map(int),
         steps,
         routine,

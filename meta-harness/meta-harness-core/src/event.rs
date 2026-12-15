@@ -100,6 +100,7 @@ pub struct Question {
 pub enum ItemStatus {
     Completed,
     Failed,
+    Stopped,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

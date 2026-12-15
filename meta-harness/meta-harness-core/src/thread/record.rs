@@ -210,11 +210,24 @@ fn message_detail(item: &Value) -> ItemDetail {
 }
 
 pub(super) fn status_of(item: &Value) -> ItemStatus {
-    if failed(item) {
+    if stopped(item) {
+        ItemStatus::Stopped
+    } else if failed(item) {
         ItemStatus::Failed
     } else {
         ItemStatus::Completed
     }
+}
+
+pub(super) fn ended(item: &Value) -> bool {
+    matches!(
+        item["status"].as_str(),
+        Some("completed" | "failed" | "cancelled" | "interrupted")
+    )
+}
+
+fn stopped(item: &Value) -> bool {
+    matches!(item["status"].as_str(), Some("cancelled" | "interrupted"))
 }
 
 pub(crate) fn failed(item: &Value) -> bool {

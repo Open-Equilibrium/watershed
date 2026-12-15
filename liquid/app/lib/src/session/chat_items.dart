@@ -42,7 +42,7 @@ class ItemView {
   final ValueNotifier<List<BridgeTaskStep>> steps = ValueNotifier(const []);
 }
 
-typedef ItemOutcome = ({bool failed, int? durationMs});
+typedef ItemOutcome = ({bool failed, bool stopped, int? durationMs});
 
 @immutable
 class SessionTotals {

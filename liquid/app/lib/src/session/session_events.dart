@@ -28,6 +28,7 @@ extension SessionEvents on SessionState {
     if (entry.item.ended) {
       view.outcome.value = (
         failed: entry.item.failed,
+        stopped: entry.item.stopped,
         durationMs: entry.item.durationMs,
       );
     }
@@ -170,6 +171,7 @@ extension SessionEvents on SessionState {
           view
             ..outcome.value = (
               failed: event.item!.failed,
+              stopped: event.item!.stopped,
               durationMs: event.item!.durationMs,
             )
             ..text.value = event.text ?? view.text.value;

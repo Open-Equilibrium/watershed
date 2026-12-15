@@ -928,8 +928,18 @@ class ToolRow extends StatelessWidget {
       valueListenable: item.outcome,
       builder: (context, outcome, _) {
         final (mark, markColor) = switch (outcome) {
-          (failed: true, durationMs: _) => (LucideIcons.x, ws.danger),
-          (failed: false, durationMs: _) => (LucideIcons.check, ws.success),
+          (stopped: true, failed: _, durationMs: _) => (
+            LucideIcons.circleSlash,
+            ws.textMuted,
+          ),
+          (failed: true, stopped: _, durationMs: _) => (
+            LucideIcons.x,
+            ws.danger,
+          ),
+          (failed: false, stopped: _, durationMs: _) => (
+            LucideIcons.check,
+            ws.success,
+          ),
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
@@ -949,7 +959,9 @@ class ToolRow extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: item.tool ?? '',
+                        text: outcome?.stopped == true
+                            ? 'Stopped'
+                            : item.tool ?? '',
                         style: TextStyle(
                           color: ws.textMuted,
                           fontSize: WsMetrics.fsCompact,

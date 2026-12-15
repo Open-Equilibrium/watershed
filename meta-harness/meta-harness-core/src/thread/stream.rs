@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::record::{describe, duration, pending, status_of, text_of, turn_of, turns, usage_of};
+use super::record::{
+    describe, duration, ended, pending, status_of, text_of, turn_of, turns, usage_of,
+};
 use super::{ChatItem, Snapshot, State, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -121,8 +123,6 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                     delta: delta.to_owned(),
                 });
             }
-            let ended =
-                |item: &Value| matches!(item["status"].as_str(), Some("completed" | "failed"));
             if ended(payload) && !before.as_ref().is_some_and(ended) {
                 events.push(AgentEvent::ItemCompleted {
                     turn,
@@ -192,8 +192,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
                 kind,
                 detail,
                 text: text_of(item).to_owned(),
-                status: matches!(item["status"].as_str(), Some("completed" | "failed"))
-                    .then(|| status_of(item)),
+                status: ended(item).then(|| status_of(item)),
                 duration_ms: duration(item),
             })
         })

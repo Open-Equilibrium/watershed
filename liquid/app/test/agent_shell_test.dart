@@ -258,6 +258,65 @@ void main() {
     expect(project.calls, contains('open fork-of-thread-1'));
   });
 
+  testWidgets('a command that Stop cancels stops spinning and reads Stopped, '
+      'live and after the thread is reopened', (tester) async {
+    final command = item(
+      3,
+      BridgeItemKind.commandExecution,
+      tool: 'bash',
+      target: 'npm test',
+    );
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the tests')],
+      turns: [running(1)],
+    );
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.itemStarted, seq, turn: 1, item: command),
+    );
+    expect(find.byIcon(LucideIcons.loader), findsOneWidget);
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemCompleted,
+        seq,
+        turn: 1,
+        item: item(
+          3,
+          BridgeItemKind.commandExecution,
+          tool: 'bash',
+          target: 'npm test',
+          ended: true,
+          stopped: true,
+        ),
+      ),
+    );
+    expectOne(find.textContaining('Stopped'));
+    expect(find.byIcon(LucideIcons.loader), findsNothing);
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the tests'),
+        chatItem(
+          item(
+            3,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+            stopped: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.textContaining('Stopped'));
+    expect(find.byIcon(LucideIcons.loader), findsNothing);
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(

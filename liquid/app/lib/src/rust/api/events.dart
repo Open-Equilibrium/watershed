@@ -200,6 +200,7 @@ class BridgeItem {
   final String? target;
   final bool ended;
   final bool failed;
+  final bool stopped;
   final PlatformInt64? durationMs;
   final List<BridgeTaskStep> steps;
   final String? routine;
@@ -214,6 +215,7 @@ class BridgeItem {
     this.target,
     required this.ended,
     required this.failed,
+    required this.stopped,
     this.durationMs,
     required this.steps,
     this.routine,
@@ -230,6 +232,7 @@ class BridgeItem {
       target.hashCode ^
       ended.hashCode ^
       failed.hashCode ^
+      stopped.hashCode ^
       durationMs.hashCode ^
       steps.hashCode ^
       routine.hashCode ^
@@ -248,6 +251,7 @@ class BridgeItem {
           target == other.target &&
           ended == other.ended &&
           failed == other.failed &&
+          stopped == other.stopped &&
           durationMs == other.durationMs &&
           steps == other.steps &&
           routine == other.routine &&
