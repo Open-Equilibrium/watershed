@@ -422,7 +422,7 @@ class _Minimap extends StatelessWidget {
 
 List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
-      _isToolCall(item) &&
+      (_isToolCall(item) || item.kind == BridgeItemKind.reasoning) &&
       item.marker == null &&
       item.turnEnd == null &&
       item.routine == null &&
@@ -491,16 +491,28 @@ class _WorkGroupState extends State<WorkGroup> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final count = widget.items.length;
     final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final tools = [
+      for (final item in widget.items)
+        if (item.kind != BridgeItemKind.reasoning) item,
+    ];
+    final thoughts = [
+      for (final item in widget.items)
+        if (item.kind == BridgeItemKind.reasoning) item,
+    ];
     return ListenableBuilder(
       listenable: Listenable.merge([
         for (final item in widget.items) item.outcome,
+        for (final thought in thoughts) thought.text,
       ]),
       builder: (context, _) {
-        final running = widget.items
+        final running = tools
             .where((item) => item.outcome.value == null)
             .length;
+        final latest = thoughts
+            .map((thought) => _firstLine(thought.text.value))
+            .where((line) => line.isNotEmpty)
+            .lastOrNull;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -527,7 +539,7 @@ class _WorkGroupState extends State<WorkGroup> {
                       color: ws.textMuted,
                     ),
                     const SizedBox(width: WsMetrics.space3),
-                    Text('$count tool calls', style: style),
+                    Text('${tools.length} tool calls', style: style),
                     if (running > 0) ...[
                       const SizedBox(width: WsMetrics.space3),
                       Text('$running running', style: style),
@@ -536,11 +548,14 @@ class _WorkGroupState extends State<WorkGroup> {
                 ),
               ),
             ),
+            if (!_open && latest != null) ReasoningRow(text: latest),
             if (_open)
               for (final item in widget.items)
                 Padding(
                   padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: ToolRow(item: item),
+                  child: item.kind == BridgeItemKind.reasoning
+                      ? ReasoningRow(item: item)
+                      : ToolRow(item: item),
                 ),
           ],
         );
@@ -856,10 +871,7 @@ class ItemTile extends StatelessWidget {
               ],
             ],
           ),
-          BridgeItemKind.reasoning => Text(
-            item.outcome.value == null ? 'Thinking' : 'Thought',
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
-          ),
+          BridgeItemKind.reasoning => ReasoningRow(item: item),
           BridgeItemKind.approvalRequest => ValueListenableBuilder(
             valueListenable: state.request,
             builder: (context, request, _) {
@@ -882,6 +894,47 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.proposedPlan => PlanCard(text: text),
           _ => ToolRow(item: item),
         };
+      },
+    );
+  }
+}
+
+String _firstLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+class ReasoningRow extends StatelessWidget {
+  const ReasoningRow({super.key, this.item, this.text});
+
+  final ItemView? item;
+
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final thought = item;
+    Widget row(String line) => Row(
+      children: [
+        Icon(LucideIcons.brain, size: 14, color: ws.textMuted),
+        const SizedBox(width: WsMetrics.space3),
+        Expanded(
+          child: Text(
+            line,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ws.textMuted,
+              fontSize: WsMetrics.fsCompact,
+            ),
+          ),
+        ),
+      ],
+    );
+    if (thought == null) return row(text ?? '');
+    return ValueListenableBuilder(
+      valueListenable: thought.text,
+      builder: (context, value, _) {
+        final line = _firstLine(value);
+        return line.isEmpty ? const SizedBox.shrink() : row(line);
       },
     );
   }

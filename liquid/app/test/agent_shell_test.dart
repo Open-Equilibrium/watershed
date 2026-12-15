@@ -443,6 +443,36 @@ void main() {
     expectNone(find.textContaining('Working for'));
   });
 
+  testWidgets('reasoning sits in its tool group with a brain and its first '
+      'line, and empty reasoning is hidden', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        chatItem(
+          item(41, BridgeItemKind.reasoning, ended: true),
+          1,
+          'Plan the\nchange',
+        ),
+        chatItem(item(42, BridgeItemKind.reasoning, ended: true), 1, '  '),
+        chatItem(
+          item(
+            43,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.byKey(const Key('tool group')));
+    expectOne(find.byIcon(LucideIcons.brain));
+    expectOne(find.text('Plan the change'));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
