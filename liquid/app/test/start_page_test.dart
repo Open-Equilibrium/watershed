@@ -175,6 +175,29 @@ void main() {
     expect(project.calls.single, endsWith(' auto'));
   });
 
+  testWidgets('a Chat default whose provider the host does not offer is not '
+      'applied, and the first model the host offers starts the thread', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      providers: [
+        BridgeProvider(
+          instance: 'codexAgent',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-5', 'GPT-5')],
+        ),
+      ],
+      chat: ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-sonnet-5-5')),
+      ),
+    );
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, contains('gpt-5'));
+    expect(project.calls.single, isNot(contains('claude-sonnet-5-5')));
+  });
+
   testWidgets('New threads in Chat settings sets the permissions a new '
       'thread starts with', (tester) async {
     await show(tester);

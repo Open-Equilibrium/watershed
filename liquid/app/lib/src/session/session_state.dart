@@ -157,10 +157,20 @@ class SessionState {
 
   BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
 
+  BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
+    final choice = defaultModel;
+    return choice != null &&
+            offered.any((provider) => provider.instance == choice.instance)
+        ? choice
+        : null;
+  }
+
   void _chatDefaultsChanged() {
     if (_session != null) return;
     permissions.value = defaultPermissions;
-    if (defaultModel case final choice?) model.value = choice;
+    if (_offeredDefault(providers.value) case final choice?) {
+      model.value = choice;
+    }
   }
 
   String? get _startHostAddress =>
