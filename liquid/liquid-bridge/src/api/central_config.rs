@@ -117,7 +117,9 @@ pub(crate) fn propose_skill_with(
 
 fn propose(host: &AgentHost, summary: &str, change: Change) -> Result<(), String> {
     let number = run(host.host.propose(summary, vec![change]))?;
-    run(host.host.approve(number)).map(drop)
+    run(host.host.approve(number)).map(drop).inspect_err(|_| {
+        let _ = run(host.host.reject(number));
+    })
 }
 
 const REDACTED: &str = "••••";

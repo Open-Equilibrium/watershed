@@ -181,6 +181,26 @@ fn a_save_is_refused_when_the_block_it_was_loaded_from_was_deleted_even_if_it_wa
 }
 
 #[test]
+fn a_save_refused_for_its_size_leaves_no_pending_proposal_and_a_retry_adds_none() {
+    let home = Home::new("refused-size");
+    let (service, host) = start(&home.0);
+    let filler = (0..31)
+        .map(|n| Change::Instruction {
+            name: format!("filler-{n:02}"),
+            text: Some("a".repeat(256 * 1024)),
+        })
+        .collect();
+    let number = run(host.host.propose("Fill the config", filler)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    let text = "b".repeat(256 * 1024);
+    assert!(propose_instruction_with(&host, "too-big", &text, None).is_err());
+    assert!(run(host.host.pending()).unwrap().is_empty());
+    assert!(propose_instruction_with(&host, "too-big", &text, None).is_err());
+    assert!(run(host.host.pending()).unwrap().is_empty());
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
 fn mcp_servers_reach_the_app_as_a_summary_without_values() {
     let home = Home::new("mcp-redacted");
     let (service, host) = start(&home.0);
