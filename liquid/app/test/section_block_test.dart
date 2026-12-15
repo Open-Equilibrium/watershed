@@ -65,6 +65,23 @@ void main() {
   });
 
   testWidgets(
+    'a second ⏎ in the title of a Page with only Tables, while the Section is being written, starts no second Section',
+    (tester) async {
+      await kit.show(tester, const [TablePart([])]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.addSection};
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        [''],
+      ]);
+    },
+  );
+
+  testWidgets(
     'a click below a Section that ends in text adds a paragraph to it',
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);

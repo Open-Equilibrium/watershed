@@ -88,6 +88,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       : (PageReview(widget.state, widget.open.page, widget.agents)
           ..addListener(_reveal));
   String? _revealed;
+  Future<void>? _entering;
 
   final _scroll = ScrollController();
   static bool get _plain {
@@ -208,12 +209,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey != LogicalKeyboardKey.arrowDown) {
       return KeyEventResult.ignored;
     }
+    if (_entering != null) return KeyEventResult.handled;
     if (_views.textFrom(0, 1) case final first?) {
       _views.caret.value = Caret(first.id, 0);
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      unawaited(_views.caretAfter(-1, sectionFirst: true));
+      _entering = _views
+          .caretAfter(-1, sectionFirst: true)
+          .whenComplete(() => _entering = null);
     }
     return KeyEventResult.handled;
   }
