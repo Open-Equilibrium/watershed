@@ -45,12 +45,12 @@ class _AgentsPaneState extends State<AgentsPane> {
   }
 
   Future<void> _open(_Kind kind, BridgeConfigItem item) async {
-    final saved = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
       builder: (_) =>
           _ItemDialog(config: widget.config, kind: kind, item: item),
     );
-    if (saved == true) unawaited(_read());
+    unawaited(_read());
   }
 
   Widget _list(String title, List<BridgeConfigItem> items, _Kind kind) {
@@ -173,11 +173,27 @@ class _ItemDialogState extends State<_ItemDialog> {
       _problem = null;
     });
     try {
-      await switch (widget.kind) {
-        _Kind.skill => widget.config.proposeSkill(widget.item.name, _text.text),
-        _ => widget.config.proposeInstruction(widget.item.name, _text.text),
+      final saved = await switch (widget.kind) {
+        _Kind.skill => widget.config.proposeSkill(
+          widget.item.name,
+          _text.text,
+          widget.item.text,
+        ),
+        _ => widget.config.proposeInstruction(
+          widget.item.name,
+          _text.text,
+          widget.item.text,
+        ),
       };
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (saved) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() {
+          _saving = false;
+          _problem = 'This text changed since you opened it. Reopen it to see the new version.';
+        });
+      }
     } on Object catch (error) {
       if (mounted) {
         setState(() {

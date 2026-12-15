@@ -14,15 +14,12 @@ import 'focus_kit.dart';
 
 class FakeCentralConfig implements CentralConfig {
   final calls = <String>[];
+  String newsBot = 'Read the feeds.';
 
   @override
   Future<BridgeCentralConfig> read() async => BridgeCentralConfig(
     instructions: [
-      BridgeConfigItem(
-        name: 'news-bot',
-        text: 'Read the feeds.',
-        liquid: false,
-      ),
+      BridgeConfigItem(name: 'news-bot', text: newsBot, liquid: false),
     ],
     skills: [
       BridgeConfigItem(
@@ -46,13 +43,17 @@ class FakeCentralConfig implements CentralConfig {
   );
 
   @override
-  Future<void> proposeInstruction(String name, String text) async {
-    calls.add('propose instruction $name');
+  Future<bool> proposeInstruction(String name, String text, String base) async {
+    calls.add('propose instruction $name over $base');
+    if (base != newsBot) return false;
+    newsBot = text;
+    return true;
   }
 
   @override
-  Future<void> proposeSkill(String name, String text) async {
+  Future<bool> proposeSkill(String name, String text, String base) async {
     calls.add('propose skill $name');
+    return true;
   }
 }
 
@@ -112,7 +113,35 @@ void main() {
       'Read the feeds twice.',
     );
     await tap(tester, find.text('Save'));
-    expect(config.calls, ['propose instruction news-bot']);
+    expect(config.calls, ['propose instruction news-bot over Read the feeds.']);
+  });
+
+  testWidgets('a save refused because the text changed since it was opened '
+      'says so, keeps the edit and shows the new text when reopened', (
+    tester,
+  ) async {
+    final config = FakeCentralConfig();
+    await openAgents(tester, config);
+    await tap(tester, find.text('news-bot'));
+    await tap(tester, find.text('Edit'));
+    config.newsBot = 'Read the feeds hourly.';
+    await tester.enterText(
+      find.byKey(const Key('config text')),
+      'Read the feeds twice.',
+    );
+    await tap(tester, find.text('Save'));
+    expect(config.calls, ['propose instruction news-bot over Read the feeds.']);
+    expect(config.newsBot, 'Read the feeds hourly.');
+    expectOne(
+      find.text(
+        'This text changed since you opened it. Reopen it to see the new version.',
+      ),
+    );
+    expectOne(find.byKey(const Key('config text')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('news-bot'));
+    expectOne(find.text('Read the feeds hourly.'));
   });
 
   testWidgets('saving an unchanged instruction closes the editor without '

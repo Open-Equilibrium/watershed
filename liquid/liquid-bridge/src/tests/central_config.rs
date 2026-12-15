@@ -16,7 +16,7 @@ const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
 fn an_instruction_is_filed_and_approved_in_one_call() {
     let home = Home::new("instruction");
     let (service, host) = start(&home.0);
-    propose_instruction_with(&host, "news-bot", "Read the feeds.").unwrap();
+    assert!(propose_instruction_with(&host, "news-bot", "Read the feeds.", "").unwrap());
     assert!(run(host.host.pending()).unwrap().is_empty());
     let config = central_config_with(&host).unwrap();
     let instruction = config
@@ -44,12 +44,20 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
     }];
     let number = run(host.host.propose("Add weekly review", seeded)).unwrap();
     run(host.host.approve(number)).unwrap();
-    assert!(propose_skill_with(&host, "liquid-apps", "edited").is_err());
+    assert!(propose_skill_with(&host, "liquid-apps", "edited", "").is_err());
     assert_eq!(
         run(host.host.config()).unwrap().blocks.skills["liquid-apps"],
         liquid_before
     );
-    propose_skill_with(&host, "weekly-review", "Summarize the week again.").unwrap();
+    assert!(
+        propose_skill_with(
+            &host,
+            "weekly-review",
+            "Summarize the week again.",
+            "Summarize the week.",
+        )
+        .unwrap()
+    );
     let files = run(host.host.config()).unwrap().blocks.skills["weekly-review"].clone();
     assert_eq!(files["SKILL.md"], "Summarize the week again.");
     assert_eq!(files["notes.md"], "Keep the notes.");
@@ -67,6 +75,71 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
         .find(|skill| skill.name == "liquid-apps")
         .unwrap();
     assert!(liquid.liquid);
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn a_save_is_refused_when_its_text_changed_since_it_was_loaded() {
+    let home = Home::new("stale-save");
+    let (service, host) = start(&home.0);
+    let seeded = vec![
+        Change::Instruction {
+            name: "news-bot".to_owned(),
+            text: Some("Read the feeds.".to_owned()),
+        },
+        Change::Skill {
+            name: "weekly-review".to_owned(),
+            files: Some(BTreeMap::from([(
+                "SKILL.md".to_owned(),
+                "Summarize the week.".to_owned(),
+            )])),
+        },
+    ];
+    let number = run(host.host.propose("Seed config", seeded)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    assert!(
+        propose_instruction_with(
+            &host,
+            "news-bot",
+            "Read the feeds hourly.",
+            "Read the feeds."
+        )
+        .unwrap()
+    );
+    assert!(
+        propose_skill_with(
+            &host,
+            "weekly-review",
+            "Summarize the week hourly.",
+            "Summarize the week.",
+        )
+        .unwrap()
+    );
+    assert!(
+        !propose_instruction_with(
+            &host,
+            "news-bot",
+            "Read the feeds twice.",
+            "Read the feeds."
+        )
+        .unwrap()
+    );
+    assert!(
+        !propose_skill_with(
+            &host,
+            "weekly-review",
+            "Summarize the week twice.",
+            "Summarize the week.",
+        )
+        .unwrap()
+    );
+    let config = run(host.host.config()).unwrap().blocks;
+    assert_eq!(config.instructions["news-bot"], "Read the feeds hourly.");
+    assert_eq!(
+        config.skills["weekly-review"]["SKILL.md"],
+        "Summarize the week hourly."
+    );
+    assert!(run(host.host.pending()).unwrap().is_empty());
     RUNTIME.block_on(service.stop());
 }
 

@@ -13860,11 +13860,12 @@ fn wire__crate__api__central_config__central_config_propose_instruction_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_base = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::central_config::central_config_propose_instruction(
-                        api_name, api_text,
+                        api_name, api_text, api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -13896,11 +13897,12 @@ fn wire__crate__api__central_config__central_config_propose_skill_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_base = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::central_config::central_config_propose_skill(
-                        api_name, api_text,
+                        api_name, api_text, api_base,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

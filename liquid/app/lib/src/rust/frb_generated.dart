@@ -1483,14 +1483,16 @@ abstract class RustLibApi extends BaseApi {
 
   Future<BridgeCentralConfig> crateApiCentralConfigCentralConfig();
 
-  Future<void> crateApiCentralConfigCentralConfigProposeInstruction({
+  Future<bool> crateApiCentralConfigCentralConfigProposeInstruction({
     required String name,
     required String text,
+    required String base,
   });
 
-  Future<void> crateApiCentralConfigCentralConfigProposeSkill({
+  Future<bool> crateApiCentralConfigCentralConfigProposeSkill({
     required String name,
     required String text,
+    required String base,
   });
 
   List<BridgePasted> crateApiMarkdownChatMarkdown({required String text});
@@ -11745,9 +11747,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "central_config", argNames: []);
 
   @override
-  Future<void> crateApiCentralConfigCentralConfigProposeInstruction({
+  Future<bool> crateApiCentralConfigCentralConfigProposeInstruction({
     required String name,
     required String text,
+    required String base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11755,6 +11758,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
           sse_encode_String(text, serializer);
+          sse_encode_String(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11763,12 +11767,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_String,
         ),
         constMeta:
             kCrateApiCentralConfigCentralConfigProposeInstructionConstMeta,
-        argValues: [name, text],
+        argValues: [name, text, base],
         apiImpl: this,
       ),
     );
@@ -11778,13 +11782,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiCentralConfigCentralConfigProposeInstructionConstMeta =>
       const TaskConstMeta(
         debugName: "central_config_propose_instruction",
-        argNames: ["name", "text"],
+        argNames: ["name", "text", "base"],
       );
 
   @override
-  Future<void> crateApiCentralConfigCentralConfigProposeSkill({
+  Future<bool> crateApiCentralConfigCentralConfigProposeSkill({
     required String name,
     required String text,
+    required String base,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11792,6 +11797,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
           sse_encode_String(text, serializer);
+          sse_encode_String(base, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11800,11 +11806,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiCentralConfigCentralConfigProposeSkillConstMeta,
-        argValues: [name, text],
+        argValues: [name, text, base],
         apiImpl: this,
       ),
     );
@@ -11813,7 +11819,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiCentralConfigCentralConfigProposeSkillConstMeta =>
       const TaskConstMeta(
         debugName: "central_config_propose_skill",
-        argNames: ["name", "text"],
+        argNames: ["name", "text", "base"],
       );
 
   @override

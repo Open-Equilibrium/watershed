@@ -19,12 +19,20 @@ pub fn central_config() -> Result<BridgeCentralConfig, String> {
     central_config_with(&AgentHost::connect(None)?)
 }
 
-pub fn central_config_propose_instruction(name: String, text: String) -> Result<(), String> {
-    propose_instruction_with(&AgentHost::connect(None)?, &name, &text)
+pub fn central_config_propose_instruction(
+    name: String,
+    text: String,
+    base: String,
+) -> Result<bool, String> {
+    propose_instruction_with(&AgentHost::connect(None)?, &name, &text, &base)
 }
 
-pub fn central_config_propose_skill(name: String, text: String) -> Result<(), String> {
-    propose_skill_with(&AgentHost::connect(None)?, &name, &text)
+pub fn central_config_propose_skill(
+    name: String,
+    text: String,
+    base: String,
+) -> Result<bool, String> {
+    propose_skill_with(&AgentHost::connect(None)?, &name, &text, &base)
 }
 
 pub(crate) fn central_config_with(host: &AgentHost) -> Result<BridgeCentralConfig, String> {
@@ -65,15 +73,30 @@ pub(crate) fn propose_instruction_with(
     host: &AgentHost,
     name: &str,
     text: &str,
-) -> Result<(), String> {
+    base: &str,
+) -> Result<bool, String> {
+    let current = run(host.host.config())?
+        .blocks
+        .instructions
+        .remove(name)
+        .unwrap_or_default();
+    if current != base {
+        return Ok(false);
+    }
     let change = Change::Instruction {
         name: name.to_owned(),
         text: Some(text.to_owned()),
     };
-    propose(host, &format!("Update instruction {name}"), change)
+    propose(host, &format!("Update instruction {name}"), change)?;
+    Ok(true)
 }
 
-pub(crate) fn propose_skill_with(host: &AgentHost, name: &str, text: &str) -> Result<(), String> {
+pub(crate) fn propose_skill_with(
+    host: &AgentHost,
+    name: &str,
+    text: &str,
+    base: &str,
+) -> Result<bool, String> {
     if is_ours(name) {
         return Err(format!(
             "{name} is one of Liquid's own skills, which Liquid keeps current."
@@ -84,12 +107,16 @@ pub(crate) fn propose_skill_with(host: &AgentHost, name: &str, text: &str) -> Re
         .skills
         .remove(name)
         .unwrap_or_default();
+    if files.get("SKILL.md").map_or("", String::as_str) != base {
+        return Ok(false);
+    }
     files.insert("SKILL.md".to_owned(), text.to_owned());
     let change = Change::Skill {
         name: name.to_owned(),
         files: Some(files),
     };
-    propose(host, &format!("Update skill {name}"), change)
+    propose(host, &format!("Update skill {name}"), change)?;
+    Ok(true)
 }
 
 fn propose(host: &AgentHost, summary: &str, change: Change) -> Result<(), String> {
