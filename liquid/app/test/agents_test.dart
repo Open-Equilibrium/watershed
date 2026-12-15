@@ -390,6 +390,89 @@ void main() {
     expect(composerText(tester), 'Start draft.');
   });
 
+  testWidgets(
+    'a New agent request left unsent stays on the New agent page: the '
+    'agent opened next starts empty, and the thread draft returns when that '
+    'thread is opened again',
+    (tester) async {
+      await show(
+        tester,
+        threads: [threadOf('thread-1', title: 'Feeds')],
+        agents: [agentOf('news-bot', thread: 'thread-2')],
+      );
+      await typeInComposer(tester, 'Summarize the feeds.');
+      await tap(tester, find.byKey(const Key('new-agent')));
+      await typeInComposer(tester, 'Triage new issues.');
+      await tap(tester, find.text('news-bot'));
+      expect(project.calls, contains('open thread-2'));
+      expect(composerText(tester), isEmpty);
+
+      await tap(tester, find.text('Feeds'));
+      expect(project.calls, contains('open thread-1'));
+      expect(composerText(tester), 'Summarize the feeds.');
+    },
+  );
+
+  testWidgets('each open thread keeps its own composer text when another '
+      'thread is opened and then reopened', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tap(tester, find.text('news-bot'));
+    expect(composerText(tester), isEmpty);
+    await typeInComposer(tester, 'Ask the bot.');
+
+    await tap(tester, find.text('Feeds'));
+    expect(composerText(tester), 'Summarize the feeds.');
+    await tap(tester, find.text('news-bot'));
+    expect(composerText(tester), 'Ask the bot.');
+  });
+
+  testWidgets('a send that fails after its thread was left goes back into that '
+      'thread, not into the one open now', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    project.session.failures['send'] = 'the host is busy';
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('news-bot'));
+    expect(composerText(tester), isEmpty);
+
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(composerText(tester), isEmpty);
+
+    await tap(tester, find.text('Feeds'));
+    expect(composerText(tester), 'Summarize the feeds.');
+  });
+
+  testWidgets('a sent message leaves no draft behind in its thread', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      agents: [agentOf('news-bot', thread: 'thread-2')],
+    );
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(project.session.calls, contains('send Summarize the feeds.'));
+
+    await tap(tester, find.text('news-bot'));
+    await tap(tester, find.text('Feeds'));
+    expect(composerText(tester), isEmpty);
+  });
+
   testWidgets('the agent row menu opens beside its row while the New agent '
       'page is open', (tester) async {
     await show(

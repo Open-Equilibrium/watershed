@@ -101,6 +101,31 @@ void main() {
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
   });
 
+  testWidgets('a Power Bar question to an agent keeps the draft that agent has '
+      'and the Page link', (tester) async {
+    final (kit, session, _) = await show(tester);
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('composer')),
+      'Draft for Muse.',
+    );
+    await tester.pumpAndSettle();
+    await session.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
+    await tester.pumpAndSettle();
+
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(
+      composerText(tester),
+      '[Habits](liquid://page/p1) \n\nDraft for Muse.',
+    );
+  });
+
   testWidgets('agents that share a display name are told apart by their '
       'slugs', (tester) async {
     final (kit, _, _) = await show(
