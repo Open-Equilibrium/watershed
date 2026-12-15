@@ -300,6 +300,26 @@ async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_carried_heading_too_long_for_an_agent_name_keeps_the_instructions_byte_for_byte() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
+    carrier
+        .adopt_agent(
+            &id,
+            carried("news-bot", Permissions::Auto, &instructions, Vec::new()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        link.b.1.agent_instructions("news-bot").await.unwrap(),
+        instructions
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());

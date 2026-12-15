@@ -374,7 +374,7 @@ async fn place(
     blocking(move || agents::unpack(&memory, &files)).await?;
     if carry.named && !carry.title.is_empty() {
         let text = agents::instructions(agent)?;
-        if agents::heading(&text) != Some(carry.title.as_str()) {
+        if agents::heading(&text).is_some_and(|heading| heading != carry.title.as_str()) {
             agents::write_instructions(agent, &agents::with_heading(&text, &carry.title))?;
         }
     }
