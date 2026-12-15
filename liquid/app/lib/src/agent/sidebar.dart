@@ -913,6 +913,52 @@ _StateWord _stateWord(SessionState state, HostThread listed) {
   };
 }
 
+class _Ticking extends StatefulWidget {
+  const _Ticking({required this.active, required this.builder});
+
+  final bool active;
+  final WidgetBuilder builder;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  Timer? _second;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Ticking old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _second?.cancel();
+    super.dispose();
+  }
+
+  void _sync() {
+    if (!widget.active) {
+      _second?.cancel();
+      _second = null;
+    } else {
+      _second ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
 class _ThreadCard extends StatelessWidget {
   const _ThreadCard({
     required this.state,
@@ -1102,7 +1148,7 @@ class _ThreadCard extends StatelessWidget {
     final since = thread.placement.workingSinceMs;
     return since == null
         ? 'Working'
-        : 'Working ${formatDuration(now.millisecondsSinceEpoch - since)}';
+        : 'Working ${formatWorkingDuration(state.clock().millisecondsSinceEpoch - since)}';
   }
 
   String _time() {
@@ -1113,7 +1159,6 @@ class _ThreadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final (text, color) = _label(context);
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
@@ -1179,14 +1224,22 @@ class _ThreadCard extends StatelessWidget {
                               children: [
                                 Opacity(
                                   opacity: shown ? 0 : 1,
-                                  child: Text(
-                                    text,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontSize: WsMetrics.fsSmall,
-                                    ),
+                                  child: _Ticking(
+                                    active:
+                                        _stateWord(state, listed) ==
+                                        _StateWord.working,
+                                    builder: (context) {
+                                      final (text, color) = _label(context);
+                                      return Text(
+                                        text,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: color,
+                                          fontSize: WsMetrics.fsSmall,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                                 menu,

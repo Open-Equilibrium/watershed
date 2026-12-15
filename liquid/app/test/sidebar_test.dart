@@ -20,6 +20,7 @@ Future<FakeAgentHost> showThreads(
   WidgetTester tester,
   List<BridgeThreadSummary> threads, {
   BridgeHostSettingsPatch? settings,
+  DateTime Function()? clock,
 }) async {
   final host = FakeAgentHost()..threadList = threads;
   if (settings case final patch?) {
@@ -29,6 +30,7 @@ Future<FakeAgentHost> showThreads(
     );
   }
   final state = SessionState(host);
+  if (clock != null) state.clock = clock;
   await state.loadStart();
   await pumpApp(tester, AgentShell(state: state), size: const Size(1200, 800));
   await tester.pump();
@@ -406,6 +408,48 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Working 2m'));
   });
+
+  testWidgets(
+    'a working run time reads as T3 does and counts each second under a minute',
+    (tester) async {
+      var now = DateTime(2026, 12, 15, 10);
+      final since = now.millisecondsSinceEpoch;
+      await showThreads(tester, [
+        threadOf(
+          'one',
+          title: 'Fix login',
+          running: true,
+          state: BridgeThreadState.working,
+          placement: placementOf(working: true, workingSinceMs: since - 12000),
+        ),
+        threadOf(
+          'two',
+          title: 'Ship it',
+          running: true,
+          state: BridgeThreadState.working,
+          placement: placementOf(
+            working: true,
+            workingSinceMs: since - 3900000,
+          ),
+        ),
+        threadOf(
+          'three',
+          title: 'Port it',
+          running: true,
+          state: BridgeThreadState.working,
+          placement: placementOf(working: true, workingSinceMs: since + 5000),
+        ),
+      ], clock: () => now);
+      await tester.tap(find.byKey(const Key('shelf-working')));
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Working 12s'));
+      expectOne(find.textContaining('Working 1h 5m'));
+      expectOne(find.textContaining('Working 0s'));
+      now = now.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expectOne(find.textContaining('Working 13s'));
+    },
+  );
 
   testWidgets(
     'Settled sits at the bottom of the sidebar while nothing works or '

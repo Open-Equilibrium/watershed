@@ -13,6 +13,14 @@ String formatDuration(int ms) {
   return '${seconds ~/ 60}m ${two(seconds % 60)}s';
 }
 
+String formatWorkingDuration(int ms) {
+  final seconds = ms < 0 ? 0 : ms ~/ 1000;
+  if (seconds < 60) return '${seconds}s';
+  final minutes = seconds ~/ 60;
+  if (minutes < 60) return '${minutes}m';
+  return '${minutes ~/ 60}h ${minutes % 60}m';
+}
+
 String formatTokens(int count) {
   if (count < 1000) return '$count';
   if (count < 999500) return '${(count / 1000).toStringAsPrecision(3)} k';
