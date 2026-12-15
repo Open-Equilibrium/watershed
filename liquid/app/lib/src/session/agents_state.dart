@@ -136,11 +136,11 @@ class AgentsState {
         if (!project) await _state.discardFolder(target.root);
         rethrow;
       }
-      composing.value = false;
+      bool owned() =>
+          navigations == _state.navigations && leftCompose == _leftCompose;
+      if (owned()) composing.value = false;
       await load();
-      if (navigations != _state.navigations || leftCompose != _leftCompose) {
-        return true;
-      }
+      if (!owned()) return true;
       await show(HostAgent(address: target.address, agent: agent));
       return true;
     } on Object catch (error) {

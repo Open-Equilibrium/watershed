@@ -340,6 +340,25 @@ void main() {
     expectNone(find.text('What should this agent do?'));
   });
 
+  testWidgets('finishing an earlier creation after the person left and '
+      'opened New agent again keeps that New agent page open', (tester) async {
+    await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    project.gates['agentStart'] = creating;
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('new agent back')));
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expectOne(find.text('What should this agent do?'));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expectOne(find.text('What should this agent do?'));
+  });
+
   testWidgets('a new agent starts as a Chat whose first message is its '
       'job', (tester) async {
     await show(tester, open: null);
