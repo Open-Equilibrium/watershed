@@ -140,6 +140,29 @@ void main() {
       },
     );
 
+    test(
+      'an agent change received during a snapshot recovery is still read',
+      () async {
+        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
+        final delayed = DelayedReads()
+          ..snapshotGate = Completer<BridgeSnapshot>();
+        await switchTo(delayed);
+        expect(state.agents.list.value.single.agent.title, 'news-bot');
+
+        project.agentList = [
+          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        ];
+        delayed.emit(event(BridgeEventKind.fellBehind, 1));
+        await pumpEventQueue();
+        delayed.emit(event(BridgeEventKind.agentChanged, 0));
+        await pumpEventQueue();
+        delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+        await pumpEventQueue();
+
+        expect(state.agents.list.value.single.agent.title, 'Avalon');
+      },
+    );
+
     test('a refused model or permission change keeps the old one', () async {
       session.chosen = choiceOf('claude-haiku');
       await open();

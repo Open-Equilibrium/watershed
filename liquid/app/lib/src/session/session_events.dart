@@ -228,7 +228,10 @@ extension SessionEvents on SessionState {
   void _replay(List<BridgeEvent> held, int after) {
     _held = null;
     for (final event in held) {
-      if (event.sequence > after) _receive(event);
+      if (event.sequence > after ||
+          event.kind == BridgeEventKind.agentChanged) {
+        _receive(event);
+      }
     }
   }
 
