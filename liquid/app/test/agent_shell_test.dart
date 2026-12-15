@@ -1625,6 +1625,45 @@ void main() {
     );
   });
 
+  testWidgets('a selection across two paragraphs of a reply cites once', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-42',
+          ),
+          1,
+          'Use the cache.\n\nThen retry.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expectNone(find.text('That selection cannot be cited.'));
+    expect(
+      assistantCitationsIn(composerText(tester))
+          .map((cite) => cite.citation.text),
+      ['Use the cache.Then retry.'],
+    );
+  });
+
   testWidgets('a reply without a T3 Code message id cannot be cited, and says '
       'so', (tester) async {
     await show(

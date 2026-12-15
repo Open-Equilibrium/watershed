@@ -30,7 +30,7 @@ String chatMarkdownPlainText(String text) => [
     block.kind == BridgePastedKind.paragraph
         ? block.paragraph.runs.map((run) => run.text).join()
         : block.text,
-].join('\n');
+].join();
 
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
