@@ -442,26 +442,6 @@ extension SessionActions on SessionState {
     );
   }
 
-  Future<Map<String, String>> searchMessages(String query) async {
-    final found = <String, String>{};
-    for (final address in _agents.connected) {
-      final listed = recent.value
-          .where((l) => l.address == address)
-          .firstOrNull;
-      if (listed == null) continue;
-      try {
-        for (final match in await _connected(
-          address,
-        ).searchThreads(listed.root, query)) {
-          found.putIfAbsent(match.threadId, () => match.snippet);
-        }
-      } on Object catch (error) {
-        notify(NoticeLevel.error, 'Could not search the threads: $error');
-      }
-    }
-    return found;
-  }
-
   Future<void> renameSession(String title) => _act(() async {
     final id = _session?.id;
     final root = _sessionRoot;

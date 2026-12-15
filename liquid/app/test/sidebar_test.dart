@@ -130,28 +130,12 @@ void main() {
     expect(host.calls, ['archive old false']);
   });
 
-  testWidgets('thread search finds a thread by its title at once, and by its '
-      'message after a pause', (tester) async {
-    final host = await showThreads(tester, [
-      threadOf('one', title: 'Fix login'),
-      threadOf('two', title: 'Add tests'),
-    ]);
-    Finder inSidebar(String text) =>
-        find.descendant(of: find.byType(Sidebar), matching: find.text(text));
-
-    await tester.enterText(find.byKey(const Key('thread search')), 'log');
-    await tester.pump();
-    expectOne(inSidebar('Fix login'));
-    expectNone(inSidebar('Add tests'));
-
-    host.matchList = [
-      const BridgeThreadMatch(threadId: 'two', snippet: 'the token expired'),
-    ];
-    await tester.enterText(find.byKey(const Key('thread search')), 'token');
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expectOne(inSidebar('the token expired'));
-    expect(host.calls, contains('search token'));
+  testWidgets('the sidebar has no thread search row; PowerBar finds threads', (
+    tester,
+  ) async {
+    await showThreads(tester, [threadOf('one', title: 'Fix login')]);
+    expectNone(find.byKey(const Key('thread search')));
+    expectNone(find.text('Search threads'));
   });
 
   testWidgets('Regenerate title asks T3 for a new title and reads '
@@ -404,6 +388,41 @@ void main() {
     expectOne(find.textContaining('feature/ship', findRichText: true));
     expectOne(find.textContaining('/work/wt/ship', findRichText: true));
   });
+
+  testWidgets('a working card shows Working and how long its run has gone on', (
+    tester,
+  ) async {
+    final since = DateTime.now().millisecondsSinceEpoch - 125000;
+    await showThreads(tester, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        running: true,
+        state: BridgeThreadState.working,
+        placement: placementOf(working: true, workingSinceMs: since),
+      ),
+    ]);
+    await tester.tap(find.byKey(const Key('shelf-working')));
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Working 2m'));
+  });
+
+  testWidgets(
+    'Settled sits at the bottom of the sidebar while nothing works or '
+    'snoozes',
+    (tester) async {
+      await showThreads(tester, [
+        threadOf(
+          'one',
+          title: 'Fix login',
+          placement: placementOf(settled: true),
+        ),
+      ]);
+      final sidebar = tester.getRect(find.byType(Sidebar));
+      final settled = tester.getRect(find.byKey(const Key('shelf-settled')));
+      expect(settled.top, greaterThan(sidebar.top + sidebar.height * 0.6));
+    },
+  );
 
   testWidgets('a pinned thread dragged above another takes the place between '
       'them, and an active one dropped on Settled settles', (tester) async {

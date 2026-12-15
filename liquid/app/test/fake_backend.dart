@@ -53,7 +53,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
   final openedRoots = <String>[];
-  List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
@@ -274,15 +273,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }) async {
     calls.add('snooze $id $untilMs');
     _rebuild(id, snoozedUntilMs: untilMs);
-  }
-
-  @override
-  Future<List<BridgeThreadMatch>> searchThreads(
-    String root,
-    String query,
-  ) async {
-    calls.add('search $query');
-    return matchList;
   }
 
   void _rebuild(
@@ -1881,6 +1871,7 @@ BridgeThreadPlacement placementOf({
   int? inboxMs,
   int? sentMs,
   bool working = false,
+  int? workingSinceMs,
   bool settled = false,
   int? settledMs,
   int? snoozedUntilMs,
@@ -1895,6 +1886,7 @@ BridgeThreadPlacement placementOf({
   inboxMs: inboxMs,
   sentMs: sentMs,
   working: working,
+  workingSinceMs: workingSinceMs,
   settled: settled,
   settledMs: settledMs,
   snoozedUntilMs: snoozedUntilMs,
