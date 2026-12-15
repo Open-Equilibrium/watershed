@@ -31,6 +31,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
@@ -1042,20 +1043,32 @@ void main() {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
   }
 
-  testWidgets('without chips or files the text field keeps the composer\'s '
-      'height, and chips and files scroll above it', (tester) async {
+  testWidgets('the text field keeps two lines, and chips and files stay '
+      'above it without shrinking it', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await show(tester, browser: recording(engines));
     final field = find.byKey(const Key('composer'));
-    final full = tester.getSize(field).height;
-    final room = tester.getSize(
-      find.ancestor(of: field, matching: find.byType(LayoutBuilder)).first,
-    );
-    expect(full, room.height);
+    final twoLines = tester.getSize(field).height;
     await attachPick(tester, engines, comment: 'Make this larger.');
     await tester.pumpAndSettle();
-    expect(tester.getSize(field).height, lessThan(full));
+    expect(tester.getSize(field).height, twoLines);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long prompt scrolls inside the composer, which stays at most '
+      '208 px tall and above its controls row at 520 px wide', (tester) async {
+    await show(tester, size: Size(WsMetrics.widthSide + 520, 900));
+    await typeInComposer(
+      tester,
+      [for (var line = 1; line <= 30; line++) 'line $line'].join('\n'),
+    );
+    expect(tester.takeException(), isNull);
+    final field = find.byKey(const Key('composer'));
+    expect(tester.getSize(field).height, lessThanOrEqualTo(208));
+    expect(
+      tester.getBottomLeft(field).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(PrimaryButton)).dy),
+    );
   });
 
   testWidgets('a picked element with a comment attaches a chip above the '

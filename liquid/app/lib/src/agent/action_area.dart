@@ -35,6 +35,8 @@ import 'start_page.dart';
 
 const double actionAreaHeight = 150;
 
+const double composerFieldMaxHeight = 208;
+
 bool _asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
@@ -97,14 +99,14 @@ class _ActionAreaState extends State<ActionArea> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
-        SizedBox(
-          height: actionAreaHeight,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([state.request, state.handoff]),
-            builder: (context, _) {
-              final move = state.handoff.value;
-              if (move != null) {
-                return HandoffNotice(
+        ListenableBuilder(
+          listenable: Listenable.merge([state.request, state.handoff]),
+          builder: (context, _) {
+            final move = state.handoff.value;
+            if (move != null) {
+              return SizedBox(
+                height: actionAreaHeight,
+                child: HandoffNotice(
                   state: state,
                   handoff: move,
                   onRetry: () {
@@ -121,24 +123,27 @@ class _ActionAreaState extends State<ActionArea> {
                       );
                     }
                   },
-                );
-              }
-              final request = state.request.value;
-              return request != null && request.approval == null
-                  ? QuestionCard(
+                ),
+              );
+            }
+            final request = state.request.value;
+            return request != null && request.approval == null
+                ? SizedBox(
+                    height: actionAreaHeight,
+                    child: QuestionCard(
                       key: ValueKey(request.id),
                       request: request,
                       state: state,
-                    )
-                  : Composer(
-                      state: state,
-                      controller: widget.composer,
-                      focusNode: widget.composerFocus,
-                      onSent: widget.onSent,
-                      chatSettings: widget.chatSettings,
-                    );
-            },
-          ),
+                    ),
+                  )
+                : Composer(
+                    state: state,
+                    controller: widget.composer,
+                    focusNode: widget.composerFocus,
+                    onSent: widget.onSent,
+                    chatSettings: widget.chatSettings,
+                  );
+          },
         ),
       ],
     );
@@ -757,6 +762,7 @@ class _ComposerState extends State<Composer> {
               final starting = state.items.value.isEmpty;
               final stopOnly = busy && !sendable && editing == null;
               return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (queued.isNotEmpty)
                     Padding(
@@ -769,170 +775,152 @@ class _ComposerState extends State<Composer> {
                         onCancelEdit: () => setState(() => _editing = null),
                       ),
                     ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, room) => Column(
-                        children: [
-                          if (editing == null)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: room.maxHeight / 2,
-                              ),
-                              child: SingleChildScrollView(
-                                child: Column(
-                                  children: [
-                                    ValueListenableBuilder(
-                                      valueListenable: state.diff.comments,
-                                      builder: (context, comments, _) =>
-                                          comments.isEmpty
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: WsMetrics.space2,
-                                              ),
-                                              child: ChipRow(
-                                                items: comments,
-                                                label: reviewCommentLabel,
-                                                removeTooltip:
-                                                    'Remove review comment',
-                                                maxWidth: double.infinity,
-                                                onRemove: (comment) =>
-                                                    _keepReviews(
-                                                      state,
-                                                      comments,
-                                                      removing: comment,
-                                                    ),
-                                              ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (editing == null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: actionAreaHeight / 2,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                ValueListenableBuilder(
+                                  valueListenable: state.diff.comments,
+                                  builder: (context, comments, _) =>
+                                      comments.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: WsMetrics.space2,
+                                          ),
+                                          child: ChipRow(
+                                            items: comments,
+                                            label: reviewCommentLabel,
+                                            removeTooltip:
+                                                'Remove review comment',
+                                            maxWidth: double.infinity,
+                                            onRemove: (comment) => _keepReviews(
+                                              state,
+                                              comments,
+                                              removing: comment,
                                             ),
-                                    ),
-                                    ValueListenableBuilder(
-                                      valueListenable: state.annotations,
-                                      builder: (context, annotations, _) =>
-                                          annotations.isEmpty
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: WsMetrics.space2,
-                                              ),
-                                              child: ChipRow(
-                                                items: annotations,
-                                                label: browserAnnotationLabel,
-                                                removeTooltip:
-                                                    'Remove annotation',
-                                                onRemove: (annotation) =>
-                                                    state.removeAnnotations([
-                                                      annotation,
-                                                    ]),
-                                              ),
-                                            ),
-                                    ),
-                                    ValueListenableBuilder(
-                                      valueListenable: state.citations,
-                                      builder: (context, cited, _) =>
-                                          cited.isEmpty
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: WsMetrics.space2,
-                                              ),
-                                              child: ChipRow(
-                                                items: cited,
-                                                label: (cite) => cite.label,
-                                                removeTooltip:
-                                                    'Remove citation',
-                                                maxWidth: double.infinity,
-                                                onRemove: (cite) =>
-                                                    state.setCitations([
-                                                      for (final kept in cited)
-                                                        if (!identical(
-                                                          kept,
-                                                          cite,
-                                                        ))
-                                                          kept,
-                                                    ]),
-                                              ),
-                                            ),
-                                    ),
-                                    AttachmentStrip(attachments: _attachments),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          Expanded(
-                            child: CallbackShortcuts(
-                              bindings: keys.bind({
-                                Command.send: () =>
-                                    _send(steer: busy && steerFirst),
-                                Command.queue: () =>
-                                    _send(steer: busy && !steerFirst),
-                                Command.steerQueued: () =>
-                                    _sendQueuedNow(state),
-                                Command.sendInNewThread: () =>
-                                    _sendInNewThread(state),
-                                if (busy) Command.stop: state.stop,
-                              }),
-                              child: Focus(
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                onKeyEvent: (node, event) =>
-                                    _menuKey(event) == KeyEventResult.handled
-                                    ? KeyEventResult.handled
-                                    : event is KeyRepeatEvent &&
-                                          [
-                                                Command.send,
-                                                Command.queue,
-                                                Command.stop,
-                                              ]
-                                              .expand(keys.bindings)
-                                              .any(
-                                                (held) =>
-                                                    held.repeating.accepts(
-                                                      event,
-                                                      HardwareKeyboard.instance,
-                                                    ),
-                                              )
-                                    ? KeyEventResult.handled
-                                    : KeyEventResult.ignored,
-                                child: AnchoredMenu(
-                                  controller: _menu,
-                                  height: MentionMenu.heightFor(_choices),
-                                  menu: (context) => MentionMenu(
-                                    choices: _choices,
-                                    chosen: _chosen,
-                                    onChoose: _take,
-                                    onHover: (index) =>
-                                        setState(() => _chosen = index),
-                                  ),
-                                  child: composingField(
-                                    controller,
-                                    TextField(
-                                      key: const Key('composer'),
-                                      controller: controller,
-                                      focusNode: widget.focusNode,
-                                      maxLines: null,
-                                      expands: true,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge,
-                                      decoration: InputDecoration.collapsed(
-                                        hintText: approving
-                                            ? 'Send a message to decline and redirect the agent'
-                                            : state.agents.composing.value
-                                            ? 'Describe the agent’s job…'
-                                            : 'Ask anything. @ files, \$ skills, / commands',
-                                        hintStyle: TextStyle(
-                                          color: ws.textFaint,
+                                          ),
                                         ),
-                                      ),
-                                    ),
+                                ),
+                                ValueListenableBuilder(
+                                  valueListenable: state.annotations,
+                                  builder: (context, annotations, _) =>
+                                      annotations.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: WsMetrics.space2,
+                                          ),
+                                          child: ChipRow(
+                                            items: annotations,
+                                            label: browserAnnotationLabel,
+                                            removeTooltip: 'Remove annotation',
+                                            onRemove: (annotation) =>
+                                                state.removeAnnotations([
+                                                  annotation,
+                                                ]),
+                                          ),
+                                        ),
+                                ),
+                                ValueListenableBuilder(
+                                  valueListenable: state.citations,
+                                  builder: (context, cited, _) => cited.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: WsMetrics.space2,
+                                          ),
+                                          child: ChipRow(
+                                            items: cited,
+                                            label: (cite) => cite.label,
+                                            removeTooltip: 'Remove citation',
+                                            maxWidth: double.infinity,
+                                            onRemove: (cite) =>
+                                                state.setCitations([
+                                                  for (final kept in cited)
+                                                    if (!identical(kept, cite))
+                                                      kept,
+                                                ]),
+                                          ),
+                                        ),
+                                ),
+                                AttachmentStrip(attachments: _attachments),
+                              ],
+                            ),
+                          ),
+                        ),
+                      CallbackShortcuts(
+                        bindings: keys.bind({
+                          Command.send: () => _send(steer: busy && steerFirst),
+                          Command.queue: () =>
+                              _send(steer: busy && !steerFirst),
+                          Command.steerQueued: () => _sendQueuedNow(state),
+                          Command.sendInNewThread: () =>
+                              _sendInNewThread(state),
+                          if (busy) Command.stop: state.stop,
+                        }),
+                        child: Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: (node, event) =>
+                              _menuKey(event) == KeyEventResult.handled
+                              ? KeyEventResult.handled
+                              : event is KeyRepeatEvent &&
+                                    [Command.send, Command.queue, Command.stop]
+                                        .expand(keys.bindings)
+                                        .any(
+                                          (held) => held.repeating.accepts(
+                                            event,
+                                            HardwareKeyboard.instance,
+                                          ),
+                                        )
+                              ? KeyEventResult.handled
+                              : KeyEventResult.ignored,
+                          child: AnchoredMenu(
+                            controller: _menu,
+                            height: MentionMenu.heightFor(_choices),
+                            menu: (context) => MentionMenu(
+                              choices: _choices,
+                              chosen: _chosen,
+                              onChoose: _take,
+                              onHover: (index) =>
+                                  setState(() => _chosen = index),
+                            ),
+                            child: composingField(
+                              controller,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxHeight: composerFieldMaxHeight,
+                                ),
+                                child: TextField(
+                                  key: const Key('composer'),
+                                  controller: controller,
+                                  focusNode: widget.focusNode,
+                                  minLines: 2,
+                                  maxLines: null,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  decoration: InputDecoration.collapsed(
+                                    hintText: approving
+                                        ? 'Send a message to decline and redirect the agent'
+                                        : state.agents.composing.value
+                                        ? 'Describe the agent’s job…'
+                                        : 'Ask anything. @ files, \$ skills, / commands',
+                                    hintStyle: TextStyle(color: ws.textFaint),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                   Row(
                     children: [
@@ -1113,9 +1101,7 @@ class _ThreadChips extends StatelessWidget {
       state.favorites,
       state.permissions,
     ]),
-    builder: (context, _) => Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
+    builder: (context, _) => ComposerControls(
       children: [
         ModelMenu(
           providers: state.providers.value,

@@ -65,9 +65,7 @@ class StartChips extends StatelessWidget {
       state.agents.composing,
       state.startRoot,
     ]),
-    builder: (context, _) => Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
+    builder: (context, _) => ComposerControls(
       children: [
         if (!state.agents.composing.value && state.startRoot.value != null)
           WorkspaceMenu(state: state),
@@ -85,6 +83,18 @@ class StartChips extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+class ComposerControls extends StatelessWidget {
+  const ComposerControls({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(spacing: WsMetrics.space2, children: children),
   );
 }
 
