@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('rename ${area.id}')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('area name')), 'Travel');
+    await tester.enterText(find.byKey(const Key('rename name')), 'Travel');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(kit.fake.areas.single.name, 'Travel');
@@ -43,7 +43,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('new area')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('area name')), 'Work');
+    await tester.enterText(find.byKey(const Key('rename name')), 'Work');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect([for (final area in kit.fake.areas) area.name], ['Travel', 'Work']);
@@ -55,7 +55,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('rename area')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('area name')), 'Notes');
+    await tester.enterText(find.byKey(const Key('rename name')), 'Notes');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(kit.fake.areas.single.name, 'Notes');

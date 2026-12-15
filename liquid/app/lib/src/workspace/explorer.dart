@@ -724,6 +724,8 @@ class _AreaState extends State<_Area> {
                       widget.state.duplicatePage(page.id, template: template),
                     ),
                     onAddSourceInside: () => _addSource(page.id),
+                    onRename: () =>
+                        unawaited(renamePage(context, widget.state, page)),
                     accepts: (dragged) =>
                         !dragged.page || !_within(dragged.id, page.id, parents),
                     onAfter: (dragged) =>
@@ -770,6 +772,7 @@ class _PageRow extends StatelessWidget {
     required this.onAddInside,
     required this.onDuplicate,
     required this.onAddSourceInside,
+    required this.onRename,
     required this.onDelete,
     required this.accepts,
     required this.onAfter,
@@ -787,6 +790,7 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onAddInside;
   final void Function({bool template}) onDuplicate;
   final VoidCallback onAddSourceInside;
+  final VoidCallback onRename;
   final VoidCallback onDelete;
   final bool Function(_RowDrag) accepts;
   final ValueChanged<_RowDrag> onAfter;
@@ -798,6 +802,7 @@ class _PageRow extends StatelessWidget {
       actions: [
         RowAction('Add a Page inside', onAddInside),
         RowAction('Add a Source inside…', onAddSourceInside),
+        RowAction('Rename…', onRename),
         RowAction('Duplicate', onDuplicate),
         RowAction('Save as template', () => onDuplicate(template: true)),
         null,

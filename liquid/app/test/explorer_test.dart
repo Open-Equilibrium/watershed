@@ -223,4 +223,24 @@ void main() {
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
   });
+
+  testWidgets('a Page row’s Rename… names the Page in a dialog', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+    expect(shownTitle(tester), 'Porto');
+    expect(inSidebar('Porto'), findsOneWidget);
+  });
 }
