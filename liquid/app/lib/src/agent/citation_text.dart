@@ -64,8 +64,10 @@ class CitationText extends TextEditingController {
             child: CitationChip(
               cite.citation,
               onOpen: () => onOpen(cite.citation),
-              onEdit: (context) => unawaited(_editComment(context, cite)),
+              onEdit: (context) =>
+                  unawaited(_editComment(context, cite.citation)),
               onBack: (context) => _placeCaret(
+                this,
                 context.findAncestorStateOfType<EditableTextState>(),
                 cite.end,
               ),
@@ -109,32 +111,6 @@ class CitationText extends TextEditingController {
         ),
       );
     }
-  }
-
-  Future<void> _editComment(
-    BuildContext context,
-    ({int start, int end, AssistantCitation citation}) cited,
-  ) async {
-    final field = context.findAncestorStateOfType<EditableTextState>();
-    final comment = await askCitationComment(context, cited.citation.comment);
-    var caret = cited.end;
-    if (comment != null) {
-      final next = comment.trim();
-      final link = assistantCitationLink(
-        cited.citation.withComment(next.isEmpty ? null : next),
-      );
-      caret = cited.start + link.length;
-      super.value = TextEditingValue(
-        text: text.replaceRange(cited.start, cited.end, link),
-        selection: TextSelection.collapsed(offset: caret),
-      );
-    }
-    _placeCaret(field, caret);
-  }
-
-  void _placeCaret(EditableTextState? field, int offset) {
-    selection = TextSelection.collapsed(offset: offset);
-    if (field != null && field.mounted) field.requestKeyboard();
   }
 }
 
@@ -251,6 +227,46 @@ bool replaceDraft(TextEditingController controller, TextEditingValue value) {
   }
   controller._replace(value);
   return true;
+}
+
+Future<void> _editComment(
+  BuildContext context,
+  AssistantCitation citation,
+) async {
+  final field = context.findAncestorStateOfType<EditableTextState>();
+  final comment = await askCitationComment(context, citation.comment);
+  if (field == null || !field.mounted) return;
+  final controller = field.widget.controller;
+  final link = assistantCitationLink(citation);
+  final cited = assistantCitationsIn(controller.text)
+      .where((cite) => assistantCitationLink(cite.citation) == link)
+      .firstOrNull;
+  if (cited == null) return;
+  var caret = cited.end;
+  if (comment != null) {
+    final next = comment.trim();
+    final edited = assistantCitationLink(
+      citation.withComment(next.isEmpty ? null : next),
+    );
+    caret = cited.start + edited.length;
+    replaceDraft(
+      controller,
+      TextEditingValue(
+        text: controller.text.replaceRange(cited.start, cited.end, edited),
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+    );
+  }
+  _placeCaret(controller, field, caret);
+}
+
+void _placeCaret(
+  TextEditingController controller,
+  EditableTextState? field,
+  int offset,
+) {
+  controller.selection = TextSelection.collapsed(offset: offset);
+  if (field != null && field.mounted) field.requestKeyboard();
 }
 
 bool _plainTab(KeyEvent event) =>

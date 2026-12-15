@@ -1743,6 +1743,58 @@ void main() {
     expect(composerText(tester), queued);
   });
 
+  testWidgets('a comment saved after a failed send restored the draft lands on '
+      'its chip in the restored draft', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    project.session.sendError = StateError('offline');
+    await tap(tester, find.text('Submit message'));
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    sending.complete();
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      composerText(tester),
+      'Why slow?  \n\n'
+      '${assistantCitationLink(quote().withComment('Why not a channel?'))}',
+    );
+  });
+
+  testWidgets('a comment saved after its chip left the draft is dropped '
+      'without an error', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!
+        .value = const TextEditingValue(
+      text: 'Why slow?',
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('citation-comment')));
+    expect(composerText(tester), 'Why slow?');
+  });
+
   testWidgets('a reply is cited by the message id T3 Code knows it by', (
     tester,
   ) async {
