@@ -367,14 +367,21 @@ pub(crate) fn check_title(title: &str) -> Result<(), String> {
     if !title.is_empty()
         && title.chars().count() <= MAX_NAME_CHARS
         && title == title.trim()
-        && !title.chars().any(char::is_control)
+        && !title.chars().any(|c| c.is_control() || is_bidi_mark(c))
     {
         Ok(())
     } else {
         Err(format!(
-            "An agent's name has 1 to {MAX_NAME_CHARS} characters, no control characters and no spaces at either end: {title:?}"
+            "An agent's name has 1 to {MAX_NAME_CHARS} characters, no control or bidirectional formatting characters and no spaces at either end: {title:?}"
         ))
     }
+}
+
+fn is_bidi_mark(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x061C | 0x200E..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+    )
 }
 
 pub(crate) fn heading(instructions: &str) -> Option<&str> {

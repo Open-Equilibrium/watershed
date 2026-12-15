@@ -342,3 +342,20 @@ async fn a_change_to_an_agent_reaches_every_thread_that_follows_the_agent_list()
         }
     );
 }
+
+#[test]
+fn an_agent_s_name_refuses_bidirectional_formatting_characters() {
+    let marks = [0x061C, 0x200E, 0x200F]
+        .into_iter()
+        .chain(0x202A..=0x202E)
+        .chain(0x2066..=0x2069);
+    for mark in marks {
+        let name = format!("Avalon{}", char::from_u32(mark).unwrap());
+        assert!(agents::check_title(&name).is_err(), "U+{mark:04X}");
+        assert_eq!(
+            agents::heading(&format!("# {name}\n")),
+            None,
+            "U+{mark:04X}"
+        );
+    }
+}
