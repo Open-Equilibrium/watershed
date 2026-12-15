@@ -661,7 +661,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               child: GestureDetector(
                 key: const Key('page-tail'),
                 behavior: HitTestBehavior.opaque,
-                onTap: _tailTapped,
+                onTap: _views.arranging.value ? null : _tailTapped,
                 child: SizedBox(
                   width: double.infinity,
                   height: math.max(

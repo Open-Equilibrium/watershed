@@ -119,6 +119,20 @@ void main() {
     },
   );
 
+  testWidgets('a click below the Blocks while arranging adds nothing', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    await tester.tap(find.byKey(const Key('arrange')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('page-tail')));
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Hello'],
+    ]);
+    expect(kit.fake.views[kit.page], hasLength(1));
+  });
+
   testWidgets('the caret is as tall as the text and centred on its glyphs', (
     tester,
   ) async {
