@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -169,13 +171,54 @@ void main() {
   testWidgets('an agent thread that fails to open gets no draft', (
     tester,
   ) async {
-    final (kit, _, host) = await show(tester);
+    final (kit, session, host) = await show(tester);
     host.openError = 'the host is busy';
     await ask(tester, kit, '>ask mu');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(composerText(tester), isEmpty);
+    host.openError = null;
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
+  testWidgets('a Power Bar question whose agent thread does not open keeps the '
+      'bar with its text and reports the error', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.openError = 'the host is busy';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu',
+    );
+    expect(session.notice.value?.text, contains('the host is busy'));
+  });
+
+  testWidgets('dismissing the Power Bar while its agent thread opens cancels '
+      'the question, so the thread does not open late', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+
+    host.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
   });
 
   testWidgets('a Power Bar question whose agent cannot name its environment '
@@ -215,7 +258,7 @@ void main() {
       ..environment = 'env-other';
     await session.open('thread-muse', root: acmeRoot);
     await tester.pumpAndSettle();
-    expect(composerText(tester), isEmpty);
+    expect(session.composerDrafts.composer.text, isEmpty);
   });
 
   testWidgets('a Page link in a sent message shows as the Page and opens it', (

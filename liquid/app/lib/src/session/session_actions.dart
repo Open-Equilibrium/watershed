@@ -143,7 +143,16 @@ extension SessionActions on SessionState {
         rethrow;
       }
       if (switchRequest == _switchRequests) threadStarted.value = next.id;
-      _attach(next, switchRequest, host, target.address, target.root);
+      unawaited(
+        _attach(
+          next,
+          switchRequest,
+          host,
+          target.address,
+          target.root,
+          () => true,
+        ),
+      );
       nextBuiltIn.value = false;
       unawaited(loadStart());
       return true;

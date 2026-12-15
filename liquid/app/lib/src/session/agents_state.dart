@@ -81,7 +81,7 @@ class AgentsState {
     open.value = ofThread(_state.session?.id, _state.sessionAddress);
   }
 
-  Future<bool> show(HostAgent hosted, [String? thread]) => _state.open(
+  Future<void> show(HostAgent hosted, [String? thread]) => _state.open(
     thread ?? hosted.agent.thread,
     address: hosted.address,
     root: hosted.agent.root,

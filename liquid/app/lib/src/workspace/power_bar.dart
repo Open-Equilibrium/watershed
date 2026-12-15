@@ -46,8 +46,14 @@ typedef AskAgent = ({
   String name,
   String? slug,
   Object icon,
-  Future<void> Function(String draft) ask,
+  Future<bool> Function(String draft, bool Function() wanted) ask,
 });
+
+class _Ask {
+  var current = true;
+
+  void cancel() => current = false;
+}
 
 class PowerBar extends StatefulWidget {
   const PowerBar({
@@ -81,6 +87,7 @@ class _PowerBarState extends State<PowerBar> {
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
+  _Ask? _asking;
 
   WorkspaceState get _state => widget.state;
 
@@ -96,6 +103,7 @@ class _PowerBarState extends State<PowerBar> {
   @override
   void dispose() {
     _settle?.cancel();
+    _asking?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -347,11 +355,15 @@ class _PowerBarState extends State<PowerBar> {
   }
 
   Future<void> _send(AskAgent agent, String text) async {
+    _asking?.cancel();
+    final ask = _asking = _Ask();
     try {
-      await agent.ask(text);
-      widget.onClose();
+      final asked = await agent.ask(text, () => ask.current);
+      if (asked && ask.current && mounted) widget.onClose();
     } on Object catch (error) {
-      _state.report('Liquid could not ask ${agent.name}: $error');
+      if (ask.current && mounted) {
+        _state.report('Liquid could not ask ${agent.name}: $error');
+      }
     }
   }
 

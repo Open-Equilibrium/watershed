@@ -122,6 +122,7 @@ void main() {
             agent: agentOf('news-bot', thread: 'thread-2'),
           ),
           'Summarize the feeds.',
+          () => true,
         ),
         throwsA(isA<StateError>()),
       );
@@ -141,6 +142,7 @@ void main() {
           agent: agentOf('news-bot', thread: 'thread-2'),
         ),
         'Summarize the feeds.',
+        () => true,
       );
       await pumpEventQueue();
       await state.open('thread-3', root: acmeRoot);
