@@ -36,9 +36,9 @@ Future<BridgeAppEntry?> pickApp(
   );
   final app = choice?.item;
   if (choice != null && app == null) {
-    final title = state.titleOf(page);
+    final title = state.titleOf(page).replaceAll(RegExp(r'[\[\]]'), '');
     state.askLiquid?.call(
-      '[${(title.isEmpty ? untitled : title).replaceAll(RegExp(r'[\[\]]'), '')}]'
+      '[${title.isEmpty ? untitled : title}]'
       '($pageLink$page) Build an App here: ',
     );
   }
