@@ -139,6 +139,7 @@ class AgentShell extends StatefulWidget {
 
 class _AgentShellState extends State<AgentShell> {
   var _composer = TextEditingController();
+  TextEditingValue? _beforeCompose;
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
@@ -221,6 +222,7 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.draft.addListener(_applyDraft);
+      state.agents.composing.addListener(_composingChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
@@ -310,6 +312,16 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.requestFocus();
   }
 
+  void _composingChanged() {
+    if (widget.state!.agents.composing.value) {
+      _beforeCompose = _composer.value;
+      _writeComposer(TextEditingValue.empty);
+    } else if (_beforeCompose case final before?) {
+      _beforeCompose = null;
+      _writeComposer(before);
+    }
+  }
+
   void _applyDraft() {
     final state = widget.state!;
     final draft = state.draft.value;
@@ -365,6 +377,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
+    widget.state?.agents.composing.removeListener(_composingChanged);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);

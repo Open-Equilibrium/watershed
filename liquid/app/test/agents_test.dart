@@ -62,6 +62,11 @@ Future<void> typeInComposer(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+String composerText(WidgetTester tester) => tester
+    .widget<TextField>(find.byKey(const Key('composer')))
+    .controller!
+    .text;
+
 void main() {
   setUp(() {
     SectionMarkdown.read = plainMarkdown;
@@ -316,6 +321,25 @@ void main() {
     await tap(tester, find.byKey(const Key('new agent back')));
     expectNone(find.text('What should this agent do?'));
     expect(project.calls.last, 'open thread-1');
+  });
+
+  testWidgets('the New agent page keeps its own draft: the open thread draft '
+      'returns when it is left, and its text is never sent to that thread', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expect(composerText(tester), isEmpty);
+    await typeInComposer(tester, 'Triage new issues.');
+    await tap(tester, find.byKey(const Key('new agent back')));
+    expect(composerText(tester), 'Summarize the feeds.');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(project.session.calls.where((call) => call.startsWith('send')), [
+      'send Summarize the feeds.',
+    ]);
   });
 
   testWidgets('the agent row menu opens beside its row while the New agent '
