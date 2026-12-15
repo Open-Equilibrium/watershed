@@ -47,9 +47,6 @@ const REQUESTS: usize = 256;
 
 const REFUSED_CALL: &str = "This client may not make that call.";
 
-const LINKS_OFF: &str =
-    "Agents from other hosts are off here. Turn them on first: meta host agents on.";
-
 const REVOKED: usize = 64;
 
 pub fn default_home() -> Result<PathBuf, String> {
@@ -614,9 +611,6 @@ impl Session {
                 code,
                 access,
             } => {
-                if !shared.host.linked_environments().await? {
-                    return Err(LINKS_OFF.to_owned());
-                }
                 let label = shared.host.environment_name().await?;
                 to(shared
                     .links
@@ -625,7 +619,6 @@ impl Session {
             }
             HostsCall::List => to(shared.links.list(&shared.store).await?),
             HostsCall::Remove(name) => to(shared.links.remove(&shared.store, &name).await?),
-            HostsCall::Agents(on) => to(shared.host.set_linked_environments(on).await?),
         }
     }
 

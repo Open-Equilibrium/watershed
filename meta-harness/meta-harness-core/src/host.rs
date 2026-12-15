@@ -63,18 +63,6 @@ impl Host {
             .map(|_| ())
     }
 
-    pub(crate) async fn linked_environments(&self) -> Result<bool, String> {
-        let config = self.config().await?;
-        Ok(config["settings"]["linkedEnvironmentsEnabled"]
-            .as_bool()
-            .unwrap_or(false))
-    }
-
-    pub(crate) async fn set_linked_environments(&self, on: bool) -> Result<(), String> {
-        self.update_settings(json!({"linkedEnvironmentsEnabled": on}))
-            .await
-    }
-
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
         let snapshot = self

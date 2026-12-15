@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 18;
+pub const API_VERSION: u32 = 19;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -212,7 +212,6 @@ pub(crate) enum HostsCall {
     },
     List,
     Remove(String),
-    Agents(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
