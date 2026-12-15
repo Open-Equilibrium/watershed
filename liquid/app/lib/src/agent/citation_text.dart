@@ -254,6 +254,53 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
   if (before.text == next.text) return _settled(next, before.selection);
   final old = before.text;
   final text = next.text;
+  final edit = _editedAt(before, next) ?? _diffed(old, text);
+  var start = edit.from;
+  var end = edit.oldEnd;
+  for (final cite in assistantCitationsIn(old)) {
+    if (start < cite.end && end > cite.start) {
+      start = math.min(start, cite.start);
+      end = math.max(end, cite.end);
+    }
+  }
+  if (start == edit.from && end == edit.oldEnd) {
+    return _settled(next, before.selection);
+  }
+  final inserted = text.substring(
+    edit.from,
+    text.length - (old.length - edit.oldEnd),
+  );
+  return TextEditingValue(
+    text: old.substring(0, start) + inserted + old.substring(end),
+    selection: TextSelection.collapsed(offset: start + inserted.length),
+  );
+}
+
+({int from, int oldEnd})? _editedAt(
+  TextEditingValue before,
+  TextEditingValue next,
+) {
+  final selection = before.selection;
+  final caret = next.selection.baseOffset;
+  if (!selection.isValid || caret < 0) return null;
+  final old = before.text;
+  final text = next.text;
+  final replaced = (from: selection.start, oldEnd: selection.end);
+  final from = math.min(selection.start, caret);
+  final removed = (from: from, oldEnd: from + old.length - text.length);
+  for (final edit in [replaced, removed]) {
+    if (edit.oldEnd < edit.from || edit.oldEnd > old.length) continue;
+    final newEnd = text.length - (old.length - edit.oldEnd);
+    if (newEnd >= edit.from &&
+        text.startsWith(old.substring(0, edit.from)) &&
+        text.endsWith(old.substring(edit.oldEnd))) {
+      return edit;
+    }
+  }
+  return null;
+}
+
+({int from, int oldEnd}) _diffed(String old, String text) {
   var from = 0;
   final shared = math.min(old.length, text.length);
   while (from < shared && old.codeUnitAt(from) == text.codeUnitAt(from)) {
@@ -267,20 +314,7 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
     oldEnd--;
     newEnd--;
   }
-  var start = from;
-  var end = oldEnd;
-  for (final cite in assistantCitationsIn(old)) {
-    if (start < cite.end && end > cite.start) {
-      start = math.min(start, cite.start);
-      end = math.max(end, cite.end);
-    }
-  }
-  if (start == from && end == oldEnd) return _settled(next, before.selection);
-  final inserted = text.substring(from, newEnd);
-  return TextEditingValue(
-    text: old.substring(0, start) + inserted + old.substring(end),
-    selection: TextSelection.collapsed(offset: start + inserted.length),
-  );
+  return (from: from, oldEnd: oldEnd);
 }
 
 TextEditingValue _settled(TextEditingValue next, TextSelection before) {

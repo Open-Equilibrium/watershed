@@ -1531,6 +1531,49 @@ void main() {
     );
   });
 
+  testWidgets('typing [ or inserting a citation right before a cited quote '
+      'leaves the chip intact', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!;
+
+    void insertBeforeChip(String inserted) {
+      final at = controller.text.indexOf('[');
+      controller.selection = TextSelection.collapsed(offset: at);
+      controller.value = TextEditingValue(
+        text: controller.text.replaceRange(at, at, inserted),
+        selection: TextSelection.collapsed(offset: at + inserted.length),
+      );
+    }
+
+    insertBeforeChip('[');
+    await tester.pumpAndSettle();
+    expectOne(composerLabel());
+    expect(controller.text, 'Why slow?  [${assistantCitationLink(quote())}');
+
+    insertBeforeChip(
+      assistantCitationLink(
+        AssistantCitation(
+          environmentId: 'env',
+          threadId: state.session!.id,
+          messageId: '2',
+          text: 'Second quote',
+          start: 0,
+          end: 12,
+          prefix: '',
+          suffix: '',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(composerLabel());
+    expectOne(find.text('Second quote'));
+  });
+
   testWidgets('a cited quote stays a chip while other text is being composed', (
     tester,
   ) async {
