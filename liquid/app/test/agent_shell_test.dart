@@ -532,6 +532,67 @@ void main() {
     expectNone(find.byTooltip('Copy message'));
   });
 
+  testWidgets('a minimap marks each prompt on the left, 8 px apart, from two '
+      'prompts on', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login')],
+    );
+    expectNone(find.byKey(const Key('minimap mark')));
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        userMessage(2, 'Now the tests'),
+        reply(2, 'Passing'),
+      ],
+      turns: [
+        turnOf(1, prompt: 'Fix login'),
+        turnOf(2, prompt: 'Now the tests'),
+      ],
+    );
+    final marks = find.byKey(const Key('minimap mark'));
+    expect(marks, findsNWidgets(2));
+    final chat = tester.getRect(find.byType(ChatView));
+    expect(
+      tester.getCenter(marks.first).dx - chat.left,
+      lessThan(chat.width / 2),
+    );
+    expect(
+      tester.getTopLeft(marks.at(1)).dy - tester.getBottomLeft(marks.at(0)).dy,
+      8,
+    );
+  });
+
+  testWidgets('a minimap mark stays hidden until the pointer reaches the '
+      'minimap', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        userMessage(2, 'Now the tests'),
+        reply(2, 'Passing'),
+      ],
+      turns: [
+        turnOf(1, prompt: 'Fix login'),
+        turnOf(2, prompt: 'Now the tests'),
+      ],
+    );
+    final mark = find.byKey(const Key('minimap mark')).first;
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: mark, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await hover(tester, mark);
+    expect(opacity(), 1);
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
