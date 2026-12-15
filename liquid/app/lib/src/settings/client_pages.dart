@@ -251,7 +251,7 @@ const followUpBehaviorText = SettingText(
 );
 const toolCallsInChatText = SettingText(
   'Tool calls in chat',
-  'Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.',
+  'Hide the commands, edits, and searches agents run. Hide successful keeps failures and stopped calls. Zen shows only final answers. Approvals, questions, and errors always show.',
 );
 const diffLayoutText = SettingText(
   'Diff layout',

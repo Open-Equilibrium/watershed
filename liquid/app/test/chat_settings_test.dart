@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/settings/client_pages.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 void main() {
   test('new-thread defaults survive a chat.json round trip', () {
@@ -30,4 +33,19 @@ void main() {
       expect(restored.newThreadModel, isNull);
     },
   );
+
+  testWidgets('Hide successful says it keeps failures and stopped calls', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ChatPane(settings: ChatSettingsController(const ChatSettings())),
+      ),
+      size: const Size(1600, 1000),
+    );
+    expectOne(
+      find.textContaining('Hide successful keeps failures and stopped calls.'),
+    );
+  });
 }
