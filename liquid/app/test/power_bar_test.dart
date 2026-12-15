@@ -284,4 +284,36 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'a row hit chosen again while its Table loads its rows looks the row up again',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      kit.fake.deferredKinds = {BridgeQueryKind.rows};
+      kit.fake.deferred = [];
+      await open(tester);
+      await type(tester, 'electric');
+      await enter(tester);
+      await open(tester);
+      await type(tester, 'electric');
+      await enter(tester);
+      await releaseReads(tester);
+      final electricity = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('cell r2 name')),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(electricity.decoration, isA<BoxDecoration>());
+      expect(
+        ((electricity.decoration as BoxDecoration).border as Border?)
+            ?.top
+            .width,
+        2,
+        reason: 'the row the hit names is the selected cell',
+      );
+    },
+  );
 }

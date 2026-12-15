@@ -263,16 +263,20 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     }
   }
 
+  void _lookUpRow() {
+    final row = widget.row;
+    final request = widget.request;
+    if (row == null || request == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_selectRow(row, request));
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _rows.addListener(_changed);
-    final request = widget.request;
-    if (widget.row case final row? when request != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_selectRow(row, request));
-      });
-    }
+    _lookUpRow();
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
@@ -300,6 +304,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   @override
   void didUpdateWidget(TableBlock old) {
     super.didUpdateWidget(old);
+    if (widget.request != old.request) _lookUpRow();
     if (widget.view.title != old.view.title &&
         !_nameFocus.hasFocus &&
         widget.views.pending(widget.view.id) == 0) {
