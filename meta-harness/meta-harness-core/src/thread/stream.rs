@@ -84,8 +84,12 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
             if !state.projection.visible(payload) {
                 return Vec::new();
             }
-            let opened = before
-                .is_none()
+            let was_pending = before
+                .as_ref()
+                .filter(|item| state.projection.visible(item))
+                .and_then(|item| pending(&state.projection, item))
+                .is_some();
+            let opened = (!was_pending)
                 .then(|| pending(&state.projection, payload))
                 .flatten()
                 .map(|request| AgentEvent::RequestOpened { request });

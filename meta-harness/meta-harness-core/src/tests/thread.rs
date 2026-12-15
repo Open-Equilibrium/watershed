@@ -344,6 +344,50 @@ async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens_then() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
+        5,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
+            event(8, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 9).await;
+    let opened = seen
+        .iter()
+        .filter(|event| matches!(event, AgentEvent::RequestOpened { .. }))
+        .count();
+    assert_eq!(opened, 1);
+    assert!(seen.contains(&AgentEvent::RequestOpened {
+        request: PendingRequest {
+            id: RequestId("req-10".to_owned()),
+            turn: TurnId(2),
+            request: Request::Approval {
+                kind: "command".to_owned(),
+                prompt: "rm -rf build".to_owned(),
+                reason: None,
+                options: vec![ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Approve".to_owned(),
+                    warning: None,
+                }],
+            },
+        },
+    }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() {
     let (fake, thread) = follow(
         projection(json!({
