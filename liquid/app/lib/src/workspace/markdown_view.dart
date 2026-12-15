@@ -25,11 +25,20 @@ abstract final class ChatMarkdown {
       chatMarkdownTasks(text: text);
 }
 
+List<List<String>> _tableRows(String text) => [
+  for (final line in text.split('\n')) line.split('\t'),
+];
+
 String chatMarkdownPlainText(String text) => [
   for (final block in ChatMarkdown.read(text))
-    block.kind == BridgePastedKind.paragraph
-        ? block.paragraph.runs.map((run) => run.text).join()
-        : block.text,
+    switch (block.kind) {
+      BridgePastedKind.paragraph =>
+        block.paragraph.runs.map((run) => run.text).join(),
+      BridgePastedKind.table => _tableRows(
+        block.text,
+      ).expand((row) => row).join(),
+      _ => block.text,
+    },
 ].join();
 
 class MarkdownView extends StatefulWidget {
@@ -266,7 +275,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   }
 
   Widget _table(WsPalette ws, String text) {
-    final rows = [for (final line in text.split('\n')) line.split('\t')];
+    final rows = _tableRows(text);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
       child: SingleChildScrollView(

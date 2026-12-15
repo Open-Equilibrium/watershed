@@ -258,4 +258,30 @@ void main() {
       expect(cite?.end, 20);
     },
   );
+
+  test('a selection across two table cells is cited once, as Flutter joins '
+      'the cell text', () {
+    ChatMarkdown.read = (_) => [
+      BridgePasted(
+        kind: BridgePastedKind.table,
+        paragraph: BridgeParagraph(
+          id: '',
+          style: BridgeTextStyle.paragraph,
+          indent: 0,
+          runs: const [],
+        ),
+        language: '',
+        text: 'Name\tUse\nCache\tfast',
+      ),
+    ];
+    final cite = citationOf(
+      environmentId: 'env-1',
+      threadId: 'thread-1',
+      messageId: '7',
+      source: chatMarkdownPlainText('table'),
+      selected: 'UseCache',
+    );
+    expect(cite?.start, 4);
+    expect(cite?.end, 12);
+  });
 }

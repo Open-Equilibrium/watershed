@@ -74,6 +74,15 @@ void main() {
     expect(cited, ['Use the cache first.']);
   });
 
+  testWidgets('a selection across table cells is selected as their text joined '
+      'without separators', (tester) async {
+    await show(tester, '| Name | Use |\n| Cache | fast |');
+    await selectAll(tester);
+    await tester.tap(cite());
+    await tester.pumpAndSettle();
+    expect(cited, ['NameUseCachefast']);
+  });
+
   testWidgets('a selection over 8000 characters shows a disabled Shorten '
       'selection', (tester) async {
     await show(tester, 'a' * 8001);
