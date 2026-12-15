@@ -193,3 +193,40 @@ fn mcp_servers_reach_the_app_as_a_summary_without_values() {
     );
     RUNTIME.block_on(service.stop());
 }
+
+#[test]
+fn an_mcp_address_shows_neither_a_backslash_path_nor_an_address_that_does_not_parse() {
+    let home = Home::new("mcp-address");
+    let (service, host) = start(&home.0);
+    let servers = vec![
+        Change::McpServer {
+            name: "backslash".to_owned(),
+            server: Some(McpServer::Url {
+                url: "https://example.com\\tok_abc123".to_owned(),
+            }),
+        },
+        Change::McpServer {
+            name: "no-host".to_owned(),
+            server: Some(McpServer::Url {
+                url: "https:///tok_abc123".to_owned(),
+            }),
+        },
+    ];
+    let number = run(host.host.propose("Add MCP servers", servers)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    let config = central_config_with(&host).unwrap();
+    let shown = |name: &str| {
+        let item = config
+            .mcp_servers
+            .iter()
+            .find(|item| item.name == name)
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(&item.text).unwrap()
+    };
+    assert_eq!(
+        shown("backslash"),
+        json!({"url": {"url": "https://example.com"}})
+    );
+    assert_eq!(shown("no-host"), json!({"url": {"url": "••••"}}));
+    RUNTIME.block_on(service.stop());
+}
