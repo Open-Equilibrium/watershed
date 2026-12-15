@@ -677,6 +677,9 @@ impl<S: Store> Workspace<S> {
             else {
                 continue;
             };
+            if role.setup.grants.len() >= MAX_GRANTS {
+                return Err(Error::TooMany);
+            }
             role.setup.grants.push(Grant {
                 target: Target::Table(table.clone()),
                 allows,

@@ -6,7 +6,7 @@ use crate::{
     Commit, Created, Document, Error, FieldKind, Found, Layout, MemoryStore, Mutation, Origin,
     PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
 };
-use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
+use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
@@ -1856,6 +1856,45 @@ fn two_direct_grants_on_a_protected_page_combine_on_its_migrated_table() {
             ..Allows::default()
         },
     );
+}
+
+#[test]
+fn a_role_at_the_grant_limit_leaves_its_page_unmigrated_and_stays_editable() {
+    let (mut opened, _, _, roles) = migrated_trips(false, |page| {
+        vec![
+            (1..MAX_GRANTS)
+                .map(|_| Grant {
+                    target: Target::Workspace,
+                    allows: Allows::default(),
+                })
+                .chain([Grant {
+                    target: Target::Page(page.clone()),
+                    allows: Allows {
+                        read: true,
+                        ..Allows::default()
+                    },
+                }])
+                .collect(),
+        ]
+    });
+
+    assert!(
+        opened.tables().unwrap().is_empty(),
+        "a Role at the grant limit cannot take the migrated grant, so its Page stays unmigrated"
+    );
+    let role = opened.role(&roles[0]).unwrap();
+    assert_eq!(role.setup.grants.len(), MAX_GRANTS);
+    apply(
+        &mut opened,
+        Mutation::SetRole {
+            role: role.id.clone(),
+            setup: RoleSetup {
+                name: "Renamed".into(),
+                ..role.setup
+            },
+        },
+    )
+    .unwrap();
 }
 
 #[test]
