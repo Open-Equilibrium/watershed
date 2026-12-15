@@ -385,7 +385,9 @@ async fn place(
             fresh: false,
         },
     )?;
-    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    let adopted = agents::get(&shared.store.db(), &shared.home, &agent.id)?
+        .ok_or("The adopted agent is missing.")?;
+    let opening = agents::opening(&adopted, &agents::instructions(&adopted)?, None);
     thread
         .send_once(
             &agents::message_id(&agent.id, agent.generation),

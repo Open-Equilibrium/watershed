@@ -262,6 +262,40 @@ async fn a_carry_whose_icon_cannot_be_saved_leaves_no_agent_so_a_retry_can_succe
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut renamed = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    renamed.title = "Morning Desk".to_owned();
+    carrier.adopt_agent(&id, renamed).await.unwrap();
+    let project_b = link.b.1.project(&repo_b).await.unwrap();
+    let thread = project_b.open(&id).await.unwrap();
+    let snapshot = wait(&thread, |s| {
+        s.turns
+            .iter()
+            .any(|turn| turn.prompt.contains("a persistent agent"))
+    })
+    .await;
+    let opening = snapshot
+        .turns
+        .iter()
+        .map(|turn| turn.prompt.as_str())
+        .find(|prompt| prompt.contains("a persistent agent"))
+        .unwrap();
+    assert!(
+        opening.starts_with("You are Morning Desk, a persistent agent."),
+        "{opening}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
