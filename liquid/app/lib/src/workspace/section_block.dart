@@ -208,10 +208,10 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }
 
   @override
-  void tailParagraph() {
+  void tailParagraph(bool Function() current) {
     final editor = this.editor;
     if (editor == null) {
-      _then(widget.views.tailParagraph);
+      _then((block, view) => widget.views.tailParagraph(block, view, current));
       return;
     }
     editor.place(model.tail());
@@ -228,6 +228,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     final writing = _writing = Completer<void>();
     _state.track(writing.future);
     final views = widget.views;
+    if (_block case final block?) views.trackWrites(block, writing.future);
     try {
       while (_queue.isNotEmpty) {
         if (_block == null) {
@@ -241,6 +242,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
           } else {
             _block = added.block;
           }
+          views.trackWrites(added.block!, writing.future);
           widget.onCreated?.call(added.view!);
         }
         final (block, view) = (_block!, _view!);

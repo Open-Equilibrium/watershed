@@ -29,14 +29,14 @@ class Caret {
 }
 
 abstract interface class ParagraphTail {
-  void tailParagraph();
+  void tailParagraph(bool Function() current);
 }
 
 const keptViewWindows = 10;
 
 class PageViews extends ChangeNotifier {
   PageViews(this.state, this.page) {
-    _views.addListener(notifyListeners);
+    _views.addListener(_viewsChanged);
   }
 
   final WorkspaceState state;
@@ -305,6 +305,48 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
+  Object? _navigation;
+  Caret? _seek;
+
+  bool get navigating => _navigation != null;
+
+  void cancelNavigation() {
+    _navigation = null;
+    _seek = null;
+  }
+
+  Future<void> _navigate(
+    Future<void> Function(bool Function() current) step,
+  ) async {
+    final request = _navigation = Object();
+    _seek = null;
+    bool current() => !_disposed && identical(_navigation, request);
+    try {
+      await step(current);
+    } on Object catch (_) {
+    } finally {
+      if (identical(_navigation, request)) _navigation = null;
+    }
+  }
+
+  void _seekTo(Caret caret, bool Function() current) {
+    if (!current()) return;
+    _seek = caret;
+    _landSeek();
+  }
+
+  void _landSeek() {
+    final caret = _seek;
+    if (caret == null || indexOf(caret.view) == null) return;
+    _seek = null;
+    moveCaret(caret);
+  }
+
+  void _viewsChanged() {
+    _landSeek();
+    notifyListeners();
+  }
+
   Future<bool> _caretToFirst(
     int index,
     bool Function(BridgeView) takes,
@@ -315,74 +357,94 @@ class PageViews extends ChangeNotifier {
       final view = await viewAt(at);
       if (view == null || !current()) return true;
       if (takes(view)) {
-        moveCaret(Caret(view.id, 0, kind: view.kind));
+        _seekTo(Caret(view.id, 0, kind: view.kind), current);
         return true;
       }
     }
     return false;
   }
 
-  Future<void> caretAfter(
-    int index, {
-    bool sectionFirst = false,
-    bool Function()? wanted,
-  }) async {
-    if (!ready.value || _disposed) return;
-    bool current() => !_disposed && (wanted?.call() ?? true);
-    final count = this.count ?? 0;
-    if (sectionFirst &&
-        await _caretToFirst(
-          index,
-          (view) => view.kind == BridgeBlockKind.section,
-          current,
-        )) {
-      return;
-    }
-    if (await _caretToFirst(index, _takesCaret, current)) return;
-    try {
-      final last = await viewAt(count - 1);
-      if (last == null || !current()) return;
-      if (last.kind != BridgeBlockKind.section) {
-        final added = await write(
-          mutation(
-            BridgeMutationKind.addSection,
-            page: page,
-            after: last.id,
-            text: '',
-          ),
-          const [],
-        );
-        moveCaret(Caret(added.view!, 0));
-        return;
-      }
-      if (keyFor(last.id).currentState case final ParagraphTail section) {
-        section.tailParagraph();
-        return;
-      }
-      await tailParagraph(last.block, last.id);
-    } on Object catch (_) {}
-  }
+  Future<void> caretAfter(int index, {bool sectionFirst = false}) =>
+      _navigate((current) async {
+        if (!ready.value) return;
+        final count = this.count ?? 0;
+        if (sectionFirst &&
+            await _caretToFirst(
+              index,
+              (view) => view.kind == BridgeBlockKind.section,
+              current,
+            )) {
+          return;
+        }
+        if (await _caretToFirst(index, _takesCaret, current)) return;
+        final last = await viewAt(count - 1);
+        if (last == null || !current()) return;
+        if (last.kind != BridgeBlockKind.section) {
+          final added = await write(
+            mutation(
+              BridgeMutationKind.addSection,
+              page: page,
+              after: last.id,
+              text: '',
+            ),
+            const [],
+          );
+          _seekTo(Caret(added.view!, 0), current);
+          return;
+        }
+        await settle(last.block);
+        if (!current()) return;
+        if (keyFor(last.id).currentState case final ParagraphTail section) {
+          section.tailParagraph(current);
+          return;
+        }
+        await tailParagraph(last.block, last.id, current);
+      });
 
-  Future<void> tailParagraph(String block, String view) async {
+  Future<void> tailParagraph(
+    String block,
+    String view,
+    bool Function() current,
+  ) async {
     final paragraphs = (await state.read(
       query(BridgeQueryKind.section, page: page, block: block),
     )).section;
+    if (!current()) return;
     final edits = <BridgeSectionEdit>[];
     SectionModel(paragraphs, send: edits.addAll).tail();
-    if (edits.isEmpty) {
-      moveCaret(Caret(view, caretEnd));
-      return;
+    if (edits.isNotEmpty) {
+      await write(
+        mutation(
+          BridgeMutationKind.editSection,
+          page: page,
+          block: block,
+          edits: edits,
+        ),
+        [block],
+      );
     }
-    await write(
-      mutation(
-        BridgeMutationKind.editSection,
-        page: page,
-        block: block,
-        edits: edits,
-      ),
-      [block],
+    _seekTo(Caret(view, caretEnd), current);
+  }
+
+  final _sectionWrites = <String, List<Future<void>>>{};
+
+  void trackWrites(String block, Future<void> drained) {
+    final shown = _sectionWrites[block] ??= [];
+    shown.add(drained);
+    unawaited(
+      drained.whenComplete(() {
+        shown.remove(drained);
+        if (shown.isEmpty) _sectionWrites.remove(block);
+      }),
     );
-    moveCaret(Caret(view, caretEnd));
+  }
+
+  Future<void> settle(String block) async {
+    var writes = _sectionWrites[block];
+    while (writes != null) {
+      await Future.wait(writes);
+      writes = _sectionWrites[block];
+    }
   }
 
   final _pending = <String, int>{};

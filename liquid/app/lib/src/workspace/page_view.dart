@@ -88,7 +88,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
       : (PageReview(widget.state, widget.open.page, widget.agents)
           ..addListener(_reveal));
   String? _revealed;
-  Object? _entering;
 
   final _scroll = ScrollController();
   static bool get _plain {
@@ -205,7 +204,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   void _titleFocusChanged() {
-    if (!_titleFocus.hasFocus) _entering = null;
+    if (!_titleFocus.hasFocus) _views.cancelNavigation();
   }
 
   void _readied() {
@@ -222,24 +221,14 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey != LogicalKeyboardKey.arrowDown) {
       return KeyEventResult.ignored;
     }
-    if (_entering != null) return KeyEventResult.handled;
+    if (_views.navigating) return KeyEventResult.handled;
+    _views.cancelNavigation();
     if (_views.textFrom(0, 1) case final first?) {
       _views.caret.value = Caret(first.id, 0);
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      final request = _entering = Object();
-      unawaited(
-        _views
-            .caretAfter(
-              -1,
-              sectionFirst: true,
-              wanted: () => identical(_entering, request),
-            )
-            .whenComplete(() {
-              if (identical(_entering, request)) _entering = null;
-            }),
-      );
+      unawaited(_views.caretAfter(-1, sectionFirst: true));
     }
     return KeyEventResult.handled;
   }
@@ -257,7 +246,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
     valueListenable: _views.fullBoard,
     builder: (context, board, _) => Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _views.blockRange.value = null,
+      onPointerDown: (_) {
+        _views.blockRange.value = null;
+        _views.cancelNavigation();
+      },
       child: Stack(
         children: [
           Offstage(offstage: board != null, child: page),

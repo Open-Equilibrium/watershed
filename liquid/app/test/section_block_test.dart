@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/page_views.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 
@@ -362,6 +363,109 @@ void main() {
       await tester.tap(outlineHeadings().at(2));
       await tester.pumpAndSettle();
       expect(editorOf(tester, 0).caret, (para: 2, offset: 0));
+    },
+  );
+
+  testWidgets(
+    'a click below a Section whose typed text is still saving adds the paragraph after that text, while the Section is off screen',
+    (tester) async {
+      await kit.show(tester, [
+        for (var table = 0; table < 120; table++) const TablePart([]),
+        const TextPart('Hello'),
+      ]);
+      final scroll = find.byType(CustomScrollView).last;
+      for (var drag = 0; drag < 3; drag++) {
+        await tester.drag(scroll, const Offset(0, -10000));
+        await tester.pumpAndSettle();
+      }
+      await place(tester, 0, (para: 0, offset: 5));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+      await typeIn(tester, ' world');
+      for (var drag = 0; drag < 3; drag++) {
+        await tester.drag(scroll, const Offset(0, 10000));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(SectionEditor), findsNothing);
+      final views = kit.workspace.currentPage.value!;
+      final tail = views.caretAfter(views.count! - 1);
+      await tester.pumpAndSettle();
+      kit.fake.gate!.complete();
+      await tail;
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello world', ''],
+      ]);
+    },
+  );
+
+  testWidgets(
+    '⏎ in the title of a long Page with only Tables enters the new Section once the view list shows it',
+    (tester) async {
+      await kit.show(tester, [
+        for (var table = 0; table < 120; table++) const TablePart([]),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.addSection};
+      await key(tester, LogicalKeyboardKey.enter);
+      kit.fake.deferred = [];
+      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        [''],
+      ]);
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      for (
+        var frame = 0;
+        frame < 20 && find.byType(SectionEditor).evaluate().isEmpty;
+        frame++
+      ) {
+        await tester.pump();
+      }
+      expect(find.byType(SectionEditor), findsOneWidget);
+      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    },
+  );
+
+  testWidgets(
+    '↓ in the title, then a click into a Table while the new Section is saving, moves no caret',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.addSection};
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        [''],
+      ]);
+      expect(editorOf(tester, 0).focus.hasFocus, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a newer navigation cancels an older one still saving its Section',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello'), TablePart([])]);
+      final views = PageViews(kit.workspace, kit.page);
+      addTearDown(views.dispose);
+      await views.viewAt(0);
+      final hello = kit.fake.views[kit.page]![0].id;
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.addSection};
+      final older = views.caretAfter(1);
+      await views.caretAfter(-1, sectionFirst: true);
+      expect(views.caret.value?.view, hello);
+      kit.fake.gate!.complete();
+      await older;
+      expect(views.caret.value?.view, hello);
     },
   );
 }
