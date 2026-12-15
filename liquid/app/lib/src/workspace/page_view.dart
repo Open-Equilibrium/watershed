@@ -210,8 +210,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     if (_views.textFrom(0, 1) case final first?) {
       _views.caret.value = Caret(first.id, 0);
-    } else {
+    } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
+    } else {
+      unawaited(_views.caretAfter(-1));
     }
     return KeyEventResult.handled;
   }

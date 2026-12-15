@@ -102,6 +102,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    '↓ in the title of a long Page moves into its first Section, not to a new one at the end',
+    (tester) async {
+      await kit.show(tester, [
+        for (var table = 0; table < 120; table++) const TablePart([]),
+        const TextPart('Hello'),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello'],
+      ]);
+      expect(kit.fake.views[kit.page], hasLength(121));
+    },
+  );
+
   testWidgets('the caret is as tall as the text and centred on its glyphs', (
     tester,
   ) async {
