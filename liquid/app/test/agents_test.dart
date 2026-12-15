@@ -68,6 +68,18 @@ String composerText(WidgetTester tester) => tester
     .controller!
     .text;
 
+Future<void> pressMetaOption(
+  WidgetTester tester,
+  LogicalKeyboardKey key,
+) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() {
     SectionMarkdown.read = plainMarkdown;
@@ -493,6 +505,74 @@ void main() {
       expect(composerText(tester), 'Local draft.');
     },
   );
+
+  testWidgets(
+    'a thread whose host cannot name its environment stays closed and '
+    'says why',
+    (tester) async {
+      final state = await show(
+        tester,
+        threads: [threadOf('thread-1', title: 'Feeds')],
+        open: null,
+      );
+      project.failures['environmentId'] = 'the host is offline';
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(state.threadId.value, isNull);
+      expect(state.notice.value?.text, contains('Could not open the thread:'));
+    },
+  );
+
+  testWidgets('a thread replaced while its host names its environment never '
+      'opens', (tester) async {
+    final state = await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+      open: null,
+    );
+    await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
+    final naming = Completer<void>();
+    project.gates['environmentId'] = naming;
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(project.gates, isEmpty);
+    await state.open('thread-2', address: 'remote', root: acmeRoot);
+    await tester.pumpAndSettle();
+    naming.complete();
+    await tester.pumpAndSettle();
+    expect(state.threadId.value, 'thread-2');
+  });
+
+  testWidgets('a send that starts a new thread and fails returns its text to '
+      'the thread it was sent from', (tester) async {
+    final state = await show(tester);
+    await typeInComposer(tester, 'Start fresh.');
+    project.openError = 'the host is busy';
+    await pressMetaOption(tester, LogicalKeyboardKey.enter);
+    expect(composerText(tester), isEmpty);
+
+    project.openError = null;
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Start fresh.');
+  });
+
+  testWidgets('a file added to chat from the Files tab lands in the composer', (
+    tester,
+  ) async {
+    await show(tester);
+    project.session.files['README.md'] = '# Feeds\n';
+    await typeInComposer(tester, 'Check');
+    await pressMetaOption(tester, LogicalKeyboardKey.keyB);
+    await tap(tester, find.byKey(const Key('right panel tab Files')));
+    await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add to chat'));
+    expect(composerText(tester), 'Check @README.md ');
+  });
 
   testWidgets('an unsent draft survives a Workspace switch, which remounts the '
       'shell', (tester) async {
