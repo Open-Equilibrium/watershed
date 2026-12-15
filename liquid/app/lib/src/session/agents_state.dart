@@ -78,10 +78,7 @@ class AgentsState {
     }
     if (loading != _loads) return;
     list.value = found;
-    final shown = open.value;
-    if (shown != null) {
-      open.value = ofThread(_state.session?.id, _state.sessionAddress);
-    }
+    open.value = ofThread(_state.session?.id, _state.sessionAddress);
   }
 
   Future<bool> show(HostAgent hosted, [String? thread]) => _state.open(

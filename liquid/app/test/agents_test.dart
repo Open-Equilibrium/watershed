@@ -195,6 +195,22 @@ void main() {
     expectOne(find.text('Avalon'));
   });
 
+  testWidgets('a thread opened before its agent was adopted shows the agent '
+      'once the agent is announced', (tester) async {
+    final state = await show(
+      tester,
+      threads: [threadOf('thread-2', title: 'Ops')],
+    );
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectNone(find.text('Read the feeds.'));
+
+    project.agentList = [agentOf('news-bot', thread: 'thread-2')];
+    project.announceAgentChange();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Read the feeds.'));
+  });
+
   testWidgets('a rename retitles the open thread in its header at once', (
     tester,
   ) async {
