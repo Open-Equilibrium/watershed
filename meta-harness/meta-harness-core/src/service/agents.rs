@@ -650,7 +650,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
                     outgoing: Default::default(),
                 },
-                agent.name.clone(),
+                agent.title.clone(),
             )
             .await?;
     }

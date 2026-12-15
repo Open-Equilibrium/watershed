@@ -310,6 +310,49 @@ async fn a_renamed_agent_is_announced_on_its_thread() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_agent_rolls_over_to_a_thread_under_its_display_name() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let created = host
+        .agent_create(NewAgent {
+            name: Some("news-bot".to_owned()),
+            root: repo.to_string_lossy().into_owned(),
+            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+            permissions: Permissions::FullAccess,
+            instructions: "Keep the news page current.".to_owned(),
+            request: None,
+        })
+        .await
+        .unwrap();
+    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
+        .await
+        .unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+    first.send("fill", false).await.unwrap();
+    let moved = settle(&host, "the agent moves on", |host| async move {
+        let agents = host.agents().await.unwrap();
+        (agents[0].generation == 1 && agents[0].previous.is_none()).then(|| agents[0].clone())
+    })
+    .await;
+    let rollover = settle(&project, "the rollover thread is listed", |project| {
+        let thread = moved.thread.clone();
+        async move {
+            project
+                .threads()
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|listed| listed.id == thread)
+        }
+    })
+    .await;
+    assert_eq!(rollover.title, "Avalon");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
