@@ -142,13 +142,21 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   Future<void> _seek() async {
-    if (_views.caret.value?.view case final view?) await _scrollTo(view);
+    final caret = _views.caret.value;
+    if (caret != null) {
+      await _scrollTo(caret.view, () => identical(_views.caret.value, caret));
+    }
   }
 
-  Future<BuildContext?> _scrollTo(String view) async {
+  Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
     for (var tries = 0; tries < 50; tries++) {
       final count = _views.count ?? 0;
-      if (!mounted || !_scroll.hasClients || count == 0) return null;
+      if (!mounted ||
+          !_scroll.hasClients ||
+          count == 0 ||
+          (live != null && !live())) {
+        return null;
+      }
       if (_views.keyFor(view).currentContext case final shown?) return shown;
       final index = _views.indexOf(view);
       if (index == null) return null;
@@ -224,7 +232,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (_views.navigating) return KeyEventResult.handled;
     _views.cancelNavigation();
     if (_views.textFrom(0, 1) case final first?) {
-      _views.caret.value = Caret(first.id, 0);
+      _views.moveCaret(Caret(first.id, 0));
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {

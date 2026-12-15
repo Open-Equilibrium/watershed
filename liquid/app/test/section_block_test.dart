@@ -468,4 +468,115 @@ void main() {
       expect(views.caret.value?.view, hello);
     },
   );
+
+  testWidgets(
+    '⏎ in the title of a Page with exactly 100 Tables moves the caret into the new Section',
+    (tester) async {
+      await kit.show(tester, [
+        for (var table = 0; table < 100; table++) const TablePart([]),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(
+        kit.workspace.currentPage.value!.lastFocused,
+        kit.fake.views[kit.page]![100].id,
+      );
+    },
+  );
+
+  testWidgets(
+    '↓ in the title onto a Code Block still loading, then a click into a Table, leaves the caret out of the Code Block',
+    (tester) async {
+      await kit.show(
+        tester,
+        [const CodePart('x = 1'), TablePart(expenses)],
+        before: () {
+          kit.fake.deferred = [];
+          kit.fake.deferredKinds = {BridgeQueryKind.code};
+        },
+      );
+      await tester.tap(find.byKey(const Key('page-title')));
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('code')))
+            .focusNode!
+            .hasFocus,
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'a click below a mounted Section whose editor is still loading adds the paragraph once the Section has loaded',
+    (tester) async {
+      await kit.show(
+        tester,
+        const [TextPart('Hello')],
+        before: () {
+          kit.fake.deferred = [];
+          kit.fake.deferredKinds = {BridgeQueryKind.section};
+        },
+      );
+      final views = kit.workspace.currentPage.value!;
+      final tail = views.caretAfter(views.count! - 1);
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tail;
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello', ''],
+      ]);
+      expect(editorOf(tester, 0).caret, (para: 1, offset: 0));
+    },
+  );
+
+  testWidgets(
+    'a click below a focused Section whose typed text is still saving types into the new paragraph',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Hello')]);
+      await place(tester, 0, (para: 0, offset: 5));
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+      await typeIn(tester, ' world');
+      final views = kit.workspace.currentPage.value!;
+      final tail = views.caretAfter(views.count! - 1);
+      await tester.pump();
+      await typeIn(tester, '!');
+      kit.fake.gate!.complete();
+      await tail;
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Hello world', '!'],
+      ]);
+    },
+  );
+
+  testWidgets(
+    'a Section split whose write is still saving moves no caret after a click into a Table',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan\nIdeas'),
+        TablePart(expenses),
+      ]);
+      await place(tester, 0, (para: 0, offset: 4));
+      await key(tester, LogicalKeyboardKey.enter);
+      await typeIn(tester, '---');
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.breakSection};
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 1).focus.hasFocus, isFalse);
+    },
+  );
 }

@@ -29,7 +29,7 @@ class Caret {
 }
 
 abstract interface class ParagraphTail {
-  void tailParagraph(bool Function() current);
+  Future<void> tailParagraph(bool Function() current);
 }
 
 const keptViewWindows = 10;
@@ -305,28 +305,42 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
-  Object? _navigation;
+  Object? _request;
+  Object? _running;
   Caret? _seek;
 
-  bool get navigating => _navigation != null;
+  bool get navigating => _running != null;
+
+  Object beginRequest() {
+    cancelNavigation();
+    return _request = Object();
+  }
+
+  bool isCurrent(Object request) => !_disposed && identical(_request, request);
 
   void cancelNavigation() {
-    _navigation = null;
+    _request = null;
+    _running = null;
     _seek = null;
+    if (!_disposed) caret.value = null;
   }
 
   Future<void> _navigate(
     Future<void> Function(bool Function() current) step,
   ) async {
-    final request = _navigation = Object();
-    _seek = null;
-    bool current() => !_disposed && identical(_navigation, request);
+    final request = beginRequest();
+    _running = request;
     try {
-      await step(current);
+      await step(() => isCurrent(request));
     } on Object catch (_) {
     } finally {
-      if (identical(_navigation, request)) _navigation = null;
+      if (identical(_running, request)) _running = null;
     }
+  }
+
+  Future<void> land(Object request, Caret caret, {int? window}) async {
+    if (window != null) await viewAt(window);
+    _seekTo(caret, () => isCurrent(request));
   }
 
   void _seekTo(Caret caret, bool Function() current) {
@@ -339,7 +353,7 @@ class PageViews extends ChangeNotifier {
     final caret = _seek;
     if (caret == null || indexOf(caret.view) == null) return;
     _seek = null;
-    moveCaret(caret);
+    _publish(caret);
   }
 
   void _viewsChanged() {
@@ -389,15 +403,16 @@ class PageViews extends ChangeNotifier {
             ),
             const [],
           );
+          await viewAt(count);
           _seekTo(Caret(added.view!, 0), current);
+          return;
+        }
+        if (keyFor(last.id).currentState case final ParagraphTail section) {
+          await section.tailParagraph(current);
           return;
         }
         await settle(last.block);
         if (!current()) return;
-        if (keyFor(last.id).currentState case final ParagraphTail section) {
-          section.tailParagraph(current);
-          return;
-        }
         await tailParagraph(last.block, last.id, current);
       });
 
@@ -570,6 +585,7 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> turnIntoSection(BridgeView view, int index) async {
+    final request = beginRequest();
     final above = index > 0 ? peek(index - 1) : null;
     final offset = above != null && above.kind == BridgeBlockKind.section
         ? await sectionLength(above.block) + 1
@@ -578,12 +594,17 @@ class PageViews extends ChangeNotifier {
       mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
       [view.block],
     );
-    moveCaret(Caret(applied.view ?? view.id, offset));
+    await land(request, Caret(applied.view ?? view.id, offset));
   }
 
   bool get closed => _disposed;
 
   void moveCaret(Caret caret) {
+    cancelNavigation();
+    _publish(caret);
+  }
+
+  void _publish(Caret caret) {
     if (!_disposed) this.caret.value = caret;
   }
 

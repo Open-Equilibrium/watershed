@@ -66,7 +66,6 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   Completer<void>? _writing;
   var _chain = EditChain();
   int _reads = 0;
-  int? _wanted;
 
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _settled;
@@ -184,16 +183,13 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         editor?.select((para: value.para, offset: value.end));
       }
     }
-    if (_wanted case final wanted? when wanted <= _length) {
-      _wanted = null;
-      editor?.select(model.at(wanted));
-    }
     if (!_loaded) {
       setState(() => _loaded = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _takeCaret();
       });
     }
+    _takeCaret();
   }
 
   void _send(List<BridgeSectionEdit> edits) {
@@ -208,13 +204,14 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }
 
   @override
-  void tailParagraph(bool Function() current) {
+  Future<void> tailParagraph(bool Function() current) async {
     final editor = this.editor;
-    if (editor == null) {
-      _then((block, view) => widget.views.tailParagraph(block, view, current));
+    if (editor != null) {
+      editor.place(model.tail());
       return;
     }
-    editor.place(model.tail());
+    _then((block, view) => widget.views.tailParagraph(block, view, current));
+    await settled();
   }
 
   Future<void> settled() async {
@@ -285,11 +282,10 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     }
     final editor = this.editor;
     if (editor == null) return;
+    if (caret.offset < caretEnd && caret.offset > _length) return;
     widget.views.caret.value = null;
-    final ahead = caret.offset < caretEnd && caret.offset > _length;
-    _wanted = ahead ? caret.offset : null;
     editor.place(
-      caret.offset >= caretEnd || ahead
+      caret.offset >= caretEnd
           ? model.end(model.paras.length - 1)
           : model.at(caret.offset),
     );
@@ -300,10 +296,8 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   void _leave(int by, double? x) {
     final neighbour = widget.views.caretFrom(widget.index + by, by);
     if (neighbour == null) return;
-    widget.views.caret.value = Caret(
-      neighbour.id,
-      by < 0 ? caretEnd : 0,
-      kind: neighbour.kind,
+    widget.views.moveCaret(
+      Caret(neighbour.id, by < 0 ? caretEnd : 0, kind: neighbour.kind),
     );
   }
 
@@ -311,13 +305,14 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     if (widget.index == 0 || _view == null) return false;
     final above = widget.views.peek(widget.index - 1);
     if (above == null || above.kind != BridgeBlockKind.section) return false;
+    final request = widget.views.beginRequest();
     _then((block, view) async {
       final length = await widget.views.sectionLength(above.block);
       await widget.views.write(
         mutation(BridgeMutationKind.joinSection, page: _page, view: view),
         [above.block, block],
       );
-      widget.views.moveCaret(Caret(above.id, length + 1));
+      await widget.views.land(request, Caret(above.id, length + 1));
     });
     return true;
   }
@@ -325,6 +320,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   void _break(int para) {
     final at = model.marker(para);
     model.cut(para);
+    final request = widget.views.beginRequest();
     _then((block, view) async {
       final applied = await widget.views.write(
         mutation(
@@ -335,7 +331,11 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         ),
         [block],
       );
-      widget.views.moveCaret(Caret(applied.view!, 0));
+      await widget.views.land(
+        request,
+        Caret(applied.view!, 0),
+        window: widget.index + 1,
+      );
     });
   }
 
@@ -347,6 +347,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }) {
     final at = model.marker(para);
     model.cut(para);
+    final request = widget.views.beginRequest();
     _then((block, view) async {
       final views = widget.views;
       final applied = await views.write(
@@ -383,8 +384,10 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
           [made],
         );
       }
-      views.moveCaret(
+      await views.land(
+        request,
         Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
+        window: widget.index + 1,
       );
     });
   }
@@ -646,6 +649,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
       picked = await pickTable(context, _state, choice.layout);
       if (picked == null || !mounted) return;
     }
+    final request = views.beginRequest();
     _insert(para, (after) async {
       final added = await views.write(switch (picked) {
         (table: final table?, :final tabs) => mutation(
@@ -664,7 +668,13 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
           layout: choice.layout,
         ),
       }, const []);
-      if (!mounted || _focus.hasFocus) views.moveCaret(Caret(added.view!, 0));
+      if (!mounted || _focus.hasFocus) {
+        await views.land(
+          request,
+          Caret(added.view!, 0),
+          window: widget.index + 1,
+        );
+      }
     });
   }
 
@@ -784,6 +794,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     if (editor.caret.offset > 0) para = model.split(editor.caret).para;
     final at = model.marker(para);
     if (at > 0) model.cut(para);
+    final request = widget.views.beginRequest();
     _then((block, view) async {
       final applied = await widget.views.write(
         mutation(
@@ -795,7 +806,11 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         ),
         [block],
       );
-      widget.views.moveCaret(Caret(applied.view!, 0));
+      await widget.views.land(
+        request,
+        Caret(applied.view!, 0),
+        window: widget.index + 1,
+      );
     });
   }
 

@@ -170,11 +170,13 @@ class _PowerBarState extends State<PowerBar> {
       final views = state.currentPage.value;
       final count = views?.count;
       if (views == null || views.page != page || count == null) continue;
+      final request = views.beginRequest();
       for (var at = 0; at < count; at++) {
         final view = await views.viewAt(at);
+        if (!views.isCurrent(request)) return;
         if (view?.block == block) {
           if (caret) {
-            views.moveCaret(Caret(view!.id, 0));
+            await views.land(request, Caret(view!.id, 0));
           } else {
             views.selected.value = view!.id;
           }
