@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -179,6 +180,7 @@ class _ChatViewState extends State<ChatView> {
           state.request,
           state.agents.mentions,
           state.agents.composing,
+          state.turns,
           ?widget.cards?.changes,
           ?widget.chatSettings,
         ]),
@@ -208,7 +210,14 @@ class _ChatViewState extends State<ChatView> {
           }
           final extras = agentExtras(state, items);
           final rows = _rows(items, extras);
-          final above = [...?widget.cards?.of(state.session?.id)];
+          final working = state.turns.value
+              .where((turn) => turn.status == BridgeTurnStatus.running)
+              .lastOrNull;
+          final above = [
+            if (working != null)
+              WorkingRow(startedMs: working.startedMs?.toInt()),
+            ...?widget.cards?.of(state.session?.id),
+          ];
           final offset = above.length;
           return Stack(
             children: [
@@ -874,6 +883,54 @@ class ItemTile extends StatelessWidget {
           _ => ToolRow(item: item),
         };
       },
+    );
+  }
+}
+
+class WorkingRow extends StatefulWidget {
+  const WorkingRow({super.key, this.startedMs});
+
+  final int? startedMs;
+
+  @override
+  State<WorkingRow> createState() => _WorkingRowState();
+}
+
+class _WorkingRowState extends State<WorkingRow> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final started = widget.startedMs;
+    final seconds = started == null
+        ? null
+        : math.max(
+            0,
+            (DateTime.now().millisecondsSinceEpoch - started) ~/ 1000,
+          );
+    final time = switch (seconds) {
+      null => null,
+      < 60 => '${seconds}s',
+      _ => formatDuration(seconds! * 1000),
+    };
+    return Text(
+      time == null ? 'Working...' : 'Working for $time',
+      style: TextStyle(
+        color: context.ws.textMuted,
+        fontSize: WsMetrics.fsCompact,
+      ),
     );
   }
 }

@@ -426,6 +426,23 @@ void main() {
     expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
   });
 
+  testWidgets('a running turn shows Working for its time at the end of the '
+      'chat until the turn ends', (tester) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+    );
+    expectOne(find.text('Working for 1m 30s'));
+    project.session.turnList = [turnOf(1, prompt: 'Run the build')];
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.turnCompleted, seq, turn: 1),
+    );
+    expectNone(find.textContaining('Working for'));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
