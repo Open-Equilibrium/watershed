@@ -29,33 +29,49 @@ class _CitationCommentDialogState extends State<_CitationCommentDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: 'Citation comment',
-    actions: [
-      GhostButton(
-        label: 'Cancel',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      PrimaryButton(
-        label: 'Save',
-        onPressed: () => Navigator.of(context).pop(_text.text),
-      ),
-    ],
-    children: [
-      TextField(
-        key: const Key('citation-comment'),
-        controller: _text,
-        autofocus: true,
-        minLines: 2,
-        maxLines: 6,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(assistantCitationMaxCommentLength),
-        ],
-        decoration: const InputDecoration(
-          isDense: true,
-          hintText: 'Add an optional comment...',
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _text,
+        builder: (context, value, _) {
+          final tooLong =
+              value.text.trim().length > assistantCitationMaxCommentLength;
+          return ActionDialog(
+            title: 'Citation comment',
+            actions: [
+              GhostButton(
+                label: 'Cancel',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              PrimaryButton(
+                label: 'Save',
+                disabledReason: tooLong ? _tooLongReason : null,
+                onPressed: tooLong
+                    ? null
+                    : () => Navigator.of(context).pop(_text.text),
+              ),
+            ],
+            children: [
+              TextField(
+                key: const Key('citation-comment'),
+                controller: _text,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 6,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    assistantCitationMaxCommentLength,
+                  ),
+                ],
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Add an optional comment...',
+                  errorText: tooLong ? _tooLongReason : null,
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+  static const _tooLongReason = 'Comments are limited to 8,000 characters.';
 }

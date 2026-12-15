@@ -1781,6 +1781,37 @@ void main() {
     );
   });
 
+  testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
+      'saved, and one at the limit can', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      '😀' * 4001,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('citation-comment')));
+    expectOne(find.text('Comments are limited to 8,000 characters.'));
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      '😀' * 4000,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('citation-comment')));
+    expect(
+      assistantCitationsIn(composerText(tester)).single.citation.comment,
+      '😀' * 4000,
+    );
+  });
+
   testWidgets('focus returns to the composer after the comment dialog closes, '
       'with the caret after the chip', (tester) async {
     await show(tester);
