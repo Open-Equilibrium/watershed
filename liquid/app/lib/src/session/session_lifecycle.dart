@@ -70,7 +70,12 @@ extension SessionLifecycle on SessionState {
   }
 
   Future<void> openSource(String id, {required String environment}) async {
-    if (session?.id == id) return;
+    final current = _agents[_sessionAddress];
+    if (session?.id == id &&
+        current != null &&
+        await _environmentOf(current) == environment) {
+      return;
+    }
     final switchRequest = ++_switchRequests;
     try {
       for (final address in _agents.connected) {
@@ -78,9 +83,7 @@ extension SessionLifecycle on SessionState {
         if (host == null || await _environmentOf(host) != environment) {
           continue;
         }
-        final listed = (await host.threads())
-            .where((entry) => entry.thread.id == id)
-            .firstOrNull;
+        final listed = await _listedThread(host, id);
         if (listed != null) {
           _attach(
             await _connected(address).open(listed.root, id),
@@ -97,6 +100,16 @@ extension SessionLifecycle on SessionState {
       );
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open that thread: $error');
+    }
+  }
+
+  Future<BridgeHostThread?> _listedThread(HostBackend host, String id) async {
+    try {
+      return (await host.threads())
+          .where((entry) => entry.thread.id == id)
+          .firstOrNull;
+    } on Object {
+      return null;
     }
   }
 

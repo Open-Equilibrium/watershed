@@ -362,6 +362,44 @@ void main() {
       },
     );
 
+    test('a citation skips a host whose thread lookup fails', () async {
+      final broken = FakeAgentHost(session: FakeSession(id: 'other'))
+        ..environment = 'studio-env';
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://broken.local:3774', broken);
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+      broken.failures['threads'] = StateError('reconnecting');
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(state.session, same(studioSession));
+      expect(state.notice.value, isNull);
+    });
+
+    test('a citation of the open thread id from another environment opens its '
+        'own thread', () async {
+      project
+        ..environment = 'other-env'
+        ..session = FakeSession(id: 'studio-thread');
+      await state.open('studio-thread', root: acmeRoot);
+      await pumpEventQueue();
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(state.session, same(studioSession));
+    });
+
     test('a citation whose thread lookup finishes after a newer selection '
         'does not take over', () async {
       final studio = FakeAgentHost(session: FakeSession(id: 'studio-thread'))
