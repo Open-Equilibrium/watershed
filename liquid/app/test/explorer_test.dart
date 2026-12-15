@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -100,25 +102,18 @@ void main() {
     expect(storedTitle(), 'Porto');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('a Page read that answers an earlier rename does not replace a '
+  testWidgets('a Page read started before a title edit does not replace the '
       'title typed since', (tester) async {
     await show(tester);
     await tester.tap(title());
     await tester.pumpAndSettle();
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
 
-    final area = kit.fake.areas.single.id;
-    kit.fake.pages[area] = [
-      BridgePage(
-        id: pageId(),
-        title: 'A',
-        icon: '',
-        template: false,
-        protected: false,
-      ),
-    ];
-    await kit.workspace.readPages(area);
+    kit.fake.deferred!.first.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'AB');
   });

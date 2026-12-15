@@ -27,7 +27,6 @@ class StoredName {
   late TextEditingController _controller;
 
   String _named;
-  final _written = <String>{};
   int _renames = 0;
   bool _replaced = false;
 
@@ -38,13 +37,10 @@ class StoredName {
 
   bool get composing => !_controller.value.composing.isCollapsed;
 
-  bool isOlder(String name) => name != _named && _written.contains(name);
-
   void write() {
     final name = _controller.text;
     if (name == _named) return;
     _named = name;
-    _written.add(name);
     final asked = ++_renames;
     unawaited(
       rename(name).then<void>(
@@ -60,7 +56,6 @@ class StoredName {
 
   void show(String name) {
     _named = name;
-    _written.clear();
     if (!writeText(_controller, TextEditingValue(text: name))) return;
     _replaced = true;
     replaced();
