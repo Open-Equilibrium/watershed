@@ -18,13 +18,13 @@ References: Notion, AppFlowy, Microsoft Loop and T3 Code.
 
 ## Tokens
 
-- **Color:** Notion's warm neutrals (`canvas`, `subtle`, `surface`, `hover`, `selected`), very light borders, three text levels, Liquid azure as the accent (the logo's blue, AA contrast), status colors (`success`, `warning`, `danger`), GitHub-style diff and syntax colors, data-series colors and ten tag colors for a select field's options, as Notion's (`tag-0` default to `tag-9` red, an option's stored color picking one and wrapping after ten; a new option takes the next); dark yellow is darker than Notion's so its text meets AA, which a token test checks for every tag. Surfaces are separated by background rather than borders. Light and dark values share names; a GUI selects `.theme-light` or `.theme-dark`, and system mode follows the operating system.
+- **Color:** Notion's warm neutrals (`canvas`, `subtle`, `surface`, `hover`, `selected`), very light borders, three text levels, Liquid azure as the accent (AA contrast), status colors (`success`, `warning`, `danger`), GitHub-style diff and syntax colors, data-series colors and ten tag colors for a select field's options, as Notion's (`tag-0` default to `tag-9` red, an option's stored color picking one and wrapping after ten; a new option takes the next); dark yellow is darker than Notion's so its text meets AA, which a token test checks for every tag. Surfaces are separated by background rather than borders. Light and dark values share names; a GUI selects `.theme-light` or `.theme-dark`, and system mode follows the operating system.
 - **Type:** Notion's platform UI font stack and a monospace font for code, at Notion's sizes (ADR-0241).
 - **Layout:** spacing, radii, row heights, sidebar and reading widths are tokens. The sidebar is as dense as Notion's, AppFlowy's and Loop's: one line per Page, and two lines per Chat, as WhatsApp does (ADR-0241); a thread card has the three lines of T3 Code's (ADR-0350).
 - **Text size:** Settings → Appearance scales text and rows together: Compact, Default (the token sizes) or Large.
 - **Motion:** short transitions for hover and press, longer ones for panels, ease-out; none when the user prefers reduced motion.
 - **Icons:** Lucide (ISC), 16 px in rows, menus and buttons and 14 px inline in text, chips and dense cells, in the text color of their context; status icons always come with text (principle 5).
-- **Logo:** [liquid-logo.svg](liquid-logo.svg) is the source of Liquid's app icon, on Apple's icon grid, and of its sidebar mark.
+- **Logo:** Liquid glass: a frosted glass tile with a white L, lit cyan and violet from behind on night blue. [liquid-logo.svg](liquid-logo.svg) is the source of Liquid's app icon, on Apple's icon grid, and of its sidebar mark.
 
 ## Patterns
 
