@@ -28,15 +28,34 @@ extension SessionLifecycle on SessionState {
     }
   }
 
-  Future<bool> askAgent(HostAgent hosted, String draft) {
-    if (draft.isNotEmpty) {
+  Future<bool> askAgent(HostAgent hosted, String draft) async {
+    if (draft.isNotEmpty) await _holdAsk(hosted, draft);
+    return agents.show(hosted);
+  }
+
+  Future<void> _holdAsk(HostAgent hosted, String draft) async {
+    final address = hosted.address;
+    final thread = hosted.agent.thread;
+    final host = _agents[address];
+    if (host != null) {
+      try {
+        _environments[address] = await host.environmentId();
+      } on Object catch (_) {}
+    }
+    final environment = _environments[address];
+    if (environment != null) {
       _askDrafts.update(
-        (hosted.address, hosted.agent.thread),
+        (environment, thread),
         (held) => '$held\n\n$draft',
         ifAbsent: () => draft,
       );
+    } else if (host != null) {
+      _heldAsks.update(
+        (address, thread),
+        (held) => (host: host, text: '${held.text}\n\n$draft'),
+        ifAbsent: () => (host: host, text: draft),
+      );
     }
-    return agents.show(hosted);
   }
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
@@ -109,10 +128,15 @@ extension SessionLifecycle on SessionState {
           thread: next.id,
           newAgent: false,
         );
+        _environments[address] = environment;
         _threadDraft = threadKey;
         _syncDraftKey();
-        final ask = _askDrafts.remove((address, next.id));
+        final ask = _askDrafts.remove((environment, next.id));
         if (ask != null) composerDrafts.merge(threadKey, ask);
+        final held = _heldAsks.remove((address, next.id));
+        if (held != null && identical(held.host, host)) {
+          composerDrafts.merge(threadKey, held.text);
+        }
         readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;

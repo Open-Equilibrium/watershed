@@ -5,6 +5,7 @@ import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -109,6 +110,42 @@ void main() {
       read.complete();
       await pumpEventQueue();
       expect(state.session, isNull);
+    });
+
+    test('a question asked before its host named its environment shows when '
+        'its thread opens on that host', () async {
+      project
+        ..failures['environmentId'] = StateError('the host is offline')
+        ..openError = StateError('the host is busy');
+      await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+      );
+      project.openError = null;
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
+    });
+
+    test('a question asked before its host named its environment is dropped '
+        'when another host takes the address', () async {
+      project
+        ..failures['environmentId'] = StateError('the host is offline')
+        ..openError = StateError('the host is busy');
+      await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+      );
+      await state.addHost(null, FakeAgentHost());
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.composerDrafts.composer.text, isEmpty);
     });
 
     test('a slower turn read cannot replace a newer one', () async {

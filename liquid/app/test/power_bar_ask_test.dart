@@ -190,6 +190,22 @@ void main() {
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
   });
 
+  testWidgets('a held Power Bar question does not show when the same thread '
+      'opens on another environment', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.openError = 'the host is busy';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    host
+      ..openError = null
+      ..environment = 'env-other';
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), isEmpty);
+  });
+
   testWidgets('a Page link in a sent message shows as the Page and opens it', (
     tester,
   ) async {
