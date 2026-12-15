@@ -247,7 +247,13 @@ class _ComposerState extends State<Composer> {
     discard: (address, id) => widget.state.discardAttachment(address, id),
   );
 
+  List<BridgeRequest> get _waitingApprovals => [
+    for (final request in widget.state.requests.value)
+      if (request.approval != null) request,
+  ];
+
   bool get steerFirst =>
+      _waitingApprovals.isNotEmpty ||
       (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
 
   void _settingsChanged() => setState(() {});
@@ -564,15 +570,11 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
-      final declining = [
-        for (final request in widget.state.requests.value)
-          if (request.approval != null) request,
-      ];
       unawaited(
         _deliver(
           text,
-          steer: steer || declining.isNotEmpty,
-          decline: declining,
+          steer: steer,
+          decline: _waitingApprovals,
           draft: draft,
           attachments: files,
           reviewComments: reviews,

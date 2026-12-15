@@ -641,6 +641,53 @@ void main() {
     expectOne(find.textContaining('Could not answer'));
   });
 
+  testWidgets('while an approval waits, the primary button steers even when '
+      'Queue is the follow-up', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(followUp: FollowUp.queue),
+      ),
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    expectOne(find.text('Steer'));
+    expectNone(find.text('Queue'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
+  });
+
+  testWidgets('while an approval waits, Command-Enter declines it and queues '
+      'the message behind the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await chord(tester, LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'send Use the other flag']);
+  });
+
   testWidgets('a running turn shows Working for its time at the end of the '
       'chat until the turn ends', (tester) async {
     final started = DateTime.now().millisecondsSinceEpoch - 90000;
