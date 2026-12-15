@@ -481,6 +481,12 @@ void main() {
         kit.workspace.currentPage.value!.lastFocused,
         kit.fake.views[kit.page]![100].id,
       );
+      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+      await tester.pumpAndSettle();
+      final view = tester.getRect(find.byType(CustomScrollView).last);
+      final editor = tester.getRect(section(0));
+      expect(editor.top, greaterThanOrEqualTo(view.top));
+      expect(editor.bottom, lessThanOrEqualTo(view.bottom));
     },
   );
 

@@ -143,8 +143,21 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Future<void> _seek() async {
     final caret = _views.caret.value;
-    if (caret != null) {
-      await _scrollTo(caret.view, () => identical(_views.caret.value, caret));
+    if (caret == null) return;
+    final request = caret.request;
+    var settled = 0;
+    for (var tries = 0; tries < 100 && settled < 3; tries++) {
+      final shown = await _scrollTo(
+        caret.view,
+        () => request != null && _views.isCurrent(request),
+      );
+      if (shown == null || !shown.mounted) return;
+      if (!_inView(shown)) {
+        await Scrollable.ensureVisible(shown, alignment: 0.3);
+      }
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      settled = shown.mounted && _inView(shown) ? settled + 1 : 0;
     }
   }
 
@@ -158,7 +171,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
         return null;
       }
       if (_views.keyFor(view).currentContext case final shown?
-          when _laidOut(shown)) {
+          when shown.mounted && _laidOut(shown)) {
         return shown;
       }
       final index = _views.indexOf(view);
@@ -174,6 +187,18 @@ class _WorkspacePageState extends State<WorkspacePage> {
       box.localToGlobal(Offset.zero).isFinite,
     _ => false,
   };
+
+  bool _inView(BuildContext context) {
+    final box = context.findRenderObject();
+    final view = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (box is! RenderBox || view == null) return false;
+    if (!box.attached || !box.hasSize || !view.attached || !view.hasSize) {
+      return false;
+    }
+    final shown = box.localToGlobal(Offset.zero) & box.size;
+    final bounds = view.localToGlobal(Offset.zero) & view.size;
+    return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+  }
 
   double _offsetOf(String view, int index, int count) {
     final extent = _scroll.position.maxScrollExtent;
