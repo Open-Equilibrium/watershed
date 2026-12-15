@@ -381,7 +381,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
               agents: widget.agents,
             ),
-            _ => const BlockPlaceholder(),
+            _ => BlockPlaceholder(kind: view.kindName),
           },
           wide: wide,
           flow: flow,

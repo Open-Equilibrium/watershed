@@ -389,12 +389,19 @@ class _FlowSlotState extends State<FlowSlot> {
 class BlockPlaceholder extends StatelessWidget {
   const BlockPlaceholder({
     super.key,
-    this.text = 'This Block needs a newer version of Liquid.',
+    this.kind,
     this.icon = LucideIcons.puzzle,
   });
 
-  final String text;
+  final String? kind;
   final IconData icon;
+
+  String get text {
+    final name = kind;
+    return name == null || name.isEmpty
+        ? 'This Block needs a newer version of Liquid.'
+        : 'This “$name” Block needs a newer version of Liquid.';
+  }
 
   @override
   Widget build(BuildContext context) {
