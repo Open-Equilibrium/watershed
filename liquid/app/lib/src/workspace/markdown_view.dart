@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../highlight.dart';
+import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
@@ -32,9 +33,12 @@ class MarkdownView extends StatefulWidget {
     this.onTask,
     this.embed,
     this.openPage,
+    this.onCite,
   });
 
   final String text;
+
+  final ValueChanged<String>? onCite;
 
   final Widget Function(String page, String block, Widget link)? embed;
 
@@ -50,6 +54,7 @@ class MarkdownView extends StatefulWidget {
 
 class _MarkdownViewState extends State<MarkdownView> {
   final _taps = <TapGestureRecognizer>[];
+  var _selected = '';
 
   @override
   void dispose() {
@@ -76,6 +81,40 @@ class _MarkdownViewState extends State<MarkdownView> {
     return tap;
   }
 
+  Widget _selectionMenu(BuildContext context, SelectableRegionState region) {
+    final selected = _selected;
+    final cite = widget.onCite;
+    final tooLong = selected.length > assistantCitationMaxLength;
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: region.contextMenuAnchors,
+      buttonItems: [
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.copy,
+          onPressed: () {
+            unawaited(Clipboard.setData(ClipboardData(text: selected)));
+            region.hideToolbar();
+          },
+        ),
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.selectAll,
+          onPressed: () => region.selectAll(SelectionChangedCause.toolbar),
+        ),
+        if (cite != null)
+          ContextMenuButtonItem(
+            type: ContextMenuButtonType.custom,
+            label: tooLong ? 'Shorten selection' : 'Cite',
+            onPressed: tooLong
+                ? null
+                : () {
+                    region.clearSelection();
+                    region.hideToolbar();
+                    cite(selected);
+                  },
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _drop();
@@ -99,6 +138,8 @@ class _MarkdownViewState extends State<MarkdownView> {
 
     var task = 0;
     return SelectionArea(
+      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+      contextMenuBuilder: _selectionMenu,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

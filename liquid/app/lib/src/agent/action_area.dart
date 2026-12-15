@@ -16,6 +16,7 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -523,14 +524,20 @@ class _ComposerState extends State<Composer> {
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
     final annotations = widget.state.annotations.value;
+    final cited = widget.state.citations.value;
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
-            annotations.isEmpty) ||
+            annotations.isEmpty &&
+            cited.isEmpty) ||
         !_attachmentsCanSend()) {
       return;
     }
-    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final text = expandAssistantCitations(
+      typed.isEmpty && cited.isEmpty ? attachmentOnlyPrompt : typed,
+      cited,
+    );
+    widget.state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
     final target = _editing;
@@ -552,6 +559,7 @@ class _ComposerState extends State<Composer> {
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
+          cited: cited,
         ),
       );
     }
@@ -579,6 +587,7 @@ class _ComposerState extends State<Composer> {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<AssistantCitation> cited = const [],
   }) async {
     final thread = widget.state.session?.id;
     widget.state.removeAnnotations(previewAnnotations);
@@ -593,6 +602,7 @@ class _ComposerState extends State<Composer> {
       previewAnnotations: previewAnnotations,
     );
     if (sent) _attachments.clear();
+    if (!sent && cited.isNotEmpty) widget.state.restoreCitations(thread, cited);
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,
@@ -619,14 +629,19 @@ class _ComposerState extends State<Composer> {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
     final root = state.sessionRoot;
-    if ((typed.isEmpty && files.isEmpty) ||
+    final cited = state.citations.value;
+    if ((typed.isEmpty && files.isEmpty && cited.isEmpty) ||
         !_attachments.canSend ||
         _attachments.elsewhere(state.composerAddress) ||
         state.session == null ||
         root == null) {
       return;
     }
-    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final text = expandAssistantCitations(
+      typed.isEmpty && cited.isEmpty ? attachmentOnlyPrompt : typed,
+      cited,
+    );
+    state.setCitations(const []);
     final draft = widget.controller.value;
     widget.onSent();
     state.chooseStartRoot(
@@ -635,7 +650,13 @@ class _ComposerState extends State<Composer> {
     );
     unawaited(
       state.newSession().then(
-        (_) => _deliver(text, steer: false, draft: draft, attachments: files),
+        (_) => _deliver(
+          text,
+          steer: false,
+          draft: draft,
+          attachments: files,
+          cited: cited,
+        ),
       ),
     );
   }
@@ -801,6 +822,33 @@ class _ComposerState extends State<Composer> {
                                                 onRemove: (annotation) =>
                                                     state.removeAnnotations([
                                                       annotation,
+                                                    ]),
+                                              ),
+                                            ),
+                                    ),
+                                    ValueListenableBuilder(
+                                      valueListenable: state.citations,
+                                      builder: (context, cited, _) =>
+                                          cited.isEmpty
+                                          ? const SizedBox.shrink()
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: WsMetrics.space2,
+                                              ),
+                                              child: ChipRow(
+                                                items: cited,
+                                                label: (cite) => cite.label,
+                                                removeTooltip:
+                                                    'Remove citation',
+                                                maxWidth: double.infinity,
+                                                onRemove: (cite) =>
+                                                    state.setCitations([
+                                                      for (final kept in cited)
+                                                        if (!identical(
+                                                          kept,
+                                                          cite,
+                                                        ))
+                                                          kept,
                                                     ]),
                                               ),
                                             ),

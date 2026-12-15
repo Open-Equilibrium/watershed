@@ -12,6 +12,7 @@ import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
+import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -776,6 +777,26 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
+  void _cite(String selected) => unawaited(_citeSelection(selected));
+
+  Future<void> _citeSelection(String selected) async {
+    final thread = state.session?.id;
+    final host = state.hostOf(state.sessionAddress);
+    if (thread == null || host == null) return;
+    final cite = citationOf(
+      environmentId: await host.environmentId(),
+      threadId: thread,
+      messageId: '${item.id}',
+      source: item.text.value,
+      selected: selected,
+    );
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That selection cannot be cited.');
+      return;
+    }
+    state.setCitations([...state.citations.value, cite]);
+  }
+
   void Function(String page)? get _openPage {
     final workspace = this.workspace;
     if (workspace == null) return null;
@@ -786,11 +807,12 @@ class ItemTile extends StatelessWidget {
     };
   }
 
-  Widget _markdown(String text) {
+  Widget _markdown(String text, {ValueChanged<String>? onCite}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
+      onCite: onCite,
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -889,11 +911,11 @@ class ItemTile extends StatelessWidget {
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(text),
+            null => _markdown(text, onCite: _cite),
             final place => _HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(text),
+              message: _markdown(text, onCite: _cite),
               actions: [
                 LiquidIconButton(
                   icon: LucideIcons.copy,
