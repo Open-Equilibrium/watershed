@@ -137,6 +137,10 @@ extension SessionEvents on SessionState {
   }
 
   void _apply(BridgeEvent event) {
+    if (event.kind == BridgeEventKind.agentChanged) {
+      unawaited(agents.agentChanged());
+      return;
+    }
     if (event.kind == BridgeEventKind.fellBehind ||
         event.kind == BridgeEventKind.rolledBack) {
       unawaited(_reload());
@@ -164,7 +168,12 @@ extension SessionEvents on SessionState {
           ?..steps.value = event.item!.steps
           ..render.value = event.item!.render
           ..sent.value = event.item!.sent;
+      case BridgeEventKind.agentChanged:
+        return;
       case BridgeEventKind.itemCompleted:
+        if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
+          unawaited(agents.readChanges());
+        }
         final view = _byId[event.item!.id];
         if (view != null) {
           view

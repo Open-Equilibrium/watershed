@@ -52,6 +52,7 @@ class _AgentSectionState extends State<AgentSection> {
   void initState() {
     super.initState();
     agents.changes.addListener(_read);
+    agents.open.addListener(_read);
     _read();
   }
 
@@ -61,7 +62,9 @@ class _AgentSectionState extends State<AgentSection> {
     final switched = old.state != widget.state;
     if (switched) {
       old.state.agents.changes.removeListener(_read);
+      old.state.agents.open.removeListener(_read);
       agents.changes.addListener(_read);
+      agents.open.addListener(_read);
     }
     if (switched || old.hosted.agent.id != widget.hosted.agent.id) _read();
   }
@@ -69,6 +72,7 @@ class _AgentSectionState extends State<AgentSection> {
   @override
   void dispose() {
     agents.changes.removeListener(_read);
+    agents.open.removeListener(_read);
     super.dispose();
   }
 

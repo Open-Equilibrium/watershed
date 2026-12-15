@@ -133,6 +133,26 @@ void main() {
     expect(find.text('💰'), findsNWidgets(2), reason: 'the row and the card');
   });
 
+  testWidgets('a change to the agent is read at once: the card shows its new '
+      'name and instructions', (tester) async {
+    await show(
+      tester,
+      agents: [agentOf('news-bot', named: false, thread: 'thread-1')],
+    );
+    expectOne(find.text('Not named yet'));
+
+    project.agentList = [
+      agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+    ];
+    project.instructionsText = '# Avalon\n\nSummarize the news.\n';
+    project.session.emit(event(BridgeEventKind.agentChanged, 0));
+    await tester.pumpAndSettle();
+
+    expectNone(find.text('Not named yet'));
+    expect(find.text('Avalon'), findsWidgets);
+    expectOne(find.text('Summarize the news.'));
+  });
+
   testWidgets('agents are listed above the threads, and their threads only '
       'there', (tester) async {
     await show(

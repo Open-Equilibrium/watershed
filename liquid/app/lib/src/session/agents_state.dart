@@ -150,6 +150,11 @@ class AgentsState {
     mentions.value = const [];
   }
 
+  Future<void> agentChanged() async {
+    await load();
+    await readChanges();
+  }
+
   Future<void> turnEnded() async {
     if (open.value != null) {
       await load();

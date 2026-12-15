@@ -116,6 +116,7 @@ enum BridgeEventKind {
   turnAborted,
   turnsChanged,
   threadChanged,
+  agentChanged,
   rolledBack,
   itemStarted,
   contentDelta,

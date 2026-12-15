@@ -7,10 +7,6 @@ async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange 
     .await
 }
 
-async fn instructions(host: &remote::Host) -> String {
-    host.agent_instructions("news-bot").await.unwrap()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_context_fills() {
     let (_dir, repo, home) = fixture();
@@ -215,7 +211,7 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
             mentions[0].answered,
             mentions[0].answer.as_str()
         ),
-        (key.as_str(), message.as_str(), true, "Done.")
+        ("news-bot", message.as_str(), true, "Done.")
     );
 
     host.agent_remove(&key).await.unwrap();
@@ -276,5 +272,39 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
     .await;
     host.agent_apply("news-bot", current.id).await.unwrap();
     assert_eq!(host.agents().await.unwrap()[0].title, "news-desk");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_agent_is_announced_on_its_thread() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    host.agent_create(NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+    })
+    .await
+    .unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let agent = host.agents().await.unwrap().into_iter().next().unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    let (_, mut events) = thread.subscribe().await.unwrap();
+    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while let Some(event) = events.recv().await {
+            if matches!(event.event, meta_harness_core::AgentEvent::AgentChanged) {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("the agent's change is announced on its thread");
+    assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
     service.stop().await;
 }

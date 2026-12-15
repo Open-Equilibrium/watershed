@@ -243,6 +243,7 @@ impl From<ThreadEvent> for BridgeEvent {
             }
             AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
             AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
+            AgentEvent::AgentChanged => with(BridgeEventKind::AgentChanged, None),
             AgentEvent::RolledBack => with(BridgeEventKind::RolledBack, None),
             AgentEvent::RequestOpened { request: pending } => BridgeEvent {
                 turn: Some(int(pending.turn.0)),
