@@ -32,6 +32,18 @@ void main() {
     );
   });
 
+  test('a page whose head start tag is omitted keeps its doctype first', () {
+    final page = htmlWithBackground(
+      '<!doctype html><html><body>b</body></html>',
+      '#101010',
+    );
+    expect(
+      page,
+      '<!doctype html><style>html,body{background:#101010}</style>'
+      '<html><body>b</body></html>',
+    );
+  });
+
   test('the frame fits the page as T3 sizes it', () {
     const plain = BridgeHtmlRender(
       attachmentId: 'a',

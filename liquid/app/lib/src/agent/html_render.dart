@@ -64,9 +64,13 @@ String cssHex(Color color) =>
 String htmlWithBackground(String html, String background) {
   final style = '<style>html,body{background:$background}</style>';
   final head = RegExp('<head[^>]*>', caseSensitive: false).firstMatch(html);
-  return head == null
-      ? '$style$html'
-      : html.replaceRange(head.end, head.end, style);
+  if (head != null) return html.replaceRange(head.end, head.end, style);
+  final doctype = RegExp(
+    r'^\s*<!doctype[^>]*>',
+    caseSensitive: false,
+  ).firstMatch(html);
+  final at = doctype?.end ?? 0;
+  return html.replaceRange(at, at, style);
 }
 
 Map<String, Object> htmlRenderTheme(BuildContext context) {
