@@ -190,10 +190,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   void _titleChanged() {
     final title = _page?.title ?? '';
-    if (_titleFocus.hasFocus &&
-        (_title.composing || widget.state.treeBehindRename(widget.open.area))) {
-      return;
-    }
+    if (_titleFocus.hasFocus && _title.composing) return;
     if (_title.controller.text != title) _title.show(title);
   }
 

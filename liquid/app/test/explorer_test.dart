@@ -224,6 +224,32 @@ void main() {
     expect(find.byType(ChatView), findsOneWidget);
   });
 
+  testWidgets('a Page read issued after a title is queued, and answered before '
+      'it commits, keeps the title typed in the field and the sidebar', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.renamePage};
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    await tester.enterText(title(), 'Porto');
+    await tester.pump();
+    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
+    await tester.pump();
+
+    kit.fake.deferred!.single.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Porto');
+    expect(inSidebar('Porto'), findsOneWidget);
+
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+  });
+
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
     kit.fake.deferredKinds = {BridgeQueryKind.pages};

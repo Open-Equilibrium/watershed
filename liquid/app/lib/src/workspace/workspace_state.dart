@@ -521,8 +521,9 @@ class WorkspaceState {
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, _Reread>{};
   final _treeStale = <String>{};
-  var _renameSeq = 0;
-  final _treeAt = <String, int>{};
+  var _stamp = 0;
+  final _touched = <String, int>{};
+  final _writing = <String, int>{};
   final _renamedPages = <String, Set<String>>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
@@ -960,29 +961,39 @@ class WorkspaceState {
   }
 
   Future<void> rename(String page, String title) {
-    _renameSeq++;
+    _writing[page] = (_writing[page] ?? 0) + 1;
+    _touched[page] = ++_stamp;
     if (areaOfPage(page) case final area?) _retitle(area, page, title);
     return apply(
       mutation(BridgeMutationKind.renamePage, page: page, text: title),
-    );
+    ).whenComplete(() => _settled(page));
+  }
+
+  void _settled(String page) {
+    final writes = _writing[page]! - 1;
+    if (writes > 0) {
+      _writing[page] = writes;
+    } else {
+      _writing.remove(page);
+    }
+    _touched[page] = ++_stamp;
   }
 
   void _retitle(String area, String page, String title) {
     _trees[area]!.value = [
       for (final known in _trees[area]!.value)
-        if (known.id == page)
-          BridgePage(
-            id: known.id,
-            parent: known.parent,
-            title: title,
-            icon: known.icon,
-            template: known.template,
-            protected: known.protected,
-          )
-        else
-          known,
+        if (known.id == page) _titled(known, title) else known,
     ];
   }
+
+  BridgePage _titled(BridgePage page, String title) => BridgePage(
+    id: page.id,
+    parent: page.parent,
+    title: title,
+    icon: page.icon,
+    template: page.template,
+    protected: page.protected,
+  );
 
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
@@ -1070,10 +1081,19 @@ class WorkspaceState {
     );
   }
 
-  bool treeBehindRename(String area) => (_treeAt[area] ?? 0) < _renameSeq;
+  bool _holdsTitle(String page, int since) =>
+      _writing.containsKey(page) || (_touched[page] ?? 0) > since;
+
+  BridgePage _heldTitle(String area, BridgePage read, int since) {
+    if (!_holdsTitle(read.id, since)) return read;
+    for (final known in _trees[area]!.value) {
+      if (known.id == read.id) return _titled(read, known.title);
+    }
+    return read;
+  }
 
   Future<void> _readPages(String area) async {
-    final since = _renameSeq;
+    final since = _stamp;
     if (!_treeStale.remove(area)) {
       for (final page in _renamedPages.remove(area) ?? const <String>{}) {
         final answer = await this.read(
@@ -1081,10 +1101,10 @@ class WorkspaceState {
         );
         if (_disposed) return;
         if (answer.pages.firstOrNull case final stored?) {
-          _readAt(area, since);
+          final held = _heldTitle(area, stored, since);
           _trees[area]!.value = [
             for (final known in _trees[area]!.value)
-              if (known.id == page) stored else known,
+              if (known.id == page) held else known,
           ];
         }
       }
@@ -1103,13 +1123,10 @@ class WorkspaceState {
     } while (read.length < count);
     final sources = await workspace.sources(area: area);
     if (_disposed) return;
-    _readAt(area, since);
-    _trees[area]!.value = read;
+    _trees[area]!.value = [
+      for (final page in read) _heldTitle(area, page, since),
+    ];
     (this.sources(area) as ValueNotifier<List<BridgeSource>>).value = sources;
-  }
-
-  void _readAt(String area, int since) {
-    if (since > (_treeAt[area] ?? 0)) _treeAt[area] = since;
   }
 
   final finishing = <VoidCallback>{};
