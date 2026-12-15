@@ -33,7 +33,6 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   var _loaded = false;
   late final WebViewController _controller = WebViewController()
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..setBackgroundColor(Colors.transparent)
     ..addJavaScriptChannel('LiquidRenderSize', onMessageReceived: _size)
     ..setNavigationDelegate(
       NavigationDelegate(
@@ -51,7 +50,11 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_controller.loadHtmlString(widget.page.html));
+    unawaited(
+      _controller.loadHtmlString(
+        htmlWithBackground(widget.page.html, _canvas(widget.page.theme)),
+      ),
+    );
   }
 
   @override
@@ -86,6 +89,8 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
       await _controller.runJavaScript(
         '$_sizeScript\n'
         'document.documentElement.style.zoom = "${widget.page.zoom}";\n'
+        'document.documentElement.style.background = '
+        '${jsonEncode(_canvas(widget.page.theme))};\n'
         'window.postMessage(${jsonEncode(message)}, "*");',
       );
     } on Object {
@@ -96,3 +101,6 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
 }
+
+String _canvas(Map<String, Object> theme) =>
+    (theme['variables']! as Map<String, Object>)['--background']! as String;

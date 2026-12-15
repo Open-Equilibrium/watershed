@@ -8,6 +8,7 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'html_render.dart';
 import 'notebook_html.dart';
 import 'notebook_html_webkit.dart';
 
@@ -350,6 +351,7 @@ class _Cell extends StatelessWidget {
                     notebookHtmlDocument(
                       sanitizeNotebookHtml(html),
                       dark: Theme.of(context).brightness == Brightness.dark,
+                      background: cssHex(context.ws.canvas),
                     ),
                     'Cell $number HTML output',
                   ),

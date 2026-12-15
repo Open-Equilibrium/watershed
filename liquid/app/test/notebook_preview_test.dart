@@ -53,6 +53,19 @@ String notebookJson({int nbformat = 4, List<Object?>? cells}) => jsonEncode({
 });
 
 void main() {
+  test(
+    'a notebook output page starts on the chat surface, not transparent',
+    () {
+      final page = notebookHtmlDocument(
+        '<p>x</p>',
+        dark: true,
+        background: '#101010',
+      );
+      expect(page, contains('background:#101010;'));
+      expect(page, isNot(contains('transparent')));
+    },
+  );
+
   test('a version 4 notebook reads as cells with their saved outputs', () {
     final notebook = readNotebook(notebookJson());
     expect(notebook.language, 'python');

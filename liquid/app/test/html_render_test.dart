@@ -19,6 +19,19 @@ const sales = BridgeHtmlRender(
 );
 
 void main() {
+  test('a rendered page starts on the chat surface, in its own head', () {
+    final page = htmlWithBackground(
+      '<!doctype html><html><head><title>t</title></head><body>b</body></html>',
+      '#101010',
+    );
+    expect(
+      page,
+      contains(
+        '<head><style>html,body{background:#101010}</style><title>t</title>',
+      ),
+    );
+  });
+
   test('the frame fits the page as T3 sizes it', () {
     const plain = BridgeHtmlRender(
       attachmentId: 'a',
