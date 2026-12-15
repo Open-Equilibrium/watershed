@@ -325,6 +325,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     final at = model.marker(para);
     model.cut(para);
     final request = widget.views.beginRequest();
+    final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
         mutation(
@@ -335,11 +336,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         ),
         [block],
       );
-      await widget.views.land(
-        request,
-        Caret(applied.view!, 0),
-        window: widget.index + 1,
-      );
+      await widget.views.land(request, Caret(applied.view!, 0), window: window);
     });
   }
 
@@ -352,6 +349,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     final at = model.marker(para);
     model.cut(para);
     final request = widget.views.beginRequest();
+    final window = widget.index + 1;
     _then((block, view) async {
       final views = widget.views;
       final applied = await views.write(
@@ -391,7 +389,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
       await views.land(
         request,
         Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
-        window: widget.index + 1,
+        window: window,
       );
     });
   }
@@ -654,6 +652,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
       if (picked == null || !mounted) return;
     }
     final request = views.beginRequest();
+    final window = widget.index + 1;
     _insert(para, (after) async {
       final added = await views.write(switch (picked) {
         (table: final table?, :final tabs) => mutation(
@@ -673,11 +672,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         ),
       }, const []);
       if (!mounted || _focus.hasFocus) {
-        await views.land(
-          request,
-          Caret(added.view!, 0),
-          window: widget.index + 1,
-        );
+        await views.land(request, Caret(added.view!, 0), window: window);
       }
     });
   }
@@ -799,6 +794,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     final at = model.marker(para);
     if (at > 0) model.cut(para);
     final request = widget.views.beginRequest();
+    final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
         mutation(
@@ -810,11 +806,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
         ),
         [block],
       );
-      await widget.views.land(
-        request,
-        Caret(applied.view!, 0),
-        window: widget.index + 1,
-      );
+      await widget.views.land(request, Caret(applied.view!, 0), window: window);
     });
   }
 
