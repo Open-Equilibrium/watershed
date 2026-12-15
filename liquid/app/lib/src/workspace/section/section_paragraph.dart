@@ -48,7 +48,8 @@ TextStyle markedStyle(
     if (base.decoration != null) base.decoration!,
     if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
   ]),
-  color: marks.containsKey(BridgeMarkKind.link) ||
+  color:
+      marks.containsKey(BridgeMarkKind.link) ||
           marks.containsKey(BridgeMarkKind.value)
       ? ws.accent
       : null,
@@ -138,12 +139,13 @@ class ParagraphViewState extends State<ParagraphView> {
   Rect caretRect(int rendered) {
     final paragraph = renderParagraph!;
     final position = TextPosition(offset: rendered);
-    final height = paragraph.getFullHeightForCaret(position);
+    final line = paragraph.getFullHeightForCaret(position);
     final at = paragraph.getOffsetForCaret(
       position,
-      Rect.fromLTWH(0, 0, 2, height),
+      Rect.fromLTWH(0, 0, 2, line),
     );
-    return Rect.fromLTWH(at.dx, at.dy, 2, height);
+    final size = paragraphMetrics(widget.para.style).$1;
+    return Rect.fromLTWH(at.dx, at.dy + (line - size) / 2, 2, size);
   }
 
   int get number {
@@ -387,6 +389,7 @@ class ParagraphViewState extends State<ParagraphView> {
       final base = TextStyle(
         fontSize: size,
         height: line / size,
+        leadingDistribution: TextLeadingDistribution.even,
         fontWeight: weight,
         color: done ? ws.textFaint : ws.text,
         decoration: done ? TextDecoration.lineThrough : null,

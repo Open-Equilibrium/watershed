@@ -92,6 +92,25 @@ void main() {
     },
   );
 
+  testWidgets('the caret is as tall as the text and centred on its glyphs', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    final view = tester.state<ParagraphViewState>(
+      find.byType(ParagraphView).first,
+    );
+    final size = paragraphMetrics(BridgeTextStyle.paragraph).$1;
+    final caret = view.caretRect(view.toRendered(5, false));
+    final glyph = view.renderParagraph!
+        .getBoxesForSelection(
+          const TextSelection(baseOffset: 4, extentOffset: 5),
+        )
+        .single
+        .toRect();
+    expect(caret.height, closeTo(size, 1));
+    expect((caret.center.dy - glyph.center.dy).abs(), lessThanOrEqualTo(1));
+  });
+
   testWidgets('arrows leave a Section for the Block next to it', (
     tester,
   ) async {
