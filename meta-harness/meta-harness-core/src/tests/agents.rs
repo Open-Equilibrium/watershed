@@ -264,6 +264,7 @@ fn a_store_from_before_display_names_gains_their_columns() {
     let home = Dir::new();
     let path = home.join("meta-harness.sqlite");
     let store = Store::open(&path).unwrap();
+    let legacy = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
     store
         .db()
         .execute_batch("ALTER TABLE agent_profile DROP COLUMN title; ALTER TABLE agent_profile DROP COLUMN icon;")
@@ -271,10 +272,18 @@ fn a_store_from_before_display_names_gains_their_columns() {
     drop(store);
 
     let store = Store::open(&path).unwrap();
-    let agent = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
+    let read = agents::get(&store.db(), &home, &legacy.id)
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        (agent.title.as_str(), agent.icon.as_str()),
-        ("news-bot", "")
+        (read.id.as_str(), read.title.as_str(), read.icon.as_str()),
+        (legacy.id.as_str(), "news-bot", "")
+    );
+    assert_eq!(
+        agents::of_thread(&store.db(), &home, "thread-1")
+            .unwrap()
+            .map(|agent| agent.id),
+        Some(legacy.id)
     );
 }
 
