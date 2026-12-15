@@ -81,6 +81,19 @@ class _ActionAreaState extends State<ActionArea> {
     super.dispose();
   }
 
+  void _restoreDraft(TextEditingValue draft) {
+    if (!mounted) return;
+    final typed = widget.composer.text;
+    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
+    writeText(
+      widget.composer,
+      TextEditingValue(
+        text: kept,
+        selection: TextSelection.collapsed(offset: kept.length),
+      ),
+    );
+  }
+
   void _changed() {
     final questioning = _asksQuestions(widget.state.request.value);
     if (_questioning && !questioning) {
@@ -142,6 +155,7 @@ class _ActionAreaState extends State<ActionArea> {
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
                       onSent: widget.onSent,
+                      onRestore: _restoreDraft,
                       chatSettings: widget.chatSettings,
                     );
             },
@@ -220,6 +234,7 @@ class Composer extends StatefulWidget {
     required this.state,
     required this.controller,
     required this.onSent,
+    required this.onRestore,
     this.focusNode,
     this.chatSettings,
   });
@@ -228,6 +243,7 @@ class Composer extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final VoidCallback onSent;
+  final ValueChanged<TextEditingValue> onRestore;
 
   final ChatSettingsController? chatSettings;
 
@@ -632,16 +648,7 @@ class _ComposerState extends State<Composer> {
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (sent || !mounted) return;
-    final typed = widget.controller.text;
-    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
-    writeText(
-      widget.controller,
-      TextEditingValue(
-        text: kept,
-        selection: TextSelection.collapsed(offset: kept.length),
-      ),
-    );
+    if (!sent) widget.onRestore(draft);
   }
 
   void _sendInNewThread(SessionState state) {

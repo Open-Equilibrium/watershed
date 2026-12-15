@@ -651,6 +651,59 @@ void main() {
     expect(composerText(tester), 'Use the other flag');
   });
 
+  testWidgets('a message sent while approvals wait keeps its draft when the '
+      'thread opened before the declines finish asks a question', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    final origin = project.session..failsAfterClose = true;
+    final declined = Completer<void>();
+    origin.gates['respond a1'] = declined;
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    final other = FakeSession(id: 'thread-2')
+      ..current = snapshotOf(
+        requests: [
+          questionsOf('q1', const [
+            BridgeQuestion(
+              id: 'scope',
+              header: 'scope',
+              question: 'Which scope?',
+              options: ['Small', 'Large'],
+              descriptions: ['', ''],
+              multiSelect: false,
+              custom: false,
+            ),
+          ]),
+        ],
+      );
+    project.session = other;
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Which scope?'));
+
+    declined.complete();
+    await tester.pumpAndSettle();
+    project.session = origin;
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Use the other flag');
+  });
+
   testWidgets('a message sent while several approvals wait stops at a decline '
       'that fails: nothing is sent and the draft stays', (tester) async {
     await show(
