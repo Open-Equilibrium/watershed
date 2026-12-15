@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{Change, Service, ServiceConfig};
+use meta_harness_core::{Action, Change, Service, ServiceConfig};
 
 use crate::api::session::{AgentHost, RUNTIME, run};
-use crate::api::skills::install_with;
+use crate::api::skills::{install_with, skills};
 
 const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
 const MOVED: &str = "/Users/someone/Applications/Liquid/bin/liq";
@@ -79,5 +79,20 @@ fn an_outdated_install_is_updated_and_an_older_pending_proposal_is_withdrawn() {
     assert!(run(host.host.pending()).unwrap().is_empty());
     let installed = run(host.host.config()).unwrap().blocks;
     assert!(installed.skills["liquid-apps"]["SKILL.md"].contains(MOVED_AGAIN));
+    RUNTIME.block_on(service.stop());
+}
+
+#[test]
+fn an_identical_proposal_filed_by_another_installer_is_approved_not_rejected() {
+    let home = Home::new("shared");
+    let (service, host) = start(&home.0);
+    let other = run(host.host.propose("Add Liquid's agent skills", skills(LIQ))).unwrap();
+    install_with(&host, LIQ).unwrap();
+    assert!(run(host.host.pending()).unwrap().is_empty());
+    let log = run(host.host.log()).unwrap();
+    assert!(
+        log.iter()
+            .any(|entry| entry.proposal == other && entry.action == Action::Approved)
+    );
     RUNTIME.block_on(service.stop());
 }

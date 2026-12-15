@@ -34,7 +34,7 @@ fn front_matter<'a>(text: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
 }
 
-fn skills(liq: &str) -> Vec<Change> {
+pub(crate) fn skills(liq: &str) -> Vec<Change> {
     TEMPLATES
         .iter()
         .map(|template| Change::Skill {
@@ -86,18 +86,37 @@ fn pending_ours(host: &AgentHost) -> Result<Vec<Proposal>, String> {
 
 pub(crate) fn install_with(host: &AgentHost, liq: &str) -> Result<(), String> {
     let changes = skills(liq);
+    let wanted = Proposed::Changes(changes.clone());
     let installed = run(host.host.config())?.blocks;
+    let up_to_date = current(&installed, &changes);
+    let mut filed = None;
     for proposal in pending_ours(host)? {
-        run(host.host.reject(proposal.number))?;
+        if !up_to_date && filed.is_none() && proposal.proposed == wanted {
+            filed = Some(proposal.number);
+        } else {
+            run(host.host.reject(proposal.number))?;
+        }
     }
-    if current(&installed, &changes) {
+    if up_to_date {
         return Ok(());
     }
-    let summary = if changes_names(&changes).any(|name| installed.skills.contains_key(name)) {
-        UPDATE
-    } else {
-        ADD
+    let number = match filed {
+        Some(number) => number,
+        None => {
+            let summary = if changes_names(&changes).any(|name| installed.skills.contains_key(name))
+            {
+                UPDATE
+            } else {
+                ADD
+            };
+            run(host.host.propose(summary, changes.clone()))?
+        }
     };
-    let number = run(host.host.propose(summary, changes))?;
-    run(host.host.approve(number)).map(drop)
+    match run(host.host.approve(number)) {
+        Ok(_) => Ok(()),
+        Err(error) => match run(host.host.config()) {
+            Ok(now) if current(&now.blocks, &changes) => Ok(()),
+            _ => Err(error),
+        },
+    }
 }
