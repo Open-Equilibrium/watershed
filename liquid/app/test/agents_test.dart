@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/menu.dart';
@@ -504,5 +505,31 @@ void main() {
       project.session.calls.where((call) => call.startsWith('send')),
       isEmpty,
     );
+  });
+
+  testWidgets('agents that share a display name are told apart by their slugs, '
+      'and either one finds them', (tester) async {
+    await show(
+      tester,
+      agents: [
+        agentOf('news-bot', title: 'Avalon', thread: 'thread-2'),
+        agentOf('morning-desk', title: 'Avalon', thread: 'thread-3'),
+      ],
+    );
+
+    Finder inMenu(String text) => find.descendant(
+      of: find.byType(MentionMenu),
+      matching: find.text(text),
+    );
+
+    await typeInComposer(tester, '@Avalon');
+    expect(inMenu('Avalon'), findsNWidgets(2));
+    expectOne(inMenu('news-bot'));
+    expectOne(inMenu('morning-desk'));
+
+    await typeInComposer(tester, '@morning');
+    expectOne(inMenu('Avalon'));
+    expectOne(inMenu('morning-desk'));
+    expectNone(inMenu('news-bot'));
   });
 }

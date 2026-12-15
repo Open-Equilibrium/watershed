@@ -408,7 +408,9 @@ class _ComposerState extends State<Composer> {
                     (
                       name: hosted.name,
                       label: hosted.title,
-                      detail: 'Agent',
+                      detail: hosted.title == hosted.name
+                          ? 'Agent'
+                          : hosted.name,
                       kind: MentionKind.agent,
                     ),
               ],

@@ -41,7 +41,9 @@ List<MentionChoice> mentionChoices(
   final wanted = query.toLowerCase();
   return [
     for (final agent in agents)
-      if ((agent.label ?? agent.name).toLowerCase().contains(wanted)) agent,
+      if (agent.name.toLowerCase().contains(wanted) ||
+          (agent.label ?? '').toLowerCase().contains(wanted))
+        agent,
     for (final instance in running)
       if (instance.name.toLowerCase().contains(wanted))
         (
