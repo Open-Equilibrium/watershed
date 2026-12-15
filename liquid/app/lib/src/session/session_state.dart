@@ -12,7 +12,6 @@ import '../rust/api/git.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import '../rust/api/session.dart';
-import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
 import 'model_favorites.dart';
@@ -42,26 +41,16 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(
-    this.level,
-    this.text,
-    this.at, {
-    this.undo,
-    this.open,
-    this.review,
-  });
+  const Notice(this.level, this.text, this.at, {this.undo, this.open});
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
   final VoidCallback? open;
-  final VoidCallback? review;
 }
 
 const noticeLimit = 50;
-
-typedef SkillsOffer = (BridgeSkillsOffer, Future<void> Function());
 
 @immutable
 class HostThread {
@@ -194,7 +183,6 @@ class SessionState {
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
-  final skillsOffer = ValueNotifier<SkillsOffer?>(null);
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
@@ -264,16 +252,8 @@ class SessionState {
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
-    VoidCallback? review,
   }) {
-    final next = Notice(
-      level,
-      text,
-      DateTime.now(),
-      undo: undo,
-      open: open,
-      review: review,
-    );
+    final next = Notice(level, text, DateTime.now(), undo: undo, open: open);
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
@@ -308,15 +288,6 @@ class SessionState {
 
   void restoreAnnotations(String? thread, List<BridgePreviewAnnotation> back) =>
       _setPending(thread, [...back, ...?_pending[thread]]);
-
-  void hideSkillsNotice() {
-    if (notice.value?.review == null) return;
-    notice.value = null;
-    notices.value = [
-      for (final item in notices.value)
-        if (item.review == null) item,
-    ];
-  }
 
   void clearNotices() {
     notice.value = null;

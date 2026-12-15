@@ -426,9 +426,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
-  BridgeSkillsOffer dco_decode_box_autoadd_bridge_skills_offer(dynamic raw);
-
-  @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -1206,12 +1203,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeShown dco_decode_bridge_shown(dynamic raw);
 
   @protected
-  BridgeSkill dco_decode_bridge_skill(dynamic raw);
-
-  @protected
-  BridgeSkillsOffer dco_decode_bridge_skills_offer(dynamic raw);
-
-  @protected
   BridgeSlashCommand dco_decode_bridge_slash_command(dynamic raw);
 
   @protected
@@ -1780,9 +1771,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeShown> dco_decode_list_bridge_shown(dynamic raw);
 
   @protected
-  List<BridgeSkill> dco_decode_list_bridge_skill(dynamic raw);
-
-  @protected
   List<BridgeSlashCommand> dco_decode_list_bridge_slash_command(dynamic raw);
 
   @protected
@@ -2059,11 +2047,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw);
-
-  @protected
-  BridgeSkillsOffer? dco_decode_opt_box_autoadd_bridge_skills_offer(
-    dynamic raw,
-  );
 
   @protected
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw);
@@ -2585,11 +2568,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSensitive sse_decode_box_autoadd_bridge_sensitive(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeSkillsOffer sse_decode_box_autoadd_bridge_skills_offer(
     SseDeserializer deserializer,
   );
 
@@ -3569,14 +3547,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeShown sse_decode_bridge_shown(SseDeserializer deserializer);
 
   @protected
-  BridgeSkill sse_decode_bridge_skill(SseDeserializer deserializer);
-
-  @protected
-  BridgeSkillsOffer sse_decode_bridge_skills_offer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeSlashCommand sse_decode_bridge_slash_command(
     SseDeserializer deserializer,
   );
@@ -4367,9 +4337,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeShown> sse_decode_list_bridge_shown(SseDeserializer deserializer);
 
   @protected
-  List<BridgeSkill> sse_decode_list_bridge_skill(SseDeserializer deserializer);
-
-  @protected
   List<BridgeSlashCommand> sse_decode_list_bridge_slash_command(
     SseDeserializer deserializer,
   );
@@ -4752,11 +4719,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSensitive? sse_decode_opt_box_autoadd_bridge_sensitive(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeSkillsOffer? sse_decode_opt_box_autoadd_bridge_skills_offer(
     SseDeserializer deserializer,
   );
 
@@ -5394,12 +5356,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_sensitive(
     BridgeSensitive self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_skills_offer(
-    BridgeSkillsOffer self,
     SseSerializer serializer,
   );
 
@@ -6730,15 +6686,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_shown(BridgeShown self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_skill(BridgeSkill self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_skills_offer(
-    BridgeSkillsOffer self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_slash_command(
     BridgeSlashCommand self,
     SseSerializer serializer,
@@ -7774,12 +7721,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_skill(
-    List<BridgeSkill> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_slash_command(
     List<BridgeSlashCommand> self,
     SseSerializer serializer,
@@ -8262,12 +8203,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_sensitive(
     BridgeSensitive? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_skills_offer(
-    BridgeSkillsOffer? self,
     SseSerializer serializer,
   );
 

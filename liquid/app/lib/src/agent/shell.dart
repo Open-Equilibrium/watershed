@@ -55,7 +55,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
-import 'skills_offer.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/page_history.dart';
@@ -219,7 +218,6 @@ class _AgentShellState extends State<AgentShell> {
       state.draft.addListener(_applyDraft);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
-      state.skillsOffer.addListener(_offeredSkills);
       state.threadDeleted.addListener(_threadDeleted);
       _archived = state.threadArchived.listen(_threadArchived);
       state.threadStarted.addListener(_threadStarted);
@@ -254,14 +252,6 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
-  }
-
-  void _offeredSkills() {
-    final state = widget.state;
-    final shown = state?.skillsOffer.value;
-    if (state == null || shown == null) return;
-    state.skillsOffer.value = null;
-    unawaited(reviewLiquidSkills(context, state, shown));
   }
 
   void _overlaid() {
@@ -372,7 +362,6 @@ class _AgentShellState extends State<AgentShell> {
     widget.state?.draft.removeListener(_applyDraft);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
-    widget.state?.skillsOffer.removeListener(_offeredSkills);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
     widget.state?.threadStarted.removeListener(_threadStarted);
