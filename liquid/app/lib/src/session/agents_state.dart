@@ -94,10 +94,17 @@ class AgentsState {
   }
 
   ({String thread, String? address, String root})? _back;
+  String? _composeFrom;
+  bool _creating = false;
+
+  String? get composeFrom => _composeFrom;
+
+  bool get creating => _creating;
 
   Future<void> compose() async {
     final thread = _state.session?.id;
     final root = _state.sessionRoot;
+    _composeFrom = thread;
     _back = thread == null || root == null
         ? null
         : (thread: thread, address: _state.sessionAddress, root: root);
@@ -127,6 +134,7 @@ class AgentsState {
     final attempt = composeAttempt;
     final mode = _state.permissions.value;
     final project = _state.startRoot.value != null;
+    _creating = true;
     try {
       final target = await _state.newTarget();
       final BridgeAgent agent;
@@ -149,6 +157,8 @@ class AgentsState {
     } on Object catch (error) {
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
       return false;
+    } finally {
+      _creating = false;
     }
   }
 

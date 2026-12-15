@@ -140,6 +140,7 @@ class AgentShell extends StatefulWidget {
 class _AgentShellState extends State<AgentShell> {
   var _composer = TextEditingController();
   TextEditingValue? _beforeCompose;
+  final _threadDrafts = <String?, TextEditingValue>{};
   bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
@@ -223,6 +224,7 @@ class _AgentShellState extends State<AgentShell> {
       state.hostLabel = _hostName;
       state.draft.addListener(_applyDraft);
       state.agents.composing.addListener(_composingChanged);
+      state.threadId.addListener(_threadChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
@@ -313,13 +315,26 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _composingChanged() {
-    if (widget.state!.agents.composing.value) {
+    final agents = widget.state!.agents;
+    if (agents.composing.value) {
       _beforeCompose = _composer.value;
       _writeComposer(TextEditingValue.empty);
     } else if (_beforeCompose case final before?) {
       _beforeCompose = null;
-      _writeComposer(before);
+      if (agents.creating) {
+        _threadDrafts[agents.composeFrom] = before;
+      } else {
+        _writeComposer(before);
+      }
     }
+  }
+
+  void _threadChanged() {
+    if (widget.state!.threadId.value case final thread?) _restoreDraft(thread);
+  }
+
+  void _restoreDraft(String? thread) {
+    if (_threadDrafts.remove(thread) case final draft?) _writeComposer(draft);
   }
 
   void _applyDraft() {
@@ -378,6 +393,7 @@ class _AgentShellState extends State<AgentShell> {
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
     widget.state?.agents.composing.removeListener(_composingChanged);
+    widget.state?.threadId.removeListener(_threadChanged);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
@@ -704,6 +720,7 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
+    _restoreDraft(null);
     if (draft != null && draft.isNotEmpty) state.draft.value = draft;
   }
 

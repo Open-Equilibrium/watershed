@@ -342,6 +342,42 @@ void main() {
     ]);
   });
 
+  testWidgets('a creation from an open thread keeps the draft of that thread '
+      'for when it is opened again, and the new agent starts with an empty '
+      'composer', (tester) async {
+    await show(tester, threads: [threadOf('thread-1', title: 'Feeds')]);
+    await typeInComposer(tester, 'Summarize the feeds.');
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(project.calls, contains('open thread-agent-1'));
+    expect(composerText(tester), isEmpty);
+
+    await tap(tester, find.text('Feeds'));
+    expect(project.calls, contains('open thread-1'));
+    expect(composerText(tester), 'Summarize the feeds.');
+  });
+
+  testWidgets('a creation from the start page keeps the start page draft for '
+      'the next New thread', (tester) async {
+    await show(tester, open: null);
+    await typeInComposer(tester, 'Start draft.');
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), isEmpty);
+
+    await tap(tester, find.byKey(const Key('new-thread')));
+    await tap(
+      tester,
+      find.descendant(of: find.byType(Menu), matching: find.text('New thread')),
+    );
+    await tap(tester, find.byKey(const Key('project no project')));
+    expect(composerText(tester), 'Start draft.');
+  });
+
   testWidgets('the agent row menu opens beside its row while the New agent '
       'page is open', (tester) async {
     await show(

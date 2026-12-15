@@ -184,6 +184,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
+    next.id = id;
     return next;
   }
 
@@ -778,7 +779,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeHandoff? handoff;
 
   @override
-  final String id;
+  String id;
   final calls = <String>[];
   final _events = StreamController<BridgeEvent>.broadcast();
   BridgeSnapshot current = snapshotOf();
