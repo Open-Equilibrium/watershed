@@ -209,6 +209,7 @@ class BridgeItem {
   final BridgeHtmlRender? render;
   final String? sent;
   final BridgeSteer? steer;
+  final bool warning;
 
   const BridgeItem({
     required this.id,
@@ -226,6 +227,7 @@ class BridgeItem {
     this.render,
     this.sent,
     this.steer,
+    required this.warning,
   });
 
   @override
@@ -244,7 +246,8 @@ class BridgeItem {
       opening.hashCode ^
       render.hashCode ^
       sent.hashCode ^
-      steer.hashCode;
+      steer.hashCode ^
+      warning.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -265,7 +268,8 @@ class BridgeItem {
           opening == other.opening &&
           render == other.render &&
           sent == other.sent &&
-          steer == other.steer;
+          steer == other.steer &&
+          warning == other.warning;
 }
 
 enum BridgeItemKind {
@@ -279,6 +283,7 @@ enum BridgeItemKind {
   taskList,
   proposedPlan,
   approvalRequest,
+  systemNotice,
 }
 
 enum BridgeOpening { none, start, handoff }

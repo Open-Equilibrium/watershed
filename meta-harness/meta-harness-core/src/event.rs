@@ -16,6 +16,7 @@ pub enum ItemKind {
     TaskList,
     ProposedPlan,
     ApprovalRequest,
+    SystemNotice,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub enum ItemDetail {
     Sent { text: String },
     Request { request: RequestId },
     Steer { waiting: bool, promoted: bool },
+    Notice { warning: bool },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -16892,6 +16892,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             <Option<crate::api::events::BridgeHtmlRender>>::sse_decode(deserializer);
         let mut var_sent = <Option<String>>::sse_decode(deserializer);
         let mut var_steer = <Option<crate::api::events::BridgeSteer>>::sse_decode(deserializer);
+        let mut var_warning = <bool>::sse_decode(deserializer);
         return crate::api::events::BridgeItem {
             id: var_id,
             kind: var_kind,
@@ -16908,6 +16909,7 @@ impl SseDecode for crate::api::events::BridgeItem {
             render: var_render,
             sent: var_sent,
             steer: var_steer,
+            warning: var_warning,
         };
     }
 }
@@ -16927,6 +16929,7 @@ impl SseDecode for crate::api::events::BridgeItemKind {
             7 => crate::api::events::BridgeItemKind::TaskList,
             8 => crate::api::events::BridgeItemKind::ProposedPlan,
             9 => crate::api::events::BridgeItemKind::ApprovalRequest,
+            10 => crate::api::events::BridgeItemKind::SystemNotice,
             _ => unreachable!("Invalid variant for BridgeItemKind: {}", inner),
         };
     }
@@ -27811,6 +27814,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.render.into_into_dart().into_dart(),
             self.sent.into_into_dart().into_dart(),
             self.steer.into_into_dart().into_dart(),
+            self.warning.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -27840,6 +27844,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItemKind {
             Self::TaskList => 7.into_dart(),
             Self::ProposedPlan => 8.into_dart(),
             Self::ApprovalRequest => 9.into_dart(),
+            Self::SystemNotice => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -34370,6 +34375,7 @@ impl SseEncode for crate::api::events::BridgeItem {
         <Option<crate::api::events::BridgeHtmlRender>>::sse_encode(self.render, serializer);
         <Option<String>>::sse_encode(self.sent, serializer);
         <Option<crate::api::events::BridgeSteer>>::sse_encode(self.steer, serializer);
+        <bool>::sse_encode(self.warning, serializer);
     }
 }
 
@@ -34388,6 +34394,7 @@ impl SseEncode for crate::api::events::BridgeItemKind {
                 crate::api::events::BridgeItemKind::TaskList => 7,
                 crate::api::events::BridgeItemKind::ProposedPlan => 8,
                 crate::api::events::BridgeItemKind::ApprovalRequest => 9,
+                crate::api::events::BridgeItemKind::SystemNotice => 10,
                 _ => {
                     unimplemented!("");
                 }

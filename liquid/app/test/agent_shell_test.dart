@@ -16,6 +16,7 @@ import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -382,6 +383,25 @@ void main() {
     );
     expectOne(find.text('Steer'));
     expectNone(find.text('Steer · waiting to be read'));
+  });
+
+  testWidgets('a system notice reads as the agent\'s notice, and a warning '
+      'is shown as one', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
+          1,
+          'Rate limit reached',
+        ),
+      ],
+    );
+    expectOne(find.text('Rate limit reached'));
+    expect(
+      tester.widget<WarningNotice>(find.byType(WarningNotice)).info,
+      isFalse,
+    );
   });
 
   testWidgets('an approval names its kind and warning, Approve answers it, '

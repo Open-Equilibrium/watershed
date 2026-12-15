@@ -15,6 +15,7 @@ class ItemView {
     this.marker,
     this.routine,
     this.requestId,
+    this.warning = false,
     this.opening = BridgeOpening.none,
   });
 
@@ -32,6 +33,7 @@ class ItemView {
 
   final String? routine;
   final String? requestId;
+  final bool warning;
   final BridgeOpening opening;
   final ValueNotifier<String> text = ValueNotifier('');
 

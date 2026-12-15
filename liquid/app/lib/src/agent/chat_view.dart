@@ -864,6 +864,10 @@ class ItemTile extends StatelessWidget {
                   : const SizedBox.shrink();
             },
           ),
+          BridgeItemKind.systemNotice => WarningNotice(
+            text,
+            info: !item.warning,
+          ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item, state: state),
           BridgeItemKind.proposedPlan => PlanCard(text: text),

@@ -759,3 +759,19 @@ fn an_approval_request_item_crosses_as_its_timeline_entry_naming_its_request() {
     assert_eq!(item.kind, BridgeItemKind::ApprovalRequest);
     assert_eq!(item.request_id.as_deref(), Some("req-5"));
 }
+
+#[test]
+fn a_system_notice_crosses_as_a_notice_entry_that_says_whether_it_warns() {
+    let started = sequenced(
+        7,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(5),
+            kind: ItemKind::SystemNotice,
+            detail: ItemDetail::Notice { warning: true },
+        },
+    );
+    let item = started.item.expect("the notice item");
+    assert_eq!(item.kind, BridgeItemKind::SystemNotice);
+    assert!(item.warning);
+}

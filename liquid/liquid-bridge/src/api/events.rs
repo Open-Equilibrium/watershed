@@ -40,6 +40,7 @@ pub enum BridgeItemKind {
     TaskList,
     ProposedPlan,
     ApprovalRequest,
+    SystemNotice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +60,7 @@ pub struct BridgeItem {
     pub render: Option<BridgeHtmlRender>,
     pub sent: Option<String>,
     pub steer: Option<BridgeSteer>,
+    pub warning: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

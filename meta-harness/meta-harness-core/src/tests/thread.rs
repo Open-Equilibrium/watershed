@@ -480,6 +480,57 @@ async fn a_steer_says_whether_the_agent_has_read_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_system_notice_is_a_timeline_entry_that_warns_when_its_level_is_not_info() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "n1", "runId": "r2", "type": "system_notice", "status": "completed",
+                "level": "warning", "message": "Rate limit reached"}],
+        })),
+        5,
+    )
+    .await;
+    let transcript = thread.snapshot().transcript;
+    assert_eq!(transcript[0].kind, ItemKind::SystemNotice);
+    assert_eq!(transcript[0].detail, ItemDetail::Notice { warning: true });
+    assert_eq!(transcript[0].text, "Rate limit reached");
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "n2", "runId": "r2", "type": "system_notice",
+            "status": "completed", "level": "info", "message": "Resumed"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::SystemNotice,
+                detail: ItemDetail::Notice { warning: false },
+            },
+            AgentEvent::ContentDelta {
+                item: ItemId(2),
+                delta: "Resumed".to_owned(),
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::SystemNotice,
+                text: "Resumed".to_owned(),
+                status: ItemStatus::Completed,
+                duration_ms: None,
+            },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let (fake, thread) = follow(
         projection(json!({

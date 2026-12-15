@@ -14568,8 +14568,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeItem dco_decode_bridge_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return BridgeItem(
       id: dco_decode_i_64(arr[0]),
       kind: dco_decode_bridge_item_kind(arr[1]),
@@ -14586,6 +14586,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       render: dco_decode_opt_box_autoadd_bridge_html_render(arr[12]),
       sent: dco_decode_opt_String(arr[13]),
       steer: dco_decode_opt_box_autoadd_bridge_steer(arr[14]),
+      warning: dco_decode_bool(arr[15]),
     );
   }
 
@@ -21413,6 +21414,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_sent = sse_decode_opt_String(deserializer);
     var var_steer = sse_decode_opt_box_autoadd_bridge_steer(deserializer);
+    var var_warning = sse_decode_bool(deserializer);
     return BridgeItem(
       id: var_id,
       kind: var_kind,
@@ -21429,6 +21431,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       render: var_render,
       sent: var_sent,
       steer: var_steer,
+      warning: var_warning,
     );
   }
 
@@ -29760,6 +29763,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_html_render(self.render, serializer);
     sse_encode_opt_String(self.sent, serializer);
     sse_encode_opt_box_autoadd_bridge_steer(self.steer, serializer);
+    sse_encode_bool(self.warning, serializer);
   }
 
   @protected

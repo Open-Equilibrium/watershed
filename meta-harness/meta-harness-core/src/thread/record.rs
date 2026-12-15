@@ -360,6 +360,12 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         ),
         "error" => (ItemKind::Error, ItemDetail::None),
         "proposed_plan" => (ItemKind::ProposedPlan, ItemDetail::None),
+        "system_notice" => (
+            ItemKind::SystemNotice,
+            ItemDetail::Notice {
+                warning: item["level"] != "info",
+            },
+        ),
         "approval_request" => (
             ItemKind::ApprovalRequest,
             ItemDetail::Request {

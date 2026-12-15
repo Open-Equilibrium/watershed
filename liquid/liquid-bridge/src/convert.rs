@@ -64,6 +64,7 @@ fn item_kind(kind: ItemKind) -> BridgeItemKind {
         ItemKind::TaskList => BridgeItemKind::TaskList,
         ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
         ItemKind::ApprovalRequest => BridgeItemKind::ApprovalRequest,
+        ItemKind::SystemNotice => BridgeItemKind::SystemNotice,
     }
 }
 
@@ -83,6 +84,7 @@ fn item(
         | ItemDetail::HtmlRender(_)
         | ItemDetail::Request { .. }
         | ItemDetail::Steer { .. }
+        | ItemDetail::Notice { .. }
         | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
@@ -140,6 +142,7 @@ fn item(
             ItemDetail::Request { request } => Some(request.0.clone()),
             _ => None,
         },
+        warning: matches!(detail, ItemDetail::Notice { warning: true }),
         steer: match detail {
             ItemDetail::Steer { waiting, promoted } => Some(BridgeSteer {
                 waiting: *waiting,
