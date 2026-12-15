@@ -117,6 +117,20 @@ void main() {
     expect(inBar('release-bot · about Habits'), findsOneWidget);
   });
 
+  testWidgets('an agent renamed for display is still asked by its slug', (
+    tester,
+  ) async {
+    final (kit, _, _) = await show(
+      tester,
+      agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')],
+    );
+    await ask(tester, kit, '>ask news-bot');
+
+    expect(inBar('Ask Avalon'), findsOneWidget);
+    expect(inBar('Ask Liquid AI'), findsNothing);
+    expect(inBar('news-bot · about Habits'), findsOneWidget);
+  });
+
   testWidgets('a question that is part of an agent’s name stays the question', (
     tester,
   ) async {

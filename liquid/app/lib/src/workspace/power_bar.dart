@@ -318,7 +318,10 @@ class _PowerBarState extends State<PowerBar> {
     final wanted = typed.toLowerCase();
     final named = wanted.startsWith('ask')
         ? widget.agents.where(
-            (agent) => 'ask ${agent.name}'.toLowerCase().startsWith(wanted),
+            (agent) => [
+              agent.name,
+              if (agent.slug case final slug?) slug,
+            ].any((name) => 'ask $name'.toLowerCase().startsWith(wanted)),
           )
         : const <AskAgent>[];
     return named.isNotEmpty
