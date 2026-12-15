@@ -25,6 +25,7 @@ extension SessionLifecycle on SessionState {
   }
 
   Future<bool> open(String id, {String? address, required String root}) async {
+    agents.composing.value = false;
     final switchRequest = ++_switchRequests;
     try {
       _attach(

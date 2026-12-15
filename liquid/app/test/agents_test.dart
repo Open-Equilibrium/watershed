@@ -427,6 +427,35 @@ void main() {
     },
   );
 
+  testWidgets('a thread opened from a New agent page shows no agent text, and '
+      'no send reaches that thread with it while the thread is still opening', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await typeInComposer(tester, 'Triage new issues.');
+    final subscribing = Completer<void>();
+    project.session.gates['subscribe'] = subscribing;
+    await tester.tap(find.text('Ops'));
+    await tester.pump();
+    expect(composerText(tester), isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(project.session.calls, isNot(contains('send Triage new issues.')));
+
+    subscribing.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expect(composerText(tester), 'Triage new issues.');
+  });
+
   testWidgets('each open thread keeps its own composer text when another '
       'thread is opened and then reopened', (tester) async {
     await show(

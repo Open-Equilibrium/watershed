@@ -84,14 +84,11 @@ class AgentsState {
     }
   }
 
-  Future<bool> show(HostAgent hosted, [String? thread]) async {
-    composing.value = false;
-    return _state.open(
-      thread ?? hosted.agent.thread,
-      address: hosted.address,
-      root: hosted.agent.root,
-    );
-  }
+  Future<bool> show(HostAgent hosted, [String? thread]) => _state.open(
+    thread ?? hosted.agent.thread,
+    address: hosted.address,
+    root: hosted.agent.root,
+  );
 
   ({String thread, String? address, String root})? _back;
   String? _composeFrom;
