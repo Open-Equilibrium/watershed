@@ -8,6 +8,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 
 import '../controls.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import '../diff/review_comments.dart';
 import '../browser/browser_pick.dart';
 import '../text.dart';
@@ -518,7 +519,7 @@ class _ComposerState extends State<Composer> {
           MentionKind.command => '/',
           _ => '@',
         }}${choice.name} ';
-    writeText(
+    replaceDraft(
       widget.controller,
       TextEditingValue(
         text: text,
@@ -672,7 +673,7 @@ class _ComposerState extends State<Composer> {
 
   void _edit(BridgeTurn turn) {
     setState(() => _editing = turn);
-    writeText(
+    replaceDraft(
       widget.controller,
       TextEditingValue(
         text: turn.prompt,
@@ -692,7 +693,7 @@ class _ComposerState extends State<Composer> {
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
-        writeText(
+        replaceDraft(
           controller,
           TextEditingValue(
             text: text,

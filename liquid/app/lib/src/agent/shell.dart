@@ -308,7 +308,9 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _writeComposer(TextEditingValue value) {
-    if (writeText(_composer, value)) setState(() => _composerReplaced = true);
+    if (replaceDraft(_composer, value)) {
+      setState(() => _composerReplaced = true);
+    }
   }
 
   void _sent() => _writeComposer(TextEditingValue.empty);

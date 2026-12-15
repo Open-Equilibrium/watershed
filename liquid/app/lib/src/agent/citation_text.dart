@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/assistant_citation.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,6 +23,8 @@ class CitationText extends TextEditingController {
 
   @override
   set value(TextEditingValue next) => super.value = _guarded(value, next);
+
+  void _replace(TextEditingValue next) => super.value = next;
 
   @override
   TextSpan buildTextSpan({
@@ -240,6 +243,14 @@ class CitationChip extends StatelessWidget {
       ),
     );
   }
+}
+
+bool replaceDraft(TextEditingController controller, TextEditingValue value) {
+  if (controller is! CitationText || controller.text == value.text) {
+    return writeText(controller, value);
+  }
+  controller._replace(value);
+  return true;
 }
 
 bool _plainTab(KeyEvent event) =>

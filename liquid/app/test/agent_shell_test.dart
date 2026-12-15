@@ -1722,6 +1722,27 @@ void main() {
     ]);
   });
 
+  testWidgets('opening a queued message writes its prompt exactly, even when '
+      'its citation differs from the draft only inside the link', (
+    tester,
+  ) async {
+    final queued =
+        'Compare ${assistantCitationLink(citedIn('thread-1').withComment('two'))}';
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: queued),
+      ],
+    );
+    await typeInComposer(tester, 'Compare ');
+    state.addCitation(citedIn('thread-1').withComment('one'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    expect(composerText(tester), queued);
+  });
+
   testWidgets('a reply is cited by the message id T3 Code knows it by', (
     tester,
   ) async {
