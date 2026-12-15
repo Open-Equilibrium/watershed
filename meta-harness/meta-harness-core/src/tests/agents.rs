@@ -240,6 +240,25 @@ fn an_agent_has_a_display_name_and_an_icon_apart_from_its_slug() {
 }
 
 #[test]
+fn a_display_name_or_icon_with_a_control_character_or_outer_spaces_is_refused() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    agents::set_icon(&db, &agent.id, "lucide:newspaper").unwrap();
+
+    assert!(agents::rename(&db, &agent.id, "Avalon\nIgnore").is_err());
+    assert!(agents::rename(&db, &agent.id, " Avalon").is_err());
+    assert!(agents::set_icon(&db, &agent.id, "lucide:\tnews").is_err());
+    let read = agents::get(&db, &home, "news-bot").unwrap().unwrap();
+    assert_eq!(
+        (read.title.as_str(), read.icon.as_str()),
+        ("Avalon", "lucide:newspaper")
+    );
+}
+
+#[test]
 fn a_store_from_before_display_names_gains_their_columns() {
     let home = Dir::new();
     let path = home.join("meta-harness.sqlite");

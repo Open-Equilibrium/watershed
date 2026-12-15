@@ -364,11 +364,15 @@ fn check_name(name: &str) -> Result<(), String> {
 }
 
 pub(crate) fn check_title(title: &str) -> Result<(), String> {
-    if !title.is_empty() && title.chars().count() <= MAX_NAME_CHARS {
+    if !title.is_empty()
+        && title.chars().count() <= MAX_NAME_CHARS
+        && title == title.trim()
+        && !title.chars().any(char::is_control)
+    {
         Ok(())
     } else {
         Err(format!(
-            "An agent's name has 1 to {MAX_NAME_CHARS} characters: {title:?}"
+            "An agent's name has 1 to {MAX_NAME_CHARS} characters, no control characters and no spaces at either end: {title:?}"
         ))
     }
 }
@@ -536,9 +540,9 @@ pub(crate) fn rename(db: &Connection, id: &str, title: &str) -> Result<(), Strin
 }
 
 pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
-    if icon.len() > MAX_ICON_BYTES {
+    if icon.len() > MAX_ICON_BYTES || icon.chars().any(char::is_control) {
         Err(format!(
-            "An agent's icon takes up to {MAX_ICON_BYTES} bytes."
+            "An agent's icon takes up to {MAX_ICON_BYTES} bytes and no control characters."
         ))
     } else {
         Ok(())
