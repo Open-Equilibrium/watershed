@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
+import 'fake_backend.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -37,6 +39,27 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()
+      ..threadList = [
+        threadOf('one', title: 'Fix login'),
+        threadOf('two', title: 'Add tests'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await kit.show(tester, const [], session: state);
+    await open(tester);
+    await type(tester, 'log');
+    expect(inBar('Threads'), findsOneWidget);
+    expect(inBar('Fix login'), findsOneWidget);
+    expect(inBar('Add tests'), findsNothing);
+    await enter(tester);
+    expect(bar(), findsNothing);
+    expect(host.calls, contains('open one'));
+  });
 
   testWidgets('Automations opens the Automations dialog', (tester) async {
     await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);

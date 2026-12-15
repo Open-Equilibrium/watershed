@@ -24,6 +24,7 @@ import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -1119,6 +1120,21 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: () => _automations.value = true,
+                threads: () => [
+                  if (widget.state case final state?)
+                    for (final listed in sidebarThreads(state))
+                      (
+                        title: listed.thread.title,
+                        project: projectName(listed.root),
+                        open: () async {
+                          await state.open(
+                            listed.thread.id,
+                            address: listed.address,
+                            root: listed.root,
+                          );
+                        },
+                      ),
+                ],
                 agents: [
                   if (widget.state case final state?) ...[
                     (

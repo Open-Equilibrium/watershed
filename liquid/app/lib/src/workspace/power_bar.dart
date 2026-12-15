@@ -42,6 +42,14 @@ typedef _Item = ({
   Future<void> Function() run,
 });
 
+typedef PowerThread = ({
+  String title,
+  String project,
+  Future<void> Function() open,
+});
+
+List<PowerThread> _noThreads() => const [];
+
 typedef AskAgent = ({
   String name,
   Object icon,
@@ -57,6 +65,7 @@ class PowerBar extends StatefulWidget {
     required this.onSettings,
     required this.onAutomations,
     this.agents = const [],
+    this.threads = _noThreads,
   });
 
   final WorkspaceState state;
@@ -65,6 +74,7 @@ class PowerBar extends StatefulWidget {
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
+  final List<PowerThread> Function() threads;
 
   @override
   State<PowerBar> createState() => _PowerBarState();
@@ -499,6 +509,7 @@ class _PowerBarState extends State<PowerBar> {
     }
     if (typed.trim().isNotEmpty) {
       final tables = {for (final table in _state.tables.value) table.id: table};
+      final needle = typed.trim().toLowerCase();
       return [
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
           switch (hit.found) {
@@ -579,6 +590,16 @@ class _PowerBarState extends State<PowerBar> {
               },
             ),
           },
+        for (final thread in widget.threads())
+          if (thread.title.toLowerCase().contains(needle))
+            (
+              group: 'Threads',
+              icon: LucideIcons.messagesSquare,
+              label: thread.title,
+              detail: thread.project,
+              keys: null,
+              run: thread.open,
+            ),
       ];
     }
     return [
