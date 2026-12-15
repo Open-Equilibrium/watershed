@@ -493,6 +493,7 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
         inbox_ms: placement.inbox_ms.map(int),
         sent_ms: placement.sent_ms.map(int),
         working: placement.working,
+        working_since_ms: placement.working_since_ms.map(int),
         settled: placement.settled,
         settled_ms: placement.settled_ms.map(int),
         snoozed_until_ms: placement.snoozed_until_ms.map(int),

@@ -16386,8 +16386,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadPlacement dco_decode_bridge_thread_placement(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeThreadPlacement(
       pinned: dco_decode_bool(arr[0]),
       pinOrderKey: dco_decode_opt_String(arr[1]),
@@ -16395,12 +16395,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inboxMs: dco_decode_opt_box_autoadd_i_64(arr[3]),
       sentMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
       working: dco_decode_bool(arr[5]),
-      settled: dco_decode_bool(arr[6]),
-      settledMs: dco_decode_opt_box_autoadd_i_64(arr[7]),
-      snoozedUntilMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
-      raisedHand: dco_decode_bool(arr[9]),
-      completedRun: dco_decode_bool(arr[10]),
-      activeOrderKey: dco_decode_String(arr[11]),
+      workingSinceMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      settled: dco_decode_bool(arr[7]),
+      settledMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      snoozedUntilMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      raisedHand: dco_decode_bool(arr[10]),
+      completedRun: dco_decode_bool(arr[11]),
+      activeOrderKey: dco_decode_String(arr[12]),
     );
   }
 
@@ -23563,6 +23564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_inboxMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_sentMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_working = sse_decode_bool(deserializer);
+    var var_workingSinceMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_settled = sse_decode_bool(deserializer);
     var var_settledMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_snoozedUntilMs = sse_decode_opt_box_autoadd_i_64(deserializer);
@@ -23576,6 +23578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inboxMs: var_inboxMs,
       sentMs: var_sentMs,
       working: var_working,
+      workingSinceMs: var_workingSinceMs,
       settled: var_settled,
       settledMs: var_settledMs,
       snoozedUntilMs: var_snoozedUntilMs,
@@ -31386,6 +31389,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.inboxMs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.sentMs, serializer);
     sse_encode_bool(self.working, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.workingSinceMs, serializer);
     sse_encode_bool(self.settled, serializer);
     sse_encode_opt_box_autoadd_i_64(self.settledMs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.snoozedUntilMs, serializer);

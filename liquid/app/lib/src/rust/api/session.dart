@@ -1032,6 +1032,7 @@ class BridgeThreadPlacement {
   final PlatformInt64? inboxMs;
   final PlatformInt64? sentMs;
   final bool working;
+  final PlatformInt64? workingSinceMs;
   final bool settled;
   final PlatformInt64? settledMs;
   final PlatformInt64? snoozedUntilMs;
@@ -1046,6 +1047,7 @@ class BridgeThreadPlacement {
     this.inboxMs,
     this.sentMs,
     required this.working,
+    this.workingSinceMs,
     required this.settled,
     this.settledMs,
     this.snoozedUntilMs,
@@ -1065,6 +1067,7 @@ class BridgeThreadPlacement {
       inboxMs.hashCode ^
       sentMs.hashCode ^
       working.hashCode ^
+      workingSinceMs.hashCode ^
       settled.hashCode ^
       settledMs.hashCode ^
       snoozedUntilMs.hashCode ^
@@ -1083,6 +1086,7 @@ class BridgeThreadPlacement {
           inboxMs == other.inboxMs &&
           sentMs == other.sentMs &&
           working == other.working &&
+          workingSinceMs == other.workingSinceMs &&
           settled == other.settled &&
           settledMs == other.settledMs &&
           snoozedUntilMs == other.snoozedUntilMs &&

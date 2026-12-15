@@ -11,6 +11,7 @@ pub struct Placement {
     pub inbox_ms: Option<u64>,
     pub sent_ms: Option<u64>,
     pub working: bool,
+    pub working_since_ms: Option<u64>,
     pub settled: bool,
     pub settled_ms: Option<u64>,
     pub snoozed_until_ms: Option<u64>,
@@ -90,6 +91,7 @@ pub(crate) fn of(thread: &Value) -> Placement {
         .max(),
         sent_ms: created.into_iter().chain(sent).max(),
         working,
+        working_since_ms: if working { run_started } else { None },
         settled: thread["settledOverride"] == "settled",
         settled_ms: settled_at.or(activity),
         snoozed_until_ms: millis(&thread["snoozedUntil"]),
@@ -357,6 +359,22 @@ mod tests {
             json!({"latestRunRequestedAt": "2026-12-01T12:00:00Z"}),
         ));
         assert_eq!(requested.sent_ms, Some(1_796_126_400_000));
+    }
+
+    #[test]
+    fn a_working_thread_carries_its_run_start_and_an_idle_one_carries_none() {
+        let running = of(&shell(json!({
+            "status": "running",
+            "activeRunId": "run",
+            "latestRunStartedAt": "2026-12-01T12:00:00Z",
+        })));
+        assert_eq!(running.working_since_ms, Some(1_796_126_400_000));
+        let idle = of(&shell(json!({
+            "status": "completed",
+            "latestRunId": "run",
+            "latestRunStartedAt": "2026-12-01T12:00:00Z",
+        })));
+        assert_eq!(idle.working_since_ms, None);
     }
 }
 

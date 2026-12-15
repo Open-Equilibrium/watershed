@@ -19565,6 +19565,7 @@ impl SseDecode for crate::api::session::BridgeThreadPlacement {
         let mut var_inboxMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_sentMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_working = <bool>::sse_decode(deserializer);
+        let mut var_workingSinceMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_settled = <bool>::sse_decode(deserializer);
         let mut var_settledMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_snoozedUntilMs = <Option<i64>>::sse_decode(deserializer);
@@ -19578,6 +19579,7 @@ impl SseDecode for crate::api::session::BridgeThreadPlacement {
             inbox_ms: var_inboxMs,
             sent_ms: var_sentMs,
             working: var_working,
+            working_since_ms: var_workingSinceMs,
             settled: var_settled,
             settled_ms: var_settledMs,
             snoozed_until_ms: var_snoozedUntilMs,
@@ -31366,6 +31368,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadPlacemen
             self.inbox_ms.into_into_dart().into_dart(),
             self.sent_ms.into_into_dart().into_dart(),
             self.working.into_into_dart().into_dart(),
+            self.working_since_ms.into_into_dart().into_dart(),
             self.settled.into_into_dart().into_dart(),
             self.settled_ms.into_into_dart().into_dart(),
             self.snoozed_until_ms.into_into_dart().into_dart(),
@@ -36438,6 +36441,7 @@ impl SseEncode for crate::api::session::BridgeThreadPlacement {
         <Option<i64>>::sse_encode(self.inbox_ms, serializer);
         <Option<i64>>::sse_encode(self.sent_ms, serializer);
         <bool>::sse_encode(self.working, serializer);
+        <Option<i64>>::sse_encode(self.working_since_ms, serializer);
         <bool>::sse_encode(self.settled, serializer);
         <Option<i64>>::sse_encode(self.settled_ms, serializer);
         <Option<i64>>::sse_encode(self.snoozed_until_ms, serializer);
