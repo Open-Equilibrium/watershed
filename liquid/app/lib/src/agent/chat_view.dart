@@ -999,7 +999,7 @@ class _WorkingRowState extends State<WorkingRow> {
     final time = switch (seconds) {
       null => null,
       < 60 => '${seconds}s',
-      _ => formatDuration(seconds! * 1000),
+      _ => formatDuration(seconds * 1000),
     };
     return Text(
       time == null ? 'Working...' : 'Working for $time',
