@@ -157,7 +157,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
           (live != null && !live())) {
         return null;
       }
-      if (_views.keyFor(view).currentContext case final shown?) return shown;
+      if (_views.keyFor(view).currentContext case final shown?
+          when _laidOut(shown)) {
+        return shown;
+      }
       final index = _views.indexOf(view);
       if (index == null) return null;
       _scroll.jumpTo(_offsetOf(view, index, count));
@@ -166,11 +169,17 @@ class _WorkspacePageState extends State<WorkspacePage> {
     return null;
   }
 
+  bool _laidOut(BuildContext context) => switch (context.findRenderObject()) {
+    RenderBox box when box.attached && box.hasSize =>
+      box.localToGlobal(Offset.zero).isFinite,
+    _ => false,
+  };
+
   double _offsetOf(String view, int index, int count) {
     final extent = _scroll.position.maxScrollExtent;
     return switch (_views.tileTops[view]) {
       final top? => math.min(top, extent),
-      null => extent * index / count,
+      null => _views.measuredTop(index) ?? extent * index / count,
     };
   }
 

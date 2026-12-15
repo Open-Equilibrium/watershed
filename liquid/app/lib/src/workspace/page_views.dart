@@ -70,6 +70,20 @@ class PageViews extends ChangeNotifier {
 
   double? floorOf(String view) => _floors[view];
 
+  double? measuredTop(int index) {
+    final heights = <double?>[
+      for (var at = 0; at < index; at++)
+        switch (peek(at)) {
+          final view? => floorOf(view.id),
+          null => null,
+        },
+    ];
+    final known = heights.whereType<double>();
+    if (known.isEmpty) return null;
+    final average = known.reduce((sum, height) => sum + height) / known.length;
+    return heights.fold<double>(0, (top, height) => top + (height ?? average));
+  }
+
   Future<void> _readFloors(List<BridgeView> views) async {
     for (final view in views) {
       if (_floors.containsKey(view.id)) continue;

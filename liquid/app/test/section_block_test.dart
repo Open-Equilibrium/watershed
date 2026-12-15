@@ -604,4 +604,25 @@ void main() {
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
   );
+
+  testWidgets(
+    'a title ↓ onto a Section below uneven Blocks reveals and focuses it',
+    (tester) async {
+      await kit.show(tester, [
+        for (var table = 0; table < 40; table++) const TablePart([]),
+        for (var table = 0; table < 40; table++)
+          TablePart([
+            for (var number = 1; number <= 15; number++) namedRow(number),
+          ]),
+        const TextPart('Hello'),
+        for (var table = 0; table < 20; table++)
+          TablePart([
+            for (var number = 1; number <= 15; number++) namedRow(number),
+          ]),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    },
+  );
 }

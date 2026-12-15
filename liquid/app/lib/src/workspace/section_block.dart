@@ -53,7 +53,9 @@ class SectionBlock extends StatefulWidget {
   State<SectionBlock> createState() => SectionBlockState();
 }
 
-class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
+class SectionBlockState extends State<SectionBlock>
+    with AutomaticKeepAliveClientMixin<SectionBlock>
+    implements ParagraphTail {
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
@@ -144,7 +146,12 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     if (mounted) unawaited(_read());
   }
 
+  @override
+  bool get wantKeepAlive =>
+      _focus.hasFocus || widget.views.caret.value?.view == _view;
+
   void _focusChanged() {
+    updateKeepAlive();
     if (_focus.hasFocus) {
       widget.views.lastFocused = _view;
     } else {
@@ -274,6 +281,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }
 
   void _takeCaret() {
+    updateKeepAlive();
     final caret = widget.views.caret.value;
     if (caret == null ||
         caret.view != _view ||
@@ -902,6 +910,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
     Widget editor = SectionEditor(
       key: _editor,
