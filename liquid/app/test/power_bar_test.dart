@@ -39,6 +39,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> releaseReads(WidgetTester tester) async {
+    for (var round = 0; round < 4; round++) {
+      await tester.pump();
+      for (final read in [...kit.fake.deferred!]) {
+        if (!read.isCompleted) read.complete();
+      }
+    }
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('Automations opens the Automations dialog', (tester) async {
     await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
     await open(tester);
@@ -209,6 +219,68 @@ void main() {
             .stateList<SectionEditorState>(find.byType(SectionEditor))
             .where((editor) => editor.focus.hasFocus),
         isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'choosing the open Page from Recent with ⏎ cancels a text hit still opening it',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plans')]);
+      final area = kit.workspace.open.value!.area;
+      await kit.workspace.newPage(area, show: false);
+      await kit.workspace.readPages(area);
+      final other = kit.workspace
+          .pages(area)
+          .value
+          .firstWhere((page) => page.id != kit.page);
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: other.id,
+          text: 'Book the flat in Alfama',
+        ),
+      );
+      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.deferred = [];
+      await open(tester);
+      await type(tester, 'alfa');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(kit.workspace.open.value?.page, other.id);
+      await releaseReads(tester);
+      expect(
+        tester
+            .stateList<SectionEditorState>(find.byType(SectionEditor))
+            .where((editor) => editor.focus.hasFocus),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'a click on the name of a Table opened by a row hit keeps the focus while its rows load',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      kit.fake.deferredKinds = {BridgeQueryKind.rows};
+      kit.fake.deferred = [];
+      await open(tester);
+      await type(tester, 'electric');
+      await enter(tester);
+      await tester.tap(find.byKey(const Key('table page name')));
+      await tester.pump();
+      await releaseReads(tester);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('table page name')))
+            .focusNode!
+            .hasFocus,
+        isTrue,
       );
     },
   );

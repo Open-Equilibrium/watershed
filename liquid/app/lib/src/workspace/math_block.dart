@@ -77,7 +77,6 @@ class _MathBlockState extends State<MathBlock> {
 
   void _left() {
     if (_focus.hasFocus) return;
-    widget.views.focusLeft();
     if (_editing && mounted) setState(() => _editing = false);
   }
 

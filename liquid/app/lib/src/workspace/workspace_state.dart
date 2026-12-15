@@ -472,11 +472,14 @@ class WorkspaceState {
   Object? _navigation;
 
   Object beginNavigation() {
-    currentPage.value?.cancelNavigation();
+    cancelNavigation();
     return _navigation = Object();
   }
 
-  void endNavigation() => _navigation = null;
+  void cancelNavigation() {
+    _navigation = null;
+    currentPage.value?.cancelNavigation();
+  }
 
   bool navigationIsCurrent(Object request) => identical(_navigation, request);
 

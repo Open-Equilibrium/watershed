@@ -158,7 +158,6 @@ class SectionBlockState extends State<SectionBlock>
     } else {
       _closeMenu();
       _wanted = null;
-      widget.views.focusLeft();
     }
   }
 

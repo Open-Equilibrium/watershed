@@ -324,7 +324,7 @@ class PageViews extends ChangeNotifier {
     if (!ready.value) return false;
     final neighbour = caretFrom(index + by, by);
     if (neighbour == null && !below) return false;
-    if (beforeMove != null) _applying(beforeMove);
+    beforeMove?.call();
     if (neighbour == null) {
       unawaited(caretAfter(index));
       return true;
@@ -335,7 +335,6 @@ class PageViews extends ChangeNotifier {
 
   Object? _running;
   Caret? _seek;
-  int _gated = 0;
 
   bool get navigating => _running != null;
 
@@ -346,27 +345,12 @@ class PageViews extends ChangeNotifier {
 
   bool focusFor(Object? request, VoidCallback apply) {
     if (request == null || !isCurrent(request)) return false;
-    _applying(apply);
+    apply();
     return true;
-  }
-
-  void _applying(VoidCallback apply) {
-    _gated += 1;
-    try {
-      apply();
-    } finally {
-      scheduleMicrotask(() => _gated -= 1);
-    }
-  }
-
-  void focusLeft() {
-    if (_gated == 0) cancelNavigation();
   }
 
   void cancelNavigation() {
     if (_disposed) return;
-    state.endNavigation();
-    _running = null;
     _seek = null;
     caret.value = null;
   }

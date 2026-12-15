@@ -159,7 +159,7 @@ void main() {
       views.moveCaret(
         Caret(kit.fake.views[kit.page]![1].id, 0, kind: BridgeBlockKind.math),
       );
-      views.cancelNavigation();
+      await tester.tap(find.byKey(const Key('page-title')));
       await tester.pumpAndSettle();
       expect(source, findsNothing);
     },

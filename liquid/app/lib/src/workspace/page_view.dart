@@ -113,7 +113,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _tree.addListener(_titleChanged);
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
-    _titleFocus.addListener(_titleFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -260,10 +259,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (_title.controller.text != title) _title.show(title);
   }
 
-  void _titleFocusChanged() {
-    if (!_titleFocus.hasFocus) _views.focusLeft();
-  }
-
   void _readied() {
     if (mounted) setState(() {});
   }
@@ -279,7 +274,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
       return KeyEventResult.ignored;
     }
     if (_views.navigating) return KeyEventResult.handled;
-    _views.cancelNavigation();
     if (_views.textFrom(0, 1) case final first?) {
       _views.moveCaret(Caret(first.id, 0));
     } else if ((_views.count ?? 0) == 0) {
@@ -306,10 +300,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     valueListenable: _views.fullBoard,
     builder: (context, board, _) => Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) {
-        _views.blockRange.value = null;
-        _views.cancelNavigation();
-      },
+      onPointerDown: (_) => _views.blockRange.value = null,
       child: Stack(
         children: [
           Offstage(offstage: board != null, child: page),

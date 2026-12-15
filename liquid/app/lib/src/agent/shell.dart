@@ -203,6 +203,7 @@ class _AgentShellState extends State<AgentShell> {
     super.initState();
     widget.workspaces?.shellMounted();
     HardwareKeyboard.instance.addHandler(_liquidTap);
+    HardwareKeyboard.instance.addHandler(_keyDown);
     for (final other in [
       _powerBar,
       _automations,
@@ -344,6 +345,7 @@ class _AgentShellState extends State<AgentShell> {
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
+    HardwareKeyboard.instance.removeHandler(_keyDown);
     _liquidAlone?.cancel();
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
@@ -778,12 +780,21 @@ class _AgentShellState extends State<AgentShell> {
     return false;
   }
 
+  bool _keyDown(KeyEvent event) {
+    if (event is KeyDownEvent) widget.workspace?.cancelNavigation();
+    return false;
+  }
+
   @override
-  Widget build(BuildContext context) => Keymap(
-    notifier: _shortcuts,
-    child: ValueListenableBuilder(
-      valueListenable: _shortcuts,
-      builder: (context, keys, _) => _build(context, keys),
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => widget.workspace?.cancelNavigation(),
+    child: Keymap(
+      notifier: _shortcuts,
+      child: ValueListenableBuilder(
+        valueListenable: _shortcuts,
+        builder: (context, keys, _) => _build(context, keys),
+      ),
     ),
   );
 
