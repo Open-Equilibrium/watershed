@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
 
@@ -674,6 +676,52 @@ void main() {
       views.moveCaret(Caret(view, 0));
       await tester.pumpAndSettle();
       expect(visible('line 0'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'typing drops a caret target that was held past the end of a Section',
+    (tester) async {
+      await kit.show(tester, const [TextPart('One')]);
+      final views = kit.workspace.currentPage.value!;
+      views.moveCaret(Caret(views.at(0)!.id, 10));
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 3));
+      await typeIn(tester, 'abcdefgh');
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 11));
+    },
+  );
+
+  testWidgets(
+    'a caret move drops a caret target that was held past the end of a Section',
+    (tester) async {
+      await kit.show(tester, const [TextPart('One')]);
+      final views = kit.workspace.currentPage.value!;
+      final view = views.at(0)!;
+      views.moveCaret(Caret(view.id, 10));
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 2));
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.editSection,
+          page: kit.page,
+          block: view.block,
+          edits: [
+            BridgeSectionEdit(
+              kind: BridgeSectionEditKind.insert,
+              at: 3,
+              end: 0,
+              text: 'abcdefgh',
+              style: BridgeTextStyle.paragraph,
+              marks: const [],
+              level: 0,
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 2));
     },
   );
 }

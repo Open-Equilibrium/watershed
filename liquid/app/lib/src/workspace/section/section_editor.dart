@@ -77,11 +77,13 @@ class SectionEditor extends StatefulWidget {
     this.onReport,
     this.onExtend,
     this.onDragOut,
+    this.onMove,
     this.placeholder,
   });
 
   final SectionModel model;
   final FocusNode? focusNode;
+  final void Function()? onMove;
   final void Function(int by, double? x)? onLeave;
   final bool Function()? onJoinAbove;
   final void Function(int para)? onBreak;
@@ -284,6 +286,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void select(Pos base, [Pos? extent, bool keepGoal = false]) {
+    widget.onMove?.call();
     selection.value = (base: _snap(base), extent: _snap(extent ?? base));
     pending = null;
     inside.value = true;

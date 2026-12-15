@@ -210,6 +210,7 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   void _send(List<BridgeSectionEdit> edits) {
+    _wanted = null;
     _queue.add(edits);
     unawaited(_pump());
     if (_slash != null) _offer();
@@ -304,7 +305,6 @@ class SectionBlockState extends State<SectionBlock>
     final editor = this.editor;
     if (editor == null) return;
     widget.views.caret.value = null;
-    _wanted = caret.offset < caretEnd && caret.offset > _length ? caret : null;
     widget.views.focusFor(
       caret.request,
       () => editor.place(
@@ -313,7 +313,10 @@ class SectionBlockState extends State<SectionBlock>
             : model.at(caret.offset),
       ),
     );
+    _wanted = caret.offset < caretEnd && caret.offset > _length ? caret : null;
   }
+
+  void _moved() => _wanted = null;
 
   int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
 
@@ -929,6 +932,7 @@ class SectionBlockState extends State<SectionBlock>
       model: model,
       focusNode: _focus,
       placeholder: widget.placeholder,
+      onMove: _moved,
       onLeave: _leave,
       onJoinAbove: _joinAbove,
       onBreak: _break,
