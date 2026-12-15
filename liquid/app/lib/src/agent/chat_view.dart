@@ -802,7 +802,7 @@ class ItemTile extends StatelessWidget {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
-    state.setCitations([...state.citations.value, cite]);
+    state.addCitation(cite);
   }
 
   void Function(String page)? get _openPage {

@@ -25,6 +25,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
 import 'attachment_strip.dart';
+import 'citation_comment.dart';
 import 'composer_attachments.dart';
 import 'files_panel.dart';
 import 'mention_menu.dart';
@@ -261,9 +262,40 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
+    widget.state.lastCitation.addListener(_citeAdded);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
+
+  void _citeAdded() {
+    final cite = widget.state.lastCitation.value;
+    if (cite == null) return;
+    final value = widget.controller.value;
+    final at = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final token = assistantCitationToken(cite);
+    widget.controller.value = TextEditingValue(
+      text: value.text.replaceRange(at.start, at.end, token),
+      selection: TextSelection.collapsed(offset: at.start + token.length),
+    );
+    widget.focusNode?.requestFocus();
+  }
+
+  void _removeToken(String token) {
+    final value = widget.controller.value;
+    if (!value.text.contains(token)) return;
+    final text = value.text.replaceAll(token, '');
+    widget.controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  List<AssistantCitation> _quoted(String typed) => [
+    for (final cite in widget.state.citations.value)
+      if (typed.contains(assistantCitationToken(cite))) cite,
+  ];
 
   bool _watchPaste(KeyEvent event) {
     if (event is KeyDownEvent &&
@@ -364,6 +396,7 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
+    widget.state.lastCitation.removeListener(_citeAdded);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _attachments.dispose();
@@ -529,7 +562,7 @@ class _ComposerState extends State<Composer> {
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
     final annotations = widget.state.annotations.value;
-    final cited = widget.state.citations.value;
+    final cited = _quoted(typed);
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
@@ -634,7 +667,7 @@ class _ComposerState extends State<Composer> {
     final typed = widget.controller.text.trim();
     final files = _attachments.ready;
     final root = state.sessionRoot;
-    final cited = state.citations.value;
+    final cited = _quoted(typed);
     if ((typed.isEmpty && files.isEmpty && cited.isEmpty) ||
         !_attachments.canSend ||
         _attachments.elsewhere(state.composerAddress) ||
@@ -841,12 +874,23 @@ class _ComposerState extends State<Composer> {
                                             label: (cite) => cite.label,
                                             removeTooltip: 'Remove citation',
                                             maxWidth: double.infinity,
-                                            onRemove: (cite) =>
-                                                state.setCitations([
-                                                  for (final kept in cited)
-                                                    if (!identical(kept, cite))
-                                                      kept,
-                                                ]),
+                                            onTap: (cite) => unawaited(
+                                              editCitationComment(
+                                                context,
+                                                state,
+                                                cite,
+                                              ),
+                                            ),
+                                            onRemove: (cite) {
+                                              _removeToken(
+                                                assistantCitationToken(cite),
+                                              );
+                                              state.setCitations([
+                                                for (final kept in cited)
+                                                  if (!identical(kept, cite))
+                                                    kept,
+                                              ]);
+                                            },
                                           ),
                                         ),
                                 ),

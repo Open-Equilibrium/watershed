@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 const assistantCitationMaxLength = 8000;
+const assistantCitationMaxCommentLength = 8000;
 const _contextLength = 32;
 const _labelLength = 64;
 
@@ -37,6 +38,18 @@ class AssistantCitation {
   final int end;
   final String prefix;
   final String suffix;
+
+  AssistantCitation withComment(String? comment) => AssistantCitation(
+    environmentId: environmentId,
+    threadId: threadId,
+    messageId: messageId,
+    text: text,
+    start: start,
+    end: end,
+    prefix: prefix,
+    suffix: suffix,
+    comment: comment,
+  );
 
   String get label {
     final note = comment?.trim() ?? '';
@@ -92,28 +105,46 @@ AssistantCitation? citationOf({
   );
 }
 
+String assistantCitationToken(AssistantCitation cite) =>
+    '[quote:${cite.messageId}:${cite.start}-${cite.end}]';
+
+final _quoteToken = RegExp(r'\[quote:([^:\]]+):(\d+)-(\d+)\]');
+
 String expandAssistantCitations(
   String prompt,
   List<AssistantCitation> citations,
 ) {
   if (citations.isEmpty) return prompt;
-  final ids = [
-    for (var index = 0; index < citations.length; index++)
-      'assistant-quote-${index + 1}',
-  ];
+  final numbers = <String, int>{};
+  final cited = <AssistantCitation>[];
+  final text = prompt.replaceAllMapped(_quoteToken, (match) {
+    final token = match[0]!;
+    final cite = citations
+        .where((cite) => assistantCitationToken(cite) == token)
+        .firstOrNull;
+    if (cite == null) return token;
+    final number = numbers.putIfAbsent(token, () {
+      cited.add(cite);
+      return cited.length;
+    });
+    return '[assistant-quote-$number]';
+  });
+  if (cited.isEmpty) return text;
   final data = const JsonEncoder.withIndent('  ')
       .convert([
-        for (var index = 0; index < citations.length; index++)
-          {'id': ids[index], 'citation': citations[index].toJson()},
+        for (var index = 0; index < cited.length; index++)
+          {
+            'id': 'assistant-quote-${index + 1}',
+            'citation': cited[index].toJson(),
+          },
       ])
-      .replaceAll('<', r'<')
-      .replaceAll('>', r'>')
-      .replaceAll('&', r'&');
-  final description = citations.any((cite) => cite.comment != null)
+      .replaceAll('<', r'\u003c')
+      .replaceAll('>', r'\u003e')
+      .replaceAll('&', r'\u0026');
+  final description = cited.any((cite) => cite.comment != null)
       ? _commentedDescription
       : _excerptDescription;
-  final markers = ids.map((id) => '[$id]').join();
-  return '$prompt$markers\n\n<assistant_citations>\n$description\n$data\n</assistant_citations>';
+  return '$text\n\n<assistant_citations>\n$description\n$data\n</assistant_citations>';
 }
 
 bool _isHighSurrogate(int unit) => unit >= 0xd800 && unit <= 0xdbff;

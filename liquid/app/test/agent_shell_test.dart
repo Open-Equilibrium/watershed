@@ -28,6 +28,7 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -1162,6 +1163,68 @@ void main() {
       'Make this larger.',
     );
     expectNone(find.text('Make this larger.'));
+  });
+
+  testWidgets('a citation chip opens a comment editor, and the saved comment '
+      'is kept on the citation and shown on its chip', (tester) async {
+    await show(tester);
+    state.setCitations([
+      AssistantCitation(
+        environmentId: 'env',
+        threadId: state.session!.id,
+        messageId: '1',
+        text: 'Use the cache',
+        start: 0,
+        end: 13,
+        prefix: '',
+        suffix: '',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use the cache'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(state.citations.value.single.comment, 'Why not a channel?');
+    expectOne(find.text('Why not a channel?'));
+  });
+
+  testWidgets('a cited quote puts its token at the caret, and removing its '
+      'chip takes the token out', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    final cite = AssistantCitation(
+      environmentId: 'env',
+      threadId: state.session!.id,
+      messageId: '1',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    state.addCitation(cite);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      'Why slow?  [quote:1:0-13]',
+    );
+    await tester.tap(find.byTooltip('Remove citation'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      'Why slow?  ',
+    );
   });
 
   testWidgets('a chip made in one thread stays in that thread', (tester) async {

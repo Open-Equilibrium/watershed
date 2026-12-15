@@ -202,6 +202,7 @@ class SessionState {
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final _citations = <String?, List<AssistantCitation>>{};
   final citations = ValueNotifier<List<AssistantCitation>>(const []);
+  final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
   final replyDrafts = <String, String>{};
@@ -311,6 +312,11 @@ class SessionState {
       _citations[_session?.id] = next;
     }
     citations.value = next;
+  }
+
+  void addCitation(AssistantCitation cite) {
+    setCitations([...citations.value, cite]);
+    lastCitation.value = cite;
   }
 
   void restoreCitations(String? thread, List<AssistantCitation> cited) {
