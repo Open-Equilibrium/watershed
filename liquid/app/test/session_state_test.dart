@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -158,6 +159,18 @@ void main() {
       session.permissionsError = null;
       await state.setPermissions(BridgePermissions.supervised);
       expect(state.permissions.value, BridgePermissions.supervised);
+    });
+  });
+
+  group('the composer permission', () {
+    test('the first composer starts with the saved permission setting', () {
+      final fresh = SessionState(
+        project,
+        chatSettings: ChatSettingsController(
+          const ChatSettings(newThreadPermissions: BridgePermissions.auto),
+        ),
+      );
+      expect(fresh.permissions.value, BridgePermissions.auto);
     });
   });
 

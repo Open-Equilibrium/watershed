@@ -95,6 +95,7 @@ class SessionState {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
+    permissions.value = defaultPermissions;
     chatSettings?.addListener(_chatDefaultsChanged);
   }
 
