@@ -1131,6 +1131,7 @@ class _AgentShellState extends State<AgentShell> {
                   if (widget.state case final state?) ...[
                     (
                       name: 'Liquid AI',
+                      slug: null,
                       icon: LucideIcons.sparkles,
                       ask: (draft) => unawaited(
                         _chooseThread(state, builtIn: true, draft: draft),
@@ -1139,6 +1140,7 @@ class _AgentShellState extends State<AgentShell> {
                     for (final hosted in state.agents.list.value)
                       (
                         name: hosted.title,
+                        slug: hosted.name,
                         icon: LucideIcons.bot,
                         ask: (draft) =>
                             unawaited(_askAgent(state, hosted, draft)),

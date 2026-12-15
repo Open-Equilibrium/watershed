@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -22,11 +23,12 @@ void main() {
   Future<(PageKit, SessionState, FakeAgentHost)> show(
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
+    List<BridgeAgent>? agents,
   }) async {
     final kit = PageKit();
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Plan')]
-      ..agentList = [agentOf('Muse', thread: 'thread-muse')];
+      ..agentList = agents ?? [agentOf('Muse', thread: 'thread-muse')];
     host.session.current = snapshotOf(transcript: transcript);
     final session = SessionState(host);
     await session.loadStart();
@@ -97,6 +99,22 @@ void main() {
 
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
+  });
+
+  testWidgets('agents that share a display name are told apart by their '
+      'slugs', (tester) async {
+    final (kit, _, _) = await show(
+      tester,
+      agents: [
+        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
+      ],
+    );
+    await ask(tester, kit, '>ask avalon');
+
+    expect(inBar('Ask Avalon'), findsNWidgets(2));
+    expect(inBar('news-bot · about Habits'), findsOneWidget);
+    expect(inBar('release-bot · about Habits'), findsOneWidget);
   });
 
   testWidgets('a question that is part of an agent’s name stays the question', (

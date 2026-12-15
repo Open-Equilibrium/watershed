@@ -44,6 +44,7 @@ typedef _Item = ({
 
 typedef AskAgent = ({
   String name,
+  String? slug,
   Object icon,
   void Function(String draft) ask,
 });
@@ -328,6 +329,7 @@ class _PowerBarState extends State<PowerBar> {
   _Item _ask(AskAgent agent, String question, String? page, String? title) {
     final link = page == null ? '' : '[$title]($pageLink$page) ';
     final detail = [
+      if (agent.slug case final slug? when slug != agent.name) slug,
       if (question.isNotEmpty) '“$question”',
       if (title != null) 'about $title',
     ].join(' · ');
