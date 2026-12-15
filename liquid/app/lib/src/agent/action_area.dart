@@ -49,6 +49,7 @@ class ActionArea extends StatefulWidget {
     required this.state,
     required this.composer,
     required this.onSent,
+    required this.onRestore,
     this.composerFocus,
     this.chatSettings,
   });
@@ -58,6 +59,7 @@ class ActionArea extends StatefulWidget {
   final FocusNode? composerFocus;
 
   final VoidCallback onSent;
+  final ValueChanged<TextEditingValue> onRestore;
 
   final ChatSettingsController? chatSettings;
 
@@ -79,19 +81,6 @@ class _ActionAreaState extends State<ActionArea> {
   void dispose() {
     widget.state.request.removeListener(_changed);
     super.dispose();
-  }
-
-  void _restoreDraft(TextEditingValue draft) {
-    if (!mounted) return;
-    final typed = widget.composer.text;
-    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
-    writeText(
-      widget.composer,
-      TextEditingValue(
-        text: kept,
-        selection: TextSelection.collapsed(offset: kept.length),
-      ),
-    );
   }
 
   void _changed() {
@@ -155,7 +144,7 @@ class _ActionAreaState extends State<ActionArea> {
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
                       onSent: widget.onSent,
-                      onRestore: _restoreDraft,
+                      onRestore: widget.onRestore,
                       chatSettings: widget.chatSettings,
                     );
             },

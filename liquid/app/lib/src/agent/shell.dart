@@ -307,6 +307,18 @@ class _AgentShellState extends State<AgentShell> {
 
   void _sent() => _writeComposer(TextEditingValue.empty);
 
+  void _restoreDraft(TextEditingValue draft) {
+    if (!mounted) return;
+    final typed = _composer.text;
+    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
+    _writeComposer(
+      TextEditingValue(
+        text: kept,
+        selection: TextSelection.collapsed(offset: kept.length),
+      ),
+    );
+  }
+
   void _addToChat(String mention) {
     final text = withMention(_composer.text, mention);
     _writeComposer(
@@ -1200,6 +1212,7 @@ class _AgentShellState extends State<AgentShell> {
                         composer: _composer,
                         composerFocus: _composerFocus,
                         onSent: _sent,
+                        onRestore: _restoreDraft,
                         chatSettings: _chatSettings,
                       ),
                     );
