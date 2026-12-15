@@ -624,8 +624,8 @@ void main() {
     expectOne(find.text('What should this agent do?'));
   });
 
-  testWidgets('a creation that fails after its New agent page was left does '
-      'not put its request back into the composer', (tester) async {
+  testWidgets('a creation that fails after its New agent page was left keeps '
+      'its request on that page, not in the thread composer', (tester) async {
     await show(tester, open: null);
     await tap(tester, find.byKey(const Key('new-agent')));
     final creating = Completer<void>();
@@ -647,6 +647,9 @@ void main() {
       isEmpty,
     );
     expectOne(find.textContaining('Could not start the agent'));
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expect(composerText(tester), 'Triage new issues.');
   });
 
   testWidgets('a creation that fails on the New agent page still puts its '

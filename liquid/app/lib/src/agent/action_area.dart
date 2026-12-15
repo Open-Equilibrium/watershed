@@ -16,7 +16,6 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
-import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -46,7 +45,6 @@ class ActionArea extends StatefulWidget {
     super.key,
     required this.state,
     required this.composer,
-    required this.onSent,
     this.composerFocus,
     this.chatSettings,
   });
@@ -54,8 +52,6 @@ class ActionArea extends StatefulWidget {
   final SessionState state;
   final TextEditingController composer;
   final FocusNode? composerFocus;
-
-  final VoidCallback Function() onSent;
 
   final ChatSettingsController? chatSettings;
 
@@ -134,7 +130,6 @@ class _ActionAreaState extends State<ActionArea> {
                       state: state,
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
-                      onSent: widget.onSent,
                       chatSettings: widget.chatSettings,
                     );
             },
@@ -212,7 +207,6 @@ class Composer extends StatefulWidget {
     super.key,
     required this.state,
     required this.controller,
-    required this.onSent,
     this.focusNode,
     this.chatSettings,
   });
@@ -220,7 +214,6 @@ class Composer extends StatefulWidget {
   final SessionState state;
   final TextEditingController controller;
   final FocusNode? focusNode;
-  final VoidCallback Function() onSent;
 
   final ChatSettingsController? chatSettings;
 
@@ -538,7 +531,7 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final restore = widget.onSent();
+    final restore = widget.state.composerDrafts.takeSent();
     final target = _editing;
     final editing = widget.state.queued.value
         .where((turn) => turn.number == target?.number)
@@ -547,7 +540,6 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.editQueued(editing, text));
     } else {
-      final agents = widget.state.agents;
       unawaited(
         _deliver(
           text,
@@ -556,7 +548,6 @@ class _ComposerState extends State<Composer> {
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
-          attempt: agents.composing.value ? agents.composeAttempt : null,
         ),
       );
     }
@@ -583,7 +574,6 @@ class _ComposerState extends State<Composer> {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
-    ComposeAttempt? attempt,
   }) async {
     final thread = widget.state.session?.id;
     widget.state.removeAnnotations(previewAnnotations);
@@ -605,10 +595,7 @@ class _ComposerState extends State<Composer> {
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    final stillThere =
-        attempt == null || attempt == widget.state.agents.composeAttempt;
-    if (sent || !mounted || !stillThere) return;
-    restore();
+    if (!sent) restore();
   }
 
   void _sendInNewThread(SessionState state) {
@@ -623,7 +610,7 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final restore = widget.onSent();
+    final restore = state.composerDrafts.takeSent();
     state.chooseStartRoot(
       state.isNoProjectRoot(root) ? null : root,
       address: state.sessionAddress,

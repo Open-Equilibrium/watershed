@@ -14,6 +14,7 @@ import 'host_link.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
+import 'composer_drafts.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
@@ -81,7 +82,16 @@ class SessionState {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
+    agents.composing.addListener(_syncDraftKey);
   }
+
+  final composerDrafts = ComposerDrafts();
+
+  DraftKey? _threadDraft;
+
+  void _syncDraftKey() => composerDrafts.moveTo(
+    agents.composing.value ? newAgentDraft : _threadDraft ?? startDraft,
+  );
 
   late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
 
@@ -308,6 +318,7 @@ class SessionState {
     unawaited(_archived.close());
     await _detach();
     git.value.dispose();
+    composerDrafts.dispose();
     _agents.closeAll();
   }
 }

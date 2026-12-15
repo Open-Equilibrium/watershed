@@ -14,7 +14,6 @@ import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import '../browser/server_tabs.dart';
 import 'right_panel.dart';
-import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
@@ -24,6 +23,7 @@ import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
+import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -137,15 +137,7 @@ class AgentShell extends StatefulWidget {
   State<AgentShell> createState() => _AgentShellState();
 }
 
-typedef _DraftKey = ({String? thread, bool newAgent});
-
-const _DraftKey _startDraft = (thread: null, newAgent: false);
-
 class _AgentShellState extends State<AgentShell> {
-  var _composer = TextEditingController();
-  final _drafts = <_DraftKey, TextEditingValue>{};
-  _DraftKey _draftKey = _startDraft;
-  bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
@@ -226,10 +218,8 @@ class _AgentShellState extends State<AgentShell> {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
-      _draftKey = _keyOf(state);
       state.draft.addListener(_applyDraft);
-      state.agents.composing.addListener(_draftKeyChanged);
-      state.threadId.addListener(_draftKeyChanged);
+      state.composerDrafts.addListener(_composerChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
@@ -302,20 +292,20 @@ class _AgentShellState extends State<AgentShell> {
     }
   }
 
-  void _writeComposer(TextEditingValue value) {
-    if (writeText(_composer, value)) setState(() => _composerReplaced = true);
-  }
+  void _composerChanged() => setState(() {});
 
-  VoidCallback _sent() {
-    final key = _draftKey;
-    final sent = _composer.value;
-    _writeComposer(TextEditingValue.empty);
-    return () => _mergeDraft(key, sent.text);
+  void _applyDraft() {
+    final state = widget.state!;
+    final draft = state.draft.value;
+    if (draft == null) return;
+    state.composerDrafts.merge(state.composerDrafts.key, draft);
+    state.draft.value = null;
   }
 
   void _addToChat(String mention) {
-    final text = withMention(_composer.text, mention);
-    _writeComposer(
+    final drafts = widget.state!.composerDrafts;
+    final text = withMention(drafts.composer.text, mention);
+    drafts.write(
       TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -324,54 +314,14 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.requestFocus();
   }
 
-  _DraftKey _keyOf(SessionState state) => state.agents.composing.value
-      ? (thread: null, newAgent: true)
-      : (thread: state.threadId.value, newAgent: false);
-
-  void _draftKeyChanged() {
-    final key = _keyOf(widget.state!);
-    if (key == _draftKey) return;
-    _drafts[_draftKey] = _composer.value;
-    _draftKey = key;
-    _writeComposer(_drafts.remove(key) ?? TextEditingValue.empty);
-  }
-
-  void _mergeDraft(_DraftKey key, String draft) {
-    if (key == _draftKey) {
-      _writeComposer(_merged(_composer.value, draft));
-    } else {
-      _drafts[key] = _merged(_drafts[key] ?? TextEditingValue.empty, draft);
-    }
-  }
-
-  TextEditingValue _merged(TextEditingValue typed, String draft) {
-    final bare = typed.text.trim();
-    final text = bare.isEmpty
-        ? draft
-        : bare == draft.trim()
-        ? typed.text
-        : '$draft\n\n${typed.text}';
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-
-  void _applyDraft() {
-    final state = widget.state!;
-    final draft = state.draft.value;
-    if (draft == null) return;
-    _mergeDraft(_draftKey, draft);
-    state.draft.value = null;
-  }
-
   void _applyMention() {
     final state = widget.state!;
     final name = state.mention.value;
     if (name == null) return;
-    final rest = _composer.text.replaceFirst(RegExp(r'^@\S*\s*'), '');
+    final drafts = state.composerDrafts;
+    final rest = drafts.composer.text.replaceFirst(RegExp(r'^@\S*\s*'), '');
     final text = '@$name $rest';
-    _writeComposer(
+    drafts.write(
       TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -400,14 +350,12 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
-    widget.state?.agents.composing.removeListener(_draftKeyChanged);
-    widget.state?.threadId.removeListener(_draftKeyChanged);
+    widget.state?.composerDrafts.removeListener(_composerChanged);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
     widget.state?.threadStarted.removeListener(_threadStarted);
-    _composer.dispose();
     _composerFocus.dispose();
     _rightTab.dispose();
     _floating.dispose();
@@ -728,7 +676,9 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
-    if (draft != null && draft.isNotEmpty) _mergeDraft(_startDraft, draft);
+    if (draft != null && draft.isNotEmpty) {
+      state.composerDrafts.merge(startDraft, draft);
+    }
   }
 
   Future<void> _askAgent(
@@ -739,7 +689,10 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _composerFocus.requestFocus();
     if (await state.agents.show(hosted) && draft.isNotEmpty) {
-      _mergeDraft((thread: hosted.agent.thread, newAgent: false), draft);
+      state.composerDrafts.merge(
+        await state.threadDraftKey(hosted.address, hosted.agent.thread),
+        draft,
+      );
     }
   }
 
@@ -830,10 +783,6 @@ class _AgentShellState extends State<AgentShell> {
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
     final host = widget.state?.startHost;
-    if (_composerReplaced) {
-      _composerReplaced = false;
-      _composer = adoptController(_composer);
-    }
     return AppMenuBar(
       keys: keys,
       actions: _actions,
@@ -1218,9 +1167,8 @@ class _AgentShellState extends State<AgentShell> {
                       key: _inputKey,
                       child: ActionArea(
                         state: state,
-                        composer: _composer,
+                        composer: state.composerDrafts.composer,
                         composerFocus: _composerFocus,
-                        onSent: _sent,
                         chatSettings: _chatSettings,
                       ),
                     );

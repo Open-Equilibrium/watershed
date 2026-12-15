@@ -33,6 +33,12 @@ extension SessionHosts on SessionState {
 
   bool answers(String? address) => _agents.answers(address);
 
+  Future<DraftKey> threadDraftKey(String? address, String thread) async => (
+    environment: await _connected(address).environmentId(),
+    thread: thread,
+    newAgent: false,
+  );
+
   HostBackend? get _viewProject =>
       _agents[_session == null ? _startHostAddress : _sessionAddress];
 

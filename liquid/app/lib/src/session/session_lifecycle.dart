@@ -88,9 +88,27 @@ extension SessionLifecycle on SessionState {
           next.close();
           return;
         }
+        final String environment;
+        try {
+          environment = await host.environmentId();
+        } on Object catch (error) {
+          next.close();
+          notify(NoticeLevel.error, 'Could not open the thread: $error');
+          return;
+        }
+        if (switchRequest != _switchRequests) {
+          next.close();
+          return;
+        }
         _session = next;
         _showPending();
         threadId.value = next.id;
+        _threadDraft = (
+          environment: environment,
+          thread: next.id,
+          newAgent: false,
+        );
+        _syncDraftKey();
         readingChat.value = true;
         _sessionAddress = address;
         _sessionRoot = root;
@@ -170,6 +188,8 @@ extension SessionLifecycle on SessionState {
     _session = null;
     _showPending();
     threadId.value = null;
+    _threadDraft = null;
+    _syncDraftKey();
     _updateSessionProblem();
     _sequence = 0;
     _applied = 0;
