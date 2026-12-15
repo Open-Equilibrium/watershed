@@ -71,18 +71,19 @@ fn a_skill_keeps_its_other_files_and_liquids_own_skills_are_read_only() {
 }
 
 #[test]
-fn mcp_servers_reach_the_app_with_their_credentials_redacted() {
+fn mcp_servers_reach_the_app_as_a_summary_without_values() {
     let home = Home::new("mcp-redacted");
     let (service, host) = start(&home.0);
     let servers = vec![
         Change::McpServer {
             name: "docs".to_owned(),
             server: Some(McpServer::Command {
-                command: "docs-mcp".to_owned(),
+                command: "/opt/tools/docs-mcp".to_owned(),
                 args: vec![
                     "--api-key".to_owned(),
                     "sk-live-123".to_owned(),
                     "--port=8080".to_owned(),
+                    "ops-team".to_owned(),
                 ],
                 env: BTreeMap::from([("GITHUB_TOKEN".to_owned(), "ghp-secret".to_owned())]),
             }),
@@ -90,7 +91,7 @@ fn mcp_servers_reach_the_app_with_their_credentials_redacted() {
         Change::McpServer {
             name: "remote".to_owned(),
             server: Some(McpServer::Url {
-                url: "https://user:pass@example.com/mcp?token=abc".to_owned(),
+                url: "https://user:pass@example.com:8443/mcp/tok_abc123?token=abc#frag".to_owned(),
             }),
         },
     ];
@@ -109,13 +110,13 @@ fn mcp_servers_reach_the_app_with_their_credentials_redacted() {
         shown("docs"),
         json!({"command": {
             "command": "docs-mcp",
-            "args": ["••••", "••••", "--port=8080"],
+            "args": ["••••", "••••", "••••", "••••"],
             "env": {"GITHUB_TOKEN": "••••"}
         }})
     );
     assert_eq!(
         shown("remote"),
-        json!({"url": {"url": "https://example.com/mcp"}})
+        json!({"url": {"url": "https://example.com:8443"}})
     );
     RUNTIME.block_on(service.stop());
 }
