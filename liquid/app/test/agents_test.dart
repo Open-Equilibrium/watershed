@@ -105,6 +105,34 @@ void main() {
     expectNone(find.text('agent-3f2a'));
   });
 
+  testWidgets('an agent with an icon shows it in place of its initial', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', title: 'Avalon', icon: '🗞️')],
+    );
+    expectOne(find.text('🗞️'));
+    expectNone(find.text('A'));
+  });
+
+  testWidgets("the card's Name row picks the agent's icon", (tester) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+
+    await tap(tester, find.byKey(const Key('add page icon')));
+    await tester.enterText(find.byKey(const Key('icon search')), 'mon');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('💰').last);
+    expect(
+      project.calls,
+      contains(
+        'agent update agent-news-bot rename=null icon=💰 model=null permissions=null',
+      ),
+    );
+    expect(find.text('💰'), findsNWidgets(2), reason: 'the row and the card');
+  });
+
   testWidgets('agents are listed above the threads, and their threads only '
       'there', (tester) async {
     await show(

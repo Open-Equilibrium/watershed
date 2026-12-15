@@ -232,6 +232,18 @@ class AgentsState {
     (host, id) => host.agentUpdate(id, rename: name),
   );
 
+  Future<void> renameOf(HostAgent hosted, String title) => _changeOf(
+    hosted,
+    'rename the agent',
+    (host, id) => host.agentUpdate(id, rename: title),
+  );
+
+  Future<void> setIconOf(HostAgent hosted, String icon) => _changeOf(
+    hosted,
+    'change the icon',
+    (host, id) => host.agentUpdate(id, icon: icon),
+  );
+
   Future<void> setModel(BridgeModelChoice model) => _change(
     'change the model',
     (host, id) => host.agentUpdate(id, model: model),
@@ -297,6 +309,14 @@ class AgentsState {
   ) async {
     final hosted = open.value;
     if (hosted == null) return;
+    await _changeOf(hosted, what, action);
+  }
+
+  Future<void> _changeOf(
+    HostAgent hosted,
+    String what,
+    Future<Object?> Function(HostBackend host, String id) action,
+  ) async {
     try {
       await action(_host(hosted), hosted.agent.id);
       await load();

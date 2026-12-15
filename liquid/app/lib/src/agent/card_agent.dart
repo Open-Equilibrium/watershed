@@ -11,6 +11,7 @@ import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/page_icon.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
@@ -108,6 +109,12 @@ class _AgentSectionState extends State<AgentSection> {
           children: [
             const Flexible(
               child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            TitleIconButton(
+              state: widget.workspace,
+              icon: agent.icon,
+              shown: true,
+              onIcon: (icon) => agents.setIconOf(widget.hosted, icon),
             ),
             Expanded(
               child: Text(

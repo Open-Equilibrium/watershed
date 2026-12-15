@@ -659,8 +659,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgePermissions? permissions,
   }) async {
     calls.add(
-      'agent update $id rename=$rename model=${model?.model} '
-      'permissions=${permissions?.name}',
+      'agent update $id rename=$rename${icon == null ? '' : ' icon=$icon'} '
+      'model=${model?.model} permissions=${permissions?.name}',
     );
     final agent = agentList.firstWhere((agent) => agent.id == id);
     final next = BridgeAgent(
