@@ -343,6 +343,18 @@ async fn a_change_to_an_agent_reaches_every_thread_that_follows_the_agent_list()
     );
 }
 
+#[tokio::test]
+async fn a_host_subscriber_hears_an_agent_change_with_no_thread_open() {
+    let (announced, changed) = tokio::sync::broadcast::channel(8);
+    let mut items = Box::pin(crate::service::agent_announcement_items(changed));
+    announced.send(()).unwrap();
+    tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the host subscriber hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+}
+
 #[test]
 fn an_agent_s_name_refuses_bidirectional_formatting_characters() {
     let marks = [0x061C, 0x200E, 0x200F]

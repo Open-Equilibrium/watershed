@@ -484,6 +484,19 @@ pub(super) fn thread_items(
     })
 }
 
+pub(super) fn agent_announcement_items(
+    changed: tokio::sync::broadcast::Receiver<()>,
+) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
+    unfold(changed, |mut changed| async move {
+        match changed.recv().await {
+            Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                Some((Ok(Value::Null), changed))
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => None,
+        }
+    })
+}
+
 fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
     watch: Watch<T>,
 ) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
@@ -843,6 +856,10 @@ impl Session {
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
                 answer(out, id, to(snapshot)?, items).await;
+            }
+            Stream::AgentAnnouncements => {
+                let items = agent_announcement_items(self.shared.announced.subscribe());
+                answer(out, id, Value::Null, items).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

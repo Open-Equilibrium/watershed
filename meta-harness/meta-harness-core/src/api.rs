@@ -526,6 +526,7 @@ pub(crate) enum Stream {
         root: String,
         id: String,
     },
+    AgentAnnouncements,
     Servers {
         root: String,
         id: String,

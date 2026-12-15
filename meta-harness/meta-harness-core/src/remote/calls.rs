@@ -325,6 +325,11 @@ impl Host {
         self.call(Call::Agents(AgentsCall::List)).await
     }
 
+    pub async fn agent_announcements(&self) -> Result<crate::remote::Stream<()>, String> {
+        let ((), stream) = self.stream(api::Stream::AgentAnnouncements).await?;
+        Ok(stream)
+    }
+
     pub async fn agent_create(&self, new: crate::NewAgent) -> Result<crate::Agent, String> {
         self.call(Call::Agents(AgentsCall::Create(new))).await
     }
