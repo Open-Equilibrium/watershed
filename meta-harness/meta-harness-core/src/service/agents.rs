@@ -372,6 +372,12 @@ async fn place(
     agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
+    if carry.named && !carry.title.is_empty() {
+        let text = agents::instructions(agent)?;
+        if agents::heading(&text) != Some(carry.title.as_str()) {
+            agents::write_instructions(agent, &agents::with_heading(&text, &carry.title))?;
+        }
+    }
     for routine in &carry.routines {
         let copy = agents::adopted_routine(routine, permissions);
         routines.push(thread.save_routine(&copy, false).await?);

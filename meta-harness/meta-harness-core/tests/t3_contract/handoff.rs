@@ -270,7 +270,7 @@ async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
     let mut renamed = carried(
         "news-bot",
         Permissions::Auto,
-        "Keep the news page current.",
+        "# news-bot\nKeep the news page current.",
         Vec::new(),
     );
     renamed.title = "Morning Desk".to_owned();
@@ -292,6 +292,10 @@ async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
     assert!(
         opening.starts_with("You are Morning Desk, a persistent agent."),
         "{opening}"
+    );
+    assert_eq!(
+        link.b.1.agent_instructions("news-bot").await.unwrap(),
+        "# Morning Desk\nKeep the news page current."
     );
 }
 
