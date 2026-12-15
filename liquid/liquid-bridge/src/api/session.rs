@@ -1552,7 +1552,8 @@ impl AgentSession {
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         });
-        write_folder(downloads, &record_name(&self.title()?, day), |folder| {
+        let folder_name = record_name(&run(self.thread.title())?, day);
+        write_folder(downloads, &folder_name, |folder| {
             let write = |name: &str, text: String| {
                 std::fs::write(folder.join(name), text)
                     .map_err(|error| format!("could not write {name}: {error}"))

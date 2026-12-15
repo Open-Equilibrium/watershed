@@ -1014,6 +1014,28 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     stop(service);
 }
 
+#[test]
+fn an_export_names_its_folder_by_the_title_with_its_hidden_characters() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+    project
+        .rename(thread.id(), "Plan<U+200B>x".to_owned())
+        .expect("renamed");
+    let downloads = fixture.0.join("Downloads");
+    std::fs::create_dir_all(&downloads).expect("downloads");
+    let folder = thread
+        .export_record_to(&downloads, "host", "2026-11-15")
+        .expect("exported");
+    assert_eq!(
+        folder.file_name().and_then(|name| name.to_str()),
+        Some("Plan\u{200B}x – record 2026-11-15")
+    );
+    stop(service);
+}
+
 fn project_at(host: &AgentHost, folder: &Path) -> AgentProject {
     host.project(folder.to_string_lossy().into_owned())
         .expect("project")
