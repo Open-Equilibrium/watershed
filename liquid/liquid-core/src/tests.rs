@@ -696,6 +696,74 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
 }
 
+#[test]
+fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_and_marks() {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::{ObjType, ScalarValue};
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
+    use crate::{Paragraph, TextMark, TextStyle};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    for (block, style, text, sort) in [
+        ("old-heading", "heading1", "Hello", "a0"),
+        ("old-paragraph", "paragraph", "World", "a1"),
+    ] {
+        let entry =
+            model::insert(&mut doc, BLOCKS, block, &[(KIND, "text"), (STYLE, style)]).unwrap();
+        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
+        doc.splice_text(&content, 0, 0, text).unwrap();
+        if block == "old-heading" {
+            doc.mark(
+                &content,
+                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 2),
+                ExpandMark::None,
+            )
+            .unwrap();
+        }
+        model::insert(
+            &mut doc,
+            VIEWS,
+            &format!("{block}-view"),
+            &[(BLOCK, block), (SORT, sort)],
+        )
+        .unwrap();
+    }
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store.chunks(&Document::Area(area)).unwrap().concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1, "one Section replaces both text Blocks");
+    assert_eq!(views[0].kind, BlockKind::Section);
+    let paragraphs: Vec<Paragraph> = opened.section(&page, &views[0].block).unwrap().unwrap();
+    let texts: Vec<String> = paragraphs.iter().map(Paragraph::text).collect();
+    assert_eq!(texts, ["Hello", "World"]);
+    assert_eq!(paragraphs[0].style, TextStyle::Heading(1));
+    assert_eq!(paragraphs[1].style, TextStyle::Paragraph);
+    assert_eq!(paragraphs[0].runs[0].text, "He");
+    assert_eq!(paragraphs[0].runs[0].marks, [TextMark::Bold]);
+}
+
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {
     let doc = workspace.doc(&Document::Workspace).unwrap();
     let roles = crate::model::child(doc, &ROOT, "roles").unwrap();
