@@ -207,6 +207,10 @@ impl Store for Flaky {
         self.inner.indexed(found, id)
     }
 
+    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.text_entries()
+    }
+
     fn search(
         &mut self,
         words: &[String],
@@ -820,6 +824,65 @@ fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_remo
     )
     .unwrap();
     assert!(opened.search("world", Found::Text, 10).unwrap().is_empty());
+}
+
+#[test]
+fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_next_open() {
+    use crate::{IndexEntry, IndexWrite, block_of};
+
+    fn words_found(workspace: &mut Workspace<Flaky>) -> Vec<String> {
+        workspace
+            .search("world", Found::Text, 10)
+            .unwrap()
+            .iter()
+            .map(|hit| block_of(&hit.id).to_owned())
+            .collect()
+    }
+
+    let (mut legacy, page) = legacy_heading_and_paragraph();
+    let indexed = |text: &str| IndexEntry {
+        page: Some(page.clone()),
+        text: text.into(),
+    };
+    legacy
+        .index(
+            &[
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-heading#0".into(),
+                    entry: Some(indexed("Hello")),
+                },
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-paragraph#0".into(),
+                    entry: Some(indexed("World")),
+                },
+            ],
+            Some(0),
+        )
+        .unwrap();
+
+    let mut interrupted = Workspace::open(Flaky {
+        inner: legacy,
+        index_failing: true,
+        ..Flaky::default()
+    })
+    .unwrap();
+    assert_eq!(
+        words_found(&mut interrupted),
+        ["old-paragraph"],
+        "the interrupted open left the absorbed entry behind"
+    );
+
+    let mut store = interrupted.into_store();
+    store.index_failing = false;
+    let mut opened = Workspace::open(store).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    assert_eq!(
+        words_found(&mut opened),
+        [section.as_str()],
+        "the next open finds only the Section that absorbed those Blocks"
+    );
 }
 
 #[test]

@@ -740,6 +740,23 @@ impl Store for Sqlite {
         Ok(rows)
     }
 
+    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
+        let mut query = self
+            .connection
+            .prepare_cached("SELECT id, page FROM search WHERE found = ?1")
+            .map_err(failed)?;
+        query
+            .query_map(params![Found::Text.key()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(failed)?
+            .map(|row| {
+                row.map(|(id, page)| (id, page.as_deref().and_then(PageId::parse)))
+                    .map_err(failed)
+            })
+            .collect()
+    }
+
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         if words.is_empty() {
             return Ok(Vec::new());
