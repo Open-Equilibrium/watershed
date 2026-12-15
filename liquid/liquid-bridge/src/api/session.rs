@@ -870,7 +870,7 @@ impl AgentSession {
     }
 
     pub fn title(&self) -> Result<String, String> {
-        run(self.thread.title())
+        run(self.thread.title()).map(convert::thread_title)
     }
 
     pub fn worktree(&self) -> Result<Option<String>, String> {
