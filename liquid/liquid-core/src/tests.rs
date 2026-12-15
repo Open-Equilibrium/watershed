@@ -1000,6 +1000,80 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
     assert_eq!(names(&mut opened), ["Places", "Later"]);
 }
 
+#[test]
+fn two_views_of_one_legacy_database_migrate_to_one_table_that_both_show() {
+    use crate::Cell;
+    use crate::model::{self, BLOCK, SORT, VIEWS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(city) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "City".into(),
+            kind: FieldKind::Text,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+            cells: vec![(city.clone(), Cell::Text("Lisbon".into()))],
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut legacy_doc = legacy_page(&mut store, &page);
+    copy_database(
+        &mut source,
+        &trips,
+        "Trips",
+        &mut legacy_doc,
+        "first-view",
+        "a0",
+    );
+    model::insert(
+        &mut legacy_doc,
+        VIEWS,
+        "second-view",
+        &[(BLOCK, trips.as_str()), (SORT, "a1")],
+    )
+    .unwrap();
+    let legacy = legacy_store(store, vec![(page.clone(), legacy_doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let tables = opened.tables().unwrap();
+    assert_eq!(tables.len(), 1, "both views share one migrated Table");
+    assert_eq!(tables[0].id, trips);
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 2);
+    for view in &views {
+        assert_eq!(view.kind, BlockKind::Database);
+        assert_eq!(view.block, trips);
+    }
+    let rows = opened.rows(&trips, &row_query()).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells, vec![(city, Cell::Text("Lisbon".into()))]);
+}
+
 fn row_query() -> crate::RowQuery {
     crate::RowQuery {
         sorts: Vec::new(),

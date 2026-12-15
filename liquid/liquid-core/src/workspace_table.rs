@@ -48,8 +48,10 @@ fn point_view_at_table(doc: &mut AutoCommit, view: &str, table: &BlockId) -> Res
     doc.delete(&shown, BLOCK)?;
     doc.put(&shown, TABLE, table.as_str())?;
     tab::keep(doc, &shown, view)?;
-    let blocks = model::child(doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
-    doc.delete(&blocks, table.as_str())?;
+    if model::live(doc, BLOCKS, table.as_str()).is_some() {
+        let blocks = model::child(doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
+        doc.delete(&blocks, table.as_str())?;
+    }
     Ok(())
 }
 
@@ -180,12 +182,19 @@ impl<S: Store> Workspace<S> {
         let legacy = legacy_databases(self.page_doc(page)?);
         let area = self.area_of(page)?;
         let mut written = Written::default();
-        for (view, block, name) in legacy {
-            let table = block.clone();
+        let mut blocks: Vec<(BlockId, String)> = Vec::new();
+        for (_, block, name) in &legacy {
+            if !blocks.iter().any(|(known, _)| known == block) {
+                blocks.push((block.clone(), name.clone()));
+            }
+        }
+        for (table, name) in blocks {
             let mut doc = model::document(&self.device);
             model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-            database::copy(self.page_doc(page)?, &block, &mut doc, &table)?;
-            model::insert(&mut doc, VIEWS, &view, &[(PAGE, page.as_str())])?;
+            database::copy(self.page_doc(page)?, &table, &mut doc, &table)?;
+            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
+                model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
+            }
             let workspace = self.doc(&Document::Workspace)?;
             if model::child(workspace, &ROOT, TABLES).is_none() {
                 model::create_maps(workspace, &[TABLES])?;
@@ -199,7 +208,9 @@ impl<S: Store> Workspace<S> {
             )?;
             let (touched, _) = self.link_table(&table, &doc)?;
             written.touched.extend(touched);
-            point_view_at_table(self.page_doc(page)?, &view, &table)?;
+            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
+                point_view_at_table(self.page_doc(page)?, view, &table)?;
+            }
             written.new.push((Document::Table(table), doc));
         }
         Ok(written)
