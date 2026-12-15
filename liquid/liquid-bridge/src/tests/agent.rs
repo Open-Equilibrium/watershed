@@ -319,6 +319,33 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
 }
 
 #[test]
+fn an_agent_rename_typed_back_from_its_screen_keeps_hidden_characters() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let root = fixture.repo().to_string_lossy().into_owned();
+    let created = host
+        .agent_start_in(
+            &fixture.0.join("threads"),
+            root,
+            scripted(),
+            BridgePermissions::FullAccess,
+            "hello".to_owned(),
+        )
+        .unwrap();
+    let renamed = host
+        .agent_update(
+            created.name,
+            Some("Plan<U+200B>x".to_owned()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(renamed.title, "Plan<U+200B>x");
+    stop(service);
+}
+
+#[test]
 fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);

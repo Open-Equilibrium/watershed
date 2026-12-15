@@ -1,6 +1,6 @@
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, Mention, NewAgent, NewRoutine, Permissions, Schedule,
-    ScheduleKind, visible, visible_name,
+    ScheduleKind, from_visible, visible, visible_name,
 };
 
 use crate::api::details::{BridgeAutomation, BridgeSchedule, BridgeScheduleKind};
@@ -114,6 +114,7 @@ impl AgentHost {
         model: Option<BridgeModelChoice>,
         permissions: Option<BridgePermissions>,
     ) -> Result<BridgeAgent, String> {
+        let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
         run(self
             .host
