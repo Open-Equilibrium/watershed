@@ -98,6 +98,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
   String? _formulaTotal;
+  Object? _formulaRequest;
 
   int _revision = 0;
 
