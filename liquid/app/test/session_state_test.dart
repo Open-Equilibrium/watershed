@@ -172,6 +172,23 @@ void main() {
       );
       expect(fresh.permissions.value, BridgePermissions.auto);
     });
+
+    test('an unrelated Chat setting keeps the composer choice, and a change '
+        'to the permission setting applies it', () async {
+      final chat = ChatSettingsController(
+        const ChatSettings(newThreadPermissions: BridgePermissions.fullAccess),
+      );
+      final composer = SessionState(project, chatSettings: chat);
+      await composer.setPermissions(BridgePermissions.supervised);
+
+      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
+      expect(composer.permissions.value, BridgePermissions.supervised);
+
+      chat.value = chat.value.copyWith(
+        newThreadPermissions: () => BridgePermissions.auto,
+      );
+      expect(composer.permissions.value, BridgePermissions.auto);
+    });
   });
 
   group('a thread that is archived or deleted', () {
