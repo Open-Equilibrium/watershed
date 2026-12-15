@@ -405,6 +405,27 @@ void main() {
     );
   });
 
+  testWidgets('a message sent while an approval waits declines it first, '
+      'then steers the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
