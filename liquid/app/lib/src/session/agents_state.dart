@@ -35,6 +35,7 @@ class AgentsState {
 
   Timer? _poll;
   int _loads = 0;
+  int _leftCompose = 0;
 
   bool get earlier {
     final agent = open.value?.agent;
@@ -103,6 +104,7 @@ class AgentsState {
   }
 
   Future<void> leaveCompose() async {
+    _leftCompose++;
     final back = _back;
     _back = null;
     composing.value = false;
@@ -118,6 +120,7 @@ class AgentsState {
       return false;
     }
     final navigations = _state.navigations;
+    final leftCompose = _leftCompose;
     final mode = _state.permissions.value;
     final project = _state.startRoot.value != null;
     try {
@@ -135,7 +138,9 @@ class AgentsState {
       }
       composing.value = false;
       await load();
-      if (navigations != _state.navigations) return true;
+      if (navigations != _state.navigations || leftCompose != _leftCompose) {
+        return true;
+      }
       await show(HostAgent(address: target.address, agent: agent));
       return true;
     } on Object catch (error) {

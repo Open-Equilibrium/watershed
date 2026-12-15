@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -317,6 +319,25 @@ void main() {
     expectNone(find.byKey(const Key('composer')));
     await tap(tester, find.text('Open current thread'));
     expect(project.calls, contains('open thread-2'));
+  });
+
+  testWidgets('leaving the New agent page while its agent is being created '
+      'keeps the start page', (tester) async {
+    await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    project.gates['agentStart'] = creating;
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('new agent back')));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(project.calls, contains('agent start Triage new issues.'));
+    expect(project.calls, isNot(contains('open thread-agent-1')));
+    expectNone(find.text('What should this agent do?'));
   });
 
   testWidgets('a new agent starts as a Chat whose first message is its '
