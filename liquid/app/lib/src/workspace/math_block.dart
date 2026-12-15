@@ -76,9 +76,9 @@ class _MathBlockState extends State<MathBlock> {
   }
 
   void _left() {
-    if (!_focus.hasFocus && _editing && mounted) {
-      setState(() => _editing = false);
-    }
+    if (_focus.hasFocus) return;
+    widget.views.focusLeft();
+    if (_editing && mounted) setState(() => _editing = false);
   }
 
   void _report(Object error) {
@@ -172,18 +172,21 @@ class _MathBlockState extends State<MathBlock> {
       return;
     }
     widget.views.caret.value = null;
-    _open(caret.offset);
+    _open(caret.offset, caret.request);
   }
 
-  void _open([int? offset]) {
+  void _open(int? offset, Object? request) {
     if (_stored == null) return;
     setState(() => _editing = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _focus.requestFocus();
-      _text.selection = TextSelection.collapsed(
-        offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
-      );
+      final focused = widget.views.focusFor(request, () {
+        _focus.requestFocus();
+        _text.selection = TextSelection.collapsed(
+          offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
+        );
+      });
+      if (!focused) setState(() => _editing = false);
     });
   }
 
@@ -277,7 +280,7 @@ class _MathBlockState extends State<MathBlock> {
           );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: _editing ? null : _open,
+      onTap: _editing ? null : () => _open(null, widget.views.beginRequest()),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: WsMetrics.space5,

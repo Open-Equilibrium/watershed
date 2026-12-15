@@ -149,6 +149,7 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
       widget.views.lastFocused = _view;
     } else {
       _closeMenu();
+      widget.views.focusLeft();
     }
   }
 
@@ -204,13 +205,13 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
   }
 
   @override
-  Future<void> tailParagraph(bool Function() current) async {
+  Future<void> tailParagraph(Object request) async {
     final editor = this.editor;
     if (editor != null) {
-      editor.place(model.tail());
+      widget.views.focusFor(request, () => editor.place(model.tail()));
       return;
     }
-    _then((block, view) => widget.views.tailParagraph(block, view, current));
+    _then((block, view) => widget.views.tailParagraph(block, view, request));
     await settled();
   }
 
@@ -284,10 +285,13 @@ class SectionBlockState extends State<SectionBlock> implements ParagraphTail {
     if (editor == null) return;
     if (caret.offset < caretEnd && caret.offset > _length) return;
     widget.views.caret.value = null;
-    editor.place(
-      caret.offset >= caretEnd
-          ? model.end(model.paras.length - 1)
-          : model.at(caret.offset),
+    widget.views.focusFor(
+      caret.request,
+      () => editor.place(
+        caret.offset >= caretEnd
+            ? model.end(model.paras.length - 1)
+            : model.at(caret.offset),
+      ),
     );
   }
 

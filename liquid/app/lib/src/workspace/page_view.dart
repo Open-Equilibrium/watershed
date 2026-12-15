@@ -212,7 +212,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   void _titleFocusChanged() {
-    if (!_titleFocus.hasFocus) _views.cancelNavigation();
+    if (!_titleFocus.hasFocus) _views.focusLeft();
   }
 
   void _readied() {
@@ -244,7 +244,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
-      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
+      _views.focusFor(
+        _views.beginRequest(),
+        () => _firstLine.currentState?.editor?.place((para: 0, offset: 0)),
+      );
     } else {
       unawaited(_views.caretAfter(count - 1));
     }

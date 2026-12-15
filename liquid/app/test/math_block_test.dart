@@ -4,6 +4,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/math_block.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -145,4 +146,22 @@ void main() {
     final block = kit.fake.views[kit.page]![1].block;
     expect(kit.fake.texts[block], 'x+1ax');
   });
+
+  testWidgets(
+    'a caret move onto a Math Block that a click cancels before the Block takes focus does not open the Block',
+    (tester) async {
+      await kit.show(tester, [
+        const TablePart([]),
+        const TextPart(r'\frac{a}{b}'),
+      ]);
+      await turnIntoMath(tester, 1);
+      final views = kit.workspace.currentPage.value!;
+      views.moveCaret(
+        Caret(kit.fake.views[kit.page]![1].id, 0, kind: BridgeBlockKind.math),
+      );
+      views.cancelNavigation();
+      await tester.pumpAndSettle();
+      expect(source, findsNothing);
+    },
+  );
 }

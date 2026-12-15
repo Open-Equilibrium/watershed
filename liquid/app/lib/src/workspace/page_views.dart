@@ -19,17 +19,27 @@ typedef BlockRange = ({String anchor, String extent});
 
 @immutable
 class Caret {
-  const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
+  const Caret(
+    this.view,
+    this.offset, {
+    this.kind = BridgeBlockKind.section,
+    this.request,
+  });
 
   final String view;
 
   final BridgeBlockKind kind;
 
   final int offset;
+
+  final Object? request;
+
+  Caret _of(Object request) =>
+      Caret(view, offset, kind: kind, request: request);
 }
 
 abstract interface class ParagraphTail {
-  Future<void> tailParagraph(bool Function() current);
+  Future<void> tailParagraph(Object request);
 }
 
 const keptViewWindows = 10;
@@ -296,7 +306,7 @@ class PageViews extends ChangeNotifier {
     if (!ready.value) return false;
     final neighbour = caretFrom(index + by, by);
     if (neighbour == null && !below) return false;
-    beforeMove?.call();
+    if (beforeMove != null) _applying(beforeMove);
     if (neighbour == null) {
       unawaited(caretAfter(index));
       return true;
@@ -308,6 +318,7 @@ class PageViews extends ChangeNotifier {
   Object? _request;
   Object? _running;
   Caret? _seek;
+  int _gated = 0;
 
   bool get navigating => _running != null;
 
@@ -318,6 +329,25 @@ class PageViews extends ChangeNotifier {
 
   bool isCurrent(Object request) => !_disposed && identical(_request, request);
 
+  bool focusFor(Object? request, VoidCallback apply) {
+    if (request == null || !isCurrent(request)) return false;
+    _applying(apply);
+    return true;
+  }
+
+  void _applying(VoidCallback apply) {
+    _gated += 1;
+    try {
+      apply();
+    } finally {
+      scheduleMicrotask(() => _gated -= 1);
+    }
+  }
+
+  void focusLeft() {
+    if (_gated == 0) cancelNavigation();
+  }
+
   void cancelNavigation() {
     _request = null;
     _running = null;
@@ -325,13 +355,11 @@ class PageViews extends ChangeNotifier {
     if (!_disposed) caret.value = null;
   }
 
-  Future<void> _navigate(
-    Future<void> Function(bool Function() current) step,
-  ) async {
+  Future<void> _navigate(Future<void> Function(Object request) step) async {
     final request = beginRequest();
     _running = request;
     try {
-      await step(() => isCurrent(request));
+      await step(request);
     } on Object catch (_) {
     } finally {
       if (identical(_running, request)) _running = null;
@@ -340,12 +368,12 @@ class PageViews extends ChangeNotifier {
 
   Future<void> land(Object request, Caret caret, {int? window}) async {
     if (window != null) await viewAt(window);
-    _seekTo(caret, () => isCurrent(request));
+    _seekTo(request, caret);
   }
 
-  void _seekTo(Caret caret, bool Function() current) {
-    if (!current()) return;
-    _seek = caret;
+  void _seekTo(Object request, Caret caret) {
+    if (!isCurrent(request)) return;
+    _seek = caret._of(request);
     _landSeek();
   }
 
@@ -364,14 +392,14 @@ class PageViews extends ChangeNotifier {
   Future<bool> _caretToFirst(
     int index,
     bool Function(BridgeView) takes,
-    bool Function() current,
+    Object request,
   ) async {
     final count = this.count ?? 0;
     for (var at = index + 1; at < count; at++) {
       final view = await viewAt(at);
-      if (view == null || !current()) return true;
+      if (view == null || !isCurrent(request)) return true;
       if (takes(view)) {
-        _seekTo(Caret(view.id, 0, kind: view.kind), current);
+        _seekTo(request, Caret(view.id, 0, kind: view.kind));
         return true;
       }
     }
@@ -379,20 +407,20 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> caretAfter(int index, {bool sectionFirst = false}) =>
-      _navigate((current) async {
+      _navigate((request) async {
         if (!ready.value) return;
         final count = this.count ?? 0;
         if (sectionFirst &&
             await _caretToFirst(
               index,
               (view) => view.kind == BridgeBlockKind.section,
-              current,
+              request,
             )) {
           return;
         }
-        if (await _caretToFirst(index, _takesCaret, current)) return;
+        if (await _caretToFirst(index, _takesCaret, request)) return;
         final last = await viewAt(count - 1);
-        if (last == null || !current()) return;
+        if (last == null || !isCurrent(request)) return;
         if (last.kind != BridgeBlockKind.section) {
           final added = await write(
             mutation(
@@ -404,27 +432,23 @@ class PageViews extends ChangeNotifier {
             const [],
           );
           await viewAt(count);
-          _seekTo(Caret(added.view!, 0), current);
+          _seekTo(request, Caret(added.view!, 0));
           return;
         }
         if (keyFor(last.id).currentState case final ParagraphTail section) {
-          await section.tailParagraph(current);
+          await section.tailParagraph(request);
           return;
         }
         await settle(last.block);
-        if (!current()) return;
-        await tailParagraph(last.block, last.id, current);
+        if (!isCurrent(request)) return;
+        await tailParagraph(last.block, last.id, request);
       });
 
-  Future<void> tailParagraph(
-    String block,
-    String view,
-    bool Function() current,
-  ) async {
+  Future<void> tailParagraph(String block, String view, Object request) async {
     final paragraphs = (await state.read(
       query(BridgeQueryKind.section, page: page, block: block),
     )).section;
-    if (!current()) return;
+    if (!isCurrent(request)) return;
     final edits = <BridgeSectionEdit>[];
     SectionModel(paragraphs, send: edits.addAll).tail();
     if (edits.isNotEmpty) {
@@ -438,7 +462,7 @@ class PageViews extends ChangeNotifier {
         [block],
       );
     }
-    _seekTo(Caret(view, caretEnd), current);
+    _seekTo(request, Caret(view, caretEnd));
   }
 
   final _sectionWrites = <String, List<Future<void>>>{};
@@ -599,10 +623,7 @@ class PageViews extends ChangeNotifier {
 
   bool get closed => _disposed;
 
-  void moveCaret(Caret caret) {
-    cancelNavigation();
-    _publish(caret);
-  }
+  void moveCaret(Caret caret) => _publish(caret._of(beginRequest()));
 
   void _publish(Caret caret) {
     if (!_disposed) this.caret.value = caret;

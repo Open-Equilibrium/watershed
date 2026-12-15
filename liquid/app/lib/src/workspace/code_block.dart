@@ -186,6 +186,7 @@ class _CodeBlockState extends State<CodeBlock> {
     _text.addListener(_typed);
     _state.finishing.add(_typed);
     _focus.addListener(_redraw);
+    _focus.addListener(_left);
     widget.views.caret.addListener(_takeCaret);
     widget.views.ready.addListener(_redraw);
     _followed = follow(
@@ -219,6 +220,10 @@ class _CodeBlockState extends State<CodeBlock> {
 
   void _redraw() {
     if (mounted) setState(() {});
+  }
+
+  void _left() {
+    if (!_focus.hasFocus) widget.views.focusLeft();
   }
 
   void _report(Object error) {
@@ -316,10 +321,12 @@ class _CodeBlockState extends State<CodeBlock> {
       return;
     }
     widget.views.caret.value = null;
-    _focus.requestFocus();
-    _text.selection = TextSelection.collapsed(
-      offset: caret.offset.clamp(0, _text.text.length),
-    );
+    widget.views.focusFor(caret.request, () {
+      _focus.requestFocus();
+      _text.selection = TextSelection.collapsed(
+        offset: caret.offset.clamp(0, _text.text.length),
+      );
+    });
   }
 
   bool get _editable => _stored != null && widget.views.ready.value;

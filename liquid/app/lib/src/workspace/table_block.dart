@@ -245,7 +245,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    _nameFocus.requestFocus();
+    widget.views.focusFor(caret.request, () => _nameFocus.requestFocus());
   }
 
   Future<void> _selectRow(String row) async {

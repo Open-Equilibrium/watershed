@@ -579,4 +579,29 @@ void main() {
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
   );
+
+  testWidgets(
+    'a Section split whose write is still saving cancels its caret move when the Power Bar takes the keyboard',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Plan\nIdeas')]);
+      await place(tester, 0, (para: 0, offset: 4));
+      await key(tester, LogicalKeyboardKey.enter);
+      await typeIn(tester, '---');
+      kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.breakSection};
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      kit.fake.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sections(), [
+        ['Plan'],
+        ['Ideas'],
+      ]);
+      expect(find.byKey(const Key('power bar')), findsOneWidget);
+      expect(editorOf(tester, 1).focus.hasFocus, isFalse);
+    },
+  );
 }
