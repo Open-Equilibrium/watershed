@@ -284,6 +284,50 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request_turns_pending() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
+        5,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
+            event(8, "runtime-request.updated", json!({"id": "req-10", "status": "resolved"})),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 9).await;
+    let request = PendingRequest {
+        id: RequestId("req-10".to_owned()),
+        turn: TurnId(2),
+        request: Request::Approval {
+            kind: "command".to_owned(),
+            prompt: "rm -rf build".to_owned(),
+            reason: None,
+            options: vec![ApprovalOption {
+                decision: "accept".to_owned(),
+                label: "Approve".to_owned(),
+                warning: None,
+            }],
+        },
+    };
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::RequestOpened { request },
+            AgentEvent::RequestResolved {
+                request: RequestId("req-10".to_owned())
+            },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let (fake, thread) = follow(
         projection(json!({

@@ -146,10 +146,20 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
         },
         Change::Checkpoint => vec![AgentEvent::TurnsChanged],
         Change::RuntimeRequest(was_pending) => {
+            let request = RequestId(payload["id"].as_str().unwrap_or_default().to_owned());
             if was_pending && payload["status"] != "pending" {
-                vec![AgentEvent::RequestResolved {
-                    request: RequestId(payload["id"].as_str().unwrap_or_default().to_owned()),
-                }]
+                vec![AgentEvent::RequestResolved { request }]
+            } else if !was_pending && payload["status"] == "pending" {
+                state
+                    .projection
+                    .turn_items
+                    .iter()
+                    .filter(|item| {
+                        item["requestId"] == payload["id"] && state.projection.visible(item)
+                    })
+                    .filter_map(|item| pending(&state.projection, item))
+                    .map(|request| AgentEvent::RequestOpened { request })
+                    .collect()
             } else {
                 Vec::new()
             }
