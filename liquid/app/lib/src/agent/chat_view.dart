@@ -418,6 +418,20 @@ class _ChatViewState extends State<ChatView> {
 
 final _never = ValueNotifier(false);
 const _minimapGutter = 48.0;
+const _minimapMarkHeight = 2 + WsMetrics.space3;
+
+List<List<ItemView>> _minimapMarks(List<ItemView> prompts, double height) {
+  final room = height.isFinite
+      ? (height / _minimapMarkHeight).floor()
+      : prompts.length;
+  final count = math.min(prompts.length, math.max(1, room));
+  final marks = List.generate(count, (_) => <ItemView>[]);
+  for (var index = 0; index < prompts.length; index++) {
+    final mark = (index * (count - 1) / (prompts.length - 1)).round();
+    marks[mark].add(prompts[index]);
+  }
+  return marks;
+}
 
 class _Minimap extends StatefulWidget {
   const _Minimap({
@@ -448,29 +462,34 @@ class _MinimapState extends State<_Minimap> {
       child: Opacity(
         opacity: widget.persistent || _hovered ? 1 : 0,
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final prompt in widget.prompts)
-                Tooltip(
-                  message: prompt.text.value,
-                  child: InkWell(
-                    onTap: () => widget.onJump(prompt),
-                    child: SizedBox(
-                      width: WsMetrics.space7,
-                      height: 2 + WsMetrics.space3,
-                      child: Center(
-                        child: Container(
-                          key: const Key('minimap mark'),
-                          width: WsMetrics.space4,
-                          height: 2,
-                          color: ws.textFaint,
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final group in _minimapMarks(
+                  widget.prompts,
+                  box.maxHeight,
+                ))
+                  Tooltip(
+                    message: group.first.text.value,
+                    child: InkWell(
+                      onTap: () => widget.onJump(group.first),
+                      child: SizedBox(
+                        width: WsMetrics.space7,
+                        height: _minimapMarkHeight,
+                        child: Center(
+                          child: Container(
+                            key: const Key('minimap mark'),
+                            width: WsMetrics.space4,
+                            height: 2,
+                            color: ws.textFaint,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

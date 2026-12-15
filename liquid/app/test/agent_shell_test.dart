@@ -763,6 +763,28 @@ void main() {
     );
   });
 
+  testWidgets('a minimap with more prompts than its height holds shows fewer '
+      'marks, and none overflows', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 400),
+      transcript: [
+        for (var turn = 1; turn <= 40; turn++) ...[
+          userMessage(turn, 'Prompt $turn'),
+          reply(turn, 'Done $turn'),
+        ],
+      ],
+      turns: [
+        for (var turn = 1; turn <= 40; turn++)
+          turnOf(turn, prompt: 'Prompt $turn'),
+      ],
+    );
+    expect(
+      find.byKey(const Key('minimap mark')).evaluate().length,
+      lessThan(40),
+    );
+  });
+
   testWidgets('a minimap mark stays hidden until the pointer reaches the '
       'minimap', (tester) async {
     await show(
