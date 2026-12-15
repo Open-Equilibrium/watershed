@@ -1011,6 +1011,46 @@ void main() {
     );
   });
 
+  testWidgets('an answered mention shows the agent’s title after a rename', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      agents: [agentOf('news-bot', title: 'Morning Desk', thread: 'thread-7')],
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Fix the move dialog.',
+        ),
+      ],
+      turns: [turnOf(1, startedMs: 1000)],
+      mentions: [
+        BridgeMention(
+          agent: 'agent-news-bot',
+          name: 'news-bot',
+          title: 'Morning Desk',
+          thread: 'thread-7',
+          message: 'msg-1',
+          text: 'is main green?',
+          createdMs: 2000,
+          answered: true,
+          answer: 'Yes, CI passed at 10:12.',
+        ),
+      ],
+    );
+
+    project.agentList = [
+      agentOf('news-bot', title: 'Avalon', thread: 'thread-7'),
+    ];
+    project.announceAgentChange();
+    await tester.pumpAndSettle();
+
+    final card = find.byType(MentionBlock);
+    expectOne(find.descendant(of: card, matching: find.text('Avalon')));
+    expectNone(find.descendant(of: card, matching: find.text('Morning Desk')));
+  });
+
   testWidgets('a message starting with an agent goes to that agent and shows '
       'its answer', (tester) async {
     await show(

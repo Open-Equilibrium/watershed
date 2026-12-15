@@ -302,9 +302,18 @@ class MentionBlock extends StatelessWidget {
   final BridgeMention mention;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state.agents.list,
+    builder: (context, _) => _card(context),
+  );
+
+  Widget _card(BuildContext context) {
     final ws = context.ws;
     final prose = Theme.of(context).textTheme.bodyLarge;
+    final hosted = state.agents.list.value
+        .where((listed) => listed.agent.id == mention.agent)
+        .firstOrNull;
+    final title = hosted?.title ?? mention.title;
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space4),
       child: Column(
@@ -328,9 +337,9 @@ class MentionBlock extends StatelessWidget {
           Row(
             spacing: WsMetrics.space2,
             children: [
-              AgentInitial(mention.title.characters.first.toUpperCase()),
+              AgentInitial(title.characters.first.toUpperCase()),
               Text(
-                mention.title,
+                title,
                 style: TextStyle(
                   fontSize: WsMetrics.fsCompact,
                   fontWeight: WsMetrics.fwSemibold,
@@ -347,10 +356,7 @@ class MentionBlock extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              if (state.agents.list.value
-                      .where((hosted) => hosted.agent.id == mention.agent)
-                      .firstOrNull
-                  case final hosted?)
+              if (hosted != null)
                 InkWell(
                   onTap: () => unawaited(state.agents.show(hosted)),
                   child: Text(
