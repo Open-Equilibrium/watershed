@@ -122,4 +122,15 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(config.calls, ['propose instruction news-bot', 'approve 1']);
   });
+
+  testWidgets('saving an unchanged instruction closes the editor without '
+      'proposing', (tester) async {
+    final config = FakeCentralConfig();
+    await openAgents(tester, config);
+    await tap(tester, find.text('news-bot'));
+    await tap(tester, find.text('Edit'));
+    await tap(tester, find.text('Save'));
+    expect(config.calls, isEmpty);
+    expectNone(find.byKey(const Key('config text')));
+  });
 }

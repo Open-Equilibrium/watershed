@@ -164,6 +164,10 @@ class _ItemDialogState extends State<_ItemDialog> {
 
   Future<void> _save() async {
     if (_saving) return;
+    if (_text.text == widget.item.text) {
+      Navigator.of(context).pop(false);
+      return;
+    }
     setState(() {
       _saving = true;
       _problem = null;
