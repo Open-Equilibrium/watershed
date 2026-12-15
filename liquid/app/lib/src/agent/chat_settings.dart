@@ -86,7 +86,8 @@ BridgeModelChoice? _choiceOf(Object? json) {
       values is! List<Object?>) {
     return null;
   }
-  if (!optionIds.every((id) => id is String) ||
+  if (optionIds.length != values.length ||
+      !optionIds.every((id) => id is String) ||
       !values.every((value) => value is String)) {
     return null;
   }

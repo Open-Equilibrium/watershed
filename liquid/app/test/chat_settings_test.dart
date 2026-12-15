@@ -20,6 +20,21 @@ void main() {
   });
 
   test(
+    'a saved model whose option ids and values differ in count is dropped',
+    () {
+      final restored = ChatSettings.fromJson({
+        'newThreadModel': {
+          'instance': 'claudeAgent',
+          'model': 'claude-sonnet-5-5',
+          'optionIds': ['effort'],
+          'values': <String>[],
+        },
+      });
+      expect(restored.newThreadModel, isNull);
+    },
+  );
+
+  test(
     'a saved model with a malformed option is dropped, not half-restored',
     () {
       final restored = ChatSettings.fromJson({
