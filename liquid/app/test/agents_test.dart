@@ -222,6 +222,21 @@ void main() {
     await rowMenuBesideTheRow(tester);
   });
 
+  testWidgets('the New agent page is left by Escape, and by its back control '
+      'to the thread that was open', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expectOne(find.text('What should this agent do?'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.text('What should this agent do?'));
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await tap(tester, find.byKey(const Key('new agent back')));
+    expectNone(find.text('What should this agent do?'));
+    expect(project.calls.last, 'open thread-1');
+  });
+
   testWidgets('the agent row menu opens beside its row while the New agent '
       'page is open', (tester) async {
     await show(

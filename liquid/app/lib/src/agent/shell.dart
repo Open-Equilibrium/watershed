@@ -433,6 +433,16 @@ class _AgentShellState extends State<AgentShell> {
     _focus.requestFocus();
   }
 
+  void _escape(SessionState state) {
+    if (state.notice.value != null) {
+      state.dismissNotice();
+    } else if (state.agents.composing.value) {
+      unawaited(state.agents.leaveCompose());
+    } else if (_page.value != null) {
+      _closePage();
+    }
+  }
+
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.showTurns(scope));
     _showSession();
@@ -744,7 +754,7 @@ class _AgentShellState extends State<AgentShell> {
       },
       Command.newSession: _newSession,
       Command.newBuiltInThread: _newBuiltInThread,
-      Command.dismissNotice: state.dismissNotice,
+      Command.dismissNotice: () => _escape(state),
     },
     if (widget.workspace != null) ...{
       Command.newPage: _newPage,

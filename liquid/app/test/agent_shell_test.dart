@@ -450,6 +450,16 @@ void main() {
     expectOne(find.byType(ChatView));
   });
 
+  testWidgets('a side page is left by Escape', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('sidebar usage')));
+    expectOne(find.byType(UsagePage));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(UsagePage));
+    expectOne(find.byType(ChatView));
+  });
+
   testWidgets('the Terminal tab follows the open thread: after a switch its '
       'terminals and their input belong to the new thread', (tester) async {
     await show(

@@ -90,9 +90,25 @@ class AgentsState {
     );
   }
 
+  ({String thread, String? address, String root})? _back;
+
   Future<void> compose() async {
+    final thread = _state.session?.id;
+    final root = _state.sessionRoot;
+    _back = thread == null || root == null
+        ? null
+        : (thread: thread, address: _state.sessionAddress, root: root);
     await _state.newSession();
     composing.value = true;
+  }
+
+  Future<void> leaveCompose() async {
+    final back = _back;
+    _back = null;
+    composing.value = false;
+    if (back != null) {
+      await _state.open(back.thread, address: back.address, root: back.root);
+    }
   }
 
   Future<bool> start(String request) async {
