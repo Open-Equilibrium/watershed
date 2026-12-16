@@ -175,7 +175,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   Future<void> _add() async {
     final lines = _lines;
     if (lines == null) return;
-    _request = widget.views.beginRequest();
+    final request = widget.views.beginRequest();
     try {
       final added = await _write(
         mutation(
@@ -190,7 +190,12 @@ class _CalculationBlockState extends State<CalculationBlock> {
           ),
         ),
       );
-      if (mounted) setState(() => _labelled = added.line);
+      if (mounted && widget.views.isCurrent(request)) {
+        setState(() {
+          _labelled = added.line;
+          _request = request;
+        });
+      }
     } on Object catch (_) {}
   }
 

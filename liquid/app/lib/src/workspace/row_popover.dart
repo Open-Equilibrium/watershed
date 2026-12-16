@@ -32,6 +32,7 @@ class TableData {
     required this.numbers,
     required this.days,
     required this.beginRequest,
+    required this.isCurrent,
   });
 
   final String page;
@@ -43,6 +44,7 @@ class TableData {
   final NumberFormat numbers;
   final String days;
   final Object Function() beginRequest;
+  final bool Function(Object request) isCurrent;
 
   Map<String, BridgeOption> get options => {
     for (final field in database.fields)

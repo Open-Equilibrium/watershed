@@ -165,10 +165,15 @@ class _BoardLayoutState extends State<BoardLayout> {
             when field != widget.group!.id)
           field: shown,
     };
-    _openRequest = widget.data.beginRequest();
+    final request = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow(cells);
-      if (mounted) setState(() => _open = row);
+      if (mounted && widget.data.isCurrent(request)) {
+        setState(() {
+          _open = row;
+          _openRequest = request;
+        });
+      }
     } on Object {
       return;
     }

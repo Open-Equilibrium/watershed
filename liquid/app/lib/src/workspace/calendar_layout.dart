@@ -172,7 +172,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Future<void> _add(String day) async {
-    _openRequest = widget.data.beginRequest();
+    final request = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow({
         widget.date!.id: textValue(BridgeCellKind.date, day),
@@ -186,7 +186,12 @@ class _CalendarLayoutState extends State<CalendarLayout> {
               when field != widget.date!.id)
             field: shown,
       });
-      if (mounted) setState(() => _open = row);
+      if (mounted && widget.data.isCurrent(request)) {
+        setState(() {
+          _open = row;
+          _openRequest = request;
+        });
+      }
     } on Object {
       return;
     }

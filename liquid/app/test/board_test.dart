@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,6 +122,24 @@ void main() {
       (kit.fake.rows[view().block]!.last.id, 'category', 'food'),
     );
     expect(added.last, isTrue);
+  });
+
+  testWidgets('a New row whose add finishes after a person input is added '
+      'and opens nothing', (tester) async {
+    await board(tester, rows);
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.addRow};
+    await tap(
+      tester,
+      find.descendant(of: column('Food'), matching: find.text('New')),
+    );
+    kit.workspace.personInput();
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
+    expectNone(find.byKey(const Key('row popover')));
+    kit.fake.gate = null;
+    kit.fake.gatedKinds = null;
   });
 
   testWidgets('the first value typed into an empty Text field of a card’s '
