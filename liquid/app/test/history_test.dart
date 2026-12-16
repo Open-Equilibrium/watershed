@@ -175,6 +175,48 @@ void main() {
     expect(find.text('Show the later change'), findsOneWidget);
   });
 
+  testWidgets(
+    'a revert that goes through adds its undo and closes the dialog',
+    (tester) async {
+      final kit = PageKit();
+      await kit.show(tester, const [TextPart('October')]);
+      kit.fake.entries.add(
+        entry('a1', 'Edited text on “Budget”', page: kit.page),
+      );
+      await tap(tester, find.byKey(const Key('sidebar history')));
+      await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+      await tap(tester, find.text('Revert…'));
+      await tap(tester, find.text('Revert'));
+      expect(kit.fake.reverted, [
+        ['a1'],
+      ]);
+      expect(find.text('Revert “Edited text on “Budget””?'), findsNothing);
+    },
+  );
+
+  testWidgets('a refused revert restores the version its change was made on', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries
+      ..add(entry('a2', 'Changed a cell of “Expenses”', page: kit.page))
+      ..add(entry('a1', 'Edited text on “Budget”', page: kit.page));
+    kit.fake.revertOutcome = const BridgeReverted(
+      conflict: true,
+      purged: false,
+      laterAction: 'a2',
+      laterTitle: 'Changed a cell of “Expenses”',
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+    await tap(tester, find.text('Revert…'));
+    await tap(tester, find.text('Revert'));
+    await tap(tester, find.text('Restore version…'));
+    expect(find.text('Show the later change'), findsNothing);
+    expect(kit.workspace.pageHistory.value?.page, kit.page);
+  });
+
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '
       'typing', (tester) async {
     final kit = PageKit();

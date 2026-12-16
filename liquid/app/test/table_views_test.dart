@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -85,6 +88,26 @@ void main() {
       );
     });
   }
+
+  testWidgets('Delete View… on a View that is not the last deletes only it '
+      'after one question', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = view().block;
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addTableView,
+        page: kit.page,
+        block: table,
+        text: 'Big costs',
+        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+      ),
+    );
+    await deleteView(tester);
+    expect(find.textContaining('last View'), findsNothing);
+    await tap(tester, find.text('Delete View'));
+    expect(viewsOf(table), hasLength(1));
+    expect(kit.fake.tables.map((table) => table.id), [table]);
+  });
 
   testWidgets('the last View lists what deleting the Table too takes or '
       'changes', (tester) async {
