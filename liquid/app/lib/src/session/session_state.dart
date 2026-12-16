@@ -40,6 +40,11 @@ part 'session_panels.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
+typedef ThreadKey = ({String environment, String thread});
+
+DraftKey draftOfThread(ThreadKey key) =>
+    (environment: key.environment, thread: key.thread, newAgent: false);
+
 enum NoticeLevel { info, warning, error }
 
 @immutable
@@ -102,10 +107,15 @@ class SessionState {
     discard: discardAttachment,
   );
 
-  DraftKey? _threadDraft;
+  final open = ValueNotifier<ThreadKey?>(null);
 
   void _syncDraftKey() => composerDrafts.moveTo(
-    agents.composing.value ? newAgentDraft : _threadDraft ?? startDraft,
+    agents.composing.value
+        ? newAgentDraft
+        : switch (open.value) {
+            final key? => draftOfThread(key),
+            null => startDraft,
+          },
   );
 
   late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));

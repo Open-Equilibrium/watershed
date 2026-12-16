@@ -776,7 +776,8 @@ class _ComposerState extends State<Composer> {
               }
               final busy = state.status.value != RunStatus.idle;
               final attaching =
-                  state.startingThread.value && state.session == null;
+                  state.session == null &&
+                  (state.startingThread.value || state.open.value != null);
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||

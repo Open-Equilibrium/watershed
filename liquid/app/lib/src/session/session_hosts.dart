@@ -41,6 +41,11 @@ extension SessionHosts on SessionState {
 
   String? environmentOf(String? address) => _agents.environmentOf(address);
 
+  Future<String> _environmentWhenLearned(String? address) async {
+    await _agents.environmentLearning(address);
+    return _environmentFor(address);
+  }
+
   String _environmentFor(String? address) =>
       environmentOf(address) ?? (throw StateError(_unanswered(address)));
 

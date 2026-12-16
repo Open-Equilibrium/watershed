@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/menu.dart';
@@ -612,6 +613,85 @@ void main() {
     opening.complete();
     await tester.pumpAndSettle();
     expect(state.threadId.value, 'thread-2');
+  });
+
+  testWidgets('a thread clicked while another still opens shows at once, and '
+      'the earlier open never lands on it', (tester) async {
+    final state = await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+      open: null,
+    );
+    project.sessions['thread-1'] = FakeSession(id: 'thread-1')
+      ..sessionTitle = 'Feeds late'
+      ..chosen = choiceOf('late-model')
+      ..current = snapshotOf(transcript: [reply(1, 'Late feeds reply.')]);
+    project.sessions['thread-2'] = FakeSession(id: 'thread-2')
+      ..sessionTitle = 'Ops'
+      ..chosen = choiceOf('gpt-6.1')
+      ..current = snapshotOf(transcript: [reply(1, 'Ops reply.')]);
+    final earlier = Completer<void>();
+    project.hold = earlier;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pumpAndSettle();
+    project.hold = null;
+    final clicked = state.openThread('thread-2', root: acmeRoot);
+    expect(state.open.value?.thread, 'thread-2');
+    await clicked;
+    earlier.complete();
+    await tester.pumpAndSettle();
+    expect(state.session?.id, 'thread-2');
+    expect(state.sessionTitle.value, 'Ops');
+    expect(state.model.value?.model, 'gpt-6.1');
+    final texts = [for (final item in state.items.value) item.text.value];
+    expect(texts, contains('Ops reply.'));
+    expect(texts, isNot(contains('Late feeds reply.')));
+  });
+
+  testWidgets('a thread that fails to open stays selected and empty, with the '
+      'error in the status bar', (tester) async {
+    final state = await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+    );
+    project.openError = 'the host is busy';
+    await state.openThread('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(state.open.value?.thread, 'thread-2');
+    expect(state.session, isNull);
+    expect(state.items.value, isEmpty);
+    expect(state.notice.value?.text, contains('Could not open the thread'));
+  });
+
+  testWidgets('Submit stays off until the opened thread has loaded', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
+    );
+    final loading = Completer<void>();
+    project.hold = loading;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    PrimaryButton submit() => tester.widget<PrimaryButton>(
+      find.ancestor(
+        of: find.text('Submit message'),
+        matching: find.byType(PrimaryButton),
+      ),
+    );
+    expect(submit().onPressed, isNull);
+    loading.complete();
+    await tester.pumpAndSettle();
+    expect(submit().onPressed, isNotNull);
   });
 
   testWidgets('a send that starts a new thread and fails returns its text to '

@@ -48,6 +48,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       gitBackend = git ?? FakeGit();
 
   FakeSession session;
+  final sessions = <String, FakeSession>{};
   String environment = fakeEnvironment;
   FakeGit gitBackend;
   final calls = <String>[];
@@ -180,7 +181,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('open $id');
     openedRoots.add(root);
     final gate = hold;
-    final next = session;
+    final next = sessions[id] ?? session;
     if (openError case final error?) throw error;
     await gate?.future;
     next.id = id;
