@@ -1364,6 +1364,29 @@ void main() {
     expect(actions(), ['answer q1 scope=Small style=Plain+Bold']);
   });
 
+  testWidgets('a typed answer stays with its question when Previous and Next '
+      'return to it', (tester) async {
+    await show(
+      tester,
+      requests: [
+        questionsOf('q1', [
+          questionOf('scope', 'Which scope?'),
+          questionOf('style', 'Which styles?'),
+        ]),
+      ],
+    );
+    await read(tester);
+    await tester.enterText(find.byKey(const Key('answer')), 'Whole repo');
+    await tester.pump();
+    await tap(tester, find.text('Next question'));
+    expectOne(find.text('Which styles?'));
+    await tester.enterText(find.byKey(const Key('answer')), 'Docs only');
+    await tap(tester, find.text('Previous'));
+    expectOne(find.text('Whole repo'));
+    await tap(tester, find.text('Next question'));
+    expectOne(find.text('Docs only'));
+  });
+
   testWidgets('a running instance can be messaged from the task tree', (
     tester,
   ) async {
