@@ -144,11 +144,12 @@ class CodeBlock extends StatefulWidget {
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState extends State<CodeBlock> {
+class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   late TextEditingController _text = CodeText.fromValue(
     TextEditingValue.empty,
     () => _language,
   );
+  final _field = GlobalKey();
   late final _focus = LiveFocusNode(
     debugLabel: 'Code Block',
     onKeyEvent: (_, event) => _key(event),
@@ -301,6 +302,9 @@ class _CodeBlockState extends State<CodeBlock> {
         .then<void>((_) {}, onError: (Object _) {}),
   );
 
+  @override
+  Rect? caretRect() => editableCaretRect(_field, _text);
+
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null ||
@@ -317,14 +321,16 @@ class _CodeBlockState extends State<CodeBlock> {
       return;
     }
     widget.views.caret.value = null;
-    focusAfterWait(
+    if (focusAfterWait(
       caret.request,
       _focus,
       text: _text,
       selection: TextSelection.collapsed(
         offset: caret.offset.clamp(0, _text.text.length),
       ),
-    );
+    )) {
+      revealEditableCaret(_field, _text);
+    }
   }
 
   bool get _editable => _stored != null && widget.views.ready.value;
@@ -616,6 +622,7 @@ class _CodeBlockState extends State<CodeBlock> {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
+                  key: _field,
                   width: math.max(
                     constraints.maxWidth,
                     width + WsMetrics.space2,

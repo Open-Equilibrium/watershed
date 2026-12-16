@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 
 import 'page_kit.dart';
 
@@ -158,4 +159,43 @@ void main() {
       expect(codeField(tester).focusNode!.hasFocus, isTrue);
     },
   );
+
+  testWidgets('a caret at either end of a Code Block taller than the viewport '
+      'stays in view', (tester) async {
+    await kit.show(tester, [
+      CodePart([for (var line = 0; line < 60; line++) 'line $line'].join('\n')),
+    ]);
+    final views = kit.workspace.currentPage.value!;
+    final view = views.at(0)!.id;
+    bool visible() {
+      final field = find.descendant(
+        of: code,
+        matching: find.byType(EditableText),
+      );
+      final editable = tester.state<EditableTextState>(field).renderEditable;
+      final at = tester
+          .widget<EditableText>(field)
+          .controller
+          .selection
+          .extentOffset;
+      final local = editable.getLocalRectForCaret(TextPosition(offset: at));
+      final shown = Rect.fromPoints(
+        editable.localToGlobal(local.topLeft),
+        editable.localToGlobal(local.bottomRight),
+      );
+      final bounds = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is CustomScrollView && widget.controller != null,
+        ),
+      );
+      return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+    }
+
+    views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.code));
+    await tester.pumpAndSettle();
+    expect(visible(), isTrue);
+    views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.code));
+    await tester.pumpAndSettle();
+    expect(visible(), isTrue);
+  });
 }
