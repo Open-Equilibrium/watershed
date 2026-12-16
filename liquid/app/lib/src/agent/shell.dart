@@ -313,20 +313,10 @@ class _AgentShellState extends State<AgentShell> {
   ThreadSession? _bound;
 
   void _bindThread() {
-    _bound?.draft.removeListener(_applyDraft);
     _bound?.request.removeListener(_requestChanged);
     final thread = widget.state?.thread;
-    thread?.draft.addListener(_applyDraft);
     thread?.request.addListener(_requestChanged);
     _bound = thread;
-  }
-
-  void _applyDraft() {
-    final state = widget.state!;
-    final draft = state.thread.draft.value;
-    if (draft == null) return;
-    state.composerDrafts.merge(state.composerDrafts.key, draft);
-    state.thread.draft.value = null;
   }
 
   void _addToChat(String mention) {
@@ -380,7 +370,6 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.current.removeListener(_bindThread);
-    _bound?.draft.removeListener(_applyDraft);
     widget.state?.composerDrafts.removeListener(_composerChanged);
     widget.state?.mention.removeListener(_applyMention);
     _bound?.request.removeListener(_requestChanged);
@@ -518,6 +507,10 @@ class _AgentShellState extends State<AgentShell> {
 
   void _selectServer(String tab) {
     _showSession();
+    _showServer(tab);
+  }
+
+  void _showServer(String tab) {
     final floating = _floatingServer.value;
     if (floating?.tab == tab) _floatingServer.value = null;
     _serverTab.value = tab;
@@ -540,12 +533,13 @@ class _AgentShellState extends State<AgentShell> {
     final page = _browserPage();
     final url = page.status.url;
     if (tabs == null || thread == null || url == null) return;
+    _showSession();
     final opened = await tabs.open(
       url: url.toString(),
       viewport: page.viewport == null ? null : serverViewport(page.viewport),
     );
     if (opened == null || !mounted) return;
-    _selectServer(opened.tab);
+    _showServer(opened.tab);
     _browsers.discard(thread);
   }
 
@@ -707,31 +701,36 @@ class _AgentShellState extends State<AgentShell> {
     SessionState state, {
     bool builtIn = false,
     String? draft,
-  }) async {
-    final pick = await pickProject(context, state, workspace: widget.workspace);
-    if (pick == null || !mounted || !requestApplies(pick.request)) return;
-    _showSession();
-    _composerFocus.requestFocus();
-    await state.newSession(builtIn: builtIn);
-    if (draft != null && draft.isNotEmpty) {
-      state.composerDrafts.merge(startDraft, draft);
-    }
-  }
+  }) => pickProject(
+    context,
+    state,
+    workspace: widget.workspace,
+    onChoose: () {
+      if (!mounted) return;
+      _showSession();
+      _composerFocus.requestFocus();
+      state.newSession(builtIn: builtIn);
+      if (draft != null && draft.isNotEmpty) {
+        state.composerDrafts.merge(startDraft, draft);
+      }
+    },
+  );
 
-  Future<bool> _askAgent(
+  Future<void> _askAgent(
     SessionState state,
     HostAgent hosted,
     String draft,
-    bool Function() wanted,
   ) async {
-    final asked = await state.askAgent(hosted, draft, wanted);
-    if (asked && mounted) {
-      _showSession();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _composerFocus.requestFocus();
-      });
-    }
-    return asked;
+    _showSession();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _composerFocus.requestFocus();
+    });
+    await state.openThread(
+      hosted.agent.thread,
+      address: hosted.address,
+      root: hosted.agent.root,
+      draft: draft,
+    );
   }
 
   void _newPage() {
@@ -1214,20 +1213,15 @@ class _AgentShellState extends State<AgentShell> {
                       name: 'Liquid AI',
                       slug: null,
                       icon: LucideIcons.sparkles,
-                      ask: (draft, _) async {
-                        unawaited(
+                      ask: (draft) =>
                           _chooseThread(state, builtIn: true, draft: draft),
-                        );
-                        return true;
-                      },
                     ),
                     for (final hosted in state.agents.list.value)
                       (
                         name: hosted.title,
                         slug: hosted.name,
                         icon: LucideIcons.bot,
-                        ask: (draft, wanted) =>
-                            _askAgent(state, hosted, draft, wanted),
+                        ask: (draft) => _askAgent(state, hosted, draft),
                       ),
                   ],
                 ],

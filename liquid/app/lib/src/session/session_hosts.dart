@@ -41,11 +41,6 @@ extension SessionHosts on SessionState {
 
   String? environmentOf(String? address) => _agents.environmentOf(address);
 
-  Future<String> _environmentWhenLearned(String? address) async {
-    await _agents.environmentLearning(address);
-    return _environmentFor(address);
-  }
-
   String _environmentFor(String? address) =>
       environmentOf(address) ?? (throw StateError(_unanswered(address)));
 
@@ -135,8 +130,14 @@ extension SessionHosts on SessionState {
     HostBackend host, {
     String? machine,
   }) async {
-    _agents.put(address, host, machine);
-    await _agents.learnEnvironment(address, host);
+    final String environment;
+    try {
+      environment = await host.environmentId();
+    } on Object {
+      host.close();
+      rethrow;
+    }
+    _agents.put(address, host, machine, environment);
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = _current;
@@ -163,7 +164,7 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> removeHost(String? address) async {
-    if (_current != null && _current!.address == address) await newSession();
+    if (_current != null && _current!.address == address) newSession();
     _agents.close(address);
     _setProblem(address, null);
     _checkoutIfIdle(address);

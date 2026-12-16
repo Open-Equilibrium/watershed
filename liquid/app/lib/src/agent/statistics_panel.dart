@@ -66,7 +66,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
   });
 
   void _ask() {
-    widget.state.thread.draft.value = askStart;
+    widget.state.composerDrafts.replace(askStart);
     widget.onAsk();
   }
 

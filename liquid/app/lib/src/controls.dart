@@ -251,11 +251,13 @@ class DangerDialog extends StatelessWidget {
     required this.title,
     required this.children,
     this.action,
+    this.onConfirm,
   });
 
   final String title;
   final List<Widget> children;
   final String? action;
+  final VoidCallback? onConfirm;
 
   static TextStyle text(BuildContext context) => TextStyle(
     color: context.ws.textMuted,
@@ -271,7 +273,10 @@ class DangerDialog extends StatelessWidget {
       if (action case final label?)
         DangerButton(
           label: label,
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () {
+            onConfirm?.call();
+            Navigator.of(context).pop(true);
+          },
         ),
     ],
     children: children,

@@ -107,6 +107,7 @@ Future<_Chat> _chat(
     )
     ..session.chosen = choiceOf('claude-opus-5-5');
   final state = SessionState(host)..clock = () => DateTime(2026, 12, 1, 10);
+  await tester.pump();
   await state.openThread('thread-scribe', root: acmeRoot);
   final kit = PageKit();
   await kit.show(

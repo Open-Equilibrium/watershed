@@ -79,6 +79,7 @@ void main() {
       ..isBuiltIn = builtIn
       ..scriptList = scripts;
     state = SessionState(project);
+    await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
@@ -341,6 +342,19 @@ void main() {
       'revert 1 files=true',
       'revert 1 files=true',
     ]);
+  });
+
+  testWidgets('Reply to this response puts the response in the composer as a '
+      'quote', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.')],
+      turns: [turnOf(1, prompt: 'Fix login')],
+    );
+    await hover(tester, find.text('Done.'));
+    await tap(tester, find.byTooltip('Reply to this response'));
+
+    expect(composerText(tester), '> Done.\n\n');
   });
 
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
@@ -2523,7 +2537,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    await state.newSession();
+    state.newSession();
     await tester.pumpAndSettle();
     state.annotate(
       BridgePreviewAnnotation(

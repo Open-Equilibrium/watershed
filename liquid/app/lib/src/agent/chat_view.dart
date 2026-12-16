@@ -1017,7 +1017,8 @@ class ItemTile extends StatelessWidget {
                   LiquidIconButton(
                     icon: LucideIcons.reply,
                     tooltip: 'Reply to this response',
-                    onPressed: () => state.thread.draft.value = _quoted(text),
+                    onPressed: () =>
+                        state.composerDrafts.replace(_quoted(text)),
                   ),
                   LiquidIconButton(
                     icon: LucideIcons.gitFork,

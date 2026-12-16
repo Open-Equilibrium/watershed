@@ -191,7 +191,7 @@ extension ThreadEvents on ThreadSession {
         return;
       case BridgeEventKind.itemCompleted:
         if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
-          unawaited(_state.agents.readChanges());
+          unawaited(readAgentChanges());
         }
         final view = _byId[event.item!.id];
         if (view != null) {

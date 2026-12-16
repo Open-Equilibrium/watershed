@@ -74,6 +74,13 @@ class ComposerDrafts extends ChangeNotifier {
 
   void write(TextEditingValue value) => _write(value);
 
+  void replace(String text) => _write(
+    TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    ),
+  );
+
   void carryFrom(DraftKey from) {
     final typed = _stored.remove(from);
     if (typed != null) merge(_key, typed.text);

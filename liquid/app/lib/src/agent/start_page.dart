@@ -165,7 +165,7 @@ class ProjectMenu extends StatelessWidget {
     builder: (context, root, _) => InkWell(
       key: const Key('start project'),
       borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      onTap: () => unawaited(pickProject(context, state)),
+      onTap: () => pickProject(context, state),
       child: _Chip(
         icon: root == null ? LucideIcons.folderOpen : LucideIcons.folder,
         label: root == null ? 'Choose project…' : projectName(root),

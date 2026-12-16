@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../agent/chat_settings.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
+import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
@@ -90,10 +91,7 @@ class SessionState {
        projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
     if (thisMac != null) {
-      _agents.put(null, thisMac, null);
-      unawaited(
-        _agents.learnEnvironment(null, thisMac).catchError((Object _) {}),
-      );
+      unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);

@@ -128,6 +128,7 @@ void main() {
         ..current = snapshotOf()
         ..chosen = choiceOf('claude-opus-5-5');
       state = SessionState(project);
+      await tester.pump();
       await state.openThread('thread-1', root: acmeRoot);
       await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
     }
@@ -285,7 +286,7 @@ void main() {
     testWidgets('files added while a new thread’s send waits stay in the start '
         'draft, and only the sent file leaves it', (tester) async {
       await show(tester);
-      await state.newSession();
+      state.newSession();
       await tester.pumpAndSettle();
       state.chooseStartRoot(acmeRoot);
       await tap(tester, find.byTooltip('Attach files'));
@@ -304,7 +305,7 @@ void main() {
         (call) => call.startsWith('start '),
       );
       expect(start, endsWith('attachments=att-1'));
-      await state.newSession();
+      state.newSession();
       await tester.pumpAndSettle();
       expect(find.text('extra.txt'), findsOneWidget);
       expect(find.text('notes.txt'), findsNothing);

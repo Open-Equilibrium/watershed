@@ -276,10 +276,7 @@ class _ChangeLine extends StatelessWidget {
                 () => unawaited(showRenameAgent(context, agents)),
               ),
             if (change.kind == BridgeAgentChangeKind.instructions)
-              action(
-                'Open',
-                () => unawaited(showEditInstructions(context, agents)),
-              ),
+              action('Open', () => showEditInstructions(context, agents)),
             if (live)
               action(
                 'Run now',

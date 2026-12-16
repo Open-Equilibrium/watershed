@@ -14,8 +14,8 @@ class ThreadSession {
 
   final SessionState _state;
   final ThreadKey? key;
-  final String? address;
-  final String? root;
+  String? address;
+  String? root;
 
   final DiffState diff;
   final status = ValueNotifier(RunStatus.idle);
@@ -26,7 +26,6 @@ class ThreadSession {
   final sessionTitle = ValueNotifier<String?>(null);
   final renaming = ValueNotifier<bool>(false);
   final sessionBuiltIn = ValueNotifier(false);
-  final draft = ValueNotifier<String?>(null);
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
   final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
@@ -47,12 +46,15 @@ class ThreadSession {
   final ValueNotifier<BridgePermissions> permissions;
   final lastVisit = ValueNotifier<int?>(null);
   late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
+  final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
+  final mentions = ValueNotifier<List<BridgeMention>>(const []);
 
   SessionBackend? _session;
   bool _left = false;
   bool _lost = false;
   StreamSubscription<BridgeEvent>? _subscription;
   final _follows = <StreamSubscription<dynamic>>[];
+  Timer? _mentionPoll;
   final _byId = <int, ItemView>{};
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
@@ -76,7 +78,13 @@ class ThreadSession {
     git.value.dispose();
   }
 
+  void locate(String? address, String root) {
+    this.address = address;
+    this.root = root;
+  }
+
   void _release() {
+    _mentionPoll?.cancel();
     unawaited(_subscription?.cancel());
     _subscription = null;
     for (final follow in _follows) {
@@ -107,6 +115,9 @@ class ThreadSession {
   bool _activate(SessionBackend next, _Opened opened, HostBackend host) {
     _session = next;
     _lost = false;
+    if (_state.agents.hostedOf(this) case final hosted?) {
+      permissions.value = hosted.agent.permissions;
+    }
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = _state.recent.value
@@ -141,12 +152,16 @@ class ThreadSession {
     unawaited(readStatistics());
     unawaited(readChanges());
     unawaited(_follow(next, host));
-    unawaited(_state.agents.attached(next.id, address));
+    unawaited(_readAgent());
     unawaited(next.visit().catchError((Object _) {}));
     return true;
   }
 
   Future<bool> attach(SessionBackend next, HostBackend host) async {
+    if (_left) {
+      next.close();
+      return false;
+    }
     final opened = await _readOpened(next);
     if (opened == null) return false;
     if (_left) {
@@ -154,6 +169,47 @@ class ThreadSession {
       return false;
     }
     return _activate(next, opened, host);
+  }
+
+  Future<void> _readAgent() async {
+    if (_state.agents.list.value.isEmpty) await _state.agents.load();
+    if (_left) return;
+    await readAgentChanges();
+    await readAgentMentions();
+  }
+
+  HostBackend _agentHost(HostAgent hosted) =>
+      _state.hostOf(hosted.address) ??
+      (throw StateError('Liquid is not connected to the agent host.'));
+
+  Future<void> readAgentChanges() async {
+    final hosted = _state.agents.hostedOf(this);
+    if (hosted == null) return;
+    try {
+      changes.value = await _agentHost(hosted).agentChanges(hosted.agent.id);
+    } on Object catch (error) {
+      _state.notify(NoticeLevel.warning, 'Could not read the agent: $error');
+    }
+  }
+
+  Future<void> readAgentMentions() async {
+    final id = session?.id;
+    final host = _state.hostOf(address);
+    if (id == null || host == null) return;
+    try {
+      final read = await host.agentMentions(id);
+      if (_left) return;
+      mentions.value = read;
+      _mentionPoll?.cancel();
+      if (read.any((mention) => !mention.answered)) {
+        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
+      }
+    } on Object catch (_) {
+      if (!_left && mentions.value.any((m) => !m.answered)) {
+        _mentionPoll?.cancel();
+        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
+      }
+    }
   }
 
   void _clear() {
