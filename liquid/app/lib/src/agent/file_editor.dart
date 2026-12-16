@@ -48,6 +48,7 @@ class _FileEditorState extends State<FileEditor> {
   late String _sent = widget.text;
   late String _seen = widget.text;
   Timer? _timer;
+  var _replaced = false;
 
   @override
   void initState() {
@@ -99,24 +100,16 @@ class _FileEditorState extends State<FileEditor> {
     _timer?.cancel();
     _timer = null;
     final text = _text.text;
-    if (text == _sent) return;
+    if (_replaced || text == _sent) return;
     _sent = text;
     unawaited(
       widget.write(text, _saved).then((result) {
+        if (result.disk != null) {
+          _replaced = true;
+          return;
+        }
         if (result.written) {
           _saved = text;
-        } else if (result.disk case final disk?) {
-          _saved = disk;
-          _sent = disk;
-          if (mounted) {
-            _seen = disk;
-            _text.value = TextEditingValue(
-              text: disk,
-              selection: TextSelection.collapsed(
-                offset: _text.selection.baseOffset.clamp(0, disk.length),
-              ),
-            );
-          }
         } else if (_sent == text) {
           _sent = _saved;
         }

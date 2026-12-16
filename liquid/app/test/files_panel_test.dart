@@ -533,6 +533,24 @@ void main() {
     },
   );
 
+  testWidgets('an edit made after the disk version is shown saves to disk', (
+    tester,
+  ) async {
+    final session = FakeSession()..files['a.dart'] = 'a\n';
+    final files = FilesController();
+    await _pump(tester, session, files, onError: (_) {});
+    files.open('a.dart');
+    await tester.pumpAndSettle();
+    session.files['a.dart'] = 'agent\n';
+    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('file editor')), 'again\n');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(session.files['a.dart'], 'again\n');
+  });
+
   testWidgets('a save queued behind a slow save is not taken for a change on '
       'disk', (tester) async {
     final session = FakeSession()..files['a.dart'] = 'a\n';
