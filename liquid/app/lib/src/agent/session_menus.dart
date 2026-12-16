@@ -174,7 +174,7 @@ Future<void> confirmDeleteSession(
 }
 
 Future<void> exportSessionRecord(SessionState state) async {
-  final folder = await state.exportRecord(
+  final folder = await state.thread.exportRecord(
     host: Platform.localHostname,
     day: _localDay(DateTime.now()),
   );

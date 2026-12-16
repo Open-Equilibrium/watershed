@@ -102,7 +102,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   void _send() {
     _advance?.cancel();
     decided(
-      () => widget.state.answer(widget.request, [
+      () => widget.state.thread.answer(widget.request, [
         for (final question in _questions)
           BridgeQuestionAnswer(
             question: question.id,
@@ -115,7 +115,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
 
   void _dismiss() {
     _advance?.cancel();
-    decided(() => widget.state.dismiss(widget.request));
+    decided(() => widget.state.thread.dismiss(widget.request));
   }
 
   @override

@@ -83,7 +83,7 @@ void main() {
     );
     expect(find.text('Automations'), findsNothing, reason: 'too long: compact');
 
-    state.automations.value = [taskOf()];
+    state.thread.automations.value = [taskOf()];
     await tester.pumpAndSettle();
     expect(find.text('Automations'), findsOneWidget);
   });

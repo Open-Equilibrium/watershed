@@ -169,7 +169,7 @@ void main() {
     await chord(tester, LogicalKeyboardKey.keyN);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    state.model.value = null;
+    state.thread.model.value = null;
     await typeInComposer(tester, 'Hello agent');
     await tap(tester, find.text('Submit message'));
     expectOne(find.text('No model is available.'));
@@ -283,7 +283,7 @@ void main() {
 
     attaching.complete();
     await tester.pumpAndSettle();
-    expect(state.threadId.value, 'thread-3');
+    expect(state.open.value?.thread, 'thread-3');
     expect(composerText(tester), 'Follow up');
   });
 
@@ -1750,7 +1750,7 @@ void main() {
   testWidgets('a review comment chip names its remove button, and its line '
       'range is not cut', (tester) async {
     await show(tester);
-    state.diff.comments.value = [
+    state.thread.diff.comments.value = [
       BridgeReviewComment(
         sectionId: 'section-1',
         sectionTitle: 'Browser',
@@ -1802,7 +1802,7 @@ void main() {
     suffix: '',
   );
 
-  AssistantCitation quote() => citedIn(state.session!.id);
+  AssistantCitation quote() => citedIn(state.thread.session!.id);
 
   Finder composerLabel() => find.descendant(
     of: find.byKey(const Key('composer')),
@@ -2096,7 +2096,7 @@ void main() {
     await typeInComposer(tester, 'Why slow?  ');
     final cite = AssistantCitation(
       environmentId: 'env',
-      threadId: state.session!.id,
+      threadId: state.thread.session!.id,
       messageId: '1',
       text: 'Use the cache',
       start: 0,
@@ -2215,7 +2215,7 @@ void main() {
       assistantCitationLink(
         AssistantCitation(
           environmentId: 'env',
-          threadId: state.session!.id,
+          threadId: state.thread.session!.id,
           messageId: '2',
           text: 'Second quote',
           start: 0,

@@ -119,16 +119,16 @@ bool _sameChip(BridgeReviewComment a, BridgeReviewComment b) =>
     a.rangeLabel == b.rangeLabel;
 
 void fillComposer(SessionState state, ComposerFill fill) {
-  final saved = state.diff.comments.value;
+  final saved = state.thread.diff.comments.value;
   final added = fill.comments
       .where((chip) => !saved.any((kept) => _sameChip(kept, chip)))
       .toList();
-  state.diff.comments.value = [
+  state.thread.diff.comments.value = [
     for (final kept in saved)
       fill.comments.where((chip) => _sameChip(kept, chip)).firstOrNull ?? kept,
     ...added,
   ];
-  if (fill.prompt.trim().isNotEmpty) state.draft.value = fill.prompt;
+  if (fill.prompt.trim().isNotEmpty) state.thread.draft.value = fill.prompt;
 }
 
 ComposerFill askPullRequest(
@@ -254,13 +254,15 @@ Future<void> fillOrCheckOut(
   String url,
   ComposerFill Function(bool inThisThread) build,
 ) async {
-  if (state.threadId.value != null) {
+  if (state.open.value != null) {
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
   }
   try {
-    final checked = await state.git.value.backend.pullRequestWorktree(url);
+    final checked = await state.thread.git.value.backend.pullRequestWorktree(
+      url,
+    );
     await state.draftFor(checked);
     fillComposer(state, build(false));
   } on Object catch (error) {
@@ -272,7 +274,7 @@ Future<void> fillOrCheckOut(
 }
 
 void askIn(SessionState state, ComposerFill fill) {
-  final inThread = state.threadId.value != null;
+  final inThread = state.open.value != null;
   fillComposer(state, fill);
   state.notify(
     NoticeLevel.info,

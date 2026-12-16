@@ -297,13 +297,13 @@ void main() {
     );
     await tap(tester, find.text('Fix'));
     expect(
-      shown.draft.value,
+      shown.thread.draft.value,
       startsWith(
         'Fix the review finding attached to this message. It is attached on '
         'the line it was written against.\nWork on its branch',
       ),
     );
-    final chips = shown.diff.comments;
+    final chips = shown.thread.diff.comments;
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
     expect(chips.value.last.text, 'ann: Rename it');
     chips.value = const [];
@@ -321,8 +321,8 @@ void main() {
     await tap(tester, find.text('Fix in a thread'));
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
     expect(shown.worktree.value, '/worktrees/pr');
-    expect(shown.draft.value, contains('Work in the prepared checkout'));
-    expect(shown.diff.comments.value, hasLength(2));
+    expect(shown.thread.draft.value, contains('Work in the prepared checkout'));
+    expect(shown.thread.diff.comments.value, hasLength(2));
   });
 
   testWidgets('your own comment is edited on the host when the host allows '
@@ -354,18 +354,18 @@ void main() {
       threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
       inThread: true,
     );
-    final chips = shown.diff.comments;
+    final chips = shown.thread.diff.comments;
     await openMore(tester);
     await tap(tester, find.text('Ask a question'));
     expect(chips.value.single.text, endsWith('unless asked to.'));
-    expect(shown.draft.value, isNull);
+    expect(shown.thread.draft.value, isNull);
     await openMore(tester);
     await tap(tester, find.text('Explain this PR'));
-    expect(shown.draft.value, 'Explain this pull request.');
+    expect(shown.thread.draft.value, 'Explain this pull request.');
     chips.value = const [];
     await openMore(tester);
     await tap(tester, find.text('Fix findings in this thread'));
-    expect(shown.draft.value, contains('verify each valid finding'));
+    expect(shown.thread.draft.value, contains('verify each valid finding'));
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
 
     git = await pump(
@@ -377,7 +377,7 @@ void main() {
     await openMore(tester);
     await tap(tester, find.text('Fix findings in a thread'));
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-    expect(shown.draft.value, contains('Failing checks:\n> lint'));
+    expect(shown.thread.draft.value, contains('Failing checks:\n> lint'));
   });
 
   BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
@@ -910,7 +910,7 @@ void main() {
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    state.git.value = GitState(git, onError: (_, _) {});
+    state.thread.git.value = GitState(git, onError: (_, _) {});
     await pumpApp(
       tester,
       Scaffold(body: PullRequestTab(state: state)),
@@ -928,13 +928,13 @@ void main() {
     await writeComment(tester, 'Rename');
     expectOne(find.text('Submit review (1)'));
 
-    final thread = state.git.value;
-    state.git.value = GitState(FakeGit(), onError: (_, _) {});
+    final thread = state.thread.git.value;
+    state.thread.git.value = GitState(FakeGit(), onError: (_, _) {});
     thread.dispose();
     await tester.pumpAndSettle();
     expectNone(find.text('Submit review (1)'));
 
-    state.git.value = GitState(git, onError: (_, _) {});
+    state.thread.git.value = GitState(git, onError: (_, _) {});
     await tester.pumpAndSettle();
     expectOne(find.text('Submit review (1)'));
     expectOne(find.text('Pending. Sent when you submit the review'));

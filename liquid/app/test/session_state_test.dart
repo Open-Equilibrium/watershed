@@ -120,7 +120,7 @@ void main() {
 
       read.complete();
       await pumpEventQueue();
-      expect(state.session, isNull);
+      expect(state.thread.session, isNull);
     });
 
     test('a question to a host that is not connected is not held and does '
@@ -161,7 +161,7 @@ void main() {
       read.complete();
       expect(await asked, isFalse);
       await pumpEventQueue();
-      expect(state.threadId.value, 'thread-3');
+      expect(state.open.value?.thread, 'thread-3');
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
@@ -170,15 +170,15 @@ void main() {
       await open();
       final renaming = Completer<void>();
       project.gates['rename'] = renaming;
-      unawaited(state.renameSession('Renamed'));
+      unawaited(state.thread.renameSession('Renamed'));
       await pumpEventQueue();
       project.session = FakeSession(id: 'thread-2')..sessionTitle = 'Ops';
       await state.openThread('thread-2', root: acmeRoot);
       await pumpEventQueue();
       renaming.complete();
       await pumpEventQueue();
-      expect(state.threadId.value, 'thread-2');
-      expect(state.sessionTitle.value, 'Ops');
+      expect(state.open.value?.thread, 'thread-2');
+      expect(state.thread.sessionTitle.value, 'Ops');
     });
 
     test('a question cancelled while its thread subscribes leaves the open '
@@ -201,7 +201,7 @@ void main() {
 
       expect(await asked, isFalse);
       await pumpEventQueue();
-      expect(state.threadId.value, 'thread-1');
+      expect(state.open.value?.thread, 'thread-1');
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
@@ -221,7 +221,7 @@ void main() {
       expect(asked, isFalse);
       await pumpEventQueue();
       expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.threadId.value, 'thread-1');
+      expect(state.open.value?.thread, 'thread-1');
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
@@ -247,10 +247,20 @@ void main() {
 
         expect(await asked, isFalse);
         await pumpEventQueue();
-        expect(state.threadId.value, 'thread-1');
+        expect(state.open.value?.thread, 'thread-1');
         expect(state.composerDrafts.composer.text, isEmpty);
       },
     );
+
+    test('a thread whose models cannot be read still opens and reports the '
+        'error', () async {
+      project.failures['providers'] = StateError('the host is busy');
+      await state.openThread('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+
+      expect(state.notice.value?.text, contains('Could not read the models'));
+      expect(state.thread.session?.id, 'thread-2');
+    });
 
     test('a thread whose title cannot be read reports the error and leaves the '
         'open thread as it was', () async {
@@ -268,7 +278,7 @@ void main() {
       expect(asked, isFalse);
       await pumpEventQueue();
       expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.threadId.value, 'thread-1');
+      expect(state.open.value?.thread, 'thread-1');
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
@@ -279,10 +289,10 @@ void main() {
       await pumpEventQueue();
       final subscribe = Completer<void>();
       project.session.gates['subscribe'] = subscribe;
-      final first = state.send('Plan the release.');
+      final first = state.thread.send('Plan the release.');
       await pumpEventQueue();
 
-      expect(await state.send('Follow up.'), isFalse);
+      expect(await state.thread.send('Follow up.'), isFalse);
       subscribe.complete();
 
       expect(await first, isTrue);
@@ -291,7 +301,7 @@ void main() {
         project.calls.where((call) => call.startsWith('start ')),
         hasLength(1),
       );
-      expect(state.threadId.value, 'thread-1');
+      expect(state.open.value?.thread, 'thread-1');
     });
 
     test(
@@ -303,7 +313,7 @@ void main() {
         await state.loadStart();
         project.openError = StateError('the host is busy');
 
-        expect(await state.send('Plan the release.'), isFalse);
+        expect(await state.thread.send('Plan the release.'), isFalse);
         expect(state.notice.value?.text, contains('the host is busy'));
         expect(threads.listSync(), isEmpty);
       },
@@ -314,7 +324,7 @@ void main() {
       () async {
         await state.loadStart();
 
-        expect(await state.send('Plan the release.'), isFalse);
+        expect(await state.thread.send('Plan the release.'), isFalse);
         expect(
           state.notice.value?.text,
           contains('no folder for a thread without a project'),
@@ -326,14 +336,15 @@ void main() {
       },
     );
 
-    test('a thread whose events cannot be subscribed reports the error and is '
-        'not left open', () async {
+    test('a thread whose events cannot be subscribed reports the error and '
+        'stays selected and empty', () async {
       project.session = UnreadableEvents(id: 'thread-2');
       await state.openThread('thread-2', root: acmeRoot);
       await pumpEventQueue();
 
       expect(state.notice.value?.text, contains('the stream is closed'));
-      expect(state.threadId.value, isNull);
+      expect(state.open.value?.thread, 'thread-2');
+      expect(state.thread.session, isNull);
     });
 
     test('a question that switched threads is not undone while the previous '
@@ -356,7 +367,7 @@ void main() {
 
       expect(await asked, isTrue);
       await pumpEventQueue();
-      expect(state.threadId.value, 'thread-2');
+      expect(state.open.value?.thread, 'thread-2');
       expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
     });
 
@@ -375,7 +386,7 @@ void main() {
       ]);
       await pumpEventQueue();
 
-      expect(state.status.value, RunStatus.idle);
+      expect(state.thread.status.value, RunStatus.idle);
     });
 
     test(
@@ -397,7 +408,10 @@ void main() {
         await pumpEventQueue();
 
         expect(
-          (state.items.value.single.text.value, state.request.value?.id),
+          (
+            state.thread.items.value.single.text.value,
+            state.thread.request.value?.id,
+          ),
           ('newer', 'a1'),
         );
       },
@@ -413,7 +427,7 @@ void main() {
         );
         await pumpEventQueue();
         var published = 0;
-        state.requests.addListener(() => published++);
+        state.thread.requests.addListener(() => published++);
 
         session.emit(textDelta(3, 'streaming'));
         await pumpEventQueue();
@@ -431,12 +445,12 @@ void main() {
       session.current = snapshotOf(requests: [approvalOf('a1')]);
       await open();
       var published = 0;
-      state.requests.addListener(() => published++);
+      state.thread.requests.addListener(() => published++);
 
       session.emit(event(BridgeEventKind.fellBehind, 1));
       await pumpEventQueue();
       expect(published, 1);
-      expect(state.requests.value.single.id, 'a1');
+      expect(state.thread.requests.value.single.id, 'a1');
     });
 
     test(
@@ -468,7 +482,7 @@ void main() {
         project.agentList = [agentOf('news-bot', thread: 'thread-1')];
         session.sessionTitle = 'Old name';
         await open();
-        expect(state.sessionTitle.value, 'Old name');
+        expect(state.thread.sessionTitle.value, 'Old name');
 
         project.agentList = [
           agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
@@ -477,7 +491,7 @@ void main() {
         session.emit(event(BridgeEventKind.fellBehind, 1));
         await pumpEventQueue();
 
-        expect(state.sessionTitle.value, 'New name');
+        expect(state.thread.sessionTitle.value, 'New name');
         expect(state.agents.list.value.single.agent.title, 'Avalon');
       },
     );
@@ -486,20 +500,20 @@ void main() {
       session.chosen = choiceOf('claude-haiku');
       await open();
       session.modelError = 'the model is gone';
-      await state.setModel(choiceOf('claude-opus-5-5'));
-      expect(state.model.value, choiceOf('claude-haiku'));
+      await state.thread.setModel(choiceOf('claude-opus-5-5'));
+      expect(state.thread.model.value, choiceOf('claude-haiku'));
       expectNotice('Could not apply the model selection: the model is gone');
       session.permissionsError = 'the agent is busy';
-      state.permissions.value = BridgePermissions.fullAccess;
+      state.thread.permissions.value = BridgePermissions.fullAccess;
 
-      await state.setPermissions(BridgePermissions.supervised);
+      await state.thread.setPermissions(BridgePermissions.supervised);
 
-      expect(state.permissions.value, BridgePermissions.fullAccess);
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
       expectNotice('Could not change the permissions: the agent is busy');
 
       session.permissionsError = null;
-      await state.setPermissions(BridgePermissions.supervised);
-      expect(state.permissions.value, BridgePermissions.supervised);
+      await state.thread.setPermissions(BridgePermissions.supervised);
+      expect(state.thread.permissions.value, BridgePermissions.supervised);
     });
   });
 
@@ -511,7 +525,7 @@ void main() {
           const ChatSettings(newThreadPermissions: BridgePermissions.auto),
         ),
       );
-      expect(fresh.permissions.value, BridgePermissions.auto);
+      expect(fresh.thread.permissions.value, BridgePermissions.auto);
     });
 
     test('an unrelated Chat setting keeps the composer choice, and a change '
@@ -520,15 +534,15 @@ void main() {
         const ChatSettings(newThreadPermissions: BridgePermissions.fullAccess),
       );
       final composer = SessionState(project, chatSettings: chat);
-      await composer.setPermissions(BridgePermissions.supervised);
+      await composer.thread.setPermissions(BridgePermissions.supervised);
 
       chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
-      expect(composer.permissions.value, BridgePermissions.supervised);
+      expect(composer.thread.permissions.value, BridgePermissions.supervised);
 
       chat.value = chat.value.copyWith(
         newThreadPermissions: () => BridgePermissions.auto,
       );
-      expect(composer.permissions.value, BridgePermissions.auto);
+      expect(composer.thread.permissions.value, BridgePermissions.auto);
     });
   });
 
@@ -554,15 +568,15 @@ void main() {
         ChatSettings(newThreadModel: choiceOf('claude-haiku')),
       );
       final composer = await composerWith(chat);
-      await composer.setModel(choiceOf('claude-opus-5-5'));
+      await composer.thread.setModel(choiceOf('claude-opus-5-5'));
 
       chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
-      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
 
       chat.value = chat.value.copyWith(
         newThreadModel: () => choiceOf('claude-sonnet'),
       );
-      expect(composer.model.value, choiceOf('claude-sonnet'));
+      expect(composer.thread.model.value, choiceOf('claude-sonnet'));
     });
 
     test('clearing the model setting recomputes the host default at once, '
@@ -573,10 +587,10 @@ void main() {
       final composer = await composerWith(chat);
 
       chat.value = chat.value.copyWith(newThreadModel: () => null);
-      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
 
       await composer.newSession();
-      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
     });
 
     test('a saved model is applied only while an available provider still '
@@ -620,7 +634,7 @@ void main() {
           ),
         );
         await composer.loadStart();
-        expect(composer.model.value, expected);
+        expect(composer.thread.model.value, expected);
       }
     });
   });
@@ -638,7 +652,7 @@ void main() {
       await pumpEventQueue();
 
       expect(studio.calls, contains('open studio-thread'));
-      expect(state.session, same(studioSession));
+      expect(state.thread.session, same(studioSession));
     });
 
     test(
@@ -666,7 +680,7 @@ void main() {
         await state.openSource('studio-thread', environment: 'studio-env');
         await pumpEventQueue();
 
-        expect(state.session, same(studioSession));
+        expect(state.thread.session, same(studioSession));
       },
     );
 
@@ -685,7 +699,7 @@ void main() {
       await state.openSource('studio-thread', environment: 'studio-env');
       await pumpEventQueue();
 
-      expect(state.session, same(studioSession));
+      expect(state.thread.session, same(studioSession));
       expect(state.notice.value, isNull);
     });
 
@@ -705,7 +719,7 @@ void main() {
       await state.openSource('studio-thread', environment: 'studio-env');
       await pumpEventQueue();
 
-      expect(state.session, same(studioSession));
+      expect(state.thread.session, same(studioSession));
     });
 
     test('a citation whose thread lookup finishes after a newer selection '
@@ -728,7 +742,36 @@ void main() {
       await cited;
       await pumpEventQueue();
 
-      expect(state.session?.id, 'thread-2');
+      expect(state.thread.session?.id, 'thread-2');
+    });
+  });
+
+  group('the status notices and favorite models', () {
+    test('clearing the notices empties the status bar at once', () async {
+      await state.loadStart();
+      state.notify(NoticeLevel.error, 'first');
+      state.notify(NoticeLevel.warning, 'second');
+
+      state.clearNotices();
+
+      expect(state.notice.value, isNull);
+      expect(state.notices.value, isEmpty);
+    });
+
+    test('starring a model saves it on the host, and starring it again '
+        'removes it', () async {
+      await open();
+      const opus = BridgeModelFavorite(
+        provider: 'anthropic',
+        model: 'claude-opus-5-5',
+      );
+
+      await state.toggleFavorite(opus);
+      expect(project.favoriteList, [opus]);
+
+      await state.toggleFavorite(opus);
+      expect(state.favorites.value, isEmpty);
+      expect(project.favoriteList, isEmpty);
     });
   });
 
@@ -764,19 +807,21 @@ void main() {
     test('the Uncommitted scope re-reads when the status changes', () async {
       await open();
       session.gitBackend.changes = [fileOf('a.dart')];
-      await state.showTurns(const UncommittedChanges());
-      expect(state.diff.changed.value?.map((file) => file.path), ['a.dart']);
+      await state.thread.showTurns(const UncommittedChanges());
+      expect(state.thread.diff.changed.value?.map((file) => file.path), [
+        'a.dart',
+      ]);
 
       session.gitBackend.changes = [fileOf('a.dart'), fileOf('b.dart')];
       session.gitBackend.change(gitStatusOf(changes: [fileOf('b.dart')]));
       await pumpEventQueue();
 
-      expect(state.diff.changed.value?.map((file) => file.path), [
+      expect(state.thread.diff.changed.value?.map((file) => file.path), [
         'a.dart',
         'b.dart',
       ]);
       session.gitBackend.patches['a.dart'] = '+uncommitted';
-      expect(await state.patch('a.dart'), '+uncommitted');
+      expect(await state.thread.patch('a.dart'), '+uncommitted');
     });
   });
 }

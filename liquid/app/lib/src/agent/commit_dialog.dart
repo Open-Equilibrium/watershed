@@ -10,7 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 Future<void> showCommitDialog(BuildContext context, SessionState state) {
-  final git = state.git.value;
+  final git = state.thread.git.value;
   return showDialog<void>(
     context: context,
     builder: (_) => _CommitDialog(git: git),

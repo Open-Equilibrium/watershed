@@ -84,7 +84,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   BridgeIssueRef get _reference => _detail.summary.reference;
 
-  GitBackend get _git => widget.state.git.value.backend;
+  GitBackend get _git => widget.state.thread.git.value.backend;
 
   @override
   void initState() {

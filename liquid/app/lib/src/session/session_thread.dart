@@ -1,0 +1,272 @@
+part of 'session_state.dart';
+
+typedef _Opened = ({
+  BridgeSubscription subscribed,
+  String title,
+  bool builtIn,
+  BridgeModelChoice? chosen,
+});
+
+class ThreadSession {
+  ThreadSession._(this._state, this.key, this.address, this.root)
+    : diff = DiffState(hideWhitespace: _state.hideWhitespace),
+      permissions = ValueNotifier(_state.defaultPermissions);
+
+  final SessionState _state;
+  final ThreadKey? key;
+  final String? address;
+  final String? root;
+
+  final DiffState diff;
+  final status = ValueNotifier(RunStatus.idle);
+  final items = ValueNotifier<List<ItemView>>(const []);
+  final readingChat = ValueNotifier(false);
+  final request = ValueNotifier<BridgeRequest?>(null);
+  final requests = ValueNotifier<List<BridgeRequest>>(const []);
+  final sessionTitle = ValueNotifier<String?>(null);
+  final renaming = ValueNotifier<bool>(false);
+  final sessionBuiltIn = ValueNotifier(false);
+  final draft = ValueNotifier<String?>(null);
+  final queued = ValueNotifier<List<BridgeTurn>>(const []);
+  final savingQueued = ValueNotifier<Set<int>>(const {});
+  final turns = ValueNotifier<List<BridgeTurn>>(const []);
+  final statistics = ValueNotifier<BridgeStatistics?>(null);
+  final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
+  final contextWindow = ValueNotifier<BridgeContext?>(null);
+  final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
+  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
+  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
+  final automations = ValueNotifier<List<BridgeAutomation>>(const []);
+  final lineage = ValueNotifier<BridgeLineage?>(null);
+  final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final hostName = ValueNotifier<String?>(null);
+  final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
+  final totals = ValueNotifier(const SessionTotals());
+  final handoff = ValueNotifier<BridgeHandoff?>(null);
+  final model = ValueNotifier<BridgeModelChoice?>(null);
+  final ValueNotifier<BridgePermissions> permissions;
+  final lastVisit = ValueNotifier<int?>(null);
+  late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
+
+  SessionBackend? _session;
+  bool _left = false;
+  bool _lost = false;
+  StreamSubscription<BridgeEvent>? _subscription;
+  final _follows = <StreamSubscription<dynamic>>[];
+  final _byId = <int, ItemView>{};
+  final _requestsById = <String, BridgeRequest>{};
+  List<BridgeEvent>? _held;
+  int _sequence = 0;
+  int _applied = 0;
+  int _confirmed = 0;
+  bool _confirming = false;
+  int _turnReads = 0;
+  int _titleReads = 0;
+  int _reloads = 0;
+
+  SessionBackend? get session => _session;
+
+  void leave() {
+    _left = true;
+    _release();
+  }
+
+  void dispose() {
+    leave();
+    git.value.dispose();
+  }
+
+  void _release() {
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    for (final follow in _follows) {
+      unawaited(follow.cancel());
+    }
+    _follows.clear();
+    _session?.close();
+    _session = null;
+  }
+
+  Future<_Opened?> _readOpened(SessionBackend next) async {
+    try {
+      return (
+        subscribed: await next.subscribe(),
+        title: await next.title(),
+        builtIn: await next.builtIn(),
+        chosen: await next.model(),
+      );
+    } on Object catch (error) {
+      next.close();
+      if (!_left) {
+        _state.notify(NoticeLevel.error, 'Could not open the thread: $error');
+      }
+      return null;
+    }
+  }
+
+  bool _activate(SessionBackend next, _Opened opened, HostBackend host) {
+    _session = next;
+    _lost = false;
+    _state._updateSessionProblem();
+    readingChat.value = true;
+    lastVisit.value = _state.recent.value
+        .where((listed) => listed.thread.id == next.id)
+        .firstOrNull
+        ?.thread
+        .visitedMs;
+    sessionTitle.value = opened.title;
+    sessionBuiltIn.value = opened.builtIn;
+    if (opened.chosen != null) model.value = opened.chosen;
+    try {
+      _setGit(next.git());
+      _restore(opened.subscribed.snapshot);
+      _subscription = next
+          .events(opened.subscribed.id)
+          .listen(
+            _receive,
+            onError: (Object error) {
+              if (_left) return;
+              _lost = true;
+              _state.failHost(address, hostProblem(address, error));
+            },
+          );
+    } on Object catch (error) {
+      _release();
+      _clear();
+      if (!_left) {
+        _state.notify(NoticeLevel.error, 'Could not open the thread: $error');
+      }
+      return false;
+    }
+    unawaited(readStatistics());
+    unawaited(readChanges());
+    unawaited(_follow(next, host));
+    unawaited(_state.agents.attached(next.id, address));
+    unawaited(next.visit().catchError((Object _) {}));
+    return true;
+  }
+
+  Future<bool> attach(SessionBackend next, HostBackend host) async {
+    final opened = await _readOpened(next);
+    if (opened == null) return false;
+    if (_left) {
+      next.close();
+      return false;
+    }
+    return _activate(next, opened, host);
+  }
+
+  void _clear() {
+    items.value = const [];
+    requests.value = const [];
+    request.value = null;
+    queued.value = const [];
+    turns.value = const [];
+    runningInstances.value = const [];
+    status.value = RunStatus.idle;
+  }
+
+  Future<void> _follow(SessionBackend next, HostBackend host) async {
+    await Future.wait([
+      _watch(
+        'the servers',
+        next.servers,
+        next.serverChanges,
+        (value) => servers.value = value,
+      ),
+      _read(
+        'the repositories',
+        next.repositories,
+        (value) => repositories.value = value,
+      ),
+      _read(
+        'the project scripts',
+        next.projectScripts,
+        (value) => projectScripts.value = value,
+      ),
+      _watch(
+        'the scheduled tasks',
+        next.automations,
+        next.automationChanges,
+        (value) => automations.value = value,
+      ),
+      _watch(
+        'the related threads',
+        next.lineage,
+        next.lineageChanges,
+        (value) => lineage.value = value,
+      ),
+      _read(
+        'the models',
+        host.providers,
+        (value) => _state.providers.value = value,
+      ),
+      _read(
+        'the favorite models',
+        host.favorites,
+        (value) => _state.favorites.value = value,
+      ),
+      _read('the host name', host.environmentName, (value) {
+        hostName.value = value;
+      }),
+    ]);
+  }
+
+  Future<void> _watch<T>(
+    String what,
+    Future<T> Function() read,
+    Stream<T> Function() changes,
+    void Function(T value) set,
+  ) => _read(what, read, (value) {
+    set(value);
+    _follows.add(
+      changes().listen(
+        set,
+        onError: (Object error) {
+          if (!_left) {
+            _state.notify(
+              NoticeLevel.warning,
+              'Could not follow $what: $error',
+            );
+          }
+        },
+      ),
+    );
+  });
+
+  Future<void> _read<T>(
+    String what,
+    Future<T> Function() read,
+    void Function(T value) set,
+  ) async {
+    try {
+      final value = await read();
+      if (!_left) set(value);
+    } on Object catch (error) {
+      if (!_left) {
+        _state.notify(NoticeLevel.warning, 'Could not read $what: $error');
+      }
+    }
+  }
+
+  void _setGit(GitBackend backend) {
+    final previous = git.value;
+    git.value = _gitFor(backend);
+    previous.dispose();
+  }
+
+  GitState _gitFor(GitBackend backend) {
+    final state = GitState(
+      backend,
+      onError: (title, message) =>
+          _state.notify(NoticeLevel.error, '$title: $message'),
+    );
+    state.status.addListener(() {
+      final scope = diff.scope.value;
+      if (scope is UncommittedChanges || scope is BranchChanges) {
+        unawaited(readChanges());
+      }
+    });
+    return state;
+  }
+}

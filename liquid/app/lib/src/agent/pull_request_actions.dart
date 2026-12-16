@@ -142,7 +142,7 @@ String pullRequestActionFailed(String action, String singular) =>
     };
 
 Terminology pullRequestTerms(SessionState state) {
-  final status = state.git.value.status.value;
+  final status = state.thread.git.value.status.value;
   return status == null
       ? (singular: 'pull request', short: 'PR')
       : terminologyFor(status);
@@ -157,7 +157,7 @@ Future<void> runPullRequestActionFor(
   String? updateMethod,
   String? shownHead,
 }) async {
-  final git = state.git.value;
+  final git = state.thread.git.value;
   final singular = pullRequestTerms(state).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
   try {
@@ -312,7 +312,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         _can('enable-auto-merge');
     final methods =
         mergeable && _can('merge') && detail.mergeMethods.length > 1;
-    final inThread = widget.state.threadId.value != null;
+    final inThread = widget.state.open.value != null;
     final findings =
         openFindings(widget.threads).isNotEmpty ||
         failingChecks(detail).isNotEmpty ||

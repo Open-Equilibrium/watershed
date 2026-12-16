@@ -17,7 +17,7 @@ class ChangesRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.git,
+    valueListenable: state.thread.git,
     builder: (context, git, _) => ValueListenableBuilder<BridgeGitStatus?>(
       valueListenable: git.status,
       builder: (context, status, _) {

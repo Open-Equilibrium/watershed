@@ -22,7 +22,7 @@ class HostAgent {
 
 const mentionPoll = Duration(seconds: 2);
 
-typedef ComposeAttempt = ({int navigations, int left});
+typedef ComposeAttempt = ({ThreadSession thread, int left});
 
 class AgentsState {
   AgentsState(this._state);
@@ -41,7 +41,7 @@ class AgentsState {
 
   bool get earlier {
     final agent = open.value?.agent;
-    return agent != null && _state.session?.id != agent.thread;
+    return agent != null && _state.thread.session?.id != agent.thread;
   }
 
   Set<String> get threads => {
@@ -78,7 +78,7 @@ class AgentsState {
     }
     if (loading != _loads) return;
     list.value = found;
-    open.value = ofThread(_state.session?.id, _state.sessionAddress);
+    open.value = ofThread(_state.thread.session?.id, _state.thread.address);
   }
 
   Future<void> show(HostAgent hosted, [String? thread]) => _state.openThread(
@@ -97,12 +97,12 @@ class AgentsState {
 
   Future<void> compose() async {
     if (composing.value) return;
-    final thread = _state.session?.id;
-    final root = _state.sessionRoot;
+    final thread = _state.thread.session?.id;
+    final root = _state.thread.root;
     _composeFrom = thread;
     _back = thread == null || root == null
         ? null
-        : (thread: thread, address: _state.sessionAddress, root: root);
+        : (thread: thread, address: _state.thread.address, root: root);
     await _state.newSession();
     composing.value = true;
   }
@@ -117,17 +117,16 @@ class AgentsState {
     }
   }
 
-  ComposeAttempt get composeAttempt =>
-      (navigations: _state.navigations, left: _leftCompose);
+  ComposeAttempt get composeAttempt => (thread: _state.thread, left: _leftCompose);
 
   Future<bool> start(String request) async {
-    final model = _state.model.value;
+    final model = _state.thread.model.value;
     if (model == null) {
       _state.notify(NoticeLevel.error, 'No model is available.');
       return false;
     }
     final attempt = composeAttempt;
-    final mode = _state.permissions.value;
+    final mode = _state.thread.permissions.value;
     final project = _state.startRoot.value != null;
     _creating = true;
     try {
@@ -161,7 +160,7 @@ class AgentsState {
     composing.value = false;
     _poll?.cancel();
     if (list.value.isEmpty) await load();
-    if (_state.session?.id != thread || _state.sessionAddress != address) {
+    if (_state.thread.session?.id != thread || _state.thread.address != address) {
       return;
     }
     final hosted = ofThread(thread, address);
@@ -203,19 +202,19 @@ class AgentsState {
   }
 
   Future<void> readMentions() async {
-    final thread = _state.session?.id;
-    final host = _state.hostOf(_state.sessionAddress);
+    final thread = _state.thread.session?.id;
+    final host = _state.hostOf(_state.thread.address);
     if (thread == null || host == null) return;
     try {
       final read = await host.agentMentions(thread);
-      if (_state.session?.id != thread) return;
+      if (_state.thread.session?.id != thread) return;
       mentions.value = read;
       _poll?.cancel();
       if (read.any((mention) => !mention.answered)) {
         _poll = Timer(mentionPoll, () => unawaited(readMentions()));
       }
     } on Object catch (_) {
-      if (_state.session?.id == thread &&
+      if (_state.thread.session?.id == thread &&
           mentions.value.any((m) => !m.answered)) {
         _poll?.cancel();
         _poll = Timer(mentionPoll, () => unawaited(readMentions()));
@@ -227,8 +226,8 @@ class AgentsState {
     final match = RegExp(r'^@([a-z][a-z0-9-]*)\s+(\S[\s\S]*)$')
         .firstMatch(text);
     if (match == null) return null;
-    final hosted = named(match.group(1)!, _state.sessionAddress);
-    if (hosted == null || hosted.agent.threads.contains(_state.session?.id)) {
+    final hosted = named(match.group(1)!, _state.thread.address);
+    if (hosted == null || hosted.agent.threads.contains(_state.thread.session?.id)) {
       return null;
     }
     return (hosted, match.group(2)!.trim());
@@ -238,8 +237,8 @@ class AgentsState {
 
   Future<bool> mention(String text) async {
     final found = _mentioned(text);
-    final thread = _state.session?.id;
-    final root = _state.sessionRoot;
+    final thread = _state.thread.session?.id;
+    final root = _state.thread.root;
     if (found == null || thread == null || root == null) return false;
     final (hosted, said) = found;
     try {

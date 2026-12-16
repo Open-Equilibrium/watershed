@@ -19,7 +19,7 @@ class EnvironmentRow extends StatelessWidget {
     builder: (context, threads, _) {
       final ws = context.ws;
       final listed = threads
-          .where((listed) => listed.thread.id == state.session?.id)
+          .where((listed) => listed.thread.id == state.thread.session?.id)
           .firstOrNull;
       final worktree = listed?.thread.worktree;
       final path = worktree ?? listed?.root;

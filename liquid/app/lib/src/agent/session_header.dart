@@ -31,9 +31,9 @@ class SessionHeader extends StatelessWidget {
   final VoidCallback onDetails;
 
   String get _project {
-    final root = state.session == null
+    final root = state.thread.session == null
         ? state.startRoot.value
-        : state.sessionRoot;
+        : state.thread.root;
     return root == null || state.isNoProjectRoot(root)
         ? 'No project'
         : projectName(root);
@@ -72,7 +72,7 @@ class SessionHeader extends StatelessWidget {
                   child: ListenableBuilder(
                     listenable: Listenable.merge([
                       state.startRoot,
-                      state.sessionTitle,
+                      state.thread.sessionTitle,
                     ]),
                     builder: (context, _) => Text(
                       _project,
@@ -92,6 +92,7 @@ class SessionHeader extends StatelessWidget {
                 ),
                 Flexible(
                   child: SessionTitle(
+                    key: ObjectKey(state.thread),
                     state: state,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
@@ -103,14 +104,15 @@ class SessionHeader extends StatelessWidget {
                   entries: (choose) => [
                     MenuRow(
                       label: 'Rename thread',
-                      onTap: () => choose(() => state.renaming.value = true),
+                      onTap: () =>
+                          choose(() => state.thread.renaming.value = true),
                     ),
                     MenuRow(
                       label: 'Copy thread ID',
                       onTap: () => choose(
                         () => unawaited(
                           Clipboard.setData(
-                            ClipboardData(text: state.session?.id ?? ''),
+                            ClipboardData(text: state.thread.session?.id ?? ''),
                           ),
                         ),
                       ),
@@ -120,8 +122,8 @@ class SessionHeader extends StatelessWidget {
                 ),
                 Flexible(
                   child: ListenableBuilder(
-                    listenable: state.sessionBuiltIn,
-                    builder: (context, _) => state.sessionBuiltIn.value
+                    listenable: state.thread.sessionBuiltIn,
+                    builder: (context, _) => state.thread.sessionBuiltIn.value
                         ? chip('Liquid AI')
                         : const SizedBox.shrink(),
                   ),

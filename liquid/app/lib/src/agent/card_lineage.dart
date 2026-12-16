@@ -218,7 +218,7 @@ class _LineageRow extends StatelessWidget {
               tooltip: _mergeTip(lineage),
               semanticsLabel: _mergeLabel(lineage),
               onPressed: lineage.canMerge
-                  ? () => unawaited(state.mergeBack())
+                  ? () => unawaited(state.thread.mergeBack())
                   : null,
               disabledReason: _mergeTip(lineage),
             ),
@@ -227,7 +227,7 @@ class _LineageRow extends StatelessWidget {
               icon: LucideIcons.square,
               tooltip: 'Stop subagent',
               semanticsLabel: 'Stop subagent ${row.title}',
-              onPressed: () => unawaited(state.stopSubagent(stop)),
+              onPressed: () => unawaited(state.thread.stopSubagent(stop)),
             ),
         ],
       ),
@@ -292,7 +292,7 @@ class _MoreMenu extends StatelessWidget {
   Widget build(BuildContext context) => MenuButton<bool>(
     tooltip: 'More actions',
     icon: LucideIcons.ellipsis,
-    onSelected: (_) => unawaited(state.disconnect()),
+    onSelected: (_) => unawaited(state.thread.disconnect()),
     entries: (choose) => [
       MenuRow(
         icon: LucideIcons.unplug,

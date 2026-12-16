@@ -59,7 +59,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
         pending.isNotEmpty || _verdict != BridgeReviewVerdict.comment;
     if (_busy || (body.isEmpty && !review)) return;
     final PullRequestComposer(:state, :number, :url, :onSent) = widget;
-    final git = state.git.value;
+    final git = state.thread.git.value;
     setState(() => _busy = true);
     try {
       if (!review) {

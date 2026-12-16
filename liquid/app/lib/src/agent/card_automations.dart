@@ -178,7 +178,7 @@ class _AutomationRow extends StatelessWidget {
             semanticsLabel: 'Run ${task.title} now',
             onPressed: running
                 ? null
-                : () => unawaited(state.runAutomation(task.id)),
+                : () => unawaited(state.thread.runAutomation(task.id)),
             disabledReason: 'Already running',
           ),
         SizedBox(
@@ -192,7 +192,7 @@ class _AutomationRow extends StatelessWidget {
               child: Switch(
                 value: task.enabled,
                 onChanged: (on) =>
-                    unawaited(state.setAutomationEnabled(task.id, on)),
+                    unawaited(state.thread.setAutomationEnabled(task.id, on)),
               ),
             ),
           ),

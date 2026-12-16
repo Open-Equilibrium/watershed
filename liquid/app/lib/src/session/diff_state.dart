@@ -5,6 +5,8 @@ import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 
 class DiffState {
+  DiffState({required this.hideWhitespace});
+
   final comments = ValueNotifier<List<BridgeReviewComment>>(const []);
 
   final scope = ValueNotifier<DiffScope>(const LatestTurn());
@@ -12,7 +14,7 @@ class DiffState {
   final shownScope = ValueNotifier<DiffScope>(const LatestTurn());
   final changed = ValueNotifier<List<BridgeFileChange>?>(null);
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
-  final hideWhitespace = ValueNotifier(false);
+  final ValueNotifier<bool> hideWhitespace;
 
   final baseRef = ValueNotifier<String?>(null);
 

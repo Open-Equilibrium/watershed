@@ -256,7 +256,7 @@ void main() {
       'checks nothing out', (tester) async {
     final git = _ScriptedGit(status: gitStatusOf());
     final state = await pumpCheckout(tester, git, reference: '42');
-    state.status.value = RunStatus.running;
+    state.thread.status.value = RunStatus.running;
     await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
     expect(git.calls, ['resolve 42']);
   });
@@ -276,10 +276,10 @@ void main() {
       expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
       expect(
         (
-          state.session,
+          state.thread.session,
           state.worktree.value,
           state.newWorktree.value,
-          state.draft.value,
+          state.thread.draft.value,
         ),
         (null, '/worktrees/pr', false, 'Fix the checks'),
       );

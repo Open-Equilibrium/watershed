@@ -60,13 +60,13 @@ class ComposerChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.model,
+      state.thread.model,
       state.providers,
       state.favorites,
-      state.permissions,
+      state.thread.permissions,
     ]),
     builder: (context, _) {
-      final permissions = state.permissions.value;
+      final permissions = state.thread.permissions.value;
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -77,11 +77,12 @@ class ComposerChips extends StatelessWidget {
               child: ModelMenu(
                 providers: state.providers.value,
                 favorites: state.favorites.value,
-                choice: state.model.value,
-                onChanged: (next) => unawaited(state.setModel(next)),
+                choice: state.thread.model.value,
+                onChanged: (next) => unawaited(state.thread.setModel(next)),
                 onFavorite: (model) => unawaited(state.toggleFavorite(model)),
                 permissions: permissions,
-                onPermissions: (next) => unawaited(state.setPermissions(next)),
+                onPermissions: (next) =>
+                    unawaited(state.thread.setPermissions(next)),
               ),
             ),
             if (permissions != state.defaultPermissions)
@@ -89,7 +90,8 @@ class ComposerChips extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: _maxChipWidth),
                 child: PermissionsMenu(
                   value: permissions,
-                  onChanged: (next) => unawaited(state.setPermissions(next)),
+                  onChanged: (next) =>
+                      unawaited(state.thread.setPermissions(next)),
                 ),
               ),
           ],
@@ -232,7 +234,7 @@ class _BasePickerState extends State<_BasePicker> {
     final state = widget.state;
     final BridgeRefs refs;
     try {
-      refs = await state.git.value.backend.refs('', limit: 200);
+      refs = await state.thread.git.value.backend.refs('', limit: 200);
     } on Object catch (error) {
       state.notify(NoticeLevel.error, 'Could not read the branches: $error');
       return;

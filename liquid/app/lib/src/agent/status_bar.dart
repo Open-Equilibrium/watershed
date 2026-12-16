@@ -42,7 +42,7 @@ class _StatusBarState extends State<StatusBar> {
   @override
   void initState() {
     super.initState();
-    widget.state.request.addListener(_asked);
+    widget.state.thread.request.addListener(_asked);
     widget.state.notice.addListener(_noticed);
   }
 
@@ -50,7 +50,7 @@ class _StatusBarState extends State<StatusBar> {
   void dispose() {
     _fade?.cancel();
     widget.state.notice.removeListener(_noticed);
-    widget.state.request.removeListener(_asked);
+    widget.state.thread.request.removeListener(_asked);
     _listFocus.dispose();
     super.dispose();
   }
@@ -63,7 +63,7 @@ class _StatusBarState extends State<StatusBar> {
   }
 
   void _asked() {
-    if (widget.state.request.value != null) _list.hide();
+    if (widget.state.thread.request.value != null) _list.hide();
   }
 
   @override
@@ -83,14 +83,17 @@ class _StatusBarState extends State<StatusBar> {
       ),
       child: ListenableBuilder(
         listenable: Listenable.merge([
-          state.status,
-          state.totals,
+          state.thread.status,
+          state.thread.totals,
           state.notice,
           state.notices,
         ]),
         builder: (context, _) {
-          final (label, color) = statusLabel(context, state.status.value);
-          final totals = state.totals.value;
+          final (label, color) = statusLabel(
+            context,
+            state.thread.status.value,
+          );
+          final totals = state.thread.totals.value;
           final notice = state.notice.value;
           final more = state.notices.value.length - 1;
           return Row(

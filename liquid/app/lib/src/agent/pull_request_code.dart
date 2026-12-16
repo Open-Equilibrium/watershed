@@ -146,7 +146,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       _whitespaceChoice ?? widget.settings.value.hideWhitespace;
   bool get _wrap => _wrapChoice ?? widget.settings.value.wordWrap;
 
-  GitState get _git => widget.state.git.value;
+  GitState get _git => widget.state.thread.git.value;
 
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.url] ?? const [];
