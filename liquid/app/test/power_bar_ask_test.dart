@@ -221,6 +221,35 @@ void main() {
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 
+  testWidgets('editing the query while an Ask waits cancels it, so the bar '
+      'keeps the revised text and the thread does not open', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: bar(), matching: find.byType(TextField)),
+      '>ask mu, and what is due',
+    );
+    await tester.pumpAndSettle();
+
+    host.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu, and what is due',
+    );
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
   testWidgets('a Power Bar question whose agent cannot name its environment '
       'keeps the bar with its text and reports the error', (tester) async {
     final (kit, _, host) = await show(tester);

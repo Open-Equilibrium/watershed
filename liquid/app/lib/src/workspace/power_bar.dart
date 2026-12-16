@@ -50,6 +50,9 @@ typedef AskAgent = ({
 });
 
 class _Ask {
+  _Ask(this.query);
+
+  final String query;
   var current = true;
 
   void cancel() => current = false;
@@ -112,6 +115,7 @@ class _PowerBarState extends State<PowerBar> {
   void _typed() {
     setState(() => _chosen = 0);
     final typed = _text.text;
+    if (_asking case final ask? when ask.query != typed) ask.cancel();
     _settle?.cancel();
     if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
@@ -356,7 +360,7 @@ class _PowerBarState extends State<PowerBar> {
 
   Future<void> _send(AskAgent agent, String text) async {
     _asking?.cancel();
-    final ask = _asking = _Ask();
+    final ask = _asking = _Ask(_text.text);
     try {
       final asked = await agent.ask(text, () => ask.current);
       if (asked && ask.current && mounted) widget.onClose();
