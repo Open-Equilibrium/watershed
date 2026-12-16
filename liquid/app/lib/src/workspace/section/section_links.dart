@@ -67,24 +67,36 @@ abstract final class Links {
   };
 }
 
-typedef LinkChoice = ({String title, String url});
+typedef LinkChoice = ({String title, String url, Object? request});
 
 Future<LinkChoice?> showLinkDialog(
   BuildContext context, {
   String? title,
   String url = '',
   Object? request,
+  Object Function()? beginRequest,
 }) => showDialog<LinkChoice>(
   context: context,
-  builder: (_) => _LinkDialog(title: title, url: url, request: request),
+  builder: (_) => _LinkDialog(
+    title: title,
+    url: url,
+    request: request,
+    beginRequest: beginRequest,
+  ),
 );
 
 class _LinkDialog extends StatefulWidget {
-  const _LinkDialog({required this.title, required this.url, this.request});
+  const _LinkDialog({
+    required this.title,
+    required this.url,
+    this.request,
+    this.beginRequest,
+  });
 
   final String? title;
   final String url;
   final Object? request;
+  final Object Function()? beginRequest;
 
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
@@ -122,8 +134,11 @@ class _LinkDialogState extends State<_LinkDialog> {
       return;
     }
     final title = _title.text.trim();
-    Navigator.of(context)
-        .pop((title: title.isEmpty ? (widget.title ?? '') : title, url: url));
+    Navigator.of(context).pop((
+      title: title.isEmpty ? (widget.title ?? '') : title,
+      url: url,
+      request: widget.beginRequest?.call(),
+    ));
   }
 
   @override
@@ -138,8 +153,11 @@ class _LinkDialogState extends State<_LinkDialog> {
       if (!_adding)
         SecondaryButton(
           label: 'Remove link',
-          onPressed: () =>
-              Navigator.of(context).pop((title: widget.title ?? '', url: '')),
+          onPressed: () => Navigator.of(context).pop((
+            title: widget.title ?? '',
+            url: '',
+            request: widget.beginRequest?.call(),
+          )),
         ),
     ],
     children: [

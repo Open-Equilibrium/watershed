@@ -615,6 +615,7 @@ class SectionEditorState extends State<SectionEditor>
       title: run == null ? null : para!.text.substring(run.start, run.end),
       url: run?.url ?? '',
       request: request,
+      beginRequest: widget.beginRequest,
     );
     if (choice == null || !mounted) return;
     final span = kept == null ? null : _resolve(kept);
@@ -624,16 +625,17 @@ class SectionEditorState extends State<SectionEditor>
       );
     }
     if (run != null && span != null) {
-      return setLink((
+      setLink((
         para: span.$1.para,
         start: span.$1.offset,
         end: span.$2.offset,
         url: run.url,
       ), choice);
+    } else {
+      select(span?.$1 ?? a, span?.$2 ?? b);
+      pasteLink(choice.url);
     }
-    select(span?.$1 ?? a, span?.$2 ?? b);
-    pasteLink(choice.url);
-    focusAfterWait(request, focus);
+    focusAfterWait(choice.request, focus);
   }
 
   void hoverLink(LinkRun run, Rect rect) {
