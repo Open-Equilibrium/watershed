@@ -11,18 +11,7 @@ async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange 
 async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_context_fills() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
-    let created = host
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo.to_string_lossy().into_owned(),
-            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
     host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
         .await
         .unwrap();
@@ -263,18 +252,7 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
 async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
-    let created = host
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo.to_string_lossy().into_owned(),
-            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
     let project = host.project(&repo).await.unwrap();
     let thread = project.open(&created.thread).await.unwrap();
     wait(&thread, completed(1)).await;
@@ -320,17 +298,7 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
 async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_something() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
-    host.agent_create(NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    })
-    .await
-    .unwrap();
+    host.agent_create(news_bot(&repo)).await.unwrap();
     let before = host.agent_instructions("news-bot").await.unwrap();
     let rejected = host
         .agent_update(
@@ -387,17 +355,7 @@ async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     let mut announcements = host.agent_announcements().await.unwrap();
-    host.agent_create(NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    })
-    .await
-    .unwrap();
+    host.agent_create(news_bot(&repo)).await.unwrap();
     tokio::time::timeout(Duration::from_secs(60), announcements.recv())
         .await
         .expect("the created agent is announced")

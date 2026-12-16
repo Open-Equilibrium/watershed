@@ -20,20 +20,7 @@ async fn linked_repos() -> (tempdir::Dir, PathBuf, PathBuf, Hosts, String) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_departs() {
     let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
-    let created = link
-        .a
-        .1
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo_a.to_string_lossy().into_owned(),
-            model: start("", worktree(), Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
+    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let project_a = link.a.1.project(&repo_a).await.unwrap();
     let project_b = link.b.1.project(&repo_b).await.unwrap();
     let thread = project_a.open(&created.thread).await.unwrap();
@@ -379,20 +366,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
 #[tokio::test(flavor = "multi_thread")]
 async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joins() {
     let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
-    let created = link
-        .a
-        .1
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo_a.to_string_lossy().into_owned(),
-            model: start("", worktree(), Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
+    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let project_a = link.a.1.project(&repo_a).await.unwrap();
     let _ = link.b.1.project(&repo_b).await.unwrap();
     let thread = project_a.open(&created.thread).await.unwrap();

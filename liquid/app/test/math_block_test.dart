@@ -181,38 +181,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final views = kit.workspace.currentPage.value!;
-      final view = views.at(0)!.id;
-      bool visible() {
-        final field = find.descendant(
-          of: source,
-          matching: find.byType(EditableText),
-        );
-        final editable = tester.state<EditableTextState>(field).renderEditable;
-        final at = tester
-            .widget<EditableText>(field)
-            .controller
-            .selection
-            .extentOffset;
-        final local = editable.getLocalRectForCaret(TextPosition(offset: at));
-        final shown = Rect.fromPoints(
-          editable.localToGlobal(local.topLeft),
-          editable.localToGlobal(local.bottomRight),
-        );
-        final bounds = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) => widget is CustomScrollView && widget.controller != null,
-          ),
-        );
-        return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
-      }
-
-      views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
-      await tester.pumpAndSettle();
-      expect(visible(), isTrue);
-      views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
-      await tester.pumpAndSettle();
-      expect(visible(), isTrue);
+      await kit.expectCaretInViewAtBothEnds(
+        tester,
+        source,
+        BridgeBlockKind.math,
+      );
     },
   );
 
