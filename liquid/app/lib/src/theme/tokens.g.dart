@@ -325,7 +325,7 @@ final class WsPalette {
     borderStrong: Color(0xFF6B717B),
     text: Color(0xFFE6E8EB),
     textMuted: Color(0xFFB3B8C0),
-    textFaint: Color(0xFF9D9D9D),
+    textFaint: Color(0xFF979DA5),
     accent: Color(0xFF3D9BFF),
     onAccent: Color(0xFF0B1626),
     accentSubtle: Color(0xFF182C44),
