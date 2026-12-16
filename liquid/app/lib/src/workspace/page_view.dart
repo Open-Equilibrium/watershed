@@ -650,7 +650,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                   context,
                   TextField(
                     key: const Key('page-title'),
-                    controller: _title.take(),
+                    controller: _title.controller,
                     focusNode: _titleFocus,
                     maxLines: null,
                     keyboardType: TextInputType.text,

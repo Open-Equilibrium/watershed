@@ -236,7 +236,7 @@ class _TablePageState extends State<TablePage> {
                   children: [
                     TextField(
                       key: const Key('table page name'),
-                      controller: _name.take(),
+                      controller: _name.controller,
                       focusNode: _nameFocus,
                       style: TextStyle(
                         fontSize: WsMetrics.fsH1,

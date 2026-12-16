@@ -159,7 +159,6 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
 
   bool _quiet = false;
 
-  bool _replaced = false;
   int _reads = 0;
   var _edits = EditChain();
   final _loads = ValueNotifier<int>(0);
@@ -247,15 +246,16 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     }
     final text = answer.text;
     if (!mounted || read != _reads || text == null) return;
-    if (!clean || views.pending(_block) > 0 || sent != views.sent(_block)) {
+    final first = _stored == null;
+    if (!first &&
+        (!clean || views.pending(_block) > 0 || sent != views.sent(_block))) {
       return;
     }
-    final first = _stored == null;
     _stored = text;
     _edits = EditChain();
     setState(() => _language = answer.language ?? '');
     if (_text.text != text && !_composing) {
-      _set(
+      _show(
         TextEditingValue(
           text: text,
           selection: TextSelection.collapsed(
@@ -267,11 +267,15 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     if (first) _loads.value++;
   }
 
-  void _set(TextEditingValue value) {
-    _quiet = true;
-    final changed = writeText(_text, value);
-    _quiet = false;
-    if (changed && mounted) setState(() => _replaced = true);
+  void _show(TextEditingValue value) {
+    if (!mounted) return;
+    setState(() {
+      _text = adoptController(
+        _text,
+        listener: _typed,
+        create: (_) => CodeText.fromValue(value, () => _language),
+      );
+    });
   }
 
   void _edit(TextEditingValue value) {
@@ -422,7 +426,9 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       ),
     );
     _picker.show();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _searchFocus.requestFocus(),
+    );
   }
 
   void _closePicker() {
@@ -535,14 +541,6 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (_replaced) {
-      _replaced = false;
-      _text = adoptController(
-        _text,
-        listener: _typed,
-        create: (value) => CodeText.fromValue(value, () => _language),
-      );
-    }
     final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
     final shown = _hovered || _focus.hasFocus || _picker.isShowing;
     final header = Opacity(
@@ -599,48 +597,50 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       ),
     );
     final mono = monoStyle(context);
-    final code = ListenableBuilder(
-      listenable: _text,
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) {
-          final width = measureText(
-            _text.text,
-            mono,
-            MediaQuery.textScalerOf(context),
-          ).width;
-          return ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: codeLines * WsMetrics.lhMono,
-            ),
-            child: SingleChildScrollView(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  key: _field,
-                  width: math.max(
-                    constraints.maxWidth,
-                    width + WsMetrics.space2,
+    final code = _stored == null
+        ? const LoadingRow()
+        : ListenableBuilder(
+            listenable: _text,
+            builder: (context, _) => LayoutBuilder(
+              builder: (context, constraints) {
+                final width = measureText(
+                  _text.text,
+                  mono,
+                  MediaQuery.textScalerOf(context),
+                ).width;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: codeLines * WsMetrics.lhMono,
                   ),
-                  child: TextField(
-                    key: const Key('code'),
-                    controller: _text,
-                    focusNode: _focus,
-                    readOnly: !_editable,
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                    style: mono,
-                    decoration: InputDecoration.collapsed(
-                      hintText: 'Code',
-                      hintStyle: mono.copyWith(color: ws.textFaint),
+                  child: SingleChildScrollView(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        key: _field,
+                        width: math.max(
+                          constraints.maxWidth,
+                          width + WsMetrics.space2,
+                        ),
+                        child: TextField(
+                          key: const Key('code'),
+                          controller: _text,
+                          focusNode: _focus,
+                          readOnly: !_editable,
+                          maxLines: null,
+                          keyboardType: TextInputType.multiline,
+                          style: mono,
+                          decoration: InputDecoration.collapsed(
+                            hintText: 'Code',
+                            hintStyle: mono.copyWith(color: ws.textFaint),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           );
-        },
-      ),
-    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),

@@ -258,7 +258,7 @@ class _CurrentState extends State<_Current> {
         focusAfterWait(
           _request,
           _focus,
-          text: _name.take(),
+          text: _name.controller,
           selection: TextSelection(
             baseOffset: 0,
             extentOffset: widget.named.name.length,
@@ -280,7 +280,7 @@ class _CurrentState extends State<_Current> {
   void _open(Object? request) {
     if (!mounted) return;
     setState(_menu.show);
-    final text = _name.take();
+    final text = _name.controller;
     focusAfterWait(
       request,
       _focus,
@@ -328,7 +328,7 @@ class _CurrentState extends State<_Current> {
               ),
               child: TextField(
                 key: const Key('workspace name'),
-                controller: _name.take(),
+                controller: _name.controller,
                 focusNode: _focus,
                 onSubmitted: (_) => _close(),
                 style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),

@@ -459,7 +459,7 @@ class _SourcePageState extends State<SourcePage> {
             child: _inside.isEmpty
                 ? TextField(
                     key: const Key('source name'),
-                    controller: _name.take(),
+                    controller: _name.controller,
                     focusNode: _nameFocus,
                     onSubmitted: (_) => _nameFocus.unfocus(),
                     style: TextStyle(

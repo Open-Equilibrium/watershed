@@ -107,11 +107,7 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _changeSource() async {
-    final table = await pickSourceTable(
-      context,
-      _state,
-      _block,
-    );
+    final table = await pickSourceTable(context, _state, _block);
     if (table == null || !mounted || table.id == _block) return;
     unawaited(
       _write(
@@ -238,7 +234,7 @@ extension _TableBlockTitle on _TableBlockState {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(
-                controller: _name.take(),
+                controller: _name.controller,
                 focusNode: _nameFocus,
                 selectAllOnFocus: false,
               ),
