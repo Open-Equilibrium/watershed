@@ -7,7 +7,6 @@ import '../rust/api/media.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'focus_gate.dart';
 import 'media_block.dart';
 
 const maxCellFiles = 100;
@@ -152,7 +151,6 @@ class FilesPicker extends StatefulWidget {
     required this.onAdd,
     required this.onClose,
     required this.onTab,
-    this.request,
     this.onKeys,
   });
 
@@ -162,8 +160,6 @@ class FilesPicker extends StatefulWidget {
   final VoidCallback onAdd;
   final VoidCallback onClose;
   final ValueChanged<bool> onTab;
-
-  final Object? request;
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
 
   static const _labelHeight = 26.0;
@@ -189,7 +185,7 @@ class _FilesPickerState extends State<FilesPicker> {
     super.initState();
     widget.onKeys?.call((event) => _key(_focus, event));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(widget.request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 

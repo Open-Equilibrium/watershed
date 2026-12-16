@@ -100,7 +100,7 @@ void main() {
   );
 
   testWidgets(
-    'a click while the Section above is read cancels a ⌫ that joins into it',
+    'a click while the Section above is read still joins into it',
     (tester) async {
       await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
       await place(tester, 1, (para: 0, offset: 0));
@@ -113,7 +113,7 @@ void main() {
         read.complete();
       }
       await tester.pumpAndSettle();
-      expect(kit.applied(BridgeMutationKind.joinSection), isEmpty);
+      expect(kit.applied(BridgeMutationKind.joinSection), hasLength(1));
     },
   );
 
@@ -197,7 +197,7 @@ void main() {
   );
 
   testWidgets(
-    '↓ in the title lands on the same Section before and after its window loads',
+    '↓ in the title waits for the Section window, then lands on that Section',
     (tester) async {
       await kit.show(tester, [
         const CodePart('x = 1'),
@@ -208,7 +208,9 @@ void main() {
       final views = PageViews(kit.workspace, kit.page);
       addTearDown(views.dispose);
       await views.viewAt(0);
-      await views.caretAfter(-1, sectionFirst: true);
+      views.caretAfter(-1, sectionFirst: true);
+      expect(views.caret.value, isNull);
+      await views.viewAt(121);
       expect(views.caret.value?.view, section);
       expect(views.textFrom(0, 1)?.id, section);
     },
@@ -221,7 +223,7 @@ void main() {
       final views = PageViews(kit.workspace, kit.page);
       addTearDown(views.dispose);
       await views.viewAt(0);
-      await views.caretAfter(-1, sectionFirst: true);
+      views.caretAfter(-1, sectionFirst: true);
       expect(views.caret.value?.view, kit.fake.views[kit.page]!.single.id);
       expect(kit.fake.views[kit.page], hasLength(1));
     },
@@ -568,10 +570,9 @@ void main() {
       }
       expect(find.byType(SectionEditor), findsNothing);
       final views = kit.workspace.currentPage.value!;
-      final tail = views.caretAfter(views.count! - 1);
+      views.caretAfter(views.count! - 1);
       await tester.pumpAndSettle();
       kit.fake.gate!.complete();
-      await tail;
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello world', ''],
@@ -640,11 +641,11 @@ void main() {
       final hello = kit.fake.views[kit.page]![0].id;
       kit.fake.gate = Completer<void>();
       kit.fake.gatedKinds = {BridgeMutationKind.addSection};
-      final older = views.caretAfter(1);
-      await views.caretAfter(-1, sectionFirst: true);
+      views.caretAfter(1);
+      views.caretAfter(-1, sectionFirst: true);
       expect(views.caret.value?.view, hello);
       kit.fake.gate!.complete();
-      await older;
+      await tester.pumpAndSettle();
       expect(views.caret.value?.view, hello);
     },
   );
@@ -684,6 +685,7 @@ void main() {
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, LogicalKeyboardKey.arrowDown);
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      kit.workspace.personInput();
       kit.fake.deferredKinds = {};
       for (final release in [...kit.fake.deferred!]) {
         release.complete();
@@ -711,12 +713,11 @@ void main() {
         },
       );
       final views = kit.workspace.currentPage.value!;
-      final tail = views.caretAfter(views.count! - 1);
+      views.caretAfter(views.count! - 1);
       kit.fake.deferredKinds = {};
       for (final release in [...kit.fake.deferred!]) {
         release.complete();
       }
-      await tail;
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello', ''],
@@ -734,11 +735,10 @@ void main() {
       kit.fake.gatedKinds = {BridgeMutationKind.editSection};
       await typeIn(tester, ' world');
       final views = kit.workspace.currentPage.value!;
-      final tail = views.caretAfter(views.count! - 1);
+      views.caretAfter(views.count! - 1);
       await tester.pump();
       await typeIn(tester, '!');
       kit.fake.gate!.complete();
-      await tail;
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello world', '!'],

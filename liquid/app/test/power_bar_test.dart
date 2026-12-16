@@ -319,6 +319,7 @@ void main() {
       await type(tester, 'electric');
       await enter(tester);
       await tester.tap(find.byKey(const Key('table page name')));
+      kit.workspace.personInput();
       await tester.pump();
       await releaseReads(tester);
       expect(

@@ -12,7 +12,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
-import 'focus_gate.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'table_cells.dart';
@@ -34,7 +33,6 @@ class CellSelection extends ChangeNotifier {
     required this.insertBelow,
     required this.removeRow,
     required this.linkMenu,
-    required this.beginRequest,
   }) {
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
@@ -49,7 +47,6 @@ class CellSelection extends ChangeNotifier {
   )
   linkMenu;
 
-  final Object Function() beginRequest;
   final BridgeRow? Function(int index) rowAt;
   final int Function() rowCount;
   final List<BridgeField> Function() fields;
@@ -90,9 +87,6 @@ class CellSelection extends ChangeNotifier {
 
   String? _rowId;
   String? _fieldId;
-  Object? _request;
-
-  Object? get request => _request;
 
   (BridgeRow, BridgeField, BridgeCell?)? _edited;
   final edit = TextEditingController();
@@ -351,7 +345,6 @@ class CellSelection extends ChangeNotifier {
   BridgeField? get picked => picking ? _target?.$2 : null;
 
   void _startPick(String typed) {
-    _request = beginRequest();
     final (row, field) = selected!;
     reveal(row, field);
     if (_target case (_, final column, final cell)
@@ -455,12 +448,12 @@ class CellSelection extends ChangeNotifier {
     _fieldId = field < all.length ? all[field].id : null;
   }
 
-  void relocate(int? Function(String row) rowIndex, Object? request) {
+  void relocate(int? Function(String row) rowIndex) {
     final (row, _) = selected ?? (-1, -1);
     if (row < 0 || _relocating) return;
     _relocating = true;
     try {
-      _relocate(row, rowIndex, request);
+      _relocate(row, rowIndex);
     } finally {
       _relocating = false;
     }
@@ -468,7 +461,7 @@ class CellSelection extends ChangeNotifier {
 
   var _relocating = false;
 
-  void _relocate(int row, int? Function(String row) rowIndex, Object? request) {
+  void _relocate(int row, int? Function(String row) rowIndex) {
     _rowId ??= rowAt(row)?.id;
     final (rowId, fieldId) = (_rowId, _fieldId);
     if (rowId == null || fieldId == null) return;
@@ -480,7 +473,7 @@ class CellSelection extends ChangeNotifier {
       if (picking) {
         picking = false;
         error = null;
-        focusAfterWait(request, cellsFocus);
+        cellsFocus.requestFocus();
       }
       _changed();
       return;
@@ -525,7 +518,6 @@ class CellSelection extends ChangeNotifier {
   };
 
   void _startEdit(String text) {
-    final request = _request = beginRequest();
     _edited = _target;
     final (row, field) = selected!;
     reveal(row, field);
@@ -537,7 +529,7 @@ class CellSelection extends ChangeNotifier {
     error = null;
     _changed();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed && editing) focusAfterWait(request, editFocus);
+      if (!_disposed && editing) editFocus.requestFocus();
     });
   }
 
@@ -613,7 +605,6 @@ class CellSelection extends ChangeNotifier {
   }
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
-    _request = beginRequest();
     if (field.kind == BridgeFieldKind.formula ||
         field.kind == BridgeFieldKind.button) {
       return;
@@ -845,7 +836,6 @@ class _PickedCellState extends State<PickedCell> {
         onTapOutside: (_) => cells.leavePick(),
         menu: (context) => FilesPicker(
           files: cells.pickedFiles,
-          request: cells.request,
           onSave: (file) => unawaited(cells.save(file)),
           onRemove: cells.removeFile,
           onAdd: () => unawaited(cells.addPickedFiles()),
@@ -875,7 +865,6 @@ class _PickedCellState extends State<PickedCell> {
       onTapOutside: (_) => cells.leavePick(),
       menu: (context) => date
           ? DatePicker(
-              request: cells.request,
               text: cells.pickText,
               locale: cells.days,
               onDay: cells.pickDay,
@@ -886,7 +875,6 @@ class _PickedCellState extends State<PickedCell> {
               onKeys: (keys) => cells.pickKeys = keys,
             )
           : SelectPicker(
-              request: cells.request,
               field: field,
               text: cells.pickText,
               onPick: cells.pick,

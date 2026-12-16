@@ -95,7 +95,6 @@ extension _TableBlockData on _TableBlockState {
 
   Future<void> _read() async {
     final read = ++_reads;
-    final request = _cells.request;
     try {
       final answer = await _state.read(
         query(BridgeQueryKind.database, block: _block),
@@ -117,7 +116,7 @@ extension _TableBlockData on _TableBlockState {
       });
       _fieldMenus.read();
       unawaited(_readLinks(answer.database));
-      _cells.relocate((id) => _rows.indexWhere((row) => row.id == id), request);
+      _cells.relocate((id) => _rows.indexWhere((row) => row.id == id));
     } on Object catch (error) {
       if (read > _readsAtRowAdd) _rowAdded = false;
       if (read > _readsAtFieldAdd) _fieldAdded = null;

@@ -22,7 +22,7 @@ extension _FakeBlocks on FakeWorkspace {
         return _placeView(mutation, copy);
       case BridgeMutationKind.addMediaBlock:
         final file = attachments[mutation.attachment]!;
-        final view = _newView(BridgeBlockKind.media);
+        final view = _newView(BridgeBlockKind.media, id: mutation.id);
         media[view.block] = BridgeMedia(
           name: mutation.text!,
           mediaType: mutation.mediaType ?? '',
@@ -31,14 +31,14 @@ extension _FakeBlocks on FakeWorkspace {
         );
         return _placeView(mutation, view);
       case BridgeMutationKind.addWhiteboardBlock:
-        final view = _newView(BridgeBlockKind.whiteboard);
+        final view = _newView(BridgeBlockKind.whiteboard, id: mutation.id);
         whiteboards[view.block] = const BridgeDrawing(
           style: BridgeDrawingStyle.handDrawn,
           elements: [],
         );
         return _placeView(mutation, view);
       case BridgeMutationKind.addCalculationBlock:
-        final view = _newView(BridgeBlockKind.calculation);
+        final view = _newView(BridgeBlockKind.calculation, id: mutation.id);
         calculations[view.block] = [
           line(
             _id(),
@@ -51,7 +51,7 @@ extension _FakeBlocks on FakeWorkspace {
         ];
         return _placeView(mutation, view);
       case BridgeMutationKind.addChartBlock:
-        final view = _newView(BridgeBlockKind.chart);
+        final view = _newView(BridgeBlockKind.chart, id: mutation.id);
         charts[view.block] = const BridgeChartSetup(
           kind: BridgeChartKind.bar,
           value: BridgeChartValue.count,

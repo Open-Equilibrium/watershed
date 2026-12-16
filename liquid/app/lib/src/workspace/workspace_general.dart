@@ -8,7 +8,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
-import 'focus_gate.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -54,23 +53,17 @@ Future<String?> _askName(
   String heading,
   String name,
 ) {
-  final request = state.beginNavigation();
   return showDialog<String>(
     context: context,
-    builder: (_) => _RenameName(heading: heading, name: name, request: request),
+    builder: (_) => _RenameName(heading: heading, name: name),
   );
 }
 
 class _RenameName extends StatefulWidget {
-  const _RenameName({
-    required this.heading,
-    required this.name,
-    required this.request,
-  });
+  const _RenameName({required this.heading, required this.name});
 
   final String heading;
   final String name;
-  final Object request;
 
   @override
   State<_RenameName> createState() => _RenameNameState();
@@ -84,14 +77,10 @@ class _RenameNameState extends State<_RenameName> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      focusAfterWait(
-        widget.request,
-        _focus,
-        text: _name,
-        selection: TextSelection(
-          baseOffset: 0,
-          extentOffset: widget.name.length,
-        ),
+      _focus.requestFocus();
+      _name.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: widget.name.length,
       );
     });
   }
@@ -174,14 +163,19 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
     super.dispose();
   }
 
-  Future<void> _newArea() async {
-    try {
-      final id = await _state.createArea('New area');
-      if (!mounted) return;
-      await renameArea(context, _state, BridgeArea(id: id, name: 'New area'));
-    } on Object catch (error) {
-      _state.report('Liquid did not add an area: $error');
-    }
+  void _newArea() {
+    final id = newId();
+    unawaited(
+      _state
+          .createArea('New area', id: id)
+          .then<void>(
+            (_) {},
+            onError: (Object error) =>
+                _state.report('Liquid did not add an area: $error'),
+          ),
+    );
+    if (!mounted) return;
+    unawaited(renameArea(context, _state, BridgeArea(id: id, name: 'New area')));
   }
 
   @override
@@ -246,7 +240,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
             SecondaryButton(
               key: const Key('new area'),
               label: 'New area',
-              onPressed: () => unawaited(_newArea()),
+              onPressed: _newArea,
             ),
           ],
         ),

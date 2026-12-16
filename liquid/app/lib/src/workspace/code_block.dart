@@ -18,7 +18,6 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
-import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const codeLanguages = [
@@ -163,6 +162,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   bool _replaced = false;
   int _reads = 0;
   var _edits = EditChain();
+  final _loads = ValueNotifier<int>(0);
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _settled;
 
@@ -189,6 +189,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     _state.finishing.add(_typed);
     _focus.addListener(_redraw);
     widget.views.caret.addListener(_takeCaret);
+    _loads.addListener(_takeCaret);
     widget.views.ready.addListener(_redraw);
     _followed = follow(
       _state.workspace,
@@ -208,6 +209,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     if (_stored != null && _text.text != _stored) _send(_text.text);
     _state.finishing.remove(_typed);
     widget.views.caret.removeListener(_takeCaret);
+    _loads.dispose();
     widget.views.ready.removeListener(_redraw);
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
@@ -262,7 +264,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         ),
       );
     }
-    if (first) _takeCaret();
+    if (first) _loads.value++;
   }
 
   void _set(TextEditingValue value) {
@@ -321,16 +323,11 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       return;
     }
     widget.views.caret.value = null;
-    if (focusAfterWait(
-      caret.request,
-      _focus,
-      text: _text,
-      selection: TextSelection.collapsed(
-        offset: caret.offset.clamp(0, _text.text.length),
-      ),
-    )) {
-      revealEditableCaret(_field, _text);
-    }
+    _focus.requestFocus();
+    _text.selection = TextSelection.collapsed(
+      offset: caret.offset.clamp(0, _text.text.length),
+    );
+    revealEditableCaret(_field, _text);
   }
 
   bool get _editable => _stored != null && widget.views.ready.value;
@@ -417,7 +414,6 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   }
 
   void _openPicker() {
-    final request = widget.views.beginRequest();
     _search.clear();
     setState(
       () => _chosen = math.max(
@@ -426,9 +422,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       ),
     );
     _picker.show();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      focusAfterWait(request, _searchFocus);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
   }
 
   void _closePicker() {

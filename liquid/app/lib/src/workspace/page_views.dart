@@ -20,31 +20,21 @@ typedef BlockRange = ({String anchor, String extent});
 
 @immutable
 class Caret {
-  const Caret(
-    this.view,
-    this.offset, {
-    this.kind = BridgeBlockKind.section,
-    this.request,
-  });
+  const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
 
   final String view;
 
   final BridgeBlockKind kind;
 
   final int offset;
-
-  final Object? request;
-
-  Caret _of(Object request) =>
-      Caret(view, offset, kind: kind, request: request);
-}
-
-abstract interface class ParagraphTail {
-  Future<void> tailParagraph(Object request);
 }
 
 abstract interface class CaretRect {
   Rect? caretRect();
+}
+
+abstract interface class ParagraphTail {
+  bool tailParagraph();
 }
 
 Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
@@ -90,6 +80,9 @@ const keptViewWindows = 10;
 class PageViews extends ChangeNotifier {
   PageViews(this.state, this.page) {
     _views.addListener(_viewsChanged);
+    _seek.addListener(_landSeek);
+    state.reveal.addListener(_offerReveal);
+    _offerReveal();
   }
 
   final WorkspaceState state;
@@ -174,12 +167,7 @@ class PageViews extends ChangeNotifier {
   final narrowPreview = ValueNotifier(false);
 
   final selected = ValueNotifier<String?>(null);
-  Object? selectRequest;
-
-  void select(String view, Object request) {
-    selectRequest = request;
-    selected.value = view;
-  }
+  void select(String view) => selected.value = view;
 
   final tileTops = <String, double>{};
 
@@ -238,12 +226,7 @@ class PageViews extends ChangeNotifier {
     startArranging();
   }
 
-  Object? arrangeRequest;
-
-  void startArranging() {
-    arrangeRequest = beginRequest();
-    arranging.value = true;
-  }
+  void startArranging() => arranging.value = true;
 
   String? takeArrangeFrom() {
     final view = _arrangeFrom;
@@ -299,9 +282,9 @@ class PageViews extends ChangeNotifier {
     }
   }
 
-  final fullBoard = ValueNotifier<({BridgeView view, Object request})?>(null);
+  final fullBoard = ValueNotifier<BridgeView?>(null);
 
-  final focusBoard = ValueNotifier<({String? view, Object request})?>(null);
+  final focusBoard = ValueNotifier<String?>(null);
 
   final cellDrops = <String, CellDrop>{};
 
@@ -378,111 +361,164 @@ class PageViews extends ChangeNotifier {
     if (neighbour == null && !below) return false;
     beforeMove?.call();
     if (neighbour == null) {
-      unawaited(caretAfter(index));
+      caretAfter(index);
       return true;
     }
     moveCaret(Caret(neighbour.id, by < 0 ? caretEnd : 0, kind: neighbour.kind));
     return true;
   }
 
-  Caret? _seek;
+  final _seek = ValueNotifier<Caret?>(null);
 
-  Object beginRequest() => state.beginNavigation();
+  ({int index, bool sectionFirst})? _after;
 
-  bool isCurrent(Object request) =>
-      !_disposed && state.navigationIsCurrent(request);
+  bool get leaving => _after != null;
 
-  Future<void> _navigate(Future<void> Function(Object request) step) async {
-    try {
-      await step(beginRequest());
-    } on Object catch (_) {}
+  var _adding = false;
+
+  bool get adding => _adding;
+
+  void seekTo(Caret caret, {int? window}) {
+    if (window != null) unawaited(viewAt(window));
+    _seek.value = caret;
   }
 
-  Future<void> land(Object request, Caret caret, {int? window}) async {
-    if (window != null) await viewAt(window);
-    _seekTo(request, caret);
-  }
-
-  void _seekTo(Object request, Caret caret) {
-    if (!isCurrent(request)) return;
-    _seek = caret._of(request);
-    _landSeek();
+  void clearPending() {
+    _seek.value = null;
+    _after = null;
+    _reveal = null;
+    caret.value = null;
+    focusBoard.value = null;
   }
 
   void _landSeek() {
-    final caret = _seek;
+    final caret = _seek.value;
     if (caret == null || indexOf(caret.view) == null) return;
-    _seek = null;
-    if (caret.request case final request? when isCurrent(request)) {
-      _publish(caret);
+    _seek.value = null;
+    _publish(caret);
+  }
+
+  Reveal? _reveal;
+
+  void _offerReveal() {
+    if (state.reveal.value case final reveal? when reveal.page == page) {
+      state.reveal.value = null;
+      _reveal = reveal;
+      _landReveal();
     }
+  }
+
+  void _landReveal() {
+    final reveal = _reveal;
+    final count = this.count;
+    if (reveal == null || count == null) return;
+    for (var at = 0; at < count; at++) {
+      final view = _views.at(at);
+      if (view == null) return;
+      if (view.block == reveal.block) {
+        _reveal = null;
+        if (reveal.caret) {
+          seekTo(Caret(view.id, 0));
+        } else {
+          selected.value = view.id;
+        }
+        return;
+      }
+    }
+    _reveal = null;
   }
 
   void _viewsChanged() {
     _landSeek();
+    _landAfter();
+    _landReveal();
     notifyListeners();
   }
 
-  Future<bool> _caretToFirst(
+  ({bool loading, BridgeView? view}) _firstBelow(
     int index,
     bool Function(BridgeView) takes,
-    Object request,
-  ) async {
-    final count = this.count ?? 0;
+  ) {
+    final count = this.count;
+    if (count == null) return (loading: true, view: null);
     for (var at = index + 1; at < count; at++) {
-      final view = await viewAt(at);
-      if (view == null || !isCurrent(request)) return true;
-      if (takes(view)) {
-        _seekTo(request, Caret(view.id, 0, kind: view.kind));
-        return true;
-      }
+      final view = _views.at(at);
+      if (view == null) return (loading: true, view: null);
+      if (takes(view)) return (loading: false, view: view);
     }
-    return false;
+    return (loading: false, view: null);
   }
 
-  Future<void> caretAfter(int index, {bool sectionFirst = false}) =>
-      _navigate((request) async {
-        if (!ready.value) return;
-        final count = this.count ?? 0;
-        if (sectionFirst &&
-            await _caretToFirst(
-              index,
-              (view) => view.kind == BridgeBlockKind.section,
-              request,
-            )) {
-          return;
-        }
-        if (await _caretToFirst(index, _takesCaret, request)) return;
-        final last = await viewAt(count - 1);
-        if (last == null || !isCurrent(request)) return;
-        if (last.kind != BridgeBlockKind.section) {
-          final added = await write(
-            mutation(
-              BridgeMutationKind.addSection,
-              page: page,
-              after: last.id,
-              text: '',
-            ),
-            const [],
-          );
-          await viewAt(count);
-          _seekTo(request, Caret(added.view!, 0));
-          return;
-        }
-        if (keyFor(last.id).currentState case final ParagraphTail section) {
-          await section.tailParagraph(request);
-          return;
-        }
-        await settle(last.block);
-        if (!isCurrent(request)) return;
-        await tailParagraph(last.block, last.id, request);
-      });
+  void caretAfter(int index, {bool sectionFirst = false}) {
+    _after = (index: index, sectionFirst: sectionFirst);
+    _landAfter();
+  }
 
-  Future<void> tailParagraph(String block, String view, Object request) async {
+  void _landAfter() {
+    final after = _after;
+    if (after == null) return;
+    if (!ready.value) {
+      _after = null;
+      return;
+    }
+    if (after.sectionFirst) {
+      final section = _firstBelow(
+        after.index,
+        (view) => view.kind == BridgeBlockKind.section,
+      );
+      if (section.loading) return;
+      if (section.view case final view?) {
+        _after = null;
+        seekTo(Caret(view.id, 0, kind: view.kind));
+        return;
+      }
+    }
+    final next = _firstBelow(after.index, _takesCaret);
+    if (next.loading) return;
+    if (next.view case final view?) {
+      _after = null;
+      seekTo(Caret(view.id, 0, kind: view.kind));
+      return;
+    }
+    final count = this.count;
+    if (count == null) return;
+    final last = _views.at(count - 1);
+    if (last == null) return;
+    _after = null;
+    if (last.kind != BridgeBlockKind.section) {
+      final id = newId();
+      seekTo(Caret(id, 0));
+      _adding = true;
+      _unawaitedWrite(
+        write(
+          mutation(
+            BridgeMutationKind.addSection,
+            page: page,
+            after: last.id,
+            id: id,
+            text: '',
+          ),
+          const [],
+        ).whenComplete(() => _adding = false).then((_) => viewAt(count)),
+      );
+      return;
+    }
+    if (keyFor(last.id).currentState case final ParagraphTail section
+        when section.tailParagraph()) {
+      return;
+    }
+    seekTo(Caret(last.id, caretEnd));
+    _unawaitedWrite(_tail(last.block));
+  }
+
+  void _unawaitedWrite(Future<Object?> work) =>
+      unawaited(work.then<void>((_) {}, onError: (Object _) {}));
+
+  Future<void> _tail(String block) async {
+    await settle(block);
     final paragraphs = (await state.read(
       query(BridgeQueryKind.section, page: page, block: block),
     )).section;
-    if (!isCurrent(request)) return;
     final edits = <BridgeSectionEdit>[];
     SectionModel(paragraphs, send: edits.addAll).tail();
     if (edits.isNotEmpty) {
@@ -496,7 +532,6 @@ class PageViews extends ChangeNotifier {
         [block],
       );
     }
-    _seekTo(request, Caret(view, caretEnd));
   }
 
   final _sectionWrites = <String, List<Future<void>>>{};
@@ -648,24 +683,31 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> turnIntoSection(BridgeView view, int index) async {
-    final request = beginRequest();
     final above = index > 0 ? peek(index - 1) : null;
-    final offset = above != null && above.kind == BridgeBlockKind.section
-        ? await sectionLength(above.block) + 1
-        : 0;
-    if (!isCurrent(request)) return;
-    final applied = await write(
+    final joins = above != null && above.kind == BridgeBlockKind.section
+        ? above
+        : null;
+    final offset = joins == null ? 0 : await sectionLength(joins.block) + 1;
+    await write(
       mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
       [view.block],
     );
-    await land(request, Caret(applied.view ?? view.id, offset));
+    seekTo(Caret((joins ?? view).id, offset));
   }
 
   bool get closed => _disposed;
 
-  void moveCaret(Caret caret) => _publish(caret._of(beginRequest()));
+  void moveCaret(Caret caret) {
+    clearPending();
+    _publish(caret);
+  }
+
+  int _caretSerial = 0;
+
+  int get caretSerial => _caretSerial;
 
   void _publish(Caret caret) {
+    _caretSerial++;
     if (!_disposed) this.caret.value = caret;
   }
 
@@ -683,6 +725,8 @@ class PageViews extends ChangeNotifier {
     unawaited(_followed?.cancel());
     _views.dispose();
     caret.dispose();
+    _seek.dispose();
+    state.reveal.removeListener(_offerReveal);
     pastedCopy.dispose();
     arranging.dispose();
     blockRange.dispose();

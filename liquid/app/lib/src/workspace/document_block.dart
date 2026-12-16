@@ -13,7 +13,6 @@ import '../theme/tokens.g.dart';
 import '../whiteboard/board_controller.dart';
 import '../whiteboard/document_pages.dart';
 import 'document_find.dart';
-import 'focus_gate.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'pdf_notes.dart';
@@ -140,10 +139,9 @@ class _DocumentBlockState extends State<DocumentBlock> {
 
   void _openFind() {
     if (!(_board.pages?.hasText ?? false)) return;
-    final request = widget.views.beginRequest();
     setState(() => _finding = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _findFocus);
+      if (mounted) _findFocus.requestFocus();
     });
   }
 

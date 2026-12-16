@@ -251,10 +251,16 @@ extension _FakePages on FakeWorkspace {
 
   BridgeView _newView(
     BridgeBlockKind kind, {
+    String? id,
     String title = '',
     List<BridgeTab> tabs = const [],
-  }) =>
-      BridgeView(id: _id(), block: _id(), title: title, kind: kind, tabs: tabs);
+  }) => BridgeView(
+    id: id ?? _id(),
+    block: _id(),
+    title: title,
+    kind: kind,
+    tabs: tabs,
+  );
   BridgeApplied _placeView(BridgeMutation mutation, BridgeView view) {
     final page = views.putIfAbsent(mutation.page!, () => []);
     page.insert(

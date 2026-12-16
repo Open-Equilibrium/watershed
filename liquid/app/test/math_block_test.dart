@@ -160,6 +160,7 @@ void main() {
         Caret(kit.fake.views[kit.page]![1].id, 0, kind: BridgeBlockKind.math),
       );
       await tester.tap(find.byKey(const Key('page-title')));
+      kit.workspace.personInput();
       await tester.pumpAndSettle();
       expect(source, findsNothing);
     },
