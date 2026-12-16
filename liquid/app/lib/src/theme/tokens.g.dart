@@ -51,6 +51,8 @@ abstract final class WsMetrics {
   static const double lhCaption = 14;
   static const double fsMono = 13;
   static const double lhMono = 20;
+  static const double fsCode = 13;
+  static const double lhCode = 21;
   static const FontWeight fwRegular = FontWeight.w400;
   static const FontWeight fwMedium = FontWeight.w500;
   static const FontWeight fwSemibold = FontWeight.w600;
