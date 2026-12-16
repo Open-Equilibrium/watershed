@@ -43,7 +43,7 @@ class AgentsState {
 
   bool get earlier {
     final agent = open.value?.agent;
-    return agent != null && _state.thread.session?.id != agent.thread;
+    return agent != null && _state.thread.key?.thread != agent.thread;
   }
 
   Set<String> get threads => {
