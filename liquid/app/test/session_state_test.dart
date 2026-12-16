@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/diff/turn_scope.dart';
@@ -7,6 +8,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/thread_folders.dart';
 
 import 'fake_backend.dart';
 
@@ -50,6 +52,14 @@ class HeldChanges extends FakeSession {
     await holds[from]?.future;
     return files;
   }
+}
+
+class UnreadableEvents extends FakeSession {
+  UnreadableEvents({super.id});
+
+  @override
+  Stream<BridgeEvent> events(int subscription) =>
+      throw StateError('the stream is closed');
 }
 
 class SlowCancel extends FakeSession {
@@ -268,6 +278,48 @@ void main() {
         hasLength(1),
       );
       expect(state.threadId.value, 'thread-1');
+    });
+
+    test(
+      'a new thread whose start fails removes the empty folder it created',
+      () async {
+        final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+        addTearDown(() => threads.deleteSync(recursive: true));
+        state = SessionState(project, folders: ThreadFolders(threads.path));
+        await state.loadStart();
+        project.openError = StateError('the host is busy');
+
+        expect(await state.send('Plan the release.'), isFalse);
+        expect(state.notice.value?.text, contains('the host is busy'));
+        expect(threads.listSync(), isEmpty);
+      },
+    );
+
+    test(
+      'a new thread without a project needs a folder store to start',
+      () async {
+        await state.loadStart();
+
+        expect(await state.send('Plan the release.'), isFalse);
+        expect(
+          state.notice.value?.text,
+          contains('no folder for a thread without a project'),
+        );
+        expect(
+          project.calls.where((call) => call.startsWith('start ')),
+          isEmpty,
+        );
+      },
+    );
+
+    test('a thread whose events cannot be subscribed reports the error and is '
+        'not left open', () async {
+      project.session = UnreadableEvents(id: 'thread-2');
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+
+      expect(state.notice.value?.text, contains('the stream is closed'));
+      expect(state.threadId.value, isNull);
     });
 
     test('a question that switched threads is not undone while the previous '
