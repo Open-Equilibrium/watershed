@@ -321,7 +321,7 @@ void main() {
     );
     await tap(tester, find.text('Fix in a thread'));
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-    expect(shown.worktree.value, '/worktrees/pr');
+    expect(shown.thread.worktree.value, '/worktrees/pr');
     expect(
       shown.composerDrafts.composer.text,
       contains('Work in the prepared checkout'),

@@ -148,7 +148,7 @@ class _AgentSectionState extends State<AgentSection> {
           label: 'Model',
           value: agent.model.model,
           options: [
-            for (final provider in widget.state.providers.value)
+            for (final provider in widget.state.thread.providers.value)
               if (provider.available)
                 for (final model in provider.models)
                   (

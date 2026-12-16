@@ -8,7 +8,8 @@ const _mentionsTakeNoAnnotations =
     'Browser annotations do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
-  String? get composerAddress => thread.draft ? startAddress : thread.address;
+  String? get composerAddress =>
+      thread.draft ? thread.startAddress : thread.address;
 
   void annotate(
     BridgePreviewAnnotation annotation, {
@@ -90,21 +91,21 @@ extension SessionActions on SessionState {
     }
   }
 
-  void chooseStartRoot(String? root, {String? address}) {
-    final host = _startHostAddress;
-    startRoot.value = root;
-    if (root != null) _projectAddress = address;
-    if (_startHostAddress != host && thread.draft) {
-      thread.model.value = null;
-    } else if (_offeredDefault(providers.value) case final choice?) {
-      thread.model.value = choice;
+  void chooseStartRoot(String? root) {
+    final draft = _startDraft;
+    final host = draft.startHostAddress;
+    draft.startRoot.value = root;
+    if (draft.startHostAddress != host && draft.draft) {
+      draft.model.value = null;
+    } else if (_offeredDefault(draft.providers.value) case final choice?) {
+      draft.model.value = choice;
     }
-    base.value = null;
-    worktree.value = null;
-    thread.permissions.value = defaultPermissions;
-    if (thread.draft) {
-      _rekeyDraft(thread, _startHostAddress);
-      _showStartCheckout();
+    draft.base.value = null;
+    draft.worktree.value = null;
+    draft.permissions.value = defaultPermissionsFor(root);
+    if (draft.draft) {
+      _rekeyDraft(draft, draft.startHostAddress);
+      if (identical(draft, thread)) _showStartCheckout();
     }
     unawaited(loadStart());
   }
@@ -115,9 +116,11 @@ extension SessionActions on SessionState {
     } on Object catch (_) {}
   }
 
-  Future<({String? address, String root})> newTarget() async {
-    final root = startRoot.value;
-    if (root != null) return (address: _projectAddress, root: root);
+  Future<({String? address, String root})> newTarget(
+    ThreadSession draft,
+  ) async {
+    final root = draft.startRoot.value;
+    if (root != null) return (address: draft.startAddress, root: root);
     final folders = this.folders;
     if (folders == null) {
       throw StateError('Liquid has no folder for a thread without a project.');
@@ -126,8 +129,8 @@ extension SessionActions on SessionState {
   }
 
   Future<void> toggleFavorite(BridgeModelFavorite model) async {
-    final next = toggleModelFavorite(favorites.value, model);
-    favorites.value = next;
+    final next = toggleModelFavorite(thread.favorites.value, model);
+    thread.favorites.value = next;
     final host = _viewProject;
     if (host == null) return;
     await _act(() => host.setFavorites(next), 'save the favorite models');
@@ -250,7 +253,7 @@ extension SessionActions on SessionState {
 }
 
 extension ThreadActions on ThreadSession {
-  String? get _composerAddress => draft ? _state.startAddress : address;
+  String? get _composerAddress => draft ? startAddress : address;
 
   Future<bool> send(
     String text, {
@@ -320,16 +323,12 @@ extension ThreadActions on ThreadSession {
         _state.notify(NoticeLevel.error, 'No model is available.');
         return false;
       }
-      final project = _state.startRoot.value != null;
+      final project = startRoot.value != null;
       final mode = permissions.value;
-      final fromBase = project && _state.newWorktree.value
-          ? _state.base.value
-          : null;
-      final inWorktree = project && !_state.newWorktree.value
-          ? _state.worktree.value
-          : null;
+      final fromBase = project && newWorktree.value ? base.value : null;
+      final inWorktree = project && !newWorktree.value ? worktree.value : null;
       if (!startAttempted) {
-        final target = await _state.newTarget();
+        final target = await _state.newTarget(this);
         locate(target.address, target.root);
       }
       shotsAt = address;
@@ -369,7 +368,7 @@ extension ThreadActions on ThreadSession {
           if (!project) await _state.discardFolder(root!);
           rethrow;
         }
-        draft = false;
+        _state.markStarted(this);
         _state.nextBuiltIn.value = false;
         unawaited(_state.loadStart());
         final attached = await attach(next, host);
@@ -390,8 +389,8 @@ extension ThreadActions on ThreadSession {
     }
   }
 
-  Future<bool> _startedOn(HostBackend host) async => (await host.threads())
-      .any((listed) => listed.thread.id == key.thread);
+  Future<bool> _startedOn(HostBackend host) async =>
+      (await host.threads()).any((listed) => listed.thread.id == key.thread);
 
   Future<void> setBranch(String branch, {String? worktree}) async {
     final session = _session;

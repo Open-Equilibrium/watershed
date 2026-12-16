@@ -15,7 +15,7 @@ class ThreadSession {
     this.root, {
     this.draft = false,
   }) : diff = DiffState(hideWhitespace: _state.hideWhitespace),
-       permissions = ValueNotifier(_state.defaultPermissions);
+       permissions = ValueNotifier(_state.defaultPermissionsFor(null));
 
   final SessionState _state;
   ThreadKey key;
@@ -53,6 +53,13 @@ class ThreadSession {
   final handoff = ValueNotifier<BridgeHandoff?>(null);
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final ValueNotifier<BridgePermissions> permissions;
+  String? startAddress;
+  final startRoot = ValueNotifier<String?>(null);
+  final base = ValueNotifier<String?>(null);
+  final worktree = ValueNotifier<String?>(null);
+  final newWorktree = ValueNotifier(true);
+  final providers = ValueNotifier<List<BridgeProvider>>(const []);
+  final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);
   late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
@@ -76,6 +83,11 @@ class ThreadSession {
   int _reloads = 0;
 
   SessionBackend? get session => _session;
+
+  String? get startHostAddress => startRoot.value == null ? null : startAddress;
+
+  bool hasStart(String? address, String? root) =>
+      startAddress == address && startRoot.value == root;
 
   void leave() {
     _left = true;
@@ -262,15 +274,11 @@ class ThreadSession {
         next.lineageChanges,
         (value) => lineage.value = value,
       ),
-      _read(
-        'the models',
-        host.providers,
-        (value) => _state.providers.value = value,
-      ),
+      _read('the models', host.providers, (value) => providers.value = value),
       _read(
         'the favorite models',
         host.favorites,
-        (value) => _state.favorites.value = value,
+        (value) => favorites.value = value,
       ),
       _read('the host name', host.environmentName, (value) {
         hostName.value = value;

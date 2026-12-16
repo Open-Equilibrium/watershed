@@ -125,12 +125,13 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   Future<void> _checkOut(String prompt) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final backend = widget.git.backend;
+    widget.state.newSession();
+    final draft = widget.state.thread;
     try {
-      final checked = await widget.git.backend.pullRequestWorktree(
-        widget.pr.url,
-      );
-      widget.state.draftFor(checked);
-      widget.state.composerDrafts.replace(prompt);
+      final checked = await backend.pullRequestWorktree(widget.pr.url);
+      widget.state.draftFor(draft, checked);
+      widget.state.composerDrafts.merge(draftOfThread(draft.key), prompt);
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,

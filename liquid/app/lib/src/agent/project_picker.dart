@@ -12,10 +12,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
 
+typedef ProjectChoice = ({String? address, String? root});
+
 Future<void> pickProject(
   BuildContext context,
   SessionState state, {
-  VoidCallback? onChoose,
+  required void Function(ProjectChoice chosen) choose,
 }) => showDialog<void>(
   context: context,
   barrierColor: context.ws.scrim,
@@ -23,22 +25,23 @@ Future<void> pickProject(
     state: state,
     choose: (chosen) {
       if (chosen.add) {
-        unawaited(_addProject(state, onChoose));
+        unawaited(_addProject(state, choose));
       } else {
-        state.chooseStartRoot(chosen.root, address: state.startAddress);
-        onChoose?.call();
+        choose((address: state.startAddress, root: chosen.root));
       }
       Navigator.of(dialog).pop();
     },
   ),
 );
 
-Future<void> _addProject(SessionState state, VoidCallback? onChoose) async {
+Future<void> _addProject(
+  SessionState state,
+  void Function(ProjectChoice chosen) choose,
+) async {
   final root = await SourcePlatform.pickFolder();
   if (root == null) return;
   await state.addProject(root);
-  state.chooseStartRoot(root, address: state.startAddress);
-  onChoose?.call();
+  choose((address: state.startAddress, root: root));
 }
 
 class _ProjectPicker extends StatefulWidget {

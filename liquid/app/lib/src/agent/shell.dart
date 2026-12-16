@@ -696,11 +696,11 @@ class _AgentShellState extends State<AgentShell> {
   }) => pickProject(
     context,
     state,
-    onChoose: () {
+    choose: (chosen) {
       if (!mounted) return;
       _showSession();
       _composerFocus.requestFocus();
-      state.newSession(builtIn: builtIn);
+      state.newSession(builtIn: builtIn, start: chosen);
       if (draft != null && draft.isNotEmpty) {
         state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
       }

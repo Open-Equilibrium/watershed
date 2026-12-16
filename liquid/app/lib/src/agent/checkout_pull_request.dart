@@ -141,12 +141,15 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       _preparing = worktree ? 'worktree' : 'local';
       _prepareError = null;
     });
+    final backend = state.thread.git.value.backend;
+    state.newSession();
+    final draft = state.thread;
     try {
-      final checked = await state.thread.git.value.backend.checkOutPullRequest(
+      final checked = await backend.checkOutPullRequest(
         reference,
         worktree: worktree,
       );
-      state.draftFor(checked);
+      state.draftFor(draft, checked);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
       if (!mounted) return;

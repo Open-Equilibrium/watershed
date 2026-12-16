@@ -276,6 +276,40 @@ void main() {
       expect(state.open.value.thread, id);
     });
 
+    test('New thread reuses the unsent draft of the same start target, with '
+        'its text and settings', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final draft = state.open.value;
+      state.composerDrafts.replace('Plan the release.');
+      await state.thread.setPermissions(BridgePermissions.auto);
+
+      state.newSession(start: (address: null, root: acmeRoot));
+
+      expect(state.open.value, draft);
+      expect(state.composerDrafts.composer.text, 'Plan the release.');
+      expect(state.thread.permissions.value, BridgePermissions.auto);
+    });
+
+    test('New thread for another start target opens a new draft and keeps the '
+        'first draft’s text', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final draft = state.open.value;
+      state.composerDrafts.replace('Plan the release.');
+
+      state.newSession(start: (address: null, root: null));
+
+      expect(state.open.value, isNot(draft));
+      expect(state.composerDrafts.composer.text, isEmpty);
+      expect(state.thread.permissions.value, BridgePermissions.supervised);
+      state.newSession(start: (address: null, root: acmeRoot));
+      expect(state.open.value, draft);
+      expect(state.composerDrafts.composer.text, 'Plan the release.');
+    });
+
     test('a retry after the start fails opens the thread it started instead of '
         'starting another', () async {
       await state.loadStart();
@@ -777,7 +811,7 @@ void main() {
       expect(project.favoriteList, [opus]);
 
       await state.toggleFavorite(opus);
-      expect(state.favorites.value, isEmpty);
+      expect(state.thread.favorites.value, isEmpty);
       expect(project.favoriteList, isEmpty);
     });
   });

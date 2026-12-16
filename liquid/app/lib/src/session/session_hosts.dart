@@ -34,7 +34,7 @@ extension SessionHosts on SessionState {
   bool answers(String? address) => _agents.answers(address);
 
   HostBackend? get _viewProject =>
-      _agents[thread.draft ? _startHostAddress : thread.address];
+      _agents[thread.draft ? thread.startHostAddress : thread.address];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -79,20 +79,15 @@ extension SessionHosts on SessionState {
       if (view != null) {
         final listed = await view.providers();
         final starred = await view.favorites();
-        if (identical(view, _viewProject)) {
-          providers.value = listed;
-          favorites.value = starred;
-          draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
-        }
+        draft.providers.value = listed;
+        draft.favorites.value = starred;
+        draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
       }
-      final address = _startHostAddress;
-      final start = startHost;
-      final root = startRoot.value;
-      if (base.value == null && start != null && root != null) {
+      final start = _agents[draft.startHostAddress];
+      final root = draft.startRoot.value;
+      if (draft.base.value == null && start != null && root != null) {
         final refs = await start.git(root).refs('', limit: 200);
-        if (_startHostAddress == address && startRoot.value == root) {
-          base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
-        }
+        draft.base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');
@@ -171,12 +166,13 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> startOn(String? address) async {
-    if (address != _startAddress && startRoot.value != null) {
+    final draft = _startDraft;
+    if (address != draft.startAddress && draft.startRoot.value != null) {
       chooseStartRoot(null);
     }
-    _startAddress = address;
-    worktree.value = null;
-    base.value = null;
+    draft.startAddress = address;
+    draft.worktree.value = null;
+    draft.base.value = null;
     if (thread.draft) {
       thread.model.value = null;
       _showStartCheckout();
@@ -194,15 +190,17 @@ extension SessionHosts on SessionState {
       : hostProblems.value[thread.address];
 
   void _showStartCheckout() {
-    final root = startRoot.value;
-    final host = startHost;
+    final root = thread.startRoot.value;
+    final host = _agents[thread.startHostAddress];
     thread._setGit(
       root == null || host == null ? const NoCheckout() : host.git(root),
     );
   }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startHostAddress && thread.draft) _showStartCheckout();
+    if (address == thread.startHostAddress && thread.draft) {
+      _showStartCheckout();
+    }
   }
 }
 

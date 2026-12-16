@@ -90,10 +90,10 @@ class SessionState {
     this.folders,
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
-  }) : _startAddress = startsOn,
-       projects = projects ?? ProjectList(),
+  }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
-    _current = _newDraft();
+    _current = _newDraft(address: startsOn, root: null);
+    _lastDraft = _current;
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
@@ -124,7 +124,9 @@ class SessionState {
 
   final ChatSettingsController? chatSettings;
 
-  final startRoot = ValueNotifier<String?>(null);
+  final _drafts = <ThreadSession>[];
+
+  ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 
   String hostNameOf(String? address) => _agents.nameOf(address);
 
@@ -142,21 +144,17 @@ class SessionState {
 
   String Function(String? address)? hostLabel;
 
-  String? _startAddress;
-
-  String? _projectAddress;
-
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 
   final sessionProblem = ValueNotifier<String?>(null);
 
   void Function(String? address)? onHostLost;
 
-  String? get startAddress => _startAddress;
+  String? get startAddress => _startDraft.startAddress;
 
-  BridgePermissions get defaultPermissions =>
+  BridgePermissions defaultPermissionsFor(String? root) =>
       chatSettings?.value.newThreadPermissions ??
-      (startRoot.value == null
+      (root == null
           ? BridgePermissions.supervised
           : BridgePermissions.fullAccess);
 
@@ -182,22 +180,28 @@ class SessionState {
     final setting = chatSettings?.value.newThreadPermissions;
     if (setting != _permissionSetting) {
       _permissionSetting = setting;
-      if (thread.draft) thread.permissions.value = defaultPermissions;
+      if (thread.draft) {
+        thread.permissions.value = defaultPermissionsFor(
+          thread.startRoot.value,
+        );
+      }
     }
     final choice = chatSettings?.value.newThreadModel;
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (thread.draft) {
         thread.model.value =
-            _offeredDefault(providers.value) ?? _firstModel(providers.value);
+            _offeredDefault(thread.providers.value) ??
+            _firstModel(thread.providers.value);
       }
     }
   }
 
-  String? get _startHostAddress =>
-      startRoot.value == null ? null : _projectAddress;
-
   late ThreadSession _current;
+
+  late ThreadSession _lastDraft;
+
+  ThreadSession get _startDraft => thread.draft ? thread : _lastDraft;
 
   late final open = ValueNotifier<ThreadKey>(thread.key);
 
@@ -205,7 +209,7 @@ class SessionState {
 
   ThreadSession get thread => _current;
 
-  HostBackend? get startHost => _agents[_startHostAddress];
+  HostBackend? get startHost => _agents[_startDraft.startHostAddress];
 
   HostBackend? hostOf(String? address) => _agents[address];
 
@@ -236,15 +240,7 @@ class SessionState {
   final threadDeleted = ValueNotifier<String?>(null);
   final _archived = StreamController<String>.broadcast(sync: true);
   Stream<String> get threadArchived => _archived.stream;
-  final providers = ValueNotifier<List<BridgeProvider>>(const []);
-  final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
-
-  final newWorktree = ValueNotifier(true);
-
-  final base = ValueNotifier<String?>(null);
-
-  final worktree = ValueNotifier<String?>(null);
 
   int _listings = 0;
 

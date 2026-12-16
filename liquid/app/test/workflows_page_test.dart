@@ -465,7 +465,8 @@ void main() {
       await tester.pumpAndSettle();
       final other = FakeAgentHost()..workflowFiles = files;
       await state.addHost('other', other);
-      state.chooseStartRoot(acmeRoot, address: 'other');
+      await state.startOn('other');
+      state.chooseStartRoot(acmeRoot);
       await pumpApp(
         tester,
         Scaffold(

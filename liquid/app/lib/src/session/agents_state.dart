@@ -129,12 +129,12 @@ class AgentsState {
       return false;
     }
     final mode = draft.permissions.value;
-    final project = _state.startRoot.value != null;
+    final project = draft.startRoot.value != null;
     composing.value = false;
     draft.starting.value = true;
     _creating = true;
     try {
-      final target = await _state.newTarget();
+      final target = await _state.newTarget(draft);
       final BridgeAgent agent;
       try {
         final host = _state.hostOf(target.address);
@@ -152,13 +152,14 @@ class AgentsState {
         if (!project) await _state.discardFolder(target.root);
         rethrow;
       }
+      _state.markStarted(draft);
       await load();
-      if (_state.open.value == draft.key) {
+      if (identical(_state.thread, draft)) {
         await show(HostAgent(address: target.address, agent: agent));
       }
       return true;
     } on Object catch (error) {
-      if (_state.open.value == draft.key) composing.value = true;
+      if (identical(_state.thread, draft)) composing.value = true;
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
       return false;
     } finally {

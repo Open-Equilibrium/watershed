@@ -305,7 +305,7 @@ void main() {
       agents: [agentOf('news-bot', thread: 'thread-1')],
     );
     expect(
-      state.defaultPermissions,
+      state.defaultPermissionsFor(state.thread.startRoot.value),
       isNot(BridgePermissions.supervised),
       reason: 'the agent must differ from the new-thread default',
     );
@@ -885,7 +885,6 @@ void main() {
     expect(project.calls, contains('open thread-2'));
   });
 
-
   testWidgets('a thread opened while its new agent is being created stays '
       'open when the agent is created', (tester) async {
     await show(
@@ -911,7 +910,6 @@ void main() {
     );
   });
 
-
   testWidgets('finishing an earlier creation after the person opened New agent '
       'again keeps that New agent page open', (tester) async {
     await show(tester, open: null);
@@ -929,7 +927,6 @@ void main() {
 
     expectOne(find.text('What should this agent do?'));
   });
-
 
   testWidgets('a creation that fails after the person opened another thread '
       'keeps its request for the New agent page, not the thread composer', (

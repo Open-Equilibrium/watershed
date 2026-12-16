@@ -1,13 +1,32 @@
 part of 'session_state.dart';
 
 extension SessionLifecycle on SessionState {
-  ThreadSession _newDraft() => ThreadSession._(
-    this,
-    (environment: environmentOf(_startHostAddress), thread: _newThreadId()),
-    null,
-    null,
-    draft: true,
-  );
+  ThreadSession _newDraft({
+    required String? address,
+    required String? root,
+    String? base,
+    bool newWorktree = true,
+  }) {
+    final host = root == null ? null : address;
+    final next = ThreadSession._(
+      this,
+      (environment: environmentOf(host), thread: _newThreadId()),
+      null,
+      null,
+      draft: true,
+    );
+    next.startAddress = address;
+    next.startRoot.value = root;
+    next.base.value = base;
+    next.newWorktree.value = newWorktree;
+    _drafts.add(next);
+    return next;
+  }
+
+  void markStarted(ThreadSession started) {
+    started.draft = false;
+    _drafts.remove(started);
+  }
 
   void _rekeyDraft(ThreadSession draft, String? address) {
     final from = draftOfThread(draft.key);
@@ -16,27 +35,56 @@ extension SessionLifecycle on SessionState {
     open.value = thread.key;
   }
 
-  void newSession({bool builtIn = false}) {
+  void newSession({
+    bool builtIn = false,
+    ({String? address, String? root})? start,
+  }) {
     agents.composing.value = false;
     nextBuiltIn.value = builtIn;
     final previous = thread;
-    final left = !previous.draft;
-    final from = left ? previous.address : _startHostAddress;
-    final carried = previous.model.value;
-    final kept = previous.permissions.value;
-    final next = _newDraft();
-    _adopt(next);
-    next.permissions.value = left ? defaultPermissions : kept;
-    if (from != _startHostAddress) {
-      next.model.value = null;
-    } else if (_offeredDefault(providers.value) case final choice?) {
-      next.model.value = choice;
+    final source = _startDraft;
+    final chosen = start?.root;
+    final root = start == null
+        ? source.startRoot.value
+        : chosen == null || isNoProjectRoot(chosen)
+        ? null
+        : chosen;
+    final address = start?.address ?? source.startAddress;
+    final unsent = _unsentDraft(address, root);
+    if (unsent != null) {
+      _adopt(unsent);
     } else {
-      next.model.value = carried;
+      final left = !previous.draft;
+      final carried = previous.model.value;
+      final kept = previous.permissions.value;
+      final next = _newDraft(
+        address: address,
+        root: root,
+        base: start == null ? source.base.value : null,
+        newWorktree: source.newWorktree.value,
+      );
+      _adopt(next);
+      next.permissions.value = left || start != null
+          ? defaultPermissionsFor(root)
+          : kept;
+      final from = left ? previous.address : source.startHostAddress;
+      if (from != next.startHostAddress) {
+        next.model.value = null;
+      } else if (_offeredDefault(source.providers.value) case final choice?) {
+        next.model.value = choice;
+      } else {
+        next.model.value = carried;
+      }
     }
-    worktree.value = null;
     _showStartCheckout();
     unawaited(loadStart());
+  }
+
+  ThreadSession? _unsentDraft(String? address, String? root) {
+    for (final draft in _drafts) {
+      if (!draft.starting.value && draft.hasStart(address, root)) return draft;
+    }
+    return null;
   }
 
   Future<bool> openThread(
@@ -76,7 +124,10 @@ extension SessionLifecycle on SessionState {
   }
 
   void _adopt(ThreadSession next) {
-    thread.leave();
+    if (!identical(thread, next) && (!thread.draft || thread.starting.value)) {
+      thread.leave();
+    }
+    if (next.draft) _lastDraft = next;
     _current = next;
     open.value = next.key;
     current.value = next;
@@ -166,9 +217,8 @@ extension SessionLifecycle on SessionState {
     }
   }
 
-  void draftFor(BridgeCheckedOut checked) {
-    newSession();
-    worktree.value = checked.worktree;
-    newWorktree.value = false;
+  void draftFor(ThreadSession draft, BridgeCheckedOut checked) {
+    draft.worktree.value = checked.worktree;
+    draft.newWorktree.value = false;
   }
 }

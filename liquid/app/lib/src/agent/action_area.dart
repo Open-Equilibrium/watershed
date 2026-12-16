@@ -685,11 +685,7 @@ class _ComposerState extends State<Composer> {
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
     final restore = drafts.takeSent();
-    state.chooseStartRoot(
-      state.isNoProjectRoot(root) ? null : root,
-      address: state.thread.address,
-    );
-    state.newSession();
+    state.newSession(start: (address: state.thread.address, root: root));
     unawaited(
       _deliver(
         state.thread,
