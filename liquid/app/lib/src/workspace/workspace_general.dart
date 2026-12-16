@@ -175,7 +175,9 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
           ),
     );
     if (!mounted) return;
-    unawaited(renameArea(context, _state, BridgeArea(id: id, name: 'New area')));
+    unawaited(
+      renameArea(context, _state, BridgeArea(id: id, name: 'New area')),
+    );
   }
 
   @override
@@ -199,7 +201,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
               width: 320,
               child: TextField(
                 key: const Key('settings workspace name'),
-                controller: _name.take(),
+                controller: _name.controller,
                 focusNode: _focus,
                 onSubmitted: (_) => _name.write(),
               ),

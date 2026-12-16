@@ -374,7 +374,7 @@ class _ChartBlockState extends State<ChartBlock> {
                 const SizedBox(width: WsMetrics.space3),
                 Expanded(
                   child: BlockTitleField(
-                    controller: _name.take(),
+                    controller: _name.controller,
                     focusNode: _nameFocus,
                   ),
                 ),

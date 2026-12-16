@@ -681,9 +681,11 @@ void main() {
           kit.fake.deferred = [];
           kit.fake.deferredKinds = {BridgeQueryKind.code};
         },
+        settle: false,
       );
       await tester.tap(find.byKey(const Key('page-title')));
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
       kit.workspace.personInput();
       kit.fake.deferredKinds = {};

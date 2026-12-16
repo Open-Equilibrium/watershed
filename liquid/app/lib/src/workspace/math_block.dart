@@ -28,14 +28,13 @@ class MathBlock extends StatefulWidget {
 }
 
 class _MathBlockState extends State<MathBlock> implements CaretRect {
-  final _text = TextEditingController();
+  late TextEditingController _text = TextEditingController();
   final _source = GlobalKey();
   late final _focus = LiveFocusNode(
     debugLabel: 'Math Block',
     onKeyEvent: (_, event) => _key(event),
   );
   String? _stored;
-  bool _quiet = false;
   int _reads = 0;
   var _edits = EditChain();
   final _loads = ValueNotifier<int>(0);
@@ -110,10 +109,11 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
     }
     final text = answer.text;
     if (!mounted || read != _reads || text == null) return;
-    if (!clean || views.pending(_block) > 0 || sent != views.sent(_block)) {
+    final first = _stored == null;
+    if (!first &&
+        (!clean || views.pending(_block) > 0 || sent != views.sent(_block))) {
       return;
     }
-    final first = _stored == null;
     final stored = _stored;
     _stored = text;
     _edits = EditChain();
@@ -121,20 +121,15 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
       final composing = _text.value.composing;
       final typed = _text.value.text.substring(composing.start, composing.end);
       final at = rebased(composing.start, stored, text);
-      _quiet = true;
-      writeText(
-        _text,
+      _show(
         TextEditingValue(
           text: text.replaceRange(at, at, typed),
           selection: TextSelection.collapsed(offset: at + typed.length),
           composing: TextRange(start: at, end: at + typed.length),
         ),
       );
-      _quiet = false;
     } else if (_text.text != text) {
-      _quiet = true;
-      writeText(
-        _text,
+      _show(
         TextEditingValue(
           text: text,
           selection: TextSelection.collapsed(
@@ -142,16 +137,23 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
           ),
         ),
       );
-      _quiet = false;
     }
     setState(() {});
     if (first) _loads.value++;
   }
 
+  void _show(TextEditingValue value) {
+    _text = adoptController(
+      _text,
+      listener: _typed,
+      create: (_) => TextEditingController.fromValue(value),
+    );
+  }
+
   bool get _composing => !_text.value.composing.isCollapsed;
 
   void _typed() {
-    if (_quiet || _stored == null) return;
+    if (_stored == null) return;
     setState(() {});
     if (_composing && !_state.quitting) return;
     _send(_text.text);
