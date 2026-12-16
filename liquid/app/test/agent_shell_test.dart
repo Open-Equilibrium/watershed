@@ -213,6 +213,32 @@ void main() {
     ]);
   });
 
+  testWidgets('an open thread’s Submit sends while a new thread attaches', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    final attaching = Completer<void>();
+    project.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+
+    project.session = FakeSession(id: 'thread-1');
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.calls.where((call) => call.startsWith('send ')), [
+      'send Follow up',
+    ]);
+    attaching.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a queued message that starts while it is edited is sent as a '
       'new message', (tester) async {
     await show(
