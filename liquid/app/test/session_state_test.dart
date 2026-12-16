@@ -304,6 +304,19 @@ void main() {
       expect(state.open.value?.thread, 'thread-1');
     });
 
+    test('a new thread starts under a thread id the app generates', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+
+      expect(
+        project.startThreads.single,
+        matches(RegExp(r'^thread-[0-9a-f]{24}$')),
+      );
+    });
+
     test(
       'a new thread whose start fails removes the empty folder it created',
       () async {

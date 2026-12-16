@@ -71,6 +71,7 @@ fn main() {
                 workspace: Workspace::Checkout,
                 permissions: Permissions::FullAccess,
                 message_id: None,
+                thread: None,
                 outgoing: Default::default(),
             }))
             .expect("thread starts");

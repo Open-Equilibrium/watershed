@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -109,6 +110,11 @@ fn stop(service: Service) {
     RUNTIME.block_on(service.stop());
 }
 
+fn fresh_thread() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    format!("thread-{:024x}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 fn scripted() -> BridgeModelChoice {
     BridgeModelChoice {
         instance: "scripted".to_owned(),
@@ -121,6 +127,7 @@ fn scripted() -> BridgeModelChoice {
 fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
     project
         .start(
+            fresh_thread(),
             prompt.to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -240,6 +247,29 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
 }
 
 #[test]
+fn a_session_starts_under_the_thread_id_it_is_given() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let given = "thread-0123456789abcdef01234567".to_owned();
+    let session = project
+        .start(
+            given.clone(),
+            "given".to_owned(),
+            scripted(),
+            Some("main".to_owned()),
+            None,
+            BridgePermissions::FullAccess,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .expect("session starts");
+    assert_eq!(session.id(), given);
+    stop(service);
+}
+
+#[test]
 fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
@@ -248,6 +278,7 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
     let built = project
         .start_built_in_in(
             &folder,
+            fresh_thread(),
             "built".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -276,6 +307,7 @@ fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
     std::fs::write(&blocked, "a file, not a folder").unwrap();
     let failed = project.start_built_in_in(
         &blocked,
+        fresh_thread(),
         "built".to_owned(),
         scripted(),
         None,
@@ -303,6 +335,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
         scripted(),
         BridgePermissions::FullAccess,
         "hello".to_owned(),
+        None,
     );
     assert!(failed.is_err());
     assert!(host.agents().unwrap().is_empty());
@@ -312,6 +345,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
         scripted(),
         BridgePermissions::FullAccess,
         "hello".to_owned(),
+        None,
     )
     .unwrap();
     assert_eq!(host.agents().unwrap().len(), 1);
@@ -330,6 +364,7 @@ fn an_agent_rename_typed_back_from_its_screen_keeps_hidden_characters() {
             scripted(),
             BridgePermissions::FullAccess,
             "hello".to_owned(),
+            None,
         )
         .unwrap();
     let renamed = host
@@ -550,6 +585,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
     );
     let second = project
         .start(
+            fresh_thread(),
             "append second".to_owned(),
             scripted(),
             None,
@@ -582,6 +618,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
 
     let checkout = project
         .start(
+            fresh_thread(),
             "Done.".to_owned(),
             scripted(),
             None,
@@ -627,6 +664,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
     };
     let session = project
         .start(
+            fresh_thread(),
             "Please fix it".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -875,6 +913,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
 
     let asked = project
         .start(
+            fresh_thread(),
             "ask".to_owned(),
             scripted(),
             Some("main".to_owned()),
