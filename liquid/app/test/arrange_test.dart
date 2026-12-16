@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -66,6 +67,63 @@ void main() {
     null => null,
   };
 
+  for (final arranged in [false, true]) {
+    testWidgets(
+      'the click area below the Blocks is never empty, ${arranged ? 'on an arranged Page' : 'when the Page is taller than the window'}',
+      (tester) async {
+        await kit.show(tester, [
+          for (var line = 0; line < 60; line++) TextPart('Line $line'),
+        ]);
+        if (arranged) await arrange(tester);
+        await tester.fling(
+          find.byType(CustomScrollView).last,
+          const Offset(0, -10000),
+          8000,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(find.byKey(const Key('page-tail'))).height,
+          greaterThanOrEqualTo(WsMetrics.lhProse),
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'deleting a tall last Block while scrolled down brings the Page back to its content',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        TextPart(
+          [for (var line = 0; line < 60; line++) 'Line $line'].join('\n'),
+        ),
+      ]);
+      final plan = views().first;
+      final page = tester.getRect(find.byType(CustomScrollView).last);
+      await tester.flingFrom(
+        Offset(page.left + 2, page.center.dy),
+        const Offset(0, -10000),
+        8000,
+      );
+      await tester.pumpAndSettle();
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.removeView,
+          page: kit.page,
+          view: views().last.id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(plan.id)), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(ValueKey(plan.id))).dy,
+        greaterThanOrEqualTo(
+          tester.getTopLeft(find.byType(CustomScrollView).last).dy,
+        ),
+      );
+    },
+  );
+
   testWidgets('arrow keys move the selected tile, ⌥ and arrows resize '
       'it', (tester) async {
     await trip(tester);
@@ -115,4 +173,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(tiles().last.tile?.rows, tableShownRows + 4);
   });
+
+  testWidgets(
+    'a click below an arranged Page reveals a Section whose column sits high above a taller neighbour',
+    (tester) async {
+      await kit.show(tester, [
+        TextPart(
+          [for (var line = 0; line < 120; line++) 'Line $line'].join('\n'),
+        ),
+        const TextPart('Plan'),
+      ]);
+      final [tall, plan] = views();
+      await setTile(tester, tall, const BridgeTile(column: 5, span: 7));
+      await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
+      final scroll = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView).last)
+          .controller!;
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('page-tail')));
+      await tester.pumpAndSettle();
+      final shown = find.descendant(
+        of: find.byKey(ValueKey('tile ${plan.id}')),
+        matching: find.byType(SectionEditor),
+      );
+      expectOne(shown);
+      expect(tester.state<SectionEditorState>(shown).caret, (
+        para: 1,
+        offset: 0,
+      ));
+      expect(kit.fake.sectionsOf(kit.page).last, ['Plan', '']);
+    },
+  );
 }

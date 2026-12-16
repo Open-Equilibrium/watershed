@@ -266,6 +266,7 @@ impl From<ThreadEvent> for BridgeEvent {
             }
             AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
             AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
+            AgentEvent::AgentChanged => with(BridgeEventKind::AgentChanged, None),
             AgentEvent::RolledBack => with(BridgeEventKind::RolledBack, None),
             AgentEvent::RequestOpened { request: pending } => BridgeEvent {
                 turn: Some(int(pending.turn.0)),
@@ -462,10 +463,18 @@ pub(crate) fn to_model_choice(choice: BridgeModelChoice) -> Result<ModelChoice, 
     })
 }
 
+pub(crate) fn thread_title(title: String) -> String {
+    visible_name(&title)
+}
+
+pub(crate) fn thread_title_input(title: String) -> String {
+    meta_harness_core::from_visible(&title)
+}
+
 pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
     BridgeThreadSummary {
         id: thread.id,
-        title: visible_name(&thread.title),
+        title: thread_title(thread.title),
         updated_ms: thread.updated_ms.map(int),
         branch: thread.branch,
         worktree: thread.worktree.map(|p| p.to_string_lossy().into_owned()),

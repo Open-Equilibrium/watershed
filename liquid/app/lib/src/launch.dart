@@ -46,7 +46,7 @@ Launch launchFromEnvironment(
       chatSettings: chatSettings,
       folders: home == null
           ? null
-          : ThreadFolders('$home/Documents/Liquid/Threads'),
+          : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),
     ),
     problem: named != null && first == null
         ? 'LIQUID_PROJECT names no directory: $named'

@@ -167,32 +167,32 @@ importers:
   .:
     devDependencies:
       clawpatch:
-        specifier: 0.8.4
-        version: 0.8.4
+        specifier: 0.8.5
+        version: 0.8.5
       playwright:
-        specifier: 1.65.2
-        version: 1.65.2
+        specifier: 1.66.0
+        version: 1.66.0
 
 packages:
 
-  clawpatch@0.8.4:
-    resolution: {integrity: sha512-4tO9sng640S/8ljEiX0F/ho9zsxtLWiliQ60fWr0LaeWCqV8TZblMWaCidTKgpV7Ob7VP0Aexp1KMTxv6ajMsw==}
+  clawpatch@0.8.5:
+    resolution: {integrity: sha512-uQ10jP62mElkiKhVPP4U/0RmSTafrDOcQaTsWV6olS4E7eqNY+3s/HS5/afIZ+nste45u+0iBxSKkH44CV+KjA==}
     engines: {node: '>=22'}
     hasBin: true
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  js-tokens@10.0.0:
-    resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
+  js-tokens@10.0.2:
+    resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
 
-  playwright-core@1.65.2:
-    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+  playwright-core@1.66.0:
+    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.65.2:
-    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+  playwright@1.66.0:
+    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -211,21 +211,21 @@ packages:
 
 snapshots:
 
-  clawpatch@0.8.4:
+  clawpatch@0.8.5:
     dependencies:
-      js-tokens: 10.0.0
+      js-tokens: 10.0.2
       proper-lockfile: 4.1.2
       zod: 4.6.7
 
   graceful-fs@4.2.11: {}
 
-  js-tokens@10.0.0: {}
+  js-tokens@10.0.2: {}
 
-  playwright-core@1.65.2: {}
+  playwright-core@1.66.0: {}
 
-  playwright@1.65.2:
+  playwright@1.66.0:
     dependencies:
-      playwright-core: 1.65.2
+      playwright-core: 1.66.0
 
   proper-lockfile@4.1.2:
     dependencies:

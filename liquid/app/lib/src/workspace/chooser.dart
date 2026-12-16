@@ -5,8 +5,9 @@ import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 
-typedef Choice<T> = ({T? item});
+typedef Choice<T> = ({T? item, Object? request});
 
 Future<Choice<T>?> chooseOne<T extends Object>(
   BuildContext context, {
@@ -20,10 +21,13 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Key Function(T?) rowKey,
   bool withNew = false,
   bool Function(T?)? current,
+  Object? request,
+  Object Function()? beginRequest,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
   builder: (_) => _Chooser<T>(
+    request: request,
     dialogKey: dialogKey,
     searchKey: searchKey,
     search: search,
@@ -34,6 +38,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     icon: icon,
     rowKey: rowKey,
     current: current,
+    beginRequest: beginRequest,
   ),
 );
 
@@ -49,6 +54,8 @@ class _Chooser<T extends Object> extends StatefulWidget {
     required this.icon,
     required this.rowKey,
     this.current,
+    this.request,
+    this.beginRequest,
   });
 
   final Key dialogKey;
@@ -61,13 +68,31 @@ class _Chooser<T extends Object> extends StatefulWidget {
   final Widget Function(T?) icon;
   final Key Function(T?) rowKey;
   final bool Function(T?)? current;
+  final Object? request;
+  final Object Function()? beginRequest;
 
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
 }
 
 class _ChooserState<T extends Object> extends State<_Chooser<T>> {
+  final _search = FocusNode(debugLabel: 'Chooser search');
   var _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _search);
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +103,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
         if (widget.label(item).toLowerCase().contains(typed)) item,
     ];
     final rows = <T?>[if (widget.withNew) null, ...found];
+    final firstFound = widget.withNew ? 1 : 0;
     return CallbackShortcuts(
       bindings: {escapeKey: () => Navigator.of(context).pop()},
       child: Dialog(
@@ -98,17 +124,16 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                   child: SingleChildScrollView(
                     child: ChoiceList(
                       count: rows.length,
-                      headings: {
-                        if (found.isNotEmpty)
-                          (widget.withNew ? 1 : 0): 'Existing',
-                      },
+                      initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
+                      resetOn: _query,
+                      headings: {if (found.isNotEmpty) firstFound: 'Existing'},
                       header: Padding(
                         padding: const EdgeInsets.only(
                           bottom: WsMetrics.space2,
                         ),
                         child: TextField(
                           key: widget.searchKey,
-                          autofocus: true,
+                          focusNode: _search,
                           onChanged: (text) => setState(() => _query = text),
                           style: const TextStyle(fontSize: WsMetrics.fsCompact),
                           decoration: InputDecoration(
@@ -130,8 +155,10 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                           ),
                         ),
                       ),
-                      onChoose: (index) =>
-                          Navigator.of(context).pop((item: rows[index])),
+                      onChoose: (index) => Navigator.of(context).pop((
+                        item: rows[index],
+                        request: widget.beginRequest?.call(),
+                      )),
                       itemBuilder: (context, index, _) => _Row(
                         rowKey: widget.rowKey(rows[index]),
                         label: widget.label(rows[index]),

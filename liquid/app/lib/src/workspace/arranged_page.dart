@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -61,8 +63,9 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.narrowPreview.addListener(_changed);
     _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
+      final request = _views.arrangeRequest;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _keys.requestFocus();
+        if (mounted) focusAfterWait(request, _keys);
       });
     }
     unawaited(_read());
@@ -76,6 +79,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _keep?.cancel();
     _keepHeights();
     _keys.dispose();
+    _views.tileTops.clear();
     super.dispose();
   }
 
@@ -86,7 +90,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
   void _arranging() {
     if (!mounted) return;
     setState(() => _selected = _views.takeArrangeFrom());
-    if (_views.arranging.value) _keys.requestFocus();
+    if (_views.arranging.value) focusAfterWait(_views.arrangeRequest, _keys);
   }
 
   void _reread() => unawaited(_read());
@@ -503,6 +507,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
           0.0,
           (most, rect) => math.max(most, rect.bottom),
         );
+        _views.tileTops
+          ..clear()
+          ..addAll({
+            for (final (index, tile) in tiles.indexed)
+              tile.lead.id:
+                  constraints.precedingScrollExtent + rects[index].top,
+          });
         final from = constraints.scrollOffset - 600;
         final to =
             constraints.scrollOffset + constraints.remainingPaintExtent + 600;

@@ -84,6 +84,51 @@ void main() {
     );
   });
 
+  testWidgets('a Table picked from / takes no caret when input came while '
+      'its Views were read', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await addTable(tester, 'Expenses');
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await slash(tester, 'table');
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.enter);
+    kit.workspace.personInput();
+    kit.fake.deferred!.single.complete();
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addTableView), hasLength(1));
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Section');
+  });
+
+  testWidgets('a Table with Views picked from / opens no Add a View dialog '
+      'when input came while those Views were read', (tester) async {
+    await kit.show(tester, [const TextPart('')]);
+    await addTable(tester, 'Expenses');
+    final expenses = kit.fake.tables.single.id;
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addTableView,
+        page: kit.page,
+        block: expenses,
+        text: 'Big costs',
+        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+      ),
+    );
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await slash(tester, 'table');
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.enter);
+    kit.workspace.personInput();
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Add a View of “Expenses”'), findsNothing);
+    expect(kit.applied(BridgeMutationKind.addTableView), hasLength(2));
+  });
+
   testWidgets('Change Table… in a View\'s actions points it at another Table, '
       'marking the current one', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../rust/api/section.dart' show BridgeSectionEdit;
 import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
+import 'section/section_model.dart' show SectionModel;
 import 'media_block.dart';
 import 'paste.dart';
 import 'windowed_list.dart';
@@ -17,20 +20,76 @@ typedef BlockRange = ({String anchor, String extent});
 
 @immutable
 class Caret {
-  const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
+  const Caret(
+    this.view,
+    this.offset, {
+    this.kind = BridgeBlockKind.section,
+    this.request,
+  });
 
   final String view;
 
   final BridgeBlockKind kind;
 
   final int offset;
+
+  final Object? request;
+
+  Caret _of(Object request) =>
+      Caret(view, offset, kind: kind, request: request);
+}
+
+abstract interface class ParagraphTail {
+  Future<void> tailParagraph(Object request);
+}
+
+abstract interface class CaretRect {
+  Rect? caretRect();
+}
+
+Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
+  if (_laidOutEditable(field) case final editable?) {
+    final local = _localCaret(editable, text);
+    return Rect.fromPoints(
+      editable.localToGlobal(local.topLeft),
+      editable.localToGlobal(local.bottomRight),
+    );
+  }
+  return null;
+}
+
+void revealEditableCaret(GlobalKey field, TextEditingController text) {
+  if (_laidOutEditable(field) case final editable?) {
+    editable.showOnScreen(rect: _localCaret(editable, text));
+  }
+}
+
+RenderEditable? _laidOutEditable(GlobalKey field) {
+  final editable = _renderEditable(field.currentContext?.findRenderObject());
+  return editable != null && editable.attached && editable.hasSize
+      ? editable
+      : null;
+}
+
+Rect _localCaret(RenderEditable editable, TextEditingController text) {
+  final at = text.selection.extentOffset.clamp(0, text.text.length);
+  return editable.getLocalRectForCaret(TextPosition(offset: at));
+}
+
+RenderEditable? _renderEditable(RenderObject? node) {
+  if (node is RenderEditable) return node;
+  RenderEditable? found;
+  node?.visitChildren((child) {
+    found ??= _renderEditable(child);
+  });
+  return found;
 }
 
 const keptViewWindows = 10;
 
 class PageViews extends ChangeNotifier {
   PageViews(this.state, this.page) {
-    _views.addListener(notifyListeners);
+    _views.addListener(_viewsChanged);
   }
 
   final WorkspaceState state;
@@ -53,6 +112,20 @@ class PageViews extends ChangeNotifier {
   Timer? _keepFloors;
 
   double? floorOf(String view) => _floors[view];
+
+  double? measuredTop(int index) {
+    final heights = <double?>[
+      for (var at = 0; at < index; at++)
+        switch (peek(at)) {
+          final view? => floorOf(view.id),
+          null => null,
+        },
+    ];
+    final known = heights.whereType<double>();
+    if (known.isEmpty) return null;
+    final average = known.reduce((sum, height) => sum + height) / known.length;
+    return heights.fold<double>(0, (top, height) => top + (height ?? average));
+  }
 
   Future<void> _readFloors(List<BridgeView> views) async {
     for (final view in views) {
@@ -101,6 +174,14 @@ class PageViews extends ChangeNotifier {
   final narrowPreview = ValueNotifier(false);
 
   final selected = ValueNotifier<String?>(null);
+  Object? selectRequest;
+
+  void select(String view, Object request) {
+    selectRequest = request;
+    selected.value = view;
+  }
+
+  final tileTops = <String, double>{};
 
   final blockRange = ValueNotifier<BlockRange?>(null);
 
@@ -154,6 +235,13 @@ class PageViews extends ChangeNotifier {
   void arrange(String view) {
     selected.value = null;
     _arrangeFrom = view;
+    startArranging();
+  }
+
+  Object? arrangeRequest;
+
+  void startArranging() {
+    arrangeRequest = beginRequest();
     arranging.value = true;
   }
 
@@ -211,9 +299,9 @@ class PageViews extends ChangeNotifier {
     }
   }
 
-  final fullBoard = ValueNotifier<BridgeView?>(null);
+  final fullBoard = ValueNotifier<({BridgeView view, Object request})?>(null);
 
-  final focusBoard = ValueNotifier<String?>(null);
+  final focusBoard = ValueNotifier<({String? view, Object request})?>(null);
 
   final cellDrops = <String, CellDrop>{};
 
@@ -297,36 +385,139 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
-  Future<void> caretAfter(int index) async {
-    if (!ready.value || _disposed) return;
+  Caret? _seek;
+
+  Object beginRequest() => state.beginNavigation();
+
+  bool isCurrent(Object request) =>
+      !_disposed && state.navigationIsCurrent(request);
+
+  Future<void> _navigate(Future<void> Function(Object request) step) async {
+    try {
+      await step(beginRequest());
+    } on Object catch (_) {}
+  }
+
+  Future<void> land(Object request, Caret caret, {int? window}) async {
+    if (window != null) await viewAt(window);
+    _seekTo(request, caret);
+  }
+
+  void _seekTo(Object request, Caret caret) {
+    if (!isCurrent(request)) return;
+    _seek = caret._of(request);
+    _landSeek();
+  }
+
+  void _landSeek() {
+    final caret = _seek;
+    if (caret == null || indexOf(caret.view) == null) return;
+    _seek = null;
+    if (caret.request case final request? when isCurrent(request)) {
+      _publish(caret);
+    }
+  }
+
+  void _viewsChanged() {
+    _landSeek();
+    notifyListeners();
+  }
+
+  Future<bool> _caretToFirst(
+    int index,
+    bool Function(BridgeView) takes,
+    Object request,
+  ) async {
     final count = this.count ?? 0;
     for (var at = index + 1; at < count; at++) {
       final view = await viewAt(at);
-      if (view == null) return;
-      if (_takesCaret(view)) {
-        moveCaret(Caret(view.id, 0, kind: view.kind));
-        return;
+      if (view == null || !isCurrent(request)) return true;
+      if (takes(view)) {
+        _seekTo(request, Caret(view.id, 0, kind: view.kind));
+        return true;
       }
     }
-    final last = await viewAt(count - 1);
-    if (last == null) return;
-    try {
-      if (last.kind == BridgeBlockKind.section &&
-          await sectionLength(last.block) == 0) {
-        moveCaret(Caret(last.id, 0));
-        return;
-      }
-      final added = await write(
+    return false;
+  }
+
+  Future<void> caretAfter(int index, {bool sectionFirst = false}) =>
+      _navigate((request) async {
+        if (!ready.value) return;
+        final count = this.count ?? 0;
+        if (sectionFirst &&
+            await _caretToFirst(
+              index,
+              (view) => view.kind == BridgeBlockKind.section,
+              request,
+            )) {
+          return;
+        }
+        if (await _caretToFirst(index, _takesCaret, request)) return;
+        final last = await viewAt(count - 1);
+        if (last == null || !isCurrent(request)) return;
+        if (last.kind != BridgeBlockKind.section) {
+          final added = await write(
+            mutation(
+              BridgeMutationKind.addSection,
+              page: page,
+              after: last.id,
+              text: '',
+            ),
+            const [],
+          );
+          await viewAt(count);
+          _seekTo(request, Caret(added.view!, 0));
+          return;
+        }
+        if (keyFor(last.id).currentState case final ParagraphTail section) {
+          await section.tailParagraph(request);
+          return;
+        }
+        await settle(last.block);
+        if (!isCurrent(request)) return;
+        await tailParagraph(last.block, last.id, request);
+      });
+
+  Future<void> tailParagraph(String block, String view, Object request) async {
+    final paragraphs = (await state.read(
+      query(BridgeQueryKind.section, page: page, block: block),
+    )).section;
+    if (!isCurrent(request)) return;
+    final edits = <BridgeSectionEdit>[];
+    SectionModel(paragraphs, send: edits.addAll).tail();
+    if (edits.isNotEmpty) {
+      await write(
         mutation(
-          BridgeMutationKind.addSection,
+          BridgeMutationKind.editSection,
           page: page,
-          after: last.id,
-          text: '',
+          block: block,
+          edits: edits,
         ),
-        const [],
+        [block],
       );
-      moveCaret(Caret(added.view!, 0));
-    } on Object catch (_) {}
+    }
+    _seekTo(request, Caret(view, caretEnd));
+  }
+
+  final _sectionWrites = <String, List<Future<void>>>{};
+
+  void trackWrites(String block, Future<void> drained) {
+    final shown = _sectionWrites[block] ??= [];
+    shown.add(drained);
+    unawaited(
+      drained.whenComplete(() {
+        shown.remove(drained);
+        if (shown.isEmpty) _sectionWrites.remove(block);
+      }),
+    );
+  }
+
+  Future<void> settle(String block) async {
+    var writes = _sectionWrites[block];
+    while (writes != null) {
+      await Future.wait(writes);
+      writes = _sectionWrites[block];
+    }
   }
 
   final _pending = <String, int>{};
@@ -435,6 +626,11 @@ class PageViews extends ChangeNotifier {
   GlobalKey keyFor(String view) =>
       _keys.putIfAbsent(view, () => GlobalKey(debugLabel: view));
 
+  Rect? caretRectOf(String view) => switch (keyFor(view).currentState) {
+    final CaretRect block => block.caretRect(),
+    _ => null,
+  };
+
   void adoptKey(String view, GlobalKey key) => _keys[view] = key;
 
   Future<int> sectionLength(String block) async {
@@ -452,20 +648,24 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> turnIntoSection(BridgeView view, int index) async {
+    final request = beginRequest();
     final above = index > 0 ? peek(index - 1) : null;
     final offset = above != null && above.kind == BridgeBlockKind.section
         ? await sectionLength(above.block) + 1
         : 0;
+    if (!isCurrent(request)) return;
     final applied = await write(
       mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
       [view.block],
     );
-    moveCaret(Caret(applied.view ?? view.id, offset));
+    await land(request, Caret(applied.view ?? view.id, offset));
   }
 
   bool get closed => _disposed;
 
-  void moveCaret(Caret caret) {
+  void moveCaret(Caret caret) => _publish(caret._of(beginRequest()));
+
+  void _publish(Caret caret) {
     if (!_disposed) this.caret.value = caret;
   }
 

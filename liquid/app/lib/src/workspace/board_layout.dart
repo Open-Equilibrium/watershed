@@ -54,6 +54,8 @@ class _BoardLayoutState extends State<BoardLayout> {
   final _limits = <String, int>{};
   int _reads = 0;
   String? _open;
+  Object? _openRequest;
+  ({String row, Object request})? _added;
   final _popover = Object();
 
   @override
@@ -107,9 +109,29 @@ class _BoardLayoutState extends State<BoardLayout> {
                 .toList(),
           ),
       ];
-      if (mounted && read == _reads) setState(() => _columns = columns);
+      if (mounted && read == _reads) {
+        setState(() {
+          _columns = columns;
+          _showAdded();
+        });
+      }
     } on Object {
       return;
+    }
+  }
+
+  void _showAdded() {
+    final added = _added;
+    if (added == null ||
+        !(_columns ?? const <_Column>[]).any(
+          (column) => column.rows.any((row) => row.id == added.row),
+        )) {
+      return;
+    }
+    _added = null;
+    if (widget.data.isCurrent(added.request)) {
+      _open = added.row;
+      _openRequest = added.request;
     }
   }
 
@@ -164,9 +186,15 @@ class _BoardLayoutState extends State<BoardLayout> {
             when field != widget.group!.id)
           field: shown,
     };
+    final request = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow(cells);
-      if (mounted) setState(() => _open = row);
+      if (mounted && row != null) {
+        setState(() {
+          _added = (row: row, request: request);
+          _showAdded();
+        });
+      }
     } on Object {
       return;
     }
@@ -239,7 +267,10 @@ class _BoardLayoutState extends State<BoardLayout> {
     Widget shown = GestureDetector(
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _open = row.id),
+      onTap: () {
+        _openRequest = widget.data.beginRequest();
+        setState(() => _open = row.id);
+      },
       child: face(),
     );
     if (_open == row.id) {
@@ -254,6 +285,7 @@ class _BoardLayoutState extends State<BoardLayout> {
           row: row,
           onClose: () => setState(() => _open = null),
           group: _popover,
+          request: _openRequest,
         ),
         child: shown,
       );

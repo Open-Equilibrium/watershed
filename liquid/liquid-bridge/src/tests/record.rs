@@ -67,3 +67,15 @@ fn an_export_without_a_downloads_folder_says_so_and_writes_nothing() {
     );
     assert!(!missing.0.exists());
 }
+
+#[test]
+fn record_names_drop_format_characters_like_control_characters() {
+    assert_eq!(
+        crate::api::record::record_name("Trip\u{200B}\u{202E}Plan\u{FEFF}\u{E0001}", "2026-11-15"),
+        "TripPlan – record 2026-11-15"
+    );
+    assert_eq!(
+        crate::api::record::record_name("Trip\u{FE0F}\u{0301}", "2026-11-15"),
+        "Trip\u{FE0F}\u{0301} – record 2026-11-15"
+    );
+}

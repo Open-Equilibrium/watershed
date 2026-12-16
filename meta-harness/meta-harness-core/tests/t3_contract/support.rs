@@ -271,8 +271,6 @@ pub(crate) async fn two_hosts(
     let (b_service, b) = start_service(&dir.join("b")).await;
     remote_on_free(&a).await;
     let port_b = remote_on_free(&b).await;
-    a.host_agents(true).await.unwrap();
-    b.host_agents(true).await.unwrap();
     (
         (a_service, a),
         (b_service, b),

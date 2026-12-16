@@ -1,7 +1,7 @@
-use automerge::ROOT;
 use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT};
 
-use crate::model::{self, AREA, BLOCKS, NAME, PAGE, SORT, TABLES, VIEWS};
+use crate::model::{self, AREA, BLOCK, BLOCKS, KIND, NAME, PAGE, SORT, TABLE, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::{removed, row_key};
@@ -17,6 +17,42 @@ pub enum Dependent {
     Calculation(String),
     OwnAutomation(String),
     WorkspaceAutomation(String),
+}
+
+fn legacy_databases(doc: &AutoCommit) -> Vec<(String, BlockId, String)> {
+    model::sorted(doc, VIEWS)
+        .into_iter()
+        .filter_map(|view| {
+            let block = view.get(BLOCK)?;
+            let entry = model::live(doc, BLOCKS, block)?;
+            if model::string(doc, &entry, KIND).as_deref() != Some("database") {
+                return None;
+            }
+            let name = model::string(doc, &entry, NAME).unwrap_or_default();
+            Some((view.id.clone(), BlockId::stored(block), name))
+        })
+        .collect()
+}
+
+pub(crate) fn adopt_views(doc: &mut AutoCommit, tables: &[BlockId]) -> Result<(), Error> {
+    for (view, block, _) in legacy_databases(doc) {
+        if tables.contains(&block) {
+            point_view_at_table(doc, &view, &block)?;
+        }
+    }
+    Ok(())
+}
+
+fn point_view_at_table(doc: &mut AutoCommit, view: &str, table: &BlockId) -> Result<(), Error> {
+    let shown = model::live(doc, VIEWS, view).ok_or(Error::NotFound)?;
+    doc.delete(&shown, BLOCK)?;
+    doc.put(&shown, TABLE, table.as_str())?;
+    tab::keep(doc, &shown, view)?;
+    if model::live(doc, BLOCKS, table.as_str()).is_some() {
+        let blocks = model::child(doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
+        doc.delete(&blocks, table.as_str())?;
+    }
+    Ok(())
 }
 
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
@@ -142,6 +178,45 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn migrate_database_blocks(&mut self, page: &PageId) -> Result<Written, Error> {
+        let legacy = legacy_databases(self.page_doc(page)?);
+        let area = self.area_of(page)?;
+        let mut written = Written::default();
+        let mut blocks: Vec<(BlockId, String)> = Vec::new();
+        for (_, block, name) in &legacy {
+            if !blocks.iter().any(|(known, _)| known == block) {
+                blocks.push((block.clone(), name.clone()));
+            }
+        }
+        for (table, name) in blocks {
+            let mut doc = model::document(&self.device);
+            model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+            database::copy(self.page_doc(page)?, &table, &mut doc, &table)?;
+            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
+                model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
+            }
+            let workspace = self.doc(&Document::Workspace)?;
+            if model::child(workspace, &ROOT, TABLES).is_none() {
+                model::create_maps(workspace, &[TABLES])?;
+            }
+            let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
+            model::insert(
+                workspace,
+                TABLES,
+                table.as_str(),
+                &[(NAME, &name), (AREA, area.as_str()), (SORT, &sort)],
+            )?;
+            self.carry_page_protection(&area, page, &table)?;
+            let (touched, _) = self.link_table(&table, &doc)?;
+            written.touched.extend(touched);
+            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
+                point_view_at_table(self.page_doc(page)?, view, &table)?;
+            }
+            written.new.push((Document::Table(table), doc));
+        }
+        Ok(written)
+    }
+
     pub(crate) fn write_create_table(
         &mut self,
         area: &AreaId,
@@ -168,19 +243,28 @@ impl<S: Store> Workspace<S> {
             Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
             None => database::create(&mut doc, &table)?,
         }
-        let fields = database::read(&doc, &table)?.map_or_else(Vec::new, |read| read.fields);
-        let (touched, changed) = connection::connect(self, connection::of_table(&table, &fields))?;
-        let targets: Vec<BlockId> = fields
-            .iter()
-            .filter_map(|field| field.link.clone())
-            .collect();
-        link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
+        let (touched, changed) = self.link_table(&table, &doc)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
         written.touched.extend(touched);
         written.changed.extend(changed);
         written.new.push((Document::Table(table.clone()), doc));
         Ok((table, written))
+    }
+
+    fn link_table(
+        &mut self,
+        table: &BlockId,
+        doc: &AutoCommit,
+    ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
+        let fields = database::read(doc, table)?.map_or_else(Vec::new, |read| read.fields);
+        let (touched, changed) = connection::connect(self, connection::of_table(table, &fields))?;
+        let targets: Vec<BlockId> = fields
+            .iter()
+            .filter_map(|field| field.link.clone())
+            .collect();
+        link_index::relink(self.doc(&Document::Workspace)?, table, &targets)?;
+        Ok((touched, changed))
     }
 
     pub(crate) fn write_table_field(

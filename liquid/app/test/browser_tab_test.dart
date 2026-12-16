@@ -1098,6 +1098,20 @@ void main() {
     expectOne(find.byType(DocumentFind));
   });
 
+  testWidgets(
+    '⌘F takes focus into the new find field, so typing goes into it',
+    (tester) async {
+      await show(tester);
+      await typeAddress(tester, 'example.com');
+      await tap(tester, find.byKey(const Key('browser address')));
+      await sendCommand(tester, LogicalKeyboardKey.keyF);
+      final field = tester.widget<EditableText>(
+        find.descendant(of: findField(), matching: find.byType(EditableText)),
+      );
+      expect(field.focusNode.hasFocus, isTrue);
+    },
+  );
+
   testWidgets('the page can zoom and find from its own keys, and any other '
       'message it posts does nothing', (tester) async {
     await show(tester);

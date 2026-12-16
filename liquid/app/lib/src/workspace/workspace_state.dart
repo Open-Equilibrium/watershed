@@ -24,7 +24,7 @@ import 'page_views.dart';
 
 const window = 500;
 
-typedef HistoryShown = ({String? block, String name});
+typedef HistoryShown = ({String? block, String name, Object? request});
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -176,7 +176,7 @@ class EditChain {
 
 @immutable
 class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false})
+  const OpenPage(this.area, this.page, {this.fresh = false, this.request})
     : table = null,
       row = null,
       source = null,
@@ -185,7 +185,7 @@ class OpenPage {
       title = '',
       review = false;
 
-  const OpenPage.table(String this.table, {this.row})
+  const OpenPage.table(String this.table, {this.row, this.request})
     : area = '',
       page = '',
       fresh = false,
@@ -200,6 +200,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       app = null,
       title = '',
       review = false;
@@ -209,6 +210,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       source = null,
       inside = '';
 
@@ -222,6 +224,8 @@ class OpenPage {
   final String? table;
 
   final String? row;
+
+  final Object? request;
 
   final String? source;
 
@@ -264,6 +268,22 @@ abstract final class SourcePlatform {
     }
   };
 }
+
+class NavigationRequest {
+  NavigationRequest._(this._state, this._inputs);
+
+  final WorkspaceState _state;
+  final int _inputs;
+
+  bool get current =>
+      identical(this, _state._navigation) && _inputs == _state._inputs;
+}
+
+bool requestIsCurrent(Object? request) =>
+    request is NavigationRequest && request.current;
+
+bool requestApplies(Object? request) =>
+    request == null || requestIsCurrent(request);
 
 class _Reread {
   _Reread(this._read);
@@ -350,7 +370,7 @@ class WorkspaceState {
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  final pageHistory = ValueNotifier<String?>(null);
+  final pageHistory = ValueNotifier<({String page, Object? request})?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
@@ -464,6 +484,17 @@ class WorkspaceState {
 
   final currentPage = ValueNotifier<PageViews?>(null);
 
+  NavigationRequest? _navigation;
+
+  var _inputs = 0;
+
+  void personInput() => _inputs++;
+
+  NavigationRequest beginNavigation() =>
+      _navigation = NavigationRequest._(this, _inputs);
+
+  bool navigationIsCurrent(Object request) => requestIsCurrent(request);
+
   final recent = ValueNotifier<List<String>>(const []);
 
   static const _recentKept = 8;
@@ -516,12 +547,18 @@ class WorkspaceState {
     _queued.clear();
   }
 
+  void Function(String draft)? askLiquid;
+
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, _Reread>{};
   final _treeStale = <String>{};
+  var _stamp = 0;
+  final _touched = <String, int>{};
+  final _writing = <String, int>{};
   final _renamedPages = <String, Set<String>>{};
+  final _staleTitles = <String, String>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
   bool _disposed = false;
@@ -812,6 +849,7 @@ class WorkspaceState {
   }
 
   Future<void> newPage(String area, {String? parent, bool show = true}) async {
+    final request = beginNavigation();
     final created = await apply(
       mutation(
         BridgeMutationKind.createPage,
@@ -820,7 +858,9 @@ class WorkspaceState {
         text: '',
       ),
     );
-    if (show) open.value = OpenPage(area, created.page!, fresh: true);
+    if (show) {
+      open.value = OpenPage(area, created.page!, fresh: true, request: request);
+    }
   }
 
   List<(String, BridgePage)> get templates => [
@@ -878,9 +918,9 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table, {String? row}) {
+  void openTable(String table, {String? row, Object? request}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table, row: row);
+    open.value = OpenPage.table(table, row: row, request: request);
   }
 
   Future<void> deleteTable(String table) async {
@@ -958,28 +998,40 @@ class WorkspaceState {
   }
 
   Future<void> rename(String page, String title) {
+    _writing[page] = (_writing[page] ?? 0) + 1;
+    _touched[page] = ++_stamp;
     if (areaOfPage(page) case final area?) _retitle(area, page, title);
     return apply(
       mutation(BridgeMutationKind.renamePage, page: page, text: title),
-    );
+    ).whenComplete(() => _settled(page));
+  }
+
+  void _settled(String page) {
+    final writes = _writing[page]! - 1;
+    if (writes > 0) {
+      _writing[page] = writes;
+    } else {
+      _writing.remove(page);
+    }
+    _touched[page] = ++_stamp;
+    if (!_writing.containsKey(page)) _rereadStale(page);
   }
 
   void _retitle(String area, String page, String title) {
     _trees[area]!.value = [
       for (final known in _trees[area]!.value)
-        if (known.id == page)
-          BridgePage(
-            id: known.id,
-            parent: known.parent,
-            title: title,
-            icon: known.icon,
-            template: known.template,
-            protected: known.protected,
-          )
-        else
-          known,
+        if (known.id == page) _titled(known, title) else known,
     ];
   }
+
+  BridgePage _titled(BridgePage page, String title) => BridgePage(
+    id: page.id,
+    parent: page.parent,
+    title: title,
+    icon: page.icon,
+    template: page.template,
+    protected: page.protected,
+  );
 
   Future<void> setPageIcon(String page, String icon) =>
       apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
@@ -1067,7 +1119,32 @@ class WorkspaceState {
     );
   }
 
+  bool _holdsTitle(String page, int since) =>
+      _writing.containsKey(page) || (_touched[page] ?? 0) > since;
+
+  BridgePage _heldTitle(String area, BridgePage read, int since) {
+    if (!_holdsTitle(read.id, since)) return read;
+    for (final known in _trees[area]!.value) {
+      if (known.id == read.id) {
+        if (known.title != read.title) {
+          _staleTitles[read.id] = area;
+          if (!_writing.containsKey(read.id)) _rereadStale(read.id);
+        }
+        return _titled(read, known.title);
+      }
+    }
+    return read;
+  }
+
+  void _rereadStale(String page) {
+    if (_staleTitles.remove(page) case final area?) {
+      _renamedPages.putIfAbsent(area, () => {}).add(page);
+      unawaited(_guarded(_treeReads[area]!));
+    }
+  }
+
   Future<void> _readPages(String area) async {
+    final since = _stamp;
     if (!_treeStale.remove(area)) {
       for (final page in _renamedPages.remove(area) ?? const <String>{}) {
         final answer = await this.read(
@@ -1075,9 +1152,10 @@ class WorkspaceState {
         );
         if (_disposed) return;
         if (answer.pages.firstOrNull case final stored?) {
+          final held = _heldTitle(area, stored, since);
           _trees[area]!.value = [
             for (final known in _trees[area]!.value)
-              if (known.id == page) stored else known,
+              if (known.id == page) held else known,
           ];
         }
       }
@@ -1096,7 +1174,9 @@ class WorkspaceState {
     } while (read.length < count);
     final sources = await workspace.sources(area: area);
     if (_disposed) return;
-    _trees[area]!.value = read;
+    _trees[area]!.value = [
+      for (final page in read) _heldTitle(area, page, since),
+    ];
     (this.sources(area) as ValueNotifier<List<BridgeSource>>).value = sources;
   }
 

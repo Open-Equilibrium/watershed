@@ -145,6 +145,7 @@ abstract interface class HostBackend {
   Future<BridgeAgent> agentUpdate(
     String name, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   });
@@ -166,6 +167,7 @@ abstract interface class HostBackend {
     String text,
   );
   Future<List<BridgeMention>> agentMentions(String thread);
+  Stream<BridgeEvent> agentAnnouncements();
 
   void close();
 }
@@ -524,11 +526,13 @@ class RustHostBackend implements HostBackend {
   Future<BridgeAgent> agentUpdate(
     String name, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) => _host.agentUpdate(
     name: name,
     rename: rename,
+    icon: icon,
     model: model,
     permissions: permissions,
   );
@@ -569,6 +573,10 @@ class RustHostBackend implements HostBackend {
   @override
   Future<List<BridgeMention>> agentMentions(String thread) =>
       _host.agentMentions(thread: thread);
+
+  @override
+  Stream<BridgeEvent> agentAnnouncements() =>
+      stopOnCancel(_host.agentAnnouncements(), _host.agentAnnouncementsStop);
 
   @override
   Future<SessionBackend> start(

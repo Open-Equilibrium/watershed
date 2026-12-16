@@ -792,3 +792,19 @@ fn an_assistant_message_crosses_with_the_message_id_t3_cites_it_by() {
     let item = started.item.expect("the message item");
     assert_eq!(item.message_id.as_deref(), Some("msg-42"));
 }
+
+#[test]
+fn a_thread_title_writes_out_its_hidden_characters_for_the_header() {
+    assert_eq!(
+        convert::thread_title("Plan\u{202E}x".to_owned()),
+        "Plan<U+202E>x"
+    );
+}
+
+#[test]
+fn a_thread_title_typed_back_from_the_header_keeps_its_hidden_characters() {
+    assert_eq!(
+        convert::thread_title_input("Plan<U+202E>x".to_owned()),
+        "Plan\u{202E}x"
+    );
+}

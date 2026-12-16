@@ -5,7 +5,7 @@ mod common;
 use common::{Workspace, apply, paragraphs, private_page, section, splice};
 use liquid_core::{
     BlockId, BlockKind, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Code, Created, Error,
-    FieldId, Mutation, PageId, RowId, SectionEdit, ViewId,
+    FieldId, Mutation, PageId, Paragraph, RowId, SectionEdit, TextStyle, ViewId,
 };
 
 fn edit(page: &PageId, block: &BlockId, edits: Vec<SectionEdit>) -> Mutation {
@@ -256,4 +256,40 @@ fn a_section_value_reading_a_chart_follows_the_table_the_chart_draws() {
         ["Spent: 50"],
         "a chart the value reads follows the Table the chart draws"
     );
+}
+
+#[test]
+fn an_append_adds_a_top_level_paragraph_after_an_indented_tail() {
+    let (mut workspace, _, api) = private_page("API design");
+    let (block, _) = section(&mut workspace, &api, None, "Days\nMonday");
+    apply(
+        &mut workspace,
+        edit(&api, &block, vec![SectionEdit::Indent { at: 5, level: 2 }]),
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        edit(
+            &api,
+            &block,
+            vec![SectionEdit::Append {
+                style: TextStyle::Quote,
+            }],
+        ),
+    )
+    .unwrap();
+    let appended = workspace.section(&api, &block).unwrap().unwrap();
+    assert_eq!(
+        appended.iter().map(Paragraph::text).collect::<Vec<_>>(),
+        ["Days", "Monday", ""]
+    );
+    assert_eq!(
+        appended
+            .iter()
+            .map(|paragraph| paragraph.indent)
+            .collect::<Vec<_>>(),
+        [0, 2, 0],
+        "the appended paragraph is top-level, not nested in the indented one"
+    );
+    assert_eq!(appended[2].style, TextStyle::Quote);
 }

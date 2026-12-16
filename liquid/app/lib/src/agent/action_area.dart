@@ -18,6 +18,7 @@ import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
+import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -49,9 +50,6 @@ class ActionArea extends StatefulWidget {
     super.key,
     required this.state,
     required this.composer,
-    required this.onSent,
-    required this.onRestore,
-    required this.attachments,
     this.composerFocus,
     this.chatSettings,
   });
@@ -59,10 +57,6 @@ class ActionArea extends StatefulWidget {
   final SessionState state;
   final TextEditingController composer;
   final FocusNode? composerFocus;
-
-  final VoidCallback onSent;
-  final ValueChanged<TextEditingValue> onRestore;
-  final ComposerAttachments attachments;
 
   final ChatSettingsController? chatSettings;
 
@@ -146,9 +140,6 @@ class _ActionAreaState extends State<ActionArea> {
                       state: state,
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
-                      onSent: widget.onSent,
-                      onRestore: widget.onRestore,
-                      attachments: widget.attachments,
                       chatSettings: widget.chatSettings,
                     );
             },
@@ -226,9 +217,6 @@ class Composer extends StatefulWidget {
     super.key,
     required this.state,
     required this.controller,
-    required this.onSent,
-    required this.onRestore,
-    required this.attachments,
     this.focusNode,
     this.chatSettings,
   });
@@ -236,9 +224,6 @@ class Composer extends StatefulWidget {
   final SessionState state;
   final TextEditingController controller;
   final FocusNode? focusNode;
-  final VoidCallback onSent;
-  final ValueChanged<TextEditingValue> onRestore;
-  final ComposerAttachments attachments;
 
   final ChatSettingsController? chatSettings;
 
@@ -254,7 +239,10 @@ class _ComposerState extends State<Composer> {
   String? _foundFor;
   var _chosen = 0;
   String? _dismissedFor;
-  ComposerAttachments get _attachments => widget.attachments;
+  var _lookups = 0;
+  late DraftKey _draftKey;
+  ComposerAttachments get _attachments =>
+      widget.state.composerDrafts.attachments;
 
   List<BridgeRequest> get _waitingApprovals => [
     for (final request in widget.state.requests.value)
@@ -270,6 +258,8 @@ class _ComposerState extends State<Composer> {
   @override
   void initState() {
     super.initState();
+    _draftKey = widget.state.composerDrafts.key;
+    widget.state.composerDrafts.addListener(_draftsChanged);
     widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
     widget.state.runningInstances.addListener(_offer);
@@ -305,14 +295,16 @@ class _ComposerState extends State<Composer> {
     return false;
   }
 
-  Future<void> _pasteFiles() async {
+  Future<void> _pasteFiles() => _addFiles(_clipboardFiles());
+
+  Future<List<MediaSource>> _clipboardFiles() async {
     final Pasted pasted;
     try {
       pasted = await readClipboard();
     } on Object {
-      return;
+      return const [];
     }
-    final sources = [
+    return [
       if (pasted.image case final image?)
         MediaSource.bytes('Pasted image.png', image),
       for (final path in pasted.files)
@@ -322,21 +314,22 @@ class _ComposerState extends State<Composer> {
           await MediaPlatform.fileSize(path),
         ),
     ];
-    await _addFiles(sources);
   }
 
-  Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
+  Future<void> _pickFiles() => _addFiles(MediaPlatform.pickFiles());
 
   void _attachRequested() {
     final paths = widget.state.attachPaths.value;
     if (paths.isEmpty) return;
     widget.state.attachPaths.value = const [];
     unawaited(
-      Future.wait([
-        for (final path in paths)
-          MediaPlatform.fileSize(path)
-              .then((size) => MediaSource.file(_nameOf(path), path, size)),
-      ]).then(_addFiles),
+      _addFiles(
+        Future.wait([
+          for (final path in paths)
+            MediaPlatform.fileSize(path)
+                .then((size) => MediaSource.file(_nameOf(path), path, size)),
+        ]),
+      ),
     );
   }
 
@@ -351,20 +344,20 @@ class _ComposerState extends State<Composer> {
     return _attachments.canSend;
   }
 
-  Future<void> _dropped(DropDoneDetails details) async {
-    final sources = [
-      for (final item in details.files)
-        if (item is! DropItemDirectory)
-          MediaSource.file(
-            _nameOf(item.path),
-            item.path,
-            await MediaPlatform.fileSize(item.path),
-          ),
-    ];
-    await _addFiles(sources);
-  }
+  Future<void> _dropped(DropDoneDetails details) =>
+      _addFiles(_droppedFiles(details));
 
-  Future<void> _addFiles(List<MediaSource> sources) async {
+  Future<List<MediaSource>> _droppedFiles(DropDoneDetails details) async => [
+    for (final item in details.files)
+      if (item is! DropItemDirectory)
+        MediaSource.file(
+          _nameOf(item.path),
+          item.path,
+          await MediaPlatform.fileSize(item.path),
+        ),
+  ];
+
+  Future<void> _addFiles(Future<List<MediaSource>> sources) async {
     final refused = await _attachments.add(
       sources,
       widget.state.composerAddress,
@@ -387,8 +380,24 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  void _draftsChanged() {
+    final key = widget.state.composerDrafts.key;
+    if (key == _draftKey) return;
+    _draftKey = key;
+    _lookups++;
+    _menu.hide();
+    setState(() {
+      _choices = const [];
+      _found = const [];
+      _foundFor = null;
+      _chosen = 0;
+      _dismissedFor = null;
+    });
+  }
+
   @override
   void dispose() {
+    widget.state.composerDrafts.removeListener(_draftsChanged);
     widget.controller.removeListener(_offer);
     widget.chatSettings?.removeListener(_settingsChanged);
     widget.state.runningInstances.removeListener(_offer);
@@ -419,8 +428,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _offer() {
-    final value = widget.controller.value;
     final state = widget.state;
+    if (!identical(widget.controller, state.composerDrafts.composer)) return;
+    final value = widget.controller.value;
     final mention = mentionOf(value);
     final key = mention == null ? null : '${mention.trigger}${mention.query}';
     if (key != _foundFor) {
@@ -444,7 +454,10 @@ class _ComposerState extends State<Composer> {
                       hosted != own)
                     (
                       name: hosted.name,
-                      detail: 'Agent',
+                      label: hosted.title,
+                      detail: hosted.title == hosted.name
+                          ? 'Agent'
+                          : hosted.name,
                       kind: MentionKind.agent,
                     ),
               ],
@@ -460,6 +473,7 @@ class _ComposerState extends State<Composer> {
   }
 
   Future<void> _find(String trigger, String query) async {
+    final lookups = _lookups;
     final List<MentionChoice> found;
     try {
       found = trigger == '@'
@@ -472,6 +486,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: entry.path,
                   detail: entry.directory ? 'Folder' : 'File',
+                  label: null,
                   kind: MentionKind.file,
                 ),
             ]
@@ -479,7 +494,9 @@ class _ComposerState extends State<Composer> {
     } on Object {
       return;
     }
-    if (!mounted || '$trigger$query' != _foundFor) return;
+    if (!mounted || lookups != _lookups || '$trigger$query' != _foundFor) {
+      return;
+    }
     _found = found;
     _offer();
   }
@@ -498,6 +515,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: skill.name,
                   detail: skill.description,
+                  label: null,
                   kind: MentionKind.skill,
                 ),
           ]
@@ -507,6 +525,7 @@ class _ComposerState extends State<Composer> {
                 (
                   name: command.name,
                   detail: command.description,
+                  label: null,
                   kind: MentionKind.command,
                 ),
           ];
@@ -556,7 +575,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _send({required bool steer}) {
-    final typed = widget.controller.text.trim();
+    final drafts = widget.state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
     final annotations = widget.state.annotations.value;
@@ -568,8 +589,8 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final draft = widget.controller.value;
-    widget.onSent();
+    final from = _attachments;
+    final restore = drafts.takeSent();
     final target = _editing;
     final editing = widget.state.queued.value
         .where((turn) => turn.number == target?.number)
@@ -583,7 +604,8 @@ class _ComposerState extends State<Composer> {
           text,
           steer: steer,
           decline: _waitingApprovals,
-          draft: draft,
+          restore: restore,
+          from: from,
           attachments: files,
           reviewComments: reviews,
           previewAnnotations: annotations,
@@ -610,7 +632,8 @@ class _ComposerState extends State<Composer> {
     String text, {
     required bool steer,
     List<BridgeRequest> decline = const [],
-    required TextEditingValue draft,
+    required VoidCallback restore,
+    required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
@@ -627,7 +650,7 @@ class _ComposerState extends State<Composer> {
       decline: decline,
       origin: origin,
     );
-    if (sent) _attachments.removeSent(attachments);
+    if (sent) from.forget(attachments);
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,
@@ -638,11 +661,13 @@ class _ComposerState extends State<Composer> {
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (!sent) widget.onRestore(draft);
+    if (!sent) restore();
   }
 
   void _sendInNewThread(SessionState state) {
-    final typed = widget.controller.text.trim();
+    final drafts = state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final root = state.sessionRoot;
     if ((typed.isEmpty && files.isEmpty) ||
@@ -653,15 +678,21 @@ class _ComposerState extends State<Composer> {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final draft = widget.controller.value;
-    widget.onSent();
+    final from = _attachments;
+    final restore = drafts.takeSent();
     state.chooseStartRoot(
       state.isNoProjectRoot(root) ? null : root,
       address: state.sessionAddress,
     );
     unawaited(
       state.newSession().then(
-        (_) => _deliver(text, steer: false, draft: draft, attachments: files),
+        (_) => _deliver(
+          text,
+          steer: false,
+          restore: restore,
+          from: from,
+          attachments: files,
+        ),
       ),
     );
   }
@@ -719,6 +750,7 @@ class _ComposerState extends State<Composer> {
               state.request,
               state.agents.open,
               state.annotations,
+              state.startingThread,
               controller,
               _attachments,
             ]),
@@ -728,7 +760,7 @@ class _ComposerState extends State<Composer> {
                   children: [
                     Expanded(
                       child: Text(
-                        'An earlier thread of ${state.agents.open.value?.name}. '
+                        'An earlier thread of ${state.agents.open.value?.title}. '
                         'It stays as it was.',
                         style: TextStyle(color: ws.textMuted),
                       ),
@@ -743,16 +775,21 @@ class _ComposerState extends State<Composer> {
                 );
               }
               final busy = state.status.value != RunStatus.idle;
+              final attaching =
+                  state.startingThread.value && state.session == null;
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||
                       state.diff.comments.value.isNotEmpty ||
                       state.annotations.value.isNotEmpty) &&
-                  _attachments.canSend;
+                  _attachments.canSend &&
+                  !attaching;
               final blocked = _attachments.uploading
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
                   ? 'Retry or remove the failed uploads to send'
+                  : attaching
+                  ? 'Sending when ready'
                   : 'Type a message first';
               final approving = state.request.value?.approval != null;
               final queued = state.queued.value;

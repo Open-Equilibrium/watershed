@@ -244,10 +244,13 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
+        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         for document in &touched {
             match document {
                 Document::Page(page) => {
-                    section::migrate_page(self.doc(document)?)?;
+                    let doc = self.doc(document)?;
+                    section::migrate_page(doc)?;
+                    crate::workspace_table::adopt_views(doc, &tables)?;
                     pages.push(page.clone());
                 }
                 Document::Table(table) => {

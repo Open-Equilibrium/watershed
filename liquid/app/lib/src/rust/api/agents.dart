@@ -34,6 +34,8 @@ class BridgeAddedRoutine {
 class BridgeAgent {
   final String id;
   final String name;
+  final String title;
+  final String icon;
   final bool named;
   final String root;
   final BridgeModelChoice model;
@@ -46,6 +48,8 @@ class BridgeAgent {
   const BridgeAgent({
     required this.id,
     required this.name,
+    required this.title,
+    required this.icon,
     required this.named,
     required this.root,
     required this.model,
@@ -60,6 +64,8 @@ class BridgeAgent {
   int get hashCode =>
       id.hashCode ^
       name.hashCode ^
+      title.hashCode ^
+      icon.hashCode ^
       named.hashCode ^
       root.hashCode ^
       model.hashCode ^
@@ -76,6 +82,8 @@ class BridgeAgent {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
+          title == other.title &&
+          icon == other.icon &&
           named == other.named &&
           root == other.root &&
           model == other.model &&
@@ -148,6 +156,7 @@ enum BridgeAgentChangeKind {
 class BridgeMention {
   final String agent;
   final String name;
+  final String title;
   final String thread;
   final String message;
   final String text;
@@ -158,6 +167,7 @@ class BridgeMention {
   const BridgeMention({
     required this.agent,
     required this.name,
+    required this.title,
     required this.thread,
     required this.message,
     required this.text,
@@ -170,6 +180,7 @@ class BridgeMention {
   int get hashCode =>
       agent.hashCode ^
       name.hashCode ^
+      title.hashCode ^
       thread.hashCode ^
       message.hashCode ^
       text.hashCode ^
@@ -184,6 +195,7 @@ class BridgeMention {
           runtimeType == other.runtimeType &&
           agent == other.agent &&
           name == other.name &&
+          title == other.title &&
           thread == other.thread &&
           message == other.message &&
           text == other.text &&

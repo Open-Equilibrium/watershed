@@ -1,4 +1,4 @@
-use crate::visible::{from_visible, visible, visible_lines};
+use crate::visible::{from_visible, visible, visible_lines, visible_name};
 
 #[test]
 fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
@@ -23,6 +23,17 @@ fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
             visible(&character.to_string()),
             format!("<U+{:04X}>", u32::from(character))
         );
+    }
+}
+
+#[test]
+fn from_visible_reverses_visible_name_for_every_character() {
+    for code in 0..=char::MAX as u32 {
+        let Some(character) = char::from_u32(code) else {
+            continue;
+        };
+        let name = format!("a{character}<U+0041>");
+        assert_eq!(from_visible(&visible_name(&name)), name, "U+{code:04X}");
     }
 }
 

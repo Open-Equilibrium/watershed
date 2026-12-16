@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -112,10 +114,22 @@ class _HistoryDialogState extends State<HistoryDialog> {
 
   WorkspaceState get _state => widget.state;
 
+  final _root = FocusNode(debugLabel: 'History');
+
   @override
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
+    final request = widget.block?.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _root);
+    });
+  }
+
+  @override
+  void dispose() {
+    _root.dispose();
+    super.dispose();
   }
 
   Future<void> _read({bool fresh = false}) async {
@@ -224,9 +238,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final request = _state.beginNavigation();
     final reverted = await _state.revertChanges(entry.actions, explain: false);
     if (!mounted || reverted == null) return;
-    if (reverted.conflict) {
+    if (reverted.conflict && requestIsCurrent(request)) {
       await _conflict(entry, reverted);
       return;
     }
@@ -236,7 +251,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
   Future<void> _conflict(BridgeEntry entry, BridgeReverted reverted) async {
     final page = entry.page;
     final later = reverted.laterAction;
-    final choice = await showDialog<String>(
+    final choice = await showDialog<({String action, Object? request})>(
       context: context,
       builder: (_) => ActionDialog(
         title: 'Revert “${entry.title}”?',
@@ -244,12 +259,14 @@ class _HistoryDialogState extends State<HistoryDialog> {
           if (page != null)
             PrimaryButton(
               label: 'Restore version…',
-              onPressed: () => Navigator.of(context).pop('restore'),
+              onPressed: () => Navigator.of(context)
+                  .pop((action: 'restore', request: _state.beginNavigation())),
             ),
           if (later != null)
             SecondaryButton(
               label: 'Show the later change',
-              onPressed: () => Navigator.of(context).pop('later'),
+              onPressed: () =>
+                  Navigator.of(context).pop((action: 'later', request: null)),
             ),
         ],
         children: [
@@ -266,11 +283,11 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ],
       ),
     );
-    if (!mounted) return;
-    if (choice == 'restore' && page != null) {
-      _state.pageHistory.value = page;
+    if (!mounted || choice == null) return;
+    if (choice.action == 'restore' && page != null) {
+      _state.pageHistory.value = (page: page, request: choice.request);
       widget.onClose();
-    } else if (choice == 'later') {
+    } else if (choice.action == 'later') {
       _choose(
         _entries.where((shown) => shown.actions.contains(later)).firstOrNull ??
             _chosen,
@@ -324,7 +341,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
-        autofocus: true,
+        focusNode: _root,
         child: Container(
           key: const Key('history'),
           width: historyWidth,

@@ -18,6 +18,7 @@ import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
 import '../whiteboard/ink_geometry.dart';
 import 'block_bar.dart';
+import 'focus_gate.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
@@ -74,12 +75,13 @@ class _BlankLineInkState extends State<BlankLineInk> {
   Future<void> _draw(List<InkPoint> ink) async {
     final views = widget.views;
     if ((views.count ?? 0) != 0) return;
+    final request = views.beginRequest();
     try {
       final added = await views.write(
         mutation(BridgeMutationKind.addWhiteboardBlock, page: views.page),
         const [],
       );
-      views.focusBoard.value = added.view;
+      views.focusBoard.value = (view: added.view, request: request);
       final block = added.block;
       if (block == null) return;
       await views.write(
@@ -189,10 +191,16 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   }
 
   void _takeFocus() {
-    if (!mounted || widget.views.focusBoard.value != widget.view.id) return;
+    final board = widget.views.focusBoard.value;
+    if (!mounted || board == null || board.view != widget.view.id) return;
     widget.views.focusBoard.value = null;
-    boardTools.tool = BoardTool.pen;
-    _focus.requestFocus();
+    focusAfterWait(
+      board.request,
+      _focus,
+      then: () {
+        boardTools.tool = BoardTool.pen;
+      },
+    );
   }
 
   void _followPages() {
@@ -336,8 +344,10 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                           key: Key('$name full screen'),
                           icon: LucideIcons.maximize2,
                           tooltip: 'Full screen',
-                          onPressed: () =>
-                              widget.views.fullBoard.value = widget.view,
+                          onPressed: () => widget.views.fullBoard.value = (
+                            view: widget.view,
+                            request: widget.views.beginRequest(),
+                          ),
                         ),
                         ...widget.buttons,
                       ],
@@ -429,10 +439,16 @@ class PageCounter extends StatelessWidget {
 }
 
 class DrawingFullScreen extends StatefulWidget {
-  const DrawingFullScreen({super.key, required this.views, required this.view});
+  const DrawingFullScreen({
+    super.key,
+    required this.views,
+    required this.view,
+    required this.request,
+  });
 
   final PageViews views;
   final BridgeView view;
+  final Object request;
 
   @override
   State<DrawingFullScreen> createState() => _DrawingFullScreenState();
@@ -449,7 +465,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
     super.initState();
     _board.addListener(_followPages);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(widget.request, _focus);
     });
   }
 

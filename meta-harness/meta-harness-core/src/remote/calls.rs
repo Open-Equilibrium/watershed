@@ -321,12 +321,13 @@ impl Host {
         self.call(Call::Hosts(HostsCall::List)).await
     }
 
-    pub async fn host_agents(&self, on: bool) -> Result<(), String> {
-        self.call(Call::Hosts(HostsCall::Agents(on))).await
-    }
-
     pub async fn agents(&self) -> Result<Vec<crate::Agent>, String> {
         self.call(Call::Agents(AgentsCall::List)).await
+    }
+
+    pub async fn agent_announcements(&self) -> Result<crate::remote::Stream<()>, String> {
+        let ((), stream) = self.stream(api::Stream::AgentAnnouncements).await?;
+        Ok(stream)
     }
 
     pub async fn agent_create(&self, new: crate::NewAgent) -> Result<crate::Agent, String> {
@@ -367,12 +368,14 @@ impl Host {
         &self,
         name: &str,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
     ) -> Result<crate::Agent, String> {
         self.call(Call::Agents(AgentsCall::Update {
             name: name.to_owned(),
             rename,
+            icon,
             model,
             permissions,
         }))

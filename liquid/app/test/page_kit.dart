@@ -85,7 +85,8 @@ class AppPart extends Part {
 }
 
 class UnknownPart extends Part {
-  const UnknownPart();
+  const UnknownPart([this.kindName]);
+  final String? kindName;
 }
 
 BridgeCell cell(
@@ -388,7 +389,7 @@ class PageKit {
             versions: versions,
           );
           after = 'view-$id';
-        case UnknownPart():
+        case UnknownPart(:final kindName):
           final views = fake.views[page] ??= [];
           final at = after == null
               ? 0
@@ -400,6 +401,7 @@ class PageKit {
               block: 'unknown-block',
               title: '',
               kind: BridgeBlockKind.unknown,
+              kindName: kindName,
               tabs: const [],
             ),
           );
@@ -439,7 +441,9 @@ SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
 Future<void> place(WidgetTester tester, int index, Pos at) async {
-  editorOf(tester, index).place(at);
+  final editor = editorOf(tester, index);
+  editor.place(at);
+  editor.focus.requestFocus();
   await tester.pump();
 }
 

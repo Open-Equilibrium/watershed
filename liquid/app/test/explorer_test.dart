@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -99,6 +101,22 @@ void main() {
     expect(shownTitle(tester), 'Porto');
     expect(storedTitle(), 'Porto');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a Page read started before a title edit does not replace the '
+      'title typed since', (tester) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
+    await typeTitle(tester, 'A');
+    await typeTitle(tester, 'AB');
+
+    kit.fake.deferred!.first.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'AB');
+  });
 
   testWidgets('the area’s + and ⇧⌘N add Pages, which nest', (tester) async {
     await show(tester);
@@ -206,6 +224,32 @@ void main() {
     expect(find.byType(ChatView), findsOneWidget);
   });
 
+  testWidgets('a Page read issued after a title is queued, and answered before '
+      'it commits, keeps the title typed in the field and the sidebar', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.renamePage};
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    await tester.enterText(title(), 'Porto');
+    await tester.pump();
+    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
+    await tester.pump();
+
+    kit.fake.deferred!.single.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Porto');
+    expect(inSidebar('Porto'), findsOneWidget);
+
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+  });
+
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
     kit.fake.deferredKinds = {BridgeQueryKind.pages};
@@ -222,5 +266,148 @@ void main() {
     await tester.pumpAndSettle();
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
+  });
+
+  testWidgets('a Page title another client stores while a local rename awaits '
+      'its acknowledgement shows the stored title once the rename settles', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.ackGate = Completer<void>();
+    await tester.enterText(title(), 'Porto');
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+
+    final area = kit.fake.pages.keys.single;
+    final page = kit.fake.pages[area]!.single;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: page.id,
+        parent: page.parent,
+        title: 'Lisbon',
+        icon: page.icon,
+        template: page.template,
+        protected: page.protected,
+      ),
+    ];
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.pages, area: area, page: page.id),
+    );
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Porto');
+
+    kit.fake.ackGate!.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Lisbon');
+    expect(inSidebar('Lisbon'), findsOneWidget);
+  });
+
+  testWidgets('a Page read that another client’s change answers after the '
+      'local rename settled shows the stored title', (tester) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.ackGate = Completer<void>();
+    await tester.enterText(title(), 'Porto');
+    await tester.pumpAndSettle();
+
+    final area = kit.fake.pages.keys.single;
+    final page = kit.fake.pages[area]!.single;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: page.id,
+        parent: page.parent,
+        title: 'Lisbon',
+        icon: page.icon,
+        template: page.template,
+        protected: page.protected,
+      ),
+    ];
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    kit.fake.announce(
+      BridgeResource(
+        kind: BridgeResourceKind.pages,
+        area: area,
+        page: page.id,
+      ),
+    );
+    await tester.pump();
+    kit.fake.ackGate!.complete();
+    await tester.pumpAndSettle();
+
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Lisbon');
+  });
+
+  testWidgets('a Page row’s Rename… names the Page in a dialog', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+    expect(shownTitle(tester), 'Porto');
+    expect(inSidebar('Porto'), findsOneWidget);
+  });
+
+  testWidgets('a Page row’s Rename… that the store refuses shows the stored '
+      'title again', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    kit.fake.refuseNext = 1;
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Trip');
+    expect(shownTitle(tester), 'Trip');
+    expectOne(inSidebar('Trip'));
+    expectNone(inSidebar('Porto'));
+  });
+
+  testWidgets('a Page row’s Rename… that the store refuses shows one notice', (
+    tester,
+  ) async {
+    await show(tester);
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    await typeTitle(tester, 'Trip');
+    kit.fake.refuseNext = 1;
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(
+      notices.where((text) => text.startsWith('Liquid did not')),
+      hasLength(1),
+    );
   });
 }

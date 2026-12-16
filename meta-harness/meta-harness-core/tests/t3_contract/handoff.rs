@@ -113,6 +113,8 @@ fn carried(
 ) -> AgentCarry {
     AgentCarry {
         name: name.to_owned(),
+        title: name.to_owned(),
+        icon: String::new(),
         named: true,
         model: start("", worktree(), permissions).model,
         permissions,
@@ -199,6 +201,125 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_carry_with_a_title_too_long_for_this_host_leaves_no_agent_so_a_retry_can_succeed() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut too_long = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    too_long.title = "A".repeat(41);
+    assert!(carrier.adopt_agent(&id, too_long).await.is_err());
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+    carrier
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_whose_icon_cannot_be_saved_leaves_no_agent_so_a_retry_can_succeed() {
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let store = dir.path().join("b").join("meta-harness.sqlite");
+    rusqlite::Connection::open(&store)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_icon BEFORE UPDATE OF icon ON agent_profile \
+             BEGIN SELECT RAISE(ABORT, 'icon refused'); END;",
+        )
+        .unwrap();
+    let mut iconned = carried(
+        "news-bot",
+        Permissions::Auto,
+        "Keep the news page current.",
+        Vec::new(),
+    );
+    iconned.icon = "lucide:newspaper".to_owned();
+    assert!(carrier.adopt_agent(&id, iconned.clone()).await.is_err());
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+    rusqlite::Connection::open(&store)
+        .unwrap()
+        .execute_batch("DROP TRIGGER refuse_icon")
+        .unwrap();
+    carrier.adopt_agent(&id, iconned).await.unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let mut renamed = carried(
+        "news-bot",
+        Permissions::Auto,
+        "# news-bot\nKeep the news page current.",
+        Vec::new(),
+    );
+    renamed.title = "Morning Desk".to_owned();
+    carrier.adopt_agent(&id, renamed).await.unwrap();
+    let project_b = link.b.1.project(&repo_b).await.unwrap();
+    let thread = project_b.open(&id).await.unwrap();
+    let snapshot = wait(&thread, |s| {
+        s.turns
+            .iter()
+            .any(|turn| turn.prompt.contains("a persistent agent"))
+    })
+    .await;
+    let opening = snapshot
+        .turns
+        .iter()
+        .map(|turn| turn.prompt.as_str())
+        .find(|prompt| prompt.contains("a persistent agent"))
+        .unwrap();
+    assert!(
+        opening.starts_with("You are Morning Desk, a persistent agent."),
+        "{opening}"
+    );
+    assert_eq!(
+        link.b.1.agent_instructions("news-bot").await.unwrap(),
+        "# Morning Desk\nKeep the news page current."
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carried_heading_too_long_for_an_agent_name_keeps_the_instructions_byte_for_byte() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
+    carrier
+        .adopt_agent(
+            &id,
+            carried("news-bot", Permissions::Auto, &instructions, Vec::new()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        link.b.1.agent_instructions("news-bot").await.unwrap(),
+        instructions
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());
@@ -277,4 +398,39 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
         .map(|agent| agent.name)
         .collect();
     assert_eq!(remaining, ["broken-bot"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joins() {
+    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let created = link
+        .a
+        .1
+        .agent_create(NewAgent {
+            name: Some("news-bot".to_owned()),
+            root: repo_a.to_string_lossy().into_owned(),
+            model: start("", worktree(), Permissions::FullAccess).model,
+            permissions: Permissions::FullAccess,
+            instructions: "Keep the news page current.".to_owned(),
+            request: None,
+        })
+        .await
+        .unwrap();
+    let project_a = link.a.1.project(&repo_a).await.unwrap();
+    let _ = link.b.1.project(&repo_b).await.unwrap();
+    let thread = project_a.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let mut left = link.a.1.agent_announcements().await.unwrap();
+    let mut joined = link.b.1.agent_announcements().await.unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+
+    thread.handoff_start(&environment, None).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(60), left.recv())
+        .await
+        .expect("the host the agent left announces the change")
+        .expect("the announcement stream stays open");
+    tokio::time::timeout(Duration::from_secs(60), joined.recv())
+        .await
+        .expect("the host the agent joined announces the change")
+        .expect("the announcement stream stays open");
 }

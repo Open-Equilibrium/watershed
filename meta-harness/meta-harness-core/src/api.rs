@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 19;
+pub const API_VERSION: u32 = 21;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -90,6 +90,7 @@ pub(crate) enum AgentsCall {
     Update {
         name: String,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
     },
@@ -212,7 +213,6 @@ pub(crate) enum HostsCall {
     },
     List,
     Remove(String),
-    Agents(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -526,6 +526,7 @@ pub(crate) enum Stream {
         root: String,
         id: String,
     },
+    AgentAnnouncements,
     Servers {
         root: String,
         id: String,

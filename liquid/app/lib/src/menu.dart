@@ -516,10 +516,10 @@ class _MenuRoute<T> extends PopupRoute<T> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => CustomSingleChildLayout(
-    delegate: _MenuPlacement(at),
-    child: Material(
-      type: MaterialType.transparency,
+  ) => Material(
+    type: MaterialType.transparency,
+    child: CustomSingleChildLayout(
+      delegate: _MenuPlacement(at),
       child: CallbackShortcuts(
         bindings: {
           const Keys(LogicalKeyboardKey.escape).activator: () =>
@@ -541,6 +541,10 @@ class _MenuPlacement extends SingleChildLayoutDelegate {
   _MenuPlacement(this.at);
 
   final Offset at;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
@@ -913,6 +917,8 @@ class ChoiceList extends StatefulWidget {
     required this.onChoose,
     this.headings = const {},
     this.header,
+    this.initial = 0,
+    this.resetOn,
   });
 
   final int count;
@@ -924,6 +930,10 @@ class ChoiceList extends StatefulWidget {
 
   final Widget? header;
 
+  final int initial;
+
+  final Object? resetOn;
+
   @override
   State<ChoiceList> createState() => _ChoiceListState();
 }
@@ -933,11 +943,12 @@ class _ChoiceListState extends State<ChoiceList> {
     debugLabel: 'Choices',
     onKeyEvent: (_, event) => _picker.key(event),
   );
-  var _chosen = 0;
+  late int _chosen;
 
   @override
   void initState() {
     super.initState();
+    _chosen = widget.initial;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.header == null) _focus.requestFocus();
     });
@@ -946,7 +957,9 @@ class _ChoiceListState extends State<ChoiceList> {
   @override
   void didUpdateWidget(ChoiceList old) {
     super.didUpdateWidget(old);
-    if (widget.count != old.count) _chosen = 0;
+    if (widget.count != old.count || widget.resetOn != old.resetOn) {
+      _chosen = widget.initial;
+    }
   }
 
   @override

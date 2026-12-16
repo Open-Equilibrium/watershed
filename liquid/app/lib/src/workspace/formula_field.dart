@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 import 'formula_text.dart';
 
 const formulaHint = 'A value, or = and a formula';
@@ -21,8 +22,9 @@ class FormulaField extends StatefulWidget {
     required this.onDone,
     this.linked,
     this.always = false,
-    this.autofocus = true,
+    this.focusRequest,
     this.onSpace,
+    this.onBack,
   });
 
   final String formula;
@@ -32,8 +34,9 @@ class FormulaField extends StatefulWidget {
   final Future<void> Function(String formula) onCommit;
   final VoidCallback onDone;
   final bool always;
-  final bool autofocus;
+  final Object? focusRequest;
   final VoidCallback? onSpace;
+  final VoidCallback? onBack;
 
   @override
   State<FormulaField> createState() => _FormulaFieldState();
@@ -66,9 +69,9 @@ class _FormulaFieldState extends State<FormulaField> {
       ..load(text, chips);
     _text.addListener(_typed);
     _focus.addListener(_left);
-    if (!widget.autofocus) return;
+    final request = widget.focusRequest;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(request, _focus);
     });
   }
 
@@ -152,11 +155,13 @@ class _FormulaFieldState extends State<FormulaField> {
       _take(_suggestions[_chosen]);
     } else if (key == LogicalKeyboardKey.enter && count == 0) {
       unawaited(_commit());
+      widget.onBack?.call();
     } else if (key == LogicalKeyboardKey.escape && count > 0) {
       setState(() => _suggestions = const []);
       _menu.hide();
     } else if (key == LogicalKeyboardKey.escape) {
       _finish();
+      widget.onBack?.call();
     } else if (key == LogicalKeyboardKey.space &&
         _text.text.isEmpty &&
         widget.onSpace != null) {

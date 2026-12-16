@@ -23,7 +23,7 @@ ACTION_PINS = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-    "taiki-e/install-action": "b581dad4aab2de49d9f6c9a8dfadeeef765c8960",
+    "taiki-e/install-action": "b1bff72f9b577aab3eca17ec2d85fb5926c2c457",
 }
 UBUNTU = "matrix.os == 'ubuntu-24.04'"
 MAC = "matrix.os == 'xcode-27'"

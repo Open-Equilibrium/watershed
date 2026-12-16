@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS agent_mention (
 ";
 
 const MAX_NAME_CHARS: usize = 40;
+const MAX_ICON_BYTES: usize = 200;
 const INSTRUCTIONS: &str = "instructions.md";
 pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "id",
@@ -61,6 +62,8 @@ pub struct NewAgent {
 pub struct Agent {
     pub id: String,
     pub name: String,
+    pub title: String,
+    pub icon: String,
     pub named: bool,
     pub root: String,
     pub model: ModelChoice,
@@ -114,6 +117,7 @@ pub struct AgentChange {
 pub struct Mention {
     pub agent: String,
     pub name: String,
+    pub title: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -135,6 +139,10 @@ pub const MAX_MEMORY_BYTES: u64 = 100 * 1024 * 1024;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AgentCarry {
     pub name: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
     pub named: bool,
     pub model: ModelChoice,
     pub permissions: Permissions,
@@ -238,6 +246,8 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
     }
     Ok(AgentCarry {
         name: agent.name.clone(),
+        title: agent.title.clone(),
+        icon: agent.icon.clone(),
         named: agent.named,
         model: agent.model.clone(),
         permissions: agent.permissions,
@@ -354,9 +364,30 @@ fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
+pub(crate) fn check_title(title: &str) -> Result<(), String> {
+    if !title.is_empty()
+        && title.chars().count() <= MAX_NAME_CHARS
+        && title == title.trim()
+        && !title.chars().any(|c| c.is_control() || is_bidi_mark(c))
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "An agent's name has 1 to {MAX_NAME_CHARS} characters, no control or bidirectional formatting characters and no spaces at either end: {title:?}"
+        ))
+    }
+}
+
+fn is_bidi_mark(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x061C | 0x200E..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+    )
+}
+
 pub(crate) fn heading(instructions: &str) -> Option<&str> {
     let name = instructions.lines().next()?.strip_prefix("# ")?.trim();
-    check_name(name).ok().map(|()| name)
+    check_title(name).ok().map(|()| name)
 }
 
 pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
@@ -366,6 +397,29 @@ pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
         _ => instructions,
     };
     format!("# {name}\n{}", body)
+}
+
+pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let mut query = db
+        .prepare("SELECT name FROM pragma_table_info('agent_profile')")
+        .map_err(failed)?;
+    let columns: Vec<String> = query
+        .query_map([], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    for (column, ddl) in [
+        ("title", "ALTER TABLE agent_profile ADD COLUMN title TEXT"),
+        (
+            "icon",
+            "ALTER TABLE agent_profile ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
+        ),
+    ] {
+        if !columns.iter().any(|existing| existing == column) {
+            db.execute(ddl, []).map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn create(
@@ -418,7 +472,7 @@ pub(crate) fn create(
 }
 
 const COLUMNS: &str =
-    "id, name, named, root, model, permissions, request, thread, previous, generation";
+    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon";
 
 pub(crate) fn list(db: &Connection, home: &Path) -> Result<Vec<Agent>, String> {
     let mut query = db
@@ -483,16 +537,33 @@ pub(crate) fn settle(db: &Connection, id: &str) -> Result<(), String> {
     )
 }
 
-pub(crate) fn rename(db: &Connection, home: &Path, id: &str, name: &str) -> Result<(), String> {
-    check_name(name)?;
-    if get(db, home, name)?.is_some_and(|other| other.id != id) {
-        return Err(format!("An agent named {name} already exists."));
-    }
+pub(crate) fn rename(db: &Connection, id: &str, title: &str) -> Result<(), String> {
+    check_title(title)?;
     update(
         db,
         id,
-        "UPDATE agent_profile SET name = ?2, named = 1 WHERE id = ?1",
-        params![id, name],
+        "UPDATE agent_profile SET title = ?2, named = 1 WHERE id = ?1",
+        params![id, title],
+    )
+}
+
+pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
+    if icon.len() > MAX_ICON_BYTES || icon.chars().any(char::is_control) {
+        Err(format!(
+            "An agent's icon takes up to {MAX_ICON_BYTES} bytes and no control characters."
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
+    check_icon(icon)?;
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET icon = ?2 WHERE id = ?1",
+        params![id, icon],
     )
 }
 
@@ -716,22 +787,23 @@ pub(crate) fn add_mention(
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     let mut query = db
         .prepare(
-            "SELECT m.agent, p.name, m.thread, m.message, m.created_ms, p.root, m.text
+            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text
              FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
              WHERE m.source = ?1 ORDER BY m.id",
         )
         .map_err(failed)?;
     let rows = query
         .query_map([source], |row| {
-            let created: i64 = row.get(4)?;
+            let created: i64 = row.get(5)?;
             Ok(Mention {
                 agent: row.get(0)?,
                 name: row.get(1)?,
-                thread: row.get(2)?,
-                message: row.get(3)?,
+                title: row.get(2)?,
+                thread: row.get(3)?,
+                message: row.get(4)?,
                 created_ms: u64::try_from(created).unwrap_or_default(),
-                root: row.get(5)?,
-                text: row.get(6)?,
+                root: row.get(6)?,
+                text: row.get(7)?,
                 answered: false,
                 answer: String::new(),
             })
@@ -748,13 +820,13 @@ pub(crate) fn opening(agent: &Agent, instructions: &str, handoff: Option<&str>) 
         format!(
             "You are {name}, a persistent agent. Your instructions are in {file}; \
              its first line, `# {name}`, is your name. They read now:\n{instructions}",
-            name = agent.name,
+            name = agent.title,
         )
     } else {
         format!(
             "You are a new persistent agent without a name yet. Choose a short name for the job \
-             below, in lowercase letters, digits and dashes, and write your instructions to \
-             {file}, starting with the line `# <name>`."
+             below, up to {MAX_NAME_CHARS} characters, and write your instructions to {file}, \
+             starting with the line `# <name>`."
         )
     };
     text.push_str(&format!(
@@ -849,9 +921,15 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
     let permissions: String = row.get(5)?;
     let generation: i64 = row.get(9)?;
     Ok((|| {
+        let name: String = row.get(1).map_err(failed)?;
+        let title: Option<String> = row.get(10).map_err(failed)?;
         Ok(Agent {
             memory: memory(home, &id),
-            name: row.get(1).map_err(failed)?,
+            title: title
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| name.clone()),
+            icon: row.get(11).map_err(failed)?,
+            name,
             named: row.get(2).map_err(failed)?,
             root: row.get(3).map_err(failed)?,
             model: serde_json::from_str(&model).map_err(|e| e.to_string())?,

@@ -1,22 +1,13 @@
 part of 'session_state.dart';
 
 extension SessionLifecycle on SessionState {
-  Future<void> showMoved(
-    SessionBackend session,
-    String? address,
-    String root,
-  ) async {
-    _attach(session, ++_switchRequests, address, root);
-    await loadStart();
-  }
-
   Future<void> newSession({bool builtIn = false}) async {
     agents.composing.value = false;
     nextBuiltIn.value = builtIn;
     _switchRequests++;
     final left = _session != null;
     final from = left ? _sessionAddress : _startHostAddress;
-    await _detach();
+    _detach();
     worktree.value = null;
     if (left) permissions.value = defaultPermissions;
     if (from != _startHostAddress) {
@@ -28,20 +19,58 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  Future<bool> open(String id, {String? address, required String root}) async {
+  Future<bool> open(String id, {String? address, required String root}) =>
+      _openThread(id, address: address, root: root, wanted: () => true);
+
+  Future<bool> _openThread(
+    String id, {
+    String? address,
+    required String root,
+    required bool Function() wanted,
+    String draft = '',
+  }) async {
+    agents.composing.value = false;
     final switchRequest = ++_switchRequests;
     try {
-      _attach(
-        await _connected(address).open(root, id),
+      final host = _connected(address);
+      return await _attach(
+        await host.open(root, id),
         switchRequest,
+        host,
         address,
         root,
+        wanted,
+        draft: draft,
       );
-      return switchRequest == _switchRequests;
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not open the thread: $error');
       return false;
     }
+  }
+
+  Future<bool> askAgent(
+    HostAgent hosted,
+    String draft,
+    bool Function() wanted,
+  ) async {
+    final navigation = navigations;
+    final key = (
+      environment: await _connected(hosted.address).environmentId(),
+      thread: hosted.agent.thread,
+      newAgent: false,
+    );
+    if (!wanted()) return false;
+    if (navigation != navigations) {
+      if (draft.isNotEmpty) composerDrafts.merge(key, draft);
+      return true;
+    }
+    return _openThread(
+      hosted.agent.thread,
+      address: hosted.address,
+      root: hosted.agent.root,
+      wanted: wanted,
+      draft: draft,
+    );
   }
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
@@ -85,11 +114,13 @@ extension SessionLifecycle on SessionState {
         }
         final listed = await _listedThread(host, id);
         if (listed != null) {
-          _attach(
-            await _connected(address).open(listed.root, id),
+          await _attach(
+            await host.open(listed.root, id),
             switchRequest,
+            host,
             address,
             listed.root,
+            () => true,
           );
           return;
         }
@@ -127,82 +158,109 @@ extension SessionLifecycle on SessionState {
     newWorktree.value = false;
   }
 
-  void _attach(
+  Future<bool> _attach(
     SessionBackend next,
     int switchRequest,
+    HostBackend host,
     String? address,
     String root,
-  ) {
-    if (switchRequest != _switchRequests) {
+    bool Function() wanted, {
+    String draft = '',
+  }) async {
+    bool current() =>
+        switchRequest == _switchRequests &&
+        _stillRegistered(address, host) &&
+        wanted();
+    if (!current()) {
       next.close();
-      return;
+      return false;
     }
-    unawaited(
-      _detach().then((_) async {
-        final host = _agents[address];
-        if (switchRequest != _switchRequests || host == null) {
-          next.close();
-          return;
-        }
-        _session = next;
-        _showPending();
-        threadId.value = next.id;
-        readingChat.value = true;
-        _sessionAddress = address;
-        _sessionRoot = root;
-        lastVisit.value = recent.value
-            .where((listed) => listed.thread.id == next.id)
-            .firstOrNull
-            ?.thread
-            .visitedMs;
-        _sessionLost = false;
-        _updateSessionProblem();
-        final generation = ++_generation;
-        try {
-          _setGit(next.git());
-          final subscribed = await next.subscribe();
-          if (generation != _generation) return;
-          if (generation != _generation) return;
-          _restore(subscribed.snapshot);
-          final events = next.events(subscribed.id);
-          _subscription = events.listen(
-            _receive,
-            onError: (Object error) {
-              if (generation == _generation) {
-                _sessionLost = true;
-                failHost(address, hostProblem(address, error));
-              }
-            },
-          );
-          final title = await next.title();
-          if (generation != _generation) return;
-          sessionTitle.value = title;
-          sessionBuiltIn.value = await next.builtIn();
-          if (generation != _generation) return;
-          final chosen = await next.model();
-          if (generation != _generation) return;
-          if (chosen != null) model.value = chosen;
-        } on Object catch (error) {
-          if (generation == _generation) {
-            await _detach();
-            notify(NoticeLevel.error, 'Could not open the thread: $error');
-          }
-          return;
-        }
-        unawaited(readStatistics());
-        unawaited(readChanges());
-        unawaited(_follow(next, host, generation));
-        unawaited(agents.attached(next.id, address));
-        unawaited(next.visit().catchError((Object _) {}));
-      }),
+    final String environment;
+    final BridgeSubscription subscribed;
+    final String title;
+    final bool builtIn;
+    final BridgeModelChoice? chosen;
+    try {
+      environment = await host.environmentId();
+      if (!current()) {
+        next.close();
+        return false;
+      }
+      subscribed = await next.subscribe();
+      title = await next.title();
+      builtIn = await next.builtIn();
+      chosen = await next.model();
+    } on Object catch (error) {
+      next.close();
+      notify(NoticeLevel.error, 'Could not open the thread: $error');
+      return false;
+    }
+    if (!current()) {
+      next.close();
+      return false;
+    }
+    _detach();
+    _session = next;
+    _showPending();
+    threadId.value = next.id;
+    final threadKey = (
+      environment: environment,
+      thread: next.id,
+      newAgent: false,
     );
+    _threadDraft = threadKey;
+    _syncDraftKey();
+    if (draft.isNotEmpty) composerDrafts.merge(threadKey, draft);
+    readingChat.value = true;
+    _sessionAddress = address;
+    _sessionRoot = root;
+    lastVisit.value = recent.value
+        .where((listed) => listed.thread.id == next.id)
+        .firstOrNull
+        ?.thread
+        .visitedMs;
+    _sessionLost = false;
+    _updateSessionProblem();
+    sessionTitle.value = title;
+    sessionBuiltIn.value = builtIn;
+    if (chosen != null) model.value = chosen;
+    final generation = ++_generation;
+    try {
+      _setGit(next.git());
+      _restore(subscribed.snapshot);
+      final events = next.events(subscribed.id);
+      _subscription = events.listen(
+        _receive,
+        onError: (Object error) {
+          if (generation == _generation) {
+            _sessionLost = true;
+            failHost(address, hostProblem(address, error));
+          }
+        },
+      );
+    } on Object catch (error) {
+      if (generation == _generation) {
+        _detach();
+        notify(NoticeLevel.error, 'Could not open the thread: $error');
+      }
+      return false;
+    }
+    unawaited(readStatistics());
+    unawaited(readChanges());
+    unawaited(_follow(next, host, generation));
+    unawaited(agents.attached(next.id, address));
+    unawaited(next.visit().catchError((Object _) {}));
+    return true;
   }
 
-  Future<void> _detach() async {
+  bool _stillRegistered(String? address, HostBackend host) =>
+      identical(_agents[address], host);
+
+  void _detach() {
     _generation++;
     handoff.value = null;
     _prefix = const [];
-    await _subscription?.cancel();
+    unawaited(_subscription?.cancel());
     _subscription = null;
     for (final follow in _follows) {
       unawaited(follow.cancel());
@@ -225,6 +283,8 @@ extension SessionLifecycle on SessionState {
     _session = null;
     _showPending();
     threadId.value = null;
+    _threadDraft = null;
+    _syncDraftKey();
     _updateSessionProblem();
     _sequence = 0;
     _applied = 0;

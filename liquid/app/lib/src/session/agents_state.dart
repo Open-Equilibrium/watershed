@@ -16,9 +16,13 @@ class HostAgent {
   final BridgeAgent agent;
 
   String get name => agent.name;
+
+  String get title => agent.title;
 }
 
 const mentionPoll = Duration(seconds: 2);
+
+typedef ComposeAttempt = ({int navigations, int left});
 
 class AgentsState {
   AgentsState(this._state);
@@ -33,6 +37,7 @@ class AgentsState {
 
   Timer? _poll;
   int _loads = 0;
+  int _leftCompose = 0;
 
   bool get earlier {
     final agent = open.value?.agent;
@@ -73,25 +78,47 @@ class AgentsState {
     }
     if (loading != _loads) return;
     list.value = found;
-    final shown = open.value;
-    if (shown != null) {
-      open.value = ofThread(_state.session?.id, _state.sessionAddress);
-    }
+    open.value = ofThread(_state.session?.id, _state.sessionAddress);
   }
 
-  Future<bool> show(HostAgent hosted, [String? thread]) async {
-    composing.value = false;
-    return _state.open(
-      thread ?? hosted.agent.thread,
-      address: hosted.address,
-      root: hosted.agent.root,
-    );
-  }
+  Future<void> show(HostAgent hosted, [String? thread]) => _state.open(
+    thread ?? hosted.agent.thread,
+    address: hosted.address,
+    root: hosted.agent.root,
+  );
+
+  ({String thread, String? address, String root})? _back;
+  String? _composeFrom;
+  bool _creating = false;
+
+  String? get composeFrom => _composeFrom;
+
+  bool get creating => _creating;
 
   Future<void> compose() async {
+    if (composing.value) return;
+    final thread = _state.session?.id;
+    final root = _state.sessionRoot;
+    _composeFrom = thread;
+    _back = thread == null || root == null
+        ? null
+        : (thread: thread, address: _state.sessionAddress, root: root);
     await _state.newSession();
     composing.value = true;
   }
+
+  Future<void> leaveCompose() async {
+    _leftCompose++;
+    final back = _back;
+    _back = null;
+    composing.value = false;
+    if (back != null) {
+      await _state.open(back.thread, address: back.address, root: back.root);
+    }
+  }
+
+  ComposeAttempt get composeAttempt =>
+      (navigations: _state.navigations, left: _leftCompose);
 
   Future<bool> start(String request) async {
     final model = _state.model.value;
@@ -99,9 +126,10 @@ class AgentsState {
       _state.notify(NoticeLevel.error, 'No model is available.');
       return false;
     }
-    final navigations = _state.navigations;
+    final attempt = composeAttempt;
     final mode = _state.permissions.value;
     final project = _state.startRoot.value != null;
+    _creating = true;
     try {
       final target = await _state.newTarget();
       final BridgeAgent agent;
@@ -115,14 +143,17 @@ class AgentsState {
         if (!project) await _state.discardFolder(target.root);
         rethrow;
       }
-      composing.value = false;
+      bool owned() => attempt == composeAttempt;
+      if (owned()) composing.value = false;
       await load();
-      if (navigations != _state.navigations) return true;
+      if (!owned()) return true;
       await show(HostAgent(address: target.address, agent: agent));
       return true;
     } on Object catch (error) {
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
       return false;
+    } finally {
+      _creating = false;
     }
   }
 
@@ -146,6 +177,11 @@ class AgentsState {
     open.value = null;
     changes.value = const [];
     mentions.value = const [];
+  }
+
+  Future<void> agentChanged() async {
+    await load();
+    await readChanges();
   }
 
   Future<void> turnEnded() async {
@@ -230,6 +266,18 @@ class AgentsState {
     (host, id) => host.agentUpdate(id, rename: name),
   );
 
+  Future<void> renameOf(HostAgent hosted, String title) => _changeOf(
+    hosted,
+    'rename the agent',
+    (host, id) => host.agentUpdate(id, rename: title),
+  );
+
+  Future<void> setIconOf(HostAgent hosted, String icon) => _changeOf(
+    hosted,
+    'change the icon',
+    (host, id) => host.agentUpdate(id, icon: icon),
+  );
+
   Future<void> setModel(BridgeModelChoice model) => _change(
     'change the model',
     (host, id) => host.agentUpdate(id, model: model),
@@ -295,6 +343,14 @@ class AgentsState {
   ) async {
     final hosted = open.value;
     if (hosted == null) return;
+    await _changeOf(hosted, what, action);
+  }
+
+  Future<void> _changeOf(
+    HostAgent hosted,
+    String what,
+    Future<Object?> Function(HostBackend host, String id) action,
+  ) async {
     try {
       await action(_host(hosted), hosted.agent.id);
       await load();

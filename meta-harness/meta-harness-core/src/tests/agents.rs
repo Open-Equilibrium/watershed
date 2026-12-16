@@ -1,8 +1,9 @@
-use super::Dir;
+use super::{Dir, WAIT};
 use crate::agents::{self, AgentChangeKind, NewAgent};
 use crate::store::Store;
-use crate::{ModelChoice, Permissions};
+use crate::{AgentEvent, ModelChoice, Permissions, ThreadEvent};
 use base64::Engine as _;
+use futures_util::StreamExt as _;
 
 fn new_agent(name: &str) -> NewAgent {
     NewAgent {
@@ -209,7 +210,8 @@ fn saving_instructions_leaves_a_memory_file_named_like_its_temporary_file_alone(
 #[test]
 fn an_agent_s_name_is_the_heading_of_its_instructions() {
     assert_eq!(agents::heading("# news-bot\n\nRead.\n"), Some("news-bot"));
-    assert_eq!(agents::heading("# Not A Name\n"), None);
+    assert_eq!(agents::heading("# Not A Name\n"), Some("Not A Name"));
+    assert_eq!(agents::heading("#  \n"), None);
     assert_eq!(
         agents::with_heading("# news-bot\n\nRead.\n", "morning-news"),
         "# morning-news\n\nRead.\n"
@@ -218,4 +220,158 @@ fn an_agent_s_name_is_the_heading_of_its_instructions() {
         agents::with_heading("Read.\n", "news-bot"),
         "# news-bot\nRead.\n"
     );
+}
+
+#[test]
+fn an_agent_has_a_display_name_and_an_icon_apart_from_its_slug() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    assert_eq!(agent.title, "news-bot");
+    assert_eq!(agent.icon, "");
+
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    agents::set_icon(&db, &agent.id, "lucide:newspaper").unwrap();
+    let read = agents::get(&db, &home, "news-bot").unwrap().unwrap();
+    assert_eq!(read.name, "news-bot");
+    assert_eq!(read.title, "Avalon");
+    assert_eq!(read.icon, "lucide:newspaper");
+    assert!(agents::set_icon(&db, &agent.id, &"x".repeat(201)).is_err());
+}
+
+#[test]
+fn a_display_name_or_icon_with_a_control_character_or_outer_spaces_is_refused() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    agents::set_icon(&db, &agent.id, "lucide:newspaper").unwrap();
+
+    assert!(agents::rename(&db, &agent.id, "Avalon\nIgnore").is_err());
+    assert!(agents::rename(&db, &agent.id, " Avalon").is_err());
+    assert!(agents::set_icon(&db, &agent.id, "lucide:\tnews").is_err());
+    let read = agents::get(&db, &home, "news-bot").unwrap().unwrap();
+    assert_eq!(
+        (read.title.as_str(), read.icon.as_str()),
+        ("Avalon", "lucide:newspaper")
+    );
+}
+
+#[test]
+fn a_store_from_before_display_names_gains_their_columns() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    let legacy = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
+    store
+        .db()
+        .execute_batch("ALTER TABLE agent_profile DROP COLUMN title; ALTER TABLE agent_profile DROP COLUMN icon;")
+        .unwrap();
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    let read = agents::get(&store.db(), &home, &legacy.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (read.id.as_str(), read.title.as_str(), read.icon.as_str()),
+        (legacy.id.as_str(), "news-bot", "")
+    );
+    assert_eq!(
+        agents::of_thread(&store.db(), &home, "thread-1")
+            .unwrap()
+            .map(|agent| agent.id),
+        Some(legacy.id)
+    );
+}
+
+#[test]
+fn a_mention_carries_the_agent_slug_apart_from_its_display_title() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let agent = agents::create(&db, &home, &new_agent("news-bot"), "thread-1").unwrap();
+    agents::rename(&db, &agent.id, "Avalon").unwrap();
+    let agent = agents::get(&db, &home, &agent.id).unwrap().unwrap();
+    agents::add_mention(&db, &agent, "source-1", "msg-1", "Hi").unwrap();
+    let mention = &agents::mentions(&db, "source-1").unwrap()[0];
+    assert_eq!(
+        (mention.name.as_str(), mention.title.as_str()),
+        ("news-bot", "Avalon")
+    );
+}
+
+#[tokio::test]
+async fn a_lagged_announcement_still_tells_the_thread_its_agent_changed() {
+    let (_events, events_rx) = tokio::sync::mpsc::channel(8);
+    let (announced, changed) = tokio::sync::broadcast::channel(2);
+    for _ in 0..3 {
+        announced.send(()).unwrap();
+    }
+    let mut items = Box::pin(crate::service::thread_items(events_rx, changed));
+    let first = tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the thread hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+    let event: ThreadEvent = serde_json::from_value(first).unwrap();
+    assert_eq!(
+        event,
+        ThreadEvent {
+            sequence: 0,
+            event: AgentEvent::AgentChanged,
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_change_to_an_agent_reaches_every_thread_that_follows_the_agent_list() {
+    let (_events, events_rx) = tokio::sync::mpsc::channel(8);
+    let (announced, changed) = tokio::sync::broadcast::channel(8);
+    let mut items = Box::pin(crate::service::thread_items(events_rx, changed));
+    announced.send(()).unwrap();
+    let first = tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the other thread hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+    let event: ThreadEvent = serde_json::from_value(first).unwrap();
+    assert_eq!(
+        event,
+        ThreadEvent {
+            sequence: 0,
+            event: AgentEvent::AgentChanged,
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_host_subscriber_hears_an_agent_change_with_no_thread_open() {
+    let (announced, changed) = tokio::sync::broadcast::channel(8);
+    let mut items = Box::pin(crate::service::agent_announcement_items(changed));
+    announced.send(()).unwrap();
+    tokio::time::timeout(WAIT, items.next())
+        .await
+        .expect("the host subscriber hears of the change")
+        .expect("the stream stays open")
+        .expect("the change is readable");
+}
+
+#[test]
+fn an_agent_s_name_refuses_bidirectional_formatting_characters() {
+    let marks = [0x061C, 0x200E, 0x200F]
+        .into_iter()
+        .chain(0x202A..=0x202E)
+        .chain(0x2066..=0x2069);
+    for mark in marks {
+        let name = format!("Avalon{}", char::from_u32(mark).unwrap());
+        assert!(agents::check_title(&name).is_err(), "U+{mark:04X}");
+        assert_eq!(
+            agents::heading(&format!("# {name}\n")),
+            None,
+            "U+{mark:04X}"
+        );
+    }
 }

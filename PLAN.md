@@ -32,7 +32,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)).
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: environment and provider filters, the Day/Hour breakdown table and the model dialog, type and speed share bars, custom model prices (“Custom model prices”), reset credits and ChatGPT shared usage, the partial-scan notice, and remembering the last tab and window.
-- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet), and a thread's linked issues and pull requests in its right panel; Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups once T3 0.1.15 is pinned.
+- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet), and a thread's linked issues and pull requests in its right panel; Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups (T3 0.1.16 beta).
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 
@@ -67,7 +67,7 @@ M2 delivers Meta-Harness as a **self-contained, host-scoped headless control pla
 - Moving a thread whose host is offline, through the account's sync (ADR-0284, ADR-0289); until then T3 Code's handoff moves a thread only while both hosts answer (ADR-0350).
 - Left from the Meta-Harness review gate: uninstall on Windows when the installation and the temporary folder lie on different volumes; a child that starts its own session escaping T3's process group at stop and the `flow acp` probe's at timeout; install and uninstall running at once on one prefix; a Windows contract check that the ACP agent ends with the service.
 - API/protocol surface for Liquid and BYOA: session registry, live event and transcript streams, artifact/log/handoff queries, config read/write proposals, agent schedule/trigger control, answers to a harness's own approvals and questions, revert.
-- Central configuration for Flow Agent, which receives only its global authority and explicit Flows rather than a project-local config layer; device-local Runtime bindings remain owned by the execution host. Liquid edits the configuration across devices after sync and approved mockups.
+- Central configuration for Flow Agent, which receives only its global authority and explicit Flows rather than a project-local config layer; device-local Runtime bindings remain owned by the execution host.
 - Control plane: session registry, routing, task state, attention state and agent schedule/trigger skeleton.
 - Reference scenario for schedules: a scheduled agent keeps a news feed as a database page in Liquid and changes it only with the approval its Workspace Role requires, as `disler/pi-durable-news-agent` does with its own app.
 - Orchestration tools for agents: T3 Code's own, across hosts through its peer links (ADR-0253, ADR-0288, [V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration)): an agent starts, messages, reads, steers and stops subagents of any harness and model, on other agent hosts too, and hosts link through the Liquid account (ADR-0285).
@@ -85,9 +85,11 @@ The target product is canonical in [`docs/concept/V-Spec_Liquid.html`](docs/conc
 
 The macOS Liquid app runs its agent sessions on a pinned T3 Code server through the Meta-Harness service (ADR-0215, ADR-0280). Open:
 
+- Next: apply async results only to what they were started for ([#194](https://github.com/Open-Equilibrium/watershed/issues/194)): T3 Code's client thread ids and keyed state for the agent surface, synchronous local edits in the Workspace, then remove the per-case race fixes across the codebase.
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
+- Liquid edits each agent's memory, and sends every configuration change to all linked hosts (ADR-0358).
 
 #### M3a — Local Workspace foundation
 
@@ -100,6 +102,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Linux, Windows and Android follow with their clients, each keeping the database key in its operating system's keystore (ADR-0237); `liquid-core`'s CI, which runs Automerge on Linux and macOS, adds Windows and Android with them (ADR-0238). Each brings the picker's "Select folder" button (ADR-0330) on the desktop, a clipboard reader for pasted links, as macOS has, and a PDF renderer: Windows.Data.Pdf, Android's PdfRenderer, one for Linux decided with its client (ADR-0307).
 - The app's structure (ADR-0239, ADR-0241): rail, tabs with splits, Chats as Blocks and the Inbox; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar. Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
 - Liquid's own texts in the person's language (ADR-0246).
+- Before the first release, delete the pre-release migration of old Blocks and databases into Sections and Tables, with its tests; it promises no compatibility.
 - Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
 - Charts and Calculation Blocks shown on other Pages through synchronized Views, as Tables are; it needs their data outside their Page's document, which needs a decision.
 - Rows as Pages, and with Views on several Pages whether a row opens as a Page, once [D-115](docs/decisions/open-decisions.html#d-115) is decided.

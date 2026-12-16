@@ -183,6 +183,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
+    next.id = id;
     return next;
   }
 
@@ -560,6 +561,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   void close() => closed = true;
 
+  final announcements = StreamController<BridgeEvent>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeEvent> agentAnnouncements() => announcements.stream;
+
+  void announceAgentChange() =>
+      announcements.add(event(BridgeEventKind.agentChanged, 0));
+
   @override
   Future<String> environmentMachine() async => 'server';
 
@@ -647,17 +656,20 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<BridgeAgent> agentUpdate(
     String id, {
     String? rename,
+    String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
   }) async {
     calls.add(
-      'agent update $id rename=$rename model=${model?.model} '
-      'permissions=${permissions?.name}',
+      'agent update $id rename=$rename${icon == null ? '' : ' icon=$icon'} '
+      'model=${model?.model} permissions=${permissions?.name}',
     );
     final agent = agentList.firstWhere((agent) => agent.id == id);
     final next = BridgeAgent(
       id: agent.id,
-      name: rename ?? agent.name,
+      name: agent.name,
+      title: rename ?? agent.title,
+      icon: icon ?? agent.icon,
       named: agent.named,
       root: agent.root,
       model: model ?? agent.model,
@@ -729,12 +741,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
 BridgeAgent agentOf(
   String name, {
   bool named = true,
+  String? title,
+  String icon = '',
   String? thread,
   List<String>? threads,
   int? nextRunMs,
 }) => BridgeAgent(
   id: 'agent-$name',
   name: name,
+  title: title ?? name,
+  icon: icon,
   named: named,
   root: '/work/acme-api',
   model: const BridgeModelChoice(
@@ -756,7 +772,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeHandoff? handoff;
 
   @override
-  final String id;
+  String id;
   final calls = <String>[];
   final _events = StreamController<BridgeEvent>.broadcast();
   BridgeSnapshot current = snapshotOf();
@@ -967,8 +983,9 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<String> title() async {
+    final title = sessionTitle;
     await hook('title');
-    return sessionTitle;
+    return title;
   }
 
   bool isBuiltIn = false;
@@ -1416,11 +1433,14 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
-      [
-        for (final entry in pathList)
-          if (entry.path.contains(query)) entry,
-      ].take(limit).toList();
+  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async {
+    final found = [
+      for (final entry in pathList)
+        if (entry.path.contains(query)) entry,
+    ].take(limit).toList();
+    await hook('searchEntries');
+    return found;
+  }
 
   @override
   Future<void> switchTo(String name) async {

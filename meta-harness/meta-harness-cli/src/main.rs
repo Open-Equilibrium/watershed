@@ -40,7 +40,6 @@ usage: meta <command>
   host remove NAME          unlink a host, and end its T3 link
   host revoke NAME          refuse a paired client's token from its next connection on, and
                             end the T3 sessions of that host's link
-  host agents on|off        accept agents from other hosts here (off until turned on)
   agent create NAME --project PATH --model INSTANCE/MODEL [--permissions MODE]
         [--instructions TEXT]
                             create a persistent agent: its own thread in PATH and a private

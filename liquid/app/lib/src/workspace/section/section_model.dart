@@ -254,7 +254,7 @@ class SectionModel extends ChangeNotifier {
     return a;
   }
 
-  Pos split(Pos at) {
+  Pos split(Pos at, {BridgeTextStyle? style}) {
     final para = paras[at.para];
     if (at.offset == 0) {
       send([
@@ -271,7 +271,7 @@ class SectionModel extends ChangeNotifier {
       notifyListeners();
       return (para: at.para + 1, offset: 0);
     }
-    final next = continued(para.style);
+    final next = style ?? continued(para.style);
     send([edit(BridgeSectionEditKind.split, at: flat(at), style: next)]);
     final tail = Para('', next, para.text.substring(at.offset), [
       for (final span in para.marks)
@@ -297,6 +297,26 @@ class SectionModel extends ChangeNotifier {
     para.changed();
     notifyListeners();
     return (para: at.para + 1, offset: 0);
+  }
+
+  Pos tail() {
+    final last = paras.length - 1;
+    if (folded()[last]) {
+      send([
+        edit(
+          BridgeSectionEditKind.append,
+          at: length,
+          style: BridgeTextStyle.paragraph,
+        ),
+      ]);
+      paras.add(Para('', BridgeTextStyle.paragraph, '', []));
+      notifyListeners();
+      return (para: last + 1, offset: 0);
+    }
+    final at = end(last);
+    return paras[last].text.isEmpty
+        ? at
+        : split(at, style: BridgeTextStyle.paragraph);
   }
 
   void cut(int para) {

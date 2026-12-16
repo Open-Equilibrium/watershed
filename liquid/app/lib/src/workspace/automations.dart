@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -52,10 +54,12 @@ class AutomationsDialog extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
+    this.request,
   });
 
   final WorkspaceState state;
   final VoidCallback onClose;
+  final Object? request;
 
   @override
   State<AutomationsDialog> createState() => _AutomationsDialogState();
@@ -67,18 +71,25 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
 
   WorkspaceState get _state => widget.state;
 
+  final _root = FocusNode(debugLabel: 'Automations');
+
   @override
   void initState() {
     super.initState();
     _state.automations.addListener(_readDatabases);
     _state.roles.addListener(_rolesChanged);
     _readDatabases();
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _root);
+    });
   }
 
   @override
   void dispose() {
     _state.automations.removeListener(_readDatabases);
     _state.roles.removeListener(_rolesChanged);
+    _root.dispose();
     super.dispose();
   }
 
@@ -127,7 +138,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
-        autofocus: true,
+        focusNode: _root,
         child: Container(
           key: const Key('automations'),
           width: automationsWidth,

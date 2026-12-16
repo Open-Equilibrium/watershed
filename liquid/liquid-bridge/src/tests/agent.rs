@@ -319,6 +319,33 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
 }
 
 #[test]
+fn an_agent_rename_typed_back_from_its_screen_keeps_hidden_characters() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let root = fixture.repo().to_string_lossy().into_owned();
+    let created = host
+        .agent_start_in(
+            &fixture.0.join("threads"),
+            root,
+            scripted(),
+            BridgePermissions::FullAccess,
+            "hello".to_owned(),
+        )
+        .unwrap();
+    let renamed = host
+        .agent_update(
+            created.name,
+            Some("Plan<U+200B>x".to_owned()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(renamed.title, "Plan<U+200B>x");
+    stop(service);
+}
+
+#[test]
 fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
@@ -984,6 +1011,29 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     assert!(!plain.git().status().expect("status").repository);
     plain.git().init().expect("initialized");
     assert!(plain.git().status().expect("status").repository);
+    stop(service);
+}
+
+#[test]
+fn an_export_names_its_folder_by_the_title_without_its_format_characters() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let thread = begin(&project, "append first");
+    follow_turns(&thread, 1);
+    project
+        .rename(thread.id(), "Plan<U+200B>x".to_owned())
+        .expect("renamed");
+    until(|| thread.title().expect("the title") == "Plan<U+200B>x");
+    let downloads = fixture.0.join("Downloads");
+    std::fs::create_dir_all(&downloads).expect("downloads");
+    let folder = thread
+        .export_record_to(&downloads, "host", "2026-11-15")
+        .expect("exported");
+    assert_eq!(
+        folder.file_name().and_then(|name| name.to_str()),
+        Some("Planx – record 2026-11-15")
+    );
     stop(service);
 }
 

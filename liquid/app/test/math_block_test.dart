@@ -4,6 +4,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/math_block.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -144,5 +145,93 @@ void main() {
     await tester.pumpAndSettle();
     final block = kit.fake.views[kit.page]![1].block;
     expect(kit.fake.texts[block], 'x+1ax');
+  });
+
+  testWidgets(
+    'a caret move onto a Math Block that a click cancels before the Block takes focus does not open the Block',
+    (tester) async {
+      await kit.show(tester, [
+        const TablePart([]),
+        const TextPart(r'\frac{a}{b}'),
+      ]);
+      await turnIntoMath(tester, 1);
+      final views = kit.workspace.currentPage.value!;
+      views.moveCaret(
+        Caret(kit.fake.views[kit.page]![1].id, 0, kind: BridgeBlockKind.math),
+      );
+      await tester.tap(find.byKey(const Key('page-title')));
+      await tester.pumpAndSettle();
+      expect(source, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a caret at either end of a Math source taller than the viewport stays in view',
+    (tester) async {
+      await math(tester, r'\frac{a}{b}');
+      final block = kit.fake.views[kit.page]![0].block;
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.editText,
+          page: kit.page,
+          block: block,
+          delete: kit.fake.texts[block]!.length,
+          text: [for (var line = 0; line < 60; line++) 'x_{$line}'].join('\n'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final views = kit.workspace.currentPage.value!;
+      final view = views.at(0)!.id;
+      bool visible() {
+        final field = find.descendant(
+          of: source,
+          matching: find.byType(EditableText),
+        );
+        final editable = tester.state<EditableTextState>(field).renderEditable;
+        final at = tester
+            .widget<EditableText>(field)
+            .controller
+            .selection
+            .extentOffset;
+        final local = editable.getLocalRectForCaret(TextPosition(offset: at));
+        final shown = Rect.fromPoints(
+          editable.localToGlobal(local.topLeft),
+          editable.localToGlobal(local.bottomRight),
+        );
+        final bounds = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is CustomScrollView && widget.controller != null,
+          ),
+        );
+        return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+      }
+
+      views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
+      await tester.pumpAndSettle();
+      expect(visible(), isTrue);
+      views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
+      await tester.pumpAndSettle();
+      expect(visible(), isTrue);
+    },
+  );
+
+  testWidgets('a later caret move onto a Math Block keeps its source open when '
+      'an earlier move onto it lays out after', (tester) async {
+    await math(tester, r'\frac{a}{b}');
+    final views = kit.workspace.currentPage.value!;
+    final view = views.at(0)!.id;
+    views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
+    views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
+    await tester.pumpAndSettle();
+    expect(source, findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: source, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
   });
 }

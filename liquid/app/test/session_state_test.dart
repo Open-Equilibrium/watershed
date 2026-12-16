@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -6,7 +7,9 @@ import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/thread_folders.dart';
 
 import 'fake_backend.dart';
 
@@ -52,6 +55,14 @@ class HeldChanges extends FakeSession {
   }
 }
 
+class UnreadableEvents extends FakeSession {
+  UnreadableEvents({super.id});
+
+  @override
+  Stream<BridgeEvent> events(int subscription) =>
+      throw StateError('the stream is closed');
+}
+
 class SlowCancel extends FakeSession {
   SlowCancel({super.id});
 
@@ -63,6 +74,7 @@ class SlowCancel extends FakeSession {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeSession session;
   late FakeAgentHost project;
   late SessionState state;
@@ -98,6 +110,243 @@ void main() {
       event(BridgeEventKind.itemStarted, sequence, turn: turn, item: started);
 
   group('a session', () {
+    test('a thread is not shown when its host is removed while its '
+        'environment is read', () async {
+      final read = Completer<void>();
+      project.gates['environmentId'] = read;
+      unawaited(state.open('thread-1', root: acmeRoot));
+      await pumpEventQueue();
+      await state.removeHost(null);
+
+      read.complete();
+      await pumpEventQueue();
+      expect(state.session, isNull);
+    });
+
+    test('a question whose host cannot name its environment is not held and '
+        'does not open its thread', () async {
+      project.failures['environmentId'] = StateError('the host is offline');
+      await expectLater(
+        state.askAgent(
+          HostAgent(
+            address: null,
+            agent: agentOf('news-bot', thread: 'thread-2'),
+          ),
+          'Summarize the feeds.',
+          () => true,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(project.calls, isNot(contains('open thread-2')));
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a question asked while another thread opens is kept for its thread '
+        'and does not open that thread late', () async {
+      final read = Completer<void>();
+      project.gates['environmentId'] = read;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => true,
+      );
+      await pumpEventQueue();
+      await state.open('thread-3', root: acmeRoot);
+      read.complete();
+      await asked;
+      await pumpEventQueue();
+      expect(project.calls, contains('open thread-3'));
+      expect(project.calls, isNot(contains('open thread-2')));
+      expect(state.composerDrafts.composer.text, isEmpty);
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
+    });
+
+    test('a question cancelled while its thread subscribes leaves the open '
+        'thread as it was', () async {
+      await open();
+      final subscribe = Completer<void>();
+      project.session.gates['subscribe'] = subscribe;
+      var asking = true;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => asking,
+      );
+      await pumpEventQueue();
+      asking = false;
+      subscribe.complete();
+
+      expect(await asked, isFalse);
+      await pumpEventQueue();
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a thread that fails to subscribe reports the error and leaves the '
+        'open thread as it was', () async {
+      await open();
+      project.session.failures['subscribe'] = StateError('the host is busy');
+      final asked = await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => true,
+      );
+
+      expect(asked, isFalse);
+      await pumpEventQueue();
+      expect(state.notice.value?.text, contains('the host is busy'));
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test(
+      'a question cancelled while its thread reads the title leaves the open '
+      'thread and its draft as they were',
+      () async {
+        await open();
+        final title = Completer<void>();
+        project.session.gates['title'] = title;
+        var asking = true;
+        final asked = state.askAgent(
+          HostAgent(
+            address: null,
+            agent: agentOf('news-bot', thread: 'thread-2'),
+          ),
+          'Summarize the feeds.',
+          () => asking,
+        );
+        await pumpEventQueue();
+        asking = false;
+        title.complete();
+
+        expect(await asked, isFalse);
+        await pumpEventQueue();
+        expect(state.threadId.value, 'thread-1');
+        expect(state.composerDrafts.composer.text, isEmpty);
+      },
+    );
+
+    test('a thread whose title cannot be read reports the error and leaves the '
+        'open thread as it was', () async {
+      await open();
+      project.session.failures['title'] = StateError('the host is busy');
+      final asked = await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => true,
+      );
+
+      expect(asked, isFalse);
+      await pumpEventQueue();
+      expect(state.notice.value?.text, contains('the host is busy'));
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a follow-up sent while a new thread attaches does not start another '
+        'thread', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final subscribe = Completer<void>();
+      project.session.gates['subscribe'] = subscribe;
+      final first = state.send('Plan the release.');
+      await pumpEventQueue();
+
+      expect(await state.send('Follow up.'), isFalse);
+      subscribe.complete();
+
+      expect(await first, isTrue);
+      await pumpEventQueue();
+      expect(
+        project.calls.where((call) => call.startsWith('start ')),
+        hasLength(1),
+      );
+      expect(state.threadId.value, 'thread-1');
+    });
+
+    test(
+      'a new thread whose start fails removes the empty folder it created',
+      () async {
+        final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+        addTearDown(() => threads.deleteSync(recursive: true));
+        state = SessionState(project, folders: ThreadFolders(threads.path));
+        await state.loadStart();
+        project.openError = StateError('the host is busy');
+
+        expect(await state.send('Plan the release.'), isFalse);
+        expect(state.notice.value?.text, contains('the host is busy'));
+        expect(threads.listSync(), isEmpty);
+      },
+    );
+
+    test(
+      'a new thread without a project needs a folder store to start',
+      () async {
+        await state.loadStart();
+
+        expect(await state.send('Plan the release.'), isFalse);
+        expect(
+          state.notice.value?.text,
+          contains('no folder for a thread without a project'),
+        );
+        expect(
+          project.calls.where((call) => call.startsWith('start ')),
+          isEmpty,
+        );
+      },
+    );
+
+    test('a thread whose events cannot be subscribed reports the error and is '
+        'not left open', () async {
+      project.session = UnreadableEvents(id: 'thread-2');
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+
+      expect(state.notice.value?.text, contains('the stream is closed'));
+      expect(state.threadId.value, isNull);
+    });
+
+    test('a question that switched threads is not undone while the previous '
+        'thread is still closing', () async {
+      final previous = SlowCancel();
+      await switchTo(previous);
+      previous.cancelGate = Completer<void>();
+      var asking = true;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => asking,
+      );
+      await pumpEventQueue();
+      asking = false;
+      previous.cancelGate!.complete();
+
+      expect(await asked, isTrue);
+      await pumpEventQueue();
+      expect(state.threadId.value, 'thread-2');
+      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
+    });
+
     test('a slower turn read cannot replace a newer one', () async {
       final delayed = DelayedReads();
       await switchTo(delayed);
@@ -176,6 +425,49 @@ void main() {
       expect(published, 1);
       expect(state.requests.value.single.id, 'a1');
     });
+
+    test(
+      'an agent change received during a snapshot recovery is still read',
+      () async {
+        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
+        final delayed = DelayedReads()
+          ..snapshotGate = Completer<BridgeSnapshot>();
+        await switchTo(delayed);
+        expect(state.agents.list.value.single.agent.title, 'news-bot');
+
+        project.agentList = [
+          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        ];
+        delayed.emit(event(BridgeEventKind.fellBehind, 1));
+        await pumpEventQueue();
+        delayed.emit(event(BridgeEventKind.agentChanged, 0));
+        await pumpEventQueue();
+        delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+        await pumpEventQueue();
+
+        expect(state.agents.list.value.single.agent.title, 'Avalon');
+      },
+    );
+
+    test(
+      'a rename missed during a stream gap is read after the snapshot recovery',
+      () async {
+        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
+        session.sessionTitle = 'Old name';
+        await open();
+        expect(state.sessionTitle.value, 'Old name');
+
+        project.agentList = [
+          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        ];
+        session.sessionTitle = 'New name';
+        session.emit(event(BridgeEventKind.fellBehind, 1));
+        await pumpEventQueue();
+
+        expect(state.sessionTitle.value, 'New name');
+        expect(state.agents.list.value.single.agent.title, 'Avalon');
+      },
+    );
 
     test('a refused model or permission change keeps the old one', () async {
       session.chosen = choiceOf('claude-haiku');

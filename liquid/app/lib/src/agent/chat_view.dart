@@ -399,6 +399,7 @@ class _ChatViewState extends State<ChatView> {
                     valueListenable: widget.finding ?? _never,
                     builder: (context, finding, _) => finding
                         ? DocumentFind(
+                            autofocus: true,
                             label: _count,
                             onQuery: _search,
                             onStep: _step,

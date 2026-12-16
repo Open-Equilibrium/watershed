@@ -1,28 +1,13 @@
 use super::*;
 
-fn linked_environments_setting(home: &Path) -> bool {
-    json_file(&home.join("t3/userdata/settings.json"))["linkedEnvironmentsEnabled"]
-        .as_bool()
-        .unwrap_or(false)
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_and_removing_it_unlinks_it()
- {
+async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unlinks_it() {
     let dir = tempdir::Dir::new();
     let (home_a, home_b) = (dir.path().join("a"), dir.path().join("b"));
     let (_a, a) = start_service(&home_a).await;
     let (_b, b) = start_service(&home_b).await;
     let port_b = remote_on_free(&b).await;
     let address = format!("ws://127.0.0.1:{port_b}");
-    let waiting = invite(&b, ClientKind::Host, Access::Auto).await;
-    assert_refused(
-        a.host_add(&address, &waiting, Some(Access::Auto)).await,
-        "meta host agents on",
-    );
-    a.host_agents(true).await.unwrap();
-    b.host_agents(true).await.unwrap();
-    assert!(linked_environments_setting(&home_a));
 
     let code = invite(&b, ClientKind::Host, Access::Auto).await;
     let (name, _) = a
@@ -52,7 +37,6 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_behind_the_switch_a
     );
 
     let (_c, c) = start_service(&dir.path().join("c")).await;
-    c.host_agents(true).await.unwrap();
     let address_c = format!("ws://127.0.0.1:{}", remote_on_free(&c).await);
     let code = invite(&c, ClientKind::Host, Access::Auto).await;
     assert_refused(
@@ -76,7 +60,6 @@ fn link_sessions(home: &Path, label: &str) -> Vec<serde_json::Value> {
 async fn receiving(dir: &Path) -> (Service, remote::Host, String) {
     let (service, b) = start_service(&dir.join("b")).await;
     let port = remote_on_free(&b).await;
-    b.host_agents(true).await.unwrap();
     (service, b, format!("ws://127.0.0.1:{port}"))
 }
 
@@ -89,12 +72,6 @@ async fn paired_host(b: &remote::Host, address: &str, client: &str) -> remote::H
 }
 
 fn redeem(home: &Path, label: &str, url: &str, code: &str) -> std::process::Output {
-    std::fs::create_dir_all(home.join("userdata")).unwrap();
-    std::fs::write(
-        home.join("userdata/settings.json"),
-        r#"{"linkedEnvironmentsEnabled":true}"#,
-    )
-    .unwrap();
     Command::new(t3())
         .args([
             "environment",

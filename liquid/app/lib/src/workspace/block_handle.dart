@@ -10,6 +10,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 import 'page_views.dart';
 import 'workspace_state.dart' show mutation;
 
@@ -94,7 +95,9 @@ class _FlowSlotState extends State<FlowSlot> {
   void _selectionChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_selected && !_menu && !_focus.hasFocus) _focus.requestFocus();
+    if (_selected && !_menu && !_focus.hasFocus) {
+      focusAfterWait(_views.selectRequest, _focus);
+    }
     _sync();
   }
 
@@ -169,6 +172,7 @@ class _FlowSlotState extends State<FlowSlot> {
         () => _views.state.history.value = (
           block: _view.block,
           name: _view.title.isEmpty ? _kindName(_view.kind) : _view.title,
+          request: _views.state.beginNavigation(),
         ),
       ),
     ),
@@ -389,12 +393,19 @@ class _FlowSlotState extends State<FlowSlot> {
 class BlockPlaceholder extends StatelessWidget {
   const BlockPlaceholder({
     super.key,
-    this.text = 'This Block needs a newer version of Liquid.',
+    this.kind,
     this.icon = LucideIcons.puzzle,
   });
 
-  final String text;
+  final String? kind;
   final IconData icon;
+
+  String get text {
+    final name = kind;
+    return name == null || name.isEmpty
+        ? 'This Block needs a newer version of Liquid.'
+        : 'This “$name” Block needs a newer version of Liquid.';
+  }
 
   @override
   Widget build(BuildContext context) {

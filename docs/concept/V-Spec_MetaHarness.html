@@ -153,7 +153,6 @@ meta invite --device | --host
 meta host add ADDRESS CODE
 meta host list | remove NAME
 meta host revoke NAME
-meta host agents on | off
 meta agent create NAME --project PATH --model INSTANCE/MODEL
 meta agent list | remove NAME | routines NAME
 meta agent routine add NAME (--every | --at | --once | --webhook) --prompt TEXT
@@ -254,7 +253,7 @@ meta help</code></pre>
  {"mcp_server": {"name": "wiki",
    "server": {"url": {"url": "https://example.com/mcp"}}}}]</code></pre>
       <p>A skill needs a <code>SKILL.md</code> and relative file paths; a proposal holds at most 256 changes.</p>
-      <p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host and changes through <code>meta config</code> and the API; Liquid then edits it across devices, after approved mockups. Flow Agent joins with ACP and needs a public way to replace a home's configuration; its target stays global-only, with project behavior as explicit Flows in its global authority (<a href="../../PROTOCOL.md">PROTOCOL.md</a>). A host's Runtime binding stays device-local and is not copied into shared configuration. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and Flow Agent uses its device-local Runtime binding.</p>
+      <p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host and changes through <code>meta config</code>, the API and Liquid's Settings › Agents, which edits this Mac's instructions and skills and approves its own proposal (ADR-0358, trust: <a href="../../SECURITY.md#liquid-workspace-access--external-agent-edits">SECURITY.md</a>); Liquid will send each change to every linked host. Flow Agent joins with ACP and needs a public way to replace a home's configuration; its target stays global-only, with project behavior as explicit Flows in its global authority (<a href="../../PROTOCOL.md">PROTOCOL.md</a>). A host's Runtime binding stays device-local and is not copied into shared configuration. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and Flow Agent uses its device-local Runtime binding.</p>
       <p id="policy-gate"><strong>Approval and log (ADR-0298):</strong> a change from any client is a proposal (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) that takes effect only once approved through the CLI or the API. Proposals, revisions and the log only grow: the log keeps each proposal, approval and rejection with its time and the client's own name for itself, and a revert proposes an earlier revision's blocks, approved like any change. Harness sessions started after an approval use the new revision. An approval counts only once both homes took the new revision; otherwise nothing changes. If the homes cannot even be restored, or did not take the current revision at start, they count as not reconciled until an approval's write succeeds, and <code>meta status</code> says so. A service whose homes cannot take its current revision still starts, so a revert stays possible. Trust limits: <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>. An area may later be kept to local models, which Meta-Harness checks before a session starts (ADR-0225).</p>
     </div></section>
 
@@ -282,7 +281,7 @@ meta help</code></pre>
         <div>
           <div class="pd-cap">Linking two hosts: once per direction, without a person</div>
           <ol class="pd-steps">
-            <li>Both hosts are signed in to the Liquid account (ADR-0285); the receiving host's switch accepts agents from other hosts.</li>
+            <li>Both hosts are signed in to the Liquid account (ADR-0285).</li>
             <li>Meta-Harness on the receiving host has its T3 issue a pairing code, as that T3's owner, at the access level it sets for that host (ADR-0300).</li>
             <li>The receiving Meta-Harness gives the linking Meta-Harness its T3's tailnet address and the code over its host pairing, which carries persistent agents later (ADR-0350).</li>
             <li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (ADR-0325), and the access level its policy sets.</li>
@@ -314,7 +313,7 @@ meta help</code></pre>
           <ul>
             <li><strong>Address:</strong> <code>t3 environment link</code> accepts plain http only on loopback or Tailscale names and https elsewhere; the tailnet HTTPS address of Tailscale Serve is what the other host hands out (ADR-0350).</li>
             <li><strong>Pairing:</strong> <code>t3 auth pairing create --json</code> mints a single-use code valid for 5 minutes; linking needs no approval on either side. The link's session lasts 30 days of inactivity.</li>
-            <li><strong>Switch:</strong> <code>linkedEnvironmentsEnabled</code> is a plain key in T3's <code>settings.json</code>, off by default and needed on both hosts; T3 watches the file, and only an administrator's T3 policy file can lock it.</li>
+            <li><strong>Peer links:</strong> on unless an administrator's managed T3 policy turns them off.</li>
           </ul>
         </li>
       </ul>
@@ -341,7 +340,7 @@ meta help</code></pre>
           <div class="pd-b pd-ws">Sign in to the Liquid account on each host (ADR-0224)</div>
           <div class="pd-a">the sync server hands out each host's id and keys</div>
           <div class="pd-b pd-sy">Direct connection where hole punching works, else an end-to-end encrypted relay such as iroh<small>the relay sees who sends how much, never content; Tailscale until it exists</small></div>
-          <div class="pd-a">trust within the account, each host with a switch to refuse agents from other hosts</div>
+          <div class="pd-a">trust within the account, each host's access level limiting what linked agents may do</div>
           <div class="pd-b pd-ws">Every host appears in Liquid on every device</div>
         </div>
         <div>
@@ -386,7 +385,7 @@ meta help</code></pre>
       <h3 id="persistent-agents">Persistent agents</h3>
       <p>Built with Liquid's screens (ADR-0283; <a href="../design/guidelines.md">design guidelines</a>). The agent profile, not a thread, is the lasting unit, as with Grok Bot.</p>
       <ul>
-        <li><strong>Profile:</strong> a fixed id, a name, a project, a model and a permission mode (approval-required by default) in the service's SQLite, and a private memory folder, <code>&lt;home&gt;/agents/&lt;id&gt;/memory</code> (owner-only), outside any repository. Its instructions are <code>instructions.md</code> there (owner-only), whose first line, <code># name</code>, is the agent's name. <code>meta agent create</code> makes a named profile; Liquid makes one from a first message, and the agent names itself by writing that line.</li>
+        <li><strong>Profile:</strong> a fixed id, a name, a project, a model and a permission mode (approval-required by default) in the service's SQLite, and a private memory folder, <code>&lt;home&gt;/agents/&lt;id&gt;/memory</code> (owner-only), outside any repository. Its instructions are <code>instructions.md</code> there (owner-only), whose first line, <code># name</code>, sets its display name, up to 40 characters, stored as its title beside an icon. Its name, the <code>meta agent create</code> name or else its id, never changes and is what <code>@</code>-mentions use; Liquid makes a profile from a first message, and the agent sets its display name by writing that line.</li>
         <li><strong>Thread:</strong> the profile owns one current T3 thread in the project's checkout. Its first message names the agent, its instructions file and memory folder and, for a new agent, ends with the person's words, which are all Liquid shows of it.</li>
         <li><strong>Routines:</strong> T3 scheduled tasks bound to that thread in <code>continue</code> mode, made by <code>meta agent routine add</code>, Liquid's Add routine…, or the agent itself with T3's <code>schedule_task</code> tool. A routine runs on an interval of at least a minute, at a time on chosen weekdays, once, or per webhook request on T3's <code>/api/hooks/&lt;task&gt;/&lt;token&gt;</code> path. Each wake-up is a turn in the current thread, marked with its routine.</li>
         <li><strong>Changes:</strong> after each turn Meta-Harness compares the instructions file and the routines with what it saw last and records each change the agent made, with the turn; Undo restores the instructions or routine before it. Changes made through Meta-Harness, by a person, are not recorded. A change from a turn a routine started is undone at once and held until the person applies or discards it (<a href="../../SECURITY.md#meta-harness-agent-sessions">SECURITY.md</a>). Model and permission mode change only by hand.</li>
@@ -394,7 +393,7 @@ meta help</code></pre>
         <li><strong>Full context:</strong> when a turn ends and T3 reports the context window at least 80% full, Meta-Harness opens the next thread. The new thread starts with the same opening plus the host-move handoff text (ADR-0231), the routines move to it, and the old thread stays, listed as an earlier thread. A next thread is stored before it starts, so a restart finishes the switch.</li>
         <li><strong>Removal:</strong> <code>meta agent remove</code> or Liquid deletes the profile's routines and keeps its memory folder and threads.</li>
         <li><strong>Target, sharing:</strong> with the Liquid account, the creator always edits an agent and grants other members the Role Can use (write to it, mention it) or Can edit (also instructions, routines, model, permission mode). An approval goes to the person whose message caused it; a routine's to the creator or an editor.</li>
-        <li><strong>Host move:</strong> moving an agent's current thread to another host (ADR-0350) moves the agent: the package carries its name, model, permission mode, routines and memory folder, at most 100 MiB. The new host makes the profile again with that thread, writes the memory folder and makes the routines again, a webhook routine with a new URL, and tells the agent its new memory folder; a name taken there gets a number, such as <code>news-bot-2</code>. Once T3 reports the thread departed, the old host carries the package to the new host and removes the profile and its routines only after that carry succeeds; it keeps its copy of the memory folder and the earlier threads.</li>
+        <li><strong>Host move:</strong> moving an agent's current thread to another host (ADR-0350) moves the agent: the package carries its name, display name, icon, model, permission mode, routines and memory folder, at most 100 MiB. The new host makes the profile again with that thread, writes the memory folder and makes the routines again, a webhook routine with a new URL, and tells the agent its new memory folder; a name taken there gets a number, such as <code>news-bot-2</code>. Once T3 reports the thread departed, the old host carries the package to the new host and removes the profile and its routines only after that carry succeeds; it keeps its copy of the memory folder and the earlier threads.</li>
       </ul>
       <p><strong>Another harness</strong> (ADR-0231): a session moves to another harness, such as from Claude Code to Codex, only as a handoff, as in T3 Code. The target starts a new session that receives the conversation so far as text, at most 16,000 tokens by default, marked as context, not a new request; attachments and the provider's tool and reasoning state do not move. A target that already saw part of the conversation receives only what followed; the files come from T3's Git checkpoint ref.</p>
     </div></section>

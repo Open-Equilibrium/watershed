@@ -158,6 +158,7 @@ class FakeWorkspace implements LiquidWorkspace {
   int refuseNext = 0;
   Set<BridgeMutationKind> refuseKinds = {};
   Completer<void>? gate;
+  Completer<void>? ackGate;
   Set<BridgeMutationKind>? gatedKinds;
   Duration Function()? delay;
   final asked = <BridgeQuery>[];
@@ -388,10 +389,12 @@ class FakeWorkspace implements LiquidWorkspace {
     conflict: false,
     purged: false,
   );
+  Completer<void>? revertGate;
 
   @override
   Future<BridgeReverted> revert({required List<String> actions}) async {
     reverted.add(actions);
+    await revertGate?.future;
     return revertOutcome;
   }
 
@@ -497,11 +500,14 @@ class FakeWorkspace implements LiquidWorkspace {
       throw 'refused';
     }
     applied.add(mutation);
-    return _rolesMutation(mutation) ??
+    final result =
+        _rolesMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
         _tablesMutation(mutation) ??
         _blocksMutation(mutation)!;
+    await ackGate?.future;
+    return result;
   }
 
   final device = <String, String>{};

@@ -11,6 +11,7 @@ import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/page_icon.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
@@ -45,6 +46,7 @@ class _AgentSectionState extends State<AgentSection> {
   void initState() {
     super.initState();
     agents.changes.addListener(_read);
+    agents.open.addListener(_read);
     _read();
   }
 
@@ -54,7 +56,9 @@ class _AgentSectionState extends State<AgentSection> {
     final switched = old.state != widget.state;
     if (switched) {
       old.state.agents.changes.removeListener(_read);
+      old.state.agents.open.removeListener(_read);
       agents.changes.addListener(_read);
+      agents.open.addListener(_read);
     }
     if (switched || old.hosted.agent.id != widget.hosted.agent.id) _read();
   }
@@ -62,6 +66,7 @@ class _AgentSectionState extends State<AgentSection> {
   @override
   void dispose() {
     agents.changes.removeListener(_read);
+    agents.open.removeListener(_read);
     super.dispose();
   }
 
@@ -98,14 +103,21 @@ class _AgentSectionState extends State<AgentSection> {
       children: [
         const CardHeading(title: 'Agent'),
         CardRow(
-          onTap: () => unawaited(showRenameAgent(context, agents)),
+          onTap: () =>
+              unawaited(showRenameAgent(context, agents, widget.hosted)),
           children: [
             const Flexible(
               child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
+            TitleIconButton(
+              state: widget.workspace,
+              icon: agent.icon,
+              shown: true,
+              onIcon: (icon) => agents.setIconOf(widget.hosted, icon),
+            ),
             Expanded(
               child: Text(
-                agent.named ? agent.name : 'Not named yet',
+                agent.named ? agent.title : 'Not named yet',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.end,

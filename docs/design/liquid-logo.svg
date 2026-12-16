@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="az" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d9bff"/><stop offset="1" stop-color="#0057c2"/></linearGradient></defs>
-<rect width="100" height="100" rx="23" fill="url(#az)"/>
-<ellipse cx="47" cy="75" rx="35" ry="8" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2.5"/>
-<ellipse cx="47" cy="75" rx="22" ry="5" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="2.5"/>
-<path d="M40 18V66H64" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1a3a"/><stop offset="1" stop-color="#050914"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+<filter id="light" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+<clipPath id="tile"><rect width="100" height="100" rx="23"/></clipPath></defs>
+<g clip-path="url(#tile)"><rect width="100" height="100" fill="url(#night)"/>
+<circle cx="66" cy="34" r="24" fill="#22d3ee" opacity=".45" filter="url(#light)"/>
+<circle cx="34" cy="70" r="24" fill="#8b5cf6" opacity=".5" filter="url(#light)"/></g>
+<rect x="18" y="18" width="64" height="64" rx="18" fill="url(#glass)" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M40 30V66H62" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>

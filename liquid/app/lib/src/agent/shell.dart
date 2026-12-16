@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,13 +15,11 @@ import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import '../browser/server_tabs.dart';
 import 'right_panel.dart';
-import '../text.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
-import 'composer_attachments.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
@@ -28,6 +27,7 @@ import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/projects.dart';
+import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -44,6 +44,8 @@ import 'shell_menus.dart';
 import 'side_pages.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
+import '../settings/agents_pane.dart';
+import '../settings/central_config.dart';
 import '../settings/host_pages.dart';
 import '../settings/worktrees_pane.dart';
 import '../settings/client_pages.dart';
@@ -59,7 +61,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/source_page.dart';
-import 'skills_offer.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/page_history.dart';
@@ -99,6 +100,7 @@ class AgentShell extends StatefulWidget {
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
+    this.centralConfig,
     this.settings,
     this.parseDiff = parsePatchInBackground,
     this.browserEngine,
@@ -127,6 +129,8 @@ class AgentShell extends StatefulWidget {
 
   final AgentHostsController? agentHosts;
 
+  final CentralConfig? centralConfig;
+
   final ValueNotifier<SettingsSection?>? settings;
 
   final PatchParser parseDiff;
@@ -138,14 +142,7 @@ class AgentShell extends StatefulWidget {
 }
 
 class _AgentShellState extends State<AgentShell> {
-  late TextEditingController _composer = CitationText(onOpen: _openCitation);
-  bool _composerReplaced = false;
   final _composerFocus = FocusNode(debugLabel: 'composer');
-  late final _attachments = ComposerAttachments(
-    upload: (address, kind, name, mimeType, bytes) =>
-        widget.state!.uploadAttachment(address, kind, name, mimeType, bytes),
-    discard: (address, id) => widget.state!.discardAttachment(address, id),
-  );
 
   final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
@@ -197,6 +194,8 @@ class _AgentShellState extends State<AgentShell> {
       >[];
 
   late final _lifecycle = AppLifecycleListener(
+    onInactive: () => widget.workspace?.personInput(),
+    onHide: () => widget.workspace?.personInput(),
     onExitRequested: () async {
       await widget.state?.dispose();
       await widget.workspace?.drain();
@@ -210,6 +209,8 @@ class _AgentShellState extends State<AgentShell> {
     super.initState();
     widget.workspaces?.shellMounted();
     HardwareKeyboard.instance.addHandler(_liquidTap);
+    HardwareKeyboard.instance.addHandler(_keyDown);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
     for (final other in [
       _powerBar,
       _automations,
@@ -226,9 +227,13 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.draft.addListener(_applyDraft);
+      state.composerDrafts
+        ..createWith(
+          (value) => CitationText.fromValue(value, onOpen: _openCitation),
+        )
+        ..addListener(_composerChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
-      state.skillsOffer.addListener(_offeredSkills);
       state.threadDeleted.addListener(_threadDeleted);
       _archived = state.threadArchived.listen(_threadArchived);
       state.threadStarted.addListener(_threadStarted);
@@ -236,6 +241,11 @@ class _AgentShellState extends State<AgentShell> {
     }
     widget.workspace?.open.addListener(_pageOpened);
     widget.workspace?.notify = widget.state?.notify;
+    final askState = widget.state;
+    widget.workspace?.askLiquid = askState == null
+        ? null
+        : (draft) =>
+              unawaited(_chooseThread(askState, builtIn: true, draft: draft));
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
@@ -263,14 +273,6 @@ class _AgentShellState extends State<AgentShell> {
     } else if (_saveFailure.value?.settings == settings) {
       _saveFailure.value = null;
     }
-  }
-
-  void _offeredSkills() {
-    final state = widget.state;
-    final shown = state?.skillsOffer.value;
-    if (state == null || shown == null) return;
-    state.skillsOffer.value = null;
-    unawaited(reviewLiquidSkills(context, state, shown));
   }
 
   void _overlaid() {
@@ -307,29 +309,20 @@ class _AgentShellState extends State<AgentShell> {
     }
   }
 
-  void _writeComposer(TextEditingValue value) {
-    if (replaceDraft(_composer, value)) {
-      setState(() => _composerReplaced = true);
-    }
-  }
+  void _composerChanged() => setState(() {});
 
-  void _sent() => _writeComposer(TextEditingValue.empty);
-
-  void _restoreDraft(TextEditingValue draft) {
-    if (!mounted) return;
-    final typed = _composer.text;
-    final kept = typed.trim().isEmpty ? draft.text : '${draft.text}\n\n$typed';
-    _writeComposer(
-      TextEditingValue(
-        text: kept,
-        selection: TextSelection.collapsed(offset: kept.length),
-      ),
-    );
+  void _applyDraft() {
+    final state = widget.state!;
+    final draft = state.draft.value;
+    if (draft == null) return;
+    state.composerDrafts.merge(state.composerDrafts.key, draft);
+    state.draft.value = null;
   }
 
   void _addToChat(String mention) {
-    final text = withMention(_composer.text, mention);
-    _writeComposer(
+    final drafts = widget.state!.composerDrafts;
+    final text = withMention(drafts.composer.text, mention);
+    drafts.write(
       TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -338,33 +331,14 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.requestFocus();
   }
 
-  void _applyDraft() {
-    final state = widget.state!;
-    final draft = state.draft.value;
-    if (draft == null) return;
-    final typed = _composer.text;
-    final bare = typed.trim();
-    final text = bare.isEmpty
-        ? draft
-        : bare == draft.trim()
-        ? typed
-        : '$draft\n\n$typed';
-    _writeComposer(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
-    state.draft.value = null;
-  }
-
   void _applyMention() {
     final state = widget.state!;
     final name = state.mention.value;
     if (name == null) return;
-    final rest = _composer.text.replaceFirst(RegExp(r'^@\S*\s*'), '');
+    final drafts = state.composerDrafts;
+    final rest = drafts.composer.text.replaceFirst(RegExp(r'^@\S*\s*'), '');
     final text = '@$name $rest';
-    _writeComposer(
+    drafts.write(
       TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -382,9 +356,12 @@ class _AgentShellState extends State<AgentShell> {
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
+    HardwareKeyboard.instance.removeHandler(_keyDown);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
     _liquidAlone?.cancel();
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
+    widget.workspace?.askLiquid = null;
     _powerBar.dispose();
     _automations.dispose();
     _filePicker.dispose();
@@ -393,15 +370,13 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
     widget.state?.draft.removeListener(_applyDraft);
+    widget.state?.composerDrafts.removeListener(_composerChanged);
     widget.state?.mention.removeListener(_applyMention);
     widget.state?.request.removeListener(_requestChanged);
-    widget.state?.skillsOffer.removeListener(_offeredSkills);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
     widget.state?.threadStarted.removeListener(_threadStarted);
-    _composer.dispose();
     _composerFocus.dispose();
-    _attachments.dispose();
     _rightTab.dispose();
     _floating.dispose();
     _serverTab.dispose();
@@ -455,6 +430,16 @@ class _AgentShellState extends State<AgentShell> {
   void _closePage() {
     _page.value = null;
     _focus.requestFocus();
+  }
+
+  void _escape(SessionState state) {
+    if (state.notice.value != null) {
+      state.dismissNotice();
+    } else if (state.agents.composing.value) {
+      unawaited(state.agents.leaveCompose());
+    } else if (_page.value != null) {
+      _closePage();
+    }
   }
 
   void _openDiff(DiffScope scope) {
@@ -711,23 +696,30 @@ class _AgentShellState extends State<AgentShell> {
     bool builtIn = false,
     String? draft,
   }) async {
-    if (!await pickProject(context, state) || !mounted) return;
+    final pick = await pickProject(context, state, workspace: widget.workspace);
+    if (pick == null || !mounted || !requestApplies(pick.request)) return;
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
-    if (draft != null && draft.isNotEmpty) state.draft.value = draft;
+    if (draft != null && draft.isNotEmpty) {
+      state.composerDrafts.merge(startDraft, draft);
+    }
   }
 
-  Future<void> _askAgent(
+  Future<bool> _askAgent(
     SessionState state,
     HostAgent hosted,
     String draft,
+    bool Function() wanted,
   ) async {
-    _showSession();
-    _composerFocus.requestFocus();
-    if (await state.agents.show(hosted) && draft.isNotEmpty) {
-      state.draft.value = draft;
+    final asked = await state.askAgent(hosted, draft, wanted);
+    if (asked && mounted) {
+      _showSession();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _composerFocus.requestFocus();
+      });
     }
+    return asked;
   }
 
   void _newPage() {
@@ -772,11 +764,11 @@ class _AgentShellState extends State<AgentShell> {
       },
       Command.newSession: _newSession,
       Command.newBuiltInThread: _newBuiltInThread,
-      Command.dismissNotice: state.dismissNotice,
+      Command.dismissNotice: () => _escape(state),
     },
     if (widget.workspace != null) ...{
       Command.newPage: _newPage,
-      Command.powerBar: () => _powerBar.value = !_powerBar.value,
+      Command.powerBar: _togglePowerBar,
     },
     Command.settings: _toggleSettings,
   };
@@ -784,6 +776,28 @@ class _AgentShellState extends State<AgentShell> {
   final _powerBar = ValueNotifier(false);
 
   final _automations = ValueNotifier(false);
+
+  Object? _powerBarRequest;
+
+  Object? _automationsRequest;
+
+  void _togglePowerBar() {
+    if (_powerBar.value) {
+      _powerBar.value = false;
+    } else {
+      _showPowerBar();
+    }
+  }
+
+  void _showPowerBar() {
+    _powerBarRequest = widget.workspace?.beginNavigation();
+    _powerBar.value = true;
+  }
+
+  void _showAutomations() {
+    _automationsRequest = widget.workspace?.beginNavigation();
+    _automations.value = true;
+  }
 
   Timer? _liquidAlone;
 
@@ -799,10 +813,21 @@ class _AgentShellState extends State<AgentShell> {
     } else if (event is KeyUpEvent && (_liquidAlone?.isActive ?? false)) {
       _liquidAlone?.cancel();
       if (ModalRoute.of(context)?.isCurrent ?? true) {
-        _powerBar.value = !_powerBar.value;
+        _togglePowerBar();
       }
     }
     return false;
+  }
+
+  bool _keyDown(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      widget.workspace?.personInput();
+    }
+    return false;
+  }
+
+  void _pointer(PointerEvent event) {
+    if (event is PointerDownEvent) widget.workspace?.personInput();
   }
 
   @override
@@ -817,13 +842,6 @@ class _AgentShellState extends State<AgentShell> {
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
     final host = widget.state?.startHost;
-    if (_composerReplaced) {
-      _composerReplaced = false;
-      _composer = adoptController(
-        _composer,
-        create: (value) => CitationText.fromValue(value, onOpen: _openCitation),
-      );
-    }
     return AppMenuBar(
       keys: keys,
       actions: _actions,
@@ -880,16 +898,18 @@ class _AgentShellState extends State<AgentShell> {
                                 : () => _showPage(AgentPage.workflows),
                             onAutomations: widget.workspace == null
                                 ? null
-                                : () => _automations.value = true,
+                                : _showAutomations,
                             onHistory: widget.workspace == null
                                 ? null
                                 : () => widget.workspace!.history.value = (
                                     block: null,
                                     name: '',
+                                    request: widget.workspace!
+                                        .beginNavigation(),
                                   ),
                             onSearch: widget.workspace == null
                                 ? null
-                                : () => _powerBar.value = true,
+                                : _showPowerBar,
                             onNewSession: _newSession,
                             onNewBuiltInThread: _newBuiltInThread,
                             onShowSession: _showSession,
@@ -940,6 +960,7 @@ class _AgentShellState extends State<AgentShell> {
                                                 state: widget.workspace!,
                                                 table: table,
                                                 row: open?.row,
+                                                request: open?.request,
                                               )
                                             else if (open?.app case final app?)
                                               AppPage(
@@ -1043,6 +1064,10 @@ class _AgentShellState extends State<AgentShell> {
                 onDismissSaveFailure: () => _saveFailure.value = null,
                 chat: ChatPane(settings: _chatSettings, state: widget.state),
                 diffs: DiffsPane(settings: _diffSettings),
+                agents: switch (widget.centralConfig) {
+                  final config? => AgentsPane(config: config),
+                  null => null,
+                },
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null
                     ? null
@@ -1119,10 +1144,11 @@ class _AgentShellState extends State<AgentShell> {
           if (workspace.pageHistory.value case final page?)
             Positioned.fill(
               child: PageHistoryDialog(
-                key: ValueKey(page),
+                key: ValueKey(page.page),
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
-                page: page,
+                page: page.page,
+                request: page.request,
                 onClose: () {
                   workspace.pageHistory.value = null;
                   _focus.requestFocus();
@@ -1133,6 +1159,7 @@ class _AgentShellState extends State<AgentShell> {
             Positioned.fill(
               child: AutomationsDialog(
                 state: workspace,
+                request: _automationsRequest,
                 onClose: () {
                   _automations.value = false;
                   _focus.requestFocus();
@@ -1143,13 +1170,14 @@ class _AgentShellState extends State<AgentShell> {
             Positioned.fill(
               child: PowerBar(
                 state: workspace,
+                request: _powerBarRequest,
                 onClose: () {
                   _powerBar.value = false;
                   _focus.requestFocus();
                 },
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
-                onAutomations: () => _automations.value = true,
+                onAutomations: _showAutomations,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
@@ -1170,17 +1198,22 @@ class _AgentShellState extends State<AgentShell> {
                   if (widget.state case final state?) ...[
                     (
                       name: 'Liquid AI',
+                      slug: null,
                       icon: LucideIcons.sparkles,
-                      ask: (draft) => unawaited(
-                        _chooseThread(state, builtIn: true, draft: draft),
-                      ),
+                      ask: (draft, _) async {
+                        unawaited(
+                          _chooseThread(state, builtIn: true, draft: draft),
+                        );
+                        return true;
+                      },
                     ),
                     for (final hosted in state.agents.list.value)
                       (
-                        name: hosted.name,
+                        name: hosted.title,
+                        slug: hosted.name,
                         icon: LucideIcons.bot,
-                        ask: (draft) =>
-                            unawaited(_askAgent(state, hosted, draft)),
+                        ask: (draft, wanted) =>
+                            _askAgent(state, hosted, draft, wanted),
                       ),
                   ],
                 ],
@@ -1218,11 +1251,8 @@ class _AgentShellState extends State<AgentShell> {
                       key: _inputKey,
                       child: ActionArea(
                         state: state,
-                        composer: _composer,
+                        composer: state.composerDrafts.composer,
                         composerFocus: _composerFocus,
-                        onSent: _sent,
-                        onRestore: _restoreDraft,
-                        attachments: _attachments,
                         chatSettings: _chatSettings,
                       ),
                     );

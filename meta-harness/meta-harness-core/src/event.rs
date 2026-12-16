@@ -131,6 +131,7 @@ pub enum AgentEvent {
     RolledBack,
     TurnsChanged,
     ThreadChanged,
+    AgentChanged,
     ItemStarted {
         turn: TurnId,
         item: ItemId,

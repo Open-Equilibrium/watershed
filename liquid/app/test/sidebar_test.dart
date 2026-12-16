@@ -538,4 +538,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.calls, isEmpty);
   });
+
+  testWidgets('Rename thread shows the name field once the thread has '
+      'attached, and renames that thread', (tester) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    final attaching = Completer<void>();
+    host.session.gates['subscribe'] = attaching;
+
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Rename thread'));
+    expectNone(find.byKey(const Key('rename field')));
+
+    attaching.complete();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rename field')), 'Login fix');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(host.calls, contains('rename one Login fix'));
+  });
+
+  testWidgets('a thread that does not attach gets no name field', (
+    tester,
+  ) async {
+    final host = await showThreads(tester, [
+      threadOf('one', title: 'Fix login'),
+    ]);
+    host.session.failures['subscribe'] = StateError('offline');
+
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Rename thread'));
+    expectNone(find.byKey(const Key('rename field')));
+  });
 }
