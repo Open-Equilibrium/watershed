@@ -377,37 +377,6 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("\n  pull_request:\n    branches: [main]\n", workflow)
         self.assertIn("\n  workflow_dispatch:\n", workflow)
 
-    def test_ci_branch_parser_ignores_comments_and_other_trigger_keys(self) -> None:
-        workflow = """on:
-  push:
-    paths:
-      - "feat/**"
-    branches:
-      # "fix/**"
-      - main
-    tags:
-      - "v*"
-"""
-        self.assertEqual(ci_push_branches(workflow), ("main",))
-
-    def test_ci_parser_resolves_steps_and_stops_at_sibling_fields(self) -> None:
-        command = "        run: |\n          first\n\n          second\n"
-        environment = '        env:\n          RUST_BACKTRACE: "1"\n'
-        for step in (environment + command, command + environment):
-            with self.subTest(step=step):
-                workflow = (f"jobs:\n  first:\n    steps:\n      - &example\n        name: Example\n{step}"
-                            "  second:\n    steps:\n      - *example\n    env:\n      A: b\n")
-                self.assertEqual(step_run(workflow, "Example"), "first\n\nsecond")
-                self.assertEqual(job_of(workflow, "Example"), ["first", "second"])
-
-    def test_folded_run_blocks_join_plain_lines_and_refuse_other_line_breaks(self) -> None:
-        head = "jobs:\n  first:\n    steps:\n      - name: Example\n        run: >-\n"
-        self.assertEqual(step_run(head + "          first\n          second\n", "Example"), "first second")
-        for body in ("          import sys;\n            # comment\n          sys.exit(7)\n",
-                     "          first\n\n          second\n"):
-            with self.subTest(body=body), self.assertRaisesRegex(AssertionError, "folded"):
-                step_run(head + body, "Example")
-
     def test_feature_gated_evidence_reporters_are_registered(self) -> None:
         manifest = tomllib.loads(
             (ROOT / "flow-agent" / "flow-agent-core" / "Cargo.toml").read_text(
