@@ -690,7 +690,9 @@ class _AgentShellState extends State<AgentShell> {
     final asked = await state.askAgent(hosted, draft, wanted);
     if (asked && mounted) {
       _showSession();
-      _composerFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _composerFocus.requestFocus();
+      });
     }
     return asked;
   }

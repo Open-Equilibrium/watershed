@@ -104,6 +104,26 @@ void main() {
     expect(bar(), findsNothing);
   });
 
+  testWidgets(
+    'an Ask that opens an agent thread focuses its composer after the '
+    'Power Bar closes',
+    (tester) async {
+      final (kit, _, _) = await show(tester);
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(bar(), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer')))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('a Power Bar question to an agent keeps the draft that agent has '
       'and the Page link', (tester) async {
     final (kit, session, _) = await show(tester);
