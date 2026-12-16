@@ -20,7 +20,7 @@ Future<(FakeWorkspace, WorkspaceState, String)> startedPage() async {
   final fake = FakeWorkspace();
   final state = WorkspaceState(fake);
   addTearDown(state.dispose);
-  await state.start();
+  state.open.value = await state.start();
   return (fake, state, state.open.value!.page);
 }
 
@@ -111,9 +111,7 @@ void main() {
     fake.gate!.complete();
     await made;
     expect(state.open.value!.page, first);
-    expect(
-      fake.applied.where((change) => change.kind == BridgeMutationKind.createPage).single.id,
-      opened,
-    );
+    expect(fake.applied.last.kind, BridgeMutationKind.createPage);
+    expect(fake.applied.last.id, opened);
   });
 }

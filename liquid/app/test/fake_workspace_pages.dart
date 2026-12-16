@@ -13,7 +13,7 @@ extension _FakePages on FakeWorkspace {
         _changed(const BridgeResource(kind: BridgeResourceKind.workspace));
         return _done();
       case BridgeMutationKind.createArea:
-        final area = BridgeArea(id: _id(), name: mutation.text!);
+        final area = BridgeArea(id: _idOr(mutation.id), name: mutation.text!);
         areas.add(area);
         pages[area.id] = [];
         _changed(const BridgeResource(kind: BridgeResourceKind.areas));
@@ -27,7 +27,7 @@ extension _FakePages on FakeWorkspace {
       case BridgeMutationKind.createPage:
         final tree = pages[mutation.area]!;
         final page = BridgePage(
-          id: _id(),
+          id: _idOr(mutation.id),
           parent: mutation.parent,
           title: mutation.text!,
           icon: '',
@@ -83,7 +83,7 @@ extension _FakePages on FakeWorkspace {
             mutation.kind == BridgeMutationKind.duplicatePage && mutation.on_;
         final into = mutation.area ?? area;
         final page = BridgePage(
-          id: _id(),
+          id: _idOr(mutation.id),
           parent: template ? null : mutation.parent,
           title: mutation.kind == BridgeMutationKind.duplicatePage && !template
               ? '${source.title} copy'

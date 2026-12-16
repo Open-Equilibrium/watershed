@@ -74,7 +74,7 @@ void main() {
   ) async {
     final workspace = WorkspaceState(FakeWorkspace());
     addTearDown(workspace.dispose);
-    await workspace.start(show: true);
+    workspace.open.value = await workspace.start(show: true);
     await show(tester, workspace: workspace);
     expect(workspace.open.value, isNotNull);
     workspace.history.value = (block: null, name: '', request: null);
@@ -91,7 +91,7 @@ void main() {
       'stale', (tester) async {
     final workspace = WorkspaceState(FakeWorkspace());
     addTearDown(workspace.dispose);
-    await workspace.start(show: true);
+    workspace.open.value = await workspace.start(show: true);
     await show(tester, workspace: workspace);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
     final request = workspace.beginNavigation();

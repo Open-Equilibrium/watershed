@@ -75,7 +75,7 @@ void main() {
     await state.loadStart();
     final workspace = WorkspaceState(FakeWorkspace());
     addTearDown(workspace.dispose);
-    await workspace.start(show: true);
+    workspace.open.value = await workspace.start(show: true);
     await pumpApp(tester, AgentShell(state: state, workspace: workspace));
     expect(workspace.open.value, isNotNull);
     await open(tester);

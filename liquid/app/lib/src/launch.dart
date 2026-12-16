@@ -224,7 +224,7 @@ Future<(WorkspaceState, String?)> startWorkspace(
 }) async {
   final state = WorkspaceState(workspace, layout: layout);
   try {
-    await state.start(show: show);
+    state.open.value = await state.start(show: show);
   } on Object catch (error) {
     return (state, 'The Workspace did not load: $error');
   }
