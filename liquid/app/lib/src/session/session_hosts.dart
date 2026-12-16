@@ -39,6 +39,11 @@ extension SessionHosts on SessionState {
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
 
+  String? environmentOf(String? address) => _agents.environmentOf(address);
+
+  String _environmentFor(String? address) =>
+      environmentOf(address) ?? (throw StateError(_unanswered(address)));
+
   String _unanswered(String? address) =>
       hostProblems.value[address] ??
       'Liquid is not connected to the agent host.';
@@ -125,6 +130,7 @@ extension SessionHosts on SessionState {
     String? machine,
   }) async {
     _agents.put(address, host, machine);
+    await _agents.learnEnvironment(address, host);
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final session = _session;

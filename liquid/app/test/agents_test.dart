@@ -581,15 +581,17 @@ void main() {
         threads: [threadOf('thread-1', title: 'Feeds')],
         open: null,
       );
-      project.failures['environmentId'] = 'the host is offline';
-      await state.open('thread-1', root: acmeRoot);
+      final remote = FakeAgentHost()
+        ..failures['environmentId'] = 'the host is offline';
+      await expectLater(state.addHost('remote', remote), throwsA(anything));
+      await state.open('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(state.threadId.value, isNull);
       expect(state.notice.value?.text, contains('Could not open the thread:'));
     },
   );
 
-  testWidgets('a thread replaced while its host names its environment never '
+  testWidgets('a thread replaced while its host is still opening it never '
       'opens', (tester) async {
     final state = await show(
       tester,
@@ -600,14 +602,14 @@ void main() {
       open: null,
     );
     await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
-    final naming = Completer<void>();
-    project.gates['environmentId'] = naming;
+    final opening = Completer<void>();
+    project.hold = opening;
     unawaited(state.open('thread-1', root: acmeRoot));
     await tester.pumpAndSettle();
-    expect(project.gates, isEmpty);
+    expect(project.calls, contains('open thread-1'));
     await state.open('thread-2', address: 'remote', root: acmeRoot);
     await tester.pumpAndSettle();
-    naming.complete();
+    opening.complete();
     await tester.pumpAndSettle();
     expect(state.threadId.value, 'thread-2');
   });

@@ -82,7 +82,12 @@ class SessionState {
   }) : _startAddress = startsOn,
        projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
-    if (thisMac != null) _agents.put(null, thisMac, null);
+    if (thisMac != null) {
+      _agents.put(null, thisMac, null);
+      unawaited(
+        _agents.learnEnvironment(null, thisMac).catchError((Object _) {}),
+      );
+    }
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
     _permissionSetting = chatSettings?.value.newThreadPermissions;

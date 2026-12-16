@@ -53,17 +53,8 @@ extension SessionLifecycle on SessionState {
     String draft,
     bool Function() wanted,
   ) async {
-    final navigation = navigations;
-    final key = (
-      environment: await _connected(hosted.address).environmentId(),
-      thread: hosted.agent.thread,
-      newAgent: false,
-    );
+    _connected(hosted.address);
     if (!wanted()) return false;
-    if (navigation != navigations) {
-      if (draft.isNotEmpty) composerDrafts.merge(key, draft);
-      return true;
-    }
     return _openThread(
       hosted.agent.thread,
       address: hosted.address,
@@ -102,14 +93,14 @@ extension SessionLifecycle on SessionState {
     final current = _agents[_sessionAddress];
     if (session?.id == id &&
         current != null &&
-        await _environmentOf(current) == environment) {
+        environmentOf(_sessionAddress) == environment) {
       return;
     }
     final switchRequest = ++_switchRequests;
     try {
       for (final address in _agents.connected) {
         final host = _agents[address];
-        if (host == null || await _environmentOf(host) != environment) {
+        if (host == null || environmentOf(address) != environment) {
           continue;
         }
         final listed = await _listedThread(host, id);
@@ -144,14 +135,6 @@ extension SessionLifecycle on SessionState {
     }
   }
 
-  Future<String?> _environmentOf(HostBackend host) async {
-    try {
-      return await host.environmentId();
-    } on Object {
-      return null;
-    }
-  }
-
   Future<void> draftFor(BridgeCheckedOut checked) async {
     await newSession();
     worktree.value = checked.worktree;
@@ -181,11 +164,7 @@ extension SessionLifecycle on SessionState {
     final bool builtIn;
     final BridgeModelChoice? chosen;
     try {
-      environment = await host.environmentId();
-      if (!current()) {
-        next.close();
-        return false;
-      }
+      environment = _environmentFor(address);
       subscribed = await next.subscribe();
       title = await next.title();
       builtIn = await next.builtIn();
