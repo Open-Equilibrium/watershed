@@ -240,8 +240,15 @@ class _BrowserTabState extends State<BrowserTab> {
     if (!_finding) {
       _findText.clear();
       setState(() => _finding = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusFind();
+      });
       return;
     }
+    _focusFind();
+  }
+
+  void _focusFind() {
     _findFocus.requestFocus();
     _findText.selection = TextSelection(
       baseOffset: 0,
