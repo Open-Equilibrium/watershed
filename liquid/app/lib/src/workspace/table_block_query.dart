@@ -295,7 +295,7 @@ extension _TableBlockQuery on _TableBlockState {
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           border: Border.all(color: ws.borderStrong),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [

@@ -55,7 +55,7 @@ ThemeData liquidTheme(Brightness brightness) {
     checkboxTheme: CheckboxThemeData(
       side: BorderSide(color: palette.borderStrong),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)

@@ -53,7 +53,7 @@ class _ZoomIndicatorState extends State<ZoomIndicator> {
                 key: const Key('zoom indicator'),
                 text: zoomPercent(widget.zoom),
                 fontSize: WsMetrics.fsSmall,
-                radius: WsMetrics.radiusPill,
+                radius: WsMetrics.radiusRound,
               )
             : const SizedBox.shrink(),
       ),

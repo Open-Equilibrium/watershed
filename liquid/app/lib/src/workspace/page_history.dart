@@ -200,7 +200,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           child: Material(
@@ -347,7 +347,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
         ),
         for (final version in _versions)
           InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             onTap: () => unawaited(_choose(version)),
             child: Container(
               padding: const EdgeInsets.symmetric(
@@ -356,7 +356,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
               ),
               decoration: BoxDecoration(
                 color: version == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -265,7 +265,7 @@ class UploadBar extends StatelessWidget {
           minHeight: 4,
           color: ws.accent,
           backgroundColor: ws.border,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
       ),
     );
@@ -322,7 +322,7 @@ class _FileLine extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         children: [
@@ -332,7 +332,7 @@ class _FileLine extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
@@ -517,7 +517,7 @@ class _MediaBlockState extends State<MediaBlock> {
               clipBehavior: Clip.none,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   child: Image.memory(
                     bytes,
                     key: const Key('media image'),

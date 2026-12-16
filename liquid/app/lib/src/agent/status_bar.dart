@@ -240,13 +240,13 @@ class _NoticeListState extends State<_NoticeList> {
             child: Material(
               color: ws.card,
               elevation: 0,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               child: Container(
                 width: 320,
                 constraints: const BoxConstraints(maxHeight: 320),
                 padding: const EdgeInsets.all(WsMetrics.space2),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   boxShadow: ws.shadow,
                 ),
                 child: ValueListenableBuilder(
@@ -286,14 +286,14 @@ class _NoticeListState extends State<_NoticeList> {
                                         _open = _open == notice ? null : notice,
                                   ),
                                   borderRadius: BorderRadius.circular(
-                                    WsMetrics.radiusMd,
+                                    WsMetrics.radius,
                                   ),
                                   child: Ink(
                                     height: WsMetrics.rowNav,
                                     decoration: BoxDecoration(
                                       color: _open == notice ? ws.hover : null,
                                       borderRadius: BorderRadius.circular(
-                                        WsMetrics.radiusMd,
+                                        WsMetrics.radius,
                                       ),
                                     ),
                                     child: Row(
@@ -340,7 +340,7 @@ class _NoticeListState extends State<_NoticeList> {
                                   decoration: BoxDecoration(
                                     color: ws.subtle,
                                     borderRadius: BorderRadius.circular(
-                                      WsMetrics.radiusMd,
+                                      WsMetrics.radius,
                                     ),
                                   ),
                                   child: SelectableText(

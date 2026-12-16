@@ -81,7 +81,7 @@ class WorkspaceIcon extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Text(
         _shown(name).characters.first.toUpperCase(),
@@ -157,9 +157,7 @@ class WorkspaceSwitcher extends StatelessWidget {
                         message: _shown(entry.name),
                         child: InkWell(
                           key: Key('workspace $index'),
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusMd,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                           onTap: () => unawaited(workspaces?.switchTo(index)),
                           child: SizedBox(
                             width: _cell,
@@ -320,7 +318,7 @@ class _CurrentState extends State<_Current> {
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
                 color: ws.card,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 border: Border.all(
                   color: ws.focus,
                   width: WsMetrics.focusWidth,
@@ -356,7 +354,7 @@ class _CurrentState extends State<_Current> {
       ),
       child: InkWell(
         key: const Key('current workspace'),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         onTap: widget.state == null
             ? null
             : () => _menu.isShowing
@@ -367,7 +365,7 @@ class _CurrentState extends State<_Current> {
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
           decoration: BoxDecoration(
             color: widget.alone ? null : ws.selected,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Row(
             spacing: WsMetrics.space2,
@@ -447,7 +445,7 @@ class _MoreState extends State<_More> {
       width: 200,
       trigger: (open) => InkWell(
         key: const Key('more workspaces'),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         onTap: open,
         child: SizedBox(
           width: _cell,
@@ -497,13 +495,13 @@ class WorkspaceIconPicker extends StatelessWidget {
           children: [
             for (final choice in workspaceIcons)
               InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 onTap: () => onPick(choice),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: choice == icon ? ws.selected : null,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   ),
                   child: Text(
                     choice,
@@ -514,7 +512,7 @@ class WorkspaceIconPicker extends StatelessWidget {
           ],
         ),
         InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           onTap: () => onPick(''),
           child: Container(
             height: 28,

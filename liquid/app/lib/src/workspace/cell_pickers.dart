@@ -427,7 +427,7 @@ class _DatePickerState extends State<DatePicker> {
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
                   color: ws.card,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   border: Border.all(color: ws.accent, width: 1.5),
                 ),
                 child: TextField(
@@ -584,7 +584,7 @@ class _HoveredState extends State<_Hovered> {
         alignment: widget.alignment,
         decoration: BoxDecoration(
           color: widget.color ?? (_hovered ? context.ws.hover : null),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: widget.child,
       ),

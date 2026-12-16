@@ -112,7 +112,7 @@ class _FieldMenuState extends State<FieldMenu> {
         height: WsMetrics.iconMd,
         decoration: BoxDecoration(
           color: _tones(ws)[option.color % 10],
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
       ),
       onTap: () => _edit(option),
@@ -226,7 +226,7 @@ class _FieldMenuState extends State<FieldMenu> {
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
               color: ws.card,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
             ),
             child: TextField(
@@ -310,7 +310,7 @@ class _FieldMenuState extends State<FieldMenu> {
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             color: ws.card,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
           ),
           child: TextField(

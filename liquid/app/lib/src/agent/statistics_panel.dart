@@ -85,13 +85,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       },
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           boxShadow: ws.shadow,
         ),
         child: Material(
           key: const Key('statistics-panel'),
           color: ws.surface,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           clipBehavior: Clip.antiAlias,
           child: ListenableBuilder(
             listenable: Listenable.merge([

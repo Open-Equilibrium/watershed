@@ -165,7 +165,7 @@ class _TablesState extends State<_Tables> {
                     child: Tooltip(
                       message: 'New Table',
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                        borderRadius: BorderRadius.circular(WsMetrics.radius),
                         onFocusChange: (focused) =>
                             setState(() => _focused = focused),
                         onTap: _newTable,
@@ -314,7 +314,7 @@ class _RowShell extends StatelessWidget {
     selected: selected,
     child: InkWell(
       onTap: onOpen,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       child: Ink(
         height: WsMetrics.rowSide,
         padding: EdgeInsets.only(
@@ -323,7 +323,7 @@ class _RowShell extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: selected ? context.ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(children: children),
       ),
@@ -861,7 +861,7 @@ class _PageRow extends StatelessWidget {
                     child: InkWell(
                       key: const Key('disclosure'),
                       onTap: onToggle,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                       child: Icon(
                         expanded
                             ? LucideIcons.chevronDown
@@ -949,7 +949,7 @@ class _AddInsideState extends State<_AddInside> {
     child: Tooltip(
       message: 'Add a Page inside',
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         onFocusChange: (focused) => setState(() => _focused = focused),
         onTap: widget.onAdd,
         child: Padding(
@@ -1004,7 +1004,7 @@ class _SourceRow extends StatelessWidget {
                   child: InkWell(
                     key: const Key('source disclosure'),
                     onTap: onToggle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     child: Icon(
                       expanded
                           ? LucideIcons.chevronDown
@@ -1093,7 +1093,7 @@ class _DropTarget extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: ws.accent),
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -1130,7 +1130,7 @@ class _DragFeedback extends StatelessWidget {
           decoration: BoxDecoration(
             color: ws.accentSubtle,
             border: Border.all(color: ws.accent),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Text(
             name,

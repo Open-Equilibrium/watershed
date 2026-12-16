@@ -145,7 +145,7 @@ class CitationChip extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -157,7 +157,7 @@ class CitationChip extends StatelessWidget {
                 child: Shortcuts(
                   shortcuts: activateKeys,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     onTap: onOpen,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -201,7 +201,7 @@ class CitationChip extends StatelessWidget {
                     child: Shortcuts(
                       shortcuts: activateKeys,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                        borderRadius: BorderRadius.circular(WsMetrics.radius),
                         onTap: () => edit(context),
                         child: Icon(
                           LucideIcons.pencil,

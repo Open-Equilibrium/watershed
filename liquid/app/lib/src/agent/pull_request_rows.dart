@@ -232,7 +232,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
         Tooltip(
           message: tooltip,
           child: InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             hoverColor: ws.hover,
             highlightColor: Colors.transparent,
             splashColor: Colors.transparent,
@@ -315,7 +315,7 @@ class _TrailingButton extends StatelessWidget {
     return Tooltip(
       message: action.tooltip,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         onTap: busy ? null : action.run,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
@@ -368,7 +368,7 @@ class _ChecksBadge extends StatelessWidget {
         label: 'Open checks: ${detail.checksSummary}',
         excludeSemantics: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           onTap: open,
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -452,7 +452,7 @@ class _ChecksBodyState extends State<_ChecksBody> {
             PullRequestCheckRow(state: widget.state, check: check),
           if (collapsible)
             InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => setState(() => _showAll = !_showAll),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),

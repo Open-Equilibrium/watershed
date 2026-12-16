@@ -177,9 +177,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
                     children: [
                       Positioned.fill(
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusLg,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                           child: widget.view(
                             HtmlRenderPage(
                               html: html,

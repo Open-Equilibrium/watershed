@@ -84,7 +84,7 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
     'Card' => DecoratedBox(
       decoration: BoxDecoration(
         color: ws.surface,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Padding(
         padding: const EdgeInsets.all(WsMetrics.space5),
@@ -285,7 +285,7 @@ class _FieldState extends State<_Field> {
       decoration: InputDecoration(
         isDense: true,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
       ),
     );
@@ -369,7 +369,7 @@ class _DateState extends State<_Date> {
           decoration: InputDecoration(
             isDense: true,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             suffixIcon: Icon(
               LucideIcons.calendar,
@@ -445,7 +445,7 @@ class _Select extends StatelessWidget {
           height: WsMetrics.rowMenu,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             border: Border.all(color: ws.borderStrong),
           ),
           child: Row(

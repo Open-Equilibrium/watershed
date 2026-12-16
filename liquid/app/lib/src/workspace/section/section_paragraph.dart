@@ -474,7 +474,7 @@ class ParagraphViewState extends State<ParagraphView> {
                     height: 16,
                     decoration: BoxDecoration(
                       color: done ? ws.accent : null,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                       border: done ? null : Border.all(color: ws.borderStrong),
                     ),
                     child: done

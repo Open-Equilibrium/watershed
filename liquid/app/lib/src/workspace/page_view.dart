@@ -910,7 +910,7 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: ws.accentSubtle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   ),
                   child: Text(
                     'Template',
@@ -1014,7 +1014,7 @@ class _Breadcrumb extends StatelessWidget {
               ),
               InkWell(
                 key: const Key('arrange'),
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 onTap: onArrange,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(

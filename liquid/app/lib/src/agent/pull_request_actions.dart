@@ -683,7 +683,7 @@ class _AutoMergeBadge extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

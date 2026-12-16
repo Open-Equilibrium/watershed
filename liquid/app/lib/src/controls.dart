@@ -44,7 +44,7 @@ class KeyBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
       decoration: BoxDecoration(
         color: ws.text,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: ws.shadow,
       ),
       child: Text(
@@ -102,14 +102,14 @@ class _Button extends StatelessWidget {
       child: Material(
         color: background,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           side: outline == null ? BorderSide.none : BorderSide(color: outline!),
         ),
         child: InkWell(
           onTap: onPressed,
           focusNode: focusNode,
           canRequestFocus: focusNode != null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Container(
             height: 28,
             padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
@@ -335,7 +335,7 @@ class ActionDialog extends StatelessWidget {
         child: Dialog(
           backgroundColor: context.ws.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
@@ -509,7 +509,7 @@ class WarningNotice extends StatelessWidget {
             : danger
             ? ws.dangerSubtle
             : ws.warningSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: SelectableText(
         text,
@@ -623,7 +623,7 @@ class FloatingPanel extends StatelessWidget {
       clipBehavior: clipBehavior,
       decoration: BoxDecoration(
         color: ws.surface,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: ws.shadow,
       ),
       child: child,
@@ -686,14 +686,14 @@ class _LiquidIconButtonState extends State<LiquidIconButton> {
           onTap: widget.onPressed,
           focusNode: widget.focusNode,
           onFocusChange: (focused) => setState(() => _focused = focused),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Container(
             width: WsMetrics.rowMenu,
             height: WsMetrics.rowMenu,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? ws.accentSubtle : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               border: _focused
                   ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
                   : null,
@@ -780,7 +780,7 @@ class InputCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: context.ws.surface,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       boxShadow: [
         if (ring case final ring?) BoxShadow(color: ring, spreadRadius: 1),
         ...context.ws.shadow,
@@ -819,7 +819,7 @@ class Segments<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -863,7 +863,7 @@ class _Segment extends StatelessWidget {
         shortcuts: activateKeys,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Ink(
             height: dense ? 20 : 24,
             padding: EdgeInsets.symmetric(
@@ -872,7 +872,7 @@ class _Segment extends StatelessWidget {
             decoration: selected
                 ? BoxDecoration(
                     color: ws.accentSubtle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   )
                 : null,
             child: Center(
@@ -927,7 +927,7 @@ class ChipRow<T> extends StatelessWidget {
               padding: const EdgeInsets.only(left: WsMetrics.space3),
               decoration: BoxDecoration(
                 color: ws.subtle,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

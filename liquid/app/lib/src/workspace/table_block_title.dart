@@ -187,7 +187,7 @@ extension _TableBlockTitle on _TableBlockState {
             decoration: BoxDecoration(
               color: ws.surface,
               border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               boxShadow: ws.shadow,
             ),
             child: Row(

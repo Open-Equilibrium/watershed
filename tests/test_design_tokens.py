@@ -129,8 +129,8 @@ class DesignTokens(unittest.TestCase):
 
     def test_text_tones_meet_wcag_aa_wherever_they_carry_content(self):
         blocks = TOKENS.blocks(TOKENS.CSS.read_text())
-        backgrounds = ["card", "subtle", "surface", "hover", "selected", "titlebar", "recess",
-                       "warning-subtle"]
+        backgrounds = ["card", "chrome", "subtle", "surface", "hover", "hover-card", "selected",
+                       "recess", "warning-subtle"]
         pairs = [(tone, background) for tone in ["text", "text-muted", "text-faint"]
                  for background in backgrounds]
         pairs += [("text-muted", "diff-add-strong"), ("text-muted", "diff-del-strong")]
@@ -139,6 +139,7 @@ class DesignTokens(unittest.TestCase):
             pairs += [(tone, background)
                       for background in ["card", "subtle", "surface", "hover", tint]]
         pairs += [("on-accent", "accent")]
+        pairs += [("on-key", "key"), ("text-muted", "field"), ("tide", "card"), ("person", "card")]
         pairs += [("on-data", f"data-{lane}") for lane in (1, 2, 3)]
         pairs += [("syn-com", background) for background in ["diff-add", "diff-del", "recess"]]
         pairs += [("tag-text", f"tag-{index}") for index in range(10)]

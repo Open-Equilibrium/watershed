@@ -418,7 +418,7 @@ class _ShownIn extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space2),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -438,7 +438,7 @@ class _ShownIn extends StatelessWidget {
           ),
           for (final at in shown)
             InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => onOpen(at),
               child: Container(
                 height: 32,

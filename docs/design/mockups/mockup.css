@@ -14,10 +14,10 @@ p.sub{margin:0 0 10px;font-size:13px;color:var(--muted-foreground);line-height:1
 .stage{padding:16px;border-radius:8px;background:var(--muted);overflow:hidden}
 .scaler{position:relative}
 .scaler>.win{position:absolute;top:0;left:0;transform-origin:0 0}
-.win{font-family:var(--ws-font-ui);color:var(--ws-text);font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);-webkit-font-smoothing:antialiased;background:var(--ws-card);border-radius:var(--ws-radius-xl);overflow:hidden;box-shadow:var(--ws-shadow)}
+.win{font-family:var(--ws-font-ui);color:var(--ws-text);font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);-webkit-font-smoothing:antialiased;background:var(--ws-card);border-radius:var(--ws-radius);overflow:hidden;box-shadow:var(--ws-shadow)}
 .win code,.win kbd,.mono{font-family:var(--ws-font-mono)}
 .win.bare{background:transparent;box-shadow:none;overflow:visible;border-radius:0}
-.tbar{height:38px;background:var(--ws-titlebar);display:flex;align-items:center;padding:0 14px}
+.tbar{height:38px;background:var(--ws-chrome);display:flex;align-items:center;padding:0 14px}
 .lights{display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;display:block}
 .body{display:flex;height:var(--h);position:relative}
 .side{width:var(--ws-width-side);font-size:var(--ws-fs-side);line-height:var(--ws-lh-side);flex:none;overflow:hidden;background:var(--ws-subtle);padding:4px 8px 8px;display:flex;flex-direction:column;gap:1px;box-shadow:inset -1px 0 0 var(--ws-border);box-sizing:border-box}

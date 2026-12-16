@@ -185,7 +185,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                 ),
                 decoration: BoxDecoration(
                   color: ws.accentSubtle,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
                 child: Text(
                   'Used for threads',

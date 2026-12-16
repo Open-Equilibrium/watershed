@@ -229,7 +229,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
         margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         decoration: BoxDecoration(
           color: context.ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
       );
     }

@@ -110,7 +110,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
         key: widget.dialogKey,
         backgroundColor: ws.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
@@ -149,7 +149,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
-                                WsMetrics.radiusMd,
+                                WsMetrics.radius,
                               ),
                             ),
                           ),

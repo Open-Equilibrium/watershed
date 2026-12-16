@@ -621,7 +621,7 @@ class _WorkGroupState extends State<WorkGroup> {
           children: [
             InkWell(
               key: const Key('tool group'),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => setState(() => _open = !_open),
               child: Container(
                 height: 32,
@@ -630,7 +630,7 @@ class _WorkGroupState extends State<WorkGroup> {
                 ),
                 decoration: BoxDecoration(
                   color: ws.subtle,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
                 child: Row(
                   children: [
@@ -744,7 +744,7 @@ class ApprovalRow extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space4),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -981,7 +981,7 @@ class ItemTile extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: ws.hover,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                     ),
                     child: _sentText(text, prose),
                   ),
@@ -1326,7 +1326,7 @@ class ToolRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
           decoration: BoxDecoration(
             color: ws.subtle,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Row(
             children: [

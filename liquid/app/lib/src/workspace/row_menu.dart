@@ -45,7 +45,7 @@ class RowHandle extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Icon(
               icon,
@@ -83,7 +83,7 @@ class RowHandle extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: ws.card,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     boxShadow: ws.shadow,
                   ),
                   child: Icon(

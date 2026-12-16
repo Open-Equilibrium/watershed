@@ -244,7 +244,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       decoration: BoxDecoration(
         color: ws.surface,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: lifted ? ws.shadow : null,
       ),
       child: Text(
@@ -371,9 +371,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
                         padding: const EdgeInsets.symmetric(horizontal: 5),
                         decoration: BoxDecoration(
                           color: today ? ws.accent : null,
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusXl,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: Text(
                           '${day.day}',
@@ -425,7 +423,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         padding: const EdgeInsets.all(WsMetrics.space4),
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [
@@ -472,7 +470,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
             ),
         ];
         final grid = ClipRRect(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Container(
             decoration: BoxDecoration(
               border: Border(

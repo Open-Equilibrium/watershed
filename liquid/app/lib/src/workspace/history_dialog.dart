@@ -348,7 +348,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           height: 640,
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           clipBehavior: Clip.antiAlias,
@@ -778,7 +778,7 @@ class _EntryRow extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: entry.toReview ? ws.accentSubtle : ws.subtle,
                             borderRadius: BorderRadius.circular(
-                              WsMetrics.radiusSm,
+                              WsMetrics.radius,
                             ),
                           ),
                           child: Text(

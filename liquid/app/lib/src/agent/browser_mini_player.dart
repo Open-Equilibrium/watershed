@@ -180,7 +180,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
                   decoration: BoxDecoration(
                     color: ws.surface,
                     border: Border.all(color: ws.border),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

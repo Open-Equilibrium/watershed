@@ -62,7 +62,7 @@ class _AgentsSectionState extends State<AgentsSection> {
                   message: 'New agent',
                   child: InkWell(
                     key: const Key('new-agent'),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     onFocusChange: (focused) =>
                         setState(() => _focused = focused),
                     onTap: () {
@@ -212,7 +212,7 @@ class _AgentRow extends StatelessWidget {
               }
               onShow?.call();
             },
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: _Row(
               selected: selected,
               initial: agent.named
@@ -279,7 +279,7 @@ class _Row extends StatelessWidget {
       height: WsMetrics.rowSide,
       decoration: BoxDecoration(
         color: selected ? ws.hover : null,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
       child: Row(
@@ -317,7 +317,7 @@ class AgentInitial extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: empty ? ws.subtle : ws.accent,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: empty ? Border.all(color: ws.borderStrong) : null,
       ),
       child: icon.isEmpty

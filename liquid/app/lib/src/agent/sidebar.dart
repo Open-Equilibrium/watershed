@@ -212,7 +212,7 @@ class Sidebar extends StatelessWidget {
           if (onSearch case final search?)
             InkWell(
               key: const Key('sidebar search'),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: search,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -450,7 +450,7 @@ class _FootRow extends StatelessWidget {
           shortcuts: activateKeys,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: Container(
               height: WsMetrics.rowSide,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -813,7 +813,7 @@ class _ShelfHeader extends StatelessWidget {
       shortcuts: activateKeys,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         child: Container(
           height: WsMetrics.rowSide,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -860,7 +860,7 @@ class _ShowMore extends StatelessWidget {
     shortcuts: activateKeys,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowSide,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -1191,11 +1191,11 @@ class _ThreadCard extends StatelessWidget {
                 }
                 onShow?.call();
               },
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               child: Ink(
                 decoration: BoxDecoration(
                   color: selected ? ws.hover : null,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(

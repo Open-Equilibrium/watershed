@@ -243,7 +243,7 @@ class _ChangeLine extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: waiting ? Border.all(color: ws.warning) : null,
       ),
       child: Row(
@@ -329,7 +329,7 @@ class MentionBlock extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: ws.hover,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Text('@${mention.name} ${mention.text}', style: prose),
             ),

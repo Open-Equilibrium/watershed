@@ -344,7 +344,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
               message: 'Change icon',
               child: InkWell(
                 key: const Key('page icon'),
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 onTap: () => _open(_menu.toggle),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -465,7 +465,7 @@ class _IconPickerState extends State<IconPicker> {
         selected: icon == widget.icon,
         child: InkWell(
           key: key,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           onTap: () => _pick(icon),
           child: Container(
             width: 32,
@@ -473,7 +473,7 @@ class _IconPickerState extends State<IconPicker> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: icon == widget.icon ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: ExcludeSemantics(
               child: PageIcon(icon, size: 18, color: ws.textMuted),
@@ -544,7 +544,7 @@ class _IconPickerState extends State<IconPicker> {
                 ),
                 prefixIconConstraints: const BoxConstraints(minWidth: 28),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
