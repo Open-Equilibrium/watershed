@@ -333,7 +333,7 @@ extension ThreadActions on ThreadSession {
         locate(target.address, target.root);
       }
       shotsAt = address;
-      final resumed = startAttempted;
+      var resumed = false;
       starting.value = true;
       try {
         final SessionBackend next;
@@ -341,7 +341,8 @@ extension ThreadActions on ThreadSession {
         try {
           host = _state._connected(address);
           _state._rekeyDraft(this, address);
-          if (startAttempted) {
+          if (startAttempted && await _startedOn(host)) {
+            resumed = true;
             next = await host.open(root!, key.thread);
           } else {
             startAttempted = true;
@@ -388,6 +389,9 @@ extension ThreadActions on ThreadSession {
       return false;
     }
   }
+
+  Future<bool> _startedOn(HostBackend host) async => (await host.threads())
+      .any((listed) => listed.thread.id == key.thread);
 
   Future<void> setBranch(String branch, {String? worktree}) async {
     final session = _session;

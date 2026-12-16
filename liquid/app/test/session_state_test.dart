@@ -285,6 +285,7 @@ void main() {
       project.openError = StateError('the host is busy');
       expect(await state.thread.send('Plan the release.'), isFalse);
       project.openError = null;
+      project.threadList = [threadOf(id)];
 
       expect(await state.thread.send('Plan the release.'), isFalse);
 
@@ -292,6 +293,24 @@ void main() {
         project.calls.where((call) => call.startsWith('start ')),
         hasLength(1),
       );
+      expect(state.open.value.thread, id);
+      expect(state.thread.session, isNotNull);
+    });
+
+    test('a retry after a start the host never recorded starts the thread '
+        'again under the same id', () async {
+      await state.loadStart();
+      state.newSession();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final id = state.open.value.thread;
+      project.openError = StateError('the host is busy');
+      expect(await state.thread.send('Plan the release.'), isFalse);
+      project.openError = null;
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+
+      expect(project.startThreads, [id, id]);
       expect(state.open.value.thread, id);
       expect(state.thread.session, isNotNull);
     });
