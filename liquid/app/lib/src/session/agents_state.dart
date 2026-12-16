@@ -134,30 +134,43 @@ class AgentsState {
     draft.starting.value = true;
     _creating = true;
     try {
-      final target = await _state.newTarget(draft);
+      final host = _state.hostOf(draft.startHostAddress);
+      if (host == null) {
+        throw StateError('Liquid is not connected to the agent host.');
+      }
+      final listed = draft.startAttempted
+          ? await _listedAgent(host, draft.key.thread)
+          : null;
       final BridgeAgent agent;
-      try {
-        final host = _state.hostOf(target.address);
-        if (host == null) {
-          throw StateError('Liquid is not connected to the agent host.');
+      if (listed != null) {
+        agent = listed;
+      } else {
+        final target = await _state.newTarget(draft);
+        draft.startAttempted = true;
+        try {
+          agent = await host.agentStart(
+            target.root,
+            model,
+            mode,
+            request,
+            thread: draft.key.thread,
+          );
+        } on Object {
+          if (!project) await _state.discardFolder(target.root);
+          rethrow;
         }
-        agent = await host.agentStart(
-          target.root,
-          model,
-          mode,
-          request,
-          thread: draft.key.thread,
-        );
-      } on Object {
-        if (!project) await _state.discardFolder(target.root);
-        rethrow;
       }
       _state.markStarted(draft);
       await load();
       if (identical(_state.thread, draft)) {
-        await show(HostAgent(address: target.address, agent: agent));
+        await show(HostAgent(address: draft.startHostAddress, agent: agent));
       }
-      return true;
+      if (listed == null) return true;
+      _state.notify(
+        NoticeLevel.info,
+        'This agent was already created. Check it before you send again.',
+      );
+      return false;
     } on Object catch (error) {
       if (identical(_state.thread, draft)) composing.value = true;
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
@@ -167,6 +180,11 @@ class AgentsState {
       _creating = false;
     }
   }
+
+  Future<BridgeAgent?> _listedAgent(HostBackend host, String thread) async =>
+      (await host.agents())
+          .where((agent) => agent.threads.contains(thread))
+          .firstOrNull;
 
   Future<void> agentChanged() async {
     final thread = _state.thread;

@@ -973,6 +973,48 @@ void main() {
     );
   });
 
+  testWidgets('a retry after a creation the host recorded opens that agent '
+      'instead of creating it again', (tester) async {
+    final state = await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    project.failures['agentStart'] = 'the connection dropped';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final id = project.agentStartThreads.single;
+    project.agentList = [agentOf('news-bot', thread: id)];
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await tap(tester, find.byKey(const Key('composer')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(project.agentStartThreads, [id]);
+    expect(project.calls, contains('open $id'));
+    expect(state.open.value.thread, id);
+    expect(state.notice.value?.text, contains('already created'));
+  });
+
+  testWidgets('a retry after a creation the host did not record creates the '
+      'agent again under the same thread id', (tester) async {
+    final state = await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    project.failures['agentStart'] = 'the host is busy';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final id = project.agentStartThreads.single;
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await tap(tester, find.byKey(const Key('composer')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(project.agentStartThreads, [id, id]);
+    expect(state.open.value.thread, id);
+    expectNone(find.text('What should this agent do?'));
+  });
+
   testWidgets('a new agent opens under the thread id made at the click, '
       'before its creation finishes', (tester) async {
     await show(tester, open: null);
