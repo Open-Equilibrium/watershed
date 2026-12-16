@@ -416,7 +416,7 @@ extension _FakeTables on FakeWorkspace {
         rows[view.block] = [...rows[mutation.block]!];
         return _placeView(mutation, view);
       case BridgeMutationKind.createTable:
-        final table = _id();
+        final table = _idOr(mutation.id);
         _newTable(table, mutation.area!, mutation.text!);
         databases[table] = BridgeDatabase(
           name: mutation.text!,

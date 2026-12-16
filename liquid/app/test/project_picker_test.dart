@@ -113,7 +113,7 @@ void main() {
     (tester) async {
       final workspace = WorkspaceState(FakeWorkspace());
       addTearDown(workspace.dispose);
-      await workspace.start(show: true);
+      workspace.open.value = await workspace.start(show: true);
       final file = GatedSettingsFile(File('${folders.path}/projects.json'));
       final state = SessionState(
         host,

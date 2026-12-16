@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,14 @@ const window = 500;
 
 typedef HistoryShown = ({String? block, String name, Object? request});
 
+String newId() {
+  final random = Random.secure();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   String? area,
@@ -33,6 +42,7 @@ BridgeMutation mutation(
   String? parent,
   String? block,
   String? view,
+  String? id,
   String? after,
   bool last = false,
   String? text,
@@ -84,6 +94,7 @@ BridgeMutation mutation(
   parent: parent,
   block: block,
   view: view,
+  id: id,
   after: after,
   last: last,
   text: text,
@@ -801,7 +812,7 @@ class WorkspaceState {
     }
   }
 
-  Future<void> start({bool show = true}) async {
+  Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
     await agentWork.start();
@@ -835,32 +846,48 @@ class WorkspaceState {
       final private = await apply(
         mutation(BridgeMutationKind.createArea, text: 'Private'),
       );
-      await newPage(private.area!, show: show);
-      return;
+      final id = newId();
+      await apply(
+        mutation(
+          BridgeMutationKind.createPage,
+          area: private.area!,
+          text: '',
+          id: id,
+        ),
+      );
+      return show ? OpenPage(private.area!, id, fresh: true) : null;
     }
-    if (!show) return;
+    if (!show) return null;
     final area = first.areas.first.id;
     final pages = await workspace.query(
       query: query(BridgeQueryKind.pages, area: area),
     );
-    if (pages.pages.firstOrNull case final page?) {
-      open.value ??= OpenPage(area, page.id);
-    }
+    return switch (pages.pages.firstOrNull) {
+      final page? => OpenPage(area, page.id),
+      null => null,
+    };
   }
 
   Future<void> newPage(String area, {String? parent, bool show = true}) async {
-    final request = beginNavigation();
-    final created = await apply(
+    final id = newId();
+    final made = _created(
+      id,
       mutation(
         BridgeMutationKind.createPage,
         area: area,
         parent: parent,
         text: '',
+        id: id,
       ),
     );
-    if (show) {
-      open.value = OpenPage(area, created.page!, fresh: true, request: request);
-    }
+    if (show) open.value = OpenPage(area, id, fresh: true);
+    await made;
+  }
+
+  Future<BridgeApplied> _created(String id, BridgeMutation change) {
+    final made = apply(change);
+    trackPage(id, made.then<void>((_) {}));
+    return made;
   }
 
   List<(String, BridgePage)> get templates => [
@@ -875,11 +902,19 @@ class WorkspaceState {
   Future<void> duplicatePage(String page, {bool template = false}) async {
     final area = areaOfPage(page);
     if (area == null) return;
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(
+        BridgeMutationKind.duplicatePage,
+        page: page,
+        on: template,
+        id: id,
+      ),
+    );
+    open.value = OpenPage(area, id);
     try {
-      final made = await apply(
-        mutation(BridgeMutationKind.duplicatePage, page: page, on: template),
-      );
-      open.value = OpenPage(area, made.page!);
+      await made;
     } on Object catch (error) {
       report(
         template
@@ -894,26 +929,33 @@ class WorkspaceState {
     String template, {
     String? parent,
   }) async {
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(
+        BridgeMutationKind.createPageFrom,
+        area: area,
+        parent: parent,
+        template: template,
+        id: id,
+      ),
+    );
+    open.value = OpenPage(area, id);
     try {
-      final made = await apply(
-        mutation(
-          BridgeMutationKind.createPageFrom,
-          area: area,
-          parent: parent,
-          template: template,
-        ),
-      );
-      open.value = OpenPage(area, made.page!);
+      await made;
     } on Object catch (error) {
       report('Liquid did not make a Page from this template: $error');
     }
   }
 
   Future<void> newTable(String area) async {
-    final created = await apply(
-      mutation(BridgeMutationKind.createTable, area: area, text: ''),
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(BridgeMutationKind.createTable, area: area, text: '', id: id),
     );
-    openTable(created.block!);
+    openTable(id);
+    await made;
   }
 
   OpenPage? _back;

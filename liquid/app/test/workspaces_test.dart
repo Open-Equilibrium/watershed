@@ -30,7 +30,7 @@ void main() {
     final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
     fake.isDisposed = false;
     final state = WorkspaceState(fake);
-    await state.start();
+    state.open.value = await state.start();
     return (state: state, problem: null, missing: null);
   }
 
