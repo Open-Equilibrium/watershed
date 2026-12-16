@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -230,21 +228,14 @@ class _CurrentState extends State<_Current> {
     },
   );
   final _focus = FocusNode(debugLabel: 'Workspace name');
-  Object? _request;
 
   @override
   void initState() {
     super.initState();
     widget.state?.finishing.add(_name.typed);
-    _focus.addListener(_focused);
     if (widget.workspaces?.takeFresh() ?? false) {
-      final request = widget.state?.beginNavigation();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open(request));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open());
     }
-  }
-
-  void _focused() {
-    if (_focus.hasFocus) _request = widget.state?.beginNavigation();
   }
 
   @override
@@ -254,17 +245,7 @@ class _CurrentState extends State<_Current> {
         !_focus.hasFocus || _name.controller.text == old.named.name;
     if (widget.named.name != old.named.name && unedited) {
       _name.show(widget.named.name);
-      if (_focus.hasFocus) {
-        focusAfterWait(
-          _request,
-          _focus,
-          text: _name.controller,
-          selection: TextSelection(
-            baseOffset: 0,
-            extentOffset: widget.named.name.length,
-          ),
-        );
-      }
+      if (_focus.hasFocus) _selectAll();
     }
   }
 
@@ -277,15 +258,18 @@ class _CurrentState extends State<_Current> {
     super.dispose();
   }
 
-  void _open(Object? request) {
+  void _open() {
     if (!mounted) return;
     setState(_menu.show);
+    _focus.requestFocus();
+    _selectAll();
+  }
+
+  void _selectAll() {
     final text = _name.controller;
-    focusAfterWait(
-      request,
-      _focus,
-      text: text,
-      selection: TextSelection(baseOffset: 0, extentOffset: text.text.length),
+    text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: text.text.length,
     );
   }
 
@@ -359,9 +343,7 @@ class _CurrentState extends State<_Current> {
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
         onTap: widget.state == null
             ? null
-            : () => _menu.isShowing
-                  ? _close()
-                  : _open(widget.state?.beginNavigation()),
+            : () => _menu.isShowing ? _close() : _open(),
         child: Container(
           height: 28,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
