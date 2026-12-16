@@ -101,6 +101,9 @@ bool _isCallSink(MethodInvocation call) {
       (name == 'insert' && _isOverlayOf(call.target));
 }
 
+bool _isSameFileReceiver(Expression? target) =>
+    target == null || target is ThisExpression || target is SuperExpression;
+
 bool _isModalName(String name) =>
     _modalCalls.contains(name) || name.startsWith('pick');
 
@@ -273,9 +276,10 @@ final class _Detector extends RecursiveAstVisitor<void> {
   final hits = <({int line, String sink})>[];
   final calls = <String>{};
   String? firstSink;
+  var _deferredDepth = 0;
 
   void _report(AstNode node, String sink) {
-    firstSink ??= sink;
+    if (_deferredDepth == 0) firstSink ??= sink;
     if (_scopes.isNotEmpty && _scopes.last.covers(node)) {
       final line = _result.lineInfo.getLocation(node.offset).lineNumber;
       hits.add((line: line, sink: sink));
@@ -339,12 +343,23 @@ final class _Detector extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitFunctionExpression(FunctionExpression node) {
+    final parent = node.parent;
+    final synchronous = parent is ArgumentList || parent is FunctionDeclaration;
+    if (!synchronous) _deferredDepth++;
+    super.visitFunctionExpression(node);
+    if (!synchronous) _deferredDepth--;
+  }
+
+  @override
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
-    calls.add(name);
+    final sameFile = _isSameFileReceiver(node.target);
+    if (sameFile && _deferredDepth == 0) calls.add(name);
+    final via = sameFile ? _sinkMethods[name] : null;
     if (_isCallSink(node)) {
       _report(node, 'call $name');
-    } else if (_sinkMethods[name] case final via?) {
+    } else if (via != null) {
       _report(node, 'call $name -> $via');
     }
     super.visitMethodInvocation(node);
@@ -608,6 +623,65 @@ void main() {
         isEmpty,
       );
     });
+
+    test('a sink in a closure passed positionally to a same-file method is flagged', () {
+      expect(
+        flagged(
+          'void _publish() { items.forEach((x) { caret.value = x; }); } '
+          'Future<void> f() async { await load(); _publish(); }',
+        ),
+        ['1 call _publish -> write caret.value'],
+      );
+    });
+
+    test('a sink in a closure passed as a named argument is not a sink of the method', () {
+      expect(
+        flagged(
+          'void _publish() { button(onTap: () { caret.value = c; }); } '
+          'Future<void> f() async { await load(); _publish(); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a sink in a closure stored in a variable is not a sink of the method',
+      () {
+        expect(
+          flagged(
+            'void _publish() { final cb = () { caret.value = c; }; } '
+            'Future<void> f() async { await load(); _publish(); }',
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'a call through this to a same-file method reaching a sink is flagged',
+      () {
+        expect(
+          flagged(
+            'class C { void _publish() { caret.value = c; } '
+            'Future<void> f() async { await load(); this._publish(); } }',
+          ),
+          ['1 call _publish -> write caret.value'],
+        );
+      },
+    );
+
+    test(
+      'a call on another receiver with a same-file method name is not flagged',
+      () {
+        expect(
+          flagged(
+            'void start() { caret.value = c; } '
+            'Future<void> f() async { await load(); agentWork.start(); }',
+          ),
+          isEmpty,
+        );
+      },
+    );
 
     test('an await in an if branch does not taint the else branch', () {
       expect(
