@@ -1024,6 +1024,7 @@ fn an_export_names_its_folder_by_the_title_without_its_format_characters() {
     project
         .rename(thread.id(), "Plan<U+200B>x".to_owned())
         .expect("renamed");
+    until(|| thread.title().expect("the title") == "Plan<U+200B>x");
     let downloads = fixture.0.join("Downloads");
     std::fs::create_dir_all(&downloads).expect("downloads");
     let folder = thread
