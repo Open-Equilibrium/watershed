@@ -808,7 +808,9 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   bool _keyDown(KeyEvent event) {
-    if (event is KeyDownEvent) widget.workspace?.personInput();
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      widget.workspace?.personInput();
+    }
     return false;
   }
 

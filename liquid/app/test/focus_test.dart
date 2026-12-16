@@ -86,4 +86,17 @@ void main() {
     expect(workspace.history.value, isNull);
     expect(find.byKey(const Key('history')), findsNothing);
   });
+
+  testWidgets('a repeated key counts as person input, so a pending focus goes '
+      'stale', (tester) async {
+    final workspace = WorkspaceState(FakeWorkspace());
+    addTearDown(workspace.dispose);
+    await workspace.start(show: true);
+    await show(tester, workspace: workspace);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
+    final request = workspace.beginNavigation();
+    expect(requestIsCurrent(request), isTrue);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyA);
+    expect(requestIsCurrent(request), isFalse);
+  });
 }
