@@ -2,11 +2,30 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'theme.dart';
 import 'tokens.g.dart';
 
 enum GlassRim { neutral, tide, person }
+
+final reduceTransparency = ValueNotifier(false);
+
+const _accessibility = MethodChannel('liquid/accessibility');
+
+Future<void> watchReduceTransparency() async {
+  _accessibility.setMethodCallHandler((call) async {
+    if (call.method == 'reduceTransparency') {
+      reduceTransparency.value = call.arguments == true;
+    }
+  });
+  try {
+    reduceTransparency.value =
+        await _accessibility.invokeMethod<bool>('reduceTransparency') ?? false;
+  } on MissingPluginException {
+    reduceTransparency.value = false;
+  }
+}
 
 class Glass extends StatelessWidget {
   const Glass({super.key, this.rim = GlassRim.neutral, required this.child});
@@ -15,9 +34,14 @@ class Glass extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: reduceTransparency,
+    builder: (context, reduced, _) =>
+        _pane(context, reduced || MediaQuery.highContrastOf(context)),
+  );
+
+  Widget _pane(BuildContext context, bool opaque) {
     final ws = context.ws;
-    final opaque = MediaQuery.highContrastOf(context);
     final radius = BorderRadius.circular(WsMetrics.radius);
     final edge = switch (rim) {
       GlassRim.neutral => opaque ? ws.borderStrong : ws.glassRim,

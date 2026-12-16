@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
@@ -70,4 +71,46 @@ void main() {
     expect(await surface(highContrast: false), WsPalette.light.glass);
     expect(await surface(highContrast: true), WsPalette.light.glassOpaque);
   });
+
+  testWidgets(
+    'glass turns opaque under Reduce Transparency, read at start and on change',
+    (tester) async {
+      const channel = MethodChannel('liquid/accessibility');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => true);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        reduceTransparency.value = false;
+      });
+      await watchReduceTransparency();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: const Center(
+            child: Glass(child: SizedBox(width: 120, height: 40)),
+          ),
+        ),
+      );
+      Color surface() => tester
+          .widget<ColoredBox>(
+            find
+                .descendant(
+                  of: find.byType(Glass),
+                  matching: find.byType(ColoredBox),
+                )
+                .first,
+          )
+          .color;
+      expect(surface(), WsPalette.light.glassOpaque);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('reduceTransparency', false),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(surface(), WsPalette.light.glass);
+    },
+  );
 }

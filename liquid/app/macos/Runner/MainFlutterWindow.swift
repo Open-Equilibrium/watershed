@@ -39,9 +39,28 @@ class MainFlutterWindow: NSWindow {
       }
       browserCall(call, registry: registry, result: result)
     }
+    watchReduceTransparency(
+      FlutterMethodChannel(
+        name: "liquid/accessibility",
+        binaryMessenger: flutterViewController.engine.binaryMessenger))
     logKeysIfAsked()
 
     super.awakeFromNib()
+  }
+}
+
+private func watchReduceTransparency(_ channel: FlutterMethodChannel) {
+  let workspace = NSWorkspace.shared
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "reduceTransparency" else { return result(FlutterMethodNotImplemented) }
+    result(workspace.accessibilityDisplayShouldReduceTransparency)
+  }
+  workspace.notificationCenter.addObserver(
+    forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
+    queue: .main
+  ) { _ in
+    channel.invokeMethod(
+      "reduceTransparency", arguments: workspace.accessibilityDisplayShouldReduceTransparency)
   }
 }
 

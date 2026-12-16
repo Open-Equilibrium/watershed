@@ -27,10 +27,12 @@ import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
 import 'src/shortcuts/shortcut_store.dart';
+import 'src/theme/glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   logKeysIfAsked(Platform.environment);
+  unawaited(watchReduceTransparency());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
     externalLibrary: ExternalLibrary.open(
