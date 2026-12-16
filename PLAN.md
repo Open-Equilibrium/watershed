@@ -88,7 +88,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
-- Next: the approved Liquid look ([mockups](docs/design/mockups/liquid-look.html) on branch `liquid/look`): tokens, Liquid Serif, glass, Command Center, then each surface.
+- Next: the approved Liquid look ([mockups](https://github.com/Open-Equilibrium/watershed/blob/liquid/look/docs/design/mockups/liquid-look.html) on branch `liquid/look`): tokens, Liquid Serif, glass, Command Center, then each surface.
 - Git only where it applies: everything that needs Git shows only on threads whose folder is a Git repository; T3 Code's thread list stays as it is, a thread shows its branch and open pull request, review requests and assigned issues arrive in the Inbox, and Pull requests, Issues and Workflows stay in the sidebar foot only while a Git project exists, until GitHub repositories as Sources take them over.
 - GitHub repositories as Sources: a repository's pull requests, issues and branches as Tables in the Workspace, with parameters for agents (ADR-0360).
 - Capabilities (ADR-0360) replaces Settings › Agents, with each agent's memory, parameters, secret requests through T3 Code and every change sent to all linked hosts (ADR-0358).
