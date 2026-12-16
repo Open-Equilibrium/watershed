@@ -196,7 +196,7 @@ table.x-tb{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px
 <main>
 <div class="toolbar"><div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div></div>
 <h1>Library · one explorer</h1>
-<p>Not yet approved. The rail item Pages becomes <b>Library</b> (A · Shelf) and Chats becomes <b>Messages</b> (M2 · Duo); Inbox stays for what needs handling. The Library is one tree, like a file explorer, for all digital information: Pages, Tables and Sources (folders, Git repositories), later stored files, each with its type icon. Tables are tree nodes of their own and the separate Tables section goes away; Areas stay the top level. Maintainer decisions 2026-12-16/17; what this mockup had to choose is listed in section 5.</p>
+<p>Approved 2026-12-17. The rail item Pages becomes <b>Library</b> (A · Shelf) and Chats becomes <b>Messages</b> (M2 · Duo); Inbox stays for what needs handling. The Library is one tree, like a file explorer, for all digital information: Pages, Tables and Sources (folders, Git repositories), later stored files, each with its type icon. Tables are tree nodes of their own and the separate Tables section goes away; Areas stay the top level. Details and maintainer decisions are in section 5.</p>
 
 <section id="s1"><h2>1 · The rail and the Library</h2>
 <p class="note">The person has opened Site relaunch and unfolded its repository Source; liquid-site is hovered. No filter chip is on, so the tree shows every kind.</p>
@@ -245,7 +245,7 @@ table.x-tb{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px
 <div id="w4"></div>
 </section>
 
-<section id="s5"><h2>5 · Details decided in this mockup, and open questions</h2>
+<section id="s5"><h2>5 · Details and decisions</h2>
 <h3>Decided here (maintainer may override)</h3>
 <ol class="k">
 <li><b>Chips:</b> text only, under the Workspace switcher; one kind at a time, a second click clears; no “All” chip.</li>
@@ -263,16 +263,16 @@ table.x-tb{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px
 <li><b>Selected row:</b> the name may run to 56 px before the row’s end instead of the look’s 76 px, so the soft start and wave stay as approved while deeper names keep more room; the full name shows in a tooltip.</li>
 <li><b>500-entry windows</b> load as the tree scrolls; nothing shows unless loading takes long.</li>
 </ol>
-<h3>Open questions for the maintainer</h3>
+<h3>Decided 2026-12-17</h3>
 <ol class="k">
-<li><b>The home entry vs the last-View rule (problem).</b> V-Spec counts the Explorer entry as a View, but a Table must always have a home, so that entry can never go alone. The mockup reads it as: deleting the home entry deletes the Table; removing any other View never does. That drops ADR-0309’s question “delete the Table too?” when the last View leaves a Page, and a Table can sit under its home with no View on any Page. Recommendation: accept this reading and amend ADR-0309 and the V-Spec.</li>
-<li><b>Deleting a Page whose child Tables show elsewhere.</b> V-Spec deletes a Page with everything under it. Option A: the Tables go too, named in the confirmation (as Notion does; one Action, History restores). Option B: they move to the top of the Area. Recommendation: A, it keeps one rule and loses nothing History can’t restore.</li>
-<li><b>Where a repository’s files come from (problem).</b> Hiding .gitignore’d files only matters for a clone on disk: a repository read from GitHub has none. Option A: files from the clone on this device (read-only, like folder Sources; other devices show “Choose folder…”), Tables from GitHub. Option B: files from GitHub’s default branch (same on every device, no clone needed). Recommendation: A, it matches today’s Sources and keeps secrets on the device. Either way: which branch does the tree show — the clone’s checked-out one (A) or the default (B)?</li>
-<li><b>Files chip in large repositories.</b> A name-sorted list of tens of thousands of files across Sources helps little. Recommendation: Files lists recently opened files first, then by name; finding the rest stays with ⌘K.</li>
-<li><b>Ignored files proposal</b> (section 3e): confirm the “N ignored” row with Show in Finder, or prefer VS Code’s way, a per-Source “Show ignored files” switch that lists them dimmed (and lets Liquid read them).</li>
-<li><b>One name per concept.</b> GLOSSARY calls this surface the Explorer. Recommendation: the rail item and the surface are both “Library” and “Explorer” goes; GLOSSARY, V-Spec, guidelines and ADR-0241 follow when built.</li>
-<li><b>Deep trees in a 236 px sidebar (problem).</b> The wave reserves the row’s end, so a selected name two levels down, such as Pull requests in section 4, still truncates. Option A: a resizable sidebar, 236 to 400 px, kept per device (as Notion and VS Code). Option B: a narrower wave for tree rows, which changes the approved look. Recommendation: A.</li>
-<li><b>Source-filled Tables’ icons.</b> The Table icon keeps “type icon” strict; GitHub’s pull request, issue and branch glyphs would be quicker to spot. Recommendation: keep the Table icon.</li>
+<li><b>Deleting a Table:</b> Delete Table… on the home entry deletes it; removing a View from any other Page never does. ADR-0309 and the V-Spec follow when built.</li>
+<li><b>Deleting a Page</b> deletes the Tables under it too, named in the confirmation with the Pages that show them; History restores.</li>
+<li><b>Repository files</b> come from the clone on this device, on its checked-out branch; its Tables come from GitHub. A device without the clone shows the Tables and “Choose folder…”.</li>
+<li><b>Files chip:</b> recently opened files first, then by name; ⌘K finds the rest.</li>
+<li><b>Ignored files:</b> the “N ignored” row with Show in Finder.</li>
+<li><b>Name:</b> “Library” for the rail item and the surface; “Explorer” goes from GLOSSARY, V-Spec, guidelines and ADR-0241 when built.</li>
+<li><b>Sidebar width:</b> resizable from 236 to 400 px, kept per device.</li>
+<li><b>Source-filled Tables</b> keep the Table icon.</li>
 </ol>
 </section>
 </main>
