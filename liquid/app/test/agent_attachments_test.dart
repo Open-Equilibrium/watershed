@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -234,6 +234,34 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(state.composerDrafts.composer.text, 'Second draft');
+    });
+
+    testWidgets('a send in a new thread through a composer that a thread '
+        'switch has replaced does nothing', (tester) async {
+      await show(tester);
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
+      await tester.pumpAndSettle();
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
+      await tester.pumpAndSettle();
+
+      await state.open('thread-2', root: acmeRoot);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+
+      expect(state.threadId.value, 'thread-2');
+      expect(state.composerDrafts.composer.text, 'Second draft');
+      expect(
+        project.session.calls.where((call) => call.startsWith('send ')),
+        isEmpty,
+      );
     });
   });
 }
