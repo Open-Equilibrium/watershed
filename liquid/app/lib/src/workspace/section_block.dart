@@ -732,6 +732,7 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _paste() async {
     final views = widget.views;
+    final at = this.editor?.selection.value;
     final Pasted pasted;
     try {
       pasted = await readClipboard();
@@ -741,6 +742,7 @@ class SectionBlockState extends State<SectionBlock>
     }
     final editor = this.editor;
     if (!mounted || editor == null) return;
+    if (at != null) editor.select(at.base, at.extent);
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;
       final sources = image != null
