@@ -282,6 +282,9 @@ class NavigationRequest {
 bool requestIsCurrent(Object? request) =>
     request is NavigationRequest && request.current;
 
+bool requestApplies(Object? request) =>
+    request == null || requestIsCurrent(request);
+
 class _Reread {
   _Reread(this._read);
 

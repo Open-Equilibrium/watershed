@@ -685,7 +685,8 @@ class _AgentShellState extends State<AgentShell> {
     bool builtIn = false,
     String? draft,
   }) async {
-    if (!await pickProject(context, state) || !mounted) return;
+    final pick = await pickProject(context, state, workspace: widget.workspace);
+    if (pick == null || !mounted || !requestApplies(pick.request)) return;
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
