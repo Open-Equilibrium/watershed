@@ -268,10 +268,10 @@ void main() {
       );
 
       await tap(tester, find.text('Apply as v2'));
-      expect(find.text('Nothing is lost.'), findsOneWidget);
-      await tap(tester, find.widgetWithText(DangerButton, 'Apply as v2'));
+      expectNone(find.text('Nothing is lost.'));
       expect(chat.kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
       expect(chat.kit.fake.applied.last.version, 2);
+      expect(chat.kit.fake.applied.last.confirm, isFalse);
     },
   );
 }

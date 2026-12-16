@@ -42,23 +42,12 @@ extension _TableBlockTitle on _TableBlockState {
         state: _state,
         title: 'Delete the View “$view”?',
         load: _lastView(),
-        builder: (context, last) => !last.isLast
-            ? ActionDialog(
-                title: 'Delete the View “$view”?',
-                cancelled: false,
-                actions: [
-                  DangerButton(
-                    label: 'Delete View',
-                    onPressed: () => Navigator.of(context).pop(LastView.view),
-                  ),
-                ],
-                children: const [],
-              )
-            : LastViewDialog(
-                name: _database?.name ?? '',
-                rows: _rows.allRows ?? _rows.count ?? 0,
-                dependents: last.dependents,
-              ),
+        settle: (last) => last.isLast ? null : LastView.view,
+        builder: (context, last) => LastViewDialog(
+          name: _database?.name ?? '',
+          rows: _rows.allRows ?? _rows.count ?? 0,
+          dependents: last.dependents,
+        ),
       ),
     );
     if (!mounted || chosen == null) return;

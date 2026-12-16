@@ -54,6 +54,7 @@ Future<List<String>?> _confirmDrops(
     state: state,
     title: title,
     load: load,
+    settle: (drops) => drops.isEmpty ? drops : null,
     builder: (context, drops) => ActionDialog(
       title: title,
       cancelled: false,
@@ -63,12 +64,7 @@ Future<List<String>?> _confirmDrops(
           onPressed: () => Navigator.of(context).pop(drops),
         ),
       ],
-      children: [
-        Text(
-          drops.isEmpty ? 'Nothing is lost.' : _lostNote(drops),
-          style: DangerDialog.text(context),
-        ),
-      ],
+      children: [Text(_lostNote(drops), style: DangerDialog.text(context))],
     ),
   ),
 );

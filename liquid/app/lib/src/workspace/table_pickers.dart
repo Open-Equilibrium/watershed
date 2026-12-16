@@ -45,6 +45,7 @@ Future<TableChoice?> pickTable(
       load: state
           .read(query(BridgeQueryKind.tableViews, block: table.id))
           .then((answer) => answer.shown),
+      settle: (shown) => shown.isEmpty ? [tabOfLayout(layout)] : null,
       builder: (_, shown) => _AddView(
         table: table,
         layout: layout,

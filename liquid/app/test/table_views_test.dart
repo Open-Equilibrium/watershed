@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -90,7 +91,7 @@ void main() {
   }
 
   testWidgets('Delete View… on a View that is not the last deletes only it '
-      'after one question', (tester) async {
+      'without a question', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     final table = view().block;
     await kit.workspace.apply(
@@ -103,10 +104,39 @@ void main() {
       ),
     );
     await deleteView(tester);
+    expect(find.textContaining('Delete the View'), findsNothing);
     expect(find.textContaining('last View'), findsNothing);
-    await tap(tester, find.text('Delete View'));
     expect(viewsOf(table), hasLength(1));
     expect(kit.fake.tables.map((table) => table.id), [table]);
+  });
+
+  testWidgets('dismissing Delete View… on a View that is not the last while it '
+      'loads keeps the View', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = view().block;
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addTableView,
+        page: kit.page,
+        block: table,
+        text: 'Big costs',
+        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+      ),
+    );
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tester.tap(find.text('Delete View…'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('view actions')), findsNWidgets(2));
+    expect(viewsOf(table), hasLength(2));
   });
 
   testWidgets('the last View lists what deleting the Table too takes or '

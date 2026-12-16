@@ -84,8 +84,10 @@ void main() {
     );
   });
 
-  testWidgets('a Table picked from / opens Add a View at once, and the View '
-      'it adds takes the caret', (tester) async {
+  testWidgets('a Table without Views picked from / opens Add a View at once '
+      'and adds its first View without asking, and the View takes the caret', (
+    tester,
+  ) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
     kit.fake.deferred = [];
@@ -97,7 +99,7 @@ void main() {
     expect(find.text('Add a View of “Expenses”'), findsOneWidget);
     kit.fake.deferred!.single.complete();
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Add a View of “Expenses”'), findsNothing);
     expect(kit.applied(BridgeMutationKind.addTableView), hasLength(1));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
   });
