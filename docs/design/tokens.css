@@ -71,7 +71,7 @@
   --ws-card: #fefaf0;
   --ws-subtle: #f7f7f5;
   --ws-surface: #ffffff;
-  --ws-hover: #efefed;
+  --ws-hover: #d0c9bb;
   --ws-hover-card: #efe8da;
   --ws-field: #ded8cc;
   --ws-selected: #dfedfc;
@@ -79,8 +79,8 @@
   --ws-border-strong: #777268;
   --ws-text: #1d2026;
   --ws-text-muted: #444950;
-  --ws-text-faint: #5c6169;
-  --ws-accent: #0064d2;
+  --ws-text-faint: #51555c;
+  --ws-accent: #0052ad;
   --ws-on-accent: #ffffff;
   --ws-accent-subtle: #e5f0fd;
   --ws-person: #065c6a;
@@ -89,9 +89,9 @@
   --ws-focus: #1d2026;
   --ws-key: #1d2026;
   --ws-on-key: #fefaf0;
-  --ws-success: #376e4f;
+  --ws-success: #2f5e44;
   --ws-success-subtle: #edf3ec;
-  --ws-warning: #9a4f00;
+  --ws-warning: #854400;
   --ws-warning-subtle: #fbecdd;
   --ws-warning-border: #f2c9a0;
   --ws-danger: #86201e;
