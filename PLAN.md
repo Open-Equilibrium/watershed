@@ -85,6 +85,7 @@ The target product is canonical in [`docs/concept/V-Spec_Liquid.html`](docs/conc
 
 The macOS Liquid app runs its agent sessions on a pinned T3 Code server through the Meta-Harness service (ADR-0215, ADR-0280). Open:
 
+- Next: apply async results only to what they were started for ([#194](https://github.com/Open-Equilibrium/watershed/issues/194)): T3 Code's client thread ids and keyed state for the agent surface, synchronous local edits in the Workspace, then remove the per-case race fixes across the codebase.
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
