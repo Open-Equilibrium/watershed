@@ -52,6 +52,11 @@ ThemeData liquidTheme(Brightness brightness) {
     highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
     tooltipTheme: TooltipThemeData(waitDuration: WsMetrics.tooltipWait),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+      ),
+    ),
     checkboxTheme: CheckboxThemeData(
       side: BorderSide(color: palette.borderStrong),
       shape: RoundedRectangleBorder(
@@ -84,16 +89,14 @@ ThemeData liquidTheme(Brightness brightness) {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
     textTheme: TextTheme(
-      displaySmall: style(
-        WsMetrics.fsDisplay,
-        WsMetrics.lhDisplay,
-        WsMetrics.fwBold,
+      displaySmall: headingStyle(
+        WsMetrics.fsTitle,
+        WsMetrics.lhTitle,
         palette.text,
       ),
-      headlineSmall: style(
-        WsMetrics.fsH1,
-        WsMetrics.lhH1,
-        WsMetrics.fwSemibold,
+      headlineSmall: headingStyle(
+        WsMetrics.fsHeading,
+        WsMetrics.lhHeading,
         palette.text,
       ),
       titleLarge: style(
@@ -134,6 +137,18 @@ ThemeData liquidTheme(Brightness brightness) {
       ),
     ),
     extensions: [WsTheme(palette)],
+  );
+}
+
+TextStyle headingStyle(double size, double lineHeight, Color color) {
+  final adjusted = size * WsMetrics.headingAdjust;
+  return TextStyle(
+    fontFamily: WsMetrics.fontHeading.first,
+    fontFamilyFallback: WsMetrics.fontHeading,
+    fontSize: adjusted,
+    height: lineHeight / adjusted,
+    fontWeight: WsMetrics.fwBold,
+    color: color,
   );
 }
 

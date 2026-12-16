@@ -672,12 +672,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         replacementString: ' ',
                       ),
                     ],
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsDisplay,
-                      height: WsMetrics.lhDisplay / WsMetrics.fsDisplay,
-                      fontWeight: WsMetrics.fwBold,
-                      color: ws.text,
-                    ),
+                    style: Theme.of(context).textTheme.displaySmall,
                     decoration: InputDecoration.collapsed(
                       hintText: untitled,
                       hintStyle: TextStyle(color: ws.textFaint),
