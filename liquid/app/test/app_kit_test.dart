@@ -216,6 +216,23 @@ void main() {
     expect(kit.fake.appEvents.last, (view, 9, jsonEncode('2026-11-15')));
   });
 
+  testWidgets('a DateField opens its picker with the picker’s field focused', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, [const AppPart('Fitness overview')]);
+    final view = kit.fake.appViews.keys.single;
+    kit.fake.appViews[view]!.add(appTree(kitTree));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.text('Nov 27, 2026'));
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<DatePicker>(),
+      isNotNull,
+    );
+  });
+
   testWidgets('a crash after a tree replaces the App in place', (tester) async {
     final kit = PageKit(statusBar: true);
     await kit.show(tester, [const AppPart('Fitness overview')]);

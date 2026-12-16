@@ -9,7 +9,7 @@ bool focusAfterWait(
   TextEditingController? text,
   TextSelection? selection,
 }) {
-  if (!requestIsCurrent(request)) return false;
+  if (!requestApplies(request)) return false;
   then?.call();
   focus.requestFocus();
   if (text != null && selection != null) text.selection = selection;
