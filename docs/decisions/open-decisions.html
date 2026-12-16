@@ -148,53 +148,6 @@
 
       
 
-      <details id="d-124" class="decision wide">
-        <summary><h3>D-124 - A Dialog Or Caret That Waits For A Background Read</h3></summary>
-        <p><strong>Status:</strong> Open. Blocks the no-UI-after-await test for Liquid's Workspace code (ADR-0361, #194).</p>
-        <p><strong>Problem:</strong> Six Workspace places open a dialog, or are about to, only after a background read has answered: whether the dialog shows at all, or what it lists. A table picked from <code>/</code> with Views, the last View of a Table before its delete, a Page's delete counting dependents, a restore that finds a conflict, a draft applied with dropped content, and a role's protected items. The ADR-0361 test forbids any dialog after an await, so these places cannot keep their current shape. Three tests also expect a caret or dialog to be dropped when the person acted during the read; once the result is applied under its own key, that drop has no place to happen.</p>
-        <p><strong>Question:</strong> When the person acts while such a read is still running, should the dialog or caret still happen?</p>
-        <div class="dia">
-          <div class="opt rec"><h4>A: Open at once, load in place <span class="tag">Recommended</span></h4>
-            <div class="b ws">The dialog opens from the click, shows a loading state, and fills when the read answers</div>
-            <div class="a">a decision that depends on the read (e.g. "last View?") is taken inside the dialog, or the dialog is always shown</div>
-            <ul><li>Pro: the rule is visible in the code; no hidden drop; works with ADR-0361 as written.</li><li>Con: a visible loading state in six dialogs; the "last View" question may need a plain confirmation in every case.</li></ul>
-          </div>
-          <div class="opt"><h4>B: Still show after the read, and allow it in the test</h4>
-            <div class="b ws">Keep the dialogs after the read; add a named allowlist to the test for modal reads</div>
-            <ul><li>Pro: no UI change.</li><li>Con: the test would no longer catch the case it exists for; needs maintainer approval of a test change.</li></ul>
-          </div>
-          <div class="opt"><h4>C: Read before the click</h4>
-            <div class="b ws">Keep the answers in state from the last read; the click opens with them</div>
-            <ul><li>Pro: no loading state; no await in the dialog path.</li><li>Con: an answer can be stale when the click comes; needs a rule for the stale case.</li></ul>
-          </div>
-        </div>
-        <p><strong>Recommendation:</strong> A, with a plain confirmation where the answer decides the wording.</p>
-        <p><strong>Acceptance criterion:</strong> <code>test/no_ui_after_await_test.dart</code> passes with no workspace hit for these six places, and the tests named "input came while … was read" describe the chosen behavior.</p>
-      </details>
-
-      <details id="d-125" class="decision wide">
-        <summary><h3>D-125 - Text That Arrives After A Block Opens</h3></summary>
-        <p><strong>Status:</strong> Open. Blocks the no-UI-after-await test for Liquid's Workspace code (ADR-0361, #194).</p>
-        <p><strong>Problem:</strong> A Code Block, a Math Block and a stored name set their text controller from a read that finishes after the Block appears. The ADR-0361 test rejects a controller write after an await, so the write has to move. Moving it into a listener would pass the test without changing what the test is for.</p>
-        <p><strong>Question:</strong> How should text that arrives late reach the editor?</p>
-        <div class="dia">
-          <div class="opt rec"><h4>A: Build the editor from loaded data <span class="tag">Recommended</span></h4>
-            <div class="b ws">The text field is created once the text has loaded, with the loaded text as its initial value</div>
-            <ul><li>Pro: no write after an await; no listener standing in for one.</li><li>Con: the field is rebuilt once per load; the Block shows nothing until its text has loaded.</li></ul>
-          </div>
-          <div class="opt"><h4>B: Load before the Block opens</h4>
-            <div class="b ws">The Block's text is read as part of the Page's read</div>
-            <ul><li>Pro: one read; the Block never shows empty text.</li><li>Con: a bigger first read of a Page; touches the Page-level read path.</li></ul>
-          </div>
-          <div class="opt"><h4>C: Keep the listener</h4>
-            <div class="b ws">Apply loaded text from a notifier, which the test cannot see</div>
-            <ul><li>Pro: smallest change.</li><li>Con: the test passes without the rule being met; not recommended.</li></ul>
-          </div>
-        </div>
-        <p><strong>Recommendation:</strong> A.</p>
-        <p><strong>Acceptance criterion:</strong> <code>test/no_ui_after_await_test.dart</code> passes with no hit in <code>code_block.dart</code>, <code>math_block.dart</code> or <code>stored_name.dart</code>, and a Code Block that loads late shows its text without a second edit.</p>
-      </details>
-
     </div>
   </section>
 
