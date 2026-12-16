@@ -78,6 +78,7 @@ fn an_agents_change_waits_for_review_marked_on_its_page_until_kept() {
                 actor: scribe.clone(),
                 origin: liquid_core::Origin::Cli,
                 mutation: liquid_core::Mutation::AddSection {
+                    id: None,
                     page: liquid_core::PageId::parse(&page).unwrap(),
                     after: None,
                     text: "Tram 28".into(),

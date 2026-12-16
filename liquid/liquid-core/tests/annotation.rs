@@ -16,6 +16,7 @@ fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
     let (pdf, _) = block(
         &mut workspace,
         Mutation::AddMediaBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: "Rental agreement.pdf".into(),
@@ -26,6 +27,7 @@ fn agreement() -> (Workspace, PageId, BlockId, BlockId) {
     let (board, _) = block(
         &mut workspace,
         Mutation::AddWhiteboardBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },

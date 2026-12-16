@@ -634,6 +634,7 @@ class BridgeMutation {
   final String? parent;
   final String? block;
   final String? view;
+  final String? id;
   final String? after;
   final bool last;
   final String? text;
@@ -686,6 +687,7 @@ class BridgeMutation {
     this.parent,
     this.block,
     this.view,
+    this.id,
     this.after,
     required this.last,
     this.text,
@@ -740,6 +742,7 @@ class BridgeMutation {
       parent.hashCode ^
       block.hashCode ^
       view.hashCode ^
+      id.hashCode ^
       after.hashCode ^
       last.hashCode ^
       text.hashCode ^
@@ -796,6 +799,7 @@ class BridgeMutation {
           parent == other.parent &&
           block == other.block &&
           view == other.view &&
+          id == other.id &&
           after == other.after &&
           last == other.last &&
           text == other.text &&

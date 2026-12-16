@@ -62,6 +62,7 @@ fn expenses(host: &Host, area: &AreaId) -> BlockId {
     let Created::Table(table) = created(
         host,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Expenses".into(),
         },
@@ -90,6 +91,7 @@ fn a_thread_without_a_grant_is_asked_once_and_then_works_through_the_channel() {
     let Created::Area(area) = created(
         &host,
         Mutation::CreateArea {
+            id: None,
             name: "Private".into(),
         },
     ) else {
@@ -171,6 +173,7 @@ fn pages_and_imports_go_through_the_channel_and_an_ambiguous_name_lists_its_cand
     let Created::Area(area) = created(
         &host,
         Mutation::CreateArea {
+            id: None,
             name: "Private".into(),
         },
     ) else {
@@ -179,6 +182,7 @@ fn pages_and_imports_go_through_the_channel_and_an_ambiguous_name_lists_its_cand
     let Created::Page(budget) = created(
         &host,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Budget".into(),
@@ -187,12 +191,14 @@ fn pages_and_imports_go_through_the_channel_and_an_ambiguous_name_lists_its_cand
         panic!("a Page")
     };
     host.apply(Mutation::CreatePage {
+        id: None,
         area: area.clone(),
         parent: None,
         title: "Budget".into(),
     })
     .unwrap();
     host.apply(Mutation::CreateArea {
+        id: None,
         name: "Work".into(),
     })
     .unwrap();
@@ -316,6 +322,7 @@ fn workspace_with_page(folder: &Folder) -> (PathBuf, Host, AreaId) {
     let Created::Area(area) = created(
         &host,
         Mutation::CreateArea {
+            id: None,
             name: "Private".into(),
         },
     ) else {
@@ -324,6 +331,7 @@ fn workspace_with_page(folder: &Folder) -> (PathBuf, Host, AreaId) {
     created(
         &host,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Habits".into(),

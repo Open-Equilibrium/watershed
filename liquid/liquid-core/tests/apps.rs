@@ -671,6 +671,7 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
     let Created::Table(secret) = created(
         &mut workspace,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Secret".into(),
         },

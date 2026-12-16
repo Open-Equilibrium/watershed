@@ -54,6 +54,7 @@ fn weekly() -> Weekly {
     let (calc, _) = block(
         &mut workspace,
         Mutation::AddCalculationBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },
@@ -95,6 +96,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         apply(
             workspace,
             Mutation::DuplicatePage {
+                id: None,
                 page: weekly.page.clone(),
                 template: true,
             },
@@ -107,6 +109,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         apply(
             workspace,
             Mutation::CreatePage {
+                id: None,
                 area: weekly.area.clone(),
                 parent: Some(child),
                 title: "Standup".into(),
@@ -118,6 +121,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
     apply(
         workspace,
         Mutation::DuplicatePage {
+            id: None,
             page: nested,
             template: true,
         },
@@ -141,6 +145,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         apply(
             workspace,
             Mutation::CreatePageFrom {
+                id: None,
                 area: weekly.area.clone(),
                 parent: None,
                 template: template.clone(),

@@ -251,6 +251,7 @@ impl<S: Store> Workspace<S> {
             };
             let Some(Created::Page(page)) = self.step(
                 &Mutation::CreatePage {
+                    id: None,
                     area: area.clone(),
                     parent: above,
                     title,
@@ -284,6 +285,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         at: usize,
         text: &str,
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let mut import = Import {
             written: Written::views(page),
@@ -323,6 +325,7 @@ impl<S: Store> Workspace<S> {
                         page: page.clone(),
                         view: view.clone(),
                         at,
+                        id: id.cloned(),
                     },
                     &mut import.written,
                 )?
@@ -356,6 +359,7 @@ impl<S: Store> Workspace<S> {
                             self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                             let (_, view) = self.created(
                                 &Mutation::AddMediaBlock {
+                                    id: None,
                                     page: page.clone(),
                                     after: after.clone(),
                                     name: if alt.is_empty() { media.name } else { alt },
@@ -443,6 +447,7 @@ impl<S: Store> Workspace<S> {
         }
         let (block, view) = self.created(
             &Mutation::AddSection {
+                id: None,
                 page: page.clone(),
                 after: after.clone(),
                 text: String::new(),
@@ -478,6 +483,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<ViewId, Error> {
         let (table, view) = self.created(
             &Mutation::AddDatabaseBlock {
+                id: None,
                 page: page.clone(),
                 after: after.cloned(),
                 name: "Table".into(),

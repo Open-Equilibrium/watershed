@@ -87,6 +87,7 @@ fn an_agents_changes_wait_for_review_on_their_page_until_the_person_keeps_them()
         &mut workspace,
         &scribe,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Vendor review".into(),

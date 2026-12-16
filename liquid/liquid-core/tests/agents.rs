@@ -53,6 +53,7 @@ fn table(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
     let Created::Table(table) = created(
         workspace,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: name.into(),
         },
@@ -85,6 +86,7 @@ impl Office {
         let Created::Table(expenses) = created(
             &mut workspace,
             Mutation::CreateTable {
+                id: None,
                 area: area.clone(),
                 name: "Expenses".into(),
             },
@@ -309,6 +311,7 @@ fn a_copy_or_placement_of_a_table_needs_read_on_it() {
         .act(
             &scribe,
             Mutation::DuplicateTable {
+                id: None,
                 page: page.clone(),
                 after: None,
                 table: secret.clone(),
@@ -431,6 +434,7 @@ fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refus
     let (calculation, _) = block(
         &mut office.workspace,
         Mutation::AddCalculationBlock {
+            id: None,
             page: ledger.clone(),
             after: None,
         },
@@ -456,6 +460,7 @@ fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refus
     };
     let Created::Block { block: chart, .. } = office
         .edit(Mutation::AddChartBlock {
+            id: None,
             page: office.page.clone(),
             after: None,
         })
@@ -558,6 +563,7 @@ struct Reading {
 fn chart_on(office: &mut Office, page: &PageId, source: ChartSource, value: ChartValue) -> BlockId {
     let Created::Block { block, .. } = office
         .edit(Mutation::AddChartBlock {
+            id: None,
             page: page.clone(),
             after: None,
         })
@@ -664,6 +670,7 @@ impl Reading {
         let (calc, _) = block(
             &mut office.workspace,
             Mutation::AddCalculationBlock {
+                id: None,
                 page: page.clone(),
                 after: None,
             },
@@ -908,6 +915,7 @@ fn a_cycle_of_reads_terminates_and_the_loop_still_hides_its_hidden_source() {
     let (loop_calc, _) = block(
         &mut reading.office.workspace,
         Mutation::AddCalculationBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },

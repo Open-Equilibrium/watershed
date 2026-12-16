@@ -52,6 +52,7 @@ impl Budget {
             let Created::Table(table) = created(
                 workspace,
                 Mutation::CreateTable {
+                    id: None,
                     area: area.clone(),
                     name: name.into(),
                 },

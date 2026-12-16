@@ -25,6 +25,7 @@ impl Home {
 
     fn table(&mut self, name: &str, layout: Layout) -> (BlockId, ViewId) {
         let add = Mutation::AddDatabaseBlock {
+            id: None,
             page: self.page.clone(),
             after: None,
             name: name.into(),

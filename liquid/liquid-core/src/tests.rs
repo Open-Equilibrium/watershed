@@ -24,6 +24,7 @@ fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
     let Created::Area(area) = created(
         workspace,
         Mutation::CreateArea {
+            id: None,
             name: "Trips".into(),
         },
     ) else {
@@ -32,6 +33,7 @@ fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Lisbon".into(),
@@ -51,6 +53,7 @@ fn add_text<S: Store>(
     let Created::Block { block, view } = created(
         workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after,
             text: text.into(),
@@ -244,6 +247,7 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     let point = apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Five days".into(),
@@ -269,6 +273,7 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let Created::Area(area) = created(
         &mut workspace,
         Mutation::CreateArea {
+            id: None,
             name: "Work".into(),
         },
     ) else {
@@ -277,6 +282,7 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let Created::Page(page) = created(
         &mut workspace,
         Mutation::CreatePage {
+            id: None,
             area,
             parent: None,
             title: "Report".into(),
@@ -320,6 +326,7 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     let Created::Block { view, .. } = created(
         &mut workspace,
         Mutation::AddDatabaseBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: "Bills".into(),
@@ -397,6 +404,7 @@ fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them(
     let Created::Block { block: chart, .. } = created(
         &mut workspace,
         Mutation::AddChartBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },
@@ -406,6 +414,7 @@ fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them(
     let Created::Block { block: table, .. } = created(
         &mut workspace,
         Mutation::AddDatabaseBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: "Costs".into(),
@@ -456,6 +465,7 @@ fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
     let Created::Block { block, .. } = created(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Spent: 1284.5 and 3".into(),
@@ -650,6 +660,7 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     let Created::Table(places) = created(
         &mut workspace,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Places".into(),
         },
@@ -659,6 +670,7 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     let Created::Table(trips) = created(
         &mut workspace,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -1017,6 +1029,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     let Created::Table(table) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Trips".into(),
         },
@@ -1168,6 +1181,7 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Trips".into(),
         },
@@ -1177,6 +1191,7 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
     let Created::Table(places) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Places".into(),
         },
@@ -1234,6 +1249,7 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
     created(
         &mut opened,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Later".into(),
         },
@@ -1251,6 +1267,7 @@ fn two_views_of_one_legacy_database_migrate_to_one_table_that_both_show() {
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -1351,6 +1368,7 @@ fn legacy_linked_tables() -> Legacy {
     let Created::Table(places) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Places".into(),
         },
@@ -1381,6 +1399,7 @@ fn legacy_linked_tables() -> Legacy {
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -1423,6 +1442,7 @@ fn legacy_linked_tables() -> Legacy {
     let Created::Block { block: spent, .. } = created(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Spent: 42".into(),
@@ -1549,6 +1569,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
     let Created::Table(places) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Places".into(),
         },
@@ -1583,6 +1604,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
     let Created::Page(second) = created(
         &mut workspace,
         Mutation::CreatePage {
+            id: None,
             area,
             parent: None,
             title: "Places".into(),
@@ -1593,6 +1615,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
     let Created::Block { block: spent, .. } = created(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: first.clone(),
             after: None,
             text: "Spent: 42".into(),
@@ -1655,6 +1678,7 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: "Trips".into(),
         },
@@ -1762,6 +1786,7 @@ fn migrated_trips(
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -1920,6 +1945,7 @@ fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -1986,6 +2012,7 @@ fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_pla
     let Created::Table(trips) = created(
         &mut source,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -2007,6 +2034,7 @@ fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_pla
     let point = apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Later".into(),
@@ -2043,6 +2071,7 @@ fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_vi
     let Created::Table(trips) = created(
         &mut workspace,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Trips".into(),
         },
@@ -2067,6 +2096,7 @@ fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_vi
     apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Before".into(),
@@ -2082,6 +2112,7 @@ fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_vi
     apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "After".into(),
@@ -2229,6 +2260,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     let Created::Page(target) = created(
         &mut workspace,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Porto".into(),
@@ -2270,6 +2302,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     let duplicate = created(
         &mut workspace,
         Mutation::DuplicatePage {
+            id: None,
             page: page.clone(),
             template: false,
         },
@@ -2285,6 +2318,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     let added = apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "Lisbon".into(),
@@ -2425,4 +2459,78 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         );
     }
     assert!(workspace.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn a_page_created_under_a_given_id_has_that_id() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let Created::Area(area) = created(
+        &mut workspace,
+        Mutation::CreateArea {
+            id: None,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("an area")
+    };
+    let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
+    let made = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area: area.clone(),
+            parent: None,
+            title: "Lisbon".into(),
+            id: Some(id.clone()),
+        },
+    );
+    assert_eq!(made, Created::Page(id.clone()));
+    assert_eq!(workspace.pages(&area).unwrap()[0].id, id);
+}
+
+#[test]
+fn a_create_under_an_id_that_exists_fails_and_changes_nothing() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let Created::Area(area) = created(
+        &mut workspace,
+        Mutation::CreateArea {
+            id: None,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("an area")
+    };
+    let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
+    let page = |title: &str| Mutation::CreatePage {
+        area: area.clone(),
+        parent: None,
+        title: title.into(),
+        id: Some(id.clone()),
+    };
+    created(&mut workspace, page("Lisbon"));
+    let before = workspace.pages(&area).unwrap();
+    assert!(matches!(
+        apply(&mut workspace, page("Porto")),
+        Err(Error::Refused(_))
+    ));
+    assert_eq!(workspace.pages(&area).unwrap(), before);
+}
+
+#[test]
+fn breaking_a_section_under_a_given_id_makes_that_view() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo");
+    let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
+    let Created::Block { view: made, .. } = created(
+        &mut workspace,
+        Mutation::BreakSection {
+            page,
+            view,
+            at: 4,
+            id: Some(id.clone()),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    assert_eq!(made, id);
 }

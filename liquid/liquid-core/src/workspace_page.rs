@@ -1,6 +1,7 @@
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
 
+use crate::id::taken;
 use crate::model::{
     self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, PARENT, SORT, TEXT, TITLE, VIEWS,
 };
@@ -12,14 +13,26 @@ use crate::{
     View, ViewId,
 };
 
+pub(crate) fn fresh_view(order: &Order, requested: Option<&ViewId>) -> Result<ViewId, Error> {
+    let Some(id) = requested else {
+        return ViewId::new();
+    };
+    if order.view(id).is_some() {
+        Err(taken())
+    } else {
+        Ok(id.clone())
+    }
+}
+
 pub(crate) fn add_view(
     doc: &mut AutoCommit,
     order: &mut Order,
     sort: String,
     block: &BlockId,
     kind: BlockKind,
+    requested: Option<&ViewId>,
 ) -> Result<ViewId, Error> {
-    let view = ViewId::new()?;
+    let view = fresh_view(order, requested)?;
     let field = if kind == BlockKind::App { APP } else { BLOCK };
     model::insert(
         doc,
@@ -47,8 +60,12 @@ pub(crate) fn block_changed(page: &PageId, block: &BlockId, created: Option<Crea
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn write_create_area(&mut self, name: &str) -> Result<Written, Error> {
-        let id = AreaId::new()?;
+    pub(crate) fn write_create_area(
+        &mut self,
+        name: &str,
+        id: Option<&AreaId>,
+    ) -> Result<Written, Error> {
+        let id = self.fresh_id(id, Document::Area, AreaId::new)?;
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[PAGES])?;
         let workspace = self.doc(&Document::Workspace)?;
@@ -84,7 +101,9 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         parent: Option<&PageId>,
         title: &str,
+        id: Option<&PageId>,
     ) -> Result<Written, Error> {
+        let id = self.fresh_id(id, Document::Page, PageId::new)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
             model::live(area_doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
@@ -95,7 +114,6 @@ impl<S: Store> Workspace<S> {
             .collect();
         let last = siblings.last().map(|entry| entry.id.as_str());
         let sort = model::sort_after(&siblings, last)?;
-        let id = PageId::new()?;
         let mut fields = vec![(TITLE, title), (SORT, &sort)];
         if let Some(parent) = parent {
             fields.push((PARENT, parent.as_str()));
@@ -180,13 +198,14 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         after: Option<&ViewId>,
         kind: BlockKind,
+        id: Option<&ViewId>,
         create: impl FnOnce(&mut AutoCommit, &BlockId) -> Result<(), Error>,
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
         let block = BlockId::new()?;
         create(doc, &block)?;
         let sort = order.key_after(after)?;
-        let view = add_view(doc, order, sort, &block, kind)?;
+        let view = add_view(doc, order, sort, &block, kind, id)?;
         Ok(Written {
             created: Some(Created::Block { block, view }),
             ..Written::views(page)
@@ -200,6 +219,7 @@ impl<S: Store> Workspace<S> {
         name: &str,
         media_type: &str,
         attachment: &AttachmentId,
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let size = self
             .store
@@ -211,7 +231,7 @@ impl<S: Store> Workspace<S> {
             attachment: attachment.clone(),
             size,
         };
-        self.add_block(page, after, BlockKind::Media, |doc, block| {
+        self.add_block(page, after, BlockKind::Media, id, |doc, block| {
             let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "media")])?;
             model::put_file(doc, &entry, &file)
         })

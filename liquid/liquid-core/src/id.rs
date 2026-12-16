@@ -10,6 +10,10 @@ pub(crate) fn random_bytes() -> Result<[u8; 16], Error> {
     Ok(bytes)
 }
 
+pub(crate) fn taken() -> Error {
+    Error::Refused("That id is already in use.".into())
+}
+
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
         $(#[$doc])*

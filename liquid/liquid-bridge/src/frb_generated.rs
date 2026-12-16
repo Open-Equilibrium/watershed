@@ -17594,6 +17594,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
         let mut var_parent = <Option<String>>::sse_decode(deserializer);
         let mut var_block = <Option<String>>::sse_decode(deserializer);
         let mut var_view = <Option<String>>::sse_decode(deserializer);
+        let mut var_id = <Option<String>>::sse_decode(deserializer);
         let mut var_after = <Option<String>>::sse_decode(deserializer);
         let mut var_last = <bool>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
@@ -17653,6 +17654,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             parent: var_parent,
             block: var_block,
             view: var_view,
+            id: var_id,
             after: var_after,
             last: var_last,
             text: var_text,
@@ -28742,6 +28744,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.parent.into_into_dart().into_dart(),
             self.block.into_into_dart().into_dart(),
             self.view.into_into_dart().into_dart(),
+            self.id.into_into_dart().into_dart(),
             self.after.into_into_dart().into_dart(),
             self.last.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
@@ -34998,6 +35001,7 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<String>>::sse_encode(self.parent, serializer);
         <Option<String>>::sse_encode(self.block, serializer);
         <Option<String>>::sse_encode(self.view, serializer);
+        <Option<String>>::sse_encode(self.id, serializer);
         <Option<String>>::sse_encode(self.after, serializer);
         <bool>::sse_encode(self.last, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
