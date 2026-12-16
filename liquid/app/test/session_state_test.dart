@@ -248,6 +248,28 @@ void main() {
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
+    test('a follow-up sent while a new thread attaches does not start another '
+        'thread', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final subscribe = Completer<void>();
+      project.session.gates['subscribe'] = subscribe;
+      final first = state.send('Plan the release.');
+      await pumpEventQueue();
+
+      expect(await state.send('Follow up.'), isFalse);
+      subscribe.complete();
+
+      expect(await first, isTrue);
+      await pumpEventQueue();
+      expect(
+        project.calls.where((call) => call.startsWith('start ')),
+        hasLength(1),
+      );
+      expect(state.threadId.value, 'thread-1');
+    });
+
     test('a question that switched threads is not undone while the previous '
         'thread is still closing', () async {
       final previous = SlowCancel();

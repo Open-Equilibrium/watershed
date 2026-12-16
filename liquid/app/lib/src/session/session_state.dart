@@ -221,6 +221,7 @@ class SessionState {
   final _archived = StreamController<String>.broadcast(sync: true);
   Stream<String> get threadArchived => _archived.stream;
   final threadStarted = ValueNotifier<String?>(null);
+  final startingThread = ValueNotifier(false);
   final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);

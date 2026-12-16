@@ -19,6 +19,7 @@ import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -168,6 +169,48 @@ void main() {
     await tap(tester, find.text('Submit message'));
     expectOne(find.text('No model is available.'));
     expect(composerText(tester), 'Hello agent');
+  });
+
+  testWidgets('Submit stays disabled while a new thread attaches, so a second '
+      'start cannot begin, and the thread takes the next message', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    project.session = FakeSession(id: 'thread-3');
+    final subscribe = Completer<void>();
+    project.session.gates['subscribe'] = subscribe;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    await typeInComposer(tester, 'Follow up');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<PrimaryButton>(
+            find.ancestor(
+              of: find.text('Submit message'),
+              matching: find.byType(PrimaryButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      project.calls.where((call) => call.startsWith('start ')),
+      hasLength(1),
+    );
+
+    subscribe.complete();
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.calls.where((call) => call.startsWith('send ')), [
+      'send Follow up',
+    ]);
   });
 
   testWidgets('a queued message that starts while it is edited is sent as a '

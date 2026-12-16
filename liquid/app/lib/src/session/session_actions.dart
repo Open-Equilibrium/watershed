@@ -105,6 +105,7 @@ extension SessionActions on SessionState {
         }
         return await agents.start(text);
       }
+      if (startingThread.value) return false;
       final chosen = model.value;
       if (chosen == null) {
         notify(NoticeLevel.error, 'No model is available.');
@@ -117,44 +118,47 @@ extension SessionActions on SessionState {
       final target = await newTarget();
       shotsAt = target.address;
       final switchRequest = ++_switchRequests;
-      final SessionBackend next;
-      final HostBackend host;
+      startingThread.value = true;
       try {
-        host = _connected(target.address);
-        next = await host.start(
-          target.root,
-          text,
-          chosen,
-          base: fromBase,
-          worktree: inWorktree,
-          permissions: mode,
-          builtIn: nextBuiltIn.value,
-          attachments: await _withShots(
-            attachments,
-            previewAnnotations,
-            shotsAt,
-            shots,
-          ),
-          reviewComments: reviewComments,
-          previewAnnotations: previewAnnotations,
-        );
-      } on Object {
-        if (!project) await discardFolder(target.root);
-        rethrow;
-      }
-      if (switchRequest == _switchRequests) threadStarted.value = next.id;
-      unawaited(
-        _attach(
+        final SessionBackend next;
+        final HostBackend host;
+        try {
+          host = _connected(target.address);
+          next = await host.start(
+            target.root,
+            text,
+            chosen,
+            base: fromBase,
+            worktree: inWorktree,
+            permissions: mode,
+            builtIn: nextBuiltIn.value,
+            attachments: await _withShots(
+              attachments,
+              previewAnnotations,
+              shotsAt,
+              shots,
+            ),
+            reviewComments: reviewComments,
+            previewAnnotations: previewAnnotations,
+          );
+        } on Object {
+          if (!project) await discardFolder(target.root);
+          rethrow;
+        }
+        if (switchRequest == _switchRequests) threadStarted.value = next.id;
+        nextBuiltIn.value = false;
+        unawaited(loadStart());
+        await _attach(
           next,
           switchRequest,
           host,
           target.address,
           target.root,
           () => true,
-        ),
-      );
-      nextBuiltIn.value = false;
-      unawaited(loadStart());
+        );
+      } finally {
+        startingThread.value = false;
+      }
       return true;
     } on Object catch (error) {
       for (final shot in shots) {

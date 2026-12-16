@@ -713,6 +713,7 @@ class _ComposerState extends State<Composer> {
               state.request,
               state.agents.open,
               state.annotations,
+              state.startingThread,
               controller,
               _attachments,
             ]),
@@ -737,16 +738,20 @@ class _ComposerState extends State<Composer> {
                 );
               }
               final busy = state.status.value != RunStatus.idle;
+              final attaching = state.startingThread.value;
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||
                       state.diff.comments.value.isNotEmpty ||
                       state.annotations.value.isNotEmpty) &&
-                  _attachments.canSend;
+                  _attachments.canSend &&
+                  !attaching;
               final blocked = _attachments.uploading
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
                   ? 'Retry or remove the failed uploads to send'
+                  : attaching
+                  ? 'Sending when ready'
                   : 'Type a message first';
               final approving = state.request.value?.approval != null;
               final queued = state.queued.value;
