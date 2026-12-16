@@ -30,7 +30,7 @@ def contrast(first, second):
 
 
 def text_contrast(tokens, tone, background):
-    surface = channels(tokens[background], channels(tokens["canvas"]))
+    surface = channels(tokens[background], channels(tokens["card"]))
     return contrast(channels(tokens[tone], surface), surface)
 
 SAMPLE = """
@@ -129,7 +129,7 @@ class DesignTokens(unittest.TestCase):
 
     def test_text_tones_meet_wcag_aa_wherever_they_carry_content(self):
         blocks = TOKENS.blocks(TOKENS.CSS.read_text())
-        backgrounds = ["canvas", "subtle", "surface", "hover", "selected", "titlebar", "code",
+        backgrounds = ["card", "subtle", "surface", "hover", "selected", "titlebar", "recess",
                        "warning-subtle"]
         pairs = [(tone, background) for tone in ["text", "text-muted", "text-faint"]
                  for background in backgrounds]
@@ -137,10 +137,10 @@ class DesignTokens(unittest.TestCase):
         for tone, tint in [("accent", "accent-subtle"), ("success", "success-subtle"),
                            ("warning", "warning-subtle"), ("danger", "danger-subtle")]:
             pairs += [(tone, background)
-                      for background in ["canvas", "subtle", "surface", "hover", tint]]
+                      for background in ["card", "subtle", "surface", "hover", tint]]
         pairs += [("on-accent", "accent")]
         pairs += [("on-data", f"data-{lane}") for lane in (1, 2, 3)]
-        pairs += [("syn-com", background) for background in ["diff-add", "diff-del", "code"]]
+        pairs += [("syn-com", background) for background in ["diff-add", "diff-del", "recess"]]
         pairs += [("tag-text", f"tag-{index}") for index in range(10)]
         pairs += [("text", f"note-{name}") for name in ["yellow", "pink", "blue", "green", "purple"]]
         for theme in [".theme-light", ".theme-dark"]:
@@ -149,8 +149,8 @@ class DesignTokens(unittest.TestCase):
                 with self.subTest(theme=theme, tone=tone, background=background):
                     self.assertGreaterEqual(text_contrast(tokens, tone, background), 4.5)
 
-    def test_translucent_backgrounds_are_judged_over_the_canvas(self):
-        tokens = {"canvas": "#ffffff", "tint": "rgba(255, 255, 255, 0.3)", "text": "#ffffff"}
+    def test_translucent_backgrounds_are_judged_over_the_card(self):
+        tokens = {"card": "#ffffff", "tint": "rgba(255, 255, 255, 0.3)", "text": "#ffffff"}
         self.assertAlmostEqual(text_contrast(tokens, "text", "tint"), 1.0, places=2)
 
     def test_liquid_sets_font_sizes_only_through_tokens(self):

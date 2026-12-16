@@ -1290,7 +1290,7 @@ class _ThreadCard extends StatelessWidget {
   TextSpan _hoverCard(BuildContext context, String project) {
     final ws = context.ws;
     final style = statisticsTipStyle(ws).copyWith(height: 1.4);
-    final faint = style.copyWith(color: ws.canvas.withValues(alpha: 0.72));
+    final faint = style.copyWith(color: ws.card.withValues(alpha: 0.72));
     return TextSpan(
       style: style,
       children: [

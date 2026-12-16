@@ -741,7 +741,7 @@ class _Kbd extends StatelessWidget {
         color: switch (tone) {
           _Tone.plain || _Tone.changed => ws.subtle,
           _Tone.faint => null,
-          _Tone.recording => ws.canvas,
+          _Tone.recording => ws.card,
         },
         border: Border.all(color: border),
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),

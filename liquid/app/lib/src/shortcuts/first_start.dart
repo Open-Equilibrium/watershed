@@ -23,7 +23,7 @@ class _FirstStart extends StatelessWidget {
       child: Focus(
         autofocus: true,
         child: Dialog(
-          backgroundColor: ws.canvas,
+          backgroundColor: ws.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
           ),

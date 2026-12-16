@@ -35,7 +35,7 @@ class _BrowserUnreachableState extends State<BrowserUnreachable> {
         ? '${widget.url.host}:${widget.url.port}'
         : widget.url.host;
     return ColoredBox(
-      color: ws.canvas,
+      color: ws.card,
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(
           horizontal: WsMetrics.space8,

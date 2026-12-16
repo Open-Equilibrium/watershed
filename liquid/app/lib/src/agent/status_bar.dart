@@ -238,7 +238,7 @@ class _NoticeListState extends State<_NoticeList> {
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Material(
-              color: ws.canvas,
+              color: ws.card,
               elevation: 0,
               borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
               child: Container(

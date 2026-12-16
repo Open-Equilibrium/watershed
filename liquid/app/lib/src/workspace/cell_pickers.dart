@@ -426,7 +426,7 @@ class _DatePickerState extends State<DatePicker> {
                 ),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: ws.canvas,
+                  color: ws.card,
                   borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                   border: Border.all(color: ws.accent, width: 1.5),
                 ),

@@ -353,7 +353,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
               color: offered.isNotEmpty
                   ? ws.accentSubtle
                   : inMonth
-                  ? ws.canvas
+                  ? ws.card
                   : ws.subtle,
               border: Border(
                 right: BorderSide(color: ws.border),

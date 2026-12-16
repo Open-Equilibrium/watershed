@@ -351,7 +351,7 @@ class _Cell extends StatelessWidget {
                     notebookHtmlDocument(
                       sanitizeNotebookHtml(html),
                       dark: Theme.of(context).brightness == Brightness.dark,
-                      background: cssHex(context.ws.canvas),
+                      background: cssHex(context.ws.card),
                     ),
                     'Cell $number HTML output',
                   ),

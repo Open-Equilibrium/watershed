@@ -325,7 +325,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
                         vertical: WsMetrics.space3,
                       ),
                       decoration: BoxDecoration(
-                        color: ws.code,
+                        color: ws.recess,
                         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
                         border: Border.all(color: ws.accent, width: 1.5),
                       ),

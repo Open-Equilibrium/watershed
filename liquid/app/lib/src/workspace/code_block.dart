@@ -653,7 +653,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         decoration: BoxDecoration(
-          color: ws.code,
+          color: ws.recess,
           borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
           border: Border.all(
             color: _focus.hasFocus ? ws.accent : Colors.transparent,

@@ -124,7 +124,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
             text: index == lines.length - 1 ? line : '$line\n',
             style: index == 0
                 ? style.copyWith(fontWeight: WsMetrics.fwSemibold)
-                : style.copyWith(color: ws.canvas.withValues(alpha: 0.72)),
+                : style.copyWith(color: ws.card.withValues(alpha: 0.72)),
           ),
       ],
     );

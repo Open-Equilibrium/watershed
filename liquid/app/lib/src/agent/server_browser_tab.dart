@@ -329,7 +329,7 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: context.ws.canvas,
+    color: context.ws.card,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -531,7 +531,7 @@ class _ServerPageViewState extends State<ServerPageView> {
               if (problem != null && problem is! ServerGone)
                 Positioned.fill(
                   child: ColoredBox(
-                    color: ws.canvas,
+                    color: ws.card,
                     child: Center(
                       child: Semantics(
                         liveRegion: true,
@@ -597,7 +597,7 @@ class _ServerPageViewState extends State<ServerPageView> {
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space3),
         decoration: BoxDecoration(
-          color: ws.canvas,
+          color: ws.card,
           border: Border.all(color: ws.border),
           borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
           boxShadow: ws.shadow,
@@ -664,7 +664,7 @@ class _ServerPageViewState extends State<ServerPageView> {
               maxHeight: math.max(80, size.height - anchor.dy),
             ),
             decoration: BoxDecoration(
-              color: ws.canvas,
+              color: ws.card,
               border: Border.all(color: ws.border),
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
               boxShadow: ws.shadow,
@@ -776,7 +776,7 @@ class _AgentCursorState extends State<AgentCursor> {
                   ),
                 CustomPaint(
                   size: const Size.square(_cursorSize),
-                  painter: _CursorPainter(ws.canvas, ws.accent),
+                  painter: _CursorPainter(ws.card, ws.accent),
                 ),
               ],
             ),

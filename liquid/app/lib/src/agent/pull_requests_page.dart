@@ -125,7 +125,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
     final ws = context.ws;
     final open = _open;
     return ColoredBox(
-      color: ws.canvas,
+      color: ws.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -19,7 +19,7 @@ class InputLane extends StatelessWidget {
   Widget build(BuildContext context) {
     final input = this.input;
     if (input == null) return child;
-    final canvas = context.ws.canvas;
+    final canvas = context.ws.card;
     return CustomMultiChildLayout(
       delegate: _LaneLayout(),
       children: [

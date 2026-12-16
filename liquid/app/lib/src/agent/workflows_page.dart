@@ -246,7 +246,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return ColoredBox(
-      color: ws.canvas,
+      color: ws.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

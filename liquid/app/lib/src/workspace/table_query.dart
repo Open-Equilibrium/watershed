@@ -778,7 +778,7 @@ class _FilterEditorState extends State<FilterEditor> {
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
               decoration: BoxDecoration(
-                color: ws.canvas,
+                color: ws.card,
                 border: Border.all(color: ws.borderStrong),
                 borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
               ),
