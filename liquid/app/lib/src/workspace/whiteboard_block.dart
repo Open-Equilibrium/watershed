@@ -194,8 +194,13 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
     final board = widget.views.focusBoard.value;
     if (!mounted || board == null || board.view != widget.view.id) return;
     widget.views.focusBoard.value = null;
-    boardTools.tool = BoardTool.pen;
-    focusAfterWait(board.request, _focus);
+    focusAfterWait(
+      board.request,
+      _focus,
+      then: () {
+        boardTools.tool = BoardTool.pen;
+      },
+    );
   }
 
   void _followPages() {

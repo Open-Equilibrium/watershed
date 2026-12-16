@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -490,6 +491,31 @@ void main() {
       expect(boardTools.tool, BoardTool.pen);
     },
   );
+
+  testWidgets('a stylus Whiteboard whose creation ends after a person input '
+      'keeps the drawing tool chosen since', (tester) async {
+    await kit.show(tester, const []);
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.addWhiteboardBlock};
+    final start = tester.getCenter(find.text('Type to write.'));
+    final pen = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var step = 1; step <= 10; step++) {
+      await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await pen.up();
+    await tester.pumpAndSettle();
+    kit.workspace.personInput();
+    boardTools.tool = BoardTool.eraser;
+    kit.fake.gate!.complete();
+    await decoded(tester);
+    expect(boardTools.tool, BoardTool.eraser);
+    kit.fake.gate = null;
+    kit.fake.gatedKinds = null;
+  });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
     await kit.show(tester, [
