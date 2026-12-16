@@ -388,8 +388,8 @@ const direct = <Site>[
   ),
   (
     file: 'lib/src/workspace/workspace_general.dart',
-    method: 'renameArea',
-    reason: 'rename dialog, synchronous',
+    method: '_askName',
+    reason: 'rename dialog for an area or a Page, synchronous',
   ),
 ];
 

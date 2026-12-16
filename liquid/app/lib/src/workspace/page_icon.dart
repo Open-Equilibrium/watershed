@@ -290,7 +290,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
   Object? _request;
 
   void _open(VoidCallback change) {
-    _request = widget.state.beginNavigation();
+    _request = widget.state?.beginNavigation();
     setState(change);
   }
 

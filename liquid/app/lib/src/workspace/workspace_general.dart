@@ -57,8 +57,7 @@ Future<String?> _askName(
   final request = state.beginNavigation();
   return showDialog<String>(
     context: context,
-    builder: (_) =>
-        _RenameName(heading: heading, name: name, request: request),
+    builder: (_) => _RenameName(heading: heading, name: name, request: request),
   );
 }
 
