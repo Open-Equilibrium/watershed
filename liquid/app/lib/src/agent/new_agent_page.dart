@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../session/session_state.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'input_lane.dart';
@@ -22,6 +26,18 @@ class NewAgentPage extends StatelessWidget {
     final ws = context.ws;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.all(WsMetrics.space2),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: LiquidIconButton(
+              key: const Key('new agent back'),
+              icon: LucideIcons.arrowLeft,
+              tooltip: 'Back',
+              onPressed: () => unawaited(state.agents.leaveCompose()),
+            ),
+          ),
+        ),
         const SizedBox(height: WsMetrics.space8),
         Expanded(
           child: Center(

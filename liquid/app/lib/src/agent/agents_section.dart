@@ -9,6 +9,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
+import '../workspace/page_icon.dart';
+import 'agent_dialogs.dart';
 import 'session_menus.dart';
 import 'sidebar.dart';
 
@@ -184,6 +186,15 @@ class _AgentRow extends StatelessWidget {
         ),
         null,
         RowAction(
+          'Rename…',
+          () => unawaited(showRenameAgent(context, state.agents, hosted)),
+        ),
+        RowAction(
+          'Change icon…',
+          () => unawaited(showAgentIcon(context, state.agents, hosted)),
+        ),
+        null,
+        RowAction(
           'Remove agent…',
           () => unawaited(confirmRemoveAgent(context, state, hosted)),
           danger: true,
@@ -204,9 +215,12 @@ class _AgentRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             child: _Row(
               selected: selected,
-              initial: agent.named ? agent.name[0].toUpperCase() : '?',
+              initial: agent.named
+                  ? agent.title.characters.first.toUpperCase()
+                  : '?',
               empty: !agent.named,
-              name: agent.named ? agent.name : 'New agent',
+              name: agent.named ? agent.title : 'New agent',
+              icon: agent.named ? agent.icon : '',
               trailing: Stack(
                 alignment: Alignment.centerRight,
                 children: [
@@ -248,12 +262,14 @@ class _Row extends StatelessWidget {
     required this.empty,
     required this.name,
     required this.trailing,
+    this.icon = '',
   });
 
   final bool selected;
   final String initial;
   final bool empty;
   final String name;
+  final String icon;
   final Widget trailing;
 
   @override
@@ -268,7 +284,7 @@ class _Row extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
       child: Row(
         children: [
-          AgentInitial(initial, empty: empty),
+          AgentInitial(initial, empty: empty, icon: icon),
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -281,10 +297,16 @@ class _Row extends StatelessWidget {
 }
 
 class AgentInitial extends StatelessWidget {
-  const AgentInitial(this.initial, {super.key, this.empty = false});
+  const AgentInitial(
+    this.initial, {
+    super.key,
+    this.empty = false,
+    this.icon = '',
+  });
 
   final String initial;
   final bool empty;
+  final String icon;
 
   @override
   Widget build(BuildContext context) {
@@ -298,14 +320,16 @@ class AgentInitial extends StatelessWidget {
         borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
         border: empty ? Border.all(color: ws.borderStrong) : null,
       ),
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: empty ? ws.textFaint : ws.onAccent,
-          fontSize: WsMetrics.fsSmall,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      child: icon.isEmpty
+          ? Text(
+              initial,
+              style: TextStyle(
+                color: empty ? ws.textFaint : ws.onAccent,
+                fontSize: WsMetrics.fsSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : PageIcon(icon, size: WsMetrics.fsSmall),
     );
   }
 }

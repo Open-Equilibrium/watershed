@@ -20,10 +20,7 @@ Future<void> renameArea(
   WorkspaceState state,
   BridgeArea area,
 ) async {
-  final name = await showDialog<String>(
-    context: context,
-    builder: (_) => _RenameArea(name: area.name),
-  );
+  final name = await _askName(context, 'Rename area', area.name);
   if (name == null || name.trim().isEmpty || name == area.name) return;
   try {
     await state.renameArea(area.id, name.trim());
@@ -32,16 +29,41 @@ Future<void> renameArea(
   }
 }
 
-class _RenameArea extends StatefulWidget {
-  const _RenameArea({required this.name});
+Future<void> renamePage(
+  BuildContext context,
+  WorkspaceState state,
+  BridgePage page,
+) async {
+  final title = await _askName(context, 'Rename page', page.title);
+  if (title == null || title.trim().isEmpty || title == page.title) return;
+  try {
+    await state.rename(page.id, title.trim());
+  } on Object catch (_) {
+    if (state.areaOfPage(page.id) case final area?) {
+      try {
+        await state.readPages(area);
+      } on Object catch (_) {}
+    }
+  }
+}
 
+Future<String?> _askName(BuildContext context, String heading, String name) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _RenameName(heading: heading, name: name),
+    );
+
+class _RenameName extends StatefulWidget {
+  const _RenameName({required this.heading, required this.name});
+
+  final String heading;
   final String name;
 
   @override
-  State<_RenameArea> createState() => _RenameAreaState();
+  State<_RenameName> createState() => _RenameNameState();
 }
 
-class _RenameAreaState extends State<_RenameArea> {
+class _RenameNameState extends State<_RenameName> {
   late final _name = TextEditingController(
     text: widget.name,
   )..selection = TextSelection(baseOffset: 0, extentOffset: widget.name.length);
@@ -56,13 +78,13 @@ class _RenameAreaState extends State<_RenameArea> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: 'Rename area',
+    title: widget.heading,
     actions: [
       PrimaryButton(label: 'Rename', shortcut: '⏎', onPressed: _rename),
     ],
     children: [
       TextField(
-        key: const Key('area name'),
+        key: const Key('rename name'),
         controller: _name,
         autofocus: true,
         onSubmitted: (_) => _rename(),

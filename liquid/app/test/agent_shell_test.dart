@@ -19,6 +19,7 @@ import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -168,6 +169,94 @@ void main() {
     await tap(tester, find.text('Submit message'));
     expectOne(find.text('No model is available.'));
     expect(composerText(tester), 'Hello agent');
+  });
+
+  testWidgets('Submit stays disabled while a new thread attaches, so a second '
+      'start cannot begin, and the thread takes the next message', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    project.session = FakeSession(id: 'thread-3');
+    final subscribe = Completer<void>();
+    project.session.gates['subscribe'] = subscribe;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    await typeInComposer(tester, 'Follow up');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<PrimaryButton>(
+            find.ancestor(
+              of: find.text('Submit message'),
+              matching: find.byType(PrimaryButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      project.calls.where((call) => call.startsWith('start ')),
+      hasLength(1),
+    );
+
+    subscribe.complete();
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.calls.where((call) => call.startsWith('send ')), [
+      'send Follow up',
+    ]);
+  });
+
+  testWidgets('an open thread’s Submit sends while a new thread attaches', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    final attaching = Completer<void>();
+    project.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+
+    project.session = FakeSession(id: 'thread-1');
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    await tap(tester, find.text('Submit message'));
+    expect(project.session.calls.where((call) => call.startsWith('send ')), [
+      'send Follow up',
+    ]);
+    attaching.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('text typed into the start composer while a new thread attaches '
+      'moves into that thread’s draft', (tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    final attaching = Completer<void>();
+    project.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    await typeInComposer(tester, 'Follow up');
+
+    attaching.complete();
+    await tester.pumpAndSettle();
+    expect(state.threadId.value, 'thread-3');
+    expect(composerText(tester), 'Follow up');
   });
 
   testWidgets('a queued message that starts while it is edited is sent as a '
@@ -447,6 +536,16 @@ void main() {
     expectOne(find.byType(IssuesPage));
     await tap(tester, find.byTooltip('Close'));
     expectNone(find.byType(IssuesPage));
+    expectOne(find.byType(ChatView));
+  });
+
+  testWidgets('a side page is left by Escape', (tester) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('sidebar usage')));
+    expectOne(find.byType(UsagePage));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(UsagePage));
     expectOne(find.byType(ChatView));
   });
 

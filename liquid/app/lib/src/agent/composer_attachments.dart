@@ -78,6 +78,7 @@ class ComposerAttachments extends ChangeNotifier {
   final List<ComposerAttachment> _items = [];
   final Map<int, Uint8List> _bytes = {};
   var _keys = 0;
+  var _adding = 0;
   var _closed = false;
 
   @override
@@ -101,12 +102,22 @@ class ComposerAttachments extends ChangeNotifier {
 
   bool get canSend => !uploading && !failed;
 
+  bool get idle => _items.isEmpty && _adding == 0;
+
   bool elsewhere(String? address) =>
       _items.any((item) => item.address != address);
 
-  Future<List<String>> add(List<MediaSource> sources, String? address) async {
+  Future<List<String>> add(Future<List<MediaSource>> sources, String? address) {
+    _adding++;
+    return _add(sources, address).whenComplete(() => _adding--);
+  }
+
+  Future<List<String>> _add(
+    Future<List<MediaSource>> sources,
+    String? address,
+  ) async {
     final refused = <String>[];
-    for (final source in sources) {
+    for (final source in await sources) {
       final mimeType = _mimeTypeOf(source.name);
       final kind = _imageTypes.contains(mimeType)
           ? BridgeAttachmentKind.image
@@ -155,9 +166,9 @@ class ComposerAttachments extends ChangeNotifier {
     }
   }
 
-  void clear() {
-    _items.clear();
-    _bytes.clear();
+  void forget(List<BridgeAttachment> sent) {
+    final ids = {for (final attachment in sent) attachment.id};
+    _items.removeWhere((item) => ids.contains(item.uploaded?.id));
     notifyListeners();
   }
 

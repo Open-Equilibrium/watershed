@@ -67,7 +67,7 @@ M2 delivers Meta-Harness as a **self-contained, host-scoped headless control pla
 - Moving a thread whose host is offline, through the account's sync (ADR-0284, ADR-0289); until then T3 Code's handoff moves a thread only while both hosts answer (ADR-0350).
 - Left from the Meta-Harness review gate: uninstall on Windows when the installation and the temporary folder lie on different volumes; a child that starts its own session escaping T3's process group at stop and the `flow acp` probe's at timeout; install and uninstall running at once on one prefix; a Windows contract check that the ACP agent ends with the service.
 - API/protocol surface for Liquid and BYOA: session registry, live event and transcript streams, artifact/log/handoff queries, config read/write proposals, agent schedule/trigger control, answers to a harness's own approvals and questions, revert.
-- Central configuration for Flow Agent, which receives only its global authority and explicit Flows rather than a project-local config layer; device-local Runtime bindings remain owned by the execution host. Liquid edits the configuration across devices after sync and approved mockups.
+- Central configuration for Flow Agent, which receives only its global authority and explicit Flows rather than a project-local config layer; device-local Runtime bindings remain owned by the execution host.
 - Control plane: session registry, routing, task state, attention state and agent schedule/trigger skeleton.
 - Reference scenario for schedules: a scheduled agent keeps a news feed as a database page in Liquid and changes it only with the approval its Workspace Role requires, as `disler/pi-durable-news-agent` does with its own app.
 - Orchestration tools for agents: T3 Code's own, across hosts through its peer links (ADR-0253, ADR-0288, [V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration)): an agent starts, messages, reads, steers and stops subagents of any harness and model, on other agent hosts too, and hosts link through the Liquid account (ADR-0285).
@@ -88,6 +88,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
+- Liquid edits each agent's memory, and sends every configuration change to all linked hosts (ADR-0358).
 
 #### M3a — Local Workspace foundation
 

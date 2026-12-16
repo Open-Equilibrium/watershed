@@ -189,8 +189,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   void _titleChanged() {
-    if (_titleFocus.hasFocus) return;
     final title = _page?.title ?? '';
+    if (_titleFocus.hasFocus && _title.composing) return;
     if (_title.controller.text != title) _title.show(title);
   }
 

@@ -35,6 +35,8 @@ class StoredName {
     write();
   }
 
+  bool get composing => !_controller.value.composing.isCollapsed;
+
   void write() {
     final name = _controller.text;
     if (name == _named) return;

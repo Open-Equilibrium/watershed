@@ -6,24 +6,56 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 
 import '../controls.dart';
+import '../workspace/page_icon.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-Future<void> showRenameAgent(BuildContext context, AgentsState agents) async {
-  final name = agents.open.value?.name;
-  if (name == null) return;
-  final chosen = await showDialog<String>(
+Future<void> showRenameAgent(
+  BuildContext context,
+  AgentsState agents, [
+  HostAgent? target,
+]) async {
+  final hosted = target ?? agents.open.value;
+  if (hosted == null) return;
+  final name = hosted.agent.title;
+  final typed = await showDialog<String>(
     context: context,
     builder: (_) => _TextDialog(
       title: 'Rename agent',
       action: 'Rename',
       initial: name,
-      hint: 'Lowercase letters, digits and dashes.',
+      hint: 'Up to 40 characters.',
     ),
   );
-  if (chosen != null && chosen != name) await agents.rename(chosen);
+  final chosen = typed?.trim();
+  if (chosen != null && chosen.isNotEmpty && chosen != name) {
+    await agents.renameOf(hosted, chosen);
+  }
+}
+
+Future<void> showAgentIcon(
+  BuildContext context,
+  AgentsState agents,
+  HostAgent hosted,
+) async {
+  final icon = await showDialog<String>(
+    context: context,
+    builder: (dialog) => Dialog(
+      child: SizedBox(
+        width: 340,
+        height: 420,
+        child: IconPicker(
+          icon: hosted.agent.icon,
+          onIcon: (icon) => Navigator.of(dialog).pop(icon),
+        ),
+      ),
+    ),
+  );
+  if (icon != null && icon != hosted.agent.icon) {
+    await agents.setIconOf(hosted, icon);
+  }
 }
 
 Future<void> showEditInstructions(

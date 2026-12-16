@@ -150,7 +150,12 @@ class _SessionCardState extends State<SessionCard> {
     final hasBranch =
         shown.shows(CardItem.branch) && (status != null || problem != null);
     final hasPull = shown.shows(CardItem.branch) && status != null;
-    final hasGit = shown.shows(CardItem.gitActions) && status != null;
+    final noProject =
+        state.sessionRoot != null && state.isNoProjectRoot(state.sessionRoot!);
+    final hasGit =
+        shown.shows(CardItem.gitActions) &&
+        status != null &&
+        (status.repository || !noProject);
     final hasChanges =
         shown.shows(CardItem.changes) && (status?.repository ?? false);
     final servers = shown.shows(CardItem.servers)

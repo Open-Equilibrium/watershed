@@ -1,0 +1,105 @@
+import 'package:flutter/widgets.dart';
+
+import '../agent/composer_attachments.dart';
+import '../text.dart';
+
+typedef DraftKey = ({String? environment, String? thread, bool newAgent});
+
+const DraftKey startDraft = (environment: null, thread: null, newAgent: false);
+const DraftKey newAgentDraft = (
+  environment: null,
+  thread: null,
+  newAgent: true,
+);
+
+class ComposerDrafts extends ChangeNotifier {
+  ComposerDrafts({required this.upload, required this.discard});
+
+  final AttachmentUpload upload;
+  final AttachmentDiscard discard;
+  var _composer = TextEditingController();
+  final _stored = <DraftKey, TextEditingValue>{};
+  final _storedFiles = <DraftKey, ComposerAttachments>{};
+  var _key = startDraft;
+  late var _files = _newFiles();
+
+  TextEditingController get composer => _composer;
+
+  ComposerAttachments get attachments => _files;
+
+  DraftKey get key => _key;
+
+  void moveTo(DraftKey next) {
+    if (next == _key) return;
+    _keep(_key, _composer.value);
+    _keepFiles(_key, _files);
+    _key = next;
+    _files = _storedFiles.remove(next) ?? _newFiles();
+    _composer = adoptController(
+      _composer,
+      create: (_) => TextEditingController.fromValue(
+        _stored.remove(next) ?? TextEditingValue.empty,
+      ),
+    );
+    notifyListeners();
+  }
+
+  ComposerAttachments _newFiles() =>
+      ComposerAttachments(upload: upload, discard: discard);
+
+  void _keepFiles(DraftKey target, ComposerAttachments files) {
+    if (files.idle) {
+      _storedFiles.remove(target);
+    } else {
+      _storedFiles[target] = files;
+    }
+  }
+
+  void merge(DraftKey target, String draft) {
+    if (target == _key) {
+      _write(_merged(_composer.value, draft));
+    } else {
+      _keep(target, _merged(_stored[target] ?? TextEditingValue.empty, draft));
+    }
+  }
+
+  void write(TextEditingValue value) => _write(value);
+
+  void carryFrom(DraftKey from) {
+    final typed = _stored.remove(from);
+    if (typed != null) merge(_key, typed.text);
+  }
+
+  VoidCallback takeSent() {
+    final target = _key;
+    final sent = _composer.text;
+    _write(TextEditingValue.empty);
+    return () => merge(target, sent);
+  }
+
+  void _keep(DraftKey target, TextEditingValue value) {
+    if (value.text.isEmpty) {
+      _stored.remove(target);
+    } else {
+      _stored[target] = value;
+    }
+  }
+
+  void _write(TextEditingValue value) {
+    if (!writeText(_composer, value)) return;
+    notifyListeners();
+  }
+
+  TextEditingValue _merged(TextEditingValue typed, String draft) {
+    final bare = typed.text.trim();
+    final text = bare.isEmpty
+        ? draft
+        : bare == draft.trim()
+        ? typed.text
+        : '$draft\n\n${typed.text}';
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}

@@ -12,9 +12,9 @@ import '../rust/api/git.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import '../rust/api/session.dart';
-import '../rust/api/skills.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
+import 'composer_drafts.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
@@ -42,26 +42,16 @@ enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
-  const Notice(
-    this.level,
-    this.text,
-    this.at, {
-    this.undo,
-    this.open,
-    this.review,
-  });
+  const Notice(this.level, this.text, this.at, {this.undo, this.open});
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
   final VoidCallback? open;
-  final VoidCallback? review;
 }
 
 const noticeLimit = 50;
-
-typedef SkillsOffer = (BridgeSkillsOffer, Future<void> Function());
 
 @immutable
 class HostThread {
@@ -92,9 +82,21 @@ class SessionState {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
+    agents.composing.addListener(_syncDraftKey);
   }
 
-  final _agents = AgentHostSet();
+  late final composerDrafts = ComposerDrafts(
+    upload: uploadAttachment,
+    discard: discardAttachment,
+  );
+
+  DraftKey? _threadDraft;
+
+  void _syncDraftKey() => composerDrafts.moveTo(
+    agents.composing.value ? newAgentDraft : _threadDraft ?? startDraft,
+  );
+
+  late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
 
   late final agents = AgentsState(this);
 
@@ -194,7 +196,6 @@ class SessionState {
   final mention = ValueNotifier<String?>(null);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
-  final skillsOffer = ValueNotifier<SkillsOffer?>(null);
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
@@ -220,6 +221,7 @@ class SessionState {
   final _archived = StreamController<String>.broadcast(sync: true);
   Stream<String> get threadArchived => _archived.stream;
   final threadStarted = ValueNotifier<String?>(null);
+  final startingThread = ValueNotifier(false);
   final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
@@ -264,16 +266,8 @@ class SessionState {
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
-    VoidCallback? review,
   }) {
-    final next = Notice(
-      level,
-      text,
-      DateTime.now(),
-      undo: undo,
-      open: open,
-      review: review,
-    );
+    final next = Notice(level, text, DateTime.now(), undo: undo, open: open);
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
@@ -309,15 +303,6 @@ class SessionState {
   void restoreAnnotations(String? thread, List<BridgePreviewAnnotation> back) =>
       _setPending(thread, [...back, ...?_pending[thread]]);
 
-  void hideSkillsNotice() {
-    if (notice.value?.review == null) return;
-    notice.value = null;
-    notices.value = [
-      for (final item in notices.value)
-        if (item.review == null) item,
-    ];
-  }
-
   void clearNotices() {
     notice.value = null;
     notices.value = const [];
@@ -326,6 +311,7 @@ class SessionState {
   int _applied = 0;
   int _confirmed = 0;
   int _turnReads = 0;
+  int _titleReads = 0;
   int _reloads = 0;
   List<BridgeEvent>? _held;
 
@@ -334,7 +320,7 @@ class SessionState {
   Future<void> dispose() async {
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
-    await _detach();
+    _detach();
     git.value.dispose();
     _agents.closeAll();
   }

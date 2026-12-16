@@ -11,7 +11,12 @@ final _mentionQuery = RegExp(r'^([@$/])(\S*)$');
 
 enum MentionKind { agent, instance, file, skill, command }
 
-typedef MentionChoice = ({String name, String detail, MentionKind kind});
+typedef MentionChoice = ({
+  String name,
+  String? label,
+  String detail,
+  MentionKind kind,
+});
 
 ({String trigger, String query})? mentionOf(TextEditingValue value) {
   final match = _mentionQuery.firstMatch(value.text);
@@ -36,11 +41,14 @@ List<MentionChoice> mentionChoices(
   final wanted = query.toLowerCase();
   return [
     for (final agent in agents)
-      if (agent.name.toLowerCase().contains(wanted)) agent,
+      if (agent.name.toLowerCase().contains(wanted) ||
+          (agent.label ?? '').toLowerCase().contains(wanted))
+        agent,
     for (final instance in running)
       if (instance.name.toLowerCase().contains(wanted))
         (
           name: instance.name,
+          label: null,
           detail: instance.phase,
           kind: MentionKind.instance,
         ),
@@ -65,7 +73,7 @@ class MentionMenu extends StatelessWidget {
     for (final (index, choice) in choices.indexed) ...[
       if (index == 0 || choices[index - 1].kind != choice.kind)
         const MenuHeading(''),
-      MenuRow(label: choice.name),
+      MenuRow(label: choice.label ?? choice.name),
     ],
   ]);
 
@@ -93,7 +101,9 @@ class MentionMenu extends StatelessWidget {
       final choice = choices[index];
       return MenuRow.custom(
         leading: switch (choice.kind) {
-          MentionKind.agent => AgentInitial(choice.name[0].toUpperCase()),
+          MentionKind.agent => AgentInitial(
+            (choice.label ?? choice.name).characters.first.toUpperCase(),
+          ),
           MentionKind.instance => Icon(
             LucideIcons.loader,
             size: WsMetrics.iconMd,
@@ -116,7 +126,7 @@ class MentionMenu extends StatelessWidget {
           ),
         },
         child: Text(
-          choice.name,
+          choice.label ?? choice.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: choice.kind == MentionKind.agent ? null : monoStyle(context),

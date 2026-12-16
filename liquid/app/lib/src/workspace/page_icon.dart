@@ -273,7 +273,7 @@ class TitleIconButton extends StatefulWidget {
     this.size = WsMetrics.fsDisplay,
   });
 
-  final WorkspaceState state;
+  final WorkspaceState? state;
   final String icon;
   final bool shown;
   final Future<void> Function(String icon) onIcon;
@@ -357,12 +357,12 @@ class _TitleIconButtonState extends State<TitleIconButton> {
 class IconPicker extends StatefulWidget {
   const IconPicker({
     super.key,
-    required this.state,
+    this.state,
     required this.icon,
     required this.onIcon,
   });
 
-  final WorkspaceState state;
+  final WorkspaceState? state;
   final String icon;
   final ValueChanged<String> onIcon;
 
@@ -383,8 +383,10 @@ class _IconPickerState extends State<IconPicker> {
   }
 
   Future<void> _readRecent() async {
+    final state = widget.state;
+    if (state == null) return;
     try {
-      final kept = await widget.state.workspace.remembered(key: _recentKey);
+      final kept = await state.workspace.remembered(key: _recentKey);
       if (!mounted || kept == null || kept.isEmpty) return;
       setState(() => _recent = kept.split(' '));
     } on Object {
@@ -394,11 +396,14 @@ class _IconPickerState extends State<IconPicker> {
 
   void _pick(String icon) {
     final recent = [icon, ..._recent.where((kept) => kept != icon)].take(9);
-    unawaited(
-      widget.state.workspace
-          .remember(key: _recentKey, value: recent.join(' '))
-          .then((_) {}, onError: (Object _) {}),
-    );
+    final state = widget.state;
+    if (state != null) {
+      unawaited(
+        state.workspace
+            .remember(key: _recentKey, value: recent.join(' '))
+            .then((_) {}, onError: (Object _) {}),
+      );
+    }
     widget.onIcon(icon);
   }
 

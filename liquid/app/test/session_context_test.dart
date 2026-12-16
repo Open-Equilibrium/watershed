@@ -36,6 +36,7 @@ BridgeReviewComment reviewOf(String text) => BridgeReviewComment(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeAgentHost project;
   late SessionState state;
 

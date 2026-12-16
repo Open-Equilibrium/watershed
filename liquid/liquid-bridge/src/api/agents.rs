@@ -1,6 +1,6 @@
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, Mention, NewAgent, NewRoutine, Permissions, Schedule,
-    ScheduleKind, visible, visible_name,
+    ScheduleKind, from_visible, visible, visible_name,
 };
 
 use crate::api::details::{BridgeAutomation, BridgeSchedule, BridgeScheduleKind};
@@ -12,6 +12,8 @@ use crate::threads;
 pub struct BridgeAgent {
     pub id: String,
     pub name: String,
+    pub title: String,
+    pub icon: String,
     pub named: bool,
     pub root: String,
     pub model: BridgeModelChoice,
@@ -48,6 +50,7 @@ pub struct BridgeAgentChange {
 pub struct BridgeMention {
     pub agent: String,
     pub name: String,
+    pub title: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -108,13 +111,15 @@ impl AgentHost {
         &self,
         name: String,
         rename: Option<String>,
+        icon: Option<String>,
         model: Option<BridgeModelChoice>,
         permissions: Option<BridgePermissions>,
     ) -> Result<BridgeAgent, String> {
+        let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
         run(self
             .host
-            .agent_update(&name, rename, model, permissions.map(permissions_of)))
+            .agent_update(&name, rename, icon, model, permissions.map(permissions_of)))
         .map(agent)
     }
 
@@ -187,6 +192,8 @@ impl AgentHost {
 fn agent(agent: Agent) -> BridgeAgent {
     BridgeAgent {
         name: visible_name(&agent.name),
+        title: visible_name(&agent.title),
+        icon: agent.icon,
         named: agent.named,
         model: convert::model_choice(&agent.model),
         permissions: match agent.permissions {
@@ -231,6 +238,7 @@ fn mention(mention: Mention) -> BridgeMention {
     BridgeMention {
         agent: mention.agent,
         name: visible_name(&mention.name),
+        title: visible_name(&mention.title),
         thread: mention.thread,
         message: mention.message,
         text: visible(&mention.text),

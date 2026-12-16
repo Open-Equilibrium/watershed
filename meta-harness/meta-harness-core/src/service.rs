@@ -30,7 +30,7 @@ use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
 use crate::util::IDLE;
-use crate::{AcpAgent, Host, HostConfig, Project, Thread, Watch};
+use crate::{AcpAgent, AgentEvent, Host, HostConfig, Project, Thread, ThreadEvent, Watch};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
 pub const CONNECTION_FILE: &str = "connection.json";
@@ -48,6 +48,7 @@ const REQUESTS: usize = 256;
 const REFUSED_CALL: &str = "This client may not make that call.";
 
 const REVOKED: usize = 64;
+const ANNOUNCED: usize = 64;
 
 pub fn default_home() -> Result<PathBuf, String> {
     match std::env::var_os("META_HARNESS_HOME") {
@@ -88,6 +89,7 @@ struct Shared {
     stopping: tokio::sync::watch::Receiver<bool>,
     _lock: std::fs::File,
     revoked: tokio::sync::broadcast::Sender<String>,
+    announced: tokio::sync::broadcast::Sender<()>,
     name: String,
     remote_bind: Option<Vec<IpAddr>>,
     remote: std::sync::Mutex<listener::Remote>,
@@ -152,6 +154,7 @@ impl Service {
         )?;
         let (stopping, stopped) = tokio::sync::watch::channel(false);
         let (revoked, _) = tokio::sync::broadcast::channel(REVOKED);
+        let (announced, _) = tokio::sync::broadcast::channel(ANNOUNCED);
         let shared = Arc::new(Shared {
             host: host.clone(),
             home: config.home.clone(),
@@ -163,6 +166,7 @@ impl Service {
             stopping: stopped,
             _lock: lock,
             revoked,
+            announced,
             name,
             remote_bind,
             remote: std::sync::Mutex::new(listener::Remote::default()),
@@ -460,6 +464,37 @@ pub(crate) async fn answer(
 
 fn to(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+pub(super) fn thread_items(
+    events: mpsc::Receiver<ThreadEvent>,
+    changed: tokio::sync::broadcast::Receiver<()>,
+) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
+    unfold((events, changed), |(mut events, mut changed)| async move {
+        tokio::select! {
+            event = events.recv() => Some((to(event?), (events, changed))),
+            announced = changed.recv() => match announced {
+                Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let event = ThreadEvent { sequence: 0, event: AgentEvent::AgentChanged };
+                    Some((to(event), (events, changed)))
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => None,
+            },
+        }
+    })
+}
+
+pub(super) fn agent_announcement_items(
+    changed: tokio::sync::broadcast::Receiver<()>,
+) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
+    unfold(changed, |mut changed| async move {
+        match changed.recv().await {
+            Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                Some((Ok(Value::Null), changed))
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => None,
+        }
+    })
 }
 
 fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
@@ -819,10 +854,12 @@ impl Session {
             Stream::Subscribe { root, id: thread } => {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
-                let items = unfold(events, |mut events| async move {
-                    Some((to(events.recv().await?), events))
-                });
+                let items = thread_items(events, self.shared.announced.subscribe());
                 answer(out, id, to(snapshot)?, items).await;
+            }
+            Stream::AgentAnnouncements => {
+                let items = agent_announcement_items(self.shared.announced.subscribe());
+                answer(out, id, Value::Null, items).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

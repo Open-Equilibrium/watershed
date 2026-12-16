@@ -7,59 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `approve_with`, `changes_names`, `current`, `front_matter`, `is_ours`, `liq_path`, `number_of`, `offer_with`, `ours`, `pending_ours`, `skills`, `withdraw`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `changes_names`, `current`, `front_matter`, `install_with`, `is_ours`, `liq_path`, `ours`, `pending_ours`, `skills`
 
-Future<BridgeSkillsOffer?> liquidSkillsOffer() =>
-    RustLib.instance.api.crateApiSkillsLiquidSkillsOffer();
-
-Future<void> liquidSkillsApprove({required PlatformInt64 number}) =>
-    RustLib.instance.api.crateApiSkillsLiquidSkillsApprove(number: number);
-
-class BridgeSkill {
-  final String name;
-  final String description;
-  final String content;
-
-  const BridgeSkill({
-    required this.name,
-    required this.description,
-    required this.content,
-  });
-
-  @override
-  int get hashCode => name.hashCode ^ description.hashCode ^ content.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSkill &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          description == other.description &&
-          content == other.content;
-}
-
-class BridgeSkillsOffer {
-  final PlatformInt64 number;
-  final String summary;
-  final List<BridgeSkill> skills;
-
-  const BridgeSkillsOffer({
-    required this.number,
-    required this.summary,
-    required this.skills,
-  });
-
-  @override
-  int get hashCode => number.hashCode ^ summary.hashCode ^ skills.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSkillsOffer &&
-          runtimeType == other.runtimeType &&
-          number == other.number &&
-          summary == other.summary &&
-          skills == other.skills;
-}
+Future<void> liquidSkillsInstall() =>
+    RustLib.instance.api.crateApiSkillsLiquidSkillsInstall();

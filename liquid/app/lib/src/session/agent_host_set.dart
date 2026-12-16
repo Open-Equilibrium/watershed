@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
+import '../rust/api/events.dart';
 import 'backend.dart';
 
 class AgentHostSet {
+  AgentHostSet(this._announced);
+
+  final void Function() _announced;
   final _hosts = <String?, HostBackend>{};
+  final _announcements = <String?, StreamSubscription<BridgeEvent>>{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
 
@@ -31,8 +38,11 @@ class AgentHostSet {
   Iterable<MapEntry<String?, String>> get names => _names.entries;
 
   void put(String? address, HostBackend host, String? machine) {
-    _hosts.remove(address)?.close();
+    _drop(address);
     _hosts[address] = host;
+    _announcements[address] = host.agentAnnouncements().listen(
+      (_) => _announced(),
+    );
     if (machine == null) {
       _machines.remove(address);
     } else {
@@ -40,13 +50,17 @@ class AgentHostSet {
     }
   }
 
-  void close(String? address) => _hosts.remove(address)?.close();
+  void close(String? address) => _drop(address);
 
   void closeAll() {
-    for (final host in _hosts.values) {
-      host.close();
+    for (final address in _hosts.keys.toList()) {
+      _drop(address);
     }
-    _hosts.clear();
+  }
+
+  void _drop(String? address) {
+    _announcements.remove(address)?.cancel();
+    _hosts.remove(address)?.close();
   }
 
   void setProblem(String? address, String? problem) {

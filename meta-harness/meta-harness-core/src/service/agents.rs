@@ -87,6 +87,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(listed)
         }
         AgentsCall::Create(new) => {
+            configured(shared, &new.model).await?;
             let thread = crate::t3::fresh_id("thread");
             let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             if let Err(error) = current(shared, &agent).await {
@@ -97,6 +98,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(error);
             }
             shared.agents.start(shared, &agent.id);
+            announce(shared);
             to(agent)
         }
         AgentsCall::Remove(name) => remove_agent(shared, &name).await,
@@ -117,6 +119,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 .into_iter()
                 .find(|task| task["id"] == added.id.as_str());
             absorb(shared, &agent, |seen| seen.routines.extend(task))?;
+            announce(shared);
             to(added)
         }
         AgentsCall::RemoveRoutine { name, id } => {
@@ -137,14 +140,16 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             absorb(shared, &agent, |seen| {
                 seen.routines.retain(|task| task["id"] != id.as_str());
             })?;
+            announce(shared);
             to(())
         }
         AgentsCall::Update {
             name,
             rename,
+            icon,
             model,
             permissions,
-        } => update_agent(shared, &name, rename, model, permissions).await,
+        } => update_agent(shared, &name, rename, icon, model, permissions).await,
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
             let agent = named(shared, &name)?;
@@ -158,11 +163,13 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Undo { name, change } => {
             let agent = named(shared, &name)?;
             undo(shared, &agent, change).await?;
+            announce(shared);
             to(())
         }
         AgentsCall::Apply { name, change } => {
             let agent = named(shared, &name)?;
             apply(shared, &agent, change).await?;
+            announce(shared);
             to(())
         }
         AgentsCall::Mention {
@@ -189,6 +196,7 @@ async fn remove_agent(shared: &Shared, name: &str) -> Result<Value, String> {
     }
     agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
+    announce(shared);
     to(agent.memory)
 }
 
@@ -196,12 +204,26 @@ async fn update_agent(
     shared: &Shared,
     name: &str,
     rename: Option<String>,
+    icon: Option<String>,
     model: Option<crate::ModelChoice>,
     permissions: Option<crate::Permissions>,
 ) -> Result<Value, String> {
     let agent = named(shared, name)?;
+    if let Some(rename) = &rename {
+        agents::check_title(rename)?;
+    }
+    if let Some(icon) = &icon {
+        agents::check_icon(icon)?;
+    }
+    if let Some(model) = &model {
+        configured(shared, model).await?;
+    }
+    let changed = rename.is_some() || icon.is_some() || model.is_some() || permissions.is_some();
     if let Some(rename) = rename {
         rename_to(shared, &agent, &rename).await?;
+    }
+    if let Some(icon) = icon {
+        agents::set_icon(&shared.store.db(), &agent.id, &icon)?;
     }
     if model.is_some() || permissions.is_some() {
         let model = model.unwrap_or_else(|| agent.model.clone());
@@ -218,6 +240,9 @@ async fn update_agent(
                 task["runtimeMode"] = json!(permissions.mode());
             }
         })?;
+    }
+    if changed {
+        announce(shared);
     }
     to(named(shared, &agent.id)?)
 }
@@ -300,6 +325,10 @@ pub(super) async fn adopt(
     if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
         return Err("This thread already has an agent.".to_owned());
     }
+    if carry.named && !carry.title.is_empty() {
+        agents::check_title(&carry.title)?;
+    }
+    agents::check_icon(&carry.icon)?;
     let permissions = carry.permissions.min(caller.permissions());
     let name = if carry.named {
         Some(agents::free_name(
@@ -327,6 +356,7 @@ pub(super) async fn adopt(
     match place(shared, thread, &agent, carry, permissions, &mut routines).await {
         Ok(()) => {
             shared.agents.start(shared, &agent.id);
+            announce(shared);
             Ok(())
         }
         Err(error) => {
@@ -349,8 +379,18 @@ async fn place(
     permissions: Permissions,
     routines: &mut Vec<Value>,
 ) -> Result<(), String> {
+    if carry.named && !carry.title.is_empty() {
+        agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
+    }
+    agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
     let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
     blocking(move || agents::unpack(&memory, &files)).await?;
+    if carry.named && !carry.title.is_empty() {
+        let text = agents::instructions(agent)?;
+        if agents::heading(&text).is_some_and(|heading| heading != carry.title.as_str()) {
+            agents::write_instructions(agent, &agents::with_heading(&text, &carry.title))?;
+        }
+    }
     for routine in &carry.routines {
         let copy = agents::adopted_routine(routine, permissions);
         routines.push(thread.save_routine(&copy, false).await?);
@@ -364,7 +404,9 @@ async fn place(
             fresh: false,
         },
     )?;
-    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    let adopted = agents::get(&shared.store.db(), &shared.home, &agent.id)?
+        .ok_or("The adopted agent is missing.")?;
+    let opening = agents::opening(&adopted, &agents::instructions(&adopted)?, None);
     thread
         .send_once(
             &agents::message_id(&agent.id, agent.generation),
@@ -406,6 +448,7 @@ pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), S
     }
     agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
+    announce(shared);
     Ok(())
 }
 
@@ -428,6 +471,21 @@ fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
         .ok_or_else(|| format!("No agent is named {name}."))
 }
 
+async fn configured(shared: &Shared, model: &crate::ModelChoice) -> Result<(), String> {
+    let known = shared.host.providers().await?.iter().any(|provider| {
+        provider.instance == model.instance
+            && provider.models.iter().any(|known| known.id == model.model)
+    });
+    if known {
+        Ok(())
+    } else {
+        Err(format!(
+            "The host does not configure the model {} of {}.",
+            model.model, model.instance
+        ))
+    }
+}
+
 fn absorb(
     shared: &Shared,
     agent: &Agent,
@@ -442,7 +500,7 @@ fn absorb(
 }
 
 async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), String> {
-    agents::rename(&shared.store.db(), &shared.home, &agent.id, name)?;
+    agents::rename(&shared.store.db(), &agent.id, name)?;
     let text = agents::with_heading(&agents::instructions(agent)?, name);
     agents::write_instructions(agent, &text)?;
     absorb(shared, agent, |seen| {
@@ -456,15 +514,17 @@ async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), Str
 
 async fn set_instructions(shared: &Shared, agent: &Agent, text: &str) -> Result<(), String> {
     if let Some(name) = agents::heading(text)
-        && name != agent.name
+        && name != agent.title
     {
-        agents::rename(&shared.store.db(), &shared.home, &agent.id, name)?;
+        agents::rename(&shared.store.db(), &agent.id, name)?;
         if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
             thread.set_title(name).await?;
         }
     }
     agents::write_instructions(agent, text)?;
-    absorb(shared, agent, |seen| seen.instructions = text.to_owned())
+    absorb(shared, agent, |seen| seen.instructions = text.to_owned())?;
+    announce(shared);
+    Ok(())
 }
 
 async fn undo(shared: &Shared, agent: &Agent, id: i64) -> Result<(), String> {
@@ -585,6 +645,10 @@ async fn restore(
     Ok(())
 }
 
+fn announce(shared: &Shared) {
+    let _ = shared.announced.send(());
+}
+
 async fn existing(shared: &Shared, root: &str, id: &str) -> Result<Option<Thread>, String> {
     let project = shared.host.project(Path::new(root)).await?;
     if project.is_listed(id).await? {
@@ -615,7 +679,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
                     outgoing: Default::default(),
                 },
-                agent.name.clone(),
+                agent.title.clone(),
             )
             .await?;
     }
@@ -653,7 +717,7 @@ async fn notice(
     let (held, kept): (Vec<_>, Vec<_>) = agents::differences(&seen, &now)
         .into_iter()
         .filter(|(kind, _, after)| {
-            *kind != AgentChangeKind::Name || after.as_deref() != Some(agent.name.as_str())
+            *kind != AgentChangeKind::Name || after.as_deref() != Some(agent.title.as_str())
         })
         .partition(|change| {
             routine
@@ -673,6 +737,7 @@ async fn notice(
             )?;
         }
     }
+    let changed = !held.is_empty() || !kept.is_empty();
     crate::util::lock(&shared.agents.unreverted).insert(agent.id.clone(), held.clone());
     for (kind, before, after) in held.iter().rev() {
         if *kind != AgentChangeKind::Name {
@@ -682,7 +747,7 @@ async fn notice(
     crate::util::lock(&shared.agents.unreverted).remove(&agent.id);
     for change in kept {
         if let (AgentChangeKind::Name, Some(name)) = (change.0, &change.2) {
-            if agents::rename(&shared.store.db(), &shared.home, &agent.id, name).is_err() {
+            if agents::rename(&shared.store.db(), &agent.id, name).is_err() {
                 continue;
             }
             thread.set_title(name).await?;
@@ -695,6 +760,9 @@ async fn notice(
             false,
             change,
         )?;
+    }
+    if changed {
+        announce(shared);
     }
     agents::set_seen(&shared.store.db(), &agent.id, &baseline(now, &held))
 }
@@ -823,6 +891,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
                 .is_some_and(|agent| agent.thread == thread.id())
             {
                 agents::advance(&shared.store.db(), id, &crate::t3::fresh_id("thread"))?;
+                announce(shared);
             }
         } else if ended.is_none() && thread.ended() {
             return Err("its thread stopped updating".to_owned());

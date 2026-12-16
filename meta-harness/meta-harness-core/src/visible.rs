@@ -3,9 +3,7 @@ pub fn visible(text: &str) -> String {
 }
 
 pub fn visible_name(name: &str) -> String {
-    written_out(name, |character| {
-        character == '\n' || character == '\t' || hides(character)
-    })
+    written_out(name, hides_in_name)
 }
 
 pub fn visible_lines(text: &str) -> String {
@@ -40,7 +38,7 @@ pub fn from_visible(shown: &str) -> String {
                 let character = u32::from_str_radix(digits, 16)
                     .ok()
                     .and_then(char::from_u32)?;
-                (canonical && (character == '<' || hides(character)))
+                (canonical && (character == '<' || hides_in_name(character)))
                     .then_some((character, 4 + end))
             });
         match written {
@@ -73,6 +71,10 @@ fn push_written_out(shown: &mut String, text: &str, marked: impl Fn(char) -> boo
             shown.push(character);
         }
     }
+}
+
+fn hides_in_name(character: char) -> bool {
+    character == '\n' || character == '\t' || hides(character)
 }
 
 fn hides(character: char) -> bool {

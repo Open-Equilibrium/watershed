@@ -17,10 +17,11 @@ import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
-import 'src/agent/skills_offer.dart';
+import 'src/agent/liquid_skills.dart';
 import 'src/launch.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
+import 'src/settings/central_config.dart';
 import 'src/rust/api/skills.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
@@ -54,13 +55,7 @@ Future<void> main() async {
     projects: projects,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
-  unawaited(
-    offerLiquidSkills(
-      launch.state,
-      offer: liquidSkillsOffer,
-      approve: (offer) => liquidSkillsApprove(number: offer.number),
-    ),
-  );
+  unawaited(installLiquidSkills(launch.state, install: liquidSkillsInstall));
   final links = RustAgentHostLinks(launch.state, Platform.environment);
   unawaited(links.connect(null));
   for (final host in agentHosts.hosts) {
@@ -114,6 +109,7 @@ Future<void> main() async {
     LiquidApp(
       launch: surface,
       workspaces: workspaces,
+      centralConfig: const RustCentralConfig(),
       shortcuts: await ShortcutController.load(
         ShortcutStore(File('$settings/shortcuts.json')),
         const ChannelLiquidKeyHost(),

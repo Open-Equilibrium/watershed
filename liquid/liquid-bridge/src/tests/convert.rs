@@ -724,3 +724,19 @@ fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
         Some("## Draft")
     );
 }
+
+#[test]
+fn a_thread_title_writes_out_its_hidden_characters_for_the_header() {
+    assert_eq!(
+        convert::thread_title("Plan\u{202E}x".to_owned()),
+        "Plan<U+202E>x"
+    );
+}
+
+#[test]
+fn a_thread_title_typed_back_from_the_header_keeps_its_hidden_characters() {
+    assert_eq!(
+        convert::thread_title_input("Plan<U+202E>x".to_owned()),
+        "Plan\u{202E}x"
+    );
+}

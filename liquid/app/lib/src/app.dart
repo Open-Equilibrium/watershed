@@ -9,6 +9,7 @@ import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
+import 'settings/central_config.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -31,6 +32,7 @@ class LiquidApp extends StatefulWidget {
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
+    this.centralConfig,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
@@ -52,6 +54,8 @@ class LiquidApp extends StatefulWidget {
   final AppearanceController? appearance;
 
   final AgentHostsController? agentHosts;
+
+  final CentralConfig? centralConfig;
 
   @override
   State<LiquidApp> createState() => _LiquidAppState();
@@ -111,6 +115,7 @@ class _LiquidAppState extends State<LiquidApp> {
                     otherSettings: widget.otherSettings,
                     appearance: appearance,
                     agentHosts: widget.agentHosts,
+                    centralConfig: widget.centralConfig,
                     settings: _settings,
                   ),
           ),

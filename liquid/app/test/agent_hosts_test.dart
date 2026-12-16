@@ -297,6 +297,27 @@ void main() {
     expect(saved.map((next) => next.activeAddress), [remote, null]);
   });
 
+  testWidgets('an agent on another host that names itself updates the sidebar '
+      'while a thread on this Mac is open', (tester) async {
+    final state = SessionState(
+      FakeAgentHost()..threadList = [threadOf('local', title: 'Local session')],
+    );
+    final studio = FakeAgentHost()
+      ..hostName = 'Studio mini'
+      ..agentList = [agentOf('news-bot', named: false, thread: 'studio')];
+    await state.addHost(remote, studio);
+    await state.open('local', root: acmeRoot);
+    await pumpSessions(tester, state);
+    expectOne(find.text('New agent'));
+
+    studio.agentList = [agentOf('news-bot', title: 'Avalon', thread: 'studio')];
+    studio.announceAgentChange();
+    await tester.pumpAndSettle();
+
+    expectNone(find.text('New agent'));
+    expectOne(find.text('Avalon'));
+  });
+
   testWidgets('the sidebar lists each agent host’s sessions, marks a remote '
       'one, and opens it on its host', (tester) async {
     final state = SessionState(

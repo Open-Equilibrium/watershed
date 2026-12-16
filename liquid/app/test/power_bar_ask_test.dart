@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -22,11 +25,12 @@ void main() {
   Future<(PageKit, SessionState, FakeAgentHost)> show(
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
+    List<BridgeAgent>? agents,
   }) async {
     final kit = PageKit();
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Plan')]
-      ..agentList = [agentOf('Muse', thread: 'thread-muse')];
+      ..agentList = agents ?? [agentOf('Muse', thread: 'thread-muse')];
     host.session.current = snapshotOf(transcript: transcript);
     final session = SessionState(host);
     await session.loadStart();
@@ -97,6 +101,82 @@ void main() {
 
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(bar(), findsNothing);
+  });
+
+  testWidgets(
+    'an Ask that opens an agent thread focuses its composer after the '
+    'Power Bar closes',
+    (tester) async {
+      final (kit, _, _) = await show(tester);
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(bar(), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer')))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('a Power Bar question to an agent keeps the draft that agent has '
+      'and the Page link', (tester) async {
+    final (kit, session, _) = await show(tester);
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('composer')),
+      'Draft for Muse.',
+    );
+    await tester.pumpAndSettle();
+    await session.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
+    await tester.pumpAndSettle();
+
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(
+      composerText(tester),
+      '[Habits](liquid://page/p1) \n\nDraft for Muse.',
+    );
+  });
+
+  testWidgets('agents that share a display name are told apart by their '
+      'slugs', (tester) async {
+    final (kit, _, _) = await show(
+      tester,
+      agents: [
+        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
+      ],
+    );
+    await ask(tester, kit, '>ask avalon');
+
+    expect(inBar('Ask Avalon'), findsNWidgets(2));
+    expect(inBar('news-bot · about Habits'), findsOneWidget);
+    expect(inBar('release-bot · about Habits'), findsOneWidget);
+  });
+
+  testWidgets('an agent renamed for display is still asked by its slug', (
+    tester,
+  ) async {
+    final (kit, _, _) = await show(
+      tester,
+      agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')],
+    );
+    await ask(tester, kit, '>ask news-bot');
+
+    expect(inBar('Ask Avalon'), findsOneWidget);
+    expect(inBar('Ask Liquid AI'), findsNothing);
+    expect(inBar('news-bot · about Habits'), findsOneWidget);
   });
 
   testWidgets('a question that is part of an agent’s name stays the question', (
@@ -111,13 +191,156 @@ void main() {
   testWidgets('an agent thread that fails to open gets no draft', (
     tester,
   ) async {
-    final (kit, _, host) = await show(tester);
+    final (kit, session, host) = await show(tester);
     host.openError = 'the host is busy';
     await ask(tester, kit, '>ask mu');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(composerText(tester), isEmpty);
+    host.openError = null;
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
+  testWidgets('a Power Bar question whose agent thread does not open keeps the '
+      'bar with its text and reports the error', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.openError = 'the host is busy';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu',
+    );
+    expect(session.notice.value?.text, contains('the host is busy'));
+  });
+
+  testWidgets('dismissing the Power Bar while its agent thread opens cancels '
+      'the question, so the thread does not open late', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+
+    host.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
+  testWidgets(
+    'Escape cancels a Power Bar question before the bar is hidden, so '
+    'a thread that opens late does not switch',
+    (tester) async {
+      final (kit, session, host) = await show(tester);
+      host.hold = Completer<void>();
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      host.hold!.complete();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(session.threadId.value, 'thread-1');
+      expect(session.composerDrafts.composer.text, isEmpty);
+    },
+  );
+
+  testWidgets('a click outside the Power Bar cancels a question before the bar '
+      'is hidden, so a thread that opens late does not switch', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    host.hold!.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
+  testWidgets('editing the query while an Ask waits cancels it, so the bar '
+      'keeps the revised text and the thread does not open', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: bar(), matching: find.byType(TextField)),
+      '>ask mu, and what is due',
+    );
+    await tester.pumpAndSettle();
+
+    host.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu, and what is due',
+    );
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
+  testWidgets('a Power Bar question whose agent cannot name its environment '
+      'keeps the bar with its text and reports the error', (tester) async {
+    final (kit, _, host) = await show(tester);
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    host.failures['environmentId'] = 'the host is offline';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(bar(), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: bar(), matching: find.byType(TextField)),
+          )
+          .controller!
+          .text,
+      '>ask mu',
+    );
+    expect(notices, ['Liquid could not ask Muse: the host is offline']);
+    expect(host.calls, isNot(contains('open thread-muse')));
+  });
+
+  testWidgets('a Power Bar question does not show when the same thread opens '
+      'on another environment', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.openError = 'the host is busy';
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    host
+      ..openError = null
+      ..environment = 'env-other';
+    await session.open('thread-muse', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(session.composerDrafts.composer.text, isEmpty);
   });
 
   testWidgets('a Page link in a sent message shows as the Page and opens it', (

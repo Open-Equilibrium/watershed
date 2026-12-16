@@ -9,7 +9,7 @@ class ThreadFolders {
   Future<void> _queue = Future.value();
 
   static final _layout = RegExp(
-    r'[/\\]Documents[/\\]Liquid[/\\]Threads[/\\][^/\\]+$'
+    r'[/\\](Documents|Library[/\\]Application Support)[/\\]Liquid[/\\]Threads[/\\][^/\\]+$'
     r'|[/\\]t3[/\\]scratch$',
   );
 

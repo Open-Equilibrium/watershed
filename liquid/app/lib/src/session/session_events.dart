@@ -137,6 +137,11 @@ extension SessionEvents on SessionState {
   }
 
   void _apply(BridgeEvent event) {
+    if (event.kind == BridgeEventKind.agentChanged) {
+      unawaited(agents.agentChanged());
+      unawaited(_readTitle());
+      return;
+    }
     if (event.kind == BridgeEventKind.fellBehind ||
         event.kind == BridgeEventKind.rolledBack) {
       unawaited(_reload());
@@ -164,7 +169,12 @@ extension SessionEvents on SessionState {
           ?..steps.value = event.item!.steps
           ..render.value = event.item!.render
           ..sent.value = event.item!.sent;
+      case BridgeEventKind.agentChanged:
+        return;
       case BridgeEventKind.itemCompleted:
+        if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
+          unawaited(agents.readChanges());
+        }
         final view = _byId[event.item!.id];
         if (view != null) {
           view
@@ -180,6 +190,7 @@ extension SessionEvents on SessionState {
         unawaited(readStatistics());
       case BridgeEventKind.threadChanged:
         unawaited(readHandoff());
+        unawaited(_readTitle());
       case BridgeEventKind.requestOpened:
         _requests[event.request!.id] = event.request!;
       case BridgeEventKind.requestResolved:
@@ -204,9 +215,10 @@ extension SessionEvents on SessionState {
       }
       if (ended) {
         unawaited(_readRepositories(generation, session));
+        final titleRead = ++_titleReads;
         final title = await session.title();
         if (generation != _generation) return;
-        sessionTitle.value = title;
+        if (titleRead == _titleReads) sessionTitle.value = title;
         unawaited(readChanges());
         unawaited(readStatistics());
         unawaited(loadStart());
@@ -216,10 +228,28 @@ extension SessionEvents on SessionState {
     }
   }
 
+  Future<void> _readTitle() async {
+    final session = _session;
+    final generation = _generation;
+    if (session == null) return;
+    final titleRead = ++_titleReads;
+    try {
+      final title = await session.title();
+      if (generation == _generation && titleRead == _titleReads) {
+        sessionTitle.value = title;
+      }
+    } on Object catch (error) {
+      notify(NoticeLevel.warning, 'Could not read the title: $error');
+    }
+  }
+
   void _replay(List<BridgeEvent> held, int after) {
     _held = null;
     for (final event in held) {
-      if (event.sequence > after) _receive(event);
+      if (event.sequence > after ||
+          event.kind == BridgeEventKind.agentChanged) {
+        _receive(event);
+      }
     }
   }
 
@@ -235,6 +265,8 @@ extension SessionEvents on SessionState {
       final held = _held ?? const <BridgeEvent>[];
       _restore(snapshot);
       _replay(held, snapshot.sequence);
+      unawaited(_readTitle());
+      unawaited(agents.load());
       unawaited(readChanges());
       unawaited(readStatistics());
     } on Object catch (error) {

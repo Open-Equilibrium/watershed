@@ -105,6 +105,7 @@ extension SessionActions on SessionState {
         }
         return await agents.start(text);
       }
+      if (startingThread.value) return false;
       final chosen = model.value;
       if (chosen == null) {
         notify(NoticeLevel.error, 'No model is available.');
@@ -117,33 +118,48 @@ extension SessionActions on SessionState {
       final target = await newTarget();
       shotsAt = target.address;
       final switchRequest = ++_switchRequests;
-      final SessionBackend next;
+      startingThread.value = true;
       try {
-        next = await _connected(target.address).start(
+        final SessionBackend next;
+        final HostBackend host;
+        try {
+          host = _connected(target.address);
+          next = await host.start(
+            target.root,
+            text,
+            chosen,
+            base: fromBase,
+            worktree: inWorktree,
+            permissions: mode,
+            builtIn: nextBuiltIn.value,
+            attachments: await _withShots(
+              attachments,
+              previewAnnotations,
+              shotsAt,
+              shots,
+            ),
+            reviewComments: reviewComments,
+            previewAnnotations: previewAnnotations,
+          );
+        } on Object {
+          if (!project) await discardFolder(target.root);
+          rethrow;
+        }
+        if (switchRequest == _switchRequests) threadStarted.value = next.id;
+        nextBuiltIn.value = false;
+        unawaited(loadStart());
+        final attached = await _attach(
+          next,
+          switchRequest,
+          host,
+          target.address,
           target.root,
-          text,
-          chosen,
-          base: fromBase,
-          worktree: inWorktree,
-          permissions: mode,
-          builtIn: nextBuiltIn.value,
-          attachments: await _withShots(
-            attachments,
-            previewAnnotations,
-            shotsAt,
-            shots,
-          ),
-          reviewComments: reviewComments,
-          previewAnnotations: previewAnnotations,
+          () => true,
         );
-      } on Object {
-        if (!project) await discardFolder(target.root);
-        rethrow;
+        if (attached) composerDrafts.carryFrom(startDraft);
+      } finally {
+        startingThread.value = false;
       }
-      if (switchRequest == _switchRequests) threadStarted.value = next.id;
-      _attach(next, switchRequest, target.address, target.root);
-      nextBuiltIn.value = false;
-      unawaited(loadStart());
       return true;
     } on Object catch (error) {
       for (final shot in shots) {
