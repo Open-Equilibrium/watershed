@@ -319,7 +319,7 @@ class SessionState {
   Future<void> dispose() async {
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
-    await _detach();
+    _detach();
     git.value.dispose();
     _agents.closeAll();
   }

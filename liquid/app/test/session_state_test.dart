@@ -157,6 +157,74 @@ void main() {
       expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
     });
 
+    test('a question cancelled while its thread subscribes leaves the open '
+        'thread as it was', () async {
+      await open();
+      final subscribe = Completer<void>();
+      project.session.gates['subscribe'] = subscribe;
+      var asking = true;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => asking,
+      );
+      await pumpEventQueue();
+      asking = false;
+      subscribe.complete();
+
+      expect(await asked, isFalse);
+      await pumpEventQueue();
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a thread that fails to subscribe reports the error and leaves the '
+        'open thread as it was', () async {
+      await open();
+      project.session.failures['subscribe'] = StateError('the host is busy');
+      final asked = await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => true,
+      );
+
+      expect(asked, isFalse);
+      await pumpEventQueue();
+      expect(state.notice.value?.text, contains('the host is busy'));
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
+    test('a question that switched threads is not undone while the previous '
+        'thread is still closing', () async {
+      final previous = SlowCancel();
+      await switchTo(previous);
+      previous.cancelGate = Completer<void>();
+      var asking = true;
+      final asked = state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => asking,
+      );
+      await pumpEventQueue();
+      asking = false;
+      previous.cancelGate!.complete();
+
+      expect(await asked, isTrue);
+      await pumpEventQueue();
+      expect(state.threadId.value, 'thread-2');
+      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
+    });
+
     test('a slower turn read cannot replace a newer one', () async {
       final delayed = DelayedReads();
       await switchTo(delayed);
