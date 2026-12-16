@@ -37,6 +37,7 @@ extension SessionLifecycle on SessionState {
 
   void newSession({
     bool builtIn = false,
+    bool agent = false,
     ({String? address, String? root})? start,
   }) {
     agents.composing.value = false;
@@ -50,7 +51,7 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start?.address ?? source.startAddress;
-    final unsent = _unsentDraft(address, root);
+    final unsent = _unsentDraft(address, root, agent: agent);
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -80,9 +81,17 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  ThreadSession? _unsentDraft(String? address, String? root) {
+  ThreadSession? _unsentDraft(
+    String? address,
+    String? root, {
+    required bool agent,
+  }) {
     for (final draft in _drafts) {
-      if (!draft.starting.value && draft.hasStart(address, root)) return draft;
+      if (!draft.starting.value &&
+          (agent || !draft.newAgent) &&
+          draft.hasStart(address, root)) {
+        return draft;
+      }
     }
     return null;
   }

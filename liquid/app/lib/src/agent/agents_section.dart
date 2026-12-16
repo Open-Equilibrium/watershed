@@ -44,6 +44,7 @@ class _AgentsSectionState extends State<AgentsSection> {
         agents.list,
         agents.open,
         agents.composing,
+        widget.state.current,
         widget.state.recent,
         widget.state.thread.status,
       ]),
@@ -82,7 +83,8 @@ class _AgentsSectionState extends State<AgentsSection> {
               ),
             ),
           ),
-          if (agents.composing.value) const _AgentRow.composing(),
+          if (agents.composing.value || widget.state.thread.newAgent)
+            const _AgentRow.composing(),
           for (final hosted in agents.list.value)
             _AgentRow(
               state: widget.state,

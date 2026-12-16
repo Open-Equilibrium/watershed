@@ -955,8 +955,8 @@ void main() {
     expect(composerText(tester), 'Triage new issues.');
   });
 
-  testWidgets('a creation that fails on the New agent page still puts its '
-      'request back into the composer', (tester) async {
+  testWidgets('a creation that fails returns its request to the New agent '
+      'page', (tester) async {
     await show(tester, open: null);
     await tap(tester, find.byKey(const Key('new-agent')));
     project.failures['agentStart'] = 'the host is busy';
@@ -964,13 +964,64 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
-      'Triage new issues.',
-    );
+    expect(composerText(tester), isEmpty);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expect(composerText(tester), 'Triage new issues.');
+  });
+
+  testWidgets(
+    'a new agent is shown on the click: selected, loading in place of '
+    'messages, with Submit off until it is created',
+    (tester) async {
+      final state = await show(tester, open: null);
+      await tap(tester, find.byKey(const Key('new-agent')));
+      final creating = Completer<void>();
+      project.gates['agentStart'] = creating;
+      await typeInComposer(tester, 'Triage new issues.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      PrimaryButton submit() => tester.widget<PrimaryButton>(
+        find.ancestor(
+          of: find.text('Submit message'),
+          matching: find.byType(PrimaryButton),
+        ),
+      );
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(state.open.value.thread, project.agentStartThreads.single);
+      expectOne(
+        find.descendant(
+          of: find.byKey(const Key('session-header')),
+          matching: find.text('New agent'),
+        ),
+      );
+      expect(find.text('New agent'), findsWidgets);
+      expectOne(find.text('Loading…'));
+      expectNone(find.textContaining('What should we build'));
+      expectNone(find.text('What should this agent do?'));
+      expectOne(find.byKey(const Key('composer')));
+      expect(submit().onPressed, isNull);
+
+      creating.complete();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('a creation that fails stays selected and empty, with the error '
+      'in the status bar', (tester) async {
+    final state = await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    project.failures['agentStart'] = 'the host is busy';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(state.open.value.thread, project.agentStartThreads.single);
+    expect(state.agents.composing.value, isFalse);
+    expect(state.thread.items.value, isEmpty);
+    expectNone(find.text('What should this agent do?'));
+    expect(state.notice.value?.text, contains('Could not start the agent'));
+    expect(composerText(tester), isEmpty);
   });
 
   testWidgets('a retry after a creation the host recorded opens that agent '
@@ -1013,6 +1064,22 @@ void main() {
     expect(project.agentStartThreads, [id, id]);
     expect(state.open.value.thread, id);
     expectNone(find.text('What should this agent do?'));
+  });
+
+  testWidgets('New thread after a creation that failed opens a new thread, '
+      'not the failed agent draft', (tester) async {
+    final state = await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    project.failures['agentStart'] = 'the host is busy';
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final failed = state.thread;
+
+    state.newSession();
+    await tester.pumpAndSettle();
+
+    expect(identical(state.thread, failed), isFalse);
   });
 
   testWidgets('a new agent opens under the thread id made at the click, '
