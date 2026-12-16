@@ -10,34 +10,49 @@ import '../theme/icons.dart';
 import 'session_menus.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/workspace_state.dart' show SourcePlatform, WorkspaceState;
+import '../workspace/workspace_state.dart'
+    show SourcePlatform, WorkspaceState, requestApplies;
 
-Future<({Object? request})?> pickProject(
+Future<void> pickProject(
   BuildContext context,
   SessionState state, {
   WorkspaceState? workspace,
-}) async {
-  final chosen = await showDialog<({bool add, String? root})>(
-    context: context,
-    barrierColor: context.ws.scrim,
-    builder: (_) => _ProjectPicker(state: state),
-  );
-  if (chosen == null || !context.mounted) return null;
-  final request = workspace?.beginNavigation();
-  var root = chosen.root;
-  if (chosen.add) {
-    root = await SourcePlatform.pickFolder();
-    if (root == null) return null;
-    await state.addProject(root);
-  }
+  VoidCallback? onChoose,
+}) => showDialog<void>(
+  context: context,
+  barrierColor: context.ws.scrim,
+  builder: (dialog) => _ProjectPicker(
+    state: state,
+    choose: (chosen) {
+      final request = workspace?.beginNavigation();
+      if (chosen.add) {
+        unawaited(_addProject(state, request, onChoose));
+      } else {
+        state.chooseStartRoot(chosen.root, address: state.startAddress);
+        onChoose?.call();
+      }
+      Navigator.of(dialog).pop();
+    },
+  ),
+);
+
+Future<void> _addProject(
+  SessionState state,
+  Object? request,
+  VoidCallback? onChoose,
+) async {
+  final root = await SourcePlatform.pickFolder();
+  if (root == null) return;
+  await state.addProject(root);
   state.chooseStartRoot(root, address: state.startAddress);
-  return (request: request);
+  if (requestApplies(request)) onChoose?.call();
 }
 
 class _ProjectPicker extends StatefulWidget {
-  const _ProjectPicker({required this.state});
+  const _ProjectPicker({required this.state, required this.choose});
 
   final SessionState state;
+  final void Function(({bool add, String? root}) chosen) choose;
 
   @override
   State<_ProjectPicker> createState() => _ProjectPickerState();
@@ -107,7 +122,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                           ),
                         ),
                       ),
-                      onChoose: (index) => Navigator.of(context).pop((
+                      onChoose: (index) => widget.choose((
                         add: index == count - 1,
                         root: index == 0 || index == count - 1
                             ? null

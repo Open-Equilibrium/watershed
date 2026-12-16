@@ -279,7 +279,7 @@ void main() {
           state.thread.session,
           state.worktree.value,
           state.newWorktree.value,
-          state.thread.draft.value,
+          state.composerDrafts.composer.text,
         ),
         (null, '/worktrees/pr', false, 'Fix the checks'),
       );

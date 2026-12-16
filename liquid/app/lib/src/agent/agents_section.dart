@@ -66,7 +66,7 @@ class _AgentsSectionState extends State<AgentsSection> {
                     onFocusChange: (focused) =>
                         setState(() => _focused = focused),
                     onTap: () {
-                      unawaited(agents.compose());
+                      agents.compose();
                       widget.onShow?.call();
                     },
                     child: Padding(
@@ -352,27 +352,18 @@ Future<void> confirmRemoveAgent(
   BuildContext context,
   SessionState state,
   HostAgent hosted,
-) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => DangerDialog(
-      title: 'Remove agent “${hosted.name}”?',
-      action: 'Remove agent',
-      children: [
-        Text(
-          'Its routines end. Its memory folder stays on the agent host, '
-          'and its threads stay in the list of threads.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  final memory = await state.agents.remove(hosted);
-  if (memory != null) {
-    state.notify(
-      NoticeLevel.info,
-      'Removed ${hosted.name}; its memory stays in $memory.',
-    );
-  }
-}
+) => showDialog<void>(
+  context: context,
+  builder: (context) => DangerDialog(
+    title: 'Remove agent “${hosted.name}”?',
+    action: 'Remove agent',
+    onConfirm: () => unawaited(state.agents.remove(hosted)),
+    children: [
+      Text(
+        'Its routines end. Its memory folder stays on the agent host, '
+        'and its threads stay in the list of threads.',
+        style: DangerDialog.text(context),
+      ),
+    ],
+  ),
+);

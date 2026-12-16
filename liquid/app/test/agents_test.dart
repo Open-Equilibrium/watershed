@@ -273,6 +273,73 @@ void main() {
     expectNone(find.descendant(of: header, matching: find.text('Session')));
   });
 
+  testWidgets("the card's Instructions row saves the text it changes", (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    project.instructionsText = '# news-bot\n\nRead the feeds.\n';
+
+    await tap(tester, find.text('Instructions'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('agent-text')))
+          .controller!
+          .text,
+      contains('Read the feeds.'),
+    );
+    await tester.enterText(
+      find.byKey(const Key('agent-text')),
+      '# news-bot\n\nSummarize the feeds.\n',
+    );
+    await tap(tester, find.text('Save'));
+
+    expect(project.instructionsText, '# news-bot\n\nSummarize the feeds.\n');
+  });
+
+  testWidgets('a thread opened from its agent shows the agent’s permissions', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+    );
+    expect(
+      state.defaultPermissions,
+      isNot(BridgePermissions.supervised),
+      reason: 'the agent must differ from the new-thread default',
+    );
+
+    await state.agents.show(state.agents.list.value.single);
+    await tester.pumpAndSettle();
+
+    expect(state.thread.permissions.value, BridgePermissions.supervised);
+  });
+
+  testWidgets('removing an agent asks first, then removes it and says where '
+      'its memory stays', (tester) async {
+    final state = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+    );
+
+    await tester.tap(
+      find.byKey(const Key('agent-agent-news-bot')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Remove agent…'));
+    expectOne(find.text('Remove agent “news-bot”?'));
+    expect(project.calls, isNot(contains('agent remove agent-news-bot')));
+
+    await tap(tester, find.text('Remove agent'));
+    expect(project.calls, contains('agent remove agent-news-bot'));
+    expect(
+      state.notice.value?.text,
+      'Removed news-bot; its memory stays in /home/agents/news-bot/memory.',
+    );
+  });
+
   testWidgets('the agent row menu renames the agent and changes its icon', (
     tester,
   ) async {
@@ -1031,7 +1098,11 @@ void main() {
 
     expectOne(find.text('Agent'));
     expectOne(find.text('Read the feeds.'));
-    expectOne(find.text('Supervised'));
+    expect(
+      find.text('Supervised'),
+      findsNWidgets(2),
+      reason: 'the card row and the composer show the agent’s permissions',
+    );
 
     await tap(tester, find.text('Rename'));
     await tester.enterText(find.byKey(const Key('agent-text')), 'morning-news');

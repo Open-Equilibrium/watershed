@@ -115,6 +115,7 @@ void main() {
     final host = FakeAgentHost(git: git)..session.gitBackend = git;
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
+    await tester.pump();
     if (inThread) await state.openThread('thread-1', root: acmeRoot);
     shown = state;
     await pumpApp(
@@ -297,7 +298,7 @@ void main() {
     );
     await tap(tester, find.text('Fix'));
     expect(
-      shown.thread.draft.value,
+      shown.composerDrafts.composer.text,
       startsWith(
         'Fix the review finding attached to this message. It is attached on '
         'the line it was written against.\nWork on its branch',
@@ -321,7 +322,10 @@ void main() {
     await tap(tester, find.text('Fix in a thread'));
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
     expect(shown.worktree.value, '/worktrees/pr');
-    expect(shown.thread.draft.value, contains('Work in the prepared checkout'));
+    expect(
+      shown.composerDrafts.composer.text,
+      contains('Work in the prepared checkout'),
+    );
     expect(shown.thread.diff.comments.value, hasLength(2));
   });
 
@@ -358,14 +362,17 @@ void main() {
     await openMore(tester);
     await tap(tester, find.text('Ask a question'));
     expect(chips.value.single.text, endsWith('unless asked to.'));
-    expect(shown.thread.draft.value, isNull);
+    expect(shown.composerDrafts.composer.text, isEmpty);
     await openMore(tester);
     await tap(tester, find.text('Explain this PR'));
-    expect(shown.thread.draft.value, 'Explain this pull request.');
+    expect(shown.composerDrafts.composer.text, 'Explain this pull request.');
     chips.value = const [];
     await openMore(tester);
     await tap(tester, find.text('Fix findings in this thread'));
-    expect(shown.thread.draft.value, contains('verify each valid finding'));
+    expect(
+      shown.composerDrafts.composer.text,
+      contains('verify each valid finding'),
+    );
     expect(chips.value.map(reviewCommentLabel), ['#7', '#7 a.rs L2']);
 
     git = await pump(
@@ -377,7 +384,10 @@ void main() {
     await openMore(tester);
     await tap(tester, find.text('Fix findings in a thread'));
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-    expect(shown.thread.draft.value, contains('Failing checks:\n> lint'));
+    expect(
+      shown.composerDrafts.composer.text,
+      contains('Failing checks:\n> lint'),
+    );
   });
 
   BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>

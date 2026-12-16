@@ -129,8 +129,8 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       final checked = await widget.git.backend.pullRequestWorktree(
         widget.pr.url,
       );
-      await widget.state.draftFor(checked);
-      widget.state.thread.draft.value = prompt;
+      widget.state.draftFor(checked);
+      widget.state.composerDrafts.replace(prompt);
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,

@@ -146,7 +146,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         reference,
         worktree: worktree,
       );
-      await state.draftFor(checked);
+      state.draftFor(checked);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
       if (!mounted) return;

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../menu.dart';
 import '../theme/icons.dart';
+import '../rust/api/agents.dart';
 import '../rust/api/session.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
@@ -42,11 +43,12 @@ class _AgentSectionState extends State<AgentSection> {
 
   AgentsState get agents => widget.state.agents;
 
+  ValueNotifier<List<BridgeAgentChange>>? _changes;
+
   @override
   void initState() {
     super.initState();
-    agents.changes.addListener(_read);
-    agents.open.addListener(_read);
+    _attach(widget.state);
     _read();
   }
 
@@ -55,25 +57,40 @@ class _AgentSectionState extends State<AgentSection> {
     super.didUpdateWidget(old);
     final switched = old.state != widget.state;
     if (switched) {
-      old.state.agents.changes.removeListener(_read);
-      old.state.agents.open.removeListener(_read);
-      agents.changes.addListener(_read);
-      agents.open.addListener(_read);
+      _detach(old.state);
+      _attach(widget.state);
     }
     if (switched || old.hosted.agent.id != widget.hosted.agent.id) _read();
   }
 
   @override
   void dispose() {
-    agents.changes.removeListener(_read);
-    agents.open.removeListener(_read);
+    _detach(widget.state);
     super.dispose();
+  }
+
+  void _attach(SessionState state) {
+    state.current.addListener(_bind);
+    state.agents.open.addListener(_read);
+    _bind();
+  }
+
+  void _detach(SessionState state) {
+    state.current.removeListener(_bind);
+    state.agents.open.removeListener(_read);
+    _changes?.removeListener(_read);
+    _changes = null;
+  }
+
+  void _bind() {
+    _changes?.removeListener(_read);
+    _changes = agents.changes..addListener(_read);
   }
 
   void _read() {
     final read = ++_reads;
     unawaited(
-      agents.instructions().then((text) {
+      agents.instructions(widget.hosted).then((text) {
         if (mounted && read == _reads) setState(() => _instructions = text);
       }),
     );
@@ -183,7 +200,7 @@ class _AgentSectionState extends State<AgentSection> {
               unawaited(agents.setPermissions(permissions)),
         ),
         CardRow(
-          onTap: () => unawaited(showEditInstructions(context, agents)),
+          onTap: () => showEditInstructions(context, agents),
           children: [
             const Expanded(
               child: Text(

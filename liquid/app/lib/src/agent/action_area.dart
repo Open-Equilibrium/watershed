@@ -689,16 +689,15 @@ class _ComposerState extends State<Composer> {
       state.isNoProjectRoot(root) ? null : root,
       address: state.thread.address,
     );
+    state.newSession();
     unawaited(
-      state.newSession().then(
-        (_) => _deliver(
-          state.thread,
-          text,
-          steer: false,
-          restore: restore,
-          from: from,
-          attachments: files,
-        ),
+      _deliver(
+        state.thread,
+        text,
+        steer: false,
+        restore: restore,
+        from: from,
+        attachments: files,
       ),
     );
   }

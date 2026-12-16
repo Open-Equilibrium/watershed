@@ -145,7 +145,7 @@ extension SessionActions on SessionState {
   }) async {
     try {
       if (open.value?.thread == id && thread.address == address) {
-        await newSession();
+        newSession();
       }
       await _connected(address).delete(root, id, worktree: worktree);
       _setPending(id, const []);
@@ -361,13 +361,13 @@ extension ThreadActions on ThreadSession {
         final started = ThreadSession._(
           _state,
           (
-            environment: await _state._environmentWhenLearned(target.address),
+            environment: _state._environmentFor(target.address),
             thread: next.id,
           ),
           target.address,
           target.root,
         );
-        final attached = await _state._openAfterReads(
+        final attached = await _state._openStarted(
           started,
           next,
           host,
@@ -443,7 +443,10 @@ extension ThreadActions on ThreadSession {
   Future<bool> revert(int turn, {required bool restoreFiles}) async {
     try {
       final text = await _session!.revert(turn, restoreFiles: restoreFiles);
-      if (!_left) draft.value = text;
+      final owner = key;
+      if (!_left && owner != null) {
+        _state.composerDrafts.merge(draftOfThread(owner), text);
+      }
       return true;
     } on Object catch (error) {
       _state.notify(NoticeLevel.error, 'Could not revert: $error');

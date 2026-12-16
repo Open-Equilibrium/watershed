@@ -30,6 +30,7 @@ void main() {
     sequence = 0;
     project = FakeAgentHost()..threadList = threads;
     final state = SessionState(project);
+    await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpWidget(
       MaterialApp(

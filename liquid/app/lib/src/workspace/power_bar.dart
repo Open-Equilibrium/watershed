@@ -56,17 +56,8 @@ typedef AskAgent = ({
   String name,
   String? slug,
   Object icon,
-  Future<bool> Function(String draft, bool Function() wanted) ask,
+  Future<void> Function(String draft) ask,
 });
-
-class _Ask {
-  _Ask(this.query);
-
-  final String query;
-  var current = true;
-
-  void cancel() => current = false;
-}
 
 class PowerBar extends StatefulWidget {
   const PowerBar({
@@ -104,7 +95,6 @@ class _PowerBarState extends State<PowerBar> {
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
-  _Ask? _asking;
 
   WorkspaceState get _state => widget.state;
 
@@ -121,7 +111,6 @@ class _PowerBarState extends State<PowerBar> {
   @override
   void dispose() {
     _settle?.cancel();
-    _asking?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -130,7 +119,6 @@ class _PowerBarState extends State<PowerBar> {
   void _typed() {
     setState(() => _chosen = 0);
     final typed = _text.text;
-    if (_asking case final ask? when ask.query != typed) ask.cancel();
     _settle?.cancel();
     if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
@@ -379,21 +367,8 @@ class _PowerBarState extends State<PowerBar> {
       label: 'Ask ${agent.name}',
       detail: detail.isEmpty ? null : detail,
       keys: null,
-      run: () => _send(agent, '$link$question'),
+      run: () => agent.ask('$link$question'),
     );
-  }
-
-  Future<void> _send(AskAgent agent, String text) async {
-    _asking?.cancel();
-    final ask = _asking = _Ask(_text.text);
-    try {
-      final asked = await agent.ask(text, () => ask.current);
-      if (asked && ask.current && mounted) widget.onClose();
-    } on Object catch (error) {
-      if (ask.current && mounted) {
-        _state.report('Liquid could not ask ${agent.name}: $error');
-      }
-    }
   }
 
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
@@ -678,13 +653,10 @@ class _PowerBarState extends State<PowerBar> {
     ];
   }
 
-  void _close() {
-    _asking?.cancel();
-    widget.onClose();
-  }
+  void _close() => widget.onClose();
 
   Future<void> _run(_Item item) async {
-    if (item.group != 'Ask') _close();
+    _close();
     await item.run();
   }
 

@@ -128,7 +128,9 @@ void fillComposer(SessionState state, ComposerFill fill) {
       fill.comments.where((chip) => _sameChip(kept, chip)).firstOrNull ?? kept,
     ...added,
   ];
-  if (fill.prompt.trim().isNotEmpty) state.thread.draft.value = fill.prompt;
+  if (fill.prompt.trim().isNotEmpty) {
+    state.composerDrafts.replace(fill.prompt);
+  }
 }
 
 ComposerFill askPullRequest(
@@ -263,7 +265,7 @@ Future<void> fillOrCheckOut(
     final checked = await state.thread.git.value.backend.pullRequestWorktree(
       url,
     );
-    await state.draftFor(checked);
+    state.draftFor(checked);
     fillComposer(state, build(false));
   } on Object catch (error) {
     state.notify(

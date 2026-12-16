@@ -107,9 +107,9 @@ class _DiffViewState extends State<DiffView> {
     widget.state.thread.diff.changed.addListener(_show);
     widget.state.thread.diff.shown.addListener(_rebuild);
     widget.state.thread.diff.shownScope.addListener(_rebuild);
-    unawaited(widget.state.thread.readChanges());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(widget.state.thread.readChanges());
       _focus.requestFocus();
       _show();
     });
