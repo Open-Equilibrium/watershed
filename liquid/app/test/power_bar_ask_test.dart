@@ -309,7 +309,7 @@ void main() {
       'with its text and reports the error', (tester) async {
     final (kit, session, host) = await show(tester);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     session.failHost(null, 'the host is offline');
     await ask(tester, kit, '>ask mu');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

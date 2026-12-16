@@ -122,6 +122,8 @@ void main() {
       ['2026-11-01', '-84.20'],
     ]);
     await addFrom(tester, 'add source');
+    await tester.tap(inSidebar('bank-export.csv'));
+    await settle(tester);
 
     expect(inSidebar('bank-export.csv'), findsOneWidget);
     expect(inSource(find.text('REWE')), findsNothing);
@@ -173,6 +175,10 @@ void main() {
     kit.fake.sourceFiles[(path, 'drafts/idea.md')] = text('idea.md', 'Later');
     kit.fake.sourcesDelay = const Duration(milliseconds: 300);
     await addFrom(tester, 'add source');
+    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester);
+    await tester.tap(inSidebar('docs'));
+    await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
     expect(inSource(find.byKey(const Key('source listing'))), findsOneWidget);
@@ -246,6 +252,8 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [entry('packing-list.md')];
     await addFrom(tester, 'add source');
+    await tester.tap(inSidebar('docs'));
+    await settle(tester);
     await tester.tap(find.byKey(const Key('source disclosure')).first);
     await settle(tester);
     expect(inSidebar('packing-list.md'), findsOneWidget);
@@ -275,6 +283,8 @@ void main() {
     };
     await kit.show(tester, const [TextPart('October')]);
     await addFrom(tester, 'add source');
+    await tester.tap(inSidebar('gone.csv'));
+    await settle(tester);
     expect(find.byKey(const Key('source missing')), findsOneWidget);
 
     final source = kit.fake.sourceList.values.single.single.id;
@@ -327,6 +337,8 @@ void main() {
       Uint8List.fromList('%PDF-1.4 long'.codeUnits),
     );
     await addFrom(tester, 'add source');
+    await tester.tap(inSidebar('long.pdf'));
+    await settle(tester);
     await settle(tester);
 
     expect(rendered, contains(0));

@@ -42,10 +42,12 @@ void main() {
     expect(kit.fake.imported, [
       ['/notes/Trip.md'],
     ]);
+    expect(find.text('Imported “Trip.md”.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('status open')));
+    await settle(tester);
     final opened = kit.workspace.open.value!.page;
     expect(kit.workspace.titleOf(opened), 'Trip');
     expect(kit.fake.textsOf(opened), ['From Trip']);
-    expect(find.text('Imported “Trip.md”.'), findsOneWidget);
     await tester.pump(noticeFade);
   });
 
