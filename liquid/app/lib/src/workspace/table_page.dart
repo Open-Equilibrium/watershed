@@ -225,7 +225,7 @@ class _TablePageState extends State<TablePage> {
                     state: widget.state,
                     icon: table.icon,
                     shown: true,
-                    size: WsMetrics.fsH1,
+                    size: WsMetrics.fsTitle,
                     onIcon: (icon) =>
                         widget.state.setTableIcon(widget.table, icon),
                   ),
@@ -238,12 +238,7 @@ class _TablePageState extends State<TablePage> {
                       key: const Key('table page name'),
                       controller: _name.take(),
                       focusNode: _nameFocus,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsH1,
-                        height: WsMetrics.lhH1 / WsMetrics.fsH1,
-                        fontWeight: WsMetrics.fwBold,
-                        color: ws.text,
-                      ),
+                      style: Theme.of(context).textTheme.displaySmall,
                       decoration: InputDecoration.collapsed(
                         hintText: untitled,
                         hintStyle: TextStyle(color: ws.textFaint),

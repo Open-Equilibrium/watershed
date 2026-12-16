@@ -12,28 +12,40 @@ import 'section_editor.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 
-(double, double, FontWeight, double) paragraphMetrics(BridgeTextStyle style) =>
+(double, double, double) paragraphMetrics(BridgeTextStyle style) =>
     switch (style) {
       BridgeTextStyle.heading1 => (
         WsMetrics.fsH1,
         WsMetrics.lhH1,
-        WsMetrics.fwSemibold,
         WsMetrics.space5,
       ),
       BridgeTextStyle.heading2 => (
         WsMetrics.fsH2,
         WsMetrics.lhH2,
-        WsMetrics.fwSemibold,
         WsMetrics.space4,
       ),
       BridgeTextStyle.heading3 => (
         WsMetrics.fsH3,
         WsMetrics.lhH3,
-        WsMetrics.fwSemibold,
         WsMetrics.space3,
       ),
-      _ => (WsMetrics.fsProse, WsMetrics.lhProse, WsMetrics.fwRegular, 0.0),
+      _ => (WsMetrics.fsProse, WsMetrics.lhProse, 0.0),
     };
+
+TextStyle paragraphStyle(BuildContext context, BridgeTextStyle style) {
+  final type = Theme.of(context).textTheme;
+  final ws = context.ws;
+  final done = style == BridgeTextStyle.done;
+  return (switch (style) {
+    BridgeTextStyle.heading1 => type.headlineSmall!,
+    BridgeTextStyle.heading2 => type.titleLarge!,
+    BridgeTextStyle.heading3 => type.titleMedium!,
+    _ => type.bodyLarge!,
+  }).copyWith(
+    color: done ? ws.textFaint : ws.text,
+    decoration: done ? TextDecoration.lineThrough : null,
+  );
+}
 
 TextStyle markedStyle(
   TextStyle base,
@@ -389,16 +401,12 @@ class ParagraphViewState extends State<ParagraphView> {
     builder: (context, _) {
       final ws = context.ws;
       final para = widget.para;
-      final (size, line, weight, top) = paragraphMetrics(para.style);
+      final (size, line, top) = paragraphMetrics(para.style);
       final done = para.style == BridgeTextStyle.done;
-      final base = TextStyle(
-        fontSize: size,
-        height: line / size,
-        leadingDistribution: TextLeadingDistribution.even,
-        fontWeight: weight,
-        color: done ? ws.textFaint : ws.text,
-        decoration: done ? TextDecoration.lineThrough : null,
-      );
+      final base = paragraphStyle(
+        context,
+        para.style,
+      ).copyWith(leadingDistribution: TextLeadingDistribution.even);
       final faint = base.copyWith(
         color: ws.textFaint,
         fontWeight: WsMetrics.fwRegular,
