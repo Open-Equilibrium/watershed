@@ -462,26 +462,13 @@ class _SourcePageState extends State<SourcePage> {
                     controller: _name.controller,
                     focusNode: _nameFocus,
                     onSubmitted: (_) => _nameFocus.unfocus(),
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsH1,
-                      height: WsMetrics.lhH1 / WsMetrics.fsH1,
-                      fontWeight: WsMetrics.fwBold,
-                      color: ws.text,
-                    ),
+                    style: Theme.of(context).textTheme.displaySmall,
                     decoration: InputDecoration.collapsed(
                       hintText: untitled,
                       hintStyle: TextStyle(color: ws.textFaint),
                     ),
                   )
-                : Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsH1,
-                      height: WsMetrics.lhH1 / WsMetrics.fsH1,
-                      fontWeight: WsMetrics.fwBold,
-                      color: ws.text,
-                    ),
-                  ),
+                : Text(title, style: Theme.of(context).textTheme.displaySmall),
           ),
         ],
       ),

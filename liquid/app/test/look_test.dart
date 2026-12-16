@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -24,6 +25,21 @@ void main() {
       find.text('Hello', findRichText: true),
     );
     expect(body.text.style?.fontFamily, isNot('Liquid Serif'));
+  });
+
+  testWidgets('an H1 is set in Liquid Serif at 22 and an H2 in the UI font', (
+    tester,
+  ) async {
+    await kit.show(tester, const [
+      TextPart('Overview', BridgeTextStyle.heading1),
+      TextPart('Details', BridgeTextStyle.heading2),
+    ]);
+    TextStyle? styleOf(String text) =>
+        tester.widget<RichText>(find.text(text, findRichText: true)).text.style;
+    final h1 = styleOf('Overview')!;
+    expect(h1.fontFamily, 'Liquid Serif');
+    expect(h1.fontSize, closeTo(22 * WsMetrics.headingAdjust, 0.01));
+    expect(styleOf('Details')?.fontFamily, isNot('Liquid Serif'));
   });
 
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {

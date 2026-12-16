@@ -252,8 +252,8 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                 Text(
                   hero,
                   style: TextStyle(
-                    fontSize: WsMetrics.fsH1,
-                    height: WsMetrics.lhH1 / WsMetrics.fsH1,
+                    fontSize: WsMetrics.fsTitle,
+                    height: WsMetrics.lhTitle / WsMetrics.fsTitle,
                     fontWeight: WsMetrics.fwSemibold,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: ws.text,

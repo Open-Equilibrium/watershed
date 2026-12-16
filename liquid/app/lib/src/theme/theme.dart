@@ -94,11 +94,7 @@ ThemeData liquidTheme(Brightness brightness) {
         WsMetrics.lhTitle,
         palette.text,
       ),
-      headlineSmall: headingStyle(
-        WsMetrics.fsHeading,
-        WsMetrics.lhHeading,
-        palette.text,
-      ),
+      headlineSmall: headingStyle(WsMetrics.fsH1, WsMetrics.lhH1, palette.text),
       titleLarge: style(
         WsMetrics.fsH2,
         WsMetrics.lhH2,
