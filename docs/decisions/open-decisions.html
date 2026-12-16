@@ -145,6 +145,15 @@
         <p><strong>Recommendation:</strong> B while Liquid ships on macOS only, as it adds no package; revisit before another platform ships.</p>
         <p><strong>Acceptance criterion:</strong> a .docx, .xlsx, .pptx, .odt and .rtf from a thread's checkout shows its content in the Files tab, and any new package has passed the supply-chain check.</p>
       </details>
+      <details id="d-124" class="decision">
+        <summary><h3>D-124 - What Liquid Shows When A Thread Opens Or Fails To Open</h3></summary>
+        <p><strong>Status:</strong> Open. Blocks the click-time thread switch of the async-state slice (issue #194, ADR-0361, plan steps 2 and 3).</p>
+        <p><strong>Problem:</strong> Liquid switches to a clicked thread only after the thread attaches, so the previous thread stays on screen while the new one loads. ADR-0361 and issue #194 require the click to show the chosen thread at once, with its content filled in when loaded. The guidelines define the loading state (a spinner reading “Loading…” after a short delay) and send errors to the status bar. They do not say what the thread body shows when the open fails, or whether the composer may send while the thread loads.</p>
+        <p><strong>Question:</strong> When a thread cannot be opened after the click, what does the chat show? And may the person send while the thread is still loading?</p>
+        <ul><li><strong>A (failed open):</strong> The chosen thread stays selected with an empty body and the status-bar error. Pro: one rule, and the error stays with the thread it concerns. Con: an empty thread frame with no content.</li><li><strong>B (failed open):</strong> The previous thread comes back with its content and draft. Pro: nothing visible is lost. Con: the previous session must stay attached until the new one succeeds, which conflicts with showing the chosen thread at once.</li><li><strong>C (failed open):</strong> The start page shows. Pro: simplest state. Con: it looks like a new chat and hides which thread failed.</li><li><strong>X (sending while loading):</strong> The composer edits the chosen thread's draft, and Send is off until its content has loaded. Pro: no message reaches a thread that is not attached. Con: a short wait before Send works.</li><li><strong>Y (sending while loading):</strong> Send is accepted and held until the thread loads. Pro: no waiting. Con: a held message can fail after the person has moved on.</li></ul>
+        <p><strong>Recommendation:</strong> A for a failed open, because it keeps “the click shows the chosen thread” and puts the error where the person is looking. X for sending, because a message must not reach a thread that is not attached.</p>
+        <p><strong>Acceptance criterion:</strong> A click selects the chosen thread before its content loads. A failed open leaves that thread selected with the status-bar error and no other thread's content. Send follows the chosen option, and no message is sent to a thread that is not attached. Each is covered by a test.</p>
+      </details>
 
       
 
