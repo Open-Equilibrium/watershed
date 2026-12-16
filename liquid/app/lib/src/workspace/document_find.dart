@@ -14,6 +14,7 @@ class DocumentFind extends StatelessWidget {
     this.matches,
     this.controller,
     this.focusNode,
+    this.autofocus = false,
     required this.label,
     required this.onQuery,
     required this.onStep,
@@ -29,6 +30,8 @@ class DocumentFind extends StatelessWidget {
   final TextEditingController? controller;
 
   final FocusNode? focusNode;
+
+  final bool autofocus;
 
   final String label;
 
@@ -64,6 +67,7 @@ class DocumentFind extends StatelessWidget {
                   key: const Key('document find field'),
                   controller: controller,
                   focusNode: focusNode,
+                  autofocus: autofocus,
                   onChanged: onQuery,
                   onSubmitted: (_) =>
                       onStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1),
