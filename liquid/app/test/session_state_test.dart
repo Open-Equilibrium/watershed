@@ -165,6 +165,22 @@ void main() {
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
+    test('a title renamed while another thread opens stays with the thread it '
+        'was renamed in', () async {
+      await open();
+      final renaming = Completer<void>();
+      project.gates['rename'] = renaming;
+      unawaited(state.renameSession('Renamed'));
+      await pumpEventQueue();
+      project.session = FakeSession(id: 'thread-2')..sessionTitle = 'Ops';
+      await state.open('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      renaming.complete();
+      await pumpEventQueue();
+      expect(state.threadId.value, 'thread-2');
+      expect(state.sessionTitle.value, 'Ops');
+    });
+
     test('a question cancelled while its thread subscribes leaves the open '
         'thread as it was', () async {
       await open();

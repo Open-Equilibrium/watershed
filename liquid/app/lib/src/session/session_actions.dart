@@ -497,10 +497,13 @@ extension SessionActions on SessionState {
 
   Future<void> renameSession(String title) => _act(() async {
     final id = _session?.id;
+    final address = _sessionAddress;
     final root = _sessionRoot;
     if (id == null || root == null) return;
-    await _connected(_sessionAddress).rename(root, id, title: title);
-    sessionTitle.value = title;
+    await _connected(address).rename(root, id, title: title);
+    if (_session?.id == id && _sessionAddress == address) {
+      sessionTitle.value = title;
+    }
     await loadStart();
   }, 'rename the thread');
 
