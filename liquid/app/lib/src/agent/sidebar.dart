@@ -1005,7 +1005,7 @@ class _ThreadCard extends StatelessWidget {
       return;
     }
     unawaited(
-      state.open(thread.id, address: listed.address, root: listed.root).then((
+      state.openThread(thread.id, address: listed.address, root: listed.root).then((
         attached,
       ) {
         if (attached) state.renaming.value = true;
@@ -1182,7 +1182,7 @@ class _ThreadCard extends StatelessWidget {
                 if (state.session?.id != thread.id ||
                     state.sessionAddress != listed.address) {
                   unawaited(
-                    state.open(
+                    state.openThread(
                       thread.id,
                       address: listed.address,
                       root: listed.root,

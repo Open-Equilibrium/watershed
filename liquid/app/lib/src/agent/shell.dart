@@ -655,7 +655,7 @@ class _AgentShellState extends State<AgentShell> {
     if (state.session?.id != listed.thread.id ||
         state.sessionAddress != listed.address) {
       unawaited(
-        state.open(
+        state.openThread(
           listed.thread.id,
           address: listed.address,
           root: listed.root,
@@ -1186,7 +1186,7 @@ class _AgentShellState extends State<AgentShell> {
                         project: projectName(listed.root),
                         open: () async {
                           _showSession();
-                          await state.open(
+                          await state.openThread(
                             listed.thread.id,
                             address: listed.address,
                             root: listed.root,

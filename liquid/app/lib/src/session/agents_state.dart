@@ -81,7 +81,7 @@ class AgentsState {
     open.value = ofThread(_state.session?.id, _state.sessionAddress);
   }
 
-  Future<void> show(HostAgent hosted, [String? thread]) => _state.open(
+  Future<void> show(HostAgent hosted, [String? thread]) => _state.openThread(
     thread ?? hosted.agent.thread,
     address: hosted.address,
     root: hosted.agent.root,
@@ -113,7 +113,7 @@ class AgentsState {
     _back = null;
     composing.value = false;
     if (back != null) {
-      await _state.open(back.thread, address: back.address, root: back.root);
+      await _state.openThread(back.thread, address: back.address, root: back.root);
     }
   }
 

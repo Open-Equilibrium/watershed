@@ -128,7 +128,7 @@ void main() {
         ..current = snapshotOf()
         ..chosen = choiceOf('claude-opus-5-5');
       state = SessionState(project);
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
     }
 
@@ -173,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsOneWidget);
 
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsNothing);
       await tester.enterText(find.byKey(const Key('composer')), 'Hello');
@@ -181,7 +181,7 @@ void main() {
       await tap(tester, find.text('Submit message'));
       expect(project.session.calls, contains('send Hello'));
 
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsOneWidget);
     });
@@ -199,14 +199,14 @@ void main() {
         ..sendError = StateError('offline');
       await tap(tester, find.text('Submit message'));
 
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       sending.complete();
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsNothing);
       expect(state.composerDrafts.composer.text, isEmpty);
 
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsOneWidget);
       expect(state.composerDrafts.composer.text, 'Hello');
@@ -219,13 +219,13 @@ void main() {
       MediaPlatform.pickFiles = () => picked.future;
       await tap(tester, find.byTooltip('Attach files'));
 
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       picked.complete([file('notes.txt', 3)]);
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsNothing);
 
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsOneWidget);
     });
@@ -233,16 +233,16 @@ void main() {
     testWidgets('a send through a composer that a thread switch has replaced '
         'does nothing and leaves the new thread’s draft', (tester) async {
       await show(tester);
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
       await tester.pumpAndSettle();
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
       await tester.pumpAndSettle();
 
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.tap(find.text('Submit message'));
       expect(
@@ -257,16 +257,16 @@ void main() {
     testWidgets('a send in a new thread through a composer that a thread '
         'switch has replaced does nothing', (tester) async {
       await show(tester);
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
       await tester.pumpAndSettle();
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
       await tester.pumpAndSettle();
 
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

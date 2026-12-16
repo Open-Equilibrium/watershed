@@ -101,7 +101,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     unawaited(
       listed == null
           ? _state.openRelated(id)
-          : _state.open(id, address: address, root: listed.root),
+          : _state.openThread(id, address: address, root: listed.root),
     );
   }
 

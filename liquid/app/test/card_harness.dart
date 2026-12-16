@@ -56,7 +56,7 @@ Future<SessionState> pumpCard(
   addTearDown(state.dispose);
   if (address != null) await state.addHost(address, project);
   await state.loadStart();
-  await state.open('thread-1', address: address, root: root);
+  await state.openThread('thread-1', address: address, root: root);
   await pumpApp(
     tester,
     Material(

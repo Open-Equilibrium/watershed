@@ -603,7 +603,7 @@ void main() {
     final state = SessionState(host);
     addTearDown(state.dispose);
     await state.loadStart();
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       Scaffold(

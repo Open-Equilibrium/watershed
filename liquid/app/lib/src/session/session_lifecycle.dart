@@ -19,7 +19,7 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  Future<bool> open(String id, {String? address, required String root}) =>
+  Future<bool> openThread(String id, {String? address, required String root}) =>
       _openThread(id, address: address, root: root, wanted: () => true);
 
   Future<bool> _openThread(
@@ -86,7 +86,7 @@ extension SessionLifecycle on SessionState {
       );
       return;
     }
-    await open(id, address: _sessionAddress, root: root);
+    await openThread(id, address: _sessionAddress, root: root);
   }
 
   Future<void> openSource(String id, {required String environment}) async {

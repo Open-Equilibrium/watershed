@@ -115,7 +115,7 @@ void main() {
     final host = FakeAgentHost(git: git)..session.gitBackend = git;
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    if (inThread) await state.open('thread-1', root: acmeRoot);
+    if (inThread) await state.openThread('thread-1', root: acmeRoot);
     shown = state;
     await pumpApp(
       tester,

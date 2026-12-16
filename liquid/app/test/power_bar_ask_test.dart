@@ -37,7 +37,7 @@ void main() {
     final session = SessionState(host);
     await session.loadStart();
     await session.agents.load();
-    await session.open('thread-1', root: acmeRoot);
+    await session.openThread('thread-1', root: acmeRoot);
     await kit.show(
       tester,
       const [],
@@ -129,14 +129,14 @@ void main() {
   testWidgets('a Power Bar question to an agent keeps the draft that agent has '
       'and the Page link', (tester) async {
     final (kit, session, _) = await show(tester);
-    await session.open('thread-muse', root: acmeRoot);
+    await session.openThread('thread-muse', root: acmeRoot);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('composer')),
       'Draft for Muse.',
     );
     await tester.pumpAndSettle();
-    await session.open('thread-1', root: acmeRoot);
+    await session.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
     await tester.pumpAndSettle();
@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     host.openError = null;
-    await session.open('thread-muse', root: acmeRoot);
+    await session.openThread('thread-muse', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(session.composerDrafts.composer.text, isEmpty);
   });
@@ -342,7 +342,7 @@ void main() {
     host
       ..openError = null
       ..environment = 'env-other';
-    await session.open('thread-muse', root: acmeRoot);
+    await session.openThread('thread-muse', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(session.composerDrafts.composer.text, isEmpty);
   });

@@ -48,7 +48,7 @@ void main() {
       ..chosen = choiceOf('gpt-6.1');
     state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpEventQueue();
   });
 

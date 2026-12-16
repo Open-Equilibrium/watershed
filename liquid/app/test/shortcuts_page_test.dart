@@ -30,7 +30,7 @@ void main() {
     store = MemoryStore(stored);
     shortcuts = await ShortcutController.load(store, host);
     final state = SessionState(project);
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, shortcuts: shortcuts));
   }
 

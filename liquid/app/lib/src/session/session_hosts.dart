@@ -139,7 +139,7 @@ extension SessionHosts on SessionState {
         session != null &&
         root != null &&
         address == _sessionAddress) {
-      unawaited(open(session.id, address: address, root: root));
+      unawaited(openThread(session.id, address: address, root: root));
     }
     await loadStart();
   }
