@@ -30,6 +30,7 @@ async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_depa
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();
@@ -334,6 +335,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     };
     link.a.1.agent_create(profile("broken-bot")).await.unwrap();
     let moving = link.a.1.agent_create(profile("moving-bot")).await.unwrap();
@@ -413,6 +415,7 @@ async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joi
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();

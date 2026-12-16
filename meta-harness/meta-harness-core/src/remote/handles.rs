@@ -39,6 +39,15 @@ impl Host {
     }
 }
 
+fn started_as(requested: Option<&str>, id: String) -> Result<String, String> {
+    match requested {
+        Some(requested) if requested != id => Err(format!(
+            "The host started the thread as {id}, not as {requested}; update Meta-Harness on that host."
+        )),
+        _ => Ok(id),
+    }
+}
+
 #[derive(Clone)]
 pub struct Project {
     host: Host,
@@ -60,8 +69,9 @@ impl Project {
     }
 
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
+        let requested = start.thread.clone();
         let id: String = self.call(ProjectCall::Start(start)).await?;
-        Ok(self.thread(id))
+        Ok(self.thread(started_as(requested.as_deref(), id)?))
     }
 
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
@@ -297,8 +307,10 @@ impl Thread {
         .await
     }
 
-    pub async fn fork(&self, turn: u64) -> Result<String, String> {
-        self.call(ThreadCall::Fork(turn)).await
+    pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
+        let requested = thread.clone();
+        let id: String = self.call(ThreadCall::Fork { turn, thread }).await?;
+        started_as(requested.as_deref(), id)
     }
 
     pub async fn set_permissions(&self, permissions: Permissions) -> Result<(), String> {

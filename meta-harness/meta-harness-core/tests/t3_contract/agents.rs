@@ -19,6 +19,7 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();
@@ -77,6 +78,7 @@ async fn a_rollover_is_announced_once_the_agent_has_its_fresh_thread() {
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();
@@ -117,6 +119,7 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
             permissions: Permissions::FullAccess,
             instructions: String::new(),
             request: Some("instruct".to_owned()),
+            thread: None,
         })
         .await
         .unwrap();
@@ -277,6 +280,7 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();
@@ -332,6 +336,7 @@ async fn a_renamed_agent_is_announced_on_its_thread() {
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     })
     .await
     .unwrap();
@@ -367,6 +372,7 @@ async fn a_renamed_agent_rolls_over_to_a_thread_under_its_display_name() {
             permissions: Permissions::FullAccess,
             instructions: "Keep the news page current.".to_owned(),
             request: None,
+            thread: None,
         })
         .await
         .unwrap();
@@ -409,6 +415,7 @@ async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     })
     .await
     .unwrap();
@@ -460,6 +467,7 @@ async fn an_update_with_an_invalid_icon_changes_neither_the_name_nor_the_heading
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     })
     .await
     .unwrap();
@@ -493,6 +501,7 @@ async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     })
     .await
     .unwrap();
@@ -522,6 +531,7 @@ async fn an_agent_model_the_host_does_not_configure_is_refused_on_create_and_on_
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     };
     assert!(
         host.agent_create(new_agent(unconfigured.clone()))

@@ -120,6 +120,7 @@ pub(crate) fn worktree() -> Workspace {
 pub(crate) fn start(text: &str, workspace: Workspace, permissions: Permissions) -> StartThread {
     StartThread {
         message_id: None,
+        thread: None,
         outgoing: Default::default(),
         text: text.to_owned(),
         model: ModelChoice {

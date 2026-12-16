@@ -25,6 +25,17 @@ pub(crate) fn fresh_id(prefix: &str) -> String {
     format!("{prefix}-{}", crate::util::hex(&bytes))
 }
 
+pub(crate) fn is_id(prefix: &str, id: &str) -> bool {
+    id.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|hex| {
+            hex.len() == 24
+                && hex
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+}
+
 pub(crate) fn iso(ms: u64) -> String {
     let ms = i64::try_from(ms).unwrap_or(i64::MAX);
     let (days, day_ms) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));

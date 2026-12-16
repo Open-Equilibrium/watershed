@@ -103,6 +103,7 @@ fn new_agent(name: &str, mut args: &[&str]) -> Result<NewAgent, String> {
         permissions,
         instructions,
         request: None,
+        thread: None,
     })
 }
 

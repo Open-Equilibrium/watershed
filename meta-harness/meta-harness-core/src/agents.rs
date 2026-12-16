@@ -56,6 +56,8 @@ pub struct NewAgent {
     pub permissions: Permissions,
     pub instructions: String,
     pub request: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
