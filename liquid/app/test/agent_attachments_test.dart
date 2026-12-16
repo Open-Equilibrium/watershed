@@ -157,5 +157,28 @@ void main() {
       expect(find.text('notes.txt'), findsOneWidget);
       expect(state.composerDrafts.composer.text, 'Hello');
     });
+
+    testWidgets('a send through a composer that a thread switch has replaced '
+        'does nothing and leaves the new thread’s draft', (tester) async {
+      await show(tester);
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
+      await tester.pumpAndSettle();
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
+      await tester.pumpAndSettle();
+
+      await state.open('thread-2', root: acmeRoot);
+      await tester.tap(find.text('Submit message'));
+      expect(
+        project.session.calls.where((call) => call.startsWith('send ')),
+        isEmpty,
+      );
+
+      await tester.pumpAndSettle();
+      expect(state.composerDrafts.composer.text, 'Second draft');
+    });
   });
 }

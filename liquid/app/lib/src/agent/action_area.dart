@@ -540,7 +540,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _send({required bool steer}) {
-    final typed = widget.controller.text.trim();
+    final drafts = widget.state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final reviews = widget.state.diff.comments.value;
     final annotations = widget.state.annotations.value;
@@ -553,7 +555,7 @@ class _ComposerState extends State<Composer> {
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = widget.state.composerDrafts.takeSent();
+    final restore = drafts.takeSent();
     final target = _editing;
     final editing = widget.state.queued.value
         .where((turn) => turn.number == target?.number)
@@ -623,7 +625,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _sendInNewThread(SessionState state) {
-    final typed = widget.controller.text.trim();
+    final drafts = state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final root = state.sessionRoot;
     if ((typed.isEmpty && files.isEmpty) ||
@@ -635,7 +639,7 @@ class _ComposerState extends State<Composer> {
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = state.composerDrafts.takeSent();
+    final restore = drafts.takeSent();
     state.chooseStartRoot(
       state.isNoProjectRoot(root) ? null : root,
       address: state.sessionAddress,
