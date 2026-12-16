@@ -508,7 +508,7 @@ void main() {
     }
     await pen.up();
     await tester.pumpAndSettle();
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     boardTools.tool = BoardTool.eraser;
     kit.fake.gate!.complete();
     await decoded(tester);

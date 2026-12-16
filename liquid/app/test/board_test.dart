@@ -133,7 +133,7 @@ void main() {
       tester,
       find.descendant(of: column('Food'), matching: find.text('New')),
     );
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
     expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
@@ -152,7 +152,7 @@ void main() {
       tester,
       find.descendant(of: column('Food'), matching: find.text('New')),
     );
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     for (final read in [...kit.fake.deferred!]) {
       read.complete();
     }
@@ -177,7 +177,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
     kit.fake.deferred = null;

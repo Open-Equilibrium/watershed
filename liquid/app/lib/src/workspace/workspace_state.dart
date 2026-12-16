@@ -27,7 +27,7 @@ const window = 500;
 
 typedef Reveal = ({String page, String block, bool caret});
 
-typedef HistoryShown = ({String? block, String name, Object? request});
+typedef HistoryShown = ({String? block, String name});
 
 String newId() {
   final random = Random.secure();
@@ -189,9 +189,10 @@ class EditChain {
 
 @immutable
 class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false, this.request})
+  const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
+      request = null,
       source = null,
       inside = '',
       app = null,
@@ -282,22 +283,6 @@ abstract final class SourcePlatform {
   };
 }
 
-class NavigationRequest {
-  NavigationRequest._(this._state, this._inputs);
-
-  final WorkspaceState _state;
-  final int _inputs;
-
-  bool get current =>
-      identical(this, _state._navigation) && _inputs == _state._inputs;
-}
-
-bool requestIsCurrent(Object? request) =>
-    request is NavigationRequest && request.current;
-
-bool requestApplies(Object? request) =>
-    request == null || requestIsCurrent(request);
-
 class _Reread {
   _Reread(this._read);
 
@@ -383,7 +368,7 @@ class WorkspaceState {
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  final pageHistory = ValueNotifier<({String page, Object? request})?>(null);
+  final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
@@ -502,22 +487,12 @@ class WorkspaceState {
 
   final reveal = ValueNotifier<Reveal?>(null);
 
-  NavigationRequest? _navigation;
+  final pendingPlacementsDropped = ValueNotifier<int>(0);
 
-  var _inputs = 0;
-
-  final personInputs = ValueNotifier<int>(0);
-
-  void personInput() {
-    _inputs++;
+  void dropPendingPlacements() {
     currentPage.value?.clearPending();
-    personInputs.value++;
+    pendingPlacementsDropped.value++;
   }
-
-  NavigationRequest beginNavigation() =>
-      _navigation = NavigationRequest._(this, _inputs);
-
-  bool navigationIsCurrent(Object request) => requestIsCurrent(request);
 
   final recent = ValueNotifier<List<String>>(const []);
 
@@ -1310,7 +1285,7 @@ class WorkspaceState {
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     areas.dispose();
-    personInputs.dispose();
+    pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();
     roles.dispose();

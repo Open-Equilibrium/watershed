@@ -95,7 +95,7 @@ class SectionBlockState extends State<SectionBlock>
     model.addListener(_offer);
     model.addListener(_edited);
     widget.views.caret.addListener(_takeCaret);
-    widget.views.state.personInputs.addListener(_forgetPending);
+    widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
     _loads.addListener(_placeAfterLoad);
     _focus.addListener(_focusChanged);
@@ -135,7 +135,7 @@ class SectionBlockState extends State<SectionBlock>
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
-    widget.views.state.personInputs.removeListener(_forgetPending);
+    widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
     _loads.dispose();
     model.removeListener(_offer);

@@ -374,7 +374,7 @@ void main() {
     kit.fake.deferred = [];
     kit.fake.deferredKinds = {BridgeQueryKind.tables};
     await typeIn(tester, '=');
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
@@ -397,7 +397,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     await tester.tap(find.text('Add link').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('link address')), findsNothing);
@@ -417,7 +417,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     await tester.tap(find.text('Add link').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('page-title')));
@@ -442,7 +442,7 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev/2');
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('link address')), findsNothing);
@@ -468,7 +468,7 @@ void main() {
       kit.fake.deferred = [];
       kit.fake.deferredKinds = {BridgeQueryKind.section};
       await key(tester, LogicalKeyboardKey.enter);
-      kit.workspace.personInput();
+      kit.workspace.dropPendingPlacements();
       editorOf(tester, 0).select((para: 0, offset: 0));
       kit.fake.deferredKinds = {};
       for (final release in [...kit.fake.deferred!]) {
@@ -687,7 +687,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
-      kit.workspace.personInput();
+      kit.workspace.dropPendingPlacements();
       kit.fake.deferredKinds = {};
       for (final release in [...kit.fake.deferred!]) {
         release.complete();
@@ -912,7 +912,7 @@ void main() {
     editor.select((para: 0, offset: 1));
     editor.model.split((para: 0, offset: 1));
     editor.moveLine(1);
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     editor.select((para: 1, offset: 2));
     await tester.pumpAndSettle();
     expect(editorOf(tester, 0).caret, (para: 1, offset: 2));

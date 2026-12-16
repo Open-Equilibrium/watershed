@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -319,7 +317,7 @@ void main() {
       await type(tester, 'electric');
       await enter(tester);
       await tester.tap(find.byKey(const Key('table page name')));
-      kit.workspace.personInput();
+      kit.workspace.dropPendingPlacements();
       await tester.pump();
       await releaseReads(tester);
       expect(
@@ -377,29 +375,4 @@ void main() {
       expect(find.byKey(const Key('cell editor')), findsNothing);
     },
   );
-
-  testWidgets('a pointer-down inside a dialog cancels a pending navigation', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Plans')]);
-    final request = kit.workspace.beginNavigation();
-    unawaited(
-      showDialog<void>(
-        context: tester.element(find.byType(AgentShell)),
-        builder: (_) => const Center(child: Text('Dialog body')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Dialog body'));
-    expect(kit.workspace.navigationIsCurrent(request), isFalse);
-  });
-
-  testWidgets('the window becoming inactive cancels a pending navigation', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Plans')]);
-    final request = kit.workspace.beginNavigation();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    expect(kit.workspace.navigationIsCurrent(request), isFalse);
-  });
 }

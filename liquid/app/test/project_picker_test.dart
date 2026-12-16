@@ -13,7 +13,6 @@ import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -105,39 +104,6 @@ void main() {
 
       expect(await state.agents.start('Watch the feeds'), isFalse);
       expect(folders.listSync(), isEmpty);
-    },
-  );
-
-  testWidgets(
-    'a project saved after a person input keeps the Page they moved to open',
-    (tester) async {
-      final workspace = WorkspaceState(FakeWorkspace());
-      addTearDown(workspace.dispose);
-      workspace.open.value = await workspace.start(show: true);
-      final file = GatedSettingsFile(File('${folders.path}/projects.json'));
-      final state = SessionState(
-        host,
-        projects: ProjectList(first: acmeRoot, file: file),
-        folders: ThreadFolders(folders.path),
-      );
-      await pumpApp(
-        tester,
-        AgentShell(state: state, workspace: workspace),
-        size: const Size(1200, 800),
-      );
-      final page = workspace.open.value;
-      expect(page, isNotNull);
-
-      workspace.askLiquid!('Build an App here: ');
-      await tester.pumpAndSettle();
-      file.gate = Completer<void>();
-      await tester.tap(find.byKey(const Key('project add')));
-      await tester.pumpAndSettle();
-      workspace.personInput();
-      file.gate!.complete();
-      await tester.pumpAndSettle();
-
-      expect(workspace.open.value, page);
     },
   );
 

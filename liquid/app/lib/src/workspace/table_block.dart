@@ -298,7 +298,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _state.finishing.add(_cells.finish);
     _state.finishing.add(_fieldMenus.renameTyped);
     _nameFocus.addListener(_left);
-    _state.personInputs.addListener(_forgetRow);
+    _state.pendingPlacementsDropped.addListener(_forgetRow);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
         .listen((_) => unawaited(_read()));
@@ -358,7 +358,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
-    _state.personInputs.removeListener(_forgetRow);
+    _state.pendingPlacementsDropped.removeListener(_forgetRow);
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
@@ -555,7 +555,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
-                    inputs: _state.personInputs,
+                    inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )
                 else if (database != null &&
@@ -568,7 +568,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     month: _month,
                     revision: _revision,
                     onAddDate: () => unawaited(_addDateField()),
-                    inputs: _state.personInputs,
+                    inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )
                 else if (database != null)

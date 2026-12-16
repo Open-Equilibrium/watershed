@@ -995,10 +995,7 @@ class _Breadcrumb extends StatelessWidget {
               LiquidIconButton(
                 icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                onPressed: () => state.pageHistory.value = (
-                  page: open.page,
-                  request: state.beginNavigation(),
-                ),
+                onPressed: () => state.pageHistory.value = open.page,
               ),
               InkWell(
                 key: const Key('arrange'),

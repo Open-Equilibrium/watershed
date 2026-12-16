@@ -25,14 +25,12 @@ class PageHistoryDialog extends StatefulWidget {
     required this.agents,
     required this.page,
     required this.onClose,
-    this.request,
   });
 
   final WorkspaceState state;
   final List<HostAgent> agents;
   final String page;
   final VoidCallback onClose;
-  final Object? request;
 
   @override
   State<PageHistoryDialog> createState() => _PageHistoryDialogState();

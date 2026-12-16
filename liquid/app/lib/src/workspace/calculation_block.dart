@@ -75,7 +75,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
   void initState() {
     super.initState();
     _state.finishing.add(_name.typed);
-    _state.personInputs.addListener(_forgetAdd);
+    _state.pendingPlacementsDropped.addListener(_forgetAdd);
     _nameFocus.addListener(_leftName);
     _followed = follow(
       _state.workspace,
@@ -102,7 +102,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
 
   @override
   void dispose() {
-    _state.personInputs.removeListener(_forgetAdd);
+    _state.pendingPlacementsDropped.removeListener(_forgetAdd);
     _state.finishing.remove(_name.typed);
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());

@@ -162,7 +162,7 @@ void main() {
       await key(tester, LogicalKeyboardKey.enter);
       kit.fake.gate!.complete();
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      kit.workspace.personInput();
+      kit.workspace.dropPendingPlacements();
       await tester.pump();
       await tester.pump();
       expect(find.byType(DrawingFrame), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
       await key(tester, LogicalKeyboardKey.enter);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       expect(kit.fake.deferred, isNotEmpty);
-      kit.workspace.personInput();
+      kit.workspace.dropPendingPlacements();
       for (final release in [...kit.fake.deferred!]) {
         release.complete();
       }

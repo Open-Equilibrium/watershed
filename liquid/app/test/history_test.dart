@@ -284,7 +284,7 @@ void main() {
     await tap(tester, find.text('Revert'));
     await tap(tester, find.text('Restore version…'));
     expect(find.text('Show the later change'), findsNothing);
-    expect(kit.workspace.pageHistory.value?.page, kit.page);
+    expect(kit.workspace.pageHistory.value, kit.page);
   });
 
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '
@@ -369,6 +369,6 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    kit.workspace.history.value = (block: null, name: '', request: null);
+    kit.workspace.history.value = (block: null, name: '');
   });
 }

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -64,7 +62,6 @@ class PowerBar extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
-    this.request,
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
@@ -75,7 +72,6 @@ class PowerBar extends StatefulWidget {
   final WorkspaceState state;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
-  final Object? request;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
@@ -102,9 +98,8 @@ class _PowerBarState extends State<PowerBar> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 
@@ -269,11 +264,7 @@ class _PowerBarState extends State<PowerBar> {
         label: 'History',
         detail: null,
         keys: null,
-        run: () async => _state.history.value = (
-          block: null,
-          name: '',
-          request: _state.beginNavigation(),
-        ),
+        run: () async => _state.history.value = (block: null, name: ''),
       ),
       (
         group: 'Workspace',
@@ -290,10 +281,7 @@ class _PowerBarState extends State<PowerBar> {
           label: 'Page history',
           detail: null,
           keys: null,
-          run: () async => _state.pageHistory.value = (
-            page: views.page,
-            request: _state.beginNavigation(),
-          ),
+          run: () async => _state.pageHistory.value = views.page,
         ),
       (
         group: 'Workspace',

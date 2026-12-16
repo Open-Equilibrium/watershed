@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 
@@ -54,12 +53,10 @@ class AutomationsDialog extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
-    this.request,
   });
 
   final WorkspaceState state;
   final VoidCallback onClose;
-  final Object? request;
 
   @override
   State<AutomationsDialog> createState() => _AutomationsDialogState();
@@ -79,9 +76,8 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
     _state.automations.addListener(_readDatabases);
     _state.roles.addListener(_rolesChanged);
     _readDatabases();
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _root);
+      if (mounted) _root.requestFocus();
     });
   }
 

@@ -53,7 +53,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
     _focus.addListener(_left);
     widget.views.caret.addListener(_takeCaret);
     _loads.addListener(_takeCaret);
-    widget.views.state.personInputs.addListener(_forgetOpen);
+    widget.views.state.pendingPlacementsDropped.addListener(_forgetOpen);
     _followed = follow(
       _state.workspace,
       BridgeResource(
@@ -72,7 +72,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
     if (_stored != null && _text.text != _stored) _send(_text.text);
     widget.views.caret.removeListener(_takeCaret);
     _loads.removeListener(_takeCaret);
-    widget.views.state.personInputs.removeListener(_forgetOpen);
+    widget.views.state.pendingPlacementsDropped.removeListener(_forgetOpen);
     _loads.dispose();
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
