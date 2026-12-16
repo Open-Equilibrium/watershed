@@ -210,6 +210,20 @@ void main() {
     expectNone(find.text('Saving'));
   });
 
+  Future<Completer<void>> startAttaching(WidgetTester tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    final attaching = Completer<void>();
+    project.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    return attaching;
+  }
+
   testWidgets('Submit stays disabled while a new thread attaches, so a second '
       'start cannot begin, and the thread takes the next message', (
     tester,
@@ -255,16 +269,7 @@ void main() {
   testWidgets('an open thread’s Submit sends while a new thread attaches', (
     tester,
   ) async {
-    await show(tester);
-    await chord(tester, LogicalKeyboardKey.keyN);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    state.chooseStartRoot(acmeRoot);
-    final attaching = Completer<void>();
-    project.session = FakeSession(id: 'thread-3')
-      ..gates['subscribe'] = attaching;
-    await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    final attaching = await startAttaching(tester);
 
     project.session = FakeSession(id: 'thread-1');
     await state.openThread('thread-1', root: acmeRoot);
@@ -280,16 +285,7 @@ void main() {
 
   testWidgets('text typed into the start composer while a new thread attaches '
       'moves into that thread’s draft', (tester) async {
-    await show(tester);
-    await chord(tester, LogicalKeyboardKey.keyN);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    state.chooseStartRoot(acmeRoot);
-    final attaching = Completer<void>();
-    project.session = FakeSession(id: 'thread-3')
-      ..gates['subscribe'] = attaching;
-    await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    final attaching = await startAttaching(tester);
     await typeInComposer(tester, 'Follow up');
 
     attaching.complete();
@@ -1664,14 +1660,28 @@ void main() {
 
   AssistantCitation quote() => citedIn(state.thread.session!.id);
 
-  Finder composerLabel() => find.descendant(
-    of: find.byKey(const Key('composer')),
-    matching: find.text('Use the cache'),
-  );
-
   Finder composerPencil() => find.descendant(
     of: find.byKey(const Key('composer')),
     matching: find.byIcon(LucideIcons.pencil),
+  );
+
+  Future<void> citeQuote(WidgetTester tester, {bool comment = false}) async {
+    await show(
+      tester,
+      transcript: comment ? [userMessage(1, 'Why slow?')] : const [],
+    );
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    if (comment) {
+      await tester.tap(composerPencil());
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Finder composerLabel() => find.descendant(
+    of: find.byKey(const Key('composer')),
+    matching: find.text('Use the cache'),
   );
 
   bool composerHasFocus(WidgetTester tester) => tester
@@ -1691,15 +1701,8 @@ void main() {
 
   testWidgets('the pencil of a citation chip in the composer opens its comment '
       'editor, and the saved comment rewrites the chip and the sent link, with '
-      'focus back after the chip', (
-    tester,
-  ) async {
-    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    await tester.tap(composerPencil());
-    await tester.pumpAndSettle();
+      'focus back after the chip', (tester) async {
+    await citeQuote(tester, comment: true);
     await tester.enterText(
       find.byKey(const Key('citation-comment')),
       'Why not a channel?',
@@ -1773,12 +1776,7 @@ void main() {
 
   testWidgets('a comment saved after its chip left the draft is dropped '
       'without an error', (tester) async {
-    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    await tester.tap(composerPencil());
-    await tester.pumpAndSettle();
+    await citeQuote(tester, comment: true);
     tester
         .widget<TextField>(find.byKey(const Key('composer')))
         .controller!
@@ -1906,10 +1904,7 @@ void main() {
 
   testWidgets('a cited quote is one chip in the composer, with no row above '
       'it and no link text', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
+    await citeQuote(tester);
     final composer = find.byKey(const Key('composer'));
     expectOne(find.text('Use the cache'));
     expectOne(
@@ -1929,10 +1924,7 @@ void main() {
 
   testWidgets('Backspace after a cited quote removes the whole link in one '
       'step, and nothing of it remains', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
+    await citeQuote(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Why slow?  ');
@@ -1944,10 +1936,7 @@ void main() {
   testWidgets('the caret skips over a cited quote instead of entering it', (
     tester,
   ) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
+    await citeQuote(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(
@@ -1961,10 +1950,7 @@ void main() {
 
   testWidgets('typing [ or inserting a citation right before a cited quote '
       'leaves the chip intact', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
+    await citeQuote(tester);
     final controller = tester
         .widget<TextField>(find.byKey(const Key('composer')))
         .controller!;
@@ -2006,10 +1992,7 @@ void main() {
     'a composing region is drawn underlined while a cited quote in the '
     'draft stays a chip',
     (tester) async {
-      await show(tester);
-      await typeInComposer(tester, 'Why slow?  ');
-      state.addCitation(quote());
-      await tester.pumpAndSettle();
+      await citeQuote(tester);
       final field = find.byKey(const Key('composer'));
       final controller = tester.widget<TextField>(field).controller!;
       controller.value = controller.value.copyWith(
@@ -2056,10 +2039,7 @@ void main() {
       'opens, and Tab from the pencil returns to the text after the chip', (
     tester,
   ) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
+    await citeQuote(tester);
     Focus.of(tester.element(composerLabel())).requestFocus();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -2080,12 +2060,7 @@ void main() {
 
   testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
       'saved, and one at the limit can', (tester) async {
-    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    await tester.tap(composerPencil());
-    await tester.pumpAndSettle();
+    await citeQuote(tester, comment: true);
     await tester.enterText(
       find.byKey(const Key('citation-comment')),
       '😀' * 4001,

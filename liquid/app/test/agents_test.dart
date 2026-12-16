@@ -120,6 +120,21 @@ void main() {
     return state;
   }
 
+  Future<Completer<void>> createAgent(
+    WidgetTester tester, {
+    bool gated = false,
+    String? failure,
+  }) async {
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    if (gated) project.gates['agentStart'] = creating;
+    if (failure != null) project.failures['agentStart'] = failure;
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    return creating;
+  }
+
   testWidgets('an agent shows its display name, not its slug, and no earlier '
       'name', (tester) async {
     await show(
@@ -458,10 +473,7 @@ void main() {
       'composer', (tester) async {
     await show(tester, threads: [threadOf('thread-1', title: 'Feeds')]);
     await typeInComposer(tester, 'Summarize the feeds.');
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester);
     expect(project.calls, contains('open ${project.agentStartThreads.single}'));
     expect(composerText(tester), isEmpty);
 
@@ -892,12 +904,7 @@ void main() {
       threads: [threadOf('thread-1', title: 'Feeds')],
       open: null,
     );
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    final creating = await createAgent(tester, gated: true);
     await tap(tester, find.text('Feeds'));
 
     creating.complete();
@@ -913,12 +920,7 @@ void main() {
   testWidgets('finishing an earlier creation after the person opened New agent '
       'again keeps that New agent page open', (tester) async {
     await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    final creating = await createAgent(tester, gated: true);
     await tap(tester, find.byKey(const Key('new-agent')));
     expectOne(find.text('What should this agent do?'));
 
@@ -937,13 +939,11 @@ void main() {
       threads: [threadOf('thread-1', title: 'Feeds')],
       open: null,
     );
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    final creating = await createAgent(
+      tester,
+      gated: true,
+      failure: 'the host is busy',
+    );
     await tap(tester, find.text('Feeds'));
 
     creating.complete();
@@ -958,11 +958,7 @@ void main() {
   testWidgets('a creation that fails returns its request to the New agent '
       'page', (tester) async {
     await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester, failure: 'the host is busy');
 
     expect(composerText(tester), isEmpty);
     await tap(tester, find.byKey(const Key('new-agent')));
@@ -1010,11 +1006,7 @@ void main() {
   testWidgets('a creation that fails stays selected and empty, with the error '
       'in the status bar', (tester) async {
     final state = await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester, failure: 'the host is busy');
 
     expect(state.open.value.thread, project.agentStartThreads.single);
     expect(state.agents.composing.value, isFalse);
@@ -1027,11 +1019,7 @@ void main() {
   testWidgets('a retry after a creation the host recorded opens that agent '
       'instead of creating it again', (tester) async {
     final state = await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the connection dropped';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester, failure: 'the connection dropped');
     final id = project.agentStartThreads.single;
     project.agentList = [agentOf('news-bot', thread: id)];
 
@@ -1049,11 +1037,7 @@ void main() {
   testWidgets('a retry after a creation the host did not record creates the '
       'agent again under the same thread id', (tester) async {
     final state = await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester, failure: 'the host is busy');
     final id = project.agentStartThreads.single;
 
     await tap(tester, find.byKey(const Key('new-agent')));
@@ -1069,11 +1053,7 @@ void main() {
   testWidgets('New thread after a creation that failed opens a new thread, '
       'not the failed agent draft', (tester) async {
     final state = await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await createAgent(tester, failure: 'the host is busy');
     final failed = state.thread;
 
     state.newSession();
@@ -1085,12 +1065,7 @@ void main() {
   testWidgets('a new agent opens under the thread id made at the click, '
       'before its creation finishes', (tester) async {
     await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    final creating = await createAgent(tester, gated: true);
 
     final id = project.agentStartThreads.single;
     expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
