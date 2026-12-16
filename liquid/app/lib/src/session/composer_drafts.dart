@@ -82,7 +82,6 @@ class ComposerDrafts extends ChangeNotifier {
 
   void _write(TextEditingValue value) {
     if (!writeText(_composer, value)) return;
-    _composer = adoptController(_composer);
     notifyListeners();
   }
 
