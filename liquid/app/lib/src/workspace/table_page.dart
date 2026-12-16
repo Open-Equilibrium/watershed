@@ -154,6 +154,7 @@ class _TablePageState extends State<TablePage> {
   }
 
   Future<void> _delete() async {
+    final request = widget.state.beginNavigation();
     final name = _table?.name ?? '';
     final pages = {for (final shown in _shown) _named(shown.pageTitle)};
     final rows = (await widget.state.read(
@@ -162,7 +163,7 @@ class _TablePageState extends State<TablePage> {
     final dependents = (await widget.state.read(
       query(BridgeQueryKind.tableDependents, block: widget.table),
     )).dependents;
-    if (!mounted) return;
+    if (!mounted || !widget.state.navigationIsCurrent(request)) return;
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
       context: context,

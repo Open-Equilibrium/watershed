@@ -279,6 +279,9 @@ class NavigationRequest {
       identical(this, _state._navigation) && _inputs == _state._inputs;
 }
 
+bool requestIsCurrent(Object? request) =>
+    request is NavigationRequest && request.current;
+
 class _Reread {
   _Reread(this._read);
 
@@ -487,8 +490,7 @@ class WorkspaceState {
   NavigationRequest beginNavigation() =>
       _navigation = NavigationRequest._(this, _inputs);
 
-  bool navigationIsCurrent(Object request) =>
-      request is NavigationRequest && request.current;
+  bool navigationIsCurrent(Object request) => requestIsCurrent(request);
 
   final recent = ValueNotifier<List<String>>(const []);
 

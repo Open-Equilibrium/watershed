@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
@@ -73,6 +74,23 @@ void main() {
     expect(kit.fake.tables.single.icon, '');
     expect(inSidebar(find.text('💰')), findsNothing);
     expect(onTablePage(find.text('💰')), findsNothing);
+  });
+
+  testWidgets('Delete Table… asks nothing when input came while the Table was '
+      'read', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, inSidebar(find.text('Expenses')));
+    await tap(tester, find.byKey(const Key('table actions')));
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.rows};
+    await tap(tester, find.text('Delete Table…'));
+    kit.workspace.personInput();
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Delete the Table “Expenses”?'), findsNothing);
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {

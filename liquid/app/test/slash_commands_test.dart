@@ -173,7 +173,7 @@ void main() {
   );
 
   testWidgets(
-    'an inline calculation opens without focus when a person input lands before its references',
+    'an inline calculation opens nothing when a person input lands before its references',
     (tester) async {
       await show(tester, ['']);
       await tester.tap(section(0));
@@ -193,12 +193,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
       await tester.pump();
-      expect(find.byType(FormulaField), findsOneWidget);
-      expect(
-        FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<FormulaField>(),
-        isNull,
-      );
+      expect(find.byType(FormulaField), findsNothing);
     },
   );
 }

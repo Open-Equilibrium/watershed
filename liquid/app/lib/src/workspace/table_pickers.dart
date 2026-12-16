@@ -48,7 +48,7 @@ Future<TableChoice?> pickTable(
     query(BridgeQueryKind.tableViews, block: table.id),
   )).shown;
   if (!context.mounted) return null;
-  if (shown.isEmpty) {
+  if (shown.isEmpty || !requestIsCurrent(choice.request)) {
     return (table: table, tabs: [tabOfLayout(layout)], request: choice.request);
   }
   final pages = {

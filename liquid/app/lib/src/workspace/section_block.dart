@@ -78,7 +78,7 @@ class SectionBlockState extends State<SectionBlock>
   final _formulaCard = OverlayPortalController();
   final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
   FormulaReferences? _formulaRefs;
-  Pos? _valueAt;
+  ({Pos at, Object request})? _valueAt;
   var _choices = const <SlashCommand>[];
   var _chosen = 0;
   int? _slash;
@@ -198,9 +198,10 @@ class SectionBlockState extends State<SectionBlock>
         );
       }
     }
-    if (_valueAt case final at?) {
+    if (_valueAt case (:final at, :final request)?) {
       _valueAt = null;
-      if (model.valueAt(at) case final value?) {
+      if (model.valueAt(at) case final value?
+          when widget.views.isCurrent(request)) {
         editor?.select((para: value.para, offset: value.end));
       }
     }
@@ -880,7 +881,7 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _openFormula(_FormulaEdit shown) async {
     _formulaRefs ??= await loadFormulaReferences(_state);
-    if (!mounted) return;
+    if (!mounted || !widget.views.isCurrent(shown.request)) return;
     _formulaShown.value = shown;
     _formulaCard.show();
   }
@@ -929,7 +930,7 @@ class SectionBlockState extends State<SectionBlock>
         ),
       edit(BridgeSectionEditKind.value, at: model.flat(at), text: formula),
     ]);
-    _valueAt = at;
+    _valueAt = (at: at, request: widget.views.beginRequest());
   }
 
   void _openLink(String url) {

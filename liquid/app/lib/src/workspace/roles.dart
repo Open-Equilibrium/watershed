@@ -1037,6 +1037,7 @@ Future<void> protectTable(
   String table,
   String name,
 ) async {
+  final request = state.beginNavigation();
   final Map<String, BridgeAllows> allows;
   try {
     allows = await state.allowsOn(table);
@@ -1044,7 +1045,7 @@ Future<void> protectTable(
     state.readFailed(error);
     return;
   }
-  if (!context.mounted) return;
+  if (!context.mounted || !state.navigationIsCurrent(request)) return;
   final kept = await showDialog<List<String>>(
     context: context,
     builder: (_) => _ProtectDialog(

@@ -365,6 +365,22 @@ void main() {
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
+  testWidgets('a formula whose references load after input came shows no '
+      'popover', (tester) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.tables};
+    await typeIn(tester, '=');
+    kit.workspace.personInput();
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsNothing);
+  });
+
   testWidgets('Save in the link dialog returns focus to the Section', (
     tester,
   ) async {
@@ -432,6 +448,34 @@ void main() {
     await mouse.removePointer();
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'a formula whose value loads after a click came keeps that click',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Spent ')]);
+      kit.fake.computed['1+2'] = '3';
+      await place(tester, 0, (para: 0, offset: 6));
+      await typeIn(tester, '=');
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '1+2',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pumpAndSettle();
+      kit.fake.deferred = [];
+      kit.fake.deferredKinds = {BridgeQueryKind.section};
+      await key(tester, LogicalKeyboardKey.enter);
+      kit.workspace.personInput();
+      editorOf(tester, 0).select((para: 0, offset: 0));
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).caret, (para: 0, offset: 0));
+    },
+  );
 
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
@@ -858,4 +902,17 @@ void main() {
       expect(editorOf(tester, 0).caret, (para: 0, offset: 2));
     },
   );
+
+  testWidgets('a Down into a Paragraph not built yet keeps a click that came '
+      'after it', (tester) async {
+    await kit.show(tester, const [TextPart('one')]);
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 1));
+    editor.model.split((para: 0, offset: 1));
+    editor.moveLine(1);
+    kit.workspace.personInput();
+    editor.select((para: 1, offset: 2));
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).caret, (para: 1, offset: 2));
+  });
 }

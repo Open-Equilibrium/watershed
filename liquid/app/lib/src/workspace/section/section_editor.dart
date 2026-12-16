@@ -15,6 +15,7 @@ import '../../theme/tokens.g.dart';
 import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 import '../text_edit.dart' show rebased;
+import '../workspace_state.dart' show requestIsCurrent;
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
@@ -631,7 +632,7 @@ class SectionEditorState extends State<SectionEditor>
         end: span.$2.offset,
         url: run.url,
       ), choice);
-    } else {
+    } else if (choice.request == null || requestIsCurrent(choice.request)) {
       select(span?.$1 ?? a, span?.$2 ?? b);
       pasteLink(choice.url);
     }
@@ -913,9 +914,15 @@ class SectionEditorState extends State<SectionEditor>
       final goal = _goalX!;
       final offset = _offsetAtX(index, goal, by > 0);
       if (offset == null) {
+        final request = widget.beginRequest?.call();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final landed = _offsetAtX(index, goal, by > 0);
-          if (!mounted || landed == null || caret.para != index) return;
+          if (!mounted ||
+              landed == null ||
+              caret.para != index ||
+              (request != null && !requestIsCurrent(request))) {
+            return;
+          }
           select(
             extend ? selection.value.base : (para: index, offset: landed),
             extend ? (para: index, offset: landed) : null,
