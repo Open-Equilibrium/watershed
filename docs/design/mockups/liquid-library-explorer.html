@@ -154,6 +154,8 @@ table.x-tb{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px
 .legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin-top:12px;font-size:13px;line-height:19px;color:var(--ws-text-muted)}
 .legend dt{color:var(--ws-text);font-weight:600}.legend dd{margin:0}
 .toolbar{margin-bottom:4px}
+/* Frames keep their 696 px design width and shrink as a whole on narrower screens */
+[id^=w]>*{width:696px;box-sizing:border-box}
 </style></head>
 <body class="theme-light">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -350,6 +352,8 @@ document.getElementById('w4').innerHTML=`<div class="x-win norail" style="height
  ${TABS([['page','Site relaunch'],['table','Pull requests',1]])}<section class="x-card">${PH(['liquid-site','Pull requests'],`<span class="x-btn">${I('open','i14')}Open on GitHub</span>${MORE}`)}<div class="x-pc"><h1 class="x-pt">Pull requests</h1><div class="x-meta">${I('repo','i14')}From GitHub · read only · updated 2 min ago</div>
  <div class="x-vt"><span class="on">Open</span><span>Review requested</span><span>Merged</span><span aria-label="New tab">${I('plus','i14')}</span></div>${PRT}<div class="x-foot">6 open · rows and fields come from GitHub and can’t be edited here</div></div></section></div>`;
 
+function fit(){document.querySelectorAll('[id^=w]>*').forEach(el=>{const w=el.parentElement.clientWidth;el.style.zoom=w<696?w/696:''})}
+addEventListener('resize',fit);fit();
 /* Theme, as in the other Liquid mockups */
 let mode='system';const mq=matchMedia('(prefers-color-scheme: dark)');
 function hostDark(){const v=getComputedStyle(document.documentElement).getPropertyValue('--background').trim();if(!v)return mq.matches;const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.fillStyle='#808080';x.fillStyle=v;x.fillRect(0,0,1,1);const d=x.getImageData(0,0,1,1).data;return .2126*d[0]+.7152*d[1]+.0722*d[2]<128}
