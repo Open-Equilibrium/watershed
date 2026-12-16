@@ -192,7 +192,6 @@ extension _TableBlockGrid on _TableBlockState {
         known: _footerSuggestions,
         onCommit: (text) => _setFormulaTotal(field, text),
         onDone: () => _update(() => _formulaTotal = null),
-        focusRequest: _formulaRequest,
         always: true,
       );
     }
@@ -205,7 +204,6 @@ extension _TableBlockGrid on _TableBlockState {
         onPick: (total) {
           menu.hide();
           if (total == BridgeTotal.formula) {
-            _formulaRequest = widget.views.beginRequest();
             _update(() => _formulaTotal = field.id);
           } else {
             _setTotal(field, total);

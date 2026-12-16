@@ -7,7 +7,6 @@ import '../../controls.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
-import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 
 typedef LinkRun = ({int para, int start, int end, String url});
@@ -67,36 +66,22 @@ abstract final class Links {
   };
 }
 
-typedef LinkChoice = ({String title, String url, Object? request});
+typedef LinkChoice = ({String title, String url});
 
-Future<LinkChoice?> showLinkDialog(
+Future<LinkChoice?> pickLink(
   BuildContext context, {
   String? title,
   String url = '',
-  Object? request,
-  Object Function()? beginRequest,
 }) => showDialog<LinkChoice>(
   context: context,
-  builder: (_) => _LinkDialog(
-    title: title,
-    url: url,
-    request: request,
-    beginRequest: beginRequest,
-  ),
+  builder: (_) => _LinkDialog(title: title, url: url),
 );
 
 class _LinkDialog extends StatefulWidget {
-  const _LinkDialog({
-    required this.title,
-    required this.url,
-    this.request,
-    this.beginRequest,
-  });
+  const _LinkDialog({required this.title, required this.url});
 
   final String? title;
   final String url;
-  final Object? request;
-  final Object Function()? beginRequest;
 
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
@@ -113,9 +98,8 @@ class _LinkDialogState extends State<_LinkDialog> {
   @override
   void initState() {
     super.initState();
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _addressFocus);
+      if (mounted) _addressFocus.requestFocus();
     });
   }
 
@@ -137,7 +121,6 @@ class _LinkDialogState extends State<_LinkDialog> {
     Navigator.of(context).pop((
       title: title.isEmpty ? (widget.title ?? '') : title,
       url: url,
-      request: widget.beginRequest?.call(),
     ));
   }
 
@@ -156,7 +139,6 @@ class _LinkDialogState extends State<_LinkDialog> {
           onPressed: () => Navigator.of(context).pop((
             title: widget.title ?? '',
             url: '',
-            request: widget.beginRequest?.call(),
           )),
         ),
     ],

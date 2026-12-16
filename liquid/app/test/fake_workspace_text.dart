@@ -98,8 +98,9 @@ extension FakeSections on FakeWorkspace {
     int at,
     List<String> lines, [
     List<BridgeTextStyle>? styles,
+    String? id,
   ]) {
-    final view = _newView(BridgeBlockKind.section);
+    final view = _newView(BridgeBlockKind.section, id: id);
     texts[view.block] = marker + lines.join(marker);
     paraStyles[view.block] =
         styles ?? [for (final _ in lines) BridgeTextStyle.paragraph];
@@ -226,7 +227,7 @@ extension FakeSections on FakeWorkspace {
     final page = mutation.page;
     switch (mutation.kind) {
       case BridgeMutationKind.addSection:
-        final view = _newView(BridgeBlockKind.section);
+        final view = _newView(BridgeBlockKind.section, id: mutation.id);
         final lines = mutation.text!.split('\n');
         texts[view.block] = marker + lines.join(marker);
         paraStyles[view.block] = [
@@ -268,7 +269,7 @@ extension FakeSections on FakeWorkspace {
               : [BridgeTextStyle.paragraph];
           texts[block] = text.substring(0, mutation.at);
           styles.removeRange(index, styles.length);
-          made = _newSection(page, at + 1, rest, moved);
+          made = _newSection(page, at + 1, rest, moved, mutation.id);
         }
         _changed(
           BridgeResource(
@@ -299,7 +300,7 @@ extension FakeSections on FakeWorkspace {
           paraStyles[block]!.removeRange(index, paraStyles[block]!.length);
           at++;
         }
-        final code = _newView(BridgeBlockKind.code);
+        final code = _newView(BridgeBlockKind.code, id: mutation.id);
         texts[code.block] = mutation.text!;
         views[page]!.insert(at, code);
         _viewsChanged(page);
@@ -327,6 +328,7 @@ extension FakeSections on FakeWorkspace {
           mutation.kind == BridgeMutationKind.turnIntoCode
               ? BridgeBlockKind.code
               : BridgeBlockKind.math,
+          id: mutation.id,
         );
         texts[view.block] = text.substring(mutation.at + 1, end);
         views[page]!.insert(at + 1, view);

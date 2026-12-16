@@ -12,10 +12,8 @@ import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../menu.dart';
 import '../../theme/tokens.g.dart';
-import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 import '../text_edit.dart' show rebased;
-import '../workspace_state.dart' show requestIsCurrent;
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
@@ -81,7 +79,6 @@ class SectionEditor extends StatefulWidget {
     this.onDragOut,
     this.onMove,
     this.placeholder,
-    this.beginRequest,
   });
 
   final SectionModel model;
@@ -100,7 +97,6 @@ class SectionEditor extends StatefulWidget {
   final void Function(int by)? onExtend;
   final bool Function(Offset global)? onDragOut;
   final String? placeholder;
-  final Object Function()? beginRequest;
 
   @override
   State<SectionEditor> createState() => SectionEditorState();
@@ -289,7 +285,14 @@ class SectionEditorState extends State<SectionEditor>
         : (para: para, offset: offset);
   }
 
+  Object? _landing;
+
   void select(Pos base, [Pos? extent, bool keepGoal = false]) {
+    _landing = null;
+    _select(base, extent, keepGoal);
+  }
+
+  void _select(Pos base, Pos? extent, bool keepGoal) {
     widget.onMove?.call();
     selection.value = (base: _snap(base), extent: _snap(extent ?? base));
     pending = null;
@@ -593,7 +596,6 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   Future<void> editLink([LinkRun? run]) async {
-    final request = widget.beginRequest?.call();
     hovered.value = null;
     run ??= collapsed
         ? linkAt(caret) ??
@@ -611,12 +613,10 @@ class SectionEditorState extends State<SectionEditor>
         : collapsed
         ? null
         : _anchor(a, b);
-    final choice = await showLinkDialog(
+    final choice = await pickLink(
       context,
       title: run == null ? null : para!.text.substring(run.start, run.end),
       url: run?.url ?? '',
-      request: request,
-      beginRequest: widget.beginRequest,
     );
     if (choice == null || !mounted) return;
     final span = kept == null ? null : _resolve(kept);
@@ -632,11 +632,11 @@ class SectionEditorState extends State<SectionEditor>
         end: span.$2.offset,
         url: run.url,
       ), choice);
-    } else if (choice.request == null || requestIsCurrent(choice.request)) {
+    } else {
       select(span?.$1 ?? a, span?.$2 ?? b);
       pasteLink(choice.url);
     }
-    focusAfterWait(choice.request, focus);
+    focus.requestFocus();
   }
 
   void hoverLink(LinkRun run, Rect rect) {
@@ -914,13 +914,13 @@ class SectionEditorState extends State<SectionEditor>
       final goal = _goalX!;
       final offset = _offsetAtX(index, goal, by > 0);
       if (offset == null) {
-        final request = widget.beginRequest?.call();
+        final landing = _landing = Object();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final landed = _offsetAtX(index, goal, by > 0);
           if (!mounted ||
               landed == null ||
               caret.para != index ||
-              (request != null && !requestIsCurrent(request))) {
+              !identical(_landing, landing)) {
             return;
           }
           select(
@@ -936,8 +936,8 @@ class SectionEditorState extends State<SectionEditor>
       );
     }
     extend
-        ? select(selection.value.base, target, true)
-        : select(target, null, true);
+        ? _select(selection.value.base, target, true)
+        : _select(target, null, true);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {

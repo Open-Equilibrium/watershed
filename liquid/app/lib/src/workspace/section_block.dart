@@ -25,7 +25,6 @@ import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
-import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 typedef _Write = Future<void> Function(String block, String view);
@@ -56,7 +55,7 @@ class SectionBlock extends StatefulWidget {
 
 class SectionBlockState extends State<SectionBlock>
     with AutomaticKeepAliveClientMixin<SectionBlock>
-    implements ParagraphTail, CaretRect {
+    implements CaretRect, ParagraphTail {
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
@@ -69,6 +68,7 @@ class SectionBlockState extends State<SectionBlock>
   final _queue = <Object>[];
   Completer<void>? _writing;
   var _chain = EditChain();
+  final _loads = ValueNotifier<int>(0);
   int _reads = 0;
 
   StreamSubscription<BridgeChange>? _followed;
@@ -78,7 +78,7 @@ class SectionBlockState extends State<SectionBlock>
   final _formulaCard = OverlayPortalController();
   final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
   FormulaReferences? _formulaRefs;
-  ({Pos at, Object request})? _valueAt;
+  Pos? _valueAt;
   var _choices = const <SlashCommand>[];
   var _chosen = 0;
   int? _slash;
@@ -95,7 +95,9 @@ class SectionBlockState extends State<SectionBlock>
     model.addListener(_offer);
     model.addListener(_edited);
     widget.views.caret.addListener(_takeCaret);
+    widget.views.state.personInputs.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
+    _loads.addListener(_placeAfterLoad);
     _focus.addListener(_focusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeCaret();
@@ -133,7 +135,9 @@ class SectionBlockState extends State<SectionBlock>
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
+    widget.views.state.personInputs.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
+    _loads.dispose();
     model.removeListener(_offer);
     model.removeListener(_edited);
     _focus.dispose();
@@ -187,31 +191,8 @@ class SectionBlockState extends State<SectionBlock>
     if (answer.section.isEmpty) return;
     _chain = EditChain();
     if (!model.same(answer.section)) model.load(answer.section);
-    if (_wanted case final wanted? when wanted.offset <= _length) {
-      _wanted = null;
-      final editor = this.editor;
-      if (editor != null) {
-        focusAfterWait(
-          wanted.request,
-          editor.focus,
-          then: () => editor.place(model.at(wanted.offset)),
-        );
-      }
-    }
-    if (_valueAt case (:final at, :final request)?) {
-      _valueAt = null;
-      if (model.valueAt(at) case final value?
-          when widget.views.isCurrent(request)) {
-        editor?.select((para: value.para, offset: value.end));
-      }
-    }
-    if (!_loaded) {
-      setState(() => _loaded = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _takeCaret();
-      });
-    }
-    _takeCaret();
+    if (!_loaded) setState(() => _loaded = true);
+    _loads.value++;
   }
 
   void _send(List<BridgeSectionEdit> edits) {
@@ -228,21 +209,6 @@ class SectionBlockState extends State<SectionBlock>
 
   @override
   Rect? caretRect() => editor?.caretRect();
-
-  @override
-  Future<void> tailParagraph(Object request) async {
-    final editor = this.editor;
-    if (editor != null) {
-      focusAfterWait(
-        request,
-        editor.focus,
-        then: () => editor.place(model.tail()),
-      );
-      return;
-    }
-    _then((block, view) => widget.views.tailParagraph(block, view, request));
-    await settled();
-  }
 
   Future<void> settled() async {
     for (var writing = _writing; writing != null; writing = _writing) {
@@ -304,29 +270,53 @@ class SectionBlockState extends State<SectionBlock>
 
   void _takeCaret() {
     updateKeepAlive();
-    final caret = widget.views.caret.value;
-    if (caret == null ||
-        caret.view != _view ||
-        caret.kind != BridgeBlockKind.section ||
-        !_loaded) {
-      return;
-    }
+    if (!_loaded) return;
     final editor = this.editor;
     if (editor == null) return;
-    widget.views.caret.value = null;
-    focusAfterWait(
-      caret.request,
-      editor.focus,
-      then: () => editor.place(
-        caret.offset > _length
-            ? model.end(model.paras.length - 1)
-            : model.at(caret.offset),
-      ),
+    final caret = widget.views.caret.value;
+    if (caret != null) {
+      if (caret.view != _view || caret.kind != BridgeBlockKind.section) {
+        _wanted = null;
+        return;
+      }
+      widget.views.caret.value = null;
+      _wanted = caret;
+    }
+    final wanted = _wanted;
+    if (wanted == null) return;
+    final held = wanted.offset > _length && wanted.offset < caretEnd;
+    editor.focus.requestFocus();
+    editor.place(
+      wanted.offset > _length
+          ? model.end(model.paras.length - 1)
+          : model.at(wanted.offset),
     );
-    _wanted = caret.offset < caretEnd && caret.offset > _length ? caret : null;
+    _wanted = held ? wanted : null;
+  }
+
+  void _placeAfterLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_valueAt case final at?) {
+        _valueAt = null;
+        if (model.valueAt(at) case final value?) {
+          editor?.select((para: value.para, offset: value.end));
+        }
+      }
+      _takeCaret();
+    });
   }
 
   void _moved() => _wanted = null;
+
+  @override
+  bool tailParagraph() {
+    final editor = this.editor;
+    if (editor == null) return false;
+    editor.focus.requestFocus();
+    editor.place(model.tail());
+    return true;
+  }
 
   int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
 
@@ -342,15 +332,13 @@ class SectionBlockState extends State<SectionBlock>
     if (widget.index == 0 || _view == null) return false;
     final above = widget.views.peek(widget.index - 1);
     if (above == null || above.kind != BridgeBlockKind.section) return false;
-    final request = widget.views.beginRequest();
     _then((block, view) async {
       final length = await widget.views.sectionLength(above.block);
-      if (!widget.views.isCurrent(request)) return;
       await widget.views.write(
         mutation(BridgeMutationKind.joinSection, page: _page, view: view),
         [above.block, block],
       );
-      await widget.views.land(request, Caret(above.id, length + 1));
+      widget.views.seekTo(Caret(above.id, length + 1));
     });
     return true;
   }
@@ -358,31 +346,27 @@ class SectionBlockState extends State<SectionBlock>
   void _break(int para) {
     final at = model.marker(para);
     model.cut(para);
-    final request = widget.views.beginRequest();
+    final id = newId();
     final window = widget.index + 1;
+    widget.views.seekTo(Caret(id, 0), window: window);
     _then((block, view) async {
-      final applied = await widget.views.write(
+      await widget.views.write(
         mutation(
           BridgeMutationKind.breakSection,
           page: _page,
           view: view,
           at: at,
+          id: id,
         ),
         [block],
       );
-      await widget.views.land(request, Caret(applied.view!, 0), window: window);
     });
   }
 
-  void _turnInto(
-    int para,
-    BridgeBlockKind kind,
-    Object request, {
-    String? code,
-    String? language,
-  }) {
+  void _turnInto(int para, BridgeBlockKind kind, {String? code, String? language}) {
     final at = model.marker(para);
     model.cut(para);
+    final id = newId();
     final window = widget.index + 1;
     _then((block, view) async {
       final views = widget.views;
@@ -394,6 +378,7 @@ class SectionBlockState extends State<SectionBlock>
           page: _page,
           view: view,
           at: at,
+          id: id,
         ),
         [block],
       );
@@ -420,8 +405,7 @@ class SectionBlockState extends State<SectionBlock>
           [made],
         );
       }
-      await views.land(
-        request,
+      views.seekTo(
         Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
         window: window,
       );
@@ -636,23 +620,24 @@ class SectionBlockState extends State<SectionBlock>
     }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
-        return _turnInto(para, choice.block!, views.beginRequest());
+        return _turnInto(para, choice.block!);
       case BridgeBlockKind.media:
         final picked = await _pickFiles();
         if (picked.isEmpty || !mounted) return;
         return _insert(para, (after) => addMedia(views, picked, after: after));
       case BridgeBlockKind.whiteboard:
-        final request = views.beginRequest();
+        final board = newId();
+        views.focusBoard.value = board;
         return _insert(para, (after) async {
-          final added = await views.write(
+          await views.write(
             mutation(
               BridgeMutationKind.addWhiteboardBlock,
               page: _page,
               after: after,
+              id: board,
             ),
             const [],
           );
-          views.focusBoard.value = (view: added.view, request: request);
         });
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
         final kind = choice.block == BridgeBlockKind.chart
@@ -665,12 +650,7 @@ class SectionBlockState extends State<SectionBlock>
           );
         });
       case BridgeBlockKind.app:
-        final app = await pickApp(
-          context,
-          _state,
-          page: _page,
-          request: views.beginRequest(),
-        );
+        final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
         return _insert(para, (after) async {
           await views.write(
@@ -688,20 +668,14 @@ class SectionBlockState extends State<SectionBlock>
     }
     TableChoice? picked;
     if (choice.block == BridgeBlockKind.database) {
-      picked = await pickTable(
-        context,
-        _state,
-        choice.layout,
-        request: views.beginRequest(),
-        beginRequest: views.beginRequest,
-      );
+      picked = await pickTable(context, _state, choice.layout);
       if (picked == null || !mounted) return;
     }
-    final request = picked?.request ?? views.beginRequest();
+    final id = newId();
     final window = widget.index + 1;
     _insert(para, (after) async {
       final added = await views.write(switch (picked) {
-        (table: final table?, :final tabs, request: _) => mutation(
+        (table: final table?, :final tabs) => mutation(
           BridgeMutationKind.addTableView,
           page: _page,
           after: after,
@@ -715,10 +689,11 @@ class SectionBlockState extends State<SectionBlock>
           after: after,
           text: '',
           layout: choice.layout,
+          id: id,
         ),
       }, const []);
       if (!mounted || _focus.hasFocus) {
-        await views.land(request, Caret(added.view!, 0), window: window);
+        views.seekTo(Caret(added.view!, 0), window: window);
       }
     });
   }
@@ -757,7 +732,6 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _paste() async {
     final views = widget.views;
-    final request = views.beginRequest();
     final Pasted pasted;
     try {
       pasted = await readClipboard();
@@ -766,13 +740,13 @@ class SectionBlockState extends State<SectionBlock>
       return;
     }
     final editor = this.editor;
-    if (!mounted || editor == null || !views.isCurrent(request)) return;
+    if (!mounted || editor == null) return;
     if (pasted.files.isNotEmpty || pasted.image != null) {
       final image = pasted.image;
       final sources = image != null
           ? [MediaSource.bytes('Pasted image.png', image)]
           : await sourcesAt(_state, pasted.files);
-      if (sources.isEmpty || !mounted || !views.isCurrent(request)) return;
+      if (sources.isEmpty || !mounted) return;
       return _insert(
         _emptyAt(editor.caret.para),
         (after) => addMedia(views, sources, after: after),
@@ -782,7 +756,6 @@ class SectionBlockState extends State<SectionBlock>
       return _turnInto(
         _emptyAt(editor.caret.para),
         BridgeBlockKind.code,
-        request,
         code: code,
         language: pasted.language,
       );
@@ -791,7 +764,7 @@ class SectionBlockState extends State<SectionBlock>
     if (_state.copiedView case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
-      if (!mounted || !views.isCurrent(request)) return;
+      if (!mounted) return;
       if (await views.pasteCopy(copied, _view)) return;
       if (!mounted) return;
       _state.copiedView = null;
@@ -799,14 +772,12 @@ class SectionBlockState extends State<SectionBlock>
     if (_state.copiedBlock case final copied?
         when copied.text == text && copied.change == pasted.change) {
       await settled();
-      if (!mounted || !views.isCurrent(request)) return;
+      if (!mounted) return;
       if (await views.pasteBlock(copied, _view)) return;
       if (!mounted) return;
       _state.copiedBlock = null;
     }
-    if (text == null || text.isEmpty || !mounted || !views.isCurrent(request)) {
-      return;
-    }
+    if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
     if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
       return _turnInto(
@@ -814,14 +785,13 @@ class SectionBlockState extends State<SectionBlock>
         only.kind == BridgePastedKind.code
             ? BridgeBlockKind.code
             : BridgeBlockKind.math,
-        request,
         code: only.text,
         language: only.language,
       );
     }
     if (items.length > 1 &&
         items.any((item) => item.kind != BridgePastedKind.paragraph)) {
-      return _pasteBlocks(editor, text, request);
+      return _pasteBlocks(editor, text);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -837,7 +807,7 @@ class SectionBlockState extends State<SectionBlock>
     );
   }
 
-  void _pasteBlocks(SectionEditorState editor, String text, Object request) {
+  void _pasteBlocks(SectionEditorState editor, String text) {
     if (!editor.collapsed) {
       final (a, b) = editor.ordered;
       editor.select(model.delete(a, b));
@@ -858,14 +828,12 @@ class SectionBlockState extends State<SectionBlock>
         ),
         [block],
       );
-      await widget.views.land(request, Caret(applied.view!, 0), window: window);
+      widget.views.seekTo(Caret(applied.view!, 0), window: window);
     });
   }
 
   void _formulaAt(Pos at, Rect rect) => unawaited(
-    _openFormula(
-      _FormulaEdit(at: at, rect: rect, request: widget.views.beginRequest()),
-    ),
+    _openFormula(_FormulaEdit(at: at, rect: rect)),
   );
 
   void _editFormula(ValueRun run, Rect rect) => unawaited(
@@ -873,15 +841,23 @@ class SectionBlockState extends State<SectionBlock>
       _FormulaEdit(
         at: (para: run.para, offset: run.start),
         rect: rect,
-        request: widget.views.beginRequest(),
         run: run,
       ),
     ),
   );
 
+  Object? _formulaOpening;
+
+  void _forgetPending() {
+    _formulaOpening = null;
+    _valueAt = null;
+  }
+
   Future<void> _openFormula(_FormulaEdit shown) async {
+    final opening = _formulaOpening = Object();
     _formulaRefs ??= await loadFormulaReferences(_state);
-    if (!mounted || !widget.views.isCurrent(shown.request)) return;
+    if (!mounted || _formulaOpening != opening) return;
+    _formulaOpening = null;
     _formulaShown.value = shown;
     _formulaCard.show();
   }
@@ -930,7 +906,7 @@ class SectionBlockState extends State<SectionBlock>
         ),
       edit(BridgeSectionEditKind.value, at: model.flat(at), text: formula),
     ]);
-    _valueAt = (at: at, request: widget.views.beginRequest());
+    _valueAt = at;
   }
 
   void _openLink(String url) {
@@ -946,11 +922,8 @@ class SectionBlockState extends State<SectionBlock>
   void _jump(int para) {
     final editor = this.editor;
     if (editor == null) return;
-    focusAfterWait(
-      widget.views.beginRequest(),
-      editor.focus,
-      then: () => editor.place((para: para, offset: 0)),
-    );
+    editor.place((para: para, offset: 0));
+    editor.focus.requestFocus();
   }
 
   void _toggleToDo() {
@@ -976,15 +949,13 @@ class SectionBlockState extends State<SectionBlock>
       key: _editor,
       model: model,
       focusNode: _focus,
-      beginRequest: () => widget.views.beginRequest(),
       placeholder: widget.placeholder,
       onMove: _moved,
       onLeave: _leave,
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,
-      onTurnInto: (para, kind) =>
-          _turnInto(para, kind, widget.views.beginRequest()),
+      onTurnInto: _turnInto,
       onKey: _key,
       onLink: _openLink,
       onFormula: _formulaAt,
@@ -1050,13 +1021,11 @@ class _FormulaEdit {
   const _FormulaEdit({
     required this.at,
     required this.rect,
-    required this.request,
     this.run,
   });
 
   final Pos at;
   final Rect rect;
-  final Object request;
   final ValueRun? run;
 }
 
@@ -1092,7 +1061,6 @@ class _FormulaCard extends StatelessWidget {
       ),
       child: FormulaField(
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
-        focusRequest: edit.request,
         formula: formula,
         names: tokenNames(
           formula,

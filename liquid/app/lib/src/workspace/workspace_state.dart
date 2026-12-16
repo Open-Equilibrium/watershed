@@ -25,6 +25,8 @@ import 'page_views.dart';
 
 const window = 500;
 
+typedef Reveal = ({String page, String block, bool caret});
+
 typedef HistoryShown = ({String? block, String name, Object? request});
 
 String newId() {
@@ -495,11 +497,19 @@ class WorkspaceState {
 
   final currentPage = ValueNotifier<PageViews?>(null);
 
+  final reveal = ValueNotifier<Reveal?>(null);
+
   NavigationRequest? _navigation;
 
   var _inputs = 0;
 
-  void personInput() => _inputs++;
+  final personInputs = ValueNotifier<int>(0);
+
+  void personInput() {
+    _inputs++;
+    currentPage.value?.clearPending();
+    personInputs.value++;
+  }
 
   NavigationRequest beginNavigation() =>
       _navigation = NavigationRequest._(this, _inputs);
@@ -1006,8 +1016,10 @@ class WorkspaceState {
   Future<void> renameWorkspace(String name) =>
       apply(mutation(BridgeMutationKind.renameWorkspace, text: name));
 
-  Future<String> createArea(String name) async =>
-      (await apply(mutation(BridgeMutationKind.createArea, text: name))).area!;
+  Future<String> createArea(String name, {String? id}) async =>
+      (await apply(
+        mutation(BridgeMutationKind.createArea, text: name, id: id),
+      )).area!;
 
   Future<void> renameArea(String area, String name) =>
       apply(mutation(BridgeMutationKind.renameArea, area: area, text: name));
@@ -1295,6 +1307,7 @@ class WorkspaceState {
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     areas.dispose();
+    personInputs.dispose();
     tables.dispose();
     automations.dispose();
     roles.dispose();

@@ -269,7 +269,7 @@ class BoardController extends ChangeNotifier {
       }
       final board = answer.drawing;
       if (board == null) {
-        if (views.fullBoard.value?.view.id == view.id) {
+        if (views.fullBoard.value?.id == view.id) {
           views.fullBoard.value = null;
         }
         return;

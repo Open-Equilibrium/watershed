@@ -106,7 +106,6 @@ extension _TableBlockTabs on _TableBlockState {
 
   Widget _tabStrip() => TabStrip(
     tabs: widget.view.tabs,
-    beginRequest: () => widget.views.beginRequest(),
     active: _tab.id,
     onSelect: _select,
     onAdd: (layout) => unawaited(_addTab(tabOfLayout(layout))),

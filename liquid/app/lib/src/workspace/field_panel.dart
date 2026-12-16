@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 
@@ -40,10 +39,7 @@ class FieldPanel extends StatefulWidget {
     super.key,
     required this.onAdd,
     required this.onClose,
-    this.request,
   });
-
-  final Object? request;
 
   static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
@@ -75,9 +71,8 @@ class _FieldPanelState extends State<FieldPanel> {
   @override
   void initState() {
     super.initState();
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 
@@ -165,7 +160,6 @@ class FieldPanelPortal extends StatelessWidget {
     required this.anchor,
     required this.onAdd,
     required this.child,
-    this.request,
   });
 
   final OverlayPortalController panel;
@@ -175,7 +169,6 @@ class FieldPanelPortal extends StatelessWidget {
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
 
   final Widget child;
-  final Object? request;
 
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
@@ -205,7 +198,6 @@ class FieldPanelPortal extends StatelessWidget {
                 child: FieldPanel(
                   onAdd: onAdd,
                   onClose: panel.hide,
-                  request: request,
                 ),
               ),
             ),

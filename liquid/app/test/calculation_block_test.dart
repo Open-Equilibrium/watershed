@@ -87,6 +87,7 @@ void main() {
     kit.fake.gatedKinds = {BridgeMutationKind.addLine};
     await tap(tester, inBlock(find.text('Add a line')));
     await tap(tester, find.byKey(const ValueKey('value line 0')));
+    kit.workspace.personInput();
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
     expect(linesOf(0).length, 2);

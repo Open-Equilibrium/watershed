@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +30,6 @@ const _currencies = ['USD', 'EUR', 'GBP'];
 class FieldMenu extends StatefulWidget {
   const FieldMenu({
     super.key,
-    this.request,
     required this.field,
     required this.name,
     required this.onClose,
@@ -56,8 +54,6 @@ class FieldMenu extends StatefulWidget {
   final ValueChanged<BridgeFieldKind> onKind;
   final ValueChanged<BridgeNumberFormat> onFormat;
 
-  final Object? request;
-
   @override
   State<FieldMenu> createState() => _FieldMenuState();
 }
@@ -74,9 +70,8 @@ class _FieldMenuState extends State<FieldMenu> {
   void initState() {
     super.initState();
     widget.name.addListener(_typed);
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 
@@ -491,7 +486,6 @@ class FieldFormula {
 class FieldMenus extends ChangeNotifier {
   FieldMenus({
     required this.fieldOf,
-    required this.beginRequest,
     required this.fields,
     required this.table,
     required this.formula,
@@ -506,8 +500,6 @@ class FieldMenus extends ChangeNotifier {
   });
 
   final BridgeField? Function(String? id) fieldOf;
-  final Object Function() beginRequest;
-  Object? _request;
 
   final List<BridgeField> Function() fields;
 
@@ -545,7 +537,6 @@ class FieldMenus extends ChangeNotifier {
     final wasOpen = open == field.id;
     close();
     if (wasOpen) return;
-    _request = beginRequest();
     name.value = TextEditingValue(
       text: field.name,
       selection: TextSelection.collapsed(offset: field.name.length),
@@ -600,7 +591,6 @@ class FieldMenus extends ChangeNotifier {
     final field = fieldOf(open);
     if (field == null) return const SizedBox.shrink();
     return FieldMenu(
-      request: _request,
       field: field,
       name: name,
       onClose: close,

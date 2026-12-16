@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,9 +119,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
-    final request = widget.block?.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _root);
+      if (mounted) _root.requestFocus();
     });
   }
 

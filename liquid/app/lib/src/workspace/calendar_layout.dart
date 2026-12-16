@@ -46,6 +46,7 @@ class CalendarLayout extends StatefulWidget {
     required this.month,
     required this.revision,
     required this.onAddDate,
+    required this.inputs,
     this.height,
   });
 
@@ -55,6 +56,7 @@ class CalendarLayout extends StatefulWidget {
   final DateTime month;
   final int revision;
   final VoidCallback onAddDate;
+  final Listenable inputs;
   final double? height;
 
   @override
@@ -68,13 +70,30 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   ({int shown, int count}) _dated = (shown: 0, count: 0);
   int _reads = 0;
   String? _open;
-  Object? _openRequest;
-  ({String row, Object request})? _added;
+  String? _added;
+  Object? _adding;
   final _popover = Object();
   String? _listed;
   String? _hovered;
   DateTime? _first;
   int _weeks = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.inputs.addListener(_forget);
+  }
+
+  @override
+  void dispose() {
+    widget.inputs.removeListener(_forget);
+    super.dispose();
+  }
+
+  void _forget() {
+    _adding = null;
+    _added = null;
+  }
 
   @override
   void didChangeDependencies() {
@@ -164,12 +183,9 @@ class _CalendarLayoutState extends State<CalendarLayout> {
 
   void _showAdded() {
     final added = _added;
-    if (added == null || !_shows(added.row)) return;
+    if (added == null || !_shows(added)) return;
     _added = null;
-    if (widget.data.isCurrent(added.request)) {
-      _open = added.row;
-      _openRequest = added.request;
-    }
+    _open = added;
   }
 
   bool _shows(String id) =>
@@ -188,7 +204,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Future<void> _add(String day) async {
-    final request = widget.data.beginRequest();
+    final adding = _adding = Object();
     try {
       final row = await widget.data.addRow({
         widget.date!.id: textValue(BridgeCellKind.date, day),
@@ -204,7 +220,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       });
       if (mounted && row != null) {
         setState(() {
-          _added = (row: row, request: request);
+          if (_adding == adding) _added = row;
           _showAdded();
         });
       }
@@ -264,7 +280,6 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          _openRequest = widget.data.beginRequest();
           setState(() {
             _listed = null;
             _open = row.id;
@@ -289,7 +304,6 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         row: open,
         onClose: () => setState(() => _open = null),
         group: _popover,
-        request: _openRequest,
       ),
       child: child,
     );

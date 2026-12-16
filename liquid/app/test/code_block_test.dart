@@ -116,7 +116,7 @@ void main() {
   });
 
   testWidgets(
-    'a click while the Section above is read cancels a ⌫ that makes the Code Block a Section',
+    'a click while the Section above is read still makes the Code Block a Section',
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
       await caretInCode(tester, 0);
@@ -129,8 +129,8 @@ void main() {
         read.complete();
       }
       await tester.pumpAndSettle();
-      expect(kit.applied(BridgeMutationKind.turnIntoText), isEmpty);
-      expect(find.byType(CodeBlock), findsOneWidget);
+      expect(kit.applied(BridgeMutationKind.turnIntoText), hasLength(1));
+      expect(find.byType(CodeBlock), findsNothing);
     },
   );
 

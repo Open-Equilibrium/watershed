@@ -13,7 +13,6 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
-import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const mathSize = 20.0;
@@ -39,6 +38,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   bool _quiet = false;
   int _reads = 0;
   var _edits = EditChain();
+  final _loads = ValueNotifier<int>(0);
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _settled;
 
@@ -46,7 +46,6 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   String get _page => widget.views.page;
   String get _block => widget.view.block;
   bool _editing = false;
-  Object? _opening;
 
   @override
   void initState() {
@@ -54,6 +53,8 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
     _text.addListener(_typed);
     _focus.addListener(_left);
     widget.views.caret.addListener(_takeCaret);
+    _loads.addListener(_takeCaret);
+    widget.views.state.personInputs.addListener(_forgetOpen);
     _followed = follow(
       _state.workspace,
       BridgeResource(
@@ -71,6 +72,9 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   void dispose() {
     if (_stored != null && _text.text != _stored) _send(_text.text);
     widget.views.caret.removeListener(_takeCaret);
+    _loads.removeListener(_takeCaret);
+    widget.views.state.personInputs.removeListener(_forgetOpen);
+    _loads.dispose();
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     _text.dispose();
@@ -141,7 +145,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
       _quiet = false;
     }
     setState(() {});
-    if (first) _takeCaret();
+    if (first) _loads.value++;
   }
 
   bool get _composing => !_text.value.composing.isCollapsed;
@@ -177,26 +181,28 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
       return;
     }
     widget.views.caret.value = null;
-    _open(caret.offset, caret.request);
+    _open(caret.offset);
   }
 
-  void _open(int? offset, Object? request) {
+  bool _opening = false;
+
+  void _forgetOpen() {
+    if (!_opening) return;
+    _opening = false;
+    setState(() => _editing = false);
+  }
+
+  void _open(int? offset) {
     if (_stored == null) return;
     setState(() => _editing = true);
-    _opening = request;
+    _opening = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final focused = focusAfterWait(
-        request,
-        _focus,
-        text: _text,
-        selection: TextSelection.collapsed(
-          offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
-        ),
+      if (!mounted || !_opening) return;
+      _opening = false;
+      _focus.requestFocus();
+      _text.selection = TextSelection.collapsed(
+        offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
       );
-      if (!focused && identical(_opening, request)) {
-        setState(() => _editing = false);
-      }
     });
   }
 
@@ -290,7 +296,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
           );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: _editing ? null : () => _open(null, widget.views.beginRequest()),
+      onTap: _editing ? null : () => _open(null),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: WsMetrics.space5,

@@ -124,7 +124,7 @@ void main() {
     expect(kit.fake.texts[kit.fake.views[kit.page]![1].block], 'share()');
   });
 
-  testWidgets('a click during the clipboard read cancels a pasted code Block', (
+  testWidgets('a click during the clipboard read still pastes the code Block', (
     tester,
   ) async {
     await kit.show(tester, [const TextPart('Shares round:')]);
@@ -140,7 +140,7 @@ void main() {
     await tester.pump();
     read.complete(const Pasted(code: 'share()'));
     await tester.pumpAndSettle();
-    expect(kinds(), [BridgeBlockKind.section]);
+    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(kit.fake.textsOf(kit.page), ['Shares round:']);
   });
 }

@@ -29,6 +29,7 @@ class BoardLayout extends StatefulWidget {
     required this.search,
     required this.revision,
     required this.onAddGroup,
+    required this.inputs,
     this.height,
   });
 
@@ -38,6 +39,7 @@ class BoardLayout extends StatefulWidget {
   final String? search;
   final int revision;
   final VoidCallback onAddGroup;
+  final Listenable inputs;
   final double? height;
 
   @override
@@ -54,14 +56,26 @@ class _BoardLayoutState extends State<BoardLayout> {
   final _limits = <String, int>{};
   int _reads = 0;
   String? _open;
-  Object? _openRequest;
-  ({String row, Object request})? _added;
+  String? _added;
+  Object? _adding;
   final _popover = Object();
 
   @override
   void initState() {
     super.initState();
+    widget.inputs.addListener(_forget);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    widget.inputs.removeListener(_forget);
+    super.dispose();
+  }
+
+  void _forget() {
+    _adding = null;
+    _added = null;
   }
 
   @override
@@ -124,15 +138,12 @@ class _BoardLayoutState extends State<BoardLayout> {
     final added = _added;
     if (added == null ||
         !(_columns ?? const <_Column>[]).any(
-          (column) => column.rows.any((row) => row.id == added.row),
+          (column) => column.rows.any((row) => row.id == added),
         )) {
       return;
     }
     _added = null;
-    if (widget.data.isCurrent(added.request)) {
-      _open = added.row;
-      _openRequest = added.request;
-    }
+    _open = added;
   }
 
   void _write(Future<Object?> write) =>
@@ -186,12 +197,12 @@ class _BoardLayoutState extends State<BoardLayout> {
             when field != widget.group!.id)
           field: shown,
     };
-    final request = widget.data.beginRequest();
+    final adding = _adding = Object();
     try {
       final row = await widget.data.addRow(cells);
       if (mounted && row != null) {
         setState(() {
-          _added = (row: row, request: request);
+          if (_adding == adding) _added = row;
           _showAdded();
         });
       }
@@ -268,7 +279,6 @@ class _BoardLayoutState extends State<BoardLayout> {
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        _openRequest = widget.data.beginRequest();
         setState(() => _open = row.id);
       },
       child: face(),
@@ -285,7 +295,6 @@ class _BoardLayoutState extends State<BoardLayout> {
           row: row,
           onClose: () => setState(() => _open = null),
           group: _popover,
-          request: _openRequest,
         ),
         child: shown,
       );

@@ -162,35 +162,6 @@ class _PowerBarState extends State<PowerBar> {
     return name == null || name.isEmpty ? untitled : name;
   }
 
-  Future<void> _showBlock(
-    String page,
-    String block,
-    Object request, {
-    required bool caret,
-  }) async {
-    final state = _state;
-    for (var tries = 0; tries < 30; tries++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!state.navigationIsCurrent(request)) return;
-      final views = state.currentPage.value;
-      final count = views?.count;
-      if (views == null || views.page != page || count == null) continue;
-      for (var at = 0; at < count; at++) {
-        final view = await views.viewAt(at);
-        if (!views.isCurrent(request)) return;
-        if (view?.block == block) {
-          if (caret) {
-            await views.land(request, Caret(view!.id, 0));
-          } else {
-            views.select(view!.id, request);
-          }
-          return;
-        }
-      }
-      return;
-    }
-  }
-
   String? get _areaName => _nameOf(_state.open.value?.area);
 
   String? get _sourceArea {
@@ -376,7 +347,6 @@ class _PowerBarState extends State<PowerBar> {
       Navigator.of(context).context,
       state,
       page: views.page,
-      request: views.beginRequest(),
     );
     if (app == null) return;
     final after = await _after(views);
@@ -398,13 +368,7 @@ class _PowerBarState extends State<PowerBar> {
     final state = _state;
     if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
-        ? await pickTable(
-            Navigator.of(context).context,
-            state,
-            command.layout,
-            request: views.beginRequest(),
-            beginRequest: views.beginRequest,
-          )
+        ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);
@@ -424,7 +388,7 @@ class _PowerBarState extends State<PowerBar> {
           );
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.write(switch (picked) {
-            (table: final table?, :final tabs, request: _) => mutation(
+            (table: final table?, :final tabs) => mutation(
               BridgeMutationKind.addTableView,
               page: views.page,
               after: after,
@@ -588,10 +552,9 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
-                  await _openPage(page);
-                  await _showBlock(page, hit.id, request, caret: true);
+                  _state.openPageById(page);
+                  _state.reveal.value = (page: page, block: hit.id, caret: true);
                 }
               },
             ),
@@ -602,10 +565,9 @@ class _PowerBarState extends State<PowerBar> {
               detail: 'Row in ${_tableNameOf(hit.id)}',
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 final [table, row] = hit.id.split('/');
                 if (tables.containsKey(table)) {
-                  _state.openTable(table, row: row, request: request);
+                  _state.openTable(table, row: row, request: Object());
                 }
               },
             ),
@@ -616,10 +578,9 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
-                  await _openPage(page);
-                  await _showBlock(page, hit.id, request, caret: false);
+                  _state.openPageById(page);
+                  _state.reveal.value = (page: page, block: hit.id, caret: false);
                 }
               },
             ),
