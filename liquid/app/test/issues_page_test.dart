@@ -59,6 +59,7 @@ BridgeIssueListing listingOf(List<BridgeIssueSummary> issues) =>
     );
 
 BridgeIssueDetail detailOf({
+  BridgeIssueSummary? summary,
   String? cursor,
   String body = 'It crashes when the app starts.',
   List<String> added = const [],
@@ -67,7 +68,7 @@ BridgeIssueDetail detailOf({
   List<BridgeIssueReaction>? reactions,
   List<BridgeIssueReaction> commentReactions = const [],
 }) => BridgeIssueDetail(
-  summary: issueOf(number: 7, title: 'Crash on start'),
+  summary: summary ?? issueOf(number: 7, title: 'Crash on start'),
   body: body,
   comments: [
     BridgeIssueComment(
@@ -1040,6 +1041,34 @@ void main() {
       state.notices.value.map((notice) => notice.text),
       contains(contains('Fixed in the next release.')),
     );
+  });
+
+  testWidgets('a refused comment stays with its issue: it never lands in '
+      'another issue and comes back when its issue opens again', (
+    tester,
+  ) async {
+    final slow = issueOf(number: 8, title: 'Slow search');
+    final git = await pumpPage(
+      tester,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start'), slow]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueDetails[slow.reference.key] = detailOf(summary: slow);
+    await tap(tester, find.text('Crash on start'));
+    final posting = git.gates['commentOnIssue'] = Completer<void>();
+    git.failures['commentOnIssue'] = StateError('offline');
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tester.tap(find.text('Comment'));
+    await tester.pump();
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.text('Slow search'));
+    posting.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('On it.'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.text('Crash on start'));
+    expectOne(find.text('On it.'));
   });
 
   testWidgets('the list is read again after an issue changed', (tester) async {
