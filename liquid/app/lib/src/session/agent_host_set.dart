@@ -15,6 +15,7 @@ class AgentHostSet {
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
   final _environments = <String?, String>{};
+  final _learning = <String?, Future<void>>{};
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -29,10 +30,18 @@ class AgentHostSet {
 
   String? environmentOf(String? address) => _environments[address];
 
-  Future<void> learnEnvironment(String? address, HostBackend host) async {
-    final environment = await host.environmentId();
-    if (identical(_hosts[address], host)) _environments[address] = environment;
+  Future<void> learnEnvironment(String? address, HostBackend host) {
+    final learned = host.environmentId().then((environment) {
+      if (identical(_hosts[address], host)) {
+        _environments[address] = environment;
+      }
+    });
+    _learning[address] = learned;
+    return learned;
   }
+
+  Future<void> environmentLearning(String? address) =>
+      _learning[address]?.catchError((Object _) {}) ?? Future.value();
 
   String? machineOf(String? address) => _machines[address];
 

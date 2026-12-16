@@ -577,10 +577,7 @@ class _ThreadListState extends State<_ThreadList> {
     final now = state.clock();
     final list = partitionThreads(visible, now);
     final open = widget.workspace?.open.value == null;
-    bool isOpen(HostThread listed) =>
-        state.session != null &&
-        listed.thread.id == state.session!.id &&
-        listed.address == state.sessionAddress;
+    bool isOpen(HostThread listed) => state.isOpenThread(listed);
     List<HostThread> shelf(ThreadSection section, List<HostThread> rows) =>
         _collapsed.contains(section) ? rows.where(isOpen).toList() : rows;
 
@@ -744,10 +741,7 @@ class _ThreadListState extends State<_ThreadList> {
         state: widget.state,
         listed: listed,
         now: now ?? widget.state.clock(),
-        selected:
-            open &&
-            widget.state.session?.id == listed.thread.id &&
-            widget.state.sessionAddress == listed.address,
+        selected: open && widget.state.isOpenThread(listed),
         onShow: widget.onShow,
         onMove: widget.onMove,
       );
@@ -891,9 +885,7 @@ enum _StateWord {
 }
 
 _StateWord _stateWord(SessionState state, HostThread listed) {
-  final open =
-      listed.thread.id == state.session?.id &&
-      listed.address == state.sessionAddress;
+  final open = state.isOpenThread(listed);
   if (open) {
     final request = state.request.value;
     if (request?.approval != null) return _StateWord.approval;
@@ -997,19 +989,16 @@ class _ThreadCard extends StatelessWidget {
   );
 
   void _rename() {
-    final open =
-        state.session?.id == thread.id &&
-        state.sessionAddress == listed.address;
-    if (open) {
+    if (state.isOpenThread(listed)) {
       state.renaming.value = true;
       return;
     }
     unawaited(
-      state.openThread(thread.id, address: listed.address, root: listed.root).then((
-        attached,
-      ) {
-        if (attached) state.renaming.value = true;
-      }),
+      state
+          .openThread(thread.id, address: listed.address, root: listed.root)
+          .then((attached) {
+            if (attached) state.renaming.value = true;
+          }),
     );
     onShow?.call();
   }
@@ -1179,8 +1168,7 @@ class _ThreadCard extends StatelessWidget {
             child: InkWell(
               key: Key('session-${thread.id}'),
               onTap: () {
-                if (state.session?.id != thread.id ||
-                    state.sessionAddress != listed.address) {
+                if (!state.isOpenThread(listed)) {
                   unawaited(
                     state.openThread(
                       thread.id,

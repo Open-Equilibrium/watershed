@@ -7,6 +7,8 @@ extension SessionLifecycle on SessionState {
     _switchRequests++;
     final left = _session != null;
     final from = left ? _sessionAddress : _startHostAddress;
+    open.value = null;
+    _syncDraftKey();
     _detach();
     worktree.value = null;
     if (left) permissions.value = defaultPermissions;
@@ -20,7 +22,13 @@ extension SessionLifecycle on SessionState {
   }
 
   Future<bool> openThread(String id, {String? address, required String root}) =>
-      _openThread(id, address: address, root: root, wanted: () => true);
+      _openThread(
+        id,
+        address: address,
+        root: root,
+        wanted: () => true,
+        atClick: true,
+      );
 
   Future<bool> _openThread(
     String id, {
@@ -28,8 +36,25 @@ extension SessionLifecycle on SessionState {
     required String root,
     required bool Function() wanted,
     String draft = '',
+    required bool atClick,
   }) async {
     agents.composing.value = false;
+    final ThreadKey key;
+    try {
+      key = (
+        environment:
+            environmentOf(address) ?? await _environmentWhenLearned(address),
+        thread: id,
+      );
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not open the thread: $error');
+      return false;
+    }
+    if (atClick) {
+      open.value = key;
+      _syncDraftKey();
+      _detach();
+    }
     final switchRequest = ++_switchRequests;
     try {
       final host = _connected(address);
@@ -61,7 +86,15 @@ extension SessionLifecycle on SessionState {
       root: hosted.agent.root,
       wanted: wanted,
       draft: draft,
+      atClick: false,
     );
+  }
+
+  bool isOpenThread(HostThread listed) {
+    final key = open.value;
+    return key != null &&
+        key.thread == listed.thread.id &&
+        key.environment == environmentOf(listed.address);
   }
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
@@ -178,18 +211,14 @@ extension SessionLifecycle on SessionState {
       next.close();
       return false;
     }
+    final key = (environment: environment, thread: next.id);
+    open.value = key;
+    _syncDraftKey();
     _detach();
     _session = next;
     _showPending();
     threadId.value = next.id;
-    final threadKey = (
-      environment: environment,
-      thread: next.id,
-      newAgent: false,
-    );
-    _threadDraft = threadKey;
-    _syncDraftKey();
-    if (draft.isNotEmpty) composerDrafts.merge(threadKey, draft);
+    if (draft.isNotEmpty) composerDrafts.merge(draftOfThread(key), draft);
     readingChat.value = true;
     _sessionAddress = address;
     _sessionRoot = root;
@@ -262,8 +291,6 @@ extension SessionLifecycle on SessionState {
     _session = null;
     _showPending();
     threadId.value = null;
-    _threadDraft = null;
-    _syncDraftKey();
     _updateSessionProblem();
     _sequence = 0;
     _applied = 0;
