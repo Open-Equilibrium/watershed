@@ -6,7 +6,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _scanned = ['lib/src/workspace'];
+const _scanned = ['lib/src/workspace', 'lib/src/agent', 'lib/src/session'];
 
 const _writeSinks = {
   'open.value',
@@ -45,7 +45,7 @@ const _modalCalls = {
   'getSaveLocation',
 };
 
-const _closureHelpers = {'then', 'whenComplete', 'catchError'};
+const _closureHelpers = {'then', 'whenComplete', 'catchError', 'listen'};
 
 String? _ownerName(Expression? expression) => switch (expression) {
   SimpleIdentifier(:final name) => name,
@@ -101,11 +101,13 @@ bool _isCallSink(MethodInvocation call) {
       (name == 'insert' && _isOverlayOf(call.target));
 }
 
+bool _isModalName(String name) =>
+    _modalCalls.contains(name) || name.startsWith('pick');
+
 bool _isModal(Expression expression) {
   if (expression is! MethodInvocation) return false;
   final name = expression.methodName.name;
-  return _modalCalls.contains(name) ||
-      name.startsWith('pick') ||
+  return _isModalName(name) ||
       (name == 'push' && _isNavigator(expression.target));
 }
 
@@ -131,22 +133,58 @@ bool _isTaintedClosure(FunctionBody body, _Scope? outer) {
   return _isAsyncHelper(call);
 }
 
-typedef _Taint = ({int from, int anchor});
+final class _Taint {
+  const _Taint({
+    required this.from,
+    required this.anchor,
+    required this.exclusions,
+  });
 
-final class _Scope {
-  const _Scope({required this.external, required this.taint});
-
-  final bool external;
-  final _Taint? taint;
+  final int from;
+  final int anchor;
+  final List<AstNode> exclusions;
 
   bool covers(AstNode node) {
-    final taint = this.taint;
-    if (external) return true;
-    if (taint == null) return false;
-    return node.end > taint.from ||
-        (node.end == taint.from && node.offset <= taint.anchor);
+    final reached =
+        node.end > from || (node.end == from && node.offset <= anchor);
+    return reached &&
+        !exclusions.any(
+          (branch) => branch.offset <= node.offset && node.end <= branch.end,
+        );
   }
 }
+
+final class _Scope {
+  const _Scope({required this.external, required this.taints});
+
+  final bool external;
+  final List<_Taint> taints;
+
+  bool covers(AstNode node) =>
+      external || taints.any((taint) => taint.covers(node));
+}
+
+Iterable<AstNode> _siblingBranches(AstNode parent, AstNode child) =>
+    switch (parent) {
+      IfStatement(:final thenStatement, :final elseStatement)
+          when identical(child, thenStatement) =>
+        [?elseStatement],
+      IfStatement(:final thenStatement, :final elseStatement)
+          when identical(child, elseStatement) =>
+        [thenStatement],
+      ConditionalExpression(:final thenExpression, :final elseExpression)
+          when identical(child, thenExpression) =>
+        [elseExpression],
+      ConditionalExpression(:final thenExpression, :final elseExpression)
+          when identical(child, elseExpression) =>
+        [thenExpression],
+      SwitchStatement(:final members) when members.contains(child) =>
+        members.where((member) => !identical(member, child)),
+      SwitchExpression(:final cases) when cases.contains(child) => cases.where(
+        (item) => !identical(item, child),
+      ),
+      _ => const [],
+    };
 
 final class _TaintScan extends RecursiveAstVisitor<void> {
   _TaintScan(this._root);
@@ -155,20 +193,34 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
   final _points = <({AstNode anchor, int from})>[];
   final _loops = <AstNode>[];
 
-  _Taint? get firstTaint {
-    final starts = [
-      for (final point in _points)
-        (from: point.from, anchor: point.anchor.offset),
-      for (final loop in _loops)
-        if (_points.any(
-          (point) =>
-              loop.offset <= point.anchor.offset &&
-              point.anchor.end <= loop.end,
-        ))
-          (from: loop.offset, anchor: loop.offset),
-    ];
-    if (starts.isEmpty) return null;
-    return starts.reduce((a, b) => a.from <= b.from ? a : b);
+  List<_Taint> get taints => [
+    for (final point in _points)
+      _Taint(
+        from: point.from,
+        anchor: point.anchor.offset,
+        exclusions: _exclusions(point.anchor),
+      ),
+    for (final loop in _loops)
+      if (_points.any(
+        (point) =>
+            loop.offset <= point.anchor.offset && point.anchor.end <= loop.end,
+      ))
+        _Taint(
+          from: loop.offset,
+          anchor: loop.offset,
+          exclusions: _exclusions(loop),
+        ),
+  ];
+
+  List<AstNode> _exclusions(AstNode anchor) {
+    final excluded = <AstNode>[];
+    var child = anchor;
+    while (!identical(child, _root) && child.parent != null) {
+      final parent = child.parent!;
+      excluded.addAll(_siblingBranches(parent, child));
+      child = parent;
+    }
+    return excluded;
   }
 
   @override
@@ -213,13 +265,17 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
 }
 
 final class _Detector extends RecursiveAstVisitor<void> {
-  _Detector(this._result);
+  _Detector(this._result, this._sinkMethods);
 
   final ParseStringResult _result;
+  final Map<String, String> _sinkMethods;
   final _scopes = <_Scope>[];
   final hits = <({int line, String sink})>[];
+  final calls = <String>{};
+  String? firstSink;
 
   void _report(AstNode node, String sink) {
+    firstSink ??= sink;
     if (_scopes.isNotEmpty && _scopes.last.covers(node)) {
       final line = _result.lineInfo.getLocation(node.offset).lineNumber;
       hits.add((line: line, sink: sink));
@@ -231,7 +287,7 @@ final class _Detector extends RecursiveAstVisitor<void> {
     final scan = _TaintScan(body);
     body.accept(scan);
     _scopes.add(
-      _Scope(external: _isTaintedClosure(body, outer), taint: scan.firstTaint),
+      _Scope(external: _isTaintedClosure(body, outer), taints: scan.taints),
     );
   }
 
@@ -284,14 +340,74 @@ final class _Detector extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (_isCallSink(node)) _report(node, 'call ${node.methodName.name}');
+    final name = node.methodName.name;
+    calls.add(name);
+    if (_isCallSink(node)) {
+      _report(node, 'call $name');
+    } else if (_sinkMethods[name] case final via?) {
+      _report(node, 'call $name -> $via');
+    }
     super.visitMethodInvocation(node);
   }
 }
 
+final class _Declarations extends RecursiveAstVisitor<void> {
+  final found = <({String name, AstNode node})>[];
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    found.add((name: node.name.lexeme, node: node));
+    super.visitMethodDeclaration(node);
+  }
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    found.add((name: node.name.lexeme, node: node));
+    super.visitFunctionDeclaration(node);
+  }
+}
+
+_Detector _probe(ParseStringResult result, AstNode node) {
+  final probe = _Detector(result, const {});
+  node.accept(probe);
+  return probe;
+}
+
+String? _firstSinkCall(Set<String> calls, Map<String, String> sinks) {
+  for (final call in calls) {
+    if (sinks[call] case final sink?) return sink;
+  }
+  return null;
+}
+
+Map<String, String> _sinkMethods(ParseStringResult result) {
+  final declarations = _Declarations();
+  result.unit.accept(declarations);
+  final members = [
+    for (final declaration in declarations.found)
+      (name: declaration.name, probe: _probe(result, declaration.node)),
+  ];
+  final sinks = <String, String>{};
+  var grew = true;
+  while (grew) {
+    grew = false;
+    for (final member in members) {
+      if (sinks.containsKey(member.name) || _isModalName(member.name)) {
+        continue;
+      }
+      final via =
+          member.probe.firstSink ?? _firstSinkCall(member.probe.calls, sinks);
+      if (via == null) continue;
+      sinks[member.name] = via;
+      grew = true;
+    }
+  }
+  return sinks;
+}
+
 List<({int line, String sink})> _flagged(String source, String path) {
   final result = parseString(content: source, path: path);
-  final detector = _Detector(result);
+  final detector = _Detector(result, _sinkMethods(result));
   result.unit.accept(detector);
   return detector.hits;
 }
@@ -440,6 +556,106 @@ void main() {
           'Future<void> f() async { await load(); focus.requestFocus(); }',
         ),
         ['1 call requestFocus'],
+      );
+    });
+
+    test('a stream listen callback is flagged', () {
+      expect(
+        flagged('void f() { stream.listen((event) { open.value = event; }); }'),
+        ['1 write open.value'],
+      );
+    });
+
+    test('an addListener callback is not flagged', () {
+      expect(
+        flagged(
+          'void f() { controller.addListener(() { open.value = page; }); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a call to a same-file method reaching a sink after an await is flagged',
+      () {
+        expect(
+          flagged(
+            'void _publish() { caret.value = c; } '
+            'void _seekTo() { _publish(); } '
+            'Future<void> f() async { await load(); _seekTo(); }',
+          ),
+          ['1 call _seekTo -> write caret.value'],
+        );
+      },
+    );
+
+    test('a call to such a method before any await is not flagged', () {
+      expect(
+        flagged(
+          'void _publish() { caret.value = c; } '
+          'Future<void> f() async { _publish(); await load(); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a method named like a modal exemption is not a sink', () {
+      expect(
+        flagged(
+          'Future<void> pickColor() async { caret.value = c; } '
+          'Future<void> f() async { await load(); pickColor(); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('an await in an if branch does not taint the else branch', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); } else { open.value = page; } }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write after an if whose then branch awaits is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); } open.value = page; }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('an await in a ternary branch does not taint the other branch', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'c ? await load() : print(open.value); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('an await in a switch case does not taint another case', () {
+      expect(
+        flagged(
+          'Future<void> f(int k) async { '
+          'switch (k) { case 1: await load(); break; case 2: open.value = page; } }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a catch clause after an awaiting try block is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { '
+          'try { await load(); } catch (e) { open.value = page; } }',
+        ),
+        ['1 write open.value'],
       );
     });
   });
