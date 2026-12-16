@@ -1,19 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/assistant_citation.dart';
 
-Future<String?> askCitationComment(BuildContext context, String? comment) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _CitationCommentDialog(initial: comment ?? ''),
-    );
+void askCitationComment(
+  BuildContext context,
+  String? comment,
+  ValueChanged<String> onSave,
+) => unawaited(
+  showDialog<void>(
+    context: context,
+    builder: (_) =>
+        _CitationCommentDialog(initial: comment ?? '', onSave: onSave),
+  ),
+);
 
 class _CitationCommentDialog extends StatefulWidget {
-  const _CitationCommentDialog({required this.initial});
+  const _CitationCommentDialog({required this.initial, required this.onSave});
 
   final String initial;
+  final ValueChanged<String> onSave;
 
   @override
   State<_CitationCommentDialog> createState() => _CitationCommentDialogState();
@@ -47,7 +56,10 @@ class _CitationCommentDialogState extends State<_CitationCommentDialog> {
                 disabledReason: tooLong ? _tooLongReason : null,
                 onPressed: tooLong
                     ? null
-                    : () => Navigator.of(context).pop(_text.text),
+                    : () {
+                        widget.onSave(_text.text);
+                        Navigator.of(context).pop();
+                      },
               ),
             ],
             children: [

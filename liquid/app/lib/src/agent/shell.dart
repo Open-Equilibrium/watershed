@@ -767,11 +767,7 @@ class _AgentShellState extends State<AgentShell> {
           return;
         }
         _showSession();
-        unawaited(
-          WidgetsBinding.instance.endOfFrame.then(
-            (_) => _composerFocus.requestFocus(),
-          ),
-        );
+        _composerFocus.requestFocus();
       },
       Command.newSession: _newSession,
       Command.newBuiltInThread: _newBuiltInThread,
