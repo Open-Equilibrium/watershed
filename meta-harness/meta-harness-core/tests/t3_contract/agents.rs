@@ -66,6 +66,45 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_rollover_is_announced_once_the_agent_has_its_fresh_thread() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let created = host
+        .agent_create(NewAgent {
+            name: Some("news-bot".to_owned()),
+            root: repo.to_string_lossy().into_owned(),
+            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+            permissions: Permissions::FullAccess,
+            instructions: "Keep the news page current.".to_owned(),
+            request: None,
+        })
+        .await
+        .unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+    let mut announcements = host.agent_announcements().await.unwrap();
+
+    first.send("fill", false).await.unwrap();
+    let moved = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            announcements
+                .recv()
+                .await
+                .expect("the announcement stream stays open");
+            let agents = host.agents().await.unwrap();
+            if agents[0].generation == 1 {
+                return agents[0].clone();
+            }
+        }
+    })
+    .await
+    .expect("the rollover is announced once the agent has its fresh thread");
+    assert_ne!(moved.thread, created.thread);
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_mention() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;

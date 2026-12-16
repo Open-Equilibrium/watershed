@@ -891,6 +891,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
                 .is_some_and(|agent| agent.thread == thread.id())
             {
                 agents::advance(&shared.store.db(), id, &crate::t3::fresh_id("thread"))?;
+                announce(shared);
             }
         } else if ended.is_none() && thread.ended() {
             return Err("its thread stopped updating".to_owned());
