@@ -887,12 +887,16 @@ class SectionBlockState extends State<SectionBlock>
   void _closeFormula() {
     _formulaCard.hide();
     _formulaShown.value = null;
+  }
+
+  void _backFromFormula() {
+    _closeFormula();
     _focus.requestFocus();
   }
 
   void _keepEquals() {
     final shown = _formulaShown.value;
-    _closeFormula();
+    _backFromFormula();
     if (shown == null) return;
     model.insert(shown.at, '= ', const {});
     editor?.select((para: shown.at.para, offset: shown.at.offset + 2));
@@ -1001,6 +1005,7 @@ class SectionBlockState extends State<SectionBlock>
               references: _formulaRefs,
               onCommit: _commitFormula,
               onDone: _closeFormula,
+              onBack: _backFromFormula,
               onSpace: edit.run == null ? _keepEquals : null,
             ),
           );
@@ -1059,6 +1064,7 @@ class _FormulaCard extends StatelessWidget {
     required this.references,
     required this.onCommit,
     required this.onDone,
+    required this.onBack,
     this.onSpace,
   });
 
@@ -1066,6 +1072,7 @@ class _FormulaCard extends StatelessWidget {
   final FormulaReferences? references;
   final void Function(String formula) onCommit;
   final VoidCallback onDone;
+  final VoidCallback onBack;
   final VoidCallback? onSpace;
 
   @override
@@ -1098,6 +1105,7 @@ class _FormulaCard extends StatelessWidget {
         ],
         linked: (token) => known?.links[token],
         onCommit: (text) async => onCommit(text),
+        onBack: onBack,
         onDone: onDone,
         always: true,
         onSpace: onSpace,

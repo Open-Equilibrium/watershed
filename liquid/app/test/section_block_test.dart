@@ -341,6 +341,30 @@ void main() {
     expect(editorOf(tester, 0).caret, (para: 0, offset: 8));
   });
 
+  testWidgets('a formula closed by a click elsewhere keeps focus where the '
+      'click put it', (tester) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    expect(find.byType(FormulaField), findsOneWidget);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsNothing);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Page title');
+  });
+
+  testWidgets('Escape closes the formula and returns focus to the Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Spent ')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '=');
+    await key(tester, LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaField), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
   ) async {

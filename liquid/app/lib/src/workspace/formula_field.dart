@@ -24,6 +24,7 @@ class FormulaField extends StatefulWidget {
     this.always = false,
     this.focusRequest,
     this.onSpace,
+    this.onBack,
   });
 
   final String formula;
@@ -35,6 +36,7 @@ class FormulaField extends StatefulWidget {
   final bool always;
   final Object? focusRequest;
   final VoidCallback? onSpace;
+  final VoidCallback? onBack;
 
   @override
   State<FormulaField> createState() => _FormulaFieldState();
@@ -154,11 +156,13 @@ class _FormulaFieldState extends State<FormulaField> {
       _take(_suggestions[_chosen]);
     } else if (key == LogicalKeyboardKey.enter && count == 0) {
       unawaited(_commit());
+      widget.onBack?.call();
     } else if (key == LogicalKeyboardKey.escape && count > 0) {
       setState(() => _suggestions = const []);
       _menu.hide();
     } else if (key == LogicalKeyboardKey.escape) {
       _finish();
+      widget.onBack?.call();
     } else if (key == LogicalKeyboardKey.space &&
         _text.text.isEmpty &&
         widget.onSpace != null) {
