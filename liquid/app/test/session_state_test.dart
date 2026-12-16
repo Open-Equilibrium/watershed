@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -806,6 +807,40 @@ void main() {
       await state.openThread('thread-1', root: acmeRoot);
       await pumpEventQueue();
       expect(state.annotations.value, isEmpty);
+    });
+  });
+
+  group('a handoff', () {
+    test('the thread it moved opens on the click and fills when its host '
+        'answers', () async {
+      final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('thread-9', title: 'Plans')];
+      final bare = SessionState(null)..openHost = (_) async => studio;
+      addTearDown(bare.dispose);
+      await bare.addHost('ws://studio.local:3774', studio);
+      final listing = Completer<void>();
+      studio.gates['threads'] = listing;
+
+      final opening = bare.openHandoffTarget(
+        const BridgeHandoff(
+          state: BridgeHandoffState.departed,
+          handoffId: 'handoff-1',
+          environmentId: 'studio-env',
+          label: 'Studio',
+          threadId: 'thread-9',
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(bare.open.value, (environment: 'studio-env', thread: 'thread-9'));
+      listing.complete();
+      await opening;
+      await pumpEventQueue();
+
+      expect(studio.calls, contains('open thread-9'));
+      expect(bare.thread.session, isNotNull);
+      expect(bare.open.value.thread, 'thread-9');
     });
   });
 

@@ -9,20 +9,35 @@ extension SessionHandoff on SessionState {
   Future<void> openHandoffTarget(BridgeHandoff move) async {
     final threadId = move.threadId;
     if (threadId == null) return;
-    final found = await _linkTo(move.environmentId, except: const []);
-    final host = await found.link.backend;
-    final listed = (await host.threads()).where(
-      (thread) => thread.thread.id == threadId,
+    final session = ThreadSession._(
+      this,
+      (environment: move.environmentId, thread: threadId),
+      null,
+      null,
     );
-    final root = listed.firstOrNull?.root;
-    if (root == null) {
-      notify(
-        NoticeLevel.error,
-        'The thread is not listed on ${move.label} yet; try again in a moment.',
+    _adopt(session);
+    try {
+      final found = await _linkTo(move.environmentId, except: const []);
+      final host = await found.link.backend;
+      final listed = (await host.threads()).where(
+        (thread) => thread.thread.id == threadId,
       );
-      return;
+      if (session._left) return;
+      final root = listed.firstOrNull?.root;
+      if (root == null) {
+        notify(
+          NoticeLevel.error,
+          'The thread is not listed on ${move.label} yet; try again in a moment.',
+        );
+        return;
+      }
+      session.locate(found.address, root);
+      await session.attach(await host.open(root, threadId), host);
+    } on Object catch (error) {
+      if (!session._left) {
+        notify(NoticeLevel.error, 'Could not open the thread: $error');
+      }
     }
-    await openThread(threadId, address: found.address, root: root);
   }
 }
 
