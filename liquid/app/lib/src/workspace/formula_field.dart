@@ -70,7 +70,6 @@ class _FormulaFieldState extends State<FormulaField> {
     _text.addListener(_typed);
     _focus.addListener(_left);
     final request = widget.focusRequest;
-    if (request == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) focusAfterWait(request, _focus);
     });
