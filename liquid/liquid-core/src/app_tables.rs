@@ -69,7 +69,7 @@ impl<S: Store> Workspace<S> {
                 ids.insert(known.name.clone(), table.clone());
                 continue;
             }
-            let (table, mut created) = self.write_create_table(area, &known.name, None)?;
+            let (table, mut created) = self.write_create_table(area, &known.name, None, None)?;
             let (_, doc) = created.new.pop().ok_or(Error::NotFound)?;
             written.absorb(created);
             self.mark_owned(&table, app)?;
@@ -133,7 +133,7 @@ impl<S: Store> Workspace<S> {
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut copies = Vec::new();
         for (table, name) in &owned {
-            let (copy, mut made) = self.write_create_table(&area, name, Some(table))?;
+            let (copy, mut made) = self.write_create_table(&area, name, Some(table), None)?;
             let (_, doc) = made.new.pop().ok_or(Error::NotFound)?;
             written.absorb(made);
             self.mark_owned(&copy, &app)?;

@@ -20,6 +20,7 @@ impl Board {
         let Created::Area(area) = created(
             &mut workspace,
             Mutation::CreateArea {
+                id: None,
                 name: "Personal".into(),
             },
         ) else {
@@ -28,6 +29,7 @@ impl Board {
         let Created::Page(page) = created(
             &mut workspace,
             Mutation::CreatePage {
+                id: None,
                 area: area.clone(),
                 parent: None,
                 title: "Trip to Lisbon".into(),
@@ -38,6 +40,7 @@ impl Board {
         let Created::Block { block, .. } = created(
             &mut workspace,
             Mutation::AddWhiteboardBlock {
+                id: None,
                 page: page.clone(),
                 after: None,
             },

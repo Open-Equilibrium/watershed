@@ -409,6 +409,7 @@ impl<S: Store> Workspace<S> {
         let applied = self.write_as(
             actor,
             Mutation::CreatePage {
+                id: None,
                 area,
                 parent,
                 title,
@@ -442,6 +443,7 @@ impl<S: Store> Workspace<S> {
                 let applied = self.write_as(
                     actor,
                     Mutation::CreateArea {
+                        id: None,
                         name: PRIVATE_AREA.into(),
                     },
                     changed,

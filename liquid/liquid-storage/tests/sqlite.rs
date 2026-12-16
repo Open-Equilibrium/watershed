@@ -71,12 +71,14 @@ fn lisbon(path: &Path) -> (Workspace<Sqlite>, PageId, liquid_core::BlockId) {
     let Some(Created::Area(area)) = apply(
         &mut workspace,
         Mutation::CreateArea {
+            id: None,
             name: "Trips".into(),
         },
     ) else {
         panic!("an area")
     };
     let create = Mutation::CreatePage {
+        id: None,
         area,
         parent: None,
         title: "Lisbon".into(),
@@ -85,6 +87,7 @@ fn lisbon(path: &Path) -> (Workspace<Sqlite>, PageId, liquid_core::BlockId) {
         panic!("a Page")
     };
     let add = Mutation::AddSection {
+        id: None,
         page: page.clone(),
         after: None,
         text: "Five days in Lisbon".into(),
@@ -260,6 +263,7 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
     }) = apply(
         &mut workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: None,
             text: "hunter3".into(),
@@ -279,6 +283,7 @@ fn a_page_s_earlier_versions_deleted_for_good_stay_gone_after_a_reopen() {
     }) = apply(
         &mut workspace,
         Mutation::AddMediaBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: "Receipt.pdf".into(),
@@ -444,6 +449,7 @@ fn undo_revert_and_restore_refuse_while_a_change_from_a_newer_liquid_lies_after_
     apply(
         &mut workspace,
         Mutation::CreateArea {
+            id: None,
             name: "Porto".into(),
         },
     );
@@ -488,6 +494,7 @@ fn the_agent_changes_left_to_review_survive_a_reopen_and_an_older_replica() {
                 actor: scribe.clone(),
                 origin: Origin::Cli,
                 mutation: Mutation::AddSection {
+                    id: None,
                     page: page.clone(),
                     after: None,
                     text: text.into(),
@@ -506,6 +513,7 @@ fn the_agent_changes_left_to_review_survive_a_reopen_and_an_older_replica() {
             actor: scribe.clone(),
             origin: Origin::Cli,
             mutation: Mutation::CreatePage {
+                id: None,
                 area,
                 parent: None,
                 title: "Sintra".into(),

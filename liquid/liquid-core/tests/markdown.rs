@@ -115,6 +115,7 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
     block(
         &mut workspace,
         Mutation::AddWhiteboardBlock {
+            id: None,
             page: trip.clone(),
             after: None,
         },

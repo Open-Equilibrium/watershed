@@ -19,6 +19,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         template: bool,
+        id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
@@ -27,7 +28,7 @@ impl<S: Store> Workspace<S> {
         let (title, icon) = (field(TITLE), field(ICON));
         let parent = model::string(area_doc, &entry, PARENT).map(|parent| PageId::stored(&parent));
         if template {
-            return self.copy_page(&area, None, None, page, (&title, &icon), true);
+            return self.copy_page(&area, None, None, page, (&title, &icon), true, id);
         }
         let title = format!("{title} copy");
         self.copy_page(
@@ -37,6 +38,7 @@ impl<S: Store> Workspace<S> {
             page,
             (&title, &icon),
             false,
+            id,
         )
     }
 
@@ -45,8 +47,9 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         parent: Option<&PageId>,
         template: &PageId,
+        id: Option<&PageId>,
     ) -> Result<Written, Error> {
-        self.create_page_from(area, parent, template, None)
+        self.create_page_from(area, parent, template, None, id)
     }
 
     pub(crate) fn create_page_from(
@@ -55,6 +58,7 @@ impl<S: Store> Workspace<S> {
         parent: Option<&PageId>,
         template: &PageId,
         title: Option<&str>,
+        id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let from = self.area_of(template)?;
         let area_doc = self.doc(&Document::Area(from))?;
@@ -62,7 +66,7 @@ impl<S: Store> Workspace<S> {
         let base = model::string(area_doc, &entry, TITLE).unwrap_or_default();
         let icon = model::string(area_doc, &entry, ICON).unwrap_or_default();
         let title = title.unwrap_or(base.as_str());
-        self.copy_page(area, parent, None, template, (title, &icon), false)
+        self.copy_page(area, parent, None, template, (title, &icon), false, id)
     }
 
     pub(crate) fn write_insert_template(
@@ -79,6 +83,7 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn copy_page(
         &mut self,
         area: &AreaId,
@@ -87,7 +92,9 @@ impl<S: Store> Workspace<S> {
         from: &PageId,
         (title, icon): (&str, &str),
         template: bool,
+        id: Option<&PageId>,
     ) -> Result<Written, Error> {
+        let id = self.fresh_id(id, Document::Page, PageId::new)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
             model::live(area_doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
@@ -100,7 +107,6 @@ impl<S: Store> Workspace<S> {
             .map(PageId::as_str)
             .or_else(|| siblings.last().map(|entry| entry.id.as_str()));
         let sort = model::sort_after(&siblings, after)?;
-        let id = PageId::new()?;
         let mut fields = vec![(TITLE, title), (SORT, &sort)];
         if let Some(parent) = parent {
             fields.push((PARENT, parent.as_str()));
@@ -228,7 +234,7 @@ impl<S: Store> Workspace<S> {
                     made
                 };
                 let sort = order.key_after(after.as_ref())?;
-                let made = add_view(doc, order, sort, &block, view.kind.clone())?;
+                let made = add_view(doc, order, sort, &block, view.kind.clone(), None)?;
                 let entry = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
                 let target = model::live(doc, VIEWS, made.as_str()).ok_or(Error::NotFound)?;
                 copy_fields(source, &entry, doc, &target, &[BLOCK, APP, SORT])?;

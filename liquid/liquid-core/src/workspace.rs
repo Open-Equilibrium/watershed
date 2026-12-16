@@ -5,7 +5,7 @@ use automerge::{ActorId, AutoCommit, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
-use crate::id::random_bytes;
+use crate::id::{random_bytes, taken};
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
@@ -291,6 +291,22 @@ impl<S: Store> Workspace<S> {
         match actor {
             Actor::Person(person) if *person == self.owner => Ok(Permission::Owner),
             _ => Err(Error::NotAllowed),
+        }
+    }
+
+    pub(crate) fn fresh_id<T: Clone>(
+        &mut self,
+        requested: Option<&T>,
+        document: fn(T) -> Document,
+        new: fn() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let Some(id) = requested else {
+            return new();
+        };
+        if self.store.chunks(&document(id.clone()))?.is_empty() {
+            Ok(id.clone())
+        } else {
+            Err(taken())
         }
     }
 

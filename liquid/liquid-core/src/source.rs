@@ -567,6 +567,7 @@ impl<S: Store> Workspace<S> {
             actor: actor.clone(),
             origin: Origin::Ui,
             mutation: Mutation::AddSource {
+                id: None,
                 area: area.clone(),
                 parent: parent.cloned(),
                 name,
@@ -686,7 +687,9 @@ impl<S: Store> Workspace<S> {
         parent: Option<&PageId>,
         name: &str,
         kind: SourceKind,
+        id: Option<&SourceId>,
     ) -> Result<Written, Error> {
+        let id = self.fresh_id(id, Document::Source, SourceId::new)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
             model::live(doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
@@ -698,7 +701,6 @@ impl<S: Store> Workspace<S> {
             .collect();
         let last = siblings.last().map(|entry| entry.id.as_str());
         let sort = model::sort_after(&siblings, last)?;
-        let id = SourceId::new()?;
         let mut fields = vec![(SORT, sort.as_str())];
         if let Some(parent) = parent {
             fields.push((PARENT, parent.as_str()));

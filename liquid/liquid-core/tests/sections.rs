@@ -47,6 +47,7 @@ fn a_paragraph_turns_into_code_splitting_its_section_and_back_joining_it() {
     let applied = apply(
         &mut workspace,
         Mutation::TurnIntoCode {
+            id: None,
             page: api.clone(),
             view: view.clone(),
             at: 14,
@@ -97,6 +98,7 @@ fn a_paragraph_turns_into_code_splitting_its_section_and_back_joining_it() {
     for refused in [
         splice(&api, &code, 1, 0, "x"),
         Mutation::BreakSection {
+            id: None,
             page: api.clone(),
             view: code_view.clone(),
             at: 1,
@@ -144,6 +146,7 @@ fn a_lone_paragraph_turns_into_math_and_back_into_a_section() {
     let applied = apply(
         &mut workspace,
         Mutation::TurnIntoMath {
+            id: None,
             page: physics.clone(),
             view,
             at: 0,
@@ -215,6 +218,7 @@ fn a_section_value_reading_a_chart_follows_the_table_the_chart_draws() {
     let (chart, _) = common::block(
         &mut workspace,
         Mutation::AddChartBlock {
+            id: None,
             page: budget.clone(),
             after: None,
         },

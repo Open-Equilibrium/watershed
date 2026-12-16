@@ -15092,8 +15092,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMutation dco_decode_bridge_mutation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 50)
-      throw Exception('unexpected arr length: expect 50 but see ${arr.length}');
+    if (arr.length != 51)
+      throw Exception('unexpected arr length: expect 51 but see ${arr.length}');
     return BridgeMutation(
       kind: dco_decode_bridge_mutation_kind(arr[0]),
       area: dco_decode_opt_String(arr[1]),
@@ -15101,52 +15101,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       parent: dco_decode_opt_String(arr[3]),
       block: dco_decode_opt_String(arr[4]),
       view: dco_decode_opt_String(arr[5]),
-      after: dco_decode_opt_String(arr[6]),
-      last: dco_decode_bool(arr[7]),
-      text: dco_decode_opt_String(arr[8]),
-      at: dco_decode_i_64(arr[9]),
-      delete: dco_decode_i_64(arr[10]),
-      edits: dco_decode_list_bridge_section_edit(arr[11]),
-      field: dco_decode_opt_String(arr[12]),
-      row: dco_decode_opt_String(arr[13]),
-      fieldKind: dco_decode_opt_box_autoadd_bridge_field_kind(arr[14]),
-      groupUnit: dco_decode_opt_box_autoadd_bridge_group_unit(arr[15]),
-      cardFields: dco_decode_opt_list_String(arr[16]),
-      format: dco_decode_opt_box_autoadd_bridge_number_format(arr[17]),
-      link: dco_decode_opt_String(arr[18]),
-      color: dco_decode_i_64(arr[19]),
-      option: dco_decode_opt_String(arr[20]),
-      cell: dco_decode_opt_box_autoadd_bridge_cell(arr[21]),
-      sorts: dco_decode_list_bridge_sort(arr[22]),
-      filters: dco_decode_list_bridge_filter(arr[23]),
-      tab: dco_decode_opt_String(arr[24]),
-      tile: dco_decode_opt_box_autoadd_bridge_tile(arr[25]),
-      lastView: dco_decode_opt_String(arr[26]),
-      layout: dco_decode_bridge_layout(arr[27]),
-      tabs: dco_decode_list_bridge_tab(arr[28]),
-      mediaType: dco_decode_opt_String(arr[29]),
-      attachment: dco_decode_opt_String(arr[30]),
-      drawingStyle: dco_decode_opt_box_autoadd_bridge_drawing_style(arr[31]),
-      drawing: dco_decode_opt_box_autoadd_bridge_drawing_edit(arr[32]),
-      line: dco_decode_opt_String(arr[33]),
-      lineSetup: dco_decode_opt_box_autoadd_bridge_line_setup(arr[34]),
-      total: dco_decode_opt_box_autoadd_bridge_total(arr[35]),
-      chart: dco_decode_opt_box_autoadd_bridge_chart_setup(arr[36]),
-      automation: dco_decode_opt_String(arr[37]),
+      id: dco_decode_opt_String(arr[6]),
+      after: dco_decode_opt_String(arr[7]),
+      last: dco_decode_bool(arr[8]),
+      text: dco_decode_opt_String(arr[9]),
+      at: dco_decode_i_64(arr[10]),
+      delete: dco_decode_i_64(arr[11]),
+      edits: dco_decode_list_bridge_section_edit(arr[12]),
+      field: dco_decode_opt_String(arr[13]),
+      row: dco_decode_opt_String(arr[14]),
+      fieldKind: dco_decode_opt_box_autoadd_bridge_field_kind(arr[15]),
+      groupUnit: dco_decode_opt_box_autoadd_bridge_group_unit(arr[16]),
+      cardFields: dco_decode_opt_list_String(arr[17]),
+      format: dco_decode_opt_box_autoadd_bridge_number_format(arr[18]),
+      link: dco_decode_opt_String(arr[19]),
+      color: dco_decode_i_64(arr[20]),
+      option: dco_decode_opt_String(arr[21]),
+      cell: dco_decode_opt_box_autoadd_bridge_cell(arr[22]),
+      sorts: dco_decode_list_bridge_sort(arr[23]),
+      filters: dco_decode_list_bridge_filter(arr[24]),
+      tab: dco_decode_opt_String(arr[25]),
+      tile: dco_decode_opt_box_autoadd_bridge_tile(arr[26]),
+      lastView: dco_decode_opt_String(arr[27]),
+      layout: dco_decode_bridge_layout(arr[28]),
+      tabs: dco_decode_list_bridge_tab(arr[29]),
+      mediaType: dco_decode_opt_String(arr[30]),
+      attachment: dco_decode_opt_String(arr[31]),
+      drawingStyle: dco_decode_opt_box_autoadd_bridge_drawing_style(arr[32]),
+      drawing: dco_decode_opt_box_autoadd_bridge_drawing_edit(arr[33]),
+      line: dco_decode_opt_String(arr[34]),
+      lineSetup: dco_decode_opt_box_autoadd_bridge_line_setup(arr[35]),
+      total: dco_decode_opt_box_autoadd_bridge_total(arr[36]),
+      chart: dco_decode_opt_box_autoadd_bridge_chart_setup(arr[37]),
+      automation: dco_decode_opt_String(arr[38]),
       automationSetup: dco_decode_opt_box_autoadd_bridge_automation_setup(
-        arr[38],
+        arr[39],
       ),
-      on_: dco_decode_bool(arr[39]),
-      path: dco_decode_opt_String(arr[40]),
-      version: dco_decode_i_64(arr[41]),
-      confirm: dco_decode_bool(arr[42]),
-      role: dco_decode_opt_String(arr[43]),
-      roleSetup: dco_decode_opt_box_autoadd_bridge_role_setup(arr[44]),
-      roles: dco_decode_list_String(arr[45]),
-      template: dco_decode_opt_String(arr[46]),
-      source: dco_decode_opt_String(arr[47]),
-      table: dco_decode_opt_String(arr[48]),
-      agent: dco_decode_opt_String(arr[49]),
+      on_: dco_decode_bool(arr[40]),
+      path: dco_decode_opt_String(arr[41]),
+      version: dco_decode_i_64(arr[42]),
+      confirm: dco_decode_bool(arr[43]),
+      role: dco_decode_opt_String(arr[44]),
+      roleSetup: dco_decode_opt_box_autoadd_bridge_role_setup(arr[45]),
+      roles: dco_decode_list_String(arr[46]),
+      template: dco_decode_opt_String(arr[47]),
+      source: dco_decode_opt_String(arr[48]),
+      table: dco_decode_opt_String(arr[49]),
+      agent: dco_decode_opt_String(arr[50]),
     );
   }
 
@@ -21935,6 +21936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_parent = sse_decode_opt_String(deserializer);
     var var_block = sse_decode_opt_String(deserializer);
     var var_view = sse_decode_opt_String(deserializer);
+    var var_id = sse_decode_opt_String(deserializer);
     var var_after = sse_decode_opt_String(deserializer);
     var var_last = sse_decode_bool(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
@@ -22001,6 +22003,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       parent: var_parent,
       block: var_block,
       view: var_view,
+      id: var_id,
       after: var_after,
       last: var_last,
       text: var_text,
@@ -30140,6 +30143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.parent, serializer);
     sse_encode_opt_String(self.block, serializer);
     sse_encode_opt_String(self.view, serializer);
+    sse_encode_opt_String(self.id, serializer);
     sse_encode_opt_String(self.after, serializer);
     sse_encode_bool(self.last, serializer);
     sse_encode_opt_String(self.text, serializer);

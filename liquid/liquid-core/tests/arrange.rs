@@ -16,6 +16,7 @@ impl Page {
         let Created::Area(area) = created(
             &mut workspace,
             Mutation::CreateArea {
+                id: None,
                 name: "Private".into(),
             },
         ) else {
@@ -24,6 +25,7 @@ impl Page {
         let Created::Page(page) = created(
             &mut workspace,
             Mutation::CreatePage {
+                id: None,
                 area,
                 parent: None,
                 title: "Trip to Lisbon".into(),
@@ -47,6 +49,7 @@ impl Page {
 
     fn text(&mut self, after: Option<&ViewId>, text: &str) -> ViewId {
         self.block(Mutation::AddSection {
+            id: None,
             page: self.page.clone(),
             after: after.cloned(),
             text: text.into(),
@@ -92,6 +95,7 @@ fn deleting_a_table_joins_the_sections_around_its_view() {
     let mut page = Page::new();
     let above = page.text(None, "Plan");
     let add = Mutation::AddDatabaseBlock {
+        id: None,
         page: page.page.clone(),
         after: Some(above),
         name: "Costs".into(),

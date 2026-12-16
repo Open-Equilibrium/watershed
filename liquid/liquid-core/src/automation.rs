@@ -942,9 +942,15 @@ impl<S: Store> Workspace<S> {
                                 Some(Cell::Text(text)) if !text.is_empty() => Some(text.clone()),
                                 _ => None,
                             });
-                    let written =
-                        self.create_page_from(area, parent.as_ref(), template, title.as_deref())?;
+                    let written = self.create_page_from(
+                        area,
+                        parent.as_ref(),
+                        template,
+                        title.as_deref(),
+                        None,
+                    )?;
                     let made = Mutation::CreatePageFrom {
+                        id: None,
                         area: area.clone(),
                         parent: parent.clone(),
                         template: template.clone(),

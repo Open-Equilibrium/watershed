@@ -31,12 +31,13 @@ fn new_block(
     order: &mut Order,
     after: Option<&ViewId>,
     kind: (BlockKind, &str),
+    requested: Option<&ViewId>,
 ) -> Result<(BlockId, ViewId, ObjId), Error> {
     let block = BlockId::new()?;
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, kind.1)])?;
     let text = section::create(doc, &entry)?;
     let sort = order.key_after(after)?;
-    let view = add_view(doc, order, sort, &block, kind.0)?;
+    let view = add_view(doc, order, sort, &block, kind.0, requested)?;
     Ok((block, view, text))
 }
 
@@ -118,7 +119,7 @@ impl<S: Store> Workspace<S> {
             _ => return Err(Error::WrongKind),
         };
         let (doc, order) = self.page(page)?;
-        let (block, view, text) = new_block(doc, order, after, (kind, name))?;
+        let (block, view, text) = new_block(doc, order, after, (kind, name), None)?;
         doc.splice_text(&text, 0, 0, content)?;
         Ok((block, view))
     }
@@ -128,9 +129,11 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         after: Option<&ViewId>,
         text: &str,
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
-        let (block, view, content) = new_block(doc, order, after, (BlockKind::Section, "section"))?;
+        let (block, view, content) =
+            new_block(doc, order, after, (BlockKind::Section, "section"), id)?;
         section::fill(doc, &content, text)?;
         let mut written = Written::views(page);
         written.created = Some(Created::Block { block, view });
@@ -189,6 +192,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
         at: usize,
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
         let shown = shown_section(order, view)?;
@@ -203,7 +207,7 @@ impl<S: Store> Workspace<S> {
             return Ok(changed(page, &[&shown.block]));
         }
         let (block, made, content) =
-            new_block(doc, order, Some(view), (BlockKind::Section, "section"))?;
+            new_block(doc, order, Some(view), (BlockKind::Section, "section"), id)?;
         if end < length {
             section::copy(doc, &text, (end, length), &content)?;
         } else {
@@ -237,6 +241,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         at: usize,
         kind: (BlockKind, &str),
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
         let shown = shown_section(order, view)?;
@@ -254,12 +259,17 @@ impl<S: Store> Workspace<S> {
             .nth(index)
             .ok_or(Error::NotFound)?
             .text();
-        let (block, made, content) = new_block(doc, order, Some(view), kind)?;
+        let (block, made, content) = new_block(doc, order, Some(view), kind, id)?;
         doc.splice_text(&content, 0, 0, &line)?;
         let mut trailing = None;
         if end < length {
-            let (below_block, rest, below) =
-                new_block(doc, order, Some(&made), (BlockKind::Section, "section"))?;
+            let (below_block, rest, below) = new_block(
+                doc,
+                order,
+                Some(&made),
+                (BlockKind::Section, "section"),
+                None,
+            )?;
             section::copy(doc, &text, (end, length), &below)?;
             set_tile(doc, order, &rest, shown.tile)?;
             trailing = Some(below_block);

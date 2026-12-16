@@ -367,6 +367,7 @@ fn deleting_a_page_for_good_keeps_the_history_of_the_pages_and_sources_under_it(
     let area = budget.workspace.areas().unwrap()[0].id.clone();
     let child = budget
         .edit(Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: Some(page.clone()),
             title: "Packing list".into(),
@@ -374,6 +375,7 @@ fn deleting_a_page_for_good_keeps_the_history_of_the_pages_and_sources_under_it(
         .action;
     let source = budget
         .edit(Mutation::AddSource {
+            id: None,
             area,
             parent: Some(page.clone()),
             name: "list.txt".into(),
@@ -403,6 +405,7 @@ fn deleting_earlier_versions_drops_the_files_only_they_still_showed() {
             created: Some(Created::Block { view, .. }),
             ..
         } = budget.edit(Mutation::AddMediaBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: "Receipt.pdf".into(),
@@ -511,6 +514,7 @@ fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_d
     let Created::Table(income) = created(
         &mut workspace,
         Mutation::CreateTable {
+            id: None,
             area,
             name: "Income".into(),
         },

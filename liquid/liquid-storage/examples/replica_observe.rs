@@ -34,12 +34,14 @@ fn page(workspace: &mut Workspace<Sqlite>) -> PageId {
     let Created::Area(area) = created(
         workspace,
         Mutation::CreateArea {
+            id: None,
             name: "Trips".into(),
         },
     ) else {
         panic!("an area")
     };
     let create = Mutation::CreatePage {
+        id: None,
         area,
         parent: None,
         title: "Lisbon".into(),
@@ -83,6 +85,7 @@ fn main() {
     .expect("the replica accepts a new Workspace");
     let lisbon = page(&mut workspace);
     let add = Mutation::AddSection {
+        id: None,
         page: lisbon.clone(),
         after: None,
         text: String::new(),
@@ -115,6 +118,7 @@ fn main() {
     let mut after = None;
     for _ in 0..BLOCKS {
         let add = Mutation::AddSection {
+            id: None,
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),
@@ -282,6 +286,7 @@ fn whiteboard() {
     let page = page(&mut workspace);
     let add = |workspace: &mut Workspace<Sqlite>| {
         let added = Mutation::AddWhiteboardBlock {
+            id: None,
             page: page.clone(),
             after: None,
         };

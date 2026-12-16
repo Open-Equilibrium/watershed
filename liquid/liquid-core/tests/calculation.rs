@@ -111,6 +111,7 @@ impl Home {
 
     fn calculation(&mut self, page: &PageId) -> BlockId {
         self.block(Mutation::AddCalculationBlock {
+            id: None,
             page: page.clone(),
             after: None,
         })
@@ -118,6 +119,7 @@ impl Home {
 
     fn chart(&mut self, page: &PageId) -> BlockId {
         self.block(Mutation::AddChartBlock {
+            id: None,
             page: page.clone(),
             after: None,
         })

@@ -129,6 +129,8 @@ impl<T> Place<T> {
 pub enum Mutation {
     CreateArea {
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<AreaId>,
     },
     RenameArea {
         area: AreaId,
@@ -144,6 +146,8 @@ pub enum Mutation {
         area: AreaId,
         parent: Option<PageId>,
         title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
     },
     RenamePage {
         page: PageId,
@@ -158,6 +162,8 @@ pub enum Mutation {
         parent: Option<PageId>,
         name: String,
         kind: crate::SourceKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<crate::SourceId>,
     },
     RenameSource {
         source: crate::SourceId,
@@ -181,6 +187,8 @@ pub enum Mutation {
         page: PageId,
         after: Option<ViewId>,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     EditSection {
         page: PageId,
@@ -191,6 +199,8 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     JoinSection {
         page: PageId,
@@ -317,6 +327,8 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     TurnIntoText {
         page: PageId,
@@ -326,10 +338,14 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     DuplicatePage {
         page: PageId,
         template: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
     },
     DeletePage {
         page: PageId,
@@ -343,6 +359,8 @@ pub enum Mutation {
         area: AreaId,
         parent: Option<PageId>,
         template: PageId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
     },
     InsertTemplate {
         page: PageId,
@@ -360,6 +378,8 @@ pub enum Mutation {
         view: ViewId,
         at: usize,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     SetCodeLanguage {
         page: PageId,
@@ -372,18 +392,26 @@ pub enum Mutation {
         name: String,
         media_type: String,
         attachment: AttachmentId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     AddWhiteboardBlock {
         page: PageId,
         after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     AddCalculationBlock {
         page: PageId,
         after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     AddChartBlock {
         page: PageId,
         after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     SetChart {
         page: PageId,
@@ -501,6 +529,8 @@ pub enum Mutation {
         name: String,
         #[serde(default)]
         layout: Layout,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     DuplicateTable {
         page: PageId,
@@ -508,10 +538,14 @@ pub enum Mutation {
         table: BlockId,
         name: String,
         tabs: Vec<TabSetup>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
     },
     CreateTable {
         area: AreaId,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<BlockId>,
     },
     AddTableView {
         page: PageId,
@@ -788,6 +822,7 @@ impl Mutation {
                 images,
             },
             Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
+                id: None,
                 page,
                 view,
                 at,

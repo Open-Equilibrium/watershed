@@ -5,6 +5,7 @@ use crate::model::{self, AREA, BLOCK, BLOCKS, KIND, NAME, PAGE, SORT, TABLE, TAB
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::{removed, row_key};
+use crate::workspace_page::fresh_view;
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
     FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, Target, ViewId,
@@ -115,9 +116,10 @@ impl<S: Store> Workspace<S> {
         after: Option<&ViewId>,
         name: &str,
         layout: Layout,
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
-        let (table, mut written) = self.write_create_table(&area, name, None)?;
+        let (table, mut written) = self.write_create_table(&area, name, None, None)?;
         let (_, doc) = written.new.last_mut().expect("the new Table");
         let mut setup = TabSetup::of(layout);
         match layout {
@@ -135,7 +137,7 @@ impl<S: Store> Workspace<S> {
                 setup.date = Some(date);
             }
         }
-        self.show_new_table(written, page, after, &table, name, &[setup])
+        self.show_new_table(written, page, after, &table, name, &[setup], id)
     }
 
     pub(crate) fn write_duplicate_table(
@@ -145,6 +147,7 @@ impl<S: Store> Workspace<S> {
         source: &BlockId,
         name: &str,
         tabs: &[TabSetup],
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let doc = self.table_doc(source)?;
         let tabs: Vec<TabSetup> = tabs
@@ -155,10 +158,11 @@ impl<S: Store> Workspace<S> {
             tab::check(doc, source, None, setup)?;
         }
         let area = self.area_of(page)?;
-        let (table, written) = self.write_create_table(&area, name, Some(source))?;
-        self.show_new_table(written, page, after, &table, name, &tabs)
+        let (table, written) = self.write_create_table(&area, name, Some(source), None)?;
+        self.show_new_table(written, page, after, &table, name, &tabs, id)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn show_new_table(
         &mut self,
         mut written: Written,
@@ -167,8 +171,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         title: &str,
         tabs: &[TabSetup],
+        id: Option<&ViewId>,
     ) -> Result<Written, Error> {
-        let view = ViewId::new()?;
+        let view = fresh_view(self.page(page)?.1, id)?;
         let (_, doc) = written.new.last_mut().expect("the new Table");
         model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
         let shown = self.place_table_view(page, after, table, &view, title, tabs)?;
@@ -222,9 +227,10 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         name: &str,
         source: Option<&BlockId>,
+        id: Option<&BlockId>,
     ) -> Result<(BlockId, Written), Error> {
         self.doc(&Document::Area(area.clone()))?;
-        let table = BlockId::new()?;
+        let table = self.fresh_id(id, Document::Table, BlockId::new)?;
         let workspace = self.doc(&Document::Workspace)?;
         if model::child(workspace, &ROOT, TABLES).is_none() {
             model::create_maps(workspace, &[TABLES])?;

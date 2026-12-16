@@ -105,6 +105,7 @@ fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_
     let (chart, chart_view) = block(
         &mut workspace,
         Mutation::AddChartBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },
@@ -135,6 +136,7 @@ fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_
     let (calculation, _) = block(
         &mut workspace,
         Mutation::AddCalculationBlock {
+            id: None,
             page: page.clone(),
             after: None,
         },

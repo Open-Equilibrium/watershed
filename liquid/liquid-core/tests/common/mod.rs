@@ -48,7 +48,13 @@ pub fn all() -> RowQuery {
 }
 
 pub fn area(workspace: &mut Workspace, name: &str) -> AreaId {
-    let Created::Area(area) = created(workspace, Mutation::CreateArea { name: name.into() }) else {
+    let Created::Area(area) = created(
+        workspace,
+        Mutation::CreateArea {
+            id: None,
+            name: name.into(),
+        },
+    ) else {
         panic!("an Area")
     };
     area
@@ -58,6 +64,7 @@ pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: title.into(),
@@ -117,6 +124,7 @@ pub fn table(workspace: &mut Workspace, page: &PageId, name: &str) -> (BlockId, 
     block(
         workspace,
         Mutation::AddDatabaseBlock {
+            id: None,
             page: page.clone(),
             after: None,
             name: name.into(),
@@ -134,6 +142,7 @@ pub fn section(
     block(
         workspace,
         Mutation::AddSection {
+            id: None,
             page: page.clone(),
             after: after.cloned(),
             text: text.into(),
