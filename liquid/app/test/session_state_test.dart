@@ -157,7 +157,7 @@ void main() {
       read.complete();
       expect(await asked, isFalse);
       await pumpEventQueue();
-      expect(state.open.value?.thread, 'thread-3');
+      expect(state.open.value.thread, 'thread-3');
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
@@ -173,7 +173,7 @@ void main() {
       await pumpEventQueue();
       renaming.complete();
       await pumpEventQueue();
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.thread.sessionTitle.value, 'Ops');
     });
 
@@ -192,7 +192,7 @@ void main() {
 
       await pumpEventQueue();
       expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.thread.session, isNull);
     });
 
@@ -221,7 +221,7 @@ void main() {
 
       await pumpEventQueue();
       expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.thread.session, isNull);
     });
 
@@ -244,7 +244,7 @@ void main() {
         project.calls.where((call) => call.startsWith('start ')),
         hasLength(1),
       );
-      expect(state.open.value?.thread, 'thread-1');
+      expect(state.open.value.thread, project.startThreads.single);
     });
 
     test('a new thread starts under a thread id the app generates', () async {
@@ -258,6 +258,42 @@ void main() {
         project.startThreads.single,
         matches(RegExp(r'^thread-[0-9a-f]{24}$')),
       );
+    });
+
+    test('a new thread is open under the id it starts with, from the click '
+        'on', () async {
+      await state.loadStart();
+      state.newSession();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final id = state.open.value.thread;
+      expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+
+      expect(project.startThreads.single, id);
+      expect(state.open.value.thread, id);
+    });
+
+    test('a retry after the start fails opens the thread it started instead of '
+        'starting another', () async {
+      await state.loadStart();
+      state.newSession();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final id = state.open.value.thread;
+      project.openError = StateError('the host is busy');
+      expect(await state.thread.send('Plan the release.'), isFalse);
+      project.openError = null;
+
+      expect(await state.thread.send('Plan the release.'), isFalse);
+
+      expect(
+        project.calls.where((call) => call.startsWith('start ')),
+        hasLength(1),
+      );
+      expect(state.open.value.thread, id);
+      expect(state.thread.session, isNotNull);
     });
 
     test(
@@ -299,7 +335,7 @@ void main() {
       await pumpEventQueue();
 
       expect(state.notice.value?.text, contains('the stream is closed'));
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.thread.session, isNull);
     });
 
@@ -318,7 +354,7 @@ void main() {
 
       expect(await asked, isTrue);
       await pumpEventQueue();
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
     });
 

@@ -45,10 +45,13 @@ enum RunStatus { idle, running, waitingForYou }
 
 enum NoticeLevel { info, warning, error }
 
-typedef ThreadKey = ({String environment, String thread});
+typedef ThreadKey = ({String? environment, String thread});
 
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
+
+String _newThreadId() =>
+    'thread-${List.generate(12, (_) => Random.secure().nextInt(256)).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
 
 @immutable
 class Notice {
@@ -90,14 +93,13 @@ class SessionState {
   }) : _startAddress = startsOn,
        projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
+    _current = _newDraft();
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
-    threadStarted.addListener(_threadStartedAnnotations);
     _permissionSetting = chatSettings?.value.newThreadPermissions;
     _modelSetting = chatSettings?.value.newThreadModel;
-    _start.permissions.value = defaultPermissions;
     chatSettings?.addListener(_chatDefaultsChanged);
     agents.composing.addListener(_syncDraftKey);
   }
@@ -105,15 +107,11 @@ class SessionState {
   late final composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
+    start: draftOfThread(thread.key),
   );
 
   void _syncDraftKey() => composerDrafts.moveTo(
-    agents.composing.value
-        ? newAgentDraft
-        : switch (open.value) {
-            final key? => draftOfThread(key),
-            null => startDraft,
-          },
+    agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
   late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
@@ -184,13 +182,13 @@ class SessionState {
     final setting = chatSettings?.value.newThreadPermissions;
     if (setting != _permissionSetting) {
       _permissionSetting = setting;
-      if (_current == null) _start.permissions.value = defaultPermissions;
+      if (thread.draft) thread.permissions.value = defaultPermissions;
     }
     final choice = chatSettings?.value.newThreadModel;
     if (choice != _modelSetting) {
       _modelSetting = choice;
-      if (_current == null) {
-        _start.model.value =
+      if (thread.draft) {
+        thread.model.value =
             _offeredDefault(providers.value) ?? _firstModel(providers.value);
       }
     }
@@ -199,15 +197,13 @@ class SessionState {
   String? get _startHostAddress =>
       startRoot.value == null ? null : _projectAddress;
 
-  ThreadSession? _current;
+  late ThreadSession _current;
 
-  late ThreadSession _start = ThreadSession._(this, null, null, null);
-
-  final open = ValueNotifier<ThreadKey?>(null);
+  late final open = ValueNotifier<ThreadKey>(thread.key);
 
   late final current = ValueNotifier<ThreadSession>(thread);
 
-  ThreadSession get thread => _current ?? _start;
+  ThreadSession get thread => _current;
 
   HostBackend? get startHost => _agents[_startHostAddress];
 
@@ -231,7 +227,7 @@ class SessionState {
   final mention = ValueNotifier<String?>(null);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final _pending = <String?, List<BridgePreviewAnnotation>>{};
+  final _pending = <String, List<BridgePreviewAnnotation>>{};
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
@@ -240,8 +236,6 @@ class SessionState {
   final threadDeleted = ValueNotifier<String?>(null);
   final _archived = StreamController<String>.broadcast(sync: true);
   Stream<String> get threadArchived => _archived.stream;
-  final threadStarted = ValueNotifier<String?>(null);
-  final startingThread = ValueNotifier(false);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
@@ -269,34 +263,26 @@ class SessionState {
   void dismissNotice() => notice.value = null;
 
   void _showPending() =>
-      annotations.value = _pending[open.value?.thread] ?? const [];
+      annotations.value = _pending[thread.key.thread] ?? const [];
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
-  void _setPending(String? thread, List<BridgePreviewAnnotation> next) {
+  void _setPending(String thread, List<BridgePreviewAnnotation> next) {
     if (next.isEmpty) {
       _pending.remove(thread);
     } else {
       _pending[thread] = next;
     }
-    if (thread == open.value?.thread) annotations.value = next;
-  }
-
-  void _threadStartedAnnotations() {
-    final id = threadStarted.value;
-    final draft = _pending.remove(null);
-    if (id == null || draft == null) return;
-    _pending[id] = [...?_pending[id], ...draft];
-    _showPending();
+    if (thread == this.thread.key.thread) annotations.value = next;
   }
 
   void removeAnnotations(List<BridgePreviewAnnotation> gone) =>
-      _setPending(open.value?.thread, [
+      _setPending(thread.key.thread, [
         for (final annotation in annotations.value)
           if (!gone.any((sent) => identical(sent, annotation))) annotation,
       ]);
 
-  void restoreAnnotations(String? thread, List<BridgePreviewAnnotation> back) =>
+  void restoreAnnotations(String thread, List<BridgePreviewAnnotation> back) =>
       _setPending(thread, [...back, ...?_pending[thread]]);
 
   void clearNotices() {
@@ -308,8 +294,7 @@ class SessionState {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
-    _current?.dispose();
-    _start.dispose();
+    _current.dispose();
     _agents.closeAll();
   }
 }

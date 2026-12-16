@@ -275,7 +275,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
 
-      expect(state.open.value?.thread, 'thread-2');
+      expect(state.open.value.thread, 'thread-2');
       expect(state.composerDrafts.composer.text, 'Second draft');
       expect(
         project.session.calls.where((call) => call.startsWith('send ')),
@@ -283,8 +283,8 @@ void main() {
       );
     });
 
-    testWidgets('files added while a new thread’s send waits stay in the start '
-        'draft, and only the sent file leaves it', (tester) async {
+    testWidgets('files added while a new thread’s send waits stay in that '
+        'thread’s draft, and only the sent file leaves it', (tester) async {
       await show(tester);
       state.newSession();
       await tester.pumpAndSettle();
@@ -305,7 +305,11 @@ void main() {
         (call) => call.startsWith('start '),
       );
       expect(start, endsWith('attachments=att-1'));
+      final id = state.open.value.thread;
       state.newSession();
+      await tester.pumpAndSettle();
+      expect(find.text('extra.txt'), findsNothing);
+      await state.openThread(id, root: acmeRoot);
       await tester.pumpAndSettle();
       expect(find.text('extra.txt'), findsOneWidget);
       expect(find.text('notes.txt'), findsNothing);

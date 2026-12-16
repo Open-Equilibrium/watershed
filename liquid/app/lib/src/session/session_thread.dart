@@ -8,12 +8,20 @@ typedef _Opened = ({
 });
 
 class ThreadSession {
-  ThreadSession._(this._state, this.key, this.address, this.root)
-    : diff = DiffState(hideWhitespace: _state.hideWhitespace),
-      permissions = ValueNotifier(_state.defaultPermissions);
+  ThreadSession._(
+    this._state,
+    this.key,
+    this.address,
+    this.root, {
+    this.draft = false,
+  }) : diff = DiffState(hideWhitespace: _state.hideWhitespace),
+       permissions = ValueNotifier(_state.defaultPermissions);
 
   final SessionState _state;
-  final ThreadKey? key;
+  ThreadKey key;
+  bool draft;
+  bool startAttempted = false;
+  final starting = ValueNotifier(false);
   String? address;
   String? root;
 

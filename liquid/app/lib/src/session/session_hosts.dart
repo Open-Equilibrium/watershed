@@ -34,7 +34,7 @@ extension SessionHosts on SessionState {
   bool answers(String? address) => _agents.answers(address);
 
   HostBackend? get _viewProject =>
-      _agents[_current == null ? _startHostAddress : _current!.address];
+      _agents[thread.draft ? _startHostAddress : thread.address];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -140,13 +140,12 @@ extension SessionHosts on SessionState {
     _agents.put(address, host, machine, environment);
     _setProblem(address, null);
     _checkoutIfIdle(address);
-    final current = _current;
-    if (current != null &&
-        current._lost &&
+    final current = thread;
+    if (current._lost &&
         current.session != null &&
         address == current.address) {
       unawaited(
-        openThread(current.key!.thread, address: address, root: current.root!),
+        openThread(current.key.thread, address: address, root: current.root!),
       );
     }
     await loadStart();
@@ -164,7 +163,7 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> removeHost(String? address) async {
-    if (_current != null && _current!.address == address) newSession();
+    if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
     _setProblem(address, null);
     _checkoutIfIdle(address);
@@ -178,8 +177,8 @@ extension SessionHosts on SessionState {
     _startAddress = address;
     worktree.value = null;
     base.value = null;
-    if (_current == null) {
-      _start.model.value = null;
+    if (thread.draft) {
+      thread.model.value = null;
       _showStartCheckout();
     }
     await loadStart();
@@ -197,13 +196,13 @@ extension SessionHosts on SessionState {
   void _showStartCheckout() {
     final root = startRoot.value;
     final host = startHost;
-    _start._setGit(
+    thread._setGit(
       root == null || host == null ? const NoCheckout() : host.git(root),
     );
   }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startHostAddress && _current == null) _showStartCheckout();
+    if (address == _startHostAddress && thread.draft) _showStartCheckout();
   }
 }
 

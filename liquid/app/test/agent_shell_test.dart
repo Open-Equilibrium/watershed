@@ -284,7 +284,7 @@ void main() {
 
     attaching.complete();
     await tester.pumpAndSettle();
-    expect(state.open.value?.thread, 'thread-3');
+    expect(state.open.value.thread, project.startThreads.single);
     expect(composerText(tester), 'Follow up');
   });
 
@@ -1648,7 +1648,6 @@ void main() {
     );
     await tester.pump();
     expect(addressText(tester), 'https://example.com');
-    project.session = FakeSession(id: 'thread-3');
     await typeInComposer(tester, 'Hello agent');
     await tap(tester, find.text('Submit message'));
     expect(addressText(tester), 'https://example.com');
@@ -2556,7 +2555,7 @@ void main() {
     expectOne(find.text('Make this larger.'));
   });
 
-  testWidgets('a chip made on a draft moves to the thread the draft starts', (
+  testWidgets('a chip made on a draft stays on screen when the draft starts', (
     tester,
   ) async {
     await show(tester);
@@ -2575,9 +2574,8 @@ void main() {
       send: false,
     );
     await tester.pumpAndSettle();
-    state.threadStarted.value = 'thread-3';
-    project.session = FakeSession(id: 'thread-3');
-    await state.openThread('thread-3', root: acmeRoot);
+    state.chooseStartRoot(acmeRoot);
+    expect(await state.thread.send('Start it.'), isTrue);
     await tester.pumpAndSettle();
     expectOne(find.text('Make this larger.'));
   });

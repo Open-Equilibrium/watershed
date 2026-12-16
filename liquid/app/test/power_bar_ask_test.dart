@@ -115,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bar(), findsNothing);
-    expect(session.open.value?.thread, 'thread-muse');
+    expect(session.open.value.thread, 'thread-muse');
     expect(session.composerDrafts.composer.text, '[Habits](liquid://page/p1) ');
 
     host.hold!.complete();
@@ -231,7 +231,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bar(), findsNothing);
-    expect(session.open.value?.thread, 'thread-muse');
+    expect(session.open.value.thread, 'thread-muse');
     expect(session.notice.value?.text, contains('the host is busy'));
   });
 
@@ -244,7 +244,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bar(), findsNothing);
-    expect(session.open.value?.thread, 'thread-1');
+    expect(session.open.value.thread, 'thread-1');
     expect(
       session.notice.value?.text,
       'Could not open the thread: Bad state: the host is offline',

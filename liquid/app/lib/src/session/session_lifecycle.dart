@@ -1,22 +1,38 @@
 part of 'session_state.dart';
 
 extension SessionLifecycle on SessionState {
+  ThreadSession _newDraft() => ThreadSession._(
+    this,
+    (environment: environmentOf(_startHostAddress), thread: _newThreadId()),
+    null,
+    null,
+    draft: true,
+  );
+
+  void _rekeyDraft(ThreadSession draft, String? address) {
+    final from = draftOfThread(draft.key);
+    draft.key = (environment: environmentOf(address), thread: draft.key.thread);
+    composerDrafts.rekey(from, draftOfThread(draft.key));
+    open.value = thread.key;
+  }
+
   void newSession({bool builtIn = false}) {
     agents.composing.value = false;
     nextBuiltIn.value = builtIn;
     final previous = thread;
-    final left = _current != null;
-    final from = left ? _current!.address : _startHostAddress;
+    final left = !previous.draft;
+    final from = left ? previous.address : _startHostAddress;
     final carried = previous.model.value;
     final kept = previous.permissions.value;
-    _adopt(ThreadSession._(this, null, null, null));
-    _start.permissions.value = left ? defaultPermissions : kept;
+    final next = _newDraft();
+    _adopt(next);
+    next.permissions.value = left ? defaultPermissions : kept;
     if (from != _startHostAddress) {
-      _start.model.value = null;
+      next.model.value = null;
     } else if (_offeredDefault(providers.value) case final choice?) {
-      _start.model.value = choice;
+      next.model.value = choice;
     } else {
-      _start.model.value = carried;
+      next.model.value = carried;
     }
     worktree.value = null;
     _showStartCheckout();
@@ -44,7 +60,7 @@ extension SessionLifecycle on SessionState {
     }
     _adopt(session);
     if (draft.isNotEmpty) {
-      composerDrafts.merge(draftOfThread(session.key!), draft);
+      composerDrafts.merge(draftOfThread(session.key), draft);
     }
     try {
       final host = _connected(address);
@@ -59,12 +75,7 @@ extension SessionLifecycle on SessionState {
 
   void _adopt(ThreadSession next) {
     thread.leave();
-    if (next.key == null) {
-      _start = next;
-      _current = null;
-    } else {
-      _current = next;
-    }
+    _current = next;
     open.value = next.key;
     current.value = next;
     _syncDraftKey();
@@ -74,8 +85,7 @@ extension SessionLifecycle on SessionState {
 
   bool isOpenThread(HostThread listed) {
     final key = open.value;
-    return key != null &&
-        key.thread == listed.thread.id &&
+    return key.thread == listed.thread.id &&
         key.environment == environmentOf(listed.address);
   }
 
@@ -104,27 +114,9 @@ extension SessionLifecycle on SessionState {
     await openThread(id, address: thread.address, root: root);
   }
 
-  Future<bool> _openStarted(
-    ThreadSession session,
-    SessionBackend next,
-    HostBackend host, {
-    required ThreadSession from,
-  }) async {
-    final opened = await session._readOpened(next);
-    if (opened == null) return false;
-    if (!identical(thread, from)) {
-      next.close();
-      return false;
-    }
-    _adopt(session);
-    return session._activate(next, opened, host);
-  }
-
   Future<void> openSource(String id, {required String environment}) async {
-    final current = _current;
-    if (current != null &&
-        current.key?.thread == id &&
-        current.key?.environment == environment) {
+    final current = thread;
+    if (current.key.thread == id && current.key.environment == environment) {
       return;
     }
     final hosts = [

@@ -470,25 +470,6 @@ void main() {
     expect(composerText(tester), 'Summarize the feeds.');
   });
 
-  testWidgets('a creation from the start page keeps the start page draft for '
-      'the next New thread', (tester) async {
-    await show(tester, open: null);
-    await typeInComposer(tester, 'Start draft.');
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), isEmpty);
-
-    await tap(tester, find.byKey(const Key('new-thread')));
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text('New thread')),
-    );
-    await tap(tester, find.byKey(const Key('project no project')));
-    expect(composerText(tester), 'Start draft.');
-  });
-
   testWidgets(
     'a New agent request left unsent stays on the New agent page: the '
     'agent opened next starts empty, and the thread draft returns when that '
@@ -654,7 +635,7 @@ void main() {
       await expectLater(state.addHost('remote', remote), throwsA(anything));
       await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
-      expect(state.open.value?.thread, isNull);
+      expect(state.open.value.thread, isNot('thread-1'));
       expect(state.notice.value?.text, contains('Could not open the thread:'));
     },
   );
@@ -679,7 +660,7 @@ void main() {
     await tester.pumpAndSettle();
     opening.complete();
     await tester.pumpAndSettle();
-    expect(state.open.value?.thread, 'thread-2');
+    expect(state.open.value.thread, 'thread-2');
   });
 
   testWidgets('a thread clicked while another still opens shows at once, and '
@@ -706,7 +687,7 @@ void main() {
     await tester.pumpAndSettle();
     project.hold = null;
     final clicked = state.openThread('thread-2', root: acmeRoot);
-    expect(state.open.value?.thread, 'thread-2');
+    expect(state.open.value.thread, 'thread-2');
     await clicked;
     earlier.complete();
     await tester.pumpAndSettle();
@@ -732,7 +713,7 @@ void main() {
     project.openError = 'the host is busy';
     await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
-    expect(state.open.value?.thread, 'thread-2');
+    expect(state.open.value.thread, 'thread-2');
     expect(state.thread.session, isNull);
     expect(state.thread.items.value, isEmpty);
     expect(state.notice.value?.text, contains('Could not open the thread'));

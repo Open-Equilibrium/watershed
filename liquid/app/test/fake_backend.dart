@@ -153,6 +153,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
+    next.id = thread;
     return next;
   }
 

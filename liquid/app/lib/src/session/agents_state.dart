@@ -43,7 +43,7 @@ class AgentsState {
 
   bool get earlier {
     final agent = open.value?.agent;
-    return agent != null && _state.thread.key?.thread != agent.thread;
+    return agent != null && _state.thread.key.thread != agent.thread;
   }
 
   Set<String> get threads => {
@@ -60,7 +60,7 @@ class AgentsState {
   }
 
   HostAgent? hostedOf(ThreadSession thread) =>
-      ofThread(thread.key?.thread, thread.address);
+      ofThread(thread.key.thread, thread.address);
 
   HostAgent? named(String name, String? address) {
     for (final hosted in list.value) {

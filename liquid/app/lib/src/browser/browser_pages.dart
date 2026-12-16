@@ -26,13 +26,6 @@ class BrowserPages {
     return page;
   }
 
-  void move(String? from, String to) {
-    final page = _live.remove(from);
-    final memo = _parked.remove(from);
-    if (page != null) _live[to] = page;
-    if (memo != null) _parked[to] = memo;
-  }
-
   void discard(String thread) {
     _live.remove(thread)?.dispose();
     _parked.remove(thread);

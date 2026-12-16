@@ -121,7 +121,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
       final threads = snapshot.data;
       final current = _state.thread.session == null
           ? null
-          : _state.open.value?.thread;
+          : _state.open.value.thread;
       final root = _state.thread.root;
       final linked =
           current != null && (threads?.any((t) => t.id == current) ?? false);

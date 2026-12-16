@@ -253,11 +253,13 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                     if (!thread.resolved)
                       ValueListenableBuilder(
                         valueListenable: widget.state.open,
-                        builder: (context, id, _) => GhostButton(
+                        builder: (context, _, _) => GhostButton(
                           icon: LucideIcons.wrench,
                           label: _preparing
                               ? 'Preparing...'
-                              : (id != null ? 'Fix' : 'Fix in a thread'),
+                              : (widget.state.thread.draft
+                                    ? 'Fix in a thread'
+                                    : 'Fix'),
                           onPressed: () => unawaited(_fix(detail)),
                         ),
                       ),

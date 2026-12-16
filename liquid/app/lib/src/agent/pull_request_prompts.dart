@@ -256,7 +256,7 @@ Future<void> fillOrCheckOut(
   String url,
   ComposerFill Function(bool inThisThread) build,
 ) async {
-  if (state.open.value != null) {
+  if (!state.thread.draft) {
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
@@ -276,7 +276,7 @@ Future<void> fillOrCheckOut(
 }
 
 void askIn(SessionState state, ComposerFill fill) {
-  final inThread = state.open.value != null;
+  final inThread = !state.thread.draft;
   fillComposer(state, fill);
   state.notify(
     NoticeLevel.info,
