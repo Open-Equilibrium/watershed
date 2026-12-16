@@ -602,7 +602,7 @@ void main() {
     await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
     final naming = Completer<void>();
     project.gates['environmentId'] = naming;
-    await state.open('thread-1', root: acmeRoot);
+    unawaited(state.open('thread-1', root: acmeRoot));
     await tester.pumpAndSettle();
     expect(project.gates, isEmpty);
     await state.open('thread-2', address: 'remote', root: acmeRoot);

@@ -15,11 +15,8 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
-  Future<void> open(String id, {String? address, required String root}) async {
-    unawaited(
-      _openThread(id, address: address, root: root, wanted: () => true),
-    );
-  }
+  Future<bool> open(String id, {String? address, required String root}) =>
+      _openThread(id, address: address, root: root, wanted: () => true);
 
   Future<bool> _openThread(
     String id, {

@@ -113,7 +113,7 @@ void main() {
         'environment is read', () async {
       final read = Completer<void>();
       project.gates['environmentId'] = read;
-      await state.open('thread-1', root: acmeRoot);
+      unawaited(state.open('thread-1', root: acmeRoot));
       await pumpEventQueue();
       await state.removeHost(null);
 
