@@ -1,0 +1,128 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+import 'tokens.g.dart';
+
+enum GlassRim { neutral, tide, person }
+
+class Glass extends StatelessWidget {
+  const Glass({super.key, this.rim = GlassRim.neutral, required this.child});
+
+  final GlassRim rim;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final opaque = MediaQuery.highContrastOf(context);
+    final radius = BorderRadius.circular(WsMetrics.radius);
+    final edge = switch (rim) {
+      GlassRim.neutral => opaque ? ws.borderStrong : ws.glassRim,
+      GlassRim.tide => opaque ? ws.tide : ws.rimTide,
+      GlassRim.person => opaque ? ws.person : ws.rimPerson,
+    };
+    final pane = ColoredBox(
+      color: opaque ? ws.glassOpaque : ws.glass,
+      child: opaque
+          ? child
+          : Stack(
+              children: [
+                child,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 1,
+                  child: ColoredBox(color: ws.glassSpec),
+                ),
+              ],
+            ),
+    );
+    return CustomPaint(
+      painter: opaque ? null : _OuterShadow(ws.shadow, radius),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: edge),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: opaque
+              ? pane
+              : BackdropFilter(
+                  filter: ui.ImageFilter.compose(
+                    outer: _saturate(ws.glassSaturation),
+                    inner: ui.ImageFilter.blur(
+                      sigmaX: WsMetrics.glassBlur,
+                      sigmaY: WsMetrics.glassBlur,
+                    ),
+                  ),
+                  child: pane,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+ColorFilter _saturate(double s) => ColorFilter.matrix([
+  0.213 + 0.787 * s,
+  0.715 - 0.715 * s,
+  0.072 - 0.072 * s,
+  0,
+  0,
+  0.213 - 0.213 * s,
+  0.715 + 0.285 * s,
+  0.072 - 0.072 * s,
+  0,
+  0,
+  0.213 - 0.213 * s,
+  0.715 - 0.715 * s,
+  0.072 + 0.928 * s,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
+
+class _OuterShadow extends CustomPainter {
+  const _OuterShadow(this.shadows, this.radius);
+
+  final List<BoxShadow> shadows;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = radius.toRRect(Offset.zero & size);
+    final reach = shadows.fold(
+      0.0,
+      (most, shadow) => math.max(
+        most,
+        shadow.offset.distance + shadow.spreadRadius + 2 * shadow.blurRadius,
+      ),
+    );
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(box.outerRect.inflate(reach))
+        ..addRRect(box),
+    );
+    for (final shadow in shadows) {
+      canvas.drawRRect(
+        box.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.shadows != shadows || old.radius != radius;
+}
