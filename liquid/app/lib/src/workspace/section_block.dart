@@ -1057,7 +1057,7 @@ class _FormulaCard extends StatelessWidget {
       width: 320,
       padding: const EdgeInsets.all(WsMetrics.space2),
       decoration: BoxDecoration(
-        color: ws.canvas,
+        color: ws.card,
         borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
         border: Border.all(color: ws.border),
       ),

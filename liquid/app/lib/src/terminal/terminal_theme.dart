@@ -22,7 +22,7 @@ TerminalTheme liquidTerminalTheme(WsPalette ws) => TerminalTheme(
       ws.data1,
       ws.text,
     ],
-    background: ws.canvas,
+    background: ws.card,
     foreground: ws.text,
   ),
   fontFamily: WsMetrics.fontMono.first,

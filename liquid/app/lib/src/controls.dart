@@ -563,7 +563,7 @@ class SecondaryButton extends StatelessWidget {
     semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
     foreground: color ?? context.ws.text,
-    background: context.ws.canvas,
+    background: context.ws.card,
     outline: context.ws.borderStrong,
   );
 }

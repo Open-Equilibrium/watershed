@@ -867,7 +867,7 @@ class _AgentShellState extends State<AgentShell> {
                   host,
                   _withPowerBar(
                     Material(
-                      color: ws.canvas,
+                      color: ws.card,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

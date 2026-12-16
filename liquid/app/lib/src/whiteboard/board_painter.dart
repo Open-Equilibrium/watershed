@@ -286,7 +286,7 @@ class BoardPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
     canvas.drawPath(Path()..addPolygon(view, true), line);
-    final fill = Paint()..color = ws.canvas;
+    final fill = Paint()..color = ws.card;
     for (final corner in view) {
       final square = RRect.fromRectAndRadius(
         Rect.fromCenter(center: corner, width: handle, height: handle),

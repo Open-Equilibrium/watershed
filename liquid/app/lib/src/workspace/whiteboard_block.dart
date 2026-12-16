@@ -282,7 +282,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                 : null,
             decoration: widget.framed
                 ? BoxDecoration(
-                    color: _board.paged ? ws.subtle : ws.canvas,
+                    color: _board.paged ? ws.subtle : ws.card,
                     borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
                     border: Border.all(
                       color: focused ? ws.accent : ws.border,
@@ -532,7 +532,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
       onKeyEvent: (_, event) => _key(event),
       child: ColoredBox(
         key: const Key('whiteboard full'),
-        color: paged ? ws.subtle : ws.canvas,
+        color: paged ? ws.subtle : ws.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -543,7 +543,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 right: WsMetrics.space4,
               ),
               decoration: BoxDecoration(
-                color: ws.canvas,
+                color: ws.card,
                 border: Border(bottom: BorderSide(color: ws.border)),
               ),
               child: Row(

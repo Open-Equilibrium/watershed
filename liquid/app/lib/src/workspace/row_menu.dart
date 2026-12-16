@@ -82,7 +82,7 @@ class RowHandle extends StatelessWidget {
                   height: 24,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: ws.canvas,
+                    color: ws.card,
                     borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
                     boxShadow: ws.shadow,
                   ),

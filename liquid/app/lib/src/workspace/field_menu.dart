@@ -220,7 +220,7 @@ class _FieldMenuState extends State<FieldMenu> {
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
-              color: ws.canvas,
+              color: ws.card,
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
               border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
             ),
@@ -304,7 +304,7 @@ class _FieldMenuState extends State<FieldMenu> {
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: ws.canvas,
+            color: ws.card,
             borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
             border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
           ),

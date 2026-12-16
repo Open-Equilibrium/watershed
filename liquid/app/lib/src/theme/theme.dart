@@ -36,13 +36,13 @@ ThemeData liquidTheme(Brightness brightness) {
   );
   return ThemeData(
     brightness: brightness,
-    scaffoldBackgroundColor: palette.canvas,
+    scaffoldBackgroundColor: palette.card,
     colorScheme: ColorScheme.fromSeed(
       seedColor: palette.accent,
       brightness: brightness,
       primary: palette.accent,
       onPrimary: palette.onAccent,
-      surface: palette.canvas,
+      surface: palette.card,
       onSurface: palette.text,
       error: palette.danger,
     ),

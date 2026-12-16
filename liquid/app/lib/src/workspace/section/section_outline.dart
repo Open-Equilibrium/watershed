@@ -48,7 +48,7 @@ class _SectionOutlineState extends State<SectionOutline> {
             width: _open ? 200 : 24,
             padding: const EdgeInsets.all(WsMetrics.space2),
             decoration: BoxDecoration(
-              color: _open ? ws.canvas : null,
+              color: _open ? ws.card : null,
               borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
               border: _open ? Border.all(color: ws.border) : null,
             ),

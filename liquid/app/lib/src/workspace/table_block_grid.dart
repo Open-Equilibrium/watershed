@@ -602,7 +602,7 @@ extension _TableBlockGrid on _TableBlockState {
                       height: WsMetrics.rowTable,
                       color: hovered && _rowHandles.handle.isShowing
                           ? ws.hover
-                          : ws.canvas,
+                          : ws.card,
                       handle: hovered ? _rowHandles.handleAnchor : null,
                       keyOf: (index) => row == null || index == fields.length
                           ? null

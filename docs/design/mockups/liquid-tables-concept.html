@@ -2,7 +2,7 @@
 <html lang="en"><head><title>Liquid: Tables, formulas and reports concept</title>
 <link rel="stylesheet" href="../tokens.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-.chrome{--foreground:var(--ws-text);--muted-foreground:var(--ws-text-muted);--muted:var(--ws-subtle);--border:var(--ws-border-strong);--secondary:var(--ws-hover);background:var(--ws-canvas);padding:24px}
+.chrome{--foreground:var(--ws-text);--muted-foreground:var(--ws-text-muted);--muted:var(--ws-subtle);--border:var(--ws-border-strong);--secondary:var(--ws-hover);background:var(--ws-card);padding:24px}
 body{margin:0;font-family:var(--ws-font-ui);color:var(--foreground)}
 .page{display:flex;flex-direction:column;gap:28px;max-width:1400px}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px;color:var(--muted-foreground)}
@@ -16,7 +16,7 @@ p.sub{margin:0 0 10px;font-size:13px;color:var(--muted-foreground);line-height:1
 .stage{padding:16px;border-radius:8px;background:var(--muted);overflow:hidden}
 .scaler{position:relative}
 .scaler>.win{position:absolute;top:0;left:0;transform-origin:0 0}
-.win{font-family:var(--ws-font-ui);color:var(--ws-text);font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);-webkit-font-smoothing:antialiased;background:var(--ws-canvas);border-radius:var(--ws-radius-xl);overflow:hidden;box-shadow:var(--ws-shadow);position:relative}
+.win{font-family:var(--ws-font-ui);color:var(--ws-text);font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);-webkit-font-smoothing:antialiased;background:var(--ws-card);border-radius:var(--ws-radius-xl);overflow:hidden;box-shadow:var(--ws-shadow);position:relative}
 .win.bare{background:transparent;box-shadow:none;overflow:visible;border-radius:0}
 .head{height:var(--ws-row-header);display:flex;align-items:center;gap:8px;padding:0 16px 0 24px;font-size:14px}
 .crumb{color:var(--ws-text-muted);display:flex;gap:6px;align-items:center;white-space:nowrap}
@@ -59,7 +59,7 @@ p.sub{margin:0 0 10px;font-size:13px;color:var(--muted-foreground);line-height:1
 .pop{position:absolute;z-index:3;border-radius:8px;background:var(--ws-surface);box-shadow:var(--ws-shadow);padding:6px;display:flex;flex-direction:column;gap:1px;font-size:14px;box-sizing:border-box}
 .pop hr{border:0;height:1px;background:var(--ws-border);margin:4px 2px}
 .gal{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:16px}
-.gcell{padding:14px 16px 16px;border-radius:12px;background:var(--ws-canvas);box-shadow:var(--ws-shadow);display:flex;flex-direction:column;gap:10px;font-family:var(--ws-font-ui);color:var(--ws-text);font-size:14px;line-height:20px;position:relative}
+.gcell{padding:14px 16px 16px;border-radius:12px;background:var(--ws-card);box-shadow:var(--ws-shadow);display:flex;flex-direction:column;gap:10px;font-family:var(--ws-font-ui);color:var(--ws-text);font-size:14px;line-height:20px;position:relative}
 .gcell h4{margin:0;font-size:13px;font-weight:600}
 .gcell .cap{font-size:12px;line-height:18px;color:var(--ws-text-faint)}
 .gcell .room{position:relative}
@@ -75,7 +75,7 @@ h4.qh{margin:14px 0 6px;font-size:13px}
 .vchip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;color:var(--ws-text-muted);font-size:13px;background:var(--ws-subtle)}
 .tr.tot>span{gap:6px}.tr.tot .tl{color:var(--ws-text-faint)}.tr.tot b{color:var(--ws-text);font-weight:600}
 .ref{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:var(--ws-accent-subtle);color:var(--ws-accent);font-family:var(--ws-font-ui);font-size:12px;font-weight:500;margin:0 2px}
-.fxin{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:32px;padding:0 10px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ws-accent);font-family:var(--ws-font-mono);font-size:13px;background:var(--ws-canvas)}
+.fxin{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:32px;padding:0 10px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ws-accent);font-family:var(--ws-font-mono);font-size:13px;background:var(--ws-card)}
 .cap{font-size:12px;line-height:18px;color:var(--ws-text-faint)}
 .val{display:inline-block;padding:0 4px;border-radius:4px;background:var(--ws-subtle);box-shadow:inset 0 -1.5px 0 var(--ws-accent);font-weight:500;font-variant-numeric:tabular-nums}
 .val.sel{box-shadow:inset 0 0 0 1.5px var(--ws-accent)}

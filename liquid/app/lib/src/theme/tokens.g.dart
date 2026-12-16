@@ -85,7 +85,7 @@ abstract final class WsMetrics {
 /// The colors and shadows of one theme.
 final class WsPalette {
   const WsPalette({
-    required this.canvas,
+    required this.card,
     required this.subtle,
     required this.surface,
     required this.hover,
@@ -111,7 +111,7 @@ final class WsPalette {
     required this.diffAddStrong,
     required this.diffDel,
     required this.diffDelStrong,
-    required this.code,
+    required this.recess,
     required this.synKw,
     required this.synStr,
     required this.synCom,
@@ -140,7 +140,7 @@ final class WsPalette {
     required this.shadow,
   });
 
-  final Color canvas;
+  final Color card;
   final Color subtle;
   final Color surface;
   final Color hover;
@@ -166,7 +166,7 @@ final class WsPalette {
   final Color diffAddStrong;
   final Color diffDel;
   final Color diffDelStrong;
-  final Color code;
+  final Color recess;
   final Color synKw;
   final Color synStr;
   final Color synCom;
@@ -195,7 +195,7 @@ final class WsPalette {
   final List<BoxShadow> shadow;
 
   static const light = WsPalette(
-    canvas: Color(0xFFFFFFFF),
+    card: Color(0xFFFFFFFF),
     subtle: Color(0xFFF7F7F5),
     surface: Color(0xFFFFFFFF),
     hover: Color(0xFFEFEFED),
@@ -221,7 +221,7 @@ final class WsPalette {
     diffAddStrong: Color(0xFFCCFFD8),
     diffDel: Color(0xFFFFEBE9),
     diffDelStrong: Color(0xFFFFD7D5),
-    code: Color(0xFFF7F6F3),
+    recess: Color(0xFFF7F6F3),
     synKw: Color(0xFFCF222E),
     synStr: Color(0xFF0A3069),
     synCom: Color(0xFF5F6873),
@@ -270,7 +270,7 @@ final class WsPalette {
   );
 
   static const dark = WsPalette(
-    canvas: Color(0xFF191919),
+    card: Color(0xFF191919),
     subtle: Color(0xFF202020),
     surface: Color(0xFF252525),
     hover: Color(0xFF2C2C2C),
@@ -296,7 +296,7 @@ final class WsPalette {
     diffAddStrong: Color(0xFF23472F),
     diffDel: Color(0xFF3A1F1F),
     diffDelStrong: Color(0xFF5C2B2B),
-    code: Color(0xFF202020),
+    recess: Color(0xFF202020),
     synKw: Color(0xFFFF7B72),
     synStr: Color(0xFFA5D6FF),
     synCom: Color(0xFF8B949E),

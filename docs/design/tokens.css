@@ -63,7 +63,7 @@
 }
 
 .theme-light {
-  --ws-canvas: #ffffff;
+  --ws-card: #ffffff;
   --ws-subtle: #f7f7f5;
   --ws-surface: #ffffff;
   --ws-hover: #efefed;
@@ -89,7 +89,7 @@
   --ws-diff-add-strong: #ccffd8;
   --ws-diff-del: #ffebe9;
   --ws-diff-del-strong: #ffd7d5;
-  --ws-code: #f7f6f3;
+  --ws-recess: #f7f6f3;
   --ws-syn-kw: #cf222e;
   --ws-syn-str: #0a3069;
   --ws-syn-com: #5f6873;
@@ -119,7 +119,7 @@
 }
 
 .theme-dark {
-  --ws-canvas: #191919;
+  --ws-card: #191919;
   --ws-subtle: #202020;
   --ws-surface: #252525;
   --ws-hover: #2c2c2c;
@@ -145,7 +145,7 @@
   --ws-diff-add-strong: #23472f;
   --ws-diff-del: #3a1f1f;
   --ws-diff-del-strong: #5c2b2b;
-  --ws-code: #202020;
+  --ws-recess: #202020;
   --ws-syn-kw: #ff7b72;
   --ws-syn-str: #a5d6ff;
   --ws-syn-com: #8b949e;
