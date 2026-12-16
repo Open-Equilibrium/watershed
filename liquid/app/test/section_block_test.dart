@@ -99,23 +99,22 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a click while the Section above is read still joins into it',
-    (tester) async {
-      await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
-      await place(tester, 1, (para: 0, offset: 0));
-      kit.fake.deferredKinds = {BridgeQueryKind.section};
-      kit.fake.deferred = [];
-      await key(tester, LogicalKeyboardKey.backspace);
-      await tester.tap(find.byKey(const Key('page-title')));
-      await tester.pump();
-      for (final read in [...kit.fake.deferred!]) {
-        read.complete();
-      }
-      await tester.pumpAndSettle();
-      expect(kit.applied(BridgeMutationKind.joinSection), hasLength(1));
-    },
-  );
+  testWidgets('a click while the Section above is read still joins into it', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
+    await place(tester, 1, (para: 0, offset: 0));
+    kit.fake.deferredKinds = {BridgeQueryKind.section};
+    kit.fake.deferred = [];
+    await key(tester, LogicalKeyboardKey.backspace);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pump();
+    for (final read in [...kit.fake.deferred!]) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.joinSection), hasLength(1));
+  });
 
   testWidgets(
     'a click below a Section whose last paragraph is empty only moves the caret there',
@@ -383,9 +382,8 @@ void main() {
     expect(find.byType(FormulaField), findsNothing);
   });
 
-  testWidgets('Save in the link dialog returns focus to the Section', (
-    tester,
-  ) async {
+  testWidgets('Save in the link dialog and in the Edit link dialog opened from '
+      'the hover card returns focus to the Section', (tester) async {
     await kit.show(tester, const [TextPart('Read the plan')]);
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
@@ -402,24 +400,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('link address')), findsNothing);
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-  });
-
-  testWidgets('Save in the Edit link dialog opened from the hover card returns '
-      'focus to the Section', (tester) async {
-    await kit.show(tester, const [TextPart('Read the plan')]);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
-    editorOf(tester, 0).focus.requestFocus();
-    editorOf(tester, 0).select((para: 0, offset: 9), (para: 0, offset: 13));
-    await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
-    kit.workspace.dropPendingPlacements();
-    await tester.tap(find.text('Add link').last);
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

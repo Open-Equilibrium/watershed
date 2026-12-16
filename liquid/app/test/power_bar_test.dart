@@ -228,30 +228,35 @@ void main() {
     expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
   });
 
+  Future<String> textHitStillOpening(WidgetTester tester) async {
+    await kit.show(tester, const [TextPart('Plans')]);
+    final area = kit.workspace.open.value!.area;
+    await kit.workspace.newPage(area, show: false);
+    await kit.workspace.readPages(area);
+    final other = kit.workspace
+        .pages(area)
+        .value
+        .firstWhere((page) => page.id != kit.page);
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addSection,
+        page: other.id,
+        text: 'Book the flat in Alfama',
+      ),
+    );
+    kit.fake.deferredKinds = {BridgeQueryKind.views};
+    kit.fake.deferred = [];
+    await open(tester);
+    await type(tester, 'alfa');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    return other.id;
+  }
+
   testWidgets(
     'a click on the Page title while a text hit is still opening its Page cancels the hit',
     (tester) async {
-      await kit.show(tester, const [TextPart('Plans')]);
-      final area = kit.workspace.open.value!.area;
-      await kit.workspace.newPage(area, show: false);
-      await kit.workspace.readPages(area);
-      final other = kit.workspace
-          .pages(area)
-          .value
-          .firstWhere((page) => page.id != kit.page);
-      await kit.workspace.apply(
-        mutation(
-          BridgeMutationKind.addSection,
-          page: other.id,
-          text: 'Book the flat in Alfama',
-        ),
-      );
-      kit.fake.deferredKinds = {BridgeQueryKind.views};
-      kit.fake.deferred = [];
-      await open(tester);
-      await type(tester, 'alfa');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
+      await textHitStillOpening(tester);
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.pump();
       for (final release in [...kit.fake.deferred!]) {
@@ -270,33 +275,13 @@ void main() {
   testWidgets(
     'choosing the open Page from Recent with ⏎ cancels a text hit still opening it',
     (tester) async {
-      await kit.show(tester, const [TextPart('Plans')]);
-      final area = kit.workspace.open.value!.area;
-      await kit.workspace.newPage(area, show: false);
-      await kit.workspace.readPages(area);
-      final other = kit.workspace
-          .pages(area)
-          .value
-          .firstWhere((page) => page.id != kit.page);
-      await kit.workspace.apply(
-        mutation(
-          BridgeMutationKind.addSection,
-          page: other.id,
-          text: 'Book the flat in Alfama',
-        ),
-      );
-      kit.fake.deferredKinds = {BridgeQueryKind.views};
-      kit.fake.deferred = [];
-      await open(tester);
-      await type(tester, 'alfa');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
+      final other = await textHitStillOpening(tester);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      expect(kit.workspace.open.value?.page, other.id);
+      expect(kit.workspace.open.value?.page, other);
       await releaseReads(tester);
       expect(
         tester
