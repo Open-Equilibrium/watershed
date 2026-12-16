@@ -257,7 +257,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
           DecoratedBox(
             decoration: BoxDecoration(
               border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Column(
               children: [
@@ -546,7 +546,7 @@ class ProblemList extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space3),
       decoration: BoxDecoration(
         color: ws.dangerSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

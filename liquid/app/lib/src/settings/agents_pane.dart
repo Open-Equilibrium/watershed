@@ -86,7 +86,7 @@ class _AgentsPaneState extends State<AgentsPane> {
                       ),
                       decoration: BoxDecoration(
                         color: ws.subtle,
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                        borderRadius: BorderRadius.circular(WsMetrics.radius),
                       ),
                       child: Text(
                         'Liquid',

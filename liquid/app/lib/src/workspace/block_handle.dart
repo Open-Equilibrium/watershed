@@ -285,7 +285,7 @@ class _FlowSlotState extends State<FlowSlot> {
             decoration: BoxDecoration(
               color: ws.accentSubtle,
               border: Border.all(color: ws.accent),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
           ),
         ),
@@ -353,7 +353,7 @@ class _FlowSlotState extends State<FlowSlot> {
           decoration: _selected
               ? BoxDecoration(
                   border: Border.all(color: ws.accent, width: 2),
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 )
               : const BoxDecoration(),
           child: slot,
@@ -415,7 +415,7 @@ class BlockPlaceholder extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         children: [

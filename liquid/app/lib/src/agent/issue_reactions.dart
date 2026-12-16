@@ -137,7 +137,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
               label: '${_name(reaction.content)}, ${reaction.count}',
               excludeSemantics: true,
               child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusPill),
+                borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
                 onTap: widget.canReact
                     ? () => unawaited(_toggle(reaction.content, !reaction.mine))
                     : null,
@@ -151,7 +151,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
                     border: Border.all(
                       color: reaction.mine ? ws.accent : ws.border,
                     ),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusPill),
+                    borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

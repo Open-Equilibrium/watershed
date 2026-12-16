@@ -28,7 +28,7 @@ class _TaskListRowState extends State<TaskListRow> {
       builder: (context, steps, _) => Container(
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         padding: EdgeInsets.only(bottom: _open ? WsMetrics.space2 : 0),
         child: Column(
@@ -130,7 +130,7 @@ class _NodeRowState extends State<_NodeRow> {
         ),
         decoration: BoxDecoration(
           color: _hovered && messageable ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [

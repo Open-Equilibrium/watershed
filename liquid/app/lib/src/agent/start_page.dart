@@ -165,7 +165,7 @@ class ProjectMenu extends StatelessWidget {
     valueListenable: state.startRoot,
     builder: (context, root, _) => InkWell(
       key: const Key('start project'),
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       onTap: () => pickProject(
         context,
         state,
@@ -257,7 +257,7 @@ class _BasePickerState extends State<_BasePicker> {
         MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
     ],
     trigger: (open) => InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       onTap: () => unawaited(_load(open)),
       child: _Chip(
         icon: LucideIcons.gitBranch,
@@ -477,7 +477,7 @@ class _Chip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
       decoration: BoxDecoration(
         border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

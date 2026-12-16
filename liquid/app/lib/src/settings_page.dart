@@ -223,13 +223,13 @@ class _SettingsPageState extends State<SettingsPage> {
         child: InkWell(
           key: Key('settings ${section.name}'),
           onTap: () => _open(section),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Ink(
             height: WsMetrics.rowNav,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             decoration: BoxDecoration(
               color: widget.section == section ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Align(
               alignment: Alignment.centerLeft,
@@ -402,7 +402,7 @@ class SettingsDialog extends StatelessWidget {
             height: 640,
             decoration: BoxDecoration(
               color: ws.surface,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               boxShadow: ws.shadow,
             ),
             clipBehavior: Clip.antiAlias,

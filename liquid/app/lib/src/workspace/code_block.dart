@@ -504,7 +504,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
                   vertical: WsMetrics.space2,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -648,7 +648,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         decoration: BoxDecoration(
           color: ws.recess,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           border: Border.all(
             color: _focus.hasFocus ? ws.accent : Colors.transparent,
             width: 1.5,

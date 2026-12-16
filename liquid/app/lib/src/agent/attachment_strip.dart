@@ -54,7 +54,7 @@ class _Chip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

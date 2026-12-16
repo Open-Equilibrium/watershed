@@ -39,7 +39,7 @@ class SourceListing extends StatelessWidget {
       key: const Key('source listing'),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
       ),
       child: Column(

@@ -149,7 +149,7 @@ class BoardPainter extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             frameOf(element),
-            const Radius.circular(WsMetrics.radiusSm),
+            const Radius.circular(WsMetrics.radius),
           ),
           Paint()..color = noteColor(ws, element.color),
         );
@@ -177,7 +177,7 @@ class BoardPainter extends CustomPainter {
           canvas.drawRRect(
             RRect.fromRectAndRadius(
               frameOf(element),
-              const Radius.circular(WsMetrics.radiusSm),
+              const Radius.circular(WsMetrics.radius),
             ),
             Paint()..color = ws.subtle,
           );

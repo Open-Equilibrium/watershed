@@ -344,7 +344,7 @@ class _MenuState extends State<Menu> {
             ),
             decoration: BoxDecoration(
               color: enabled && index == _at ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Row(
               spacing: WsMetrics.space3,

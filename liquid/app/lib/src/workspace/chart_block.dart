@@ -474,7 +474,7 @@ class _Chip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -689,7 +689,7 @@ class ChartPanel extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: ws.subtle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   ),
                   child: Row(
                     children: [
@@ -811,7 +811,7 @@ class _FieldState extends State<_Field> {
                   horizontal: WsMetrics.space3,
                 ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   border: Border.all(color: ws.borderStrong),
                 ),
                 child: Row(

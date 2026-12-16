@@ -141,7 +141,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
           constraints: const BoxConstraints(maxHeight: 640),
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           child: Material(

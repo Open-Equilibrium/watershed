@@ -781,13 +781,13 @@ class _RoleRow extends StatelessWidget {
     ].join(' · ');
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav + 4,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           color: chosen ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [

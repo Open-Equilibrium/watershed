@@ -129,7 +129,7 @@ class _Line extends StatelessWidget {
                     message: 'Remove',
                     child: InkWell(
                       key: Key(removeKey ?? 'remove'),
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                       onTap: remove,
                       child: SizedBox.square(
                         dimension: 30,

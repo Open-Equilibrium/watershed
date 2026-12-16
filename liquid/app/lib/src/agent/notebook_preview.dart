@@ -301,7 +301,7 @@ class _Cell extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: WsMetrics.space5),
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(

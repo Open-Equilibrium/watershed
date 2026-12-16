@@ -28,7 +28,7 @@ class ReviewCommentBlock extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.surface,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,7 +122,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
         decoration: BoxDecoration(
           color: ws.surface,
           border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

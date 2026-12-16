@@ -75,7 +75,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: (_hovered || _focused) && tip != null ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           spacing: 10,

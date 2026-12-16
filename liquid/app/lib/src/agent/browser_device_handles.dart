@@ -228,7 +228,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
           child: BrowserPill(
             text: '${viewport.width} × ${viewport.height}',
             fontSize: WsMetrics.fsCaption,
-            radius: WsMetrics.radiusMd,
+            radius: WsMetrics.radius,
             tabular: true,
           ),
         ),

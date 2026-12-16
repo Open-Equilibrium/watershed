@@ -90,7 +90,7 @@ class SetupControl extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             decoration: BoxDecoration(
               color: value == null ? null : ws.accentSubtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -297,7 +297,7 @@ class TablePlaceholder extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Text(
         text,

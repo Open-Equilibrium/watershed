@@ -549,7 +549,7 @@ class _FilesPanelState extends State<FilesPanel> {
           onDragEnd: (_) => setState(_picked.clear),
           feedback: Material(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: Padding(
               padding: const EdgeInsets.all(WsMetrics.space2),
               child: Text(

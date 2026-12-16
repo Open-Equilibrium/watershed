@@ -554,7 +554,7 @@ class _SourcePageState extends State<SourcePage> {
             key: const Key('source text'),
             padding: const EdgeInsets.all(WsMetrics.space4),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               border: Border.all(color: ws.border),
             ),
             child: kindOf(shown.path) == 'Markdown'
@@ -625,7 +625,7 @@ class _SourcePageState extends State<SourcePage> {
       key: const Key('source missing'),
       padding: const EdgeInsets.all(WsMetrics.space4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
       ),
       child: Column(

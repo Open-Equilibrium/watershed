@@ -377,7 +377,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 color: selected ? ws.accent : ws.borderStrong,
                 width: selected ? 2 : 1,
               ),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: AbsorbPointer(child: measured),
           ),
@@ -405,7 +405,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               decoration: BoxDecoration(
                 color: selected ? ws.accent : ws.surface,
                 border: Border.all(color: selected ? ws.accent : ws.border),
-                borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               alignment: Alignment.center,
               child: Icon(
@@ -429,7 +429,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -447,7 +447,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 height: 6,
                 decoration: BoxDecoration(
                   color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -464,7 +464,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               ),
               decoration: BoxDecoration(
                 color: ws.accent,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Text(
                 '$span of $gridColumns',

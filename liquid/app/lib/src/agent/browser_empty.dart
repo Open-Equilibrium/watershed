@@ -111,7 +111,7 @@ class _Nothing extends StatelessWidget {
               height: 36,
               decoration: BoxDecoration(
                 color: ws.surface,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Icon(LucideIcons.globe, size: 18, color: ws.textMuted),
             ),
@@ -171,10 +171,10 @@ class _Section extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             border: Border.all(color: ws.border),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: Column(
               children: [
                 for (final (index, row) in rows.indexed) ...[

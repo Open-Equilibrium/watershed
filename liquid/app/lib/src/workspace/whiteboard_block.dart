@@ -283,7 +283,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
             decoration: widget.framed
                 ? BoxDecoration(
                     color: _board.paged ? ws.subtle : ws.card,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     border: Border.all(
                       color: focused ? ws.accent : ws.border,
                       width: focused ? 1.5 : 1,
@@ -420,7 +420,7 @@ class PageCounter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           child: Text(

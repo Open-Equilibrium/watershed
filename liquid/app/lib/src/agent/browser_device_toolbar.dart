@@ -184,7 +184,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
               vertical: WsMetrics.space1,
             ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
           ),
         ),

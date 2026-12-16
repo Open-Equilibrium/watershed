@@ -25,7 +25,7 @@ class _FirstStart extends StatelessWidget {
         child: Dialog(
           backgroundColor: ws.card,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
@@ -118,12 +118,12 @@ class _Choice extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         side: BorderSide(color: ws.borderStrong),
       ),
       child: InkWell(
         onTap: onChoose,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         child: Padding(
           padding: const EdgeInsets.all(WsMetrics.space4),
           child: Column(
@@ -138,7 +138,7 @@ class _Choice extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: ws.subtle,
                       border: Border.all(color: ws.borderStrong),
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                     ),
                     child: Text(cap),
                   ),

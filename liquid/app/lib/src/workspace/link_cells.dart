@@ -33,7 +33,7 @@ class LinkChips extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
             decoration: BoxDecoration(
               color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Text(
               link.name,

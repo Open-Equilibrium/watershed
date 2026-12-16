@@ -49,7 +49,7 @@ class FileTile extends StatelessWidget {
     return InkWell(
       canRequestFocus: false,
       onTap: change == null ? () => onFold(row.folder) : () => onTap(change),
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav,
         padding: EdgeInsets.only(
@@ -58,7 +58,7 @@ class FileTile extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: selected ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [

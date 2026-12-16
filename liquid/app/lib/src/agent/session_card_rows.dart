@@ -21,7 +21,7 @@ class CardRow extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         hoverColor: ws.hover,
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,

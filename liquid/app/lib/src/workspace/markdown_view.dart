@@ -327,7 +327,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     padding: const EdgeInsets.all(WsMetrics.space3),
     decoration: BoxDecoration(
       color: ws.subtle,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
     ),
     child: child,
   );

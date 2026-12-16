@@ -33,7 +33,7 @@ class ArrangeBar extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: on ? ws.surface : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Text(
                 label,
@@ -74,7 +74,7 @@ class ArrangeBar extends StatelessWidget {
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

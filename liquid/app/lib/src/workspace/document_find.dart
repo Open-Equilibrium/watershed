@@ -50,7 +50,7 @@ class DocumentFind extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(

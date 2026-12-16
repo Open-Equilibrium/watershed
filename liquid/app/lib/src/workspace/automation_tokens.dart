@@ -59,14 +59,14 @@ class _TokenState extends State<Token> {
         button: true,
         child: InkWell(
           key: Key('token ${widget.name}'),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           onTap: widget.choices.isEmpty ? null : () => setState(_menu.toggle),
           child: Container(
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
             decoration: BoxDecoration(
               color: fill,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               border: Border.all(color: border),
             ),
             child: Row(
@@ -122,7 +122,7 @@ class TokenField extends StatelessWidget {
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
       ),
       child: Focus(

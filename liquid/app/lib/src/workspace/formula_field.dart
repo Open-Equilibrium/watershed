@@ -181,7 +181,7 @@ class _FormulaFieldState extends State<FormulaField> {
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
           color: ws.card,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           border: Border.all(color: ws.accent, width: 1.5),
         ),
         child: TextField(

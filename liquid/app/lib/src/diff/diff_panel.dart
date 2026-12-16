@@ -78,7 +78,7 @@ class DiffPanel extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: ws.hover,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

@@ -559,7 +559,7 @@ class _PauseCard extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space3),
       decoration: BoxDecoration(
         border: Border.all(color: ws.danger.withValues(alpha: 0.4)),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

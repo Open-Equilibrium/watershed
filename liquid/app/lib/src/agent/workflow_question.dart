@@ -97,7 +97,7 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
       decoration: BoxDecoration(
         color: ws.surface,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,7 +201,7 @@ class _Choice extends StatelessWidget {
       child: InkWell(
         onTap: enabled ? onTap : null,
         hoverColor: ws.hover,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         child: Container(
           constraints: const BoxConstraints(minWidth: 176),
           padding: const EdgeInsets.symmetric(
@@ -211,7 +211,7 @@ class _Choice extends StatelessWidget {
           decoration: BoxDecoration(
             color: armed ? ws.accentSubtle : null,
             border: Border.all(color: armed ? ws.accent : ws.border),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

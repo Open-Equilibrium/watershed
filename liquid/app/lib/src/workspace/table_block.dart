@@ -575,13 +575,11 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     focusNode: _cells.cellsFocus,
                     includeSemantics: false,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                       child: Container(
                         foregroundDecoration: BoxDecoration(
                           border: Border.all(color: ws.border),
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusLg,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

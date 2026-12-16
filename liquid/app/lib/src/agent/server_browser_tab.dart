@@ -599,7 +599,7 @@ class _ServerPageViewState extends State<ServerPageView> {
         decoration: BoxDecoration(
           color: ws.card,
           border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           boxShadow: ws.shadow,
         ),
         child: Column(
@@ -666,7 +666,7 @@ class _ServerPageViewState extends State<ServerPageView> {
             decoration: BoxDecoration(
               color: ws.card,
               border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               boxShadow: ws.shadow,
             ),
             child: ListView(

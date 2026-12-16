@@ -66,7 +66,7 @@ class QueryChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusPill),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -730,7 +730,7 @@ class _FilterEditorState extends State<FilterEditor> {
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
         decoration: BoxDecoration(
           border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -762,7 +762,7 @@ class _FilterEditorState extends State<FilterEditor> {
               decoration: BoxDecoration(
                 color: ws.card,
                 border: Border.all(color: ws.borderStrong),
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: TextField(
                 key: const Key('filter value'),

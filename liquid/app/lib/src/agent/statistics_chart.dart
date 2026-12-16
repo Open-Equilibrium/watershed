@@ -142,7 +142,7 @@ const _tipWidth = 196.0;
 
 BoxDecoration statisticsTipDecoration(WsPalette ws) => BoxDecoration(
   color: ws.text,
-  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+  borderRadius: BorderRadius.circular(WsMetrics.radius),
 );
 
 const statisticsTipPadding = EdgeInsets.symmetric(
