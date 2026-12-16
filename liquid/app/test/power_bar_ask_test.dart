@@ -241,6 +241,39 @@ void main() {
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 
+  testWidgets(
+    'Escape cancels a Power Bar question before the bar is hidden, so '
+    'a thread that opens late does not switch',
+    (tester) async {
+      final (kit, session, host) = await show(tester);
+      host.hold = Completer<void>();
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      host.hold!.complete();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(session.threadId.value, 'thread-1');
+      expect(session.composerDrafts.composer.text, isEmpty);
+    },
+  );
+
+  testWidgets('a click outside the Power Bar cancels a question before the bar '
+      'is hidden, so a thread that opens late does not switch', (tester) async {
+    final (kit, session, host) = await show(tester);
+    host.hold = Completer<void>();
+    await ask(tester, kit, '>ask mu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    host.hold!.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(session.threadId.value, 'thread-1');
+    expect(session.composerDrafts.composer.text, isEmpty);
+  });
+
   testWidgets('editing the query while an Ask waits cancels it, so the bar '
       'keeps the revised text and the thread does not open', (tester) async {
     final (kit, session, host) = await show(tester);

@@ -628,8 +628,13 @@ class _PowerBarState extends State<PowerBar> {
     ];
   }
 
+  void _close() {
+    _asking?.cancel();
+    widget.onClose();
+  }
+
   Future<void> _run(_Item item) async {
-    if (item.group != 'Ask') widget.onClose();
+    if (item.group != 'Ask') _close();
     await item.run();
   }
 
@@ -641,7 +646,7 @@ class _PowerBarState extends State<PowerBar> {
         onTake: (index) => unawaited(_run(items[index])),
         before: before,
         field: _text,
-        onEscape: widget.onClose,
+        onEscape: _close,
       );
 
   KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) =>
@@ -670,7 +675,7 @@ class _PowerBarState extends State<PowerBar> {
     }
     final choices = _choices(items, before: before);
     return LargeDialog(
-      onClose: widget.onClose,
+      onClose: _close,
       alignment: Alignment.topCenter,
       child: Padding(
         padding: const EdgeInsets.only(top: 96),
