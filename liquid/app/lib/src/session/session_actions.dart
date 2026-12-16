@@ -8,8 +8,7 @@ const _mentionsTakeNoAnnotations =
     'Browser annotations do not go to another agent yet. Remove them to send.';
 
 extension SessionActions on SessionState {
-  String? get composerAddress =>
-      thread.key == null ? startAddress : thread.address;
+  String? get composerAddress => thread.draft ? startAddress : thread.address;
 
   void annotate(
     BridgePreviewAnnotation annotation, {
@@ -17,7 +16,7 @@ extension SessionActions on SessionState {
     Uint8List? screenshot,
   }) {
     if (annotation.screenshot != null) _shots[annotation] = screenshot;
-    _setPending(open.value?.thread, [...annotations.value, annotation]);
+    _setPending(open.value.thread, [...annotations.value, annotation]);
     if (send) annotationSend.value++;
   }
 
@@ -95,15 +94,18 @@ extension SessionActions on SessionState {
     final host = _startHostAddress;
     startRoot.value = root;
     if (root != null) _projectAddress = address;
-    if (_startHostAddress != host && _current == null) {
-      _start.model.value = null;
+    if (_startHostAddress != host && thread.draft) {
+      thread.model.value = null;
     } else if (_offeredDefault(providers.value) case final choice?) {
-      _start.model.value = choice;
+      thread.model.value = choice;
     }
     base.value = null;
     worktree.value = null;
-    _start.permissions.value = defaultPermissions;
-    if (_current == null) _showStartCheckout();
+    thread.permissions.value = defaultPermissions;
+    if (thread.draft) {
+      _rekeyDraft(thread, _startHostAddress);
+      _showStartCheckout();
+    }
     unawaited(loadStart());
   }
 
@@ -144,7 +146,7 @@ extension SessionActions on SessionState {
     String? address,
   }) async {
     try {
-      if (open.value?.thread == id && thread.address == address) {
+      if (open.value.thread == id && thread.address == address) {
         newSession();
       }
       await _connected(address).delete(root, id, worktree: worktree);
@@ -214,7 +216,7 @@ extension SessionActions on SessionState {
         .firstOrNull;
     final current = thread;
     if (moved != null &&
-        current.key?.thread == id &&
+        current.key.thread == id &&
         current.address == address &&
         current.root != moved.root) {
       await openThread(id, address: address, root: moved.root);
@@ -248,7 +250,7 @@ extension SessionActions on SessionState {
 }
 
 extension ThreadActions on ThreadSession {
-  String? get _composerAddress => key == null ? _state.startAddress : address;
+  String? get _composerAddress => draft ? _state.startAddress : address;
 
   Future<bool> send(
     String text, {
@@ -261,7 +263,7 @@ extension ThreadActions on ThreadSession {
     var shotsAt = _composerAddress;
     final shots = <BridgeAttachment>[];
     try {
-      if (key != null) {
+      if (!draft) {
         final session = _session;
         if (session == null) return false;
         final mention = _state.agents.isMention(text);
@@ -312,7 +314,7 @@ extension ThreadActions on ThreadSession {
         }
         return await _state.agents.start(text);
       }
-      if (_state.startingThread.value) return false;
+      if (starting.value) return false;
       final chosen = model.value;
       if (chosen == null) {
         _state.notify(NoticeLevel.error, 'No model is available.');
@@ -326,61 +328,60 @@ extension ThreadActions on ThreadSession {
       final inWorktree = project && !_state.newWorktree.value
           ? _state.worktree.value
           : null;
-      final target = await _state.newTarget();
-      shotsAt = target.address;
-      _state.startingThread.value = true;
+      if (!startAttempted) {
+        final target = await _state.newTarget();
+        locate(target.address, target.root);
+      }
+      shotsAt = address;
+      final resumed = startAttempted;
+      starting.value = true;
       try {
-        final thread =
-            'thread-${List.generate(12, (_) => Random.secure().nextInt(256)).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
         final SessionBackend next;
         final HostBackend host;
         try {
-          host = _state._connected(target.address);
-          next = await host.start(
-            target.root,
-            text,
-            chosen,
-            thread: thread,
-            base: fromBase,
-            worktree: inWorktree,
-            permissions: mode,
-            builtIn: _state.nextBuiltIn.value,
-            attachments: await _state._withShots(
-              attachments,
-              previewAnnotations,
-              shotsAt,
-              shots,
-            ),
-            reviewComments: reviewComments,
-            previewAnnotations: previewAnnotations,
-          );
+          host = _state._connected(address);
+          _state._rekeyDraft(this, address);
+          if (startAttempted) {
+            next = await host.open(root!, key.thread);
+          } else {
+            startAttempted = true;
+            next = await host.start(
+              root!,
+              text,
+              chosen,
+              thread: key.thread,
+              base: fromBase,
+              worktree: inWorktree,
+              permissions: mode,
+              builtIn: _state.nextBuiltIn.value,
+              attachments: await _state._withShots(
+                attachments,
+                previewAnnotations,
+                shotsAt,
+                shots,
+              ),
+              reviewComments: reviewComments,
+              previewAnnotations: previewAnnotations,
+            );
+          }
         } on Object {
-          if (!project) await _state.discardFolder(target.root);
+          if (!project) await _state.discardFolder(root!);
           rethrow;
         }
-        if (!_left) _state.threadStarted.value = next.id;
+        draft = false;
         _state.nextBuiltIn.value = false;
         unawaited(_state.loadStart());
-        final started = ThreadSession._(
-          _state,
-          (
-            environment: _state._environmentFor(target.address),
-            thread: next.id,
-          ),
-          target.address,
-          target.root,
-        );
-        final attached = await _state._openStarted(
-          started,
-          next,
-          host,
-          from: this,
-        );
-        if (attached) _state.composerDrafts.carryFrom(startDraft);
+        final attached = await attach(next, host);
+        if (resumed && attached) {
+          _state.notify(
+            NoticeLevel.info,
+            'This thread was already started. Check it before you send again.',
+          );
+        }
       } finally {
-        _state.startingThread.value = false;
+        starting.value = false;
       }
-      return true;
+      return !resumed;
     } on Object catch (error) {
       _state._discardShots(shotsAt, shots);
       _state.notify(NoticeLevel.error, 'Could not send the message: $error');
@@ -447,9 +448,7 @@ extension ThreadActions on ThreadSession {
     try {
       final text = await _session!.revert(turn, restoreFiles: restoreFiles);
       final owner = key;
-      if (!_left && owner != null) {
-        _state.composerDrafts.merge(draftOfThread(owner), text);
-      }
+      if (!_left) _state.composerDrafts.merge(draftOfThread(owner), text);
       return true;
     } on Object catch (error) {
       _state.notify(NoticeLevel.error, 'Could not revert: $error');

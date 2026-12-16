@@ -649,7 +649,7 @@ class _ComposerState extends State<Composer> {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
-    final thread = owner.session?.id;
+    final thread = owner.key.thread;
     widget.state.removeAnnotations(previewAnnotations);
     final sent = await owner.send(
       text,
@@ -754,8 +754,9 @@ class _ComposerState extends State<Composer> {
               state.thread.queued,
               state.thread.request,
               state.agents.open,
+              state.open,
               state.annotations,
-              state.startingThread,
+              state.thread.starting,
               controller,
               _attachments,
             ]),
@@ -782,7 +783,7 @@ class _ComposerState extends State<Composer> {
               final busy = state.thread.status.value != RunStatus.idle;
               final attaching =
                   state.thread.session == null &&
-                  (state.startingThread.value || state.open.value != null);
+                  (state.thread.starting.value || !state.thread.draft);
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||

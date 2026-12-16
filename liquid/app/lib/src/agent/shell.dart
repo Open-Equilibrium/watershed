@@ -27,7 +27,6 @@ import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/projects.dart';
-import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
@@ -235,7 +234,6 @@ class _AgentShellState extends State<AgentShell> {
       state.mention.addListener(_applyMention);
       state.threadDeleted.addListener(_threadDeleted);
       _archived = state.threadArchived.listen(_threadArchived);
-      state.threadStarted.addListener(_threadStarted);
       unawaited(state.loadStart());
     }
     widget.workspace?.open.addListener(_pageOpened);
@@ -375,7 +373,6 @@ class _AgentShellState extends State<AgentShell> {
     _bound?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
-    widget.state?.threadStarted.removeListener(_threadStarted);
     _composerFocus.dispose();
     _rightTab.dispose();
     _floating.dispose();
@@ -591,7 +588,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   BrowserPage _browserPage() =>
-      _browsers.pageOf(widget.state?.thread.session?.id);
+      _browsers.pageOf(widget.state?.thread.key.thread);
 
   void _threadDeleted() {
     final id = widget.state?.threadDeleted.value;
@@ -599,13 +596,8 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _threadArchived(String id) {
-    if (id != widget.state?.thread.session?.id) _browsers.discard(id);
+    if (id != widget.state?.thread.key.thread) _browsers.discard(id);
     setState(() {});
-  }
-
-  void _threadStarted() {
-    final id = widget.state?.threadStarted.value;
-    if (id != null) _browsers.move(null, id);
   }
 
   void _selectRight(RightTab tab) {
@@ -711,7 +703,7 @@ class _AgentShellState extends State<AgentShell> {
       _composerFocus.requestFocus();
       state.newSession(builtIn: builtIn);
       if (draft != null && draft.isNotEmpty) {
-        state.composerDrafts.merge(startDraft, draft);
+        state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
       }
     },
   );

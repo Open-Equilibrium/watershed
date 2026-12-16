@@ -312,7 +312,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         _can('enable-auto-merge');
     final methods =
         mergeable && _can('merge') && detail.mergeMethods.length > 1;
-    final inThread = widget.state.open.value != null;
+    final inThread = !widget.state.thread.draft;
     final findings =
         openFindings(widget.threads).isNotEmpty ||
         failingChecks(detail).isNotEmpty ||

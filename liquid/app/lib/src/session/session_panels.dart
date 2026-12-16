@@ -10,7 +10,7 @@ extension ThreadPanels on ThreadSession {
     final diffRequest = ++diff.requests;
     bool isLatest() => !_left && diffRequest == diff.requests;
     final session = _session;
-    if (session == null && key != null) return;
+    if (session == null && !draft) return;
     try {
       final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {

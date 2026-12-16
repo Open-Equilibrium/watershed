@@ -69,12 +69,6 @@ void main() {
     expect(engines[1].disposed, isTrue);
   });
 
-  test('a draft\'s page moves to the thread the draft starts', () {
-    final draft = pages.pageOf(null);
-    pages.move(null, 'thread-1');
-    expect(pages.pageOf('thread-1'), same(draft));
-  });
-
   test(
     'discarding a thread disposes its page and forgets its address',
     () async {
