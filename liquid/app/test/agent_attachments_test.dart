@@ -264,5 +264,33 @@ void main() {
         isEmpty,
       );
     });
+
+    testWidgets('files added while a new thread’s send waits stay in the start '
+        'draft, and only the sent file leaves it', (tester) async {
+      await show(tester);
+      await state.newSession();
+      await tester.pumpAndSettle();
+      state.chooseStartRoot(acmeRoot);
+      await tap(tester, find.byTooltip('Attach files'));
+      final attaching = Completer<void>();
+      project.session = FakeSession(id: 'thread-3')
+        ..gates['subscribe'] = attaching;
+      await tap(tester, find.text('Submit message'));
+
+      MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
+      await tap(tester, find.byTooltip('Attach files'));
+      expect(find.text('extra.txt'), findsOneWidget);
+      attaching.complete();
+      await tester.pumpAndSettle();
+
+      final start = project.calls.singleWhere(
+        (call) => call.startsWith('start '),
+      );
+      expect(start, endsWith('attachments=att-1'));
+      await state.newSession();
+      await tester.pumpAndSettle();
+      expect(find.text('extra.txt'), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
+    });
   });
 }

@@ -613,7 +613,7 @@ class _ComposerState extends State<Composer> {
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
     );
-    if (sent) from.clear();
+    if (sent) from.forget(attachments);
     if (sent && reviewComments.isNotEmpty) {
       _keepReviews(
         widget.state,
