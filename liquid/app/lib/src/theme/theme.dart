@@ -159,3 +159,8 @@ TextStyle monoStyle(BuildContext context, {Color? color}) => TextStyle(
   height: WsMetrics.lhMono / WsMetrics.fsMono,
   color: color ?? context.ws.text,
 );
+
+TextStyle codeStyle(BuildContext context) => monoStyle(context).copyWith(
+  fontSize: WsMetrics.fsCode,
+  height: WsMetrics.lhCode / WsMetrics.fsCode,
+);
