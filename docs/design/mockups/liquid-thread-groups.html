@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en"><head><title>Liquid: thread groups</title>
+<link rel="stylesheet" href="mockup.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+.toolbar{justify-content:flex-end;flex-wrap:nowrap}
+.page{max-width:1040px}
+p.sub,.qs{max-width:960px}
+.maps{max-width:1000px}
+.maps td:first-child{white-space:nowrap;color:var(--ws-text-muted)}
+.rec{border-radius:var(--ws-radius);background:var(--ws-subtle);padding:14px 18px;font-size:14px;line-height:1.55;max-width:964px}
+.rec h3{margin:0 0 6px;font-size:15px}
+.rec ul{margin:0;padding-left:18px}.rec li{margin:0 0 6px}
+.cap2{font-size:12.5px;color:var(--ws-text-faint);margin:8px 0 0;max-width:960px;line-height:1.5}
+/* icons: the look's Tumbled rules */
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+.bd{fill:currentColor;fill-opacity:var(--icon-fill,.16);stroke:none}
+.bdo{fill:currentColor;fill-opacity:var(--icon-solid,0);stroke:none}.kn{stroke:var(--icon-knock,currentColor)}.kf{fill:var(--icon-knock,currentColor);stroke:none}
+.i20{width:20px;height:20px}.i14{width:14px;height:14px}.i12{width:12px;height:12px}
+.orb{width:var(--s,16px);height:var(--s,16px);border-radius:50%;flex:none;display:inline-grid;place-items:center;background:radial-gradient(circle at 34% 30%,#7dd3fc,#3d7bff 55%,#1e1b6b);box-shadow:0 0 calc(var(--s,16px)*.5) rgba(61,123,255,.45)}
+.orb svg{width:66%;height:66%;overflow:visible}.orb path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}.orb path.f{opacity:.45}
+/* window, as liquid-look.html draws it */
+.lw{--knock:var(--ws-chrome);position:relative;width:960px;height:var(--h,560px);border-radius:14px;overflow:hidden;background:var(--ws-chrome);display:grid;grid-template-columns:68px 228px 1fr;grid-template-rows:44px 1fr;color:var(--ws-text-muted);font:14px/20px var(--ws-font-ui);white-space:nowrap;box-shadow:0 0 0 1px var(--ws-border);-webkit-font-smoothing:antialiased}
+.lw .lights{position:absolute;left:18px;top:16px;display:flex;gap:8px}.lw .lights i{width:12px;height:12px;border-radius:50%;background:var(--ws-hover)}
+.lw .cc{position:absolute;left:76px;top:8px;z-index:3;width:178px;height:28px;display:flex;align-items:center;padding:0 9px 0 10px;border-radius:var(--ws-radius);background:var(--ws-field);color:var(--ws-text-muted);font-size:13px}
+.lw .cc span{margin-inline-start:auto;font-size:12px}
+.lw .tog{position:absolute;left:260px;top:8px;z-index:3}
+.rl{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;align-items:center;padding:50px 0 10px;gap:2px}
+.rl .logo{width:24px;height:24px;margin:0 0 14px;border-radius:7px;background:radial-gradient(circle at 30% 25%,#67d5ea,#3d7bff 50%,#1b1f4a);display:grid;place-items:center;color:#fff;font:700 13px var(--ws-font-ui)}
+.ri{position:relative;isolation:isolate;width:58px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;font-size:12px;line-height:16px;color:var(--ws-text-muted)}
+.ri .ib{width:42px;height:30px;display:grid;place-items:center;border-radius:999px}
+.ri .i{width:20px;height:20px}
+.ri.on{color:var(--ws-text);font-weight:600;--icon-fill:1;--icon-solid:1;--icon-knock:var(--knock)}
+.ri.on:before{content:"";position:absolute;left:50%;top:50%;width:84px;height:66px;margin:-33px 0 0 -42px;z-index:-1;background:radial-gradient(closest-side,var(--ws-pool),transparent)}
+.ri.h>.ib{background:var(--ws-hover)}
+.rl .sp{flex:1}
+.me{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ws-hover);color:var(--ws-text);font-size:12px;font-weight:600;margin-top:8px}
+.sd{grid-column:2;grid-row:1/3;padding:44px 0 10px 4px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.sh{display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 10px;margin:14px 12px 4px 0;font-size:12px;line-height:18px;font-weight:600;color:var(--ws-text-muted)}
+.sh:first-child{margin-top:6px}
+.sh>span{display:grid;place-items:center;width:24px;height:24px;margin:-3px -5px;border-radius:50%}
+.rw{position:relative;flex:none;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;margin-right:12px;border-radius:var(--ws-radius);color:var(--ws-text-muted)}
+.rw .n{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:4px}
+.rw.two{height:44px;align-items:center}
+.rw .tx{display:flex;flex-direction:column;min-width:0;flex:1;line-height:18px}
+.rw .tx b{font-weight:400;color:var(--ws-text);overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.rw .tx b span{overflow:hidden;text-overflow:ellipsis}
+.rw .tx small{font-size:12px;color:var(--ws-text-faint);overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+.rw .tx small .br{font-family:var(--ws-font-mono);font-size:11.5px}
+.rw .w{color:var(--ws-warning)}
+.rw.in{padding-left:28px}
+.rw.h{background:var(--ws-hover)}
+.rw.on{margin-right:0;margin-block:2px;color:var(--ws-text);font-weight:600;padding-right:76px;border-radius:0;background:linear-gradient(to right,transparent 0,var(--ws-card) 55%,var(--ws-card) calc(100% - 75px),transparent 0)}
+.rw.on.two{height:44px}
+.rw.on .tx b{font-weight:600}
+.neck{position:absolute;right:-8px;top:-14px;fill:var(--ws-card);pointer-events:none}
+.ft{margin-top:auto;padding-top:6px;display:flex;flex-direction:column}
+.ft .rw{height:30px}
+.ft .rw.x{color:var(--ws-danger);text-decoration:line-through;text-decoration-thickness:1.5px}
+.gh{flex:none;display:flex;flex-direction:column;justify-content:center;gap:1px;height:48px;padding:0 10px 0 6px;margin:6px 12px 0 0;border-radius:var(--ws-radius)}
+.gh.h{background:var(--ws-hover)}
+.gh .l1{display:flex;align-items:center;gap:6px;color:var(--ws-text);font-weight:600}
+.gh .l1 .end{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--ws-text-faint);font-weight:400;font-size:12px}
+.gh .l2{display:flex;align-items:center;gap:8px;padding-left:20px;font-size:12px;color:var(--ws-text-muted)}
+.gh .l2 span{display:inline-flex;align-items:center;gap:4px;border-radius:4px}
+.gh .l2 .ok{color:var(--ws-success)}
+.gh .l2 .u{text-decoration:underline;text-underline-offset:3px;color:var(--ws-text)}
+.av{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;flex:none;background:var(--ws-person);color:var(--ws-card)}
+.av.ag{border-radius:var(--ws-radius);background:var(--ws-hover);color:var(--ws-text)}
+.tabs{grid-column:3;grid-row:1;display:flex;align-items:flex-end;padding-left:8px}
+.tab{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px 4px;border-radius:var(--ws-radius) var(--ws-radius) 0 0;background:var(--ws-card);color:var(--ws-text);font-weight:600;position:relative}
+.tab:after{content:"";position:absolute;bottom:0;width:6px;height:6px;left:100%;background:radial-gradient(circle at 100% 0,transparent 5.4px,var(--ws-card) 6px)}
+.mc{grid-column:3;grid-row:2;margin:0 8px 8px;background:var(--ws-card);border-radius:0 var(--ws-radius) var(--ws-radius) var(--ws-radius);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.ph{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px 0 20px;font-size:13px;color:var(--ws-text-muted)}
+.ph b{color:var(--ws-text);font-weight:500}
+.ph .sp{flex:1}
+.bt{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:999px;color:var(--ws-text-muted);font-size:13px;font-weight:500}
+.bt.ic{width:28px;padding:0;justify-content:center}
+.bt.h{background:var(--ws-hover-card)}
+.bt .br{font-family:var(--ws-font-mono);font-size:12px;font-weight:400}
+.bt .ok{color:var(--ws-success)}
+.msgs{flex:1;display:flex;flex-direction:column;gap:12px;padding:10px 40px;white-space:normal;font-size:15px;line-height:22px;color:var(--ws-text)}
+.um{align-self:flex-end;max-width:72%;background:var(--ws-hover-card);border-radius:var(--ws-radius);padding:8px 12px}
+.tool{font-size:13px;color:var(--ws-text-faint);display:flex;align-items:center;gap:6px}
+.msgs p{margin:0}
+.comp{position:absolute;left:40px;right:40px;bottom:14px;border-radius:var(--ws-radius);padding:10px 12px 8px;background:var(--ws-glass);-webkit-backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));box-shadow:inset 0 0 0 1px var(--ws-glass-rim),inset 0 1px 0 var(--ws-glass-spec),var(--ws-shadow);font-size:14px}
+.comp .ph3{color:var(--ws-text-faint);height:22px}
+.comp .cf{display:flex;align-items:center;gap:4px;margin-top:6px;color:var(--ws-text-muted);font-size:13px}
+.comp .send{margin-left:auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ws-key);color:var(--ws-on-key)}
+.popc{position:absolute;right:10px;top:44px;width:272px;z-index:4;border-radius:var(--ws-radius);padding:6px;background:var(--ws-glass);-webkit-backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));box-shadow:inset 0 0 0 1px var(--ws-glass-rim),inset 0 1px 0 var(--ws-glass-spec),var(--ws-shadow);font-size:13px;color:var(--ws-text)}
+.popc .lb{font-size:12px;color:var(--ws-text-faint);padding:6px 8px 2px}
+.popc .it{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:var(--ws-radius)}
+.popc .it .r{margin-left:auto;color:var(--ws-text-faint);font-size:12px}
+.popc .it.mark{box-shadow:inset 0 0 0 1.5px var(--ws-danger)}
+.popc hr{border:0;height:1px;background:var(--ws-glass-rim);margin:4px 2px}
+.lst{display:flex;flex-direction:column;padding:4px 20px;white-space:normal}
+.seg2{display:flex;gap:2px;padding:0 20px 8px}
+.seg2 span{height:26px;padding:0 10px;display:inline-flex;align-items:center;border-radius:999px;font-size:13px;color:var(--ws-text-muted)}
+.seg2 span.on{background:var(--ws-key);color:var(--ws-on-key);font-weight:600}
+.pr{display:flex;gap:10px;padding:10px 4px;box-shadow:inset 0 -1px 0 var(--ws-border);align-items:flex-start}
+.pr .i{margin-top:2px;color:var(--ws-success)}.pr .i.dr{color:var(--ws-text-faint)}
+.pr .t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.pr .t b{color:var(--ws-text);font-weight:500;font-size:14px}
+.pr .t small{font-size:12px;color:var(--ws-text-faint);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.pr .t small .br{font-family:var(--ws-font-mono);font-size:11.5px}
+.pr .lk{font-size:12px;color:var(--ws-accent);white-space:nowrap;display:flex;gap:4px;align-items:center}
+.callout{position:absolute;z-index:5;font:600 11px/16px var(--ws-font-ui);color:var(--ws-on-key);background:var(--ws-key);border-radius:999px;min-width:16px;height:16px;padding:0 4px;display:grid;place-items:center}
+</style></head>
+<body class="theme-light chrome">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="inbox" viewBox="0 0 24 24"><path class="bd" d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path class="kn" d="M4 13.5h3.6c.6 0 1 .4 1.3.9a3.4 3.4 0 0 0 6.2 0c.3-.5.7-.9 1.3-.9H20"/></symbol><symbol id="page" viewBox="0 0 24 24"><path class="bd" d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="kn" d="M13.5 3.8V7.6c0 .8.6 1.4 1.4 1.4h3.7M8.6 13h6.6M8.6 16.4h4.2"/></symbol><symbol id="chats" viewBox="0 0 24 24"><path class="bd" d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path class="kn" d="M8.8 11h.01M12 11h.01M15.2 11h.01" stroke-width="2.3"/></symbol><symbol id="settings" viewBox="0 0 24 24"><path class="bdo" d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><path d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><circle class="bd kf" cx="12" cy="12" r="3.3"/><circle cx="12" cy="12" r="3.3"/></symbol><symbol id="capabilities" viewBox="0 0 24 24"><path class="bd" d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path class="bd" d="M10.6 9.3H14v10.5a1.7 1.7 0 0 1-3.4 0Z"/><path d="M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.8v12.4M5.8 12h12.4"/></symbol><symbol id="chevd" viewBox="0 0 24 24"><path d="M7.5 10c1.9 2 3.2 3.4 4.5 3.4S14.6 12 16.5 10"/></symbol><symbol id="chevr" viewBox="0 0 24 24"><path d="M10 7.5c2 1.9 3.4 3.2 3.4 4.5S12 14.6 10 16.5"/></symbol><symbol id="more" viewBox="0 0 24 24"><path d="M6.5 12h.01M12 12h.01M17.5 12h.01" stroke-width="2.6"/></symbol><symbol id="sidebar" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3.2"/><rect x="4" y="5" width="16" height="14" rx="3.2"/><path d="M10 5.5v13"/></symbol><symbol id="code" viewBox="0 0 24 24"><path d="M8.6 7c-2.1 2-3.6 3.6-3.6 5s1.5 3 3.6 5M15.4 7c2.1 2 3.6 3.6 3.6 5s-1.5 3-3.6 5"/><path d="M13.3 5.8 10.7 18.2"/></symbol><symbol id="send" viewBox="0 0 24 24"><path d="M12 18.5V6.2M7 10.6c2-1.9 3.4-4.4 5-4.4s3 2.5 5 4.4"/></symbol><symbol id="attach" viewBox="0 0 24 24"><path d="M17.8 11.6 12 17.4a4.1 4.1 0 0 1-5.8-5.8l6.4-6.4a2.8 2.8 0 0 1 4 4l-6.3 6.3a1.4 1.4 0 0 1-2-2l5.6-5.6"/></symbol><symbol id="keep" viewBox="0 0 24 24"><path d="M5.5 12.6c1.5 1.1 2.7 2.4 3.8 4 2.3-4.4 5.2-7.6 9.2-10.2"/></symbol><symbol id="history" viewBox="0 0 24 24"><path class="bd" d="M12 4.5a7.5 7.5 0 1 1-7.1 9.9"/><path d="M4.6 9.2A7.5 7.5 0 1 1 4.9 14.4"/><path d="M4.4 5.6c0 1.4.1 2.5.2 3.6 1.1.1 2.2.1 3.6.1"/><path d="M12 8.2V12c1 .8 2 1.4 3 2"/></symbol><symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="5.8" r="2.1"/><circle cx="7" cy="18.2" r="2.1"/><circle cx="17" cy="7.8" r="2.1"/><path d="M7 7.9v8.2M17 9.9c0 3.6-3.2 4.3-6.2 5-1.8.4-3.3 1-3.8 1.4"/></symbol><symbol id="pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 15.9V10c0-2-1-3.4-3.2-3.4H11"/><path d="M13 4.4c-.9.9-1.9 1.6-1.9 2.2s1 1.3 1.9 2.2"/></symbol><symbol id="issue" viewBox="0 0 24 24"><circle class="bd" cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="7.5"/><circle class="kf" cx="12" cy="12" r="1.7"/></symbol><symbol id="term" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="5" width="17" height="14" rx="3"/><rect x="3.5" y="5" width="17" height="14" rx="3"/><path class="kn" d="M7.5 10c1 .8 2 1.5 2 2s-1 1.2-2 2M12 14.5h4"/></symbol><symbol id="diff" viewBox="0 0 24 24"><path d="M8 4.5v7M4.5 8h7M12.5 17.5h7"/><path d="M17.5 4.5 7 19.5" opacity=".45"/></symbol><symbol id="files" viewBox="0 0 24 24"><path class="bd" d="M3.5 7.2c0-1.2.9-2.2 2.2-2.2h3.4l2 2h7.2c1.2 0 2.2 1 2.2 2.2v7.6c0 1.2-1 2.2-2.2 2.2H5.7c-1.3 0-2.2-1-2.2-2.2Z"/><path d="M3.5 7.2c0-1.2.9-2.2 2.2-2.2h3.4l2 2h7.2c1.2 0 2.2 1 2.2 2.2v7.6c0 1.2-1 2.2-2.2 2.2H5.7c-1.3 0-2.2-1-2.2-2.2Z"/></symbol><symbol id="server" viewBox="0 0 24 24"><rect class="bd" x="4" y="4.5" width="16" height="6.5" rx="2.2"/><rect x="4" y="4.5" width="16" height="6.5" rx="2.2"/><rect class="bd" x="4" y="13" width="16" height="6.5" rx="2.2"/><rect x="4" y="13" width="16" height="6.5" rx="2.2"/><path class="kn" d="M7.5 7.75h.01M7.5 16.25h.01" stroke-width="2.3"/></symbol><symbol id="repo" viewBox="0 0 24 24"><path class="bd" d="M6 6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6c-.9 0-1.6.7-1.6 1.6Z"/><path d="M6 19.1V6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6A1.6 1.6 0 0 0 6 19.1c0 .9.7 1.6 1.6 1.6h9.9"/></symbol><symbol id="workflow" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="4" width="6" height="5" rx="1.6"/><rect x="3.5" y="4" width="6" height="5" rx="1.6"/><rect x="14.5" y="10" width="6" height="5" rx="1.6"/><rect x="3.5" y="15" width="6" height="5" rx="1.6"/><path d="M9.5 6.5c3 0 2.5 6 5 6M9.5 17.5c3 0 2.5-5 5-5"/></symbol><symbol id="usage" viewBox="0 0 24 24"><path d="M5 19.5h14M7.5 16v-4M12 16V7M16.5 16v-6"/></symbol><symbol id="zap" viewBox="0 0 24 24"><path class="bd" d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/><path d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/></symbol><symbol id="sliders" viewBox="0 0 24 24"><path d="M5 7h8M17 7h2M5 17h2M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol></svg>
+<div class="page">
+  <div class="toolbar">
+    <div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
+    <div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
+  </div>
+
+  <section>
+    <h1>Liquid: thread groups and developer tools</h1>
+    <p class="sub"><b>Proposal, not approved.</b> The maintainer's idea (PLAN.md, “Thread groups”): simplify the GUI, move developer tools to where they fit, and group threads once someone develops in a Git project, with issues and branches in the group header. This file inventories today's agent sidebar, sets T3 Code beside it, critiques the idea and draws three options in the approved <a href="liquid-look.html">Liquid look</a> at real width (rail 68 px, sidebar 228 px). Icons follow the Tumbled set; the Git glyphs (branch, pull request, issue, terminal) are drafts in its style.</p>
+  </section>
+
+  <section>
+    <h3 class="sec">1 · Today: what someone who never codes sees</h3>
+    <p class="sub">Read from <code>liquid/app/lib/src/agent/</code> (sidebar, shell, session header, thread details card, right panel, start page). Every row below is visible to a person whose threads only summarise files or plan events.</p>
+    <div class="wrapx"><table class="maps">
+      <tr><th>Where</th><th>What shows</th><th>Who needs it</th><th>Shown to a thread without Git</th></tr>
+      <tr><td>Sidebar footer</td><td>Pull requests, Issues</td><td>Developers (Git host)</td><td>Always</td></tr>
+      <tr><td>Sidebar footer</td><td>Workflows (T3's Labs feature)</td><td>Developers, experts</td><td>Always; the page says when Workflows are off</td></tr>
+      <tr><td>Sidebar footer</td><td>Usage (provider limits and cost)</td><td>Whoever pays for providers</td><td>Always (out of scope here)</td></tr>
+      <tr><td>Sidebar footer</td><td>Automations, History</td><td>Everyone</td><td>Always (stay)</td></tr>
+      <tr><td>Thread card hover</td><td>Branch, worktree</td><td>Developers</td><td>Only when set (fine)</td></tr>
+      <tr><td>Thread menu</td><td>Copy ▸ path, branch; Continue on another agent host…; Export record; “Delete the worktree too?”</td><td>Developers, experts</td><td>Path, host move and export always</td></tr>
+      <tr><td>Thread details card</td><td>Repositories (“Not a Git repository”), Git actions (“Initialize Git”), Scripts, Servers, Environment, Machine load, Lineage, Open in editor</td><td>Developers</td><td><b>Yes:</b> a folder without Git shows “Not a Git repository” and offers “Initialize Git”</td></tr>
+      <tr><td>Right panel</td><td>Terminal (⌘J), Files, Diff (⌘D), Pull request</td><td>Developers</td><td>All tabs always listed</td></tr>
+      <tr><td>Start page</td><td>Current checkout / New worktree, Select ref</td><td>Developers</td><td>Whenever a project is picked, Git or not</td></tr>
+    </table></div>
+    <div class="stage" style="margin-top:14px"><div class="scaler"><div id="f-today" data-w="960"></div></div></div>
+    <p class="cap2">Today, drawn in the new look: a planner's thread in the folder “Event 2027” with the thread details card open. Red rings and struck-through rows mark what only developers use.</p>
+  </section>
+
+  <section>
+    <h3 class="sec">2 · T3 Code, the reference (ADR-0295, ADR-0350)</h3>
+    <div class="wrapx"><table class="maps">
+      <tr><th>Source</th><th>What it says</th></tr>
+      <tr><td>Repo docs</td><td>The thread list is one flat list of thread cards in sections (pinned, active, Working, Snoozed, Settled); a card's top line holds project and state word, the middle the title, the bottom the agent host (guidelines). Pull requests, Issues and Usage sit in T3's utility menu, which Liquid draws as footer rows. The right panel's tabs are Browser, Terminal, Files, Diff, Pull request. New threads pick Current checkout or New worktree and a base ref.</td></tr>
+      <tr><td>Repo docs (open gaps)</td><td>PLAN.md lists T3 features Liquid lacks: pull request and issue badges on cards, Filter by project, New thread on a branch, and <b>thread groups (T3 0.1.16 beta)</b>.</td></tr>
+      <tr><td>T3's own agent tools</td><td>Seen in a live T3 session's tool descriptions, not in the repo: a T3 thread group is a <b>named topic group</b>; threads that share a group id form one group <b>across projects and machines</b>, and agents can group or ungroup threads. It is not tied to Git.</td></tr>
+      <tr><td>General knowledge (unverified)</td><td>Earlier T3 Code versions listed threads under collapsible project folders; a thread's header carries its branch picker and Git actions (commit, push, create pull request).</td></tr>
+    </table></div>
+    <p class="cap2">Consequence: T3 already uses “thread group” for something else, a topic chosen by person or agent. A Git-based grouping needs its own name (one name per concept, AGENTS.md rule 8), and any change to the flat list departs from the 1:1 copy (ADR-0350).</p>
+  </section>
+
+  <section>
+    <h3 class="sec">3 · Critique of the idea</h3>
+    <ol class="qs">
+      <li><b>Threads that move.</b> If grouping starts when the agent first edits a file, the thread jumps from the flat list into a group while the person watches it, which the guidelines forbid (principle 7, stable layout). A stable trigger is the thread's folder being a Git repository, known when the thread starts.</li>
+      <li><b>Hidden tools.</b> Pull requests and Issues reached only through a group header are gone for a developer with no thread in that repository yet, exactly when they want to pick an issue and start one. Every option keeps a second path: the Command Center (“&gt; Pull requests”).</li>
+      <li><b>Too much for 228 px.</b> Branches, pull requests, issues and checks do not fit one header line; at most a name line and a counts line, with branches shown on the thread rows.</li>
+      <li><b>Threads in no project</b> are never grouped; they stay in the flat list.</li>
+      <li><b>Several repositories.</b> A thread belongs to the repository of its own folder; a monorepo is one group. A thread that edits a second repository does not join it.</li>
+      <li><b>Remote hosts.</b> The same repository cloned on two agent hosts is either one group (needs the remote's address from T3, unverified) or one per host, as the V-Spec's project rows are today.</li>
+      <li><b>Data limits.</b> Liquid reads no Git itself (ADR-0011, ADR-0282): a header can show only what T3 reports, that is a thread's branch and worktree, pull requests with their checks, and issues. “Checks” therefore means the checks of open pull requests; checks on a branch without one are not known to be available.</li>
+      <li><b>The real win is shared.</b> Most of the simplification for non-developers comes from one rule, not from grouping: <i>a control that needs Git shows only on a thread whose folder is a Git repository, and repository-wide rows only once any project is one.</i> All three options start from this rule; they differ only in what developers see.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h3 class="sec">4 · Every option: a person who never codes</h3>
+    <p class="sub">The shared rule applied: no Pull requests, Issues or Workflows rows; the thread details card keeps Agent, Folder and Statistics; no Git chip, Terminal or Diff button in the header; the right panel lists Browser and Files only. Nothing groups, because no project is a Git repository.</p>
+    <div class="stage"><div class="scaler"><div id="f-plain" data-w="960"></div></div></div>
+  </section>
+
+  <section>
+    <h3 class="sec">5 · Option A · Repository groups in the thread list (the maintainer's version)</h3>
+    <div class="wrapx"><table class="maps">
+      <tr><td>Grouping starts</td><td>When a thread's folder is a Git repository (stable), or, closer to the idea, at its first changed file (moves the thread once).</td></tr>
+      <tr><td>Group header</td><td>Line 1: repository name, the agent host when it is not This Mac, ··· on hover. Line 2: open pull requests, issues assigned to you, checks of the open pull requests (✓ text and symbol). Each count opens its page filtered to the repository. Branches show on the thread rows, worktrees as “worktree”.</td></tr>
+      <tr><td>Thread rows</td><td>Indented under the header; second line the branch and pull request number. A group's settled threads join the global Settled shelf.</td></tr>
+      <tr><td>Developer tools</td><td>Pull requests, Issues and Workflows leave the footer for the header counts, its ··· menu and the Command Center; Git chip, Terminal and Diff sit in the thread header.</td></tr>
+      <tr><td>Cost and risk</td><td>Departs from T3's flat list (ADR-0350); clashes with T3's own “thread groups” by name; crowded at 228 px; a repository with no thread has no header.</td></tr>
+    </table></div>
+    <div class="stage" style="margin-top:14px"><div class="scaler"><div id="f-a" data-w="960"></div></div></div>
+  </section>
+
+  <section>
+    <h3 class="sec">6 · Option B · T3's flat list, Git shown only where it applies</h3>
+    <div class="wrapx"><table class="maps">
+      <tr><td>Grouping starts</td><td>Never by Git. T3's topic groups arrive with the parity work (0.1.16) and stay a person's or agent's choice.</td></tr>
+      <tr><td>Group header</td><td>None for Git. A thread card shows its branch on the second line and T3's pull request badge (number with ✓, ✕ or ● for checks) at the right of its title, which closes the PLAN.md parity gap.</td></tr>
+      <tr><td>Developer tools</td><td>Where T3 has them: Pull requests, Issues and Workflows footer rows, shown once any project is a Git repository; Git chip, Terminal and Diff in the header of Git threads only.</td></tr>
+      <tr><td>Cost and risk</td><td>Smallest build, T3 parity kept. Does not give the overview per repository the idea asks for; footer rows stay global across repositories.</td></tr>
+    </table></div>
+    <div class="stage" style="margin-top:14px"><div class="scaler"><div id="f-b" data-w="960"></div></div></div>
+  </section>
+
+  <section>
+    <h3 class="sec">7 · Option C · A Code area in the rail</h3>
+    <div class="wrapx"><table class="maps">
+      <tr><td>Grouping starts</td><td>The rail shows “Code” once any project on an answering agent host is a Git repository; until then it does not exist.</td></tr>
+      <tr><td>Group header</td><td>The maintainer's header, with room: each repository is a header (name, host, default branch, checks), then Pull requests and Issues rows with counts, then its threads with their branches. Workflows sit at the area's foot.</td></tr>
+      <tr><td>Threads</td><td>Every thread stays in Chats as today (T3's list untouched), so a chat that turns into development never moves; Code lists the same threads again by repository.</td></tr>
+      <tr><td>Developer tools</td><td>All repository tools live in Code: Pull requests and Issues open filtered to the repository in the main area. Git chip, Terminal and Diff stay in the thread header, as in A and B.</td></tr>
+      <tr><td>Cost and risk</td><td>A new rail item and a new term (needs GLOSSARY and an ADR-0239 amendment); threads listed in two places; more to build than B. Follows the Capabilities precedent: expert tools get their own Area.</td></tr>
+    </table></div>
+    <div class="stage" style="margin-top:14px"><div class="scaler"><div id="f-c" data-w="960"></div></div></div>
+  </section>
+
+  <section>
+    <h3 class="sec">8 · Comparison</h3>
+    <div class="wrapx"><table class="maps">
+      <tr><th></th><th>A · groups in list</th><th>B · T3 flat list</th><th>C · Code area</th></tr>
+      <tr><td>Never codes</td><td>Clean (shared rule)</td><td>Clean (shared rule)</td><td>Clean (shared rule)</td></tr>
+      <tr><td>Overview per repository</td><td>Yes, cramped</td><td>No</td><td>Yes, full sidebar</td></tr>
+      <tr><td>Threads move</td><td>Once, if grouping waits for a change</td><td>Never</td><td>Never</td></tr>
+      <tr><td>T3 parity (ADR-0350)</td><td>List changed</td><td>Kept</td><td>Chats kept, Code is extra</td></tr>
+      <tr><td>New words</td><td>A name besides T3's “thread group”</td><td>None</td><td>“Code” (area)</td></tr>
+      <tr><td>Build size</td><td>Medium</td><td>Small</td><td>Medium to large</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="rec">
+      <h3>Recommendation: C, after the shared rule</h3>
+      <ul>
+        <li>Ship the shared rule first: it removes every Git control from non-developers and is needed by A, B and C alike.</li>
+        <li>Then C: Chats stays one list of conversations as T3 draws it, and nothing jumps when a chat becomes development.</li>
+        <li>The repository header with pull requests, issues, branches and checks gets a whole sidebar instead of two cramped lines.</li>
+        <li>It repeats a decision already made: expert configuration moved into its own Capabilities Area.</li>
+        <li>B is the fallback if a second rail item is too much; A is not recommended because it moves threads and reuses T3's word for another concept.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sec">Questions for the maintainer</h3>
+    <ol class="qs">
+      <li>A, B or C, and the shared rule first?</li>
+      <li>What counts as developing: the thread's folder is a Git repository (stable, recommended), or the agent's first changed file there?</li>
+      <li>One repository on two agent hosts: one group, if T3 reports the remote's address, or one per host?</li>
+      <li>May the agent sidebar depart from T3's 1:1 copy here (ADR-0350), and should Pull requests, Issues and Workflows leave the footer?</li>
+    </ol>
+  </section>
+</div>
+<script>
+const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${n}"/></svg>`;
+const ORB=s=>`<span class="orb" style="--s:${s}px" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12c3 0 3.5-7 6.5-7s3.5 14 6.5 14 3.5-7 7-7"/><path class="f" d="M2 12c3 0 3.5 7 6.5 7s3.5-14 6.5-14 3.5 7 7 7"/></svg></span>`;
+const NECK=h=>`<svg class="neck" width="84" height="${h+28}" aria-hidden="true"><path d="M0 14C19 14 19 22 40 22H51C69 22 84 19 84 0V${h+28}C84 ${h+9} 69 ${h+6} 51 ${h+6}H40C19 ${h+6} 19 ${h+14} 0 ${h+14}Z"/></svg>`;
+const BR=b=>`<span class="br">${b}</span>`;
+const OK=`<span style="color:var(--ws-success);display:inline-flex">${I('keep','i12')}</span>`;
+/* sidebar pieces */
+const sh=(t,plus=1)=>`<div class="sh">${t}${plus?`<span aria-label="New">${I('plus','i14')}</span>`:''}</div>`;
+const crow=(av,name,cls='')=>`<div class="rw ${cls}">${av}<span>${name}</span>${cls.includes('on')?NECK(28):''}</div>`;
+const trow=({t,m,cls='',badge=''})=>`<div class="rw two ${cls}"><div class="tx"><b><span>${t}</span>${badge}</b><small>${m}</small></div>${cls.includes('on')?NECK(44):''}</div>`;
+const nrow=(ic,label,n='',cls='')=>`<div class="rw ${cls}">${I(ic)}<span>${label}</span>${n!==''?`<span class="n">${n}</span>`:''}${cls.includes('on')?NECK(28):''}</div>`;
+const shelf=(label,n)=>`<div class="rw" style="height:28px;font-size:13px">${I('chevr','i14')}<span>${label}</span><span class="n">${n}</span></div>`;
+const chats=`${sh('Chats')}${crow(ORB(18),'Tide')}${crow('<span class="av">MC</span>','Mia Chen')}${crow('<span class="av ag">S</span>','Hiring Scout')}`;
+/* window */
+const rail=(code,sel)=>`<nav class="rl"><span class="logo">L</span>
+ <div class="ri">${'<span class="ib">'+I('inbox')+'</span>'}Inbox</div>
+ <div class="ri">${'<span class="ib">'+I('page')+'</span>'}Pages</div>
+ <div class="ri${sel=='chats'?' on':''}"><span class="ib">${I('chats')}</span>Chats</div>
+ ${code?`<div class="ri${sel=='code'?' on':''}"><span class="ib">${I('code')}</span>Code</div>`:''}
+ <span class="sp"></span>
+ <div class="ri" title="Capabilities"><span class="ib">${I('capabilities')}</span></div>
+ <div class="ri" title="Settings"><span class="ib">${I('settings')}</span></div>
+ <span class="me">AK</span></nav>`;
+const win=({h=560,code=0,sel='chats',side,tab,head,body,over=''})=>`<div class="lw" style="--h:${h}px">
+ <div class="lights"><i></i><i></i><i></i></div>
+ <div class="cc">Search, run or ask<span>⌘K</span></div>
+ <span class="bt ic tog" aria-label="Collapse sidebar">${I('sidebar')}</span>
+ ${rail(code,sel)}<aside class="sd">${side}</aside>
+ <div class="tabs"><div class="tab">${tab}</div></div>
+ <section class="mc"><div class="ph">${head}</div>${body}${over}</section></div>`;
+const composer=ph=>`<div class="comp"><div class="ph3">${ph}</div><div class="cf"><span class="bt ic" aria-label="Attach">${I('attach')}</span><span class="bt">Claude Code · Opus ${I('chevd','i14')}</span><span class="send" aria-label="Send">${I('send')}</span></div></div>`;
+const crumb=(p,t)=>`<span>${p}</span>${I('chevr','i14')}<b>${t}</b><span class="sp"></span>`;
+const MORE=`<span class="bt ic" aria-label="Thread menu">${I('more')}</span>`;
+const DET=(h='')=>`<span class="bt ic${h}" aria-label="Thread details">${I('sliders')}</span>`;
+const GIT=(b,pr)=>`<span class="bt" aria-label="Branch">${I('branch','i14')}${BR(b)}</span>${pr?`<span class="bt" aria-label="Pull request">${I('pr','i14')}#${pr}<span class="ok">${I('keep','i14')}</span></span>`:''}<span class="bt ic" aria-label="Terminal">${I('term')}</span><span class="bt ic" aria-label="Diff">${I('diff')}</span>`;
+/* planner content */
+const planBody=`<div class="msgs"><div class="um">Compare the three venue offers in the folder and tell me which fits 120 guests.</div>
+<div class="tool">${I('chevr','i14')}3 tool calls · read 3 files</div>
+<p><b>Hall Nord</b> fits best: 140 seats, catering included, 8,400 € for the evening. Speicher 5 is cheaper but seats 110; Villa Ost needs its own caterer.</p></div>${composer('Ask the agent. @ files, / commands')}`;
+const planSide=(foot)=>`${chats}${sh('Threads')}
+${trow({t:'Compare venue offers',m:'Event 2027 · 1 min',cls:'on'})}
+${trow({t:'Draft the Q1 newsletter',m:'No project · <span class="w">Waiting for you</span>'})}
+${trow({t:'Summarise interview notes',m:'Hiring · Working'})}
+${shelf('Settled',4)}
+<div class="ft">${foot}</div>`;
+const todayFoot=`${nrow('pr','Pull requests','','x')}${nrow('issue','Issues','','x')}${nrow('usage','Usage')}${nrow('workflow','Workflows','','x')}${nrow('zap','Automations')}${nrow('history','History')}`;
+const plainFoot=`${nrow('usage','Usage')}${nrow('zap','Automations')}${nrow('history','History')}`;
+const todayCard=`<div class="popc"><div class="lb">Agent</div><div class="it">${I('chats','i14')}Claude Code · Opus<span class="r">Supervised</span></div>
+<div class="lb">Repositories</div><div class="it mark">${I('files','i14')}Event 2027<span class="r">Not a Git repository</span></div><div class="it mark">${I('branch','i14')}Initialize Git</div>
+<div class="lb">Environment</div><div class="it mark">${I('term','i14')}Scripts<span class="r">None</span></div><div class="it mark">${I('server','i14')}Servers · Machine load</div><div class="it mark">${I('code','i14')}Open in editor</div>
+<hr><div class="it">${I('usage','i14')}Statistics<span class="r">12.4k tokens</span></div></div>`;
+const plainCard=`<div class="popc"><div class="lb">Agent</div><div class="it">${I('chats','i14')}Claude Code · Opus<span class="r">Supervised</span></div>
+<div class="lb">Folder</div><div class="it">${I('files','i14')}Event 2027<span class="r">Show in Finder</span></div>
+<hr><div class="it">${I('usage','i14')}Statistics<span class="r">12.4k tokens</span></div></div>`;
+/* developer content */
+const devBody=`<div class="msgs"><div class="um">Sessions log out after 5 minutes instead of 30. Find out why and fix it.</div>
+<div class="tool">${I('chevr','i14')}7 tool calls · edited 2 files</div>
+<p>The refresh timer read the timeout in seconds but the config stores minutes. I fixed the unit in <code>session.rs</code>, added a test and opened pull request #212; its checks pass.</p></div>${composer('Ask the agent. @ files, / commands')}`;
+const devHead=`${crumb('watershed','Fix login timeout')}${GIT('fix/login-timeout',212)}${DET()}${MORE}`;
+const devFoot=`${nrow('usage','Usage')}${nrow('zap','Automations')}${nrow('history','History')}`;
+const gh=({name,host='',open=1,l2,cls='',end=''})=>`<div class="gh ${cls}"><div class="l1">${I(open?'chevd':'chevr','i14')}${I('repo','i14')}<span>${name}</span><span class="end">${host?I('server','i12')+host:end}</span></div><div class="l2">${l2}</div></div>`;
+const sideA=`${chats}${sh('Threads')}
+${trow({t:'Plan the March release notes',m:'No project · 1 h'})}
+${gh({name:'watershed',end:`<span style="color:var(--ws-success);display:inline-flex;gap:3px;align-items:center">${I('keep','i12')}checks</span>`,l2:`<span class="u">${I('pr','i12')}2 PRs</span><span>${I('issue','i12')}5 issues</span>`,cls:'h'})}
+${trow({t:'Fix login timeout',m:BR('fix/login-timeout')+' · #212',cls:'on in'})}
+${trow({t:'Add CSV export',m:BR('feat/csv-export')+' · <span class="w">Waiting</span>',cls:'in'})}
+${trow({t:'Why is the nightly slow?',m:BR('perf/nightly')+' · worktree',cls:'in'})}
+${gh({name:'website',host:'build-box',open:0,l2:`<span>${I('pr','i12')}1 draft</span><span>${I('issue','i12')}2 issues</span>`})}
+${shelf('Settled',6)}<div class="ft">${devFoot}</div>`;
+const BADGE=(n,ok=1)=>`<span class="n" style="font-weight:400;color:var(--ws-text-faint)">${I('pr','i12')}${n}${ok?OK:''}</span>`;
+const sideB=`${chats}${sh('Threads')}
+${trow({t:'Fix login timeout',m:'watershed · '+BR('fix/login-timeout'),cls:'on',badge:''})}
+${trow({t:'Add CSV export',m:'watershed · <span class="w">Waiting for you</span>',badge:BADGE(215,0)})}
+${trow({t:'Plan the March release notes',m:'No project · 1 h'})}
+${trow({t:'Update pricing page',m:'website · build-box',badge:BADGE(48,0)})}
+${trow({t:'Why is the nightly slow?',m:'watershed · '+BR('main')})}
+${shelf('Settled',6)}
+<div class="ft">${nrow('pr','Pull requests')}${nrow('issue','Issues')}${nrow('workflow','Workflows')}${devFoot}</div>`;
+const sideC=`${sh('Repositories')}
+${gh({name:'watershed',end:`<span style="color:var(--ws-success);display:inline-flex;gap:3px;align-items:center">${I('keep','i12')}checks</span>`,l2:`<span>${I('branch','i12')}${BR('main')}</span><span>3 branches</span>`})}
+${nrow('pr','Pull requests',2,'on in')}
+${nrow('issue','Issues',5,'in')}
+${trow({t:'Fix login timeout',m:BR('fix/login-timeout')+' · #212',cls:'in'})}
+${trow({t:'Add CSV export',m:BR('feat/csv-export')+' · <span class="w">Waiting</span>',cls:'in'})}
+${gh({name:'website',host:'build-box',open:0,l2:`<span>${I('pr','i12')}1 draft</span><span>${I('issue','i12')}2 issues</span>`})}
+<div class="ft">${nrow('workflow','Workflows')}</div>`;
+const prBody=`<div class="seg2"><span class="on">Open</span><span>Closed</span><span>Merged</span></div><div class="lst">
+<div class="pr">${I('pr')}<div class="t"><b>Fix login timeout</b><small>#212 · ${BR('fix/login-timeout')} → ${BR('main')} · ${OK} checks passed · 1 h</small></div><span class="lk">${I('chats','i14')}Thread</span></div>
+<div class="pr">${I('pr','dr')}<div class="t"><b>Add CSV export</b><small>#215 · draft · ${BR('feat/csv-export')} → ${BR('main')} · checks running</small></div><span class="lk">${I('chats','i14')}Thread</span></div>
+</div>`;
+const put=(id,html)=>{document.getElementById(id).innerHTML=html};
+put('f-today',win({side:planSide(todayFoot),tab:'Compare venue offers',head:`${crumb('Event 2027','Compare venue offers')}${DET(' h')}${MORE}`,body:planBody,over:todayCard}));
+put('f-plain',win({side:planSide(plainFoot),tab:'Compare venue offers',head:`${crumb('Event 2027','Compare venue offers')}${DET(' h')}${MORE}`,body:planBody,over:plainCard}));
+put('f-a',win({h:680,side:sideA,tab:'Fix login timeout',head:devHead,body:devBody}));
+put('f-b',win({h:680,side:sideB,tab:'Fix login timeout',head:devHead,body:devBody}));
+put('f-c',win({h:680,code:1,sel:'code',side:sideC,tab:'Pull requests',head:`${crumb('watershed','Pull requests')}`,body:prBody}));
+let mode='system',fit=true;const mq=matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){const dark=mode=='dark'||(mode=='system'&&mq.matches);document.querySelectorAll('.lw,.maps,.stage,.rec').forEach(w=>{w.classList.toggle('theme-dark',dark);w.classList.toggle('theme-light',!dark)});document.body.classList.toggle('theme-dark',dark);document.body.classList.toggle('theme-light',!dark);document.querySelectorAll('#theme button').forEach(b=>b.classList.toggle('on',b.dataset.v==mode))}
+function layout(){document.querySelectorAll('.stage').forEach(st=>{const sc=st.querySelector('.scaler'),w=sc.firstElementChild;const W=+(w.dataset.w||960);w.style.width=W+'px';w.style.transformOrigin='0 0';const s=fit?Math.min(1,(st.clientWidth-32)/W):1;w.style.transform=`scale(${s})`;sc.style.width=W*s+'px';sc.style.height=w.offsetHeight*s+'px';st.style.overflowX=fit?'hidden':'auto'});document.querySelectorAll('#size button').forEach(b=>b.classList.toggle('on',(b.dataset.v=='fit')==fit))}
+document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;applyTheme()});
+document.querySelectorAll('#size button').forEach(b=>b.onclick=()=>{fit=b.dataset.v=='fit';layout()});
+mq.addEventListener('change',applyTheme);addEventListener('resize',layout);
+applyTheme();layout();
+</script>
+</body></html>
