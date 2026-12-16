@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'focus_gate.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -24,12 +26,14 @@ class PageHistoryDialog extends StatefulWidget {
     required this.agents,
     required this.page,
     required this.onClose,
+    this.request,
   });
 
   final WorkspaceState state;
   final List<HostAgent> agents;
   final String page;
   final VoidCallback onClose;
+  final Object? request;
 
   @override
   State<PageHistoryDialog> createState() => _PageHistoryDialogState();
@@ -45,6 +49,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   int _reads = 0;
 
   WorkspaceState get _state => widget.state;
+
+  final _root = FocusNode(debugLabel: 'Page history');
 
   ({String area, String title})? get _page {
     for (final area in _state.areas.value) {
@@ -64,11 +70,16 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_readVersions());
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusAfterWait(request, _root);
+    });
   }
 
   @override
   void dispose() {
     unawaited(_close(_preview));
+    _root.dispose();
     super.dispose();
   }
 
@@ -181,7 +192,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
-        autofocus: true,
+        focusNode: _root,
         child: Container(
           key: const Key('page history'),
           width: 1080,

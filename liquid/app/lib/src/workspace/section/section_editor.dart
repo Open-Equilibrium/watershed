@@ -12,8 +12,10 @@ import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../menu.dart';
 import '../../theme/tokens.g.dart';
+import '../focus_gate.dart';
 import '../paste.dart' show writeClipboard;
 import '../text_edit.dart' show rebased;
+import '../workspace_state.dart' show requestIsCurrent;
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
@@ -77,11 +79,14 @@ class SectionEditor extends StatefulWidget {
     this.onReport,
     this.onExtend,
     this.onDragOut,
+    this.onMove,
     this.placeholder,
+    this.beginRequest,
   });
 
   final SectionModel model;
   final FocusNode? focusNode;
+  final void Function()? onMove;
   final void Function(int by, double? x)? onLeave;
   final bool Function()? onJoinAbove;
   final void Function(int para)? onBreak;
@@ -95,6 +100,7 @@ class SectionEditor extends StatefulWidget {
   final void Function(int by)? onExtend;
   final bool Function(Offset global)? onDragOut;
   final String? placeholder;
+  final Object Function()? beginRequest;
 
   @override
   State<SectionEditor> createState() => SectionEditorState();
@@ -284,6 +290,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void select(Pos base, [Pos? extent, bool keepGoal = false]) {
+    widget.onMove?.call();
     selection.value = (base: _snap(base), extent: _snap(extent ?? base));
     pending = null;
     inside.value = true;
@@ -292,17 +299,7 @@ class SectionEditorState extends State<SectionEditor>
     _syncIme();
   }
 
-  void place(Pos at, {double? x}) {
-    if (x != null) {
-      _goalX = x;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final offset = _offsetAtX(at.para, x, at.offset == 0);
-        if (offset != null) select((para: at.para, offset: offset), null, true);
-      });
-    }
-    select(at, null, x != null);
-    focus.requestFocus();
-  }
+  void place(Pos at) => select(at);
 
   bool get _atEndEdge {
     final para = model.paras[caret.para];
@@ -596,6 +593,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   Future<void> editLink([LinkRun? run]) async {
+    final request = widget.beginRequest?.call();
     hovered.value = null;
     run ??= collapsed
         ? linkAt(caret) ??
@@ -617,6 +615,8 @@ class SectionEditorState extends State<SectionEditor>
       context,
       title: run == null ? null : para!.text.substring(run.start, run.end),
       url: run?.url ?? '',
+      request: request,
+      beginRequest: widget.beginRequest,
     );
     if (choice == null || !mounted) return;
     final span = kept == null ? null : _resolve(kept);
@@ -626,16 +626,17 @@ class SectionEditorState extends State<SectionEditor>
       );
     }
     if (run != null && span != null) {
-      return setLink((
+      setLink((
         para: span.$1.para,
         start: span.$1.offset,
         end: span.$2.offset,
         url: run.url,
       ), choice);
+    } else if (choice.request == null || requestIsCurrent(choice.request)) {
+      select(span?.$1 ?? a, span?.$2 ?? b);
+      pasteLink(choice.url);
     }
-    select(span?.$1 ?? a, span?.$2 ?? b);
-    pasteLink(choice.url);
-    focus.requestFocus();
+    focusAfterWait(choice.request, focus);
   }
 
   void hoverLink(LinkRun run, Rect rect) {
@@ -913,9 +914,15 @@ class SectionEditorState extends State<SectionEditor>
       final goal = _goalX!;
       final offset = _offsetAtX(index, goal, by > 0);
       if (offset == null) {
+        final request = widget.beginRequest?.call();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final landed = _offsetAtX(index, goal, by > 0);
-          if (!mounted || landed == null || caret.para != index) return;
+          if (!mounted ||
+              landed == null ||
+              caret.para != index ||
+              (request != null && !requestIsCurrent(request))) {
+            return;
+          }
           select(
             extend ? selection.value.base : (para: index, offset: landed),
             extend ? (para: index, offset: landed) : null,
@@ -1071,6 +1078,9 @@ class SectionEditorState extends State<SectionEditor>
         ? (para: at.para, offset: value.end)
         : at;
   }
+
+  Rect? caretRect() =>
+      views[caret.para]?.renderParagraph == null ? null : _caretRect(caret);
 
   Rect _caretRect(Pos at) {
     final view = views[at.para];

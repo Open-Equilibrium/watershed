@@ -60,6 +60,19 @@ void main() {
     ],
   );
 
+  testWidgets('a field menu formula editor takes focus when the menu opens', (
+    tester,
+  ) async {
+    await kit.show(tester, [table]);
+    await tester.tap(kit.inTable(find.text('Half')), buttons: 2);
+    await tester.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<FormulaField>(),
+      isNotNull,
+    );
+  });
+
   testWidgets('the field menu edits the formula with chips for fields', (
     tester,
   ) async {

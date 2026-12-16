@@ -28,8 +28,7 @@ void main() {
       ]);
       final views = kit.workspace.currentPage.value!;
       final ids = blocks();
-      editorOf(tester, 0).place((para: 0, offset: 4));
-      await tester.pump();
+      await place(tester, 0, (para: 0, offset: 4));
       await shifted(tester, LogicalKeyboardKey.arrowDown);
       expect(views.blockRange.value, (anchor: ids[0], extent: ids[1]));
       await key(tester, LogicalKeyboardKey.backspace);
@@ -53,8 +52,7 @@ void main() {
     final ids = blocks();
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
-    editorOf(tester, 0).place((para: 0, offset: 4));
-    await tester.pump();
+    await place(tester, 0, (para: 0, offset: 4));
     await shifted(tester, LogicalKeyboardKey.arrowDown);
     await shifted(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);

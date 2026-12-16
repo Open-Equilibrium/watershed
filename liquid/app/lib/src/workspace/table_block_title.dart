@@ -22,6 +22,7 @@ extension _TableBlockTitle on _TableBlockState {
   void _openTable() => _state.openTable(_block);
 
   Future<void> _deleteView() async {
+    final request = _state.beginNavigation();
     final BridgeAnswer shown;
     try {
       shown = await _state.read(
@@ -50,7 +51,7 @@ extension _TableBlockTitle on _TableBlockState {
       _report(error);
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !_state.navigationIsCurrent(request)) return;
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LastViewDialog(
@@ -107,7 +108,12 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _changeSource() async {
-    final table = await pickSourceTable(context, _state, _block);
+    final table = await pickSourceTable(
+      context,
+      _state,
+      _block,
+      request: widget.views.beginRequest(),
+    );
     if (table == null || !mounted || table.id == _block) return;
     unawaited(
       _write(

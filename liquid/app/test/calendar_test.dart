@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +81,73 @@ void main() {
     await tester.pumpAndSettle();
     final set = kit.applied(BridgeMutationKind.setCell).single;
     expect((set.row, set.field, set.cell?.text), ('r1', 'date', day(0, 18)));
+  });
+
+  testWidgets('＋ on a day whose row shows only after a person input opens '
+      'nothing', (tester) async {
+    final date = day(0, 7);
+    await calendar(tester, const []);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(dayCell(date)));
+    await tester.pumpAndSettle();
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.rows};
+    await tap(tester, find.byKey(Key('add on $date')));
+    kit.workspace.personInput();
+    kit.fake.deferredKinds = {};
+    for (final read in [...kit.fake.deferred!]) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
+    expectNone(find.byKey(const Key('row popover')));
+    kit.fake.deferred = null;
+    kit.fake.deferredKinds = BridgeQueryKind.values.toSet();
+    await mouse.removePointer();
+  });
+
+  testWidgets('＋ on a day whose row shows with no input since ＋ opens its '
+      'popover, and later input leaves it open', (tester) async {
+    final date = day(0, 7);
+    await calendar(tester, const []);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(dayCell(date)));
+    await tester.pumpAndSettle();
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.rows};
+    await tap(tester, find.byKey(Key('add on $date')));
+    kit.fake.deferredKinds = {};
+    for (final read in [...kit.fake.deferred!]) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('row popover')));
+    kit.workspace.personInput();
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('row popover')));
+    kit.fake.deferred = null;
+    kit.fake.deferredKinds = BridgeQueryKind.values.toSet();
+    await mouse.removePointer();
+  });
+
+  testWidgets('＋ on a day whose add finishes after a person input adds the '
+      'row and opens nothing', (tester) async {
+    final date = day(0, 7);
+    await calendar(tester, const []);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(dayCell(date)));
+    await tester.pumpAndSettle();
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.addRow};
+    await tap(tester, find.byKey(Key('add on $date')));
+    kit.workspace.personInput();
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
+    expectNone(find.byKey(const Key('row popover')));
+    kit.fake.gate = null;
+    kit.fake.gatedKinds = null;
+    await mouse.removePointer();
   });
 
   testWidgets('＋ on a hovered day adds a row with that date', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +76,24 @@ void main() {
     expect(linesOf(1).length, 2);
     final label = tester.widget<TextField>(field('Label').last);
     expect(label.focusNode!.hasFocus, isTrue, reason: 'the new line is ready');
+  });
+
+  testWidgets('a line added in flight takes no label focus after a later '
+      'edit began', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Salary', '3200')]),
+    ]);
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.addLine};
+    await tap(tester, inBlock(find.text('Add a line')));
+    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(linesOf(0).length, 2);
+    final label = tester.widget<TextField>(field('Label').last);
+    expect(label.focusNode!.hasFocus, isFalse);
+    kit.fake.gate = null;
+    kit.fake.gatedKinds = null;
   });
 
   testWidgets('a formula that cannot be read keeps its editor; the line menu '

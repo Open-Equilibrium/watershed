@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_pickers.dart';
 import 'field_panel.dart';
+import 'focus_gate.dart';
 import 'table_cells.dart';
 
 const _menuWidth = 280.0;
@@ -143,11 +144,13 @@ class _Panel extends StatefulWidget {
     required this.onEscape,
     required this.child,
     this.takesKeys = true,
+    this.request,
   });
 
   final VoidCallback onEscape;
   final Widget child;
   final bool takesKeys;
+  final Object? request;
 
   @override
   State<_Panel> createState() => _PanelState();
@@ -168,9 +171,12 @@ class _PanelState extends State<_Panel> {
     if (!old.takesKeys) _takeKeys();
   }
 
-  void _takeKeys() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted && widget.takesKeys) _focus.requestFocus();
-  });
+  void _takeKeys() {
+    final request = widget.request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.takesKeys) focusAfterWait(request, _focus);
+    });
+  }
 
   @override
   void dispose() {
@@ -388,6 +394,7 @@ class FilterMenu extends StatefulWidget {
     required this.locale,
     required this.onSet,
     required this.onClose,
+    required this.beginRequest,
   });
 
   final List<BridgeField> fields;
@@ -396,6 +403,7 @@ class FilterMenu extends StatefulWidget {
   final String locale;
   final ValueChanged<List<BridgeFilter>> onSet;
   final VoidCallback onClose;
+  final Object Function() beginRequest;
 
   @override
   State<FilterMenu> createState() => _FilterMenuState();
@@ -404,11 +412,15 @@ class FilterMenu extends StatefulWidget {
 class _FilterMenuState extends State<FilterMenu> {
   int? _editing;
   var _editingOne = false;
+  Object? _request;
 
-  void _open(int? at) => setState(() {
-    _editing = at;
-    _editingOne = true;
-  });
+  void _open(int? at) {
+    _request = widget.beginRequest();
+    setState(() {
+      _editing = at;
+      _editingOne = true;
+    });
+  }
 
   void _back() => setState(() => _editingOne = false);
 
@@ -436,6 +448,8 @@ class _FilterMenuState extends State<FilterMenu> {
     if (_editingOne) {
       final at = _editing;
       return FilterEditor(
+        request: _request,
+        beginRequest: widget.beginRequest,
         fields: widget.fields,
         filter: at != null && at < widget.filters.length
             ? widget.filters[at]
@@ -496,6 +510,8 @@ class FilterEditor extends StatefulWidget {
     required this.onSet,
     required this.onClose,
     required this.onBack,
+    this.request,
+    required this.beginRequest,
   });
 
   final List<BridgeField> fields;
@@ -506,12 +522,15 @@ class FilterEditor extends StatefulWidget {
   final ValueChanged<BridgeFilter?> onSet;
   final VoidCallback onClose;
   final VoidCallback onBack;
+  final Object? request;
+  final Object Function() beginRequest;
 
   @override
   State<FilterEditor> createState() => _FilterEditorState();
 }
 
 class _FilterEditorState extends State<FilterEditor> {
+  Object? _request;
   late BridgeField _field;
   late BridgeMatch _match;
   BridgeCell? _value;
@@ -560,14 +579,18 @@ class _FilterEditorState extends State<FilterEditor> {
   void initState() {
     super.initState();
     _load();
+    _request = widget.request;
     _focusValue();
   }
 
-  void _focusValue() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted && _types && _choosing == _Choosing.value) {
-      _typing.requestFocus();
-    }
-  });
+  void _focusValue() {
+    final request = _request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _types && _choosing == _Choosing.value) {
+        focusAfterWait(request, _typing);
+      }
+    });
+  }
 
   void _load() {
     final filter = widget.filter;
@@ -717,6 +740,7 @@ class _FilterEditorState extends State<FilterEditor> {
         setState(
           () => _choosing = _choosing == choosing ? _Choosing.value : choosing,
         );
+        _request = widget.beginRequest();
         _focusValue();
       },
       child: Container(
@@ -838,6 +862,7 @@ class _FilterEditorState extends State<FilterEditor> {
     }
     final matches = _matchesOf(_field.kind);
     return _Panel(
+      request: _request,
       takesKeys: !_types || _choosing != _Choosing.value,
       onEscape: () {
         _dropTyped = true;
@@ -897,6 +922,7 @@ class _FilterEditorState extends State<FilterEditor> {
                             if (field.id != _field.id) _pick(field);
                             _choosing = _Choosing.value;
                           });
+                          _request = widget.beginRequest();
                           _focusValue();
                           _commit();
                         },
@@ -917,6 +943,7 @@ class _FilterEditorState extends State<FilterEditor> {
                             _match = match;
                             _choosing = _Choosing.value;
                           });
+                          _request = widget.beginRequest();
                           _focusValue();
                           _commit();
                         },

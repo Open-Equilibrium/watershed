@@ -24,7 +24,7 @@ import 'page_views.dart';
 
 const window = 500;
 
-typedef HistoryShown = ({String? block, String name});
+typedef HistoryShown = ({String? block, String name, Object? request});
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -176,7 +176,7 @@ class EditChain {
 
 @immutable
 class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false})
+  const OpenPage(this.area, this.page, {this.fresh = false, this.request})
     : table = null,
       row = null,
       source = null,
@@ -185,7 +185,7 @@ class OpenPage {
       title = '',
       review = false;
 
-  const OpenPage.table(String this.table, {this.row})
+  const OpenPage.table(String this.table, {this.row, this.request})
     : area = '',
       page = '',
       fresh = false,
@@ -200,6 +200,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       app = null,
       title = '',
       review = false;
@@ -209,6 +210,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
+      request = null,
       source = null,
       inside = '';
 
@@ -222,6 +224,8 @@ class OpenPage {
   final String? table;
 
   final String? row;
+
+  final Object? request;
 
   final String? source;
 
@@ -264,6 +268,22 @@ abstract final class SourcePlatform {
     }
   };
 }
+
+class NavigationRequest {
+  NavigationRequest._(this._state, this._inputs);
+
+  final WorkspaceState _state;
+  final int _inputs;
+
+  bool get current =>
+      identical(this, _state._navigation) && _inputs == _state._inputs;
+}
+
+bool requestIsCurrent(Object? request) =>
+    request is NavigationRequest && request.current;
+
+bool requestApplies(Object? request) =>
+    request == null || requestIsCurrent(request);
 
 class _Reread {
   _Reread(this._read);
@@ -350,7 +370,7 @@ class WorkspaceState {
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  final pageHistory = ValueNotifier<String?>(null);
+  final pageHistory = ValueNotifier<({String page, Object? request})?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
@@ -464,6 +484,17 @@ class WorkspaceState {
 
   final currentPage = ValueNotifier<PageViews?>(null);
 
+  NavigationRequest? _navigation;
+
+  var _inputs = 0;
+
+  void personInput() => _inputs++;
+
+  NavigationRequest beginNavigation() =>
+      _navigation = NavigationRequest._(this, _inputs);
+
+  bool navigationIsCurrent(Object request) => requestIsCurrent(request);
+
   final recent = ValueNotifier<List<String>>(const []);
 
   static const _recentKept = 8;
@@ -515,6 +546,8 @@ class WorkspaceState {
     }
     _queued.clear();
   }
+
+  void Function(String draft)? askLiquid;
 
   final problem = ValueNotifier<String?>(null);
 
@@ -816,6 +849,7 @@ class WorkspaceState {
   }
 
   Future<void> newPage(String area, {String? parent, bool show = true}) async {
+    final request = beginNavigation();
     final created = await apply(
       mutation(
         BridgeMutationKind.createPage,
@@ -824,7 +858,9 @@ class WorkspaceState {
         text: '',
       ),
     );
-    if (show) open.value = OpenPage(area, created.page!, fresh: true);
+    if (show) {
+      open.value = OpenPage(area, created.page!, fresh: true, request: request);
+    }
   }
 
   List<(String, BridgePage)> get templates => [
@@ -882,9 +918,9 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table, {String? row}) {
+  void openTable(String table, {String? row, Object? request}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table, row: row);
+    open.value = OpenPage.table(table, row: row, request: request);
   }
 
   Future<void> deleteTable(String table) async {

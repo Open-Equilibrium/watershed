@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,6 +122,66 @@ void main() {
       (kit.fake.rows[view().block]!.last.id, 'category', 'food'),
     );
     expect(added.last, isTrue);
+  });
+
+  testWidgets('a New row whose add finishes after a person input is added '
+      'and opens nothing', (tester) async {
+    await board(tester, rows);
+    kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.addRow};
+    await tap(
+      tester,
+      find.descendant(of: column('Food'), matching: find.text('New')),
+    );
+    kit.workspace.personInput();
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
+    expectNone(find.byKey(const Key('row popover')));
+    kit.fake.gate = null;
+    kit.fake.gatedKinds = null;
+  });
+
+  testWidgets('a New row that shows only after a person input opens nothing', (
+    tester,
+  ) async {
+    await board(tester, rows);
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.groups};
+    await tap(
+      tester,
+      find.descendant(of: column('Food'), matching: find.text('New')),
+    );
+    kit.workspace.personInput();
+    for (final read in [...kit.fake.deferred!]) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));
+    expectNone(find.byKey(const Key('row popover')));
+    kit.fake.deferred = null;
+    kit.fake.deferredKinds = BridgeQueryKind.values.toSet();
+  });
+
+  testWidgets('a New row that shows with no input since New opens its popover, '
+      'and later input leaves it open', (tester) async {
+    await board(tester, rows);
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.groups};
+    await tap(
+      tester,
+      find.descendant(of: column('Food'), matching: find.text('New')),
+    );
+    for (final read in [...kit.fake.deferred!]) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('row popover')));
+    kit.workspace.personInput();
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('row popover')));
+    kit.fake.deferred = null;
+    kit.fake.deferredKinds = BridgeQueryKind.values.toSet();
   });
 
   testWidgets('the first value typed into an empty Text field of a card’s '

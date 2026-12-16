@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 const codeLanguages = [
@@ -143,11 +144,12 @@ class CodeBlock extends StatefulWidget {
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState extends State<CodeBlock> {
+class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   late TextEditingController _text = CodeText.fromValue(
     TextEditingValue.empty,
     () => _language,
   );
+  final _field = GlobalKey();
   late final _focus = LiveFocusNode(
     debugLabel: 'Code Block',
     onKeyEvent: (_, event) => _key(event),
@@ -300,6 +302,9 @@ class _CodeBlockState extends State<CodeBlock> {
         .then<void>((_) {}, onError: (Object _) {}),
   );
 
+  @override
+  Rect? caretRect() => editableCaretRect(_field, _text);
+
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null ||
@@ -316,10 +321,16 @@ class _CodeBlockState extends State<CodeBlock> {
       return;
     }
     widget.views.caret.value = null;
-    _focus.requestFocus();
-    _text.selection = TextSelection.collapsed(
-      offset: caret.offset.clamp(0, _text.text.length),
-    );
+    if (focusAfterWait(
+      caret.request,
+      _focus,
+      text: _text,
+      selection: TextSelection.collapsed(
+        offset: caret.offset.clamp(0, _text.text.length),
+      ),
+    )) {
+      revealEditableCaret(_field, _text);
+    }
   }
 
   bool get _editable => _stored != null && widget.views.ready.value;
@@ -406,6 +417,7 @@ class _CodeBlockState extends State<CodeBlock> {
   }
 
   void _openPicker() {
+    final request = widget.views.beginRequest();
     _search.clear();
     setState(
       () => _chosen = math.max(
@@ -414,6 +426,9 @@ class _CodeBlockState extends State<CodeBlock> {
       ),
     );
     _picker.show();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      focusAfterWait(request, _searchFocus);
+    });
   }
 
   void _closePicker() {
@@ -473,7 +488,6 @@ class _CodeBlockState extends State<CodeBlock> {
               key: const Key('language search'),
               controller: _search,
               focusNode: _searchFocus,
-              autofocus: true,
               onChanged: (_) => setState(() => _chosen = 0),
               style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               decoration: InputDecoration(
@@ -608,6 +622,7 @@ class _CodeBlockState extends State<CodeBlock> {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
+                  key: _field,
                   width: math.max(
                     constraints.maxWidth,
                     width + WsMetrics.space2,

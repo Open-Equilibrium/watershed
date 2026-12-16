@@ -69,6 +69,7 @@ pub enum BridgeSectionEditKind {
     Clear,
     Value,
     Indent,
+    Append,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +132,9 @@ impl BridgeSectionEdit {
             BridgeSectionEditKind::Indent => SectionEdit::Indent {
                 at,
                 level: self.level,
+            },
+            BridgeSectionEditKind::Append => SectionEdit::Append {
+                style: self.style.to_core(),
             },
         })
     }

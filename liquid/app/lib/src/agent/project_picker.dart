@@ -10,23 +10,28 @@ import '../theme/icons.dart';
 import 'session_menus.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/workspace_state.dart' show SourcePlatform;
+import '../workspace/workspace_state.dart' show SourcePlatform, WorkspaceState;
 
-Future<bool> pickProject(BuildContext context, SessionState state) async {
+Future<({Object? request})?> pickProject(
+  BuildContext context,
+  SessionState state, {
+  WorkspaceState? workspace,
+}) async {
   final chosen = await showDialog<({bool add, String? root})>(
     context: context,
     barrierColor: context.ws.scrim,
     builder: (_) => _ProjectPicker(state: state),
   );
-  if (chosen == null || !context.mounted) return false;
+  if (chosen == null || !context.mounted) return null;
+  final request = workspace?.beginNavigation();
   var root = chosen.root;
   if (chosen.add) {
     root = await SourcePlatform.pickFolder();
-    if (root == null) return false;
+    if (root == null) return null;
     await state.addProject(root);
   }
   state.chooseStartRoot(root, address: state.startAddress);
-  return true;
+  return (request: request);
 }
 
 class _ProjectPicker extends StatefulWidget {

@@ -46,6 +46,7 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'focus_gate.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -70,6 +71,7 @@ class TableBlock extends StatefulWidget {
     required this.view,
     this.fullPage = false,
     this.row,
+    this.request,
   });
 
   final PageViews views;
@@ -78,6 +80,8 @@ class TableBlock extends StatefulWidget {
   final bool fullPage;
 
   final String? row;
+
+  final Object? request;
 
   @override
   State<TableBlock> createState() => _TableBlockState();
@@ -94,6 +98,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
   String? _formulaTotal;
+  Object? _formulaRequest;
 
   int _revision = 0;
 
@@ -103,6 +108,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   final _down = ScrollController();
 
   final _panel = OverlayPortalController();
+  Object? _panelRequest;
   final _plus = LayerLink();
   final _plusKey = GlobalKey();
   Rect? _panelAt;
@@ -120,6 +126,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     rowCount: () => _rows.count ?? 0,
     fields: () => _database?.fields ?? const [],
     write: _setCell,
+    beginRequest: () => widget.views.beginRequest(),
     reveal: _reveal,
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
@@ -227,7 +234,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     if (!mounted) return;
     int? rowIndex(String id) => _rows.indexWhere((row) => row.id == id);
     _cells
-      ..relocate(rowIndex)
+      ..relocate(rowIndex, _cells.request)
       ..read(rowIndex);
     _rowHandles.read();
     _update(() {});
@@ -245,28 +252,39 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    _nameFocus.requestFocus();
+    focusAfterWait(caret.request, _nameFocus);
   }
 
-  Future<void> _selectRow(String row) async {
+  Future<void> _selectRow(String row, Object request) async {
     await _rows.load(0);
     for (var at = 0; at < (_rows.count ?? 0); at++) {
-      if ((await _rows.load(at))?.id == row) {
-        if (mounted) _cells.tap(at, 0);
+      final found = (await _rows.load(at))?.id == row;
+      if (!mounted || !_state.navigationIsCurrent(request)) return;
+      if (found) {
+        focusAfterWait(
+          request,
+          _cells.cellsFocus,
+          then: () => _cells.select(at, 0),
+        );
         return;
       }
     }
+  }
+
+  void _lookUpRow() {
+    final row = widget.row;
+    final request = widget.request;
+    if (row == null || request == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_selectRow(row, request));
+    });
   }
 
   @override
   void initState() {
     super.initState();
     _rows.addListener(_changed);
-    if (widget.row case final row?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_selectRow(row));
-      });
-    }
+    _lookUpRow();
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
@@ -294,6 +312,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   @override
   void didUpdateWidget(TableBlock old) {
     super.didUpdateWidget(old);
+    if (widget.request != old.request) _lookUpRow();
     if (widget.view.title != old.view.title &&
         !_nameFocus.hasFocus &&
         widget.views.pending(widget.view.id) == 0) {
@@ -367,6 +386,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   late final _fieldMenus = FieldMenus(
     linked: (field) => _linkedFields[field] ?? const [],
+    beginRequest: () => widget.views.beginRequest(),
     fieldOf: (id) =>
         _database?.fields.where((field) => field.id == id).firstOrNull,
     fields: () => _database?.fields ?? const [],
@@ -493,6 +513,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
           plus: _plus,
           anchor: _panelAt,
           onAdd: _addField,
+          request: _panelRequest,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
             child: Column(

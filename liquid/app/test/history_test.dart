@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +149,33 @@ void main() {
     );
   });
 
+  testWidgets('a refused revert that ends after the person picked another '
+      'entry opens no conflict dialog', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries
+      ..add(entry('a2', 'Changed a cell of “Expenses”', page: kit.page))
+      ..add(entry('a1', 'Edited text on “Budget”', page: kit.page));
+    kit.fake.revertOutcome = const BridgeReverted(
+      conflict: true,
+      purged: false,
+      laterAction: 'a2',
+      laterTitle: 'Changed a cell of “Expenses”',
+    );
+    kit.fake.revertGate = Completer<void>();
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+    await tap(tester, find.text('Revert…'));
+    await tap(tester, find.text('Revert'));
+    await tap(
+      tester,
+      inHistory(find.text('Changed a cell of “Expenses”')).first,
+    );
+    kit.fake.revertGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Show the later change'), findsNothing);
+  });
+
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '
       'typing', (tester) async {
     final kit = PageKit();
@@ -229,6 +258,6 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    kit.workspace.history.value = (block: null, name: '');
+    kit.workspace.history.value = (block: null, name: '', request: null);
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -190,6 +191,8 @@ class _AgentShellState extends State<AgentShell> {
       >[];
 
   late final _lifecycle = AppLifecycleListener(
+    onInactive: () => widget.workspace?.personInput(),
+    onHide: () => widget.workspace?.personInput(),
     onExitRequested: () async {
       await widget.state?.dispose();
       await widget.workspace?.drain();
@@ -203,6 +206,8 @@ class _AgentShellState extends State<AgentShell> {
     super.initState();
     widget.workspaces?.shellMounted();
     HardwareKeyboard.instance.addHandler(_liquidTap);
+    HardwareKeyboard.instance.addHandler(_keyDown);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
     for (final other in [
       _powerBar,
       _automations,
@@ -229,6 +234,11 @@ class _AgentShellState extends State<AgentShell> {
     }
     widget.workspace?.open.addListener(_pageOpened);
     widget.workspace?.notify = widget.state?.notify;
+    final askState = widget.state;
+    widget.workspace?.askLiquid = askState == null
+        ? null
+        : (draft) =>
+              unawaited(_chooseThread(askState, builtIn: true, draft: draft));
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
@@ -339,9 +349,12 @@ class _AgentShellState extends State<AgentShell> {
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
+    HardwareKeyboard.instance.removeHandler(_keyDown);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
     _liquidAlone?.cancel();
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
+    widget.workspace?.askLiquid = null;
     _powerBar.dispose();
     _automations.dispose();
     _filePicker.dispose();
@@ -672,7 +685,8 @@ class _AgentShellState extends State<AgentShell> {
     bool builtIn = false,
     String? draft,
   }) async {
-    if (!await pickProject(context, state) || !mounted) return;
+    final pick = await pickProject(context, state, workspace: widget.workspace);
+    if (pick == null || !mounted || !requestApplies(pick.request)) return;
     _showSession();
     _composerFocus.requestFocus();
     await state.newSession(builtIn: builtIn);
@@ -743,7 +757,7 @@ class _AgentShellState extends State<AgentShell> {
     },
     if (widget.workspace != null) ...{
       Command.newPage: _newPage,
-      Command.powerBar: () => _powerBar.value = !_powerBar.value,
+      Command.powerBar: _togglePowerBar,
     },
     Command.settings: _toggleSettings,
   };
@@ -751,6 +765,28 @@ class _AgentShellState extends State<AgentShell> {
   final _powerBar = ValueNotifier(false);
 
   final _automations = ValueNotifier(false);
+
+  Object? _powerBarRequest;
+
+  Object? _automationsRequest;
+
+  void _togglePowerBar() {
+    if (_powerBar.value) {
+      _powerBar.value = false;
+    } else {
+      _showPowerBar();
+    }
+  }
+
+  void _showPowerBar() {
+    _powerBarRequest = widget.workspace?.beginNavigation();
+    _powerBar.value = true;
+  }
+
+  void _showAutomations() {
+    _automationsRequest = widget.workspace?.beginNavigation();
+    _automations.value = true;
+  }
 
   Timer? _liquidAlone;
 
@@ -766,10 +802,21 @@ class _AgentShellState extends State<AgentShell> {
     } else if (event is KeyUpEvent && (_liquidAlone?.isActive ?? false)) {
       _liquidAlone?.cancel();
       if (ModalRoute.of(context)?.isCurrent ?? true) {
-        _powerBar.value = !_powerBar.value;
+        _togglePowerBar();
       }
     }
     return false;
+  }
+
+  bool _keyDown(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      widget.workspace?.personInput();
+    }
+    return false;
+  }
+
+  void _pointer(PointerEvent event) {
+    if (event is PointerDownEvent) widget.workspace?.personInput();
   }
 
   @override
@@ -840,16 +887,18 @@ class _AgentShellState extends State<AgentShell> {
                                 : () => _showPage(AgentPage.workflows),
                             onAutomations: widget.workspace == null
                                 ? null
-                                : () => _automations.value = true,
+                                : _showAutomations,
                             onHistory: widget.workspace == null
                                 ? null
                                 : () => widget.workspace!.history.value = (
                                     block: null,
                                     name: '',
+                                    request: widget.workspace!
+                                        .beginNavigation(),
                                   ),
                             onSearch: widget.workspace == null
                                 ? null
-                                : () => _powerBar.value = true,
+                                : _showPowerBar,
                             onNewSession: _newSession,
                             onNewBuiltInThread: _newBuiltInThread,
                             onShowSession: _showSession,
@@ -900,6 +949,7 @@ class _AgentShellState extends State<AgentShell> {
                                                 state: widget.workspace!,
                                                 table: table,
                                                 row: open?.row,
+                                                request: open?.request,
                                               )
                                             else if (open?.app case final app?)
                                               AppPage(
@@ -1083,10 +1133,11 @@ class _AgentShellState extends State<AgentShell> {
           if (workspace.pageHistory.value case final page?)
             Positioned.fill(
               child: PageHistoryDialog(
-                key: ValueKey(page),
+                key: ValueKey(page.page),
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
-                page: page,
+                page: page.page,
+                request: page.request,
                 onClose: () {
                   workspace.pageHistory.value = null;
                   _focus.requestFocus();
@@ -1097,6 +1148,7 @@ class _AgentShellState extends State<AgentShell> {
             Positioned.fill(
               child: AutomationsDialog(
                 state: workspace,
+                request: _automationsRequest,
                 onClose: () {
                   _automations.value = false;
                   _focus.requestFocus();
@@ -1107,13 +1159,14 @@ class _AgentShellState extends State<AgentShell> {
             Positioned.fill(
               child: PowerBar(
                 state: workspace,
+                request: _powerBarRequest,
                 onClose: () {
                   _powerBar.value = false;
                   _focus.requestFocus();
                 },
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
-                onAutomations: () => _automations.value = true,
+                onAutomations: _showAutomations,
                 agents: [
                   if (widget.state case final state?) ...[
                     (

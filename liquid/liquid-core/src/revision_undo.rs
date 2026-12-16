@@ -177,6 +177,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Recorded, Error> {
         let mut recorded = Recorded::default();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
+        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         for (document, hashes) in steps {
             let doc = self.doc(&document)?;
             let (Some(&newest), Some(&oldest)) = (hashes.first(), hashes.last()) else {
@@ -236,6 +237,7 @@ impl<S: Store> Workspace<S> {
                 for block in section::migrate_page(&mut fork)? {
                     sections.push((page.clone(), block));
                 }
+                crate::workspace_table::adopt_views(&mut fork, &tables)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             doc.merge(&mut fork)?;

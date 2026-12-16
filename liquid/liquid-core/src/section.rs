@@ -4,7 +4,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Va
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::model::{self, BLOCKS, STYLE, TEXT};
+use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
@@ -119,6 +119,9 @@ pub enum SectionEdit {
     Indent {
         at: usize,
         level: u8,
+    },
+    Append {
+        style: TextStyle,
     },
 }
 
@@ -362,6 +365,10 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
             doc.put(&found, INDENT, u64::from(*level))?;
         }
+        SectionEdit::Append { style } => {
+            let end = doc.length(text);
+            start(doc, text, end, *style)?;
+        }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
             doc.put(&found, STYLE, model::style_name(*style)?)?;
@@ -487,15 +494,119 @@ pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool,
     Ok(true)
 }
 
+struct LegacyParagraph {
+    style: TextStyle,
+    text: String,
+    marks: Vec<(String, ScalarValue, usize, usize)>,
+}
+
+fn legacy_text_block(doc: &AutoCommit, block: &str) -> bool {
+    model::live(doc, BLOCKS, block)
+        .is_some_and(|entry| model::string(doc, &entry, KIND).as_deref() == Some("text"))
+}
+
+fn legacy_text_runs(doc: &AutoCommit) -> Vec<Vec<(String, String)>> {
+    let mut runs: Vec<Vec<(String, String)>> = Vec::new();
+    let mut open = false;
+    for view in model::sorted(doc, VIEWS) {
+        match view
+            .get(BLOCK)
+            .filter(|block| legacy_text_block(doc, block))
+        {
+            Some(block) => {
+                match runs.last_mut().filter(|_| open) {
+                    Some(run) => run.push((view.id.clone(), block.to_owned())),
+                    None => runs.push(vec![(view.id.clone(), block.to_owned())]),
+                }
+                open = true;
+            }
+            None => open = false,
+        }
+    }
+    runs
+}
+
+fn read_legacy_paragraph(doc: &AutoCommit, block: &str) -> Result<LegacyParagraph, Error> {
+    let entry = model::live(doc, BLOCKS, block).ok_or(Error::NotFound)?;
+    let style = model::style(model::string(doc, &entry, STYLE).as_deref());
+    let Some(text) = model::child(doc, &entry, TEXT) else {
+        return Ok(LegacyParagraph {
+            style,
+            text: String::new(),
+            marks: Vec::new(),
+        });
+    };
+    let marks = doc
+        .marks(&text)?
+        .iter()
+        .map(|found| {
+            (
+                found.name().to_owned(),
+                found.value().clone(),
+                found.start,
+                found.end,
+            )
+        })
+        .collect();
+    Ok(LegacyParagraph {
+        style,
+        text: doc.text(&text)?,
+        marks,
+    })
+}
+
+fn adopt_legacy_text(doc: &mut AutoCommit, run: &[(String, String)]) -> Result<BlockId, Error> {
+    let paragraphs = run
+        .iter()
+        .map(|(_, block)| read_legacy_paragraph(doc, block))
+        .collect::<Result<Vec<_>, _>>()?;
+    for (view, block) in &run[1..] {
+        let shown = model::live(doc, VIEWS, view).ok_or(Error::NotFound)?;
+        model::mark_deleted(doc, &shown)?;
+        let entry = model::live(doc, BLOCKS, block).ok_or(Error::NotFound)?;
+        model::mark_deleted(doc, &entry)?;
+    }
+    let first = &run[0].1;
+    let entry = model::live(doc, BLOCKS, first).ok_or(Error::NotFound)?;
+    doc.put(&entry, KIND, "section")?;
+    doc.delete(&entry, STYLE)?;
+    let content = doc.put_object(&entry, TEXT, ObjType::Text)?;
+    let mut marks = Vec::new();
+    for paragraph in paragraphs {
+        let end = doc.length(&content);
+        start(doc, &content, end, paragraph.style)?;
+        let base = end + 1;
+        doc.splice_text(&content, base, 0, &paragraph.text)?;
+        for (name, value, from, to) in paragraph.marks {
+            marks.push((name, value, base + from, base + to));
+        }
+    }
+    for (name, value, from, to) in marks {
+        let mode = expand(&name);
+        doc.mark(&content, Mark::new(name, value, from, to), mode)?;
+    }
+    Ok(BlockId::stored(first))
+}
+
+pub(crate) fn absorbed_blocks(doc: &AutoCommit) -> Vec<BlockId> {
+    legacy_text_runs(doc)
+        .iter()
+        .flat_map(|run| run.iter().skip(1).map(|(_, block)| BlockId::stored(block)))
+        .collect()
+}
+
 pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> {
+    let mut migrated = Vec::new();
+    for run in legacy_text_runs(doc) {
+        migrated.push(adopt_legacy_text(doc, &run)?);
+    }
     let Some(blocks) = model::child(doc, &ROOT, BLOCKS) else {
-        return Ok(Vec::new());
+        return Ok(migrated);
     };
     let ids: Vec<String> = doc
         .map_range(&blocks, ..)
         .map(|item| item.key.to_string())
         .collect();
-    let mut migrated = Vec::new();
     for id in ids {
         if let Some(text) = model::section_object(doc, &id)
             && migrate_values(doc, &text)?

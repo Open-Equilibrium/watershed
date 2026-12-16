@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'focus_gate.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -118,8 +120,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
     });
     widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
+      final request = widget.open.request;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _titleFocus.requestFocus();
+        if (mounted) focusAfterWait(request, _titleFocus);
       });
     }
   }
@@ -141,20 +144,85 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   Future<void> _seek() async {
-    if (_views.caret.value?.view case final view?) await _scrollTo(view);
+    final caret = _views.caret.value;
+    if (caret == null) return;
+    final request = caret.request;
+    bool live() => request != null && _views.isCurrent(request);
+    var settled = 0;
+    for (var tries = 0; tries < 100 && settled < 3; tries++) {
+      final shown = await _scrollTo(caret.view, live);
+      if (shown == null || !shown.mounted || !live()) return;
+      if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !live()) return;
+      settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
+    }
   }
 
-  Future<BuildContext?> _scrollTo(String view) async {
+  Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
     for (var tries = 0; tries < 50; tries++) {
       final count = _views.count ?? 0;
-      if (!mounted || !_scroll.hasClients || count == 0) return null;
-      if (_views.keyFor(view).currentContext case final shown?) return shown;
+      if (!mounted ||
+          !_scroll.hasClients ||
+          count == 0 ||
+          (live != null && !live())) {
+        return null;
+      }
+      if (_views.keyFor(view).currentContext case final shown?
+          when shown.mounted && _laidOut(shown)) {
+        return shown;
+      }
       final index = _views.indexOf(view);
       if (index == null) return null;
-      _scroll.jumpTo(_scroll.position.maxScrollExtent * index / count);
+      _scroll.jumpTo(_offsetOf(view, index, count));
       await WidgetsBinding.instance.endOfFrame;
     }
     return null;
+  }
+
+  bool _laidOut(BuildContext context) => switch (context.findRenderObject()) {
+    RenderBox box when box.attached && box.hasSize =>
+      box.localToGlobal(Offset.zero).isFinite,
+    _ => false,
+  };
+
+  bool _inView(BuildContext context, String view) {
+    final box = context.findRenderObject();
+    final scroll = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (box is! RenderBox || scroll == null) return false;
+    if (!box.attached || !box.hasSize || !scroll.attached || !scroll.hasSize) {
+      return false;
+    }
+    final shown = _shownRect(box, view);
+    final bounds = scroll.localToGlobal(Offset.zero) & scroll.size;
+    return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
+  }
+
+  Rect _shownRect(RenderBox box, String view) =>
+      _views.caretRectOf(view) ?? (box.localToGlobal(Offset.zero) & box.size);
+
+  void _showCaret(BuildContext context, String view) {
+    final box = context.findRenderObject()! as RenderBox;
+    final shown = _shownRect(box, view);
+    final local = box.globalToLocal(shown.topLeft) & shown.size;
+    final offset = RenderAbstractViewport.of(box)
+        .getOffsetToReveal(box, 0.3, rect: local)
+        .offset;
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      math.min(
+        math.max(offset, position.minScrollExtent),
+        position.maxScrollExtent,
+      ),
+    );
+  }
+
+  double _offsetOf(String view, int index, int count) {
+    final extent = _scroll.position.maxScrollExtent;
+    return switch (_views.tileTops[view]) {
+      final top? => math.min(top, extent),
+      null => _views.measuredTop(index) ?? extent * index / count,
+    };
   }
 
   @override
@@ -188,6 +256,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
   }
 
+  Future<void>? _leaving;
+
   void _titleChanged() {
     final title = _page?.title ?? '';
     if (_titleFocus.hasFocus && _title.composing) return;
@@ -208,10 +278,20 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey != LogicalKeyboardKey.arrowDown) {
       return KeyEventResult.ignored;
     }
+    if (_leaving != null && event.logicalKey == LogicalKeyboardKey.enter) {
+      return KeyEventResult.handled;
+    }
     if (_views.textFrom(0, 1) case final first?) {
-      _views.caret.value = Caret(first.id, 0);
-    } else if (_views.count == 0) {
-      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
+      _views.moveCaret(Caret(first.id, 0));
+    } else if ((_views.count ?? 0) == 0) {
+      _tailTapped();
+    } else {
+      final leaving = _leaving = _views.caretAfter(-1, sectionFirst: true);
+      unawaited(
+        leaving.whenComplete(() {
+          if (identical(_leaving, leaving)) _leaving = null;
+        }),
+      );
     }
     return KeyEventResult.handled;
   }
@@ -219,7 +299,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
-      _firstLine.currentState?.editor?.place((para: 0, offset: 0));
+      final request = _views.beginRequest();
+      final editor = _firstLine.currentState?.editor;
+      if (editor != null) {
+        focusAfterWait(
+          request,
+          editor.focus,
+          then: () => editor.place((para: 0, offset: 0)),
+        );
+      }
     } else {
       unawaited(_views.caretAfter(count - 1));
     }
@@ -236,9 +324,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
           if (board != null)
             Positioned.fill(
               child: DrawingFullScreen(
-                key: ValueKey('full ${board.id}'),
+                key: ValueKey('full ${board.view.id}'),
                 views: _views,
-                view: board,
+                view: board.view,
+                request: board.request,
               ),
             ),
         ],
@@ -357,6 +446,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
             ),
             BridgeBlockKind.code => CodeBlock(
+              key: _views.keyFor(view.id),
               views: _views,
               view: view,
               index: index,
@@ -375,13 +465,17 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
             ),
             BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-            BridgeBlockKind.math => MathBlock(views: _views, view: view),
+            BridgeBlockKind.math => MathBlock(
+              key: _views.keyFor(view.id),
+              views: _views,
+              view: view,
+            ),
             BridgeBlockKind.app => AppBlock(
               views: _views,
               view: view,
               agents: widget.agents,
             ),
-            _ => const BlockPlaceholder(),
+            _ => BlockPlaceholder(kind: view.kindName),
           },
           wide: wide,
           flow: flow,
@@ -509,7 +603,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 : _Breadcrumb(
                     state: widget.state,
                     open: widget.open,
-                    onArrange: () => _views.arranging.value = true,
+                    onArrange: _views.startArranging,
                   ),
           ),
         if (_review case final review?) ReviewBanner(review: review),
@@ -654,16 +748,23 @@ class _WorkspacePageState extends State<WorkspacePage> {
               ],
             ),
           ),
-          if (!(_views.arranged || _views.arranging.value))
-            SliverFillRemaining(
-              hasScrollBody: false,
+          SliverLayoutBuilder(
+            builder: (context, constraints) => SliverToBoxAdapter(
               child: GestureDetector(
                 key: const Key('page-tail'),
                 behavior: HitTestBehavior.opaque,
-                onTap: _tailTapped,
-                child: const SizedBox.expand(),
+                onTap: _views.arranging.value ? null : _tailTapped,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: math.max(
+                    constraints.viewportMainAxisExtent -
+                        constraints.precedingScrollExtent,
+                    WsMetrics.lhProse,
+                  ),
+                ),
               ),
             ),
+          ),
         ],
       ),
     ),
@@ -906,7 +1007,10 @@ class _Breadcrumb extends StatelessWidget {
               LiquidIconButton(
                 icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                onPressed: () => state.pageHistory.value = open.page,
+                onPressed: () => state.pageHistory.value = (
+                  page: open.page,
+                  request: state.beginNavigation(),
+                ),
               ),
               InkWell(
                 key: const Key('arrange'),

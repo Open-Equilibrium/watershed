@@ -8,8 +8,9 @@ use crate::model;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
-use crate::workspace::Workspace;
-use crate::{BlockId, BlockKind, Changed, Document, Error, PageId};
+use crate::workspace::{Workspace, Written};
+use crate::workspace_index::unindexed;
+use crate::{BlockId, BlockKind, Changed, Document, Error, Found, PageId};
 
 const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
@@ -233,36 +234,77 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
-        let mut writes = Vec::new();
-        let mut registry_changed = false;
-        let mut complete = true;
+        let mut pages = Vec::new();
         for area in self.areas()? {
             for page in self.pages(&area.id)? {
-                let Ok(doc) = self.page_doc(&page.id) else {
-                    complete = false;
-                    continue;
-                };
-                let migrated = section::migrate_page(doc)?;
-                if !migrated.is_empty() {
-                    writes.push(Write::Replace {
-                        document: Document::Page(page.id.clone()),
-                        snapshot: doc.save(),
-                    });
-                }
-                for block in &migrated {
-                    registry_changed |= self.register_section(&page.id, block)?;
-                }
-                self.close_page(&page.id);
+                pages.push(page.id);
             }
         }
-        if registry_changed {
+        let tables = self.migrate_each(&pages, Self::migrate_tables);
+        let sections = self.migrate_each(&pages, Self::migrate_sections);
+        Ok(tables && sections)
+    }
+
+    fn migrate_each(
+        &mut self,
+        pages: &[PageId],
+        pass: fn(&mut Self, &PageId) -> Result<(), Error>,
+    ) -> bool {
+        let mut complete = true;
+        for page in pages {
+            if self.page_doc(page).is_err() {
+                complete = false;
+                continue;
+            }
+            if pass(self, page).is_err() {
+                self.docs.clear();
+                complete = false;
+            }
+            self.close_page(page);
+        }
+        complete
+    }
+
+    fn migrate_tables(&mut self, page: &PageId) -> Result<(), Error> {
+        let written = self.migrate_database_blocks(page)?;
+        if written.new.is_empty() {
+            return Ok(());
+        }
+        self.write_migrated(written.also(vec![Document::Page(page.clone()), Document::Workspace]))
+    }
+
+    fn migrate_sections(&mut self, page: &PageId) -> Result<(), Error> {
+        let absorbed = section::absorbed_blocks(self.page_doc(page)?);
+        let migrated = section::migrate_page(self.page_doc(page)?)?;
+        if migrated.is_empty() {
+            return Ok(());
+        }
+        for block in &migrated {
+            self.register_section(page, block)?;
+        }
+        self.write_migrated(
+            Written::default().also(vec![Document::Page(page.clone()), Document::Workspace]),
+        )?;
+        let mut removed = Vec::new();
+        for block in &absorbed {
+            removed.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
+        }
+        self.store.index(&removed, None)
+    }
+
+    fn write_migrated(&mut self, written: Written) -> Result<(), Error> {
+        let mut writes = Vec::new();
+        for (document, mut doc) in written.new {
             writes.push(Write::Replace {
-                document: Document::Workspace,
-                snapshot: self.doc(&Document::Workspace)?.save(),
+                document,
+                snapshot: doc.save(),
             });
         }
-        self.store.migrate(&writes)?;
-        Ok(complete)
+        for document in written.touched {
+            let snapshot = self.doc(&document)?.save();
+            writes.push(Write::Replace { document, snapshot });
+        }
+        self.store.migrate(&writes)
     }
 
     pub(crate) fn refresh_section_values(

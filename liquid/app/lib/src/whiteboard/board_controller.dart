@@ -16,7 +16,17 @@ import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool { lasso, pen, highlighter, eraser, shape, text, note, hand, selectText }
+enum BoardTool {
+  lasso,
+  pen,
+  highlighter,
+  eraser,
+  shape,
+  text,
+  note,
+  hand,
+  selectText,
+}
 
 enum ShapeKind { snap, rectangle, ellipse, line, arrow }
 
@@ -259,7 +269,9 @@ class BoardController extends ChangeNotifier {
       }
       final board = answer.drawing;
       if (board == null) {
-        if (views.fullBoard.value?.id == view.id) views.fullBoard.value = null;
+        if (views.fullBoard.value?.view.id == view.id) {
+          views.fullBoard.value = null;
+        }
         return;
       }
       elements = settled([

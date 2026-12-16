@@ -8,6 +8,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'focus_gate.dart';
 import 'table_cells.dart';
 
 int nextColor(BridgeField field) =>
@@ -27,6 +28,7 @@ class SelectPicker extends StatefulWidget {
     required this.onCreate,
     required this.onClose,
     required this.onTab,
+    this.request,
     this.onKeys,
   });
 
@@ -39,6 +41,7 @@ class SelectPicker extends StatefulWidget {
 
   final ValueChanged<bool> onTab;
 
+  final Object? request;
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
 
   static const _filterHeight = 34.0;
@@ -65,7 +68,7 @@ class _SelectPickerState extends State<SelectPicker> {
     _text.addListener(_filtered);
     widget.onKeys?.call((event) => _key(_focus, event));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(widget.request, _focus);
     });
   }
 
@@ -262,6 +265,7 @@ class DatePicker extends StatefulWidget {
     required this.onClear,
     required this.onClose,
     required this.onTab,
+    this.request,
     this.onKeys,
   });
 
@@ -275,6 +279,7 @@ class DatePicker extends StatefulWidget {
 
   final ValueChanged<bool> onTab;
 
+  final Object? request;
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
 
   static const _fieldHeight = 30.0;
@@ -320,7 +325,7 @@ class _DatePickerState extends State<DatePicker> {
     _text.addListener(_typed);
     widget.onKeys?.call((event) => _key(_focus, event));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted) focusAfterWait(widget.request, _focus);
     });
   }
 

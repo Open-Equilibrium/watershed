@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'fake_backend.dart';
 import 'page_kit.dart';
@@ -26,6 +27,7 @@ void main() {
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
     List<BridgeAgent>? agents,
+    String title = 'Habits',
   }) async {
     final kit = PageKit();
     final host = FakeAgentHost()
@@ -44,9 +46,9 @@ void main() {
       before: () {
         kit.fake.areas.add(const BridgeArea(id: 'a1', name: 'Home'));
         kit.fake.pages['a1'] = [
-          const BridgePage(
+          BridgePage(
             id: 'p1',
-            title: 'Habits',
+            title: title,
             icon: '',
             template: false,
             protected: false,
@@ -360,5 +362,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(kit.workspace.open.value?.page, 'p1');
+  });
+
+  testWidgets('New App… in the App picker starts a Liquid AI thread with the '
+      'Page linked and the draft unsent', (tester) async {
+    final (kit, session, _) = await show(tester);
+    await ask(tester, kit, '/app');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('new app')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project no project')));
+    await tester.pumpAndSettle();
+
+    expect(session.nextBuiltIn.value, isTrue);
+    expect(
+      composerText(tester),
+      '[Habits](liquid://page/p1) Build an App here: ',
+    );
+  });
+
+  testWidgets(
+    'New App… for a Page whose title is only brackets labels the link '
+    'with the untitled name',
+    (tester) async {
+      final (kit, _, _) = await show(tester, title: '[]');
+      await ask(tester, kit, '/app');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('new app')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('project no project')));
+      await tester.pumpAndSettle();
+
+      expect(
+        composerText(tester),
+        '[$untitled](liquid://page/p1) Build an App here: ',
+      );
+    },
+  );
+
+  testWidgets('⏎ on a search that matches Apps adds the first matching App, '
+      'not New App…', (tester) async {
+    final (kit, session, _) = await show(tester);
+    kit.fake.apps.addAll(const [
+      BridgeAppEntry(id: 'app-notes', page: 'p1', name: 'Notes'),
+      BridgeAppEntry(id: 'app-notebook', page: 'p1', name: 'Notebook'),
+    ]);
+    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    await ask(tester, kit, '/app');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('app search')), 'note');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(session.nextBuiltIn.value, isFalse);
+    expect(
+      kit.applied(BridgeMutationKind.addAppView).single.block,
+      'app-notes',
+    );
   });
 }

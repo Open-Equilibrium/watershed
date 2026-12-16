@@ -202,6 +202,20 @@ fn the_search_index_is_kept_in_the_encrypted_replica() {
     );
 }
 
+#[test]
+fn the_text_entries_name_each_indexed_block_with_its_page() {
+    let scratch = Scratch::new("text-entries");
+    let (workspace, page, block) = lisbon(&scratch.db());
+    let mut store = workspace.into_store();
+    let entries = store.text_entries().unwrap();
+    assert!(
+        entries.iter().any(|(id, entry_page)| {
+            id.split('#').next() == Some(block.as_str()) && entry_page.as_ref() == Some(&page)
+        }),
+        "{entries:?}"
+    );
+}
+
 fn keyed(path: &Path) -> rusqlite::Connection {
     let connection = rusqlite::Connection::open(path).unwrap();
     let hex: String = KEY.iter().map(|byte| format!("{byte:02x}")).collect();

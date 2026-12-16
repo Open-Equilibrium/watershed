@@ -18,6 +18,7 @@ class SlashCommand {
     this.description,
     this.layout = BridgeLayout.table,
     this.template,
+    this.formula = false,
   });
 
   final String? template;
@@ -29,6 +30,8 @@ class SlashCommand {
   final BridgeTextStyle? style;
 
   final BridgeBlockKind? block;
+
+  final bool formula;
 
   final String? description;
 
@@ -129,6 +132,12 @@ const slashCommands = [
     LucideIcons.calculator,
     block: BridgeBlockKind.calculation,
     description: 'Labeled values, from one line to a report',
+  ),
+  SlashCommand(
+    'Inline calculation',
+    LucideIcons.functionSquare,
+    formula: true,
+    description: 'A value computed inside the text',
   ),
   SlashCommand(
     'Whiteboard',

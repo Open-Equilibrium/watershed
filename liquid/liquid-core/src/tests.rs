@@ -6,7 +6,7 @@ use crate::{
     Commit, Created, Document, Error, FieldKind, Found, Layout, MemoryStore, Mutation, Origin,
     PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
 };
-use crate::{Allows, Grant, RoleId, RoleSetup, Sensitive, Target, Template};
+use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
@@ -205,6 +205,10 @@ impl Store for Flaky {
             return Err(Error::Storage("index unreadable".into()));
         }
         self.inner.indexed(found, id)
+    }
+
+    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.text_entries()
     }
 
     fn search(
@@ -694,6 +698,1409 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     assert!(workspace.link_dependents(&places).unwrap().is_empty());
     workspace.migrate_links().unwrap();
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
+}
+
+fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    add_heading_and_paragraph(&mut doc);
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store.chunks(&Document::Area(area)).unwrap().concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+    (legacy, page)
+}
+
+fn add_heading_and_paragraph(doc: &mut AutoCommit) {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::{ObjType, ScalarValue};
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
+
+    for (block, style, text, sort) in [
+        ("old-heading", "heading1", "Hello", "a0"),
+        ("old-paragraph", "paragraph", "World", "a1"),
+    ] {
+        let entry = model::insert(doc, BLOCKS, block, &[(KIND, "text"), (STYLE, style)]).unwrap();
+        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
+        doc.splice_text(&content, 0, 0, text).unwrap();
+        if block == "old-heading" {
+            doc.mark(
+                &content,
+                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 2),
+                ExpandMark::None,
+            )
+            .unwrap();
+        }
+        model::insert(
+            doc,
+            VIEWS,
+            &format!("{block}-view"),
+            &[(BLOCK, block), (SORT, sort)],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn adjacent_text_blocks_from_before_sections_open_as_one_section_keeping_style_and_marks() {
+    use crate::{Paragraph, TextMark, TextStyle};
+
+    let (legacy, page) = legacy_heading_and_paragraph();
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1, "one Section replaces both text Blocks");
+    assert_eq!(views[0].kind, BlockKind::Section);
+    let paragraphs: Vec<Paragraph> = opened.section(&page, &views[0].block).unwrap().unwrap();
+    let texts: Vec<String> = paragraphs.iter().map(Paragraph::text).collect();
+    assert_eq!(texts, ["Hello", "World"]);
+    assert_eq!(paragraphs[0].style, TextStyle::Heading(1));
+    assert_eq!(paragraphs[1].style, TextStyle::Paragraph);
+    assert_eq!(paragraphs[0].runs[0].text, "He");
+    assert_eq!(paragraphs[0].runs[0].marks, [TextMark::Bold]);
+}
+
+#[test]
+fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_removed() {
+    use crate::{IndexEntry, IndexWrite, SectionEdit, block_of};
+
+    let (mut legacy, page) = legacy_heading_and_paragraph();
+    let indexed = |text: &str| IndexEntry {
+        page: Some(page.clone()),
+        text: text.into(),
+    };
+    legacy
+        .index(
+            &[
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-heading#0".into(),
+                    entry: Some(indexed("Hello")),
+                },
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-paragraph#0".into(),
+                    entry: Some(indexed("World")),
+                },
+            ],
+            Some(0),
+        )
+        .unwrap();
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    let hits: Vec<String> = opened
+        .search("world", Found::Text, 10)
+        .unwrap()
+        .iter()
+        .map(|hit| block_of(&hit.id).to_owned())
+        .collect();
+    assert_eq!(hits, [section.as_str()]);
+
+    apply(
+        &mut opened,
+        Mutation::EditSection {
+            page: page.clone(),
+            block: section,
+            edits: vec![SectionEdit::Splice {
+                at: 7,
+                delete: 5,
+                insert: String::new(),
+            }],
+        },
+    )
+    .unwrap();
+    assert!(opened.search("world", Found::Text, 10).unwrap().is_empty());
+}
+
+#[test]
+fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_next_open() {
+    use crate::{IndexEntry, IndexWrite, block_of};
+
+    fn words_found(workspace: &mut Workspace<Flaky>) -> Vec<String> {
+        workspace
+            .search("world", Found::Text, 10)
+            .unwrap()
+            .iter()
+            .map(|hit| block_of(&hit.id).to_owned())
+            .collect()
+    }
+
+    let (mut legacy, page) = legacy_heading_and_paragraph();
+    let indexed = |text: &str| IndexEntry {
+        page: Some(page.clone()),
+        text: text.into(),
+    };
+    legacy
+        .index(
+            &[
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-heading#0".into(),
+                    entry: Some(indexed("Hello")),
+                },
+                IndexWrite {
+                    found: Found::Text,
+                    id: "old-paragraph#0".into(),
+                    entry: Some(indexed("World")),
+                },
+            ],
+            Some(0),
+        )
+        .unwrap();
+
+    let mut interrupted = Workspace::open(Flaky {
+        inner: legacy,
+        index_failing: true,
+        ..Flaky::default()
+    })
+    .unwrap();
+    assert_eq!(
+        words_found(&mut interrupted),
+        ["old-paragraph"],
+        "the interrupted open left the absorbed entry behind"
+    );
+
+    let mut store = interrupted.into_store();
+    store.index_failing = false;
+    let mut opened = Workspace::open(store).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    assert_eq!(
+        words_found(&mut opened),
+        [section.as_str()],
+        "the next open finds only the Section that absorbed those Blocks"
+    );
+}
+
+#[test]
+fn a_page_whose_database_cannot_migrate_does_not_keep_another_pages_absorbed_search_entries() {
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, VIEWS};
+    use crate::{IndexEntry, IndexWrite, block_of};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, broken_page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    add_heading_and_paragraph(&mut doc);
+    let mut broken = legacy_page(&mut store, &broken_page);
+    model::insert(&mut broken, BLOCKS, "broken", &[(KIND, "database")]).unwrap();
+    model::insert(
+        &mut broken,
+        VIEWS,
+        "broken-view",
+        &[(BLOCK, "broken"), (SORT, "a0")],
+    )
+    .unwrap();
+    let mut legacy = legacy_store(store, vec![(page.clone(), doc), (broken_page, broken)]);
+    legacy
+        .index(
+            &[IndexWrite {
+                found: Found::Text,
+                id: "old-paragraph#0".into(),
+                entry: Some(IndexEntry {
+                    page: Some(page.clone()),
+                    text: "World".into(),
+                }),
+            }],
+            Some(0),
+        )
+        .unwrap();
+
+    let interrupted = Workspace::open(Flaky {
+        inner: legacy,
+        index_failing: true,
+        ..Flaky::default()
+    })
+    .unwrap();
+    let mut store = interrupted.into_store();
+    store.index_failing = false;
+    let mut opened = Workspace::open(store).unwrap();
+    let section = opened.views(&page, 0, 10).unwrap()[0].block.clone();
+    let found: Vec<String> = opened
+        .search("world", Found::Text, 10)
+        .unwrap()
+        .iter()
+        .map(|hit| block_of(&hit.id).to_owned())
+        .collect();
+    assert_eq!(
+        found,
+        [section.as_str()],
+        "the absorbed entry survived a reopen while another Page could not migrate"
+    );
+}
+
+#[test]
+fn a_fully_bold_legacy_block_does_not_spread_its_bold_into_the_next_paragraph() {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::{ObjType, ScalarValue};
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, STYLE, TEXT, VIEWS};
+    use crate::{Paragraph, TextMark};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    for (block, text, bold, sort) in [
+        ("old-bold", "Hello", true, "a0"),
+        ("old-plain", "World", false, "a1"),
+    ] {
+        let entry = model::insert(
+            &mut doc,
+            BLOCKS,
+            block,
+            &[(KIND, "text"), (STYLE, "paragraph")],
+        )
+        .unwrap();
+        let content = doc.put_object(&entry, TEXT, ObjType::Text).unwrap();
+        doc.splice_text(&content, 0, 0, text).unwrap();
+        if bold {
+            doc.mark(
+                &content,
+                Mark::new("bold".to_owned(), ScalarValue::Boolean(true), 0, 5),
+                ExpandMark::None,
+            )
+            .unwrap();
+        }
+        model::insert(
+            &mut doc,
+            VIEWS,
+            &format!("{block}-view"),
+            &[(BLOCK, block), (SORT, sort)],
+        )
+        .unwrap();
+    }
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1, "one Section replaces both text Blocks");
+    let paragraphs: Vec<Paragraph> = opened.section(&page, &views[0].block).unwrap().unwrap();
+    let runs: Vec<Vec<(String, Vec<TextMark>)>> = paragraphs
+        .iter()
+        .map(|paragraph| {
+            paragraph
+                .runs
+                .iter()
+                .map(|run| (run.text.clone(), run.marks.clone()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            vec![("Hello".to_owned(), vec![TextMark::Bold])],
+            vec![("World".to_owned(), Vec::new())],
+        ]
+    );
+}
+
+#[test]
+fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
+    use automerge::ActorId;
+
+    use crate::model::{self, BLOCK, BLOCKS, NAME, SORT, VIEWS};
+    use crate::{Cell, GroupUnit, RowQuery};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(table) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(city) = created(
+        &mut source,
+        Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "City".into(),
+            kind: FieldKind::Text,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let cells = vec![(city.clone(), Cell::Text("Lisbon".into()))];
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells,
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+    let table_doc = model::load(
+        &source
+            .chunks(&Document::Table(table.clone()))
+            .unwrap()
+            .concat(),
+        &ActorId::random(),
+    )
+    .unwrap();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &ActorId::random(),
+    )
+    .unwrap();
+    let old = BlockId::stored("old-trips");
+    crate::database::copy(&table_doc, &table, &mut doc, &old).unwrap();
+    let entry = model::live(&doc, BLOCKS, old.as_str()).unwrap();
+    doc.put(&entry, NAME, "Trips").unwrap();
+    model::insert(
+        &mut doc,
+        VIEWS,
+        "old-trips-view",
+        &[(BLOCK, old.as_str()), (SORT, "a0")],
+    )
+    .unwrap();
+    let legacy = MemoryStore::holding(vec![
+        (
+            Document::Workspace,
+            store.chunks(&Document::Workspace).unwrap().concat(),
+        ),
+        (
+            Document::Area(area.clone()),
+            store.chunks(&Document::Area(area)).unwrap().concat(),
+        ),
+        (Document::Page(page.clone()), doc.save()),
+    ]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let tables = opened.tables().unwrap();
+    assert_eq!(tables.len(), 1, "the Block becomes one Table");
+    assert_eq!(tables[0].name, "Trips");
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].kind, BlockKind::Database);
+    assert_eq!(views[0].block, tables[0].id);
+    let query = RowQuery {
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: GroupUnit::default(),
+        within: None,
+        start: 0,
+        limit: 10,
+        search: None,
+        totals: Vec::new(),
+    };
+    let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells, vec![(city, Cell::Text("Lisbon".into()))]);
+}
+
+fn legacy_page(store: &mut MemoryStore, page: &PageId) -> AutoCommit {
+    crate::model::load(
+        &store
+            .chunks(&Document::Page(page.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap()
+}
+
+fn legacy_store(mut store: MemoryStore, pages: Vec<(PageId, AutoCommit)>) -> MemoryStore {
+    let writes: Vec<crate::Write> = pages
+        .into_iter()
+        .map(|(page, mut doc)| crate::Write::Replace {
+            document: Document::Page(page),
+            snapshot: doc.save(),
+        })
+        .collect();
+    store.migrate(&writes).unwrap();
+    store.index(&[], Some(0)).unwrap();
+    store
+}
+
+fn copy_database(
+    source: &mut MemoryStore,
+    table: &BlockId,
+    name: &str,
+    page: &mut AutoCommit,
+    view: &str,
+    sort: &str,
+) {
+    use crate::model::{self, BLOCK, BLOCKS, NAME, SORT, VIEWS};
+
+    let table_doc = model::load(
+        &source
+            .chunks(&Document::Table(table.clone()))
+            .unwrap()
+            .concat(),
+        &automerge::ActorId::random(),
+    )
+    .unwrap();
+    crate::database::copy(&table_doc, table, page, table).unwrap();
+    let entry = model::live(page, BLOCKS, table.as_str()).unwrap();
+    page.put(&entry, NAME, name).unwrap();
+    model::insert(page, VIEWS, view, &[(BLOCK, table.as_str()), (SORT, sort)]).unwrap();
+}
+
+#[test]
+fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_migrate() {
+    use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, VIEWS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Table(places) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, broken_page) = new_page(&mut workspace);
+    let (_, other_page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut broken = legacy_page(&mut store, &broken_page);
+    copy_database(
+        &mut source,
+        &trips,
+        "Trips",
+        &mut broken,
+        "trips-view",
+        "a0",
+    );
+    model::insert(&mut broken, BLOCKS, "broken", &[(KIND, "database")]).unwrap();
+    model::insert(
+        &mut broken,
+        VIEWS,
+        "broken-view",
+        &[(BLOCK, "broken"), (SORT, "a1")],
+    )
+    .unwrap();
+    let mut other = legacy_page(&mut store, &other_page);
+    copy_database(
+        &mut source,
+        &places,
+        "Places",
+        &mut other,
+        "places-view",
+        "a0",
+    );
+    let legacy = legacy_store(
+        store,
+        vec![(broken_page.clone(), broken), (other_page, other)],
+    );
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let names = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
+        workspace
+            .tables()
+            .unwrap()
+            .into_iter()
+            .map(|table| table.name)
+            .collect()
+    };
+    assert_eq!(names(&mut opened), ["Places"]);
+    let area = opened.areas().unwrap()[0].id.clone();
+    created(
+        &mut opened,
+        Mutation::CreateTable {
+            area,
+            name: "Later".into(),
+        },
+    );
+    assert_eq!(names(&mut opened), ["Places", "Later"]);
+}
+
+#[test]
+fn two_views_of_one_legacy_database_migrate_to_one_table_that_both_show() {
+    use crate::Cell;
+    use crate::model::{self, BLOCK, SORT, VIEWS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(city) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "City".into(),
+            kind: FieldKind::Text,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+            cells: vec![(city.clone(), Cell::Text("Lisbon".into()))],
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut legacy_doc = legacy_page(&mut store, &page);
+    copy_database(
+        &mut source,
+        &trips,
+        "Trips",
+        &mut legacy_doc,
+        "first-view",
+        "a0",
+    );
+    model::insert(
+        &mut legacy_doc,
+        VIEWS,
+        "second-view",
+        &[(BLOCK, trips.as_str()), (SORT, "a1")],
+    )
+    .unwrap();
+    let legacy = legacy_store(store, vec![(page.clone(), legacy_doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let tables = opened.tables().unwrap();
+    assert_eq!(tables.len(), 1, "both views share one migrated Table");
+    assert_eq!(tables[0].id, trips);
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 2);
+    for view in &views {
+        assert_eq!(view.kind, BlockKind::Database);
+        assert_eq!(view.block, trips);
+    }
+    let rows = opened.rows(&trips, &row_query()).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells, vec![(city, Cell::Text("Lisbon".into()))]);
+}
+
+fn row_query() -> crate::RowQuery {
+    crate::RowQuery {
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: crate::GroupUnit::default(),
+        within: None,
+        start: 0,
+        limit: 10,
+        search: None,
+        totals: Vec::new(),
+    }
+}
+
+struct Legacy {
+    store: MemoryStore,
+    page: PageId,
+    spent: BlockId,
+    places: BlockId,
+    trips: BlockId,
+    place: crate::FieldId,
+    visits: crate::FieldId,
+    lisbon: crate::RowId,
+}
+
+fn legacy_linked_tables() -> Legacy {
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    use crate::Cell;
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(places) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(visits) = created(
+        &mut source,
+        Mutation::AddField {
+            block: places.clone(),
+            place: Place::Last,
+            name: "Visits".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(lisbon) = created(
+        &mut source,
+        Mutation::AddRow {
+            block: places.clone(),
+            place: Place::Last,
+            cells: vec![(visits.clone(), Cell::Number(42.0))],
+        },
+    ) else {
+        panic!("a Row")
+    };
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(place) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Place".into(),
+            kind: FieldKind::Link,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    apply(
+        &mut source,
+        Mutation::SetFieldLink {
+            block: trips.clone(),
+            field: place.clone(),
+            table: Some(places.clone()),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut source,
+        Mutation::AddRow {
+            block: trips.clone(),
+            place: Place::Last,
+            cells: vec![(place.clone(), Cell::Links(vec![lisbon.clone()]))],
+        },
+    )
+    .unwrap();
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let Created::Block { block: spent, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Spent: 42".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    let text = crate::model::section_object(&doc, spent.as_str()).unwrap();
+    let formula = format!("SUM({{{}.{}}})", places.as_str(), visits.as_str());
+    doc.mark(
+        &text,
+        Mark::new(
+            "value".to_owned(),
+            ScalarValue::Str(formula.as_str().into()),
+            8,
+            10,
+        ),
+        ExpandMark::None,
+    )
+    .unwrap();
+    copy_database(
+        &mut source,
+        &places,
+        "Places",
+        &mut doc,
+        "places-view",
+        "a1",
+    );
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a2");
+    Legacy {
+        store: legacy_store(store, vec![(page.clone(), doc)]),
+        page,
+        spent,
+        places,
+        trips,
+        place,
+        visits,
+        lisbon,
+    }
+}
+
+#[test]
+fn legacy_databases_keep_their_ids_so_links_and_formulas_still_resolve() {
+    use crate::Cell;
+
+    let Legacy {
+        store,
+        page,
+        spent,
+        places,
+        trips,
+        place,
+        lisbon,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    let ids: Vec<BlockId> = opened
+        .tables()
+        .unwrap()
+        .into_iter()
+        .map(|table| table.id)
+        .collect();
+    assert_eq!(
+        ids.len(),
+        2,
+        "one Table per legacy database, no second copy"
+    );
+    assert!(ids.contains(&places) && ids.contains(&trips));
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&page, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    let rows = opened.rows(&trips, &row_query()).unwrap().rows;
+    assert_eq!(
+        rows[0].cells,
+        vec![(place.clone(), Cell::Links(vec![lisbon.clone()]))]
+    );
+    let mut reopened = Workspace::open(opened.into_store()).unwrap();
+    assert_eq!(reopened.tables().unwrap().len(), 2);
+}
+
+#[test]
+fn a_migrated_section_follows_later_edits_to_the_legacy_database_on_its_page() {
+    use crate::Cell;
+
+    let Legacy {
+        store,
+        page,
+        spent,
+        places,
+        visits,
+        lisbon,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&page, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    apply(
+        &mut opened,
+        Mutation::SetCell {
+            block: places,
+            row: lisbon,
+            field: visits,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(&mut opened), "Spent: 50");
+}
+
+#[test]
+fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
+    use crate::Cell;
+    use automerge::ScalarValue;
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(places) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Places".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(visits) = created(
+        &mut source,
+        Mutation::AddField {
+            block: places.clone(),
+            place: Place::Last,
+            name: "Visits".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let Created::Row(lisbon) = created(
+        &mut source,
+        Mutation::AddRow {
+            block: places.clone(),
+            place: Place::Last,
+            cells: vec![(visits.clone(), Cell::Number(42.0))],
+        },
+    ) else {
+        panic!("a Row")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, first) = new_page(&mut workspace);
+    let Created::Page(second) = created(
+        &mut workspace,
+        Mutation::CreatePage {
+            area,
+            parent: None,
+            title: "Places".into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let Created::Block { block: spent, .. } = created(
+        &mut workspace,
+        Mutation::AddSection {
+            page: first.clone(),
+            after: None,
+            text: "Spent: 42".into(),
+        },
+    ) else {
+        panic!("a Section")
+    };
+    let mut store = workspace.into_store();
+    let mut first_doc = legacy_page(&mut store, &first);
+    let text = crate::model::section_object(&first_doc, spent.as_str()).unwrap();
+    let formula = format!("SUM({{{}.{}}})", places.as_str(), visits.as_str());
+    first_doc
+        .mark(
+            &text,
+            Mark::new(
+                "value".to_owned(),
+                ScalarValue::Str(formula.as_str().into()),
+                8,
+                10,
+            ),
+            ExpandMark::None,
+        )
+        .unwrap();
+    let mut second_doc = legacy_page(&mut store, &second);
+    copy_database(
+        &mut source,
+        &places,
+        "Places",
+        &mut second_doc,
+        "places-view",
+        "a0",
+    );
+    let legacy = legacy_store(
+        store,
+        vec![(first.clone(), first_doc), (second, second_doc)],
+    );
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let shown = |workspace: &mut Workspace<MemoryStore>| {
+        workspace.section(&first, &spent).unwrap().unwrap()[0].text()
+    };
+    assert_eq!(shown(&mut opened), "Spent: 42");
+    apply(
+        &mut opened,
+        Mutation::SetCell {
+            block: places,
+            row: lisbon,
+            field: visits,
+            value: Cell::Number(50.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(shown(&mut opened), "Spent: 50");
+}
+
+#[test]
+fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write_access() {
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area: area.clone(),
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    apply(
+        &mut workspace,
+        Mutation::ProtectPage {
+            page: page.clone(),
+            roles: Vec::new(),
+        },
+    )
+    .unwrap();
+    let Created::Role(area_writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Area writer".into(),
+                grants: vec![Grant {
+                    target: Target::Area(area),
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+                sensitive: Vec::new(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let Created::Role(page_writer) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Page writer".into(),
+                grants: vec![Grant {
+                    target: Target::Page(page.clone()),
+                    allows: Allows {
+                        read: true,
+                        apply: true,
+                        ..Allows::default()
+                    },
+                }],
+                sensitive: Vec::new(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let legacy = legacy_store(store, vec![(page, doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let scribe = AgentProfileId::new("scribe");
+    let row = || Mutation::AddRow {
+        block: trips.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let as_agent = |thread: &str| Actor::Agent {
+        profile: scribe.clone(),
+        for_person: PersonId::new("benni"),
+        thread: thread.into(),
+    };
+    for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
+        apply(
+            &mut opened,
+            Mutation::AllowAgentGrant {
+                thread: thread.into(),
+                profile: scribe.clone(),
+                role: role.clone(),
+                area: None,
+                expires: None,
+            },
+        )
+        .unwrap();
+        apply(
+            &mut opened,
+            Mutation::SetAgentRole {
+                agent: scribe.clone(),
+                role: role.clone(),
+            },
+        )
+        .unwrap();
+        let written = apply_as(&mut opened, &as_agent(thread), row());
+        assert_eq!(written.is_ok(), *role == page_writer, "{thread}");
+    }
+}
+
+fn migrated_trips(
+    protected: bool,
+    grants: impl FnOnce(&PageId) -> Vec<Vec<Grant>>,
+) -> (Workspace<MemoryStore>, BlockId, PageId, Vec<RoleId>) {
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    if protected {
+        apply(
+            &mut workspace,
+            Mutation::ProtectPage {
+                page: page.clone(),
+                roles: Vec::new(),
+            },
+        )
+        .unwrap();
+    }
+    let roles = grants(&page)
+        .into_iter()
+        .map(|grants| {
+            let setup = RoleSetup {
+                name: "Role".into(),
+                grants,
+                sensitive: Vec::new(),
+            };
+            let Created::Role(role) = created(&mut workspace, Mutation::CreateRole { setup })
+            else {
+                panic!("a Role")
+            };
+            role
+        })
+        .collect();
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+    (Workspace::open(legacy).unwrap(), trips, page, roles)
+}
+
+#[test]
+fn a_role_with_a_direct_grant_on_an_unprotected_page_keeps_access_to_the_migrated_table() {
+    let (mut opened, trips, _, roles) = migrated_trips(false, |page| {
+        vec![vec![Grant {
+            target: Target::Page(page.clone()),
+            allows: Allows {
+                read: true,
+                apply: true,
+                ..Allows::default()
+            },
+        }]]
+    });
+
+    assert_eq!(
+        opened.allows(&roles[0], &trips).unwrap(),
+        Allows {
+            read: true,
+            apply: true,
+            ..Allows::default()
+        },
+    );
+}
+
+#[test]
+fn two_direct_grants_on_a_protected_page_combine_on_its_migrated_table() {
+    let (mut opened, trips, _, roles) = migrated_trips(true, |page| {
+        vec![vec![
+            Grant {
+                target: Target::Page(page.clone()),
+                allows: Allows {
+                    read: true,
+                    ..Allows::default()
+                },
+            },
+            Grant {
+                target: Target::Page(page.clone()),
+                allows: Allows {
+                    apply: true,
+                    ..Allows::default()
+                },
+            },
+        ]]
+    });
+
+    assert_eq!(
+        opened.allows(&roles[0], &trips).unwrap(),
+        Allows {
+            read: true,
+            apply: true,
+            ..Allows::default()
+        },
+    );
+}
+
+#[test]
+fn a_role_at_the_grant_limit_leaves_its_page_unmigrated_and_stays_editable() {
+    let (mut opened, _, _, roles) = migrated_trips(false, |page| {
+        vec![
+            (1..MAX_GRANTS)
+                .map(|_| Grant {
+                    target: Target::Workspace,
+                    allows: Allows::default(),
+                })
+                .chain([Grant {
+                    target: Target::Page(page.clone()),
+                    allows: Allows {
+                        read: true,
+                        ..Allows::default()
+                    },
+                }])
+                .collect(),
+        ]
+    });
+
+    assert!(
+        opened.tables().unwrap().is_empty(),
+        "a Role at the grant limit cannot take the migrated grant, so its Page stays unmigrated"
+    );
+    let role = opened.role(&roles[0]).unwrap();
+    assert_eq!(role.setup.grants.len(), MAX_GRANTS);
+    apply(
+        &mut opened,
+        Mutation::SetRole {
+            role: role.id.clone(),
+            setup: RoleSetup {
+                name: "Renamed".into(),
+                ..role.setup
+            },
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_migrated_table_is_listed_as_the_linker_of_the_table_it_links_to() {
+    let Legacy {
+        store,
+        places,
+        trips,
+        ..
+    } = legacy_linked_tables();
+    let mut opened = Workspace::open(store).unwrap();
+    assert_eq!(opened.link_dependents(&places).unwrap(), [trips]);
+}
+
+#[test]
+fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, ROW_FILTER, ROW_SORT, VIEWS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let Created::Field(amount) = created(
+        &mut source,
+        Mutation::AddField {
+            block: trips.clone(),
+            place: Place::Last,
+            name: "Amount".into(),
+            kind: FieldKind::Number,
+        },
+    ) else {
+        panic!("a Field")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    let mut doc = legacy_page(&mut store, &page);
+    copy_database(&mut source, &trips, "Trips", &mut doc, "trips-view", "a0");
+    let view = model::live(&doc, VIEWS, "trips-view").unwrap();
+    doc.put(
+        &view,
+        ROW_SORT,
+        format!(r#"[{{"field":"{}","descending":true}}]"#, amount.as_str()),
+    )
+    .unwrap();
+    doc.put(
+        &view,
+        ROW_FILTER,
+        format!(
+            r#"[{{"field":"{}","matches":"NotEmpty"}}]"#,
+            amount.as_str()
+        ),
+    )
+    .unwrap();
+    let legacy = legacy_store(store, vec![(page.clone(), doc)]);
+
+    let mut opened = Workspace::open(legacy).unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].kind, BlockKind::Database);
+    let setup = &views[0].tabs[0].setup;
+    assert_eq!(
+        setup.sorts,
+        vec![crate::Sort {
+            field: amount.clone(),
+            descending: true,
+        }]
+    );
+    assert_eq!(setup.filters.len(), 1);
+}
+
+#[test]
+fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_placeholder() {
+    use crate::model::{self, BLOCKS};
+
+    let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut source);
+    let Created::Table(trips) = created(
+        &mut source,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let mut source = source.into_store();
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    copy_database(
+        &mut source,
+        &trips,
+        "Trips",
+        workspace.page_doc(&page).unwrap(),
+        "trips-view",
+        "a0",
+    );
+    let point = apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Later".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let mut store = workspace.into_store();
+    store.index(&[], Some(0)).unwrap();
+
+    let mut opened = Workspace::open(store).unwrap();
+    assert_eq!(opened.tables().unwrap().len(), 1);
+    opened
+        .restore(&Actor::Person(PersonId::new("benni")), &page, &point)
+        .unwrap();
+    let views = opened.views(&page, 0, 10).unwrap();
+    let database: Vec<_> = views
+        .iter()
+        .filter(|view| view.kind == BlockKind::Database)
+        .collect();
+    assert_eq!(database.len(), 1);
+    assert_eq!(database[0].block, trips);
+    assert!(model::live(opened.page_doc(&page).unwrap(), BLOCKS, trips.as_str()).is_none());
+}
+
+#[test]
+fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_view() {
+    use automerge::transaction::Transactable;
+
+    use crate::model::{self, BLOCK, BLOCKS, KIND, NAME, SORT, TABLE, VIEWS};
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let Created::Table(trips) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            area,
+            name: "Trips".into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let doc = workspace.page_doc(&page).unwrap();
+    model::insert(
+        doc,
+        BLOCKS,
+        trips.as_str(),
+        &[(KIND, "database"), (NAME, "Trips")],
+    )
+    .unwrap();
+    model::insert(
+        doc,
+        VIEWS,
+        "trips-view",
+        &[(BLOCK, trips.as_str()), (SORT, "a0")],
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Before".into(),
+        },
+    )
+    .unwrap();
+    let doc = workspace.page_doc(&page).unwrap();
+    let view = model::live(doc, VIEWS, "trips-view").unwrap();
+    doc.delete(&view, BLOCK).unwrap();
+    doc.put(&view, TABLE, trips.as_str()).unwrap();
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS).unwrap();
+    doc.delete(&blocks, trips.as_str()).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "After".into(),
+        },
+    )
+    .unwrap();
+
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap()
+        .unwrap();
+    let views = workspace.views(&page, 0, 10).unwrap();
+    let database: Vec<_> = views
+        .iter()
+        .filter(|view| view.kind == BlockKind::Database)
+        .collect();
+    assert_eq!(database.len(), 1);
+    assert_eq!(database[0].block, trips);
+    assert!(model::live(workspace.page_doc(&page).unwrap(), BLOCKS, trips.as_str()).is_none());
 }
 
 fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name: &str) {

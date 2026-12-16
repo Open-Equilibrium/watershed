@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use crate::database_query;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -121,7 +123,45 @@ impl<S: Store> Workspace<S> {
                 Err(_) => complete = false,
             }
         }
+        match self.stale_text() {
+            Ok(stale) => self.store.index(&stale, None)?,
+            Err(_) => complete = false,
+        }
         self.store.index(&tables, complete.then_some(INDEX_VERSION))
+    }
+
+    fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
+        let mut pages: HashMap<PageId, Option<HashSet<String>>> = HashMap::new();
+        let mut stale = Vec::new();
+        for (id, page) in self.store.text_entries()? {
+            let live = match &page {
+                Some(page) => {
+                    if !pages.contains_key(page) {
+                        let blocks: Option<HashSet<String>> = match self.text_blocks(page) {
+                            Err(Error::NotFound) => Some(HashSet::new()),
+                            Err(_) => None,
+                            Ok(blocks) => Some(
+                                blocks
+                                    .iter()
+                                    .map(|block| block.as_str().to_owned())
+                                    .collect(),
+                            ),
+                        };
+                        self.close_page(page);
+                        pages.insert(page.clone(), blocks);
+                    }
+                    match &pages[page] {
+                        Some(blocks) => blocks.contains(crate::search::block_of(&id)),
+                        None => true,
+                    }
+                }
+                None => false,
+            };
+            if !live {
+                stale.push(removed(Found::Text, &id));
+            }
+        }
+        Ok(stale)
     }
 
     pub(crate) fn text_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
