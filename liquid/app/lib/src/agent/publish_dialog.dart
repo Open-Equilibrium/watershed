@@ -56,7 +56,7 @@ class _PublishDialogState extends State<_PublishDialog> {
       _error = null;
     });
     try {
-      await widget.state.git.value.backend.publish(
+      await widget.state.thread.git.value.backend.publish(
         'github',
         repository,
         public: _public,

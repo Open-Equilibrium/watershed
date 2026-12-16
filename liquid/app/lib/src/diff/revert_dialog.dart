@@ -9,8 +9,8 @@ Future<void> confirmRevert(
   SessionState state,
   int turn,
 ) async {
-  if (state.status.value != RunStatus.idle) return;
-  final restorable = state.turns.value.any(
+  if (state.thread.status.value != RunStatus.idle) return;
+  final restorable = state.thread.turns.value.any(
     (t) => t.number == turn && t.checkpoint,
   );
   final restoreFiles = await showDialog<bool>(
@@ -39,6 +39,6 @@ Future<void> confirmRevert(
     ),
   );
   if (restoreFiles != null && context.mounted) {
-    await state.revert(turn, restoreFiles: restoreFiles);
+    await state.thread.revert(turn, restoreFiles: restoreFiles);
   }
 }

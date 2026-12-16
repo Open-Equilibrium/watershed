@@ -45,7 +45,7 @@ class _AgentsSectionState extends State<AgentsSection> {
         agents.open,
         agents.composing,
         widget.state.recent,
-        widget.state.status,
+        widget.state.thread.status,
       ]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,7 +129,7 @@ class _AgentRow extends StatelessWidget {
         )
         .firstOrNull;
     final status = selected
-        ? state.status.value
+        ? state.thread.status.value
         : listed?.thread.running == true
         ? RunStatus.running
         : RunStatus.idle;
@@ -207,7 +207,7 @@ class _AgentRow extends StatelessWidget {
           child: InkWell(
             key: Key('agent-${agent.id}'),
             onTap: () {
-              if (state.session?.id != agent.thread) {
+              if (state.thread.session?.id != agent.thread) {
                 unawaited(state.agents.show(hosted));
               }
               onShow?.call();

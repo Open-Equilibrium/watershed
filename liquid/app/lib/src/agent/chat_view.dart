@@ -79,7 +79,7 @@ class _ChatViewState extends State<ChatView> {
     _hits = needle.isEmpty
         ? const []
         : [
-            for (final item in widget.state.items.value)
+            for (final item in widget.state.thread.items.value)
               if (item.text.value.toLowerCase().contains(needle)) item,
           ];
     _hit = 0;
@@ -104,14 +104,14 @@ class _ChatViewState extends State<ChatView> {
   void initState() {
     super.initState();
     widget.state.scrollChatTo.addListener(_scrollRequested);
-    widget.state.items.addListener(_pruneItemKeys);
+    widget.state.thread.items.addListener(_pruneItemKeys);
     _scroll.addListener(_scrolled);
   }
 
   @override
   void dispose() {
     widget.state.scrollChatTo.removeListener(_scrollRequested);
-    widget.state.items.removeListener(_pruneItemKeys);
+    widget.state.thread.items.removeListener(_pruneItemKeys);
     _scroll.removeListener(_scrolled);
     _scroll.dispose();
     _away.dispose();
@@ -129,7 +129,7 @@ class _ChatViewState extends State<ChatView> {
   );
 
   void _pruneItemKeys() {
-    final ids = {for (final item in widget.state.items.value) item.id};
+    final ids = {for (final item in widget.state.thread.items.value) item.id};
     _itemKeys.removeWhere((id, _) => !ids.contains(id));
   }
 
@@ -142,17 +142,17 @@ class _ChatViewState extends State<ChatView> {
 
   Future<void> _scrollTo(int turn) async {
     for (var jump = 0; jump < _revealJumps; jump++) {
-      final index = widget.state.items.value.indexWhere(
+      final index = widget.state.thread.items.value.indexWhere(
         (item) => item.turn == turn,
       );
       if (index < 0 || !mounted) return;
       final built =
-          _itemKeys[widget.state.items.value[index].id]?.currentContext;
+          _itemKeys[widget.state.thread.items.value[index].id]?.currentContext;
       if (built != null && built.mounted) {
         await Scrollable.ensureVisible(built, alignment: 0.5);
         return;
       }
-      _jumpNear(index, widget.state.items.value.length);
+      _jumpNear(index, widget.state.thread.items.value.length);
       await WidgetsBinding.instance.endOfFrame;
     }
   }
@@ -177,23 +177,23 @@ class _ChatViewState extends State<ChatView> {
       input: widget.input,
       child: ListenableBuilder(
         listenable: Listenable.merge([
-          state.items,
-          state.readingChat,
-          state.request,
-          state.requests,
+          state.thread.items,
+          state.thread.readingChat,
+          state.thread.request,
+          state.thread.requests,
           state.agents.mentions,
           state.agents.composing,
-          state.turns,
+          state.thread.turns,
           ?widget.cards?.changes,
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
           final pending = {
-            for (final request in state.requests.value) request.id,
+            for (final request in state.thread.requests.value) request.id,
           };
           final items = [
             for (final item in _shown(
-              state.items.value,
+              state.thread.items.value,
               widget.chatSettings?.value.toolCalls ??
                   ToolCallVisibility.showAll,
             ))
@@ -203,7 +203,8 @@ class _ChatViewState extends State<ChatView> {
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
-            return state.session != null && state.readingChat.value
+            return state.thread.session != null &&
+                    state.thread.readingChat.value
                 ? const Padding(
                     padding: EdgeInsets.only(top: WsMetrics.space5),
                     child: Align(
@@ -215,25 +216,25 @@ class _ChatViewState extends State<ChatView> {
           }
           final extras = agentExtras(state, items);
           final replies = _replyPlaces(items, {
-            for (final turn in state.turns.value)
+            for (final turn in state.thread.turns.value)
               if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
           });
           final rows = _rows(items, extras);
-          final working = state.turns.value
+          final working = state.thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
           final above = [
             if (working != null)
               WorkingRow(
                 startedMs: working.startedMs?.toInt(),
-                awaiting: switch (state.request.value) {
+                awaiting: switch (state.thread.request.value) {
                   null => null,
                   final request when request.approval != null =>
                     'Waiting for approval',
                   _ => 'Waiting for input',
                 },
               ),
-            ...?widget.cards?.of(state.session?.id),
+            ...?widget.cards?.of(state.thread.session?.id),
           ];
           final offset = above.length;
           return LayoutBuilder(
@@ -738,7 +739,7 @@ class ApprovalRow extends StatelessWidget {
         if (option.decision != 'decline' && option.decision != 'accept') option,
     ];
     void answer(BridgeApprovalOption option) =>
-        unawaited(state.respond(request, option.decision));
+        unawaited(state.thread.respond(request, option.decision));
     final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
@@ -846,8 +847,8 @@ class ItemTile extends StatelessWidget {
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
   void _cite(String selected) {
-    final thread = state.session?.id;
-    final environment = state.environmentOf(state.sessionAddress);
+    final thread = state.thread.session?.id;
+    final environment = state.environmentOf(state.thread.address);
     final message = item.messageId;
     if (thread == null || environment == null) return;
     final cite = message == null
@@ -949,7 +950,7 @@ class ItemTile extends StatelessWidget {
             key: ValueKey(render.attachmentId),
             render: render,
             load: () async {
-              final session = state.session;
+              final session = state.thread.session;
               if (session == null) throw StateError('No thread is open.');
               return session.htmlRenderPage(render.attachmentId, render.title);
             },
@@ -1016,12 +1017,12 @@ class ItemTile extends StatelessWidget {
                   LiquidIconButton(
                     icon: LucideIcons.reply,
                     tooltip: 'Reply to this response',
-                    onPressed: () => state.draft.value = _quoted(text),
+                    onPressed: () => state.thread.draft.value = _quoted(text),
                   ),
                   LiquidIconButton(
                     icon: LucideIcons.gitFork,
                     tooltip: 'Fork from this response',
-                    onPressed: () => unawaited(state.fork(item.turn)),
+                    onPressed: () => unawaited(state.thread.fork(item.turn)),
                   ),
                 ],
                 if (place.last)
@@ -1038,7 +1039,7 @@ class ItemTile extends StatelessWidget {
           },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
           BridgeItemKind.approvalRequest => ValueListenableBuilder(
-            valueListenable: state.requests,
+            valueListenable: state.thread.requests,
             builder: (context, requests, _) {
               final request = requests
                   .where((request) => request.id == item.requestId)
@@ -1221,7 +1222,7 @@ Map<int, ({bool last, bool alwaysVisible})> _replyPlaces(
   return found;
 }
 
-int? _endedAt(SessionState state, int turn) => state.turns.value
+int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     .where((item) => item.number.toInt() == turn)
     .firstOrNull
     ?.endedMs

@@ -353,7 +353,7 @@ void main() {
     await tap(tester, find.byKey(const Key('session-studio')));
 
     expect(studio.calls, ['open studio']);
-    expect(state.sessionAddress, remote);
+    expect(state.thread.address, remote);
   });
 
   testWidgets('an open session whose agent host stops answering says so in '
@@ -380,7 +380,7 @@ void main() {
         'Studio mini is reconnecting. Liquid could not connect to the agent host $remote: the host is down.',
       ),
     );
-    expect(state.session, same(session), reason: 'the Chat stays open');
+    expect(state.thread.session, same(session), reason: 'the Chat stays open');
 
     await state.addHost(remote, FakeAgentHost(session: session));
     await tester.pump();

@@ -1,16 +1,14 @@
 part of 'session_state.dart';
 
-extension SessionPanels on SessionState {
+extension ThreadPanels on ThreadSession {
   Future<void> showTurns(DiffScope scope) async {
     diff.scope.value = scope;
     await readChanges();
   }
 
   Future<void> readChanges() async {
-    final generation = _generation;
     final diffRequest = ++diff.requests;
-    bool isLatest() =>
-        generation == _generation && diffRequest == diff.requests;
+    bool isLatest() => !_left && diffRequest == diff.requests;
     final session = _session;
     try {
       final scope = diff.scope.value;
@@ -100,29 +98,30 @@ extension SessionPanels on SessionState {
 
   Future<void> readStatistics() async {
     final session = _session;
-    final generation = _generation;
     if (session == null) return;
     try {
       final read = await session.statistics();
-      if (generation != _generation) return;
+      if (_left) return;
       statistics.value = read;
       statisticsProblem.value = null;
     } on Object catch (error) {
-      if (generation != _generation) return;
+      if (_left) return;
       final text = 'Could not read the statistics: $error';
       statisticsProblem.value = (title: 'No statistics shown', text: text);
-      notify(NoticeLevel.warning, text);
+      _state.notify(NoticeLevel.warning, text);
     }
     try {
       final window = await session.context();
-      if (generation != _generation) return;
+      if (_left) return;
       contextWindow.value = window;
     } on Object catch (error) {
-      if (generation != _generation) return;
-      notify(NoticeLevel.warning, 'Could not read the context window: $error');
+      if (_left) return;
+      _state.notify(
+        NoticeLevel.warning,
+        'Could not read the context window: $error',
+      );
     }
     await _read(
-      generation,
       'the usage limits',
       session.usageLimits,
       (value) => limits.value = value,

@@ -49,7 +49,7 @@ class _MachineLoadSectionState extends State<MachineLoadSection> {
   }
 
   Future<void> _read() async {
-    final session = widget.state.session;
+    final session = widget.state.thread.session;
     if (session == null || _reading) return;
     _reading = true;
     try {

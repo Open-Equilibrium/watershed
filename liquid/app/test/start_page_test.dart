@@ -155,7 +155,7 @@ void main() {
     await tap(tester, find.text('Low'));
     await tap(tester, find.textContaining('What should we build'));
     expect(find.text('Claude Opus 5.5 · Low'), findsOneWidget);
-    expect(state.model.value?.values, ['low']);
+    expect(state.thread.model.value?.values, ['low']);
   });
 
   testWidgets('a Chat default starts every new thread with its model and '

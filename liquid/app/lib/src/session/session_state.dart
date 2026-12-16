@@ -33,19 +33,20 @@ export 'git_state.dart';
 
 part 'session_actions.dart';
 part 'session_events.dart';
+part 'session_handoff.dart';
 part 'session_hosts.dart';
 part 'session_lifecycle.dart';
-part 'session_handoff.dart';
 part 'session_panels.dart';
+part 'session_thread.dart';
 
 enum RunStatus { idle, running, waitingForYou }
+
+enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String environment, String thread});
 
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
-
-enum NoticeLevel { info, warning, error }
 
 @immutable
 class Notice {
@@ -93,11 +94,11 @@ class SessionState {
         _agents.learnEnvironment(null, thisMac).catchError((Object _) {}),
       );
     }
-    diff.hideWhitespace.addListener(() => unawaited(readChanges()));
+    hideWhitespace.addListener(() => unawaited(thread.readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
     _permissionSetting = chatSettings?.value.newThreadPermissions;
     _modelSetting = chatSettings?.value.newThreadModel;
-    permissions.value = defaultPermissions;
+    _start.permissions.value = defaultPermissions;
     chatSettings?.addListener(_chatDefaultsChanged);
     agents.composing.addListener(_syncDraftKey);
   }
@@ -106,8 +107,6 @@ class SessionState {
     upload: uploadAttachment,
     discard: discardAttachment,
   );
-
-  final open = ValueNotifier<ThreadKey?>(null);
 
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value
@@ -122,8 +121,6 @@ class SessionState {
 
   late final agents = AgentsState(this);
 
-  final lastVisit = ValueNotifier<int?>(null);
-
   final ProjectList projects;
 
   final ThreadFolders? folders;
@@ -133,7 +130,6 @@ class SessionState {
   final startRoot = ValueNotifier<String?>(null);
 
   String hostNameOf(String? address) => _agents.nameOf(address);
-  String? machineOf(String? address) => _agents.machineOf(address);
 
   HostOpener? openHost;
 
@@ -145,27 +141,19 @@ class SessionState {
 
   Timer? _recoveryTimer;
 
-  final handoff = ValueNotifier<BridgeHandoff?>(null);
-
   final workflowDrafts = Expando<Map<String, String>>();
 
   String Function(String? address)? hostLabel;
 
-  List<ItemView> _prefix = const [];
   String? _startAddress;
 
   String? _projectAddress;
-  SessionBackend? _session;
-  String? _sessionAddress;
-  StreamSubscription<BridgeEvent>? _subscription;
 
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 
   final sessionProblem = ValueNotifier<String?>(null);
 
   void Function(String? address)? onHostLost;
-
-  bool _sessionLost = false;
 
   String? get startAddress => _startAddress;
 
@@ -197,13 +185,13 @@ class SessionState {
     final setting = chatSettings?.value.newThreadPermissions;
     if (setting != _permissionSetting) {
       _permissionSetting = setting;
-      if (_session == null) permissions.value = defaultPermissions;
+      if (_current == null) _start.permissions.value = defaultPermissions;
     }
     final choice = chatSettings?.value.newThreadModel;
     if (choice != _modelSetting) {
       _modelSetting = choice;
-      if (_session == null) {
-        model.value =
+      if (_current == null) {
+        _start.model.value =
             _offeredDefault(providers.value) ?? _firstModel(providers.value);
       }
     }
@@ -212,19 +200,15 @@ class SessionState {
   String? get _startHostAddress =>
       startRoot.value == null ? null : _projectAddress;
 
-  String? get sessionAddress => _sessionAddress;
-  String? get sessionRoot => _sessionRoot;
-  String? _sessionRoot;
+  ThreadSession? _current;
 
-  final _follows = <StreamSubscription<dynamic>>[];
+  late ThreadSession _start = ThreadSession._(this, null, null, null);
 
-  int _generation = 0;
+  final open = ValueNotifier<ThreadKey?>(null);
 
-  int _switchRequests = 0;
+  late final current = ValueNotifier<ThreadSession>(thread);
 
-  int get navigations => _switchRequests;
-
-  SessionBackend? get session => _session;
+  ThreadSession get thread => _current ?? _start;
 
   HostBackend? get startHost => _agents[_startHostAddress];
 
@@ -232,21 +216,12 @@ class SessionState {
 
   List<String?> get hostAddresses => _agents.addresses;
 
-  final status = ValueNotifier(RunStatus.idle);
-  final items = ValueNotifier<List<ItemView>>(const []);
-  final readingChat = ValueNotifier(false);
+  final hideWhitespace = ValueNotifier(false);
 
-  final request = ValueNotifier<BridgeRequest?>(null);
-  final requests = ValueNotifier<List<BridgeRequest>>(const []);
-  final sessionTitle = ValueNotifier<String?>(null);
-  final renaming = ValueNotifier<bool>(false);
   final nextBuiltIn = ValueNotifier(false);
-  final sessionBuiltIn = ValueNotifier(false);
+  final notice = ValueNotifier<Notice?>(null);
+  final notices = ValueNotifier<List<Notice>>(const []);
 
-  final draft = ValueNotifier<String?>(null);
-  final _pending = <String?, List<BridgePreviewAnnotation>>{};
-  final _shots = Expando<Uint8List>();
-  final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
@@ -254,28 +229,11 @@ class SessionState {
 
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
-  final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final mention = ValueNotifier<String?>(null);
-  final notice = ValueNotifier<Notice?>(null);
-  final notices = ValueNotifier<List<Notice>>(const []);
-  final totals = ValueNotifier(const SessionTotals());
-
-  final queued = ValueNotifier<List<BridgeTurn>>(const []);
-  final savingQueued = ValueNotifier<Set<int>>(const {});
-  final turns = ValueNotifier<List<BridgeTurn>>(const []);
-  final statistics = ValueNotifier<BridgeStatistics?>(null);
-
-  final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
-  final contextWindow = ValueNotifier<BridgeContext?>(null);
   final statisticsOpen = ValueNotifier(false);
-
-  final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
-  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
-  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
-  final automations = ValueNotifier<List<BridgeAutomation>>(const []);
-  final lineage = ValueNotifier<BridgeLineage?>(null);
-  final limits = ValueNotifier<BridgeUsageLimits?>(null);
-  final hostName = ValueNotifier<String?>(null);
+  final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
+  final _pending = <String?, List<BridgePreviewAnnotation>>{};
+  final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
 
@@ -285,13 +243,9 @@ class SessionState {
   Stream<String> get threadArchived => _archived.stream;
   final threadStarted = ValueNotifier<String?>(null);
   final startingThread = ValueNotifier(false);
-  final threadId = ValueNotifier<String?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
-
-  final model = ValueNotifier<BridgeModelChoice?>(null);
-  final permissions = ValueNotifier(BridgePermissions.supervised);
 
   final newWorktree = ValueNotifier(true);
 
@@ -299,30 +253,7 @@ class SessionState {
 
   final worktree = ValueNotifier<String?>(null);
 
-  late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
-
-  GitState _gitFor(GitBackend backend) {
-    final state = GitState(
-      backend,
-      onError: (title, message) =>
-          notify(NoticeLevel.error, '$title: $message'),
-    );
-    state.status.addListener(() {
-      final scope = diff.scope.value;
-      if (scope is UncommittedChanges || scope is BranchChanges) {
-        unawaited(readChanges());
-      }
-    });
-    return state;
-  }
-
   int _listings = 0;
-
-  final Map<int, ItemView> _byId = {};
-  final Map<String, BridgeRequest> _requests = {};
-  int _sequence = 0;
-
-  final diff = DiffState();
 
   void notify(
     NoticeLevel level,
@@ -338,7 +269,8 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
-  void _showPending() => annotations.value = _pending[_session?.id] ?? const [];
+  void _showPending() =>
+      annotations.value = _pending[open.value?.thread] ?? const [];
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
@@ -348,7 +280,7 @@ class SessionState {
     } else {
       _pending[thread] = next;
     }
-    if (thread == _session?.id) annotations.value = next;
+    if (thread == open.value?.thread) annotations.value = next;
   }
 
   void _threadStartedAnnotations() {
@@ -360,7 +292,7 @@ class SessionState {
   }
 
   void removeAnnotations(List<BridgePreviewAnnotation> gone) =>
-      _setPending(_session?.id, [
+      _setPending(open.value?.thread, [
         for (final annotation in annotations.value)
           if (!gone.any((sent) => identical(sent, annotation))) annotation,
       ]);
@@ -373,21 +305,12 @@ class SessionState {
     notices.value = const [];
   }
 
-  int _applied = 0;
-  int _confirmed = 0;
-  int _turnReads = 0;
-  int _titleReads = 0;
-  int _reloads = 0;
-  List<BridgeEvent>? _held;
-
-  int? _confirmingFor;
-
   Future<void> dispose() async {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
-    _detach();
-    git.value.dispose();
+    _current?.dispose();
+    _start.dispose();
     _agents.closeAll();
   }
 }

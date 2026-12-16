@@ -92,7 +92,7 @@ class _IssuesPageState extends State<IssuesPage> {
     _loadingMore = null;
     if (!deep) _depth.clear();
     final depth = {..._depth};
-    return widget.state.git.value.backend
+    return widget.state.thread.git.value.backend
         .issues(_filters.bridgeQuery())
         .then<BridgeIssueListing?>(
           (listed) async {
@@ -126,7 +126,7 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _readChoices() async {
     final scopes = _last?.scopes ?? const <BridgeIssueScope>[];
     if (scopes.isEmpty) return;
-    final backend = widget.state.git.value.backend;
+    final backend = widget.state.thread.git.value.backend;
     Object? failed;
     final answers = await Future.wait([
       for (final scope in scopes.take(_choiceScopes))
@@ -180,7 +180,7 @@ class _IssuesPageState extends State<IssuesPage> {
       });
     }
     try {
-      final page = await widget.state.git.value.backend.issues(
+      final page = await widget.state.thread.git.value.backend.issues(
         _filters.bridgeQuery(asked),
       );
       if (reading != _listReads) return false;
@@ -252,6 +252,7 @@ class _IssuesPageState extends State<IssuesPage> {
 
   Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => widget
       .state
+      .thread
       .git
       .value
       .backend

@@ -144,7 +144,6 @@ class AgentShell extends StatefulWidget {
 class _AgentShellState extends State<AgentShell> {
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
-  final _inputKey = GlobalKey(debugLabel: 'input area');
   final _rightTab = ValueNotifier<RightTab?>(null);
   final _floating = ValueNotifier<String?>(null);
   final _serverTab = ValueNotifier<String?>(null);
@@ -226,14 +225,14 @@ class _AgentShellState extends State<AgentShell> {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
-      state.draft.addListener(_applyDraft);
+      state.current.addListener(_bindThread);
+      _bindThread();
       state.composerDrafts
         ..createWith(
           (value) => CitationText.fromValue(value, onOpen: _openCitation),
         )
         ..addListener(_composerChanged);
       state.mention.addListener(_applyMention);
-      state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
       _archived = state.threadArchived.listen(_threadArchived);
       state.threadStarted.addListener(_threadStarted);
@@ -261,7 +260,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   Future<void> _askProfile() async {
-    if (widget.state?.request.value != null) return;
+    if (widget.state?.thread.request.value != null) return;
     final profile = await askProfile(context);
     if (profile == null) return;
     await _shortcuts.change(_shortcuts.value.choose(profile));
@@ -297,7 +296,7 @@ class _AgentShellState extends State<AgentShell> {
       : SettingsSection.shortcuts;
 
   void _requestChanged() {
-    if (widget.state!.request.value != null) {
+    if (widget.state!.thread.request.value != null) {
       _showSession();
       _powerBar.value = false;
       _automations.value = false;
@@ -311,12 +310,23 @@ class _AgentShellState extends State<AgentShell> {
 
   void _composerChanged() => setState(() {});
 
+  ThreadSession? _bound;
+
+  void _bindThread() {
+    _bound?.draft.removeListener(_applyDraft);
+    _bound?.request.removeListener(_requestChanged);
+    final thread = widget.state?.thread;
+    thread?.draft.addListener(_applyDraft);
+    thread?.request.addListener(_requestChanged);
+    _bound = thread;
+  }
+
   void _applyDraft() {
     final state = widget.state!;
-    final draft = state.draft.value;
+    final draft = state.thread.draft.value;
     if (draft == null) return;
     state.composerDrafts.merge(state.composerDrafts.key, draft);
-    state.draft.value = null;
+    state.thread.draft.value = null;
   }
 
   void _addToChat(String mention) {
@@ -348,7 +358,7 @@ class _AgentShellState extends State<AgentShell> {
     state.mention.value = null;
   }
 
-  void _hideWhitespace() => widget.state?.diff.hideWhitespace.value =
+  void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
       _diffSettings.value.hideWhitespace;
 
   @override
@@ -369,10 +379,11 @@ class _AgentShellState extends State<AgentShell> {
     _files.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
-    widget.state?.draft.removeListener(_applyDraft);
+    widget.state?.current.removeListener(_bindThread);
+    _bound?.draft.removeListener(_applyDraft);
     widget.state?.composerDrafts.removeListener(_composerChanged);
     widget.state?.mention.removeListener(_applyMention);
-    widget.state?.request.removeListener(_requestChanged);
+    _bound?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
     widget.state?.threadStarted.removeListener(_threadStarted);
@@ -443,13 +454,13 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _openDiff(DiffScope scope) {
-    unawaited(widget.state!.showTurns(scope));
+    unawaited(widget.state!.thread.showTurns(scope));
     _showSession();
     _rightTab.value = RightTab.diff;
   }
 
   ThreadTerminals? _threadTerminals() {
-    final session = widget.state?.session;
+    final session = widget.state?.thread.session;
     if (session == null) return null;
     if (!identical(session, _terminalSession)) {
       _terminals?.dispose();
@@ -463,7 +474,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   ServerTabs? _threadServerTabs() {
-    final session = widget.state?.session;
+    final session = widget.state?.thread.session;
     if (!identical(session, _serverSession)) {
       _serverTabs?.dispose();
       _serverTabs = null;
@@ -514,7 +525,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _floatServer(String tab) {
-    final thread = widget.state?.session?.id;
+    final thread = widget.state?.thread.session?.id;
     if (thread == null) return;
     _floating.value = null;
     if (_rightTab.value == RightTab.server && _serverTab.value == tab) {
@@ -525,7 +536,7 @@ class _AgentShellState extends State<AgentShell> {
 
   Future<void> _moveToServer() async {
     final tabs = _threadServerTabs();
-    final thread = widget.state?.session?.id;
+    final thread = widget.state?.thread.session?.id;
     final page = _browserPage();
     final url = page.status.url;
     if (tabs == null || thread == null || url == null) return;
@@ -571,7 +582,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   Widget _serverPanel(SessionState state) {
-    final session = state.session;
+    final session = state.thread.session;
     final id = _serverTab.value;
     final server = id == null ? null : _serverTabs?.tab(id);
     if (session == null || server == null) return const SizedBox.shrink();
@@ -585,7 +596,8 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
-  BrowserPage _browserPage() => _browsers.pageOf(widget.state?.session?.id);
+  BrowserPage _browserPage() =>
+      _browsers.pageOf(widget.state?.thread.session?.id);
 
   void _threadDeleted() {
     final id = widget.state?.threadDeleted.value;
@@ -593,7 +605,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _threadArchived(String id) {
-    if (id != widget.state?.session?.id) _browsers.discard(id);
+    if (id != widget.state?.thread.session?.id) _browsers.discard(id);
     setState(() {});
   }
 
@@ -652,8 +664,8 @@ class _AgentShellState extends State<AgentShell> {
     if (index >= threads.length) return;
     final listed = threads[index];
     _showSession();
-    if (state.session?.id != listed.thread.id ||
-        state.sessionAddress != listed.address) {
+    if (state.thread.session?.id != listed.thread.id ||
+        state.thread.address != listed.address) {
       unawaited(
         state.openThread(
           listed.thread.id,
@@ -740,8 +752,8 @@ class _AgentShellState extends State<AgentShell> {
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
       Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
-      Command.pinThread: () => unawaited(state.toggleOpenPin()),
-      Command.settleThread: () => unawaited(state.toggleOpenSettle()),
+      Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
+      Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
       Command.rightPanel: () => _toggleRight(RightTab.diff),
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
@@ -938,6 +950,7 @@ class _AgentShellState extends State<AgentShell> {
                                 listenable: Listenable.merge([
                                   ?widget.workspace?.open,
                                   ?widget.state?.agents.list,
+                                  ?widget.state?.current,
                                 ]),
                                 builder: (context, agent) {
                                   final open = widget.workspace?.open.value;
@@ -1014,6 +1027,7 @@ class _AgentShellState extends State<AgentShell> {
                                         ListenableBuilder(
                                           listenable: _rightTab,
                                           builder: (context, _) => StatusBar(
+                                            key: ObjectKey(state.thread),
                                             state: state,
                                             keys:
                                                 _rightTab.value == RightTab.diff
@@ -1241,14 +1255,14 @@ class _AgentShellState extends State<AgentShell> {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
                     _rightTab,
-                    state.readingChat,
-                    state.threadId,
+                    state.thread.readingChat,
+                    state.open,
                   ]),
                   builder: (context, _) {
                     _threadServerTabs();
                     final tab = _rightTab.value;
                     final input = KeyedSubtree(
-                      key: _inputKey,
+                      key: ObjectKey(state.thread),
                       child: ActionArea(
                         state: state,
                         composer: state.composerDrafts.composer,
@@ -1280,12 +1294,12 @@ class _AgentShellState extends State<AgentShell> {
                                 ),
                                 RightTab.browser => BrowserTab(
                                   page: _browserPage(),
-                                  remote: state.sessionAddress != null,
-                                  relay: state.session,
+                                  remote: state.thread.address != null,
+                                  relay: state.thread.session,
                                   history: _browsers.historyOf(
-                                    '${state.sessionAddress}|${state.sessionRoot}',
+                                    '${state.thread.address}|${state.thread.root}',
                                   ),
-                                  servers: state.servers,
+                                  servers: state.thread.servers,
                                   onError: (text) =>
                                       state.notify(NoticeLevel.error, text),
                                   onInfo: (text) =>
@@ -1299,10 +1313,10 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                                   onFloat: () {
                                     _floatingServer.value = null;
-                                    _floating.value = state.session?.id;
+                                    _floating.value = state.thread.session?.id;
                                     _rightTab.value = null;
                                   },
-                                  onMoveToServer: state.session == null
+                                  onMoveToServer: state.thread.session == null
                                       ? null
                                       : () => unawaited(_moveToServer()),
                                   onAnnotate: (pick) => state.annotate(
@@ -1322,36 +1336,38 @@ class _AgentShellState extends State<AgentShell> {
                                   state: state,
                                   diffSettings: _diffSettings,
                                 ),
-                                RightTab.files => switch (state.session) {
-                                  final session? => FilesPanel(
-                                    session: session,
-                                    files: _files,
-                                    onSaved: (where) => state.notify(
-                                      NoticeLevel.info,
-                                      'Saved to $where',
-                                    ),
-                                    onError: (text) =>
-                                        state.notify(NoticeLevel.error, text),
-                                    local: state.sessionAddress == null,
-                                    localHost: state.hostOf(null),
-                                    place: switch (state.sessionAddress) {
-                                      final address? => state.hostLabel?.call(
-                                        address,
+                                RightTab.files =>
+                                  switch (state.thread.session) {
+                                    final session? => FilesPanel(
+                                      session: session,
+                                      files: _files,
+                                      onSaved: (where) => state.notify(
+                                        NoticeLevel.info,
+                                        'Saved to $where',
                                       ),
-                                      null => null,
-                                    },
-                                    preferredEditor: () =>
-                                        _cardSettings.value.editor,
-                                    onOpened: (text) =>
-                                        state.notify(NoticeLevel.info, text),
-                                    onAddToChat: _addToChat,
-                                  ),
-                                  null => const SizedBox.shrink(),
-                                },
+                                      onError: (text) =>
+                                          state.notify(NoticeLevel.error, text),
+                                      local: state.thread.address == null,
+                                      localHost: state.hostOf(null),
+                                      place: switch (state.thread.address) {
+                                        final address? => state.hostLabel?.call(
+                                          address,
+                                        ),
+                                        null => null,
+                                      },
+                                      preferredEditor: () =>
+                                          _cardSettings.value.editor,
+                                      onOpened: (text) =>
+                                          state.notify(NoticeLevel.info, text),
+                                      onAddToChat: _addToChat,
+                                    ),
+                                    null => const SizedBox.shrink(),
+                                  },
                                 RightTab.server => _serverPanel(state),
                               },
                             ),
                       child: ChatView(
+                        key: ObjectKey(state.thread),
                         state: state,
                         input: input,
                         cards: _cards,
@@ -1411,13 +1427,13 @@ class _AgentShellState extends State<AgentShell> {
                       if (_filePicker.value)
                         Positioned.fill(
                           child: FilePicker(
-                            git: state.git.value.backend,
+                            git: state.thread.git.value.backend,
                             onOpen: _openFile,
                             onClose: () => _filePicker.value = false,
                           ),
                         ),
                       if (_projectSearch.value)
-                        if (state.session case final session?)
+                        if (state.thread.session case final session?)
                           Positioned.fill(
                             child: ProjectSearch(
                               session: session,
@@ -1431,10 +1447,10 @@ class _AgentShellState extends State<AgentShell> {
                 ),
               ),
               ListenableBuilder(
-                listenable: Listenable.merge([_floatingServer, state.threadId]),
+                listenable: Listenable.merge([_floatingServer, state.open]),
                 builder: (context, _) {
                   final floating = _floatingServer.value;
-                  final session = state.session;
+                  final session = state.thread.session;
                   if (floating == null ||
                       session == null ||
                       floating.thread != session.id) {
@@ -1453,10 +1469,10 @@ class _AgentShellState extends State<AgentShell> {
                 },
               ),
               ListenableBuilder(
-                listenable: Listenable.merge([_floating, state.threadId]),
+                listenable: Listenable.merge([_floating, state.open]),
                 builder: (context, _) {
                   final thread = _floating.value;
-                  if (thread == null || thread != state.session?.id) {
+                  if (thread == null || thread != state.thread.session?.id) {
                     return const SizedBox.shrink();
                   }
                   final page = _browserPage();

@@ -52,8 +52,6 @@ class AgentHostSet {
   String nameOf(String? address) =>
       address == null ? thisMacName : _names[address] ?? address;
 
-  Iterable<MapEntry<String?, String>> get names => _names.entries;
-
   void put(String? address, HostBackend host, String? machine) {
     _drop(address);
     _hosts[address] = host;

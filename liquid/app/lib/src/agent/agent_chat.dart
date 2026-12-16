@@ -27,7 +27,7 @@ class AgentExtras {
 
 AgentExtras agentExtras(SessionState state, List<ItemView> items) {
   final started = {
-    for (final turn in state.turns.value) turn.number: turn.startedMs,
+    for (final turn in state.thread.turns.value) turn.number: turn.startedMs,
   };
   final lastOfTurn = <int>{};
   for (var index = 0; index < items.length; index++) {
@@ -38,7 +38,7 @@ AgentExtras agentExtras(SessionState state, List<ItemView> items) {
     }
   }
   final divider = <int>{};
-  final visited = state.lastVisit.value;
+  final visited = state.thread.lastVisit.value;
   if (state.agents.open.value != null && visited != null) {
     final first = items.indexed
         .where(
@@ -100,12 +100,12 @@ class RoutineHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final title =
-        state.automations.value
+        state.thread.automations.value
             .where((task) => task.id == item.routine)
             .firstOrNull
             ?.title ??
         'Routine';
-    final started = state.turns.value
+    final started = state.thread.turns.value
         .where((turn) => turn.number == item.turn)
         .firstOrNull
         ?.startedMs;
@@ -165,7 +165,7 @@ class AgentTurnLines extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.agents.changes,
     builder: (context, changes, _) {
-      final thread = state.session?.id;
+      final thread = state.thread.session?.id;
       final shown = [
         for (final change in changes)
           if (change.turn == turn && change.thread == thread) change,
@@ -235,7 +235,7 @@ class _ChangeLine extends StatelessWidget {
         !change.held &&
         change.kind == BridgeAgentChangeKind.routineAdded &&
         routine != null &&
-        state.automations.value.any((task) => task.id == routine.id);
+        state.thread.automations.value.any((task) => task.id == routine.id);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: WsMetrics.space4,
@@ -283,7 +283,7 @@ class _ChangeLine extends StatelessWidget {
             if (live)
               action(
                 'Run now',
-                () => unawaited(state.runAutomation(routine.id)),
+                () => unawaited(state.thread.runAutomation(routine.id)),
               ),
             if (change.kind != BridgeAgentChangeKind.name ||
                 change.before != null)

@@ -20,7 +20,7 @@ class GitActionsControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.git,
+    valueListenable: state.thread.git,
     builder: (context, git, _) => ListenableBuilder(
       listenable: Listenable.merge([git.status, git.running, git.result]),
       builder: (context, _) {
@@ -285,7 +285,7 @@ List<_Entry> _menu(
 ) {
   final terms = terminologyFor(status);
   return [
-    for (final (item, reason) in state.git.value.menuItems())
+    for (final (item, reason) in state.thread.git.value.menuItems())
       switch (item) {
         MenuItem.commit => _Entry(
           'Commit',
@@ -345,7 +345,7 @@ Future<void> _run(
   SessionState state,
   BridgeGitAction action,
 ) async {
-  final git = state.git.value;
+  final git = state.thread.git.value;
   final status = git.status.value;
   final branch = status?.branch;
   if (status == null ||

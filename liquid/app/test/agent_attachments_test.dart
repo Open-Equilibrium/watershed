@@ -274,7 +274,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
 
-      expect(state.threadId.value, 'thread-2');
+      expect(state.open.value?.thread, 'thread-2');
       expect(state.composerDrafts.composer.text, 'Second draft');
       expect(
         project.session.calls.where((call) => call.startsWith('send ')),

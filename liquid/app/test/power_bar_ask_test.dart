@@ -87,7 +87,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(session.nextBuiltIn.value, isTrue);
-    expect(session.session, isNull);
+    expect(session.thread.session, isNull);
     expect(composerText(tester), '[Habits](liquid://page/p1) what is overdue');
   });
 
@@ -239,7 +239,7 @@ void main() {
 
     host.hold!.complete();
     await tester.pumpAndSettle();
-    expect(session.threadId.value, 'thread-1');
+    expect(session.open.value?.thread, 'thread-1');
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 
@@ -256,7 +256,7 @@ void main() {
       host.hold!.complete();
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
-      expect(session.threadId.value, 'thread-1');
+      expect(session.open.value?.thread, 'thread-1');
       expect(session.composerDrafts.composer.text, isEmpty);
     },
   );
@@ -272,7 +272,7 @@ void main() {
     host.hold!.complete();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
-    expect(session.threadId.value, 'thread-1');
+    expect(session.open.value?.thread, 'thread-1');
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 
@@ -301,7 +301,7 @@ void main() {
           .text,
       '>ask mu, and what is due',
     );
-    expect(session.threadId.value, 'thread-1');
+    expect(session.open.value?.thread, 'thread-1');
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 

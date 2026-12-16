@@ -151,7 +151,7 @@ void main() {
       await tester.tap(find.byKey(Key('project $acmeRoot')));
       await tester.pumpAndSettle();
       expect(state.nextBuiltIn.value, isTrue);
-      await state.send('Plan the trip');
+      await state.thread.send('Plan the trip');
 
       expect(host.calls.last, endsWith(' built-in'));
     },

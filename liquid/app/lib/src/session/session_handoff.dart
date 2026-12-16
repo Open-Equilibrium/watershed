@@ -6,17 +6,6 @@ extension SessionHandoff on SessionState {
     return found.link.backend;
   }
 
-  Future<void> cancelHandoff() async {
-    final id = _session?.id;
-    final root = _sessionRoot;
-    if (id == null || root == null) return;
-    try {
-      await _connected(_sessionAddress).handoffCancel(root, id);
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not keep the thread here: $error');
-    }
-  }
-
   Future<void> openHandoffTarget(BridgeHandoff move) async {
     final threadId = move.threadId;
     if (threadId == null) return;
@@ -35,15 +24,28 @@ extension SessionHandoff on SessionState {
     }
     await openThread(threadId, address: found.address, root: root);
   }
+}
+
+extension ThreadHandoff on ThreadSession {
+  Future<void> cancelHandoff() async {
+    final id = _session?.id;
+    final root = this.root;
+    if (id == null || root == null) return;
+    try {
+      await _state._connected(address).handoffCancel(root, id);
+    } on Object catch (error) {
+      _state.notify(
+        NoticeLevel.error,
+        'Could not keep the thread here: $error',
+      );
+    }
+  }
 
   HostThread? get handoffListing {
     final id = _session?.id;
     if (id == null) return null;
-    return recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == id && listed.address == _sessionAddress,
-        )
+    return _state.recent.value
+        .where((listed) => listed.thread.id == id && listed.address == address)
         .firstOrNull;
   }
 
@@ -52,7 +54,7 @@ extension SessionHandoff on SessionState {
     if (session == null) return;
     try {
       final snapshot = await session.snapshot();
-      if (identical(session, _session)) handoff.value = snapshot.handoff;
+      if (!_left) handoff.value = snapshot.handoff;
     } on Object catch (_) {}
   }
 }

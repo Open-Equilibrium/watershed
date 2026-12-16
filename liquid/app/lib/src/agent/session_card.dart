@@ -100,25 +100,25 @@ class _SessionCardState extends State<SessionCard> {
             clipBehavior: Clip.antiAlias,
             child: LayoutBuilder(
               builder: (context, box) => ListenableBuilder(
-                listenable: widget.state.git,
+                listenable: widget.state.thread.git,
                 builder: (context, _) {
-                  final git = widget.state.git.value;
+                  final git = widget.state.thread.git.value;
                   return ListenableBuilder(
                     listenable: Listenable.merge([
                       widget.settings,
                       widget.state.recent,
-                      widget.state.turns,
-                      widget.state.statistics,
-                      widget.state.status,
-                      widget.state.contextWindow,
-                      widget.state.servers,
-                      widget.state.repositories,
-                      widget.state.projectScripts,
-                      widget.state.automations,
+                      widget.state.thread.turns,
+                      widget.state.thread.statistics,
+                      widget.state.thread.status,
+                      widget.state.thread.contextWindow,
+                      widget.state.thread.servers,
+                      widget.state.thread.repositories,
+                      widget.state.thread.projectScripts,
+                      widget.state.thread.automations,
                       widget.state.agents.open,
-                      widget.state.lineage,
-                      widget.state.limits,
-                      widget.state.hostName,
+                      widget.state.thread.lineage,
+                      widget.state.thread.limits,
+                      widget.state.thread.hostName,
                       git.status,
                       git.problem,
                       git.running,
@@ -137,20 +137,20 @@ class _SessionCardState extends State<SessionCard> {
   Widget _content(BuildContext context, double maxHeight) {
     final state = widget.state;
     final shown = widget.settings.value;
-    final git = state.git.value;
+    final git = state.thread.git.value;
     final status = git.status.value;
     final problem = git.problem.value;
-    final host = state.hostName.value;
+    final host = state.thread.hostName.value;
     final hasWorkspace =
         shown.shows(CardItem.workspace) &&
-        state.session != null &&
+        state.thread.session != null &&
         host != null &&
         host.isNotEmpty;
     final hasBranch =
         shown.shows(CardItem.branch) && (status != null || problem != null);
     final hasPull = shown.shows(CardItem.branch) && status != null;
     final noProject =
-        state.sessionRoot != null && state.isNoProjectRoot(state.sessionRoot!);
+        state.thread.root != null && state.isNoProjectRoot(state.thread.root!);
     final hasGit =
         shown.shows(CardItem.gitActions) &&
         status != null &&
@@ -158,20 +158,20 @@ class _SessionCardState extends State<SessionCard> {
     final hasChanges =
         shown.shows(CardItem.changes) && (status?.repository ?? false);
     final servers = shown.shows(CardItem.servers)
-        ? state.servers.value
+        ? state.thread.servers.value
         : const <BridgeLocalServer>[];
     final repositories = shown.shows(CardItem.gitActions)
-        ? state.repositories.value
+        ? state.thread.repositories.value
         : const <BridgeRepository>[];
     final scripts = shown.shows(CardItem.scripts)
-        ? state.projectScripts.value
+        ? state.thread.projectScripts.value
         : const <BridgeProjectScript>[];
     final showAutomations = shown.shows(CardItem.automations);
     final automations = showAutomations
-        ? state.automations.value
+        ? state.thread.automations.value
         : const <BridgeAutomation>[];
     final agent = state.agents.composing.value ? null : state.agents.open.value;
-    final lineage = state.lineage.value;
+    final lineage = state.thread.lineage.value;
     final hasLineage =
         shown.shows(CardItem.lineage) &&
         lineage != null &&
@@ -181,13 +181,16 @@ class _SessionCardState extends State<SessionCard> {
         lineage != null &&
         showsSideChats(lineage);
     final hasStatistics = shown.shows(CardItem.statistics);
-    final hasOpenIn = shown.shows(CardItem.openIn) && state.session != null;
+    final hasOpenIn =
+        shown.shows(CardItem.openIn) && state.thread.session != null;
     final hasMachineLoad =
-        shown.shows(CardItem.machineLoad) && state.session != null;
-    final limits = shown.shows(CardItem.usage) ? state.limits.value : null;
+        shown.shows(CardItem.machineLoad) && state.thread.session != null;
+    final limits = shown.shows(CardItem.usage)
+        ? state.thread.limits.value
+        : null;
     final hasUsage = limits != null && showsLimits(limits);
     final window = shown.shows(CardItem.context)
-        ? state.contextWindow.value
+        ? state.thread.contextWindow.value
         : null;
     final signature = [
       hasWorkspace,
@@ -250,7 +253,7 @@ class _SessionCardState extends State<SessionCard> {
           divided: divided,
           children: [
             OpenInEditorRow(
-              key: ObjectKey(state.session),
+              key: ObjectKey(state.thread.session),
               state: state,
               settings: widget.settings,
             ),

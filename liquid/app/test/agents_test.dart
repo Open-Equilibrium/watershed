@@ -587,7 +587,7 @@ void main() {
       await expectLater(state.addHost('remote', remote), throwsA(anything));
       await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
-      expect(state.threadId.value, isNull);
+      expect(state.open.value?.thread, isNull);
       expect(state.notice.value?.text, contains('Could not open the thread:'));
     },
   );
@@ -612,7 +612,7 @@ void main() {
     await tester.pumpAndSettle();
     opening.complete();
     await tester.pumpAndSettle();
-    expect(state.threadId.value, 'thread-2');
+    expect(state.open.value?.thread, 'thread-2');
   });
 
   testWidgets('a thread clicked while another still opens shows at once, and '
@@ -643,10 +643,12 @@ void main() {
     await clicked;
     earlier.complete();
     await tester.pumpAndSettle();
-    expect(state.session?.id, 'thread-2');
-    expect(state.sessionTitle.value, 'Ops');
-    expect(state.model.value?.model, 'gpt-6.1');
-    final texts = [for (final item in state.items.value) item.text.value];
+    expect(state.thread.session?.id, 'thread-2');
+    expect(state.thread.sessionTitle.value, 'Ops');
+    expect(state.thread.model.value?.model, 'gpt-6.1');
+    final texts = [
+      for (final item in state.thread.items.value) item.text.value,
+    ];
     expect(texts, contains('Ops reply.'));
     expect(texts, isNot(contains('Late feeds reply.')));
   });
@@ -664,8 +666,8 @@ void main() {
     await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(state.open.value?.thread, 'thread-2');
-    expect(state.session, isNull);
-    expect(state.items.value, isEmpty);
+    expect(state.thread.session, isNull);
+    expect(state.thread.items.value, isEmpty);
     expect(state.notice.value?.text, contains('Could not open the thread'));
   });
 
@@ -742,12 +744,14 @@ void main() {
     await typeInComposer(tester, 'Summarize the feeds.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    state.request.value = questionsOf('q1', [questionOf('q1', 'Which feed?')]);
+    state.thread.request.value = questionsOf('q1', [
+      questionOf('q1', 'Which feed?'),
+    ]);
     await tester.pumpAndSettle();
 
     sending.complete();
     await tester.pumpAndSettle();
-    state.request.value = null;
+    state.thread.request.value = null;
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Summarize the feeds.');
   });

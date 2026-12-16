@@ -49,7 +49,7 @@ class PullRequestRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.git,
+    valueListenable: state.thread.git,
     builder: (context, git, _) => ValueListenableBuilder<BridgeGitStatus?>(
       valueListenable: git.status,
       builder: (context, status, _) {
@@ -130,7 +130,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
         widget.pr.url,
       );
       await widget.state.draftFor(checked);
-      widget.state.draft.value = prompt;
+      widget.state.thread.draft.value = prompt;
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,

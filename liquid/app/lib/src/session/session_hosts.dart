@@ -34,7 +34,7 @@ extension SessionHosts on SessionState {
   bool answers(String? address) => _agents.answers(address);
 
   HostBackend? get _viewProject =>
-      _agents[_session == null ? _startHostAddress : _sessionAddress];
+      _agents[_current == null ? _startHostAddress : _current!.address];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -78,6 +78,7 @@ extension SessionHosts on SessionState {
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
     }
+    final draft = thread;
     try {
       final view = _viewProject;
       if (view != null) {
@@ -86,7 +87,7 @@ extension SessionHosts on SessionState {
         if (identical(view, _viewProject)) {
           providers.value = listed;
           favorites.value = starred;
-          model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
+          draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
         }
       }
       final address = _startHostAddress;
@@ -138,13 +139,14 @@ extension SessionHosts on SessionState {
     await _agents.learnEnvironment(address, host);
     _setProblem(address, null);
     _checkoutIfIdle(address);
-    final session = _session;
-    final root = _sessionRoot;
-    if (_sessionLost &&
-        session != null &&
-        root != null &&
-        address == _sessionAddress) {
-      unawaited(openThread(session.id, address: address, root: root));
+    final current = _current;
+    if (current != null &&
+        current._lost &&
+        current.session != null &&
+        address == current.address) {
+      unawaited(
+        openThread(current.key!.thread, address: address, root: current.root!),
+      );
     }
     await loadStart();
   }
@@ -161,7 +163,7 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> removeHost(String? address) async {
-    if (_session != null && _sessionAddress == address) await newSession();
+    if (_current != null && _current!.address == address) await newSession();
     _agents.close(address);
     _setProblem(address, null);
     _checkoutIfIdle(address);
@@ -175,8 +177,8 @@ extension SessionHosts on SessionState {
     _startAddress = address;
     worktree.value = null;
     base.value = null;
-    if (_session == null) {
-      model.value = null;
+    if (_current == null) {
+      _start.model.value = null;
       _showStartCheckout();
     }
     await loadStart();
@@ -187,18 +189,20 @@ extension SessionHosts on SessionState {
     _updateSessionProblem();
   }
 
-  void _updateSessionProblem() => sessionProblem.value = _session == null
+  void _updateSessionProblem() => sessionProblem.value = thread.session == null
       ? null
-      : hostProblems.value[_sessionAddress];
+      : hostProblems.value[thread.address];
 
   void _showStartCheckout() {
     final root = startRoot.value;
     final host = startHost;
-    _setGit(root == null || host == null ? const NoCheckout() : host.git(root));
+    _start._setGit(
+      root == null || host == null ? const NoCheckout() : host.git(root),
+    );
   }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startHostAddress && _session == null) _showStartCheckout();
+    if (address == _startHostAddress && _current == null) _showStartCheckout();
   }
 }
 
