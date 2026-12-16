@@ -97,6 +97,300 @@ const direct = <Site>[
     method: 'build',
     reason: 'tap outside the board, synchronous pointer',
   ),
+  (
+    file: 'lib/src/workspace/app_connections.dart',
+    method: 'showAppConnections',
+    reason: 'connections dialog from its command, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/app_draft.dart',
+    method: '_askDrop',
+    reason: 'drop confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/app_draft.dart',
+    method: 'discardDraft',
+    reason: 'discard confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/app_kit.dart',
+    method: 'build',
+    reason: 'picker row tap, synchronous pointer',
+  ),
+  (
+    file: 'lib/src/workspace/block_handle.dart',
+    method: '_sync',
+    reason:
+        'handle shown while hovered, selected or its menu is open, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/chooser.dart',
+    method: 'chooseOne',
+    reason: 'choice dialog opened by its caller, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/code_block.dart',
+    method: '_openPicker',
+    reason: 'language picker tap, synchronous pointer',
+  ),
+  (
+    file: 'lib/src/workspace/field_menu.dart',
+    method: 'confirmDeleteField',
+    reason: 'delete confirmation dialog from the field menu, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/field_menu.dart',
+    method: 'confirmRemoveOption',
+    reason: 'remove confirmation dialog from the field menu, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/formula_field.dart',
+    method: '_typed',
+    reason: 'formula menu follows typed text, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/history_dialog.dart',
+    method: '_conflict',
+    reason: 'conflict dialog from a restore, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/history_dialog.dart',
+    method: '_purgeDeleted',
+    reason: 'purge confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/history_dialog.dart',
+    method: '_revert',
+    reason: 'revert confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/markdown_export.dart',
+    method: 'exportMarkdown',
+    reason: 'subpages question from the export command, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/missing_workspace.dart',
+    method: '_confirmStartNew',
+    reason: 'start-new confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/page_delete.dart',
+    method: 'deletePageAsked',
+    reason: 'delete confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/page_history.dart',
+    method: '_purge',
+    reason: 'purge confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/power_bar.dart',
+    method: '_showBlock',
+    reason: 'Power Bar shows a Block, selected after each read guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/roles.dart',
+    method: 'protectTable',
+    reason: 'protect-table dialog after its allowances read, guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/row_menu.dart',
+    method: '_show',
+    reason: 'row menu shown from a tap, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/row_menu.dart',
+    method: 'toggleMenu',
+    reason: 'row menu toggled from a tap, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_links.dart',
+    method: 'showLinkDialog',
+    reason: 'link dialog opened by its caller, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: '_apply',
+    reason: 'applies an edit to the text field, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: '_menu',
+    reason: 'context menu from a right click, synchronous pointer',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: '_onModel',
+    reason: 'clamps the selection after a model change, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: '_shortcut',
+    reason: 'keyboard shortcut, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: '_take',
+    reason: 'cut, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'backspace',
+    reason: 'Backspace key, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'deleteForward',
+    reason: 'Delete key, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'drag',
+    reason: 'pointer drag, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'editLink',
+    reason: 'link dialog Save, selection after the dialog guarded by its choice request',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'enter',
+    reason: 'Enter key, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'hoverLink',
+    reason: 'link card opened on hover, synchronous pointer',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'move',
+    reason: 'arrow keys, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'moveLine',
+    reason:
+        'vertical arrow keys; the deferred landing is guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'paste',
+    reason: 'paste, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'pasteLink',
+    reason: 'paste of a link, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'pasteParagraphs',
+    reason: 'paste of paragraphs, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'select',
+    reason: 'selection primitive; callers gate their deferred effects',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'selectAll',
+    reason: 'select-all shortcut, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'setLink',
+    reason: 'link set from the link dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'toggleFold',
+    reason: 'fold toggle, synchronous pointer',
+  ),
+  (
+    file: 'lib/src/workspace/section/section_editor.dart',
+    method: 'typeText',
+    reason: 'typed text, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_choose',
+    reason: 'block choice from the slash menu, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_keepEquals',
+    reason: 'formula kept with a space, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_openFormula',
+    reason: 'inline calculation popover after its references load, guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_openMenu',
+    reason: 'slash menu opened by typing, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_pasteBlocks',
+    reason: 'paste of blocks, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_rangeKey',
+    reason: 'range key, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/section_block.dart',
+    method: '_read',
+    reason: 'value selection after a read, guarded by the commit request it carries',
+  ),
+  (
+    file: 'lib/src/workspace/source_page.dart',
+    method: '_remove',
+    reason: 'remove confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/table_block_edits.dart',
+    method: '_togglePanel',
+    reason: 'field panel toggled from a tap, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/table_block_title.dart',
+    method: '_deleteView',
+    reason: 'last-View dialog after its reads, guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/table_page.dart',
+    method: '_delete',
+    reason:
+        'delete confirmation dialog after its reads, guarded by its request',
+  ),
+  (
+    file: 'lib/src/workspace/table_page.dart',
+    method: '_purge',
+    reason: 'purge confirmation dialog, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/table_pickers.dart',
+    method: 'pickTable',
+    reason:
+        'Add a View dialog after its Views read, guarded by the choice request',
+  ),
+  (
+    file: 'lib/src/workspace/whiteboard_block.dart',
+    method: '_changed',
+    reason: 'below-board affordance follows focus state, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/workspace_general.dart',
+    method: 'renameArea',
+    reason: 'rename dialog, synchronous',
+  ),
 ];
 
 final changes = [
@@ -105,21 +399,47 @@ final changes = [
   RegExp(r'FocusScope\.of\([^)]*\)\.requestFocus'),
   RegExp(r'\.unfocus\('),
   RegExp(r'\.selection\s*=[^=]'),
+  RegExp(r'\bshowDialog\b'),
+  RegExp(r'(?<!_connection!)\.show\(\)'),
+  RegExp(r'Overlay\.of\([^)]*\)\.insert\('),
+  RegExp(r'\bupdateSelection\('),
+  RegExp(r'\bselection\.value\s*=[^=]'),
+  RegExp(r'(?<!void |> )\bselect\('),
+  RegExp(r'\.place\('),
 ];
 
 final deferred = RegExp(
   r'\b(then|whenComplete|addPostFrameCallback|Future|Future\.delayed|Timer|Timer\.run|scheduleMicrotask)\(|addListener\(|onFocusChange:',
 );
 
+final focusChange = RegExp(
+  r'requestFocus\(|autofocus:\s*true|FocusScope\.of|\.unfocus\(',
+);
+
+final gated = RegExp(r'then: \(\) =>');
+
+final guard = RegExp(r'\b(requestIsCurrent|isCurrent|navigationIsCurrent)\(');
+
 final awaited = RegExp(r'\bawait\b');
 
-final listened = RegExp(r'addListener\((\w+)\)');
+final listened = RegExp(r'\w*[Ff]ocus\w*\.addListener\((\w+)\)');
 
-final named = RegExp(r'(\w+)\s*(\(|=>|=|\{)');
+String memberName(String header) {
+  final head = header.split('(').first.split('=').first;
+  return RegExp(r'(\w+)(?:<[^<>]*>)?\s*$').firstMatch(head)?.group(1) ?? '';
+}
+
+final statement = RegExp(
+  r'^\s*(final|var|const|late|return|if|for|while|switch|await|else|try|throw|yield|assert|do|\w+:)',
+);
 
 bool startsMember(String line) {
   if (line.startsWith('  ')) {
-    return line.length > 2 && !' })],/@'.contains(line[2]);
+    return line.length > 2 &&
+        !' })],/@'.contains(line[2]) &&
+        line.contains('(') &&
+        !line.trimRight().endsWith(',') &&
+        !statement.hasMatch(line);
   }
   return line.isNotEmpty &&
       !' })],/@'.contains(line[0]) &&
@@ -152,7 +472,7 @@ bool startsMember(String line) {
     while (from > 0 && !startsMember(lines[from])) {
       from--;
     }
-    final method = named.firstMatch(lines[from])?.group(1) ?? '';
+    final method = memberName(lines[from]);
     final stack = <(int, String)>[];
     for (var j = from; j <= at; j++) {
       final text = j == at ? lines[j].substring(0, column) : lines[j];
@@ -166,11 +486,15 @@ bool startsMember(String line) {
     }
     sites.add((file, method));
     final where = '$file:${at + 1} $method';
+    final prefix = line.substring(0, column);
+    if (gated.hasMatch(prefix)) continue;
     if (!allowedSites.contains((file, method))) {
       problems.add('$where is not allowlisted: ${line.trim()}');
       continue;
     }
-    final prefix = line.substring(0, column);
+    final guarded =
+        guard.hasMatch(prefix) ||
+        [for (var j = from; j < at; j++) lines[j]].any(guard.hasMatch);
     final inDeferred =
         deferred.hasMatch(prefix) ||
         stack.any((opener) => deferred.hasMatch(opener.$2));
@@ -181,19 +505,21 @@ bool startsMember(String line) {
     var afterAwait = false;
     if (asyncAt >= 0) {
       for (var j = stack[asyncAt].$1; j <= at; j++) {
-        final text = j == at ? prefix : lines[j];
+        final text = j == at
+            ? prefix.replaceFirst(RegExp(r'\bawait\s*$'), '')
+            : lines[j];
         if (awaited.hasMatch(text)) afterAwait = true;
       }
     }
-    if (afterAwait) {
+    if (afterAwait && !guarded) {
       problems.add(
         '$where runs after an await in an async scope: ${line.trim()}',
       );
     }
-    if (inDeferred) {
+    if (inDeferred && !guarded) {
       problems.add('$where runs in a deferred closure: ${line.trim()}');
     }
-    if (inListener) {
+    if (inListener && focusChange.hasMatch(line)) {
       problems.add('$where runs in a focus listener: ${line.trim()}');
     }
   }
@@ -227,7 +553,7 @@ void main() {
     );
   });
 
-  test('the scan reports an allowlisted focus after an await, in a deferred closure or in a focus listener', () {
+  test('the scan reports a focus, dialog, popover or selection after an await, in a deferred closure or a focus listener unless its request is checked', () {
     const fixture = '''
 class Fixture {
   void _listen() {
@@ -248,17 +574,56 @@ class Fixture {
       _focus.requestFocus();
     });
   }
+
+  Future<void> _ask() async {
+    await Future<void>.value();
+    await showDialog<void>(context: context, builder: _dialog);
+  }
+
+  void _pop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _card.show();
+    });
+  }
+
+  Future<void> _pick() async {
+    await Future<void>.value();
+    select((para: 0, offset: 0));
+  }
+
+  Future<void> _move() async {
+    final request = state.beginNavigation();
+    await Future<void>.value();
+    if (!requestIsCurrent(request)) return;
+    await showDialog<void>(context: context, builder: _dialog);
+  }
 }
 ''';
     final allowed = [
-      for (final method in ['_left', '_go', '_later'])
+      for (final method in [
+        '_left',
+        '_go',
+        '_later',
+        '_ask',
+        '_pop',
+        '_pick',
+        '_move',
+      ])
         (file: 'fixture.dart', method: method, reason: 'planted'),
     ];
     final result = scanFile('fixture.dart', fixture, allowed);
-    expect(result.problems, hasLength(3), reason: result.problems.join('\n'));
+    expect(result.problems, hasLength(6), reason: result.problems.join('\n'));
     expect(
       result.problems.join('\n'),
-      allOf(contains('_go'), contains('_left'), contains('_later')),
+      allOf(
+        contains('_go'),
+        contains('_left'),
+        contains('_later'),
+        contains('_ask'),
+        contains('_pop'),
+        contains('_pick'),
+        isNot(contains('_move')),
+      ),
     );
   });
 }
