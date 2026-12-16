@@ -140,8 +140,9 @@ abstract interface class HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  );
+    String request, {
+    required String thread,
+  });
   Future<String> agentRemove(String name);
   Future<BridgeAgent> agentUpdate(
     String name, {
@@ -514,12 +515,14 @@ class RustHostBackend implements HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  ) => _host.agentStart(
+    String request, {
+    required String thread,
+  }) => _host.agentStart(
     root: root,
     model: model,
     permissions: permissions,
     request: request,
+    thread: thread,
   );
   @override
   Future<String> agentRemove(String name) => _host.agentRemove(name: name);

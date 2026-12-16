@@ -114,6 +114,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String hostName = 'Mac mini';
   bool closed = false;
   List<BridgeAgent> agentList = [];
+  final agentStartThreads = <String>[];
   List<BridgeAgentChange> changeList = [];
   List<BridgeMention> mentionList = [];
   Object? mentionError;
@@ -597,11 +598,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  ) async {
+    String request, {
+    required String thread,
+  }) async {
+    agentStartThreads.add(thread);
     await hook('agentStart');
     calls.add('agent start $request');
-    final started = agentOf('agent-1', named: false);
+    final started = agentOf('agent-1', named: false, thread: thread);
     agentList = [...agentList, started];
     return started;
   }

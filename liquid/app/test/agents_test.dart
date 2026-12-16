@@ -462,7 +462,7 @@ void main() {
     await typeInComposer(tester, 'Triage new issues.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(project.calls, contains('open thread-agent-1'));
+    expect(project.calls, contains('open ${project.agentStartThreads.single}'));
     expect(composerText(tester), isEmpty);
 
     await tap(tester, find.text('Feeds'));
@@ -885,27 +885,35 @@ void main() {
     expect(project.calls, contains('open thread-2'));
   });
 
-  testWidgets('leaving the New agent page while its agent is being created '
-      'keeps the start page', (tester) async {
-    await show(tester, open: null);
+
+  testWidgets('a thread opened while its new agent is being created stays '
+      'open when the agent is created', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
+    );
     await tap(tester, find.byKey(const Key('new-agent')));
     final creating = Completer<void>();
     project.gates['agentStart'] = creating;
     await typeInComposer(tester, 'Triage new issues.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
+    await tap(tester, find.text('Feeds'));
 
     creating.complete();
     await tester.pumpAndSettle();
 
-    expect(project.calls, contains('agent start Triage new issues.'));
-    expect(project.calls, isNot(contains('open thread-agent-1')));
-    expectNone(find.text('What should this agent do?'));
+    expect(project.calls, contains('open thread-1'));
+    expect(
+      project.calls,
+      isNot(contains('open ${project.agentStartThreads.single}')),
+    );
   });
 
-  testWidgets('finishing an earlier creation after the person left and '
-      'opened New agent again keeps that New agent page open', (tester) async {
+
+  testWidgets('finishing an earlier creation after the person opened New agent '
+      'again keeps that New agent page open', (tester) async {
     await show(tester, open: null);
     await tap(tester, find.byKey(const Key('new-agent')));
     final creating = Completer<void>();
@@ -913,7 +921,6 @@ void main() {
     await typeInComposer(tester, 'Triage new issues.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
     await tap(tester, find.byKey(const Key('new-agent')));
     expectOne(find.text('What should this agent do?'));
 
@@ -923,9 +930,16 @@ void main() {
     expectOne(find.text('What should this agent do?'));
   });
 
-  testWidgets('a creation that fails after its New agent page was left keeps '
-      'its request on that page, not in the thread composer', (tester) async {
-    await show(tester, open: null);
+
+  testWidgets('a creation that fails after the person opened another thread '
+      'keeps its request for the New agent page, not the thread composer', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
+    );
     await tap(tester, find.byKey(const Key('new-agent')));
     final creating = Completer<void>();
     project.gates['agentStart'] = creating;
@@ -933,20 +947,13 @@ void main() {
     await typeInComposer(tester, 'Triage new issues.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
+    await tap(tester, find.text('Feeds'));
 
     creating.complete();
     await tester.pumpAndSettle();
 
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
-      isEmpty,
-    );
+    expect(composerText(tester), isEmpty);
     expectOne(find.textContaining('Could not start the agent'));
-
     await tap(tester, find.byKey(const Key('new-agent')));
     expect(composerText(tester), 'Triage new issues.');
   });
@@ -967,6 +974,28 @@ void main() {
           .text,
       'Triage new issues.',
     );
+  });
+
+  testWidgets('a new agent opens under the thread id made at the click, '
+      'before its creation finishes', (tester) async {
+    await show(tester, open: null);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    project.gates['agentStart'] = creating;
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    final id = project.agentStartThreads.single;
+    expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
+    expectNone(find.text('What should this agent do?'));
+    expect(project.calls, isNot(contains('open $id')));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(project.calls, contains('open $id'));
+    expectNone(find.text('What should this agent do?'));
   });
 
   testWidgets('a new agent starts as a Chat whose first message is its '
@@ -990,7 +1019,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(project.calls, contains('agent start Triage new issues.'));
-    expect(project.calls, contains('open thread-agent-1'));
+    expect(project.calls, contains('open ${project.agentStartThreads.single}'));
     expectNone(find.text('What should this agent do?'));
   });
 

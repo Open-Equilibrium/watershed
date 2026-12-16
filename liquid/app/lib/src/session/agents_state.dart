@@ -22,8 +22,6 @@ class HostAgent {
 
 const mentionPoll = Duration(seconds: 2);
 
-typedef ComposeAttempt = ({ThreadSession thread, int left});
-
 class AgentsState {
   AgentsState(this._state);
 
@@ -39,7 +37,6 @@ class AgentsState {
   ValueNotifier<List<BridgeMention>> get mentions => _state.thread.mentions;
 
   int _loads = 0;
-  int _leftCompose = 0;
 
   bool get earlier {
     final agent = open.value?.agent;
@@ -112,7 +109,6 @@ class AgentsState {
   }
 
   Future<void> leaveCompose() async {
-    _leftCompose++;
     final back = _back;
     _back = null;
     composing.value = false;
@@ -125,18 +121,17 @@ class AgentsState {
     }
   }
 
-  ComposeAttempt get composeAttempt =>
-      (thread: _state.thread, left: _leftCompose);
-
   Future<bool> start(String request) async {
-    final model = _state.thread.model.value;
+    final draft = _state.thread;
+    final model = draft.model.value;
     if (model == null) {
       _state.notify(NoticeLevel.error, 'No model is available.');
       return false;
     }
-    final attempt = composeAttempt;
-    final mode = _state.thread.permissions.value;
+    final mode = draft.permissions.value;
     final project = _state.startRoot.value != null;
+    composing.value = false;
+    draft.starting.value = true;
     _creating = true;
     try {
       final target = await _state.newTarget();
@@ -146,21 +141,28 @@ class AgentsState {
         if (host == null) {
           throw StateError('Liquid is not connected to the agent host.');
         }
-        agent = await host.agentStart(target.root, model, mode, request);
+        agent = await host.agentStart(
+          target.root,
+          model,
+          mode,
+          request,
+          thread: draft.key.thread,
+        );
       } on Object {
         if (!project) await _state.discardFolder(target.root);
         rethrow;
       }
-      bool owned() => attempt == composeAttempt;
-      if (owned()) composing.value = false;
       await load();
-      if (!owned()) return true;
-      await show(HostAgent(address: target.address, agent: agent));
+      if (_state.open.value == draft.key) {
+        await show(HostAgent(address: target.address, agent: agent));
+      }
       return true;
     } on Object catch (error) {
+      if (_state.open.value == draft.key) composing.value = true;
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
       return false;
     } finally {
+      draft.starting.value = false;
       _creating = false;
     }
   }
