@@ -23,6 +23,9 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
         })
         .await
         .unwrap();
+    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
+        .await
+        .unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
@@ -31,12 +34,40 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
         .await
         .unwrap();
 
+    let mut announcements = host.agent_announcements().await.unwrap();
+
     first.send("fill", false).await.unwrap();
-    let moved = settle(&host, "the agent moves on", |host| async move {
-        let agents = host.agents().await.unwrap();
-        (agents[0].generation == 1 && agents[0].previous.is_none()).then(|| agents[0].clone())
+    let moved = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            announcements
+                .recv()
+                .await
+                .expect("the announcement stream stays open");
+            let agents = host.agents().await.unwrap();
+            if agents[0].generation == 1 {
+                return agents[0].clone();
+            }
+        }
+    })
+    .await
+    .expect("the rollover is announced once the agent has its fresh thread");
+    assert!(moved.previous.is_none());
+    let rollover = settle(&project, "the rollover thread is listed", |project| {
+        let thread = moved.thread.clone();
+        async move {
+            project
+                .threads()
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|listed| listed.id == thread)
+        }
     })
     .await;
+    assert_eq!(
+        rollover.title, "Avalon",
+        "it rolls over under its display name"
+    );
     let next = project.open(&moved.thread).await.unwrap();
     let opened = wait(&next, completed(1)).await;
 
@@ -63,46 +94,6 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
     let next = project.open(&moved.thread).await.unwrap();
     assert!(next.automations().await.unwrap().current().is_empty());
     assert!(created.memory.is_dir(), "the memory stays");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_rollover_is_announced_once_the_agent_has_its_fresh_thread() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let created = host
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo.to_string_lossy().into_owned(),
-            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
-    let project = host.project(&repo).await.unwrap();
-    let first = project.open(&created.thread).await.unwrap();
-    wait(&first, completed(1)).await;
-    let mut announcements = host.agent_announcements().await.unwrap();
-
-    first.send("fill", false).await.unwrap();
-    let moved = tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            announcements
-                .recv()
-                .await
-                .expect("the announcement stream stays open");
-            let agents = host.agents().await.unwrap();
-            if agents[0].generation == 1 {
-                return agents[0].clone();
-            }
-        }
-    })
-    .await
-    .expect("the rollover is announced once the agent has its fresh thread");
-    assert_ne!(moved.thread, created.thread);
     service.stop().await;
 }
 
@@ -326,7 +317,7 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_renamed_agent_is_announced_on_its_thread() {
+async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_something() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     host.agent_create(NewAgent {
@@ -340,85 +331,19 @@ async fn a_renamed_agent_is_announced_on_its_thread() {
     })
     .await
     .unwrap();
-    let project = host.project(&repo).await.unwrap();
-    let agent = host.agents().await.unwrap().into_iter().next().unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    let (_, mut events) = thread.subscribe().await.unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(60), async {
-        while let Some(event) = events.recv().await {
-            if matches!(event.event, meta_harness_core::AgentEvent::AgentChanged) {
-                return;
-            }
-        }
-    })
-    .await
-    .expect("the agent's change is announced on its thread");
-    assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_renamed_agent_rolls_over_to_a_thread_under_its_display_name() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let created = host
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo.to_string_lossy().into_owned(),
-            model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-            thread: None,
-        })
-        .await
-        .unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
-    let project = host.project(&repo).await.unwrap();
-    let first = project.open(&created.thread).await.unwrap();
-    wait(&first, completed(1)).await;
-    first.send("fill", false).await.unwrap();
-    let moved = settle(&host, "the agent moves on", |host| async move {
-        let agents = host.agents().await.unwrap();
-        (agents[0].generation == 1 && agents[0].previous.is_none()).then(|| agents[0].clone())
-    })
-    .await;
-    let rollover = settle(&project, "the rollover thread is listed", |project| {
-        let thread = moved.thread.clone();
-        async move {
-            project
-                .threads()
-                .await
-                .unwrap()
-                .into_iter()
-                .find(|listed| listed.id == thread)
-        }
-    })
-    .await;
-    assert_eq!(rollover.title, "Avalon");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    host.agent_create(NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    })
-    .await
-    .unwrap();
+    let before = host.agent_instructions("news-bot").await.unwrap();
+    let rejected = host
+        .agent_update(
+            "news-bot",
+            Some("Avalon".to_owned()),
+            Some("x".repeat(201)),
+            None,
+            None,
+        )
+        .await;
+    assert!(rejected.is_err(), "the icon is refused");
+    assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
+    assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
     let project = host.project(&repo).await.unwrap();
     let agent = host.agents().await.unwrap().into_iter().next().unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
@@ -441,6 +366,7 @@ async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
     })
     .await
     .expect("the rename is announced on its thread");
+    assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
     let repeated = tokio::time::timeout(Duration::from_secs(2), async {
         while let Some(event) = events.recv().await {
             if announced(&event) {
@@ -453,39 +379,6 @@ async fn an_update_that_changes_nothing_is_not_announced_on_its_thread() {
         repeated.is_err(),
         "the update that changed nothing is not announced"
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_update_with_an_invalid_icon_changes_neither_the_name_nor_the_heading() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    host.agent_create(NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    })
-    .await
-    .unwrap();
-    let before = host.agent_instructions("news-bot").await.unwrap();
-
-    let rejected = host
-        .agent_update(
-            "news-bot",
-            Some("Avalon".to_owned()),
-            Some("x".repeat(201)),
-            None,
-            None,
-        )
-        .await;
-
-    assert!(rejected.is_err(), "the icon is refused");
-    assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
-    assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
     service.stop().await;
 }
 

@@ -116,7 +116,7 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_pull_request_read_reaches_t3_which_fails_at_github_offline() {
+async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
     let (_dir, repo, home) = fixture();
     git(
         &repo,
@@ -127,19 +127,6 @@ async fn a_pull_request_read_reaches_t3_which_fails_at_github_offline() {
     checkout.status().await.unwrap();
     let error = checkout.pull_request(42).await.unwrap_err();
     assert!(error.contains("getChangeRequest"), "{error}");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_pull_requests_page_reaches_t3_which_fails_at_github_offline() {
-    let (_dir, repo, home) = fixture();
-    git(
-        &repo,
-        &["remote", "add", "origin", "git@github.com:owner/repo.git"],
-    );
-    let (service, host) = start_service(&home).await;
-    let checkout = host.project(&repo).await.unwrap().git();
-    checkout.status().await.unwrap();
     let query = PullRequestQuery {
         state: "open".to_owned(),
         involvement: "all".to_owned(),
@@ -147,19 +134,6 @@ async fn the_pull_requests_page_reaches_t3_which_fails_at_github_offline() {
     };
     let error = checkout.pull_requests(&query).await.unwrap_err();
     assert!(error.contains("could not be read"), "{error}");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_pull_request_diff_and_review_reach_t3_which_fail_at_github_offline() {
-    let (_dir, repo, home) = fixture();
-    git(
-        &repo,
-        &["remote", "add", "origin", "git@github.com:owner/repo.git"],
-    );
-    let (service, host) = start_service(&home).await;
-    let checkout = host.project(&repo).await.unwrap().git();
-    checkout.status().await.unwrap();
     for (commit, step) in [(None, "getdiff"), (Some("abc1234"), "activity")] {
         let error = checkout.pull_request_files(42, commit).await.unwrap_err();
         assert!(error.to_lowercase().contains(step), "{error}");

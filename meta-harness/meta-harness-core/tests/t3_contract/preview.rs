@@ -32,10 +32,8 @@ async fn get_at(address: (&str, u16)) -> String {
     String::from_utf8_lossy(&answer).into_owned()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuses_another() {
-    let (_dir, repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
+async fn device_thread(home: &Path, repo: &Path, title: &str) -> (Service, remote::Thread) {
+    let (service, local) = start_service(home).await;
     let port = remote_on_free(&local).await;
     let url = format!("ws://127.0.0.1:{port}");
     let code = local
@@ -47,16 +45,19 @@ async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuse
         .await
         .unwrap();
     let thread = device
-        .project(&repo)
+        .project(repo)
         .await
         .unwrap()
-        .start(start(
-            "Preview a dev server",
-            worktree(),
-            Permissions::FullAccess,
-        ))
+        .start(start(title, worktree(), Permissions::FullAccess))
         .await
         .unwrap();
+    (service, thread)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuses_another() {
+    let (_dir, repo, home) = fixture();
+    let (service, thread) = device_thread(&home, &repo, "Preview a dev server").await;
 
     let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let named_port = named.local_addr().unwrap().port();
@@ -91,28 +92,7 @@ async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuse
 #[tokio::test(flavor = "multi_thread")]
 async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
     let (_dir, repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
-    let device = remote::Host::connect_to(&url, &token, "laptop")
-        .await
-        .unwrap();
-    let thread = device
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Bound a preview",
-            worktree(),
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
+    let (service, thread) = device_thread(&home, &repo, "Bound a preview").await;
 
     let free = free_port();
     thread.preview_open(free).await.unwrap();
@@ -186,28 +166,7 @@ async fn a_preview_is_refused_while_the_tunnel_is_turned_off_on_the_host() {
         r#"{"enablePreviewTunnel": false}"#,
     )
     .unwrap();
-    let (service, local) = start_service(&home).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
-    let device = remote::Host::connect_to(&url, &token, "laptop")
-        .await
-        .unwrap();
-    let thread = device
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Preview with the tunnel off",
-            worktree(),
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
+    let (service, thread) = device_thread(&home, &repo, "Preview with the tunnel off").await;
 
     let target = free_port();
     thread.preview_open(target).await.unwrap();
@@ -224,30 +183,9 @@ async fn a_preview_is_refused_while_the_tunnel_is_turned_off_on_the_host() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_preview_holds_its_loopback_ports_while_it_runs_and_relays_ipv6() {
+async fn a_preview_holds_its_loopback_ports_while_it_runs_relays_ipv6_and_is_refused_a_held_port() {
     let (_dir, repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
-    let device = remote::Host::connect_to(&url, &token, "laptop")
-        .await
-        .unwrap();
-    let thread = device
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Preview over IPv6",
-            worktree(),
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
+    let (service, thread) = device_thread(&home, &repo, "Preview over IPv6").await;
 
     let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let named_port = named.local_addr().unwrap().port();
@@ -262,35 +200,6 @@ async fn a_preview_holds_its_loopback_ports_while_it_runs_and_relays_ipv6() {
         .expect_err("the relay holds ::1 while it runs");
     assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
     drop(preview);
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_preview_is_refused_while_a_listener_holds_the_port_on_a_loopback_address() {
-    let (_dir, repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
-    let device = remote::Host::connect_to(&url, &token, "laptop")
-        .await
-        .unwrap();
-    let thread = device
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Preview past a busy port",
-            worktree(),
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
-
     for held in ["0.0.0.0:0", "[::]:0", "[::1]:0"] {
         let taken = tokio::net::TcpListener::bind(held).await.unwrap();
         let listen = taken.local_addr().unwrap().port();
@@ -308,28 +217,7 @@ async fn a_preview_is_refused_while_a_listener_holds_the_port_on_a_loopback_addr
 #[tokio::test(flavor = "multi_thread")]
 async fn a_preview_nobody_reads_pauses_its_server_instead_of_truncating() {
     let (_dir, repo, home) = fixture();
-    let (service, local) = start_service(&home).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
-    let device = remote::Host::connect_to(&url, &token, "laptop")
-        .await
-        .unwrap();
-    let thread = device
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Preview a large response",
-            worktree(),
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
+    let (service, thread) = device_thread(&home, &repo, "Preview a large response").await;
 
     const TOTAL: usize = 96 * 1024 * 1024;
     let written = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
