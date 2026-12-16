@@ -21,6 +21,7 @@ class ThreadSession {
   ThreadKey key;
   bool draft;
   bool startAttempted = false;
+  bool renameOnAttach = false;
   final starting = ValueNotifier(false);
   String? address;
   String? root;
@@ -135,6 +136,7 @@ class ThreadSession {
         .visitedMs;
     sessionTitle.value = opened.title;
     sessionBuiltIn.value = opened.builtIn;
+    if (renameOnAttach) renaming.value = true;
     if (opened.chosen != null) model.value = opened.chosen;
     try {
       _setGit(next.git());

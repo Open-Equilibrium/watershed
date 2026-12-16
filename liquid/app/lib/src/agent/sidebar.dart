@@ -996,11 +996,12 @@ class _ThreadCard extends StatelessWidget {
       return;
     }
     unawaited(
-      state
-          .openThread(thread.id, address: listed.address, root: listed.root)
-          .then((attached) {
-            if (attached) state.thread.renaming.value = true;
-          }),
+      state.openThread(
+        thread.id,
+        address: listed.address,
+        root: listed.root,
+        renameOnAttach: true,
+      ),
     );
     onShow?.call();
   }

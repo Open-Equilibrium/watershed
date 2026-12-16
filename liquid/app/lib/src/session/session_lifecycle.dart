@@ -44,6 +44,7 @@ extension SessionLifecycle on SessionState {
     String? address,
     required String root,
     String draft = '',
+    bool renameOnAttach = false,
   }) async {
     agents.composing.value = false;
     final ThreadSession session;
@@ -58,6 +59,7 @@ extension SessionLifecycle on SessionState {
       notify(NoticeLevel.error, 'Could not open the thread: $error');
       return false;
     }
+    session.renameOnAttach = renameOnAttach;
     _adopt(session);
     if (draft.isNotEmpty) {
       composerDrafts.merge(draftOfThread(session.key), draft);
