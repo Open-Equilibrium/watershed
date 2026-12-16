@@ -392,7 +392,7 @@ void main() {
   ) async {
     await show(tester);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await typeTitle(tester, 'Trip');
     kit.fake.refuseNext = 1;
     await tester.tapAt(

@@ -82,7 +82,7 @@ void main() {
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo}) => sent.add((level, text));
+    state.notify = (level, text, {undo, open}) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
     expect(sent.single, (
