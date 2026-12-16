@@ -77,6 +77,18 @@ FAMILY = r"""(?:"[^"\\\r\n]*"|'[^'\\\r\n]*'|[^\s,"'\\][^,"'\\\r\n]*)"""
 FAMILIES = re.compile(rf"{FAMILY}(?:\s*,\s*{FAMILY})*")
 
 
+def percent(value):
+    if match := re.fullmatch(r"([\d.]+)%", value):
+        return number(str(round(float(match.group(1)) / 100, 6)))
+    return None
+
+
+def swatch(name, value):
+    if name.startswith("shadow"):
+        return "List<BoxShadow>"
+    return "double" if percent(value) is not None else "Color"
+
+
 def metric(name, value):
     if name.startswith("font-"):
         if not FAMILIES.fullmatch(value):
@@ -87,6 +99,8 @@ def metric(name, value):
         return "FontWeight", f"FontWeight.w{value}"
     if match := re.fullmatch(r"([\d.]+)px", value):
         return "double", number(match.group(1))
+    if (factor := percent(value)) is not None:
+        return "double", factor
     if match := re.fullmatch(r"(\d+)ms", value):
         return "Duration", f"Duration(milliseconds: {match.group(1)})"
     if match := re.fullmatch(r"cubic-bezier\(([^)]*)\)", value):
@@ -130,8 +144,9 @@ def render(css):
     lines.append("  });")
     lines.append("")
     for name in light:
-        kind = "List<BoxShadow>" if name.startswith("shadow") else "Color"
-        lines.append(f"  final {kind} {camel(name)};")
+        if swatch(name, light[name]) != swatch(name, dark[name]):
+            raise ValueError(f"--ws-{name}: light and dark values differ in kind")
+        lines.append(f"  final {swatch(name, light[name])} {camel(name)};")
     for theme, values in (("light", light), ("dark", dark)):
         lines += ["", f"  static const {theme} = WsPalette("]
         for name, value in values.items():
@@ -139,6 +154,8 @@ def render(css):
                 lines.append(f"    {camel(name)}: [")
                 lines += shadows(value, name)
                 lines.append("    ],")
+            elif swatch(name, value) == "double":
+                lines.append(f"    {camel(name)}: {percent(value)},")
             else:
                 lines.append(f"    {camel(name)}: {color(value, name)},")
         lines.append("  );")

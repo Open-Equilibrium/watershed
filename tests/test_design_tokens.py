@@ -40,14 +40,17 @@ SAMPLE = """
   --ws-fs-ui: 14px;
   --ws-fw-bold: 700;
   --ws-motion-fast: 120ms;
+  --ws-heading-adjust: 109%;
   --ws-ease: cubic-bezier(0, 0, 0.2, 1);
 }
 .theme-light {
   --ws-text-muted: #787774;
+  --ws-glass-saturation: 180%;
   --ws-shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1);
 }
 .theme-dark {
   --ws-text-muted: #9b9b9b;
+  --ws-glass-saturation: 150%;
   --ws-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
 }
 """
@@ -62,6 +65,9 @@ class DesignTokens(unittest.TestCase):
             "static const FontWeight fwBold = FontWeight.w700;",
             "static const Duration motionFast = Duration(milliseconds: 120);",
             "static const Cubic ease = Cubic(0, 0, 0.2, 1);",
+            "static const double headingAdjust = 1.09;",
+            "final double glassSaturation;",
+            "glassSaturation: 1.8,",
             "textMuted: Color(0xFF787774),",
             "      BoxShadow(\n        offset: Offset(0, 3),\n        blurRadius: 6,\n"
             "        spreadRadius: 0,\n        color: Color(0x4D000000),\n      ),",
@@ -98,6 +104,8 @@ class DesignTokens(unittest.TestCase):
         for source, message in [
             (SAMPLE.replace("--ws-text-muted: #9b9b9b;", ""), "light and dark"),
             (SAMPLE.replace("14px", "1.4em"), "--ws-fs-ui"),
+            (SAMPLE.replace("--ws-glass-saturation: 150%", "--ws-glass-saturation: #000000"),
+             "--ws-glass-saturation"),
             (SAMPLE + ":root { --ws-fs-ui: 5px; }", "repeated selector"),
             *((SAMPLE.replace("#787774", color), "--ws-text-muted")
               for color in ("rgba(256, 0, 0, 1)", "rgba(0, 0, 0, 1.1)")),
