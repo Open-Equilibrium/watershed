@@ -732,6 +732,7 @@ fn wire__crate__api__session__AgentHost_agent_start_impl(
             let api_permissions =
                 <crate::api::session::BridgePermissions>::sse_decode(&mut deserializer);
             let api_request = <String>::sse_decode(&mut deserializer);
+            let api_thread = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -755,6 +756,7 @@ fn wire__crate__api__session__AgentHost_agent_start_impl(
                         api_model,
                         api_permissions,
                         api_request,
+                        api_thread,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -3536,6 +3538,7 @@ fn wire__crate__api__session__AgentProject_start_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>,
             >>::sse_decode(&mut deserializer);
+            let api_thread = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
             let api_model = <crate::api::session::BridgeModelChoice>::sse_decode(&mut deserializer);
             let api_base = <Option<String>>::sse_decode(&mut deserializer);
@@ -3567,6 +3570,7 @@ fn wire__crate__api__session__AgentProject_start_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::session::AgentProject::start(
                         &*api_that_guard,
+                        api_thread,
                         api_text,
                         api_model,
                         api_base,
@@ -3607,6 +3611,7 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentProject>,
             >>::sse_decode(&mut deserializer);
+            let api_thread = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
             let api_model = <crate::api::session::BridgeModelChoice>::sse_decode(&mut deserializer);
             let api_base = <Option<String>>::sse_decode(&mut deserializer);
@@ -3638,6 +3643,7 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::session::AgentProject::start_built_in(
                         &*api_that_guard,
+                        api_thread,
                         api_text,
                         api_model,
                         api_base,

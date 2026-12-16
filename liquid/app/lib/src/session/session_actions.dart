@@ -330,6 +330,8 @@ extension ThreadActions on ThreadSession {
       shotsAt = target.address;
       _state.startingThread.value = true;
       try {
+        final thread =
+            'thread-${List.generate(12, (_) => Random.secure().nextInt(256)).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
         final SessionBackend next;
         final HostBackend host;
         try {
@@ -338,6 +340,7 @@ extension ThreadActions on ThreadSession {
             target.root,
             text,
             chosen,
+            thread: thread,
             base: fromBase,
             worktree: inWorktree,
             permissions: mode,

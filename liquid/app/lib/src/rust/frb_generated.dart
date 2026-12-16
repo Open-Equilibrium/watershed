@@ -182,6 +182,7 @@ abstract class RustLibApi extends BaseApi {
     required BridgeModelChoice model,
     required BridgePermissions permissions,
     required String request,
+    String? thread,
   });
 
   Future<void> crateApiSessionAgentHostAgentUndo({
@@ -454,6 +455,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<AgentSession> crateApiSessionAgentProjectStart({
     required AgentProject that,
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -466,6 +468,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<AgentSession> crateApiSessionAgentProjectStartBuiltIn({
     required AgentProject that,
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -2072,6 +2075,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BridgeModelChoice model,
     required BridgePermissions permissions,
     required String request,
+    String? thread,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2085,6 +2089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_bridge_model_choice(model, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_String(request, serializer);
+          sse_encode_opt_String(thread, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2097,7 +2102,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostAgentStartConstMeta,
-        argValues: [that, root, model, permissions, request],
+        argValues: [that, root, model, permissions, request, thread],
         apiImpl: this,
       ),
     );
@@ -2106,7 +2111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostAgentStartConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_agent_start",
-        argNames: ["that", "root", "model", "permissions", "request"],
+        argNames: ["that", "root", "model", "permissions", "request", "thread"],
       );
 
   @override
@@ -4106,6 +4111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<AgentSession> crateApiSessionAgentProjectStart({
     required AgentProject that,
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -4123,6 +4129,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(thread, serializer);
           sse_encode_String(text, serializer);
           sse_encode_box_autoadd_bridge_model_choice(model, serializer);
           sse_encode_opt_String(base, serializer);
@@ -4149,6 +4156,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         constMeta: kCrateApiSessionAgentProjectStartConstMeta,
         argValues: [
           that,
+          thread,
           text,
           model,
           base,
@@ -4168,6 +4176,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "AgentProject_start",
         argNames: [
           "that",
+          "thread",
           "text",
           "model",
           "base",
@@ -4182,6 +4191,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<AgentSession> crateApiSessionAgentProjectStartBuiltIn({
     required AgentProject that,
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -4199,6 +4209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(thread, serializer);
           sse_encode_String(text, serializer);
           sse_encode_box_autoadd_bridge_model_choice(model, serializer);
           sse_encode_opt_String(base, serializer);
@@ -4225,6 +4236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         constMeta: kCrateApiSessionAgentProjectStartBuiltInConstMeta,
         argValues: [
           that,
+          thread,
           text,
           model,
           base,
@@ -4244,6 +4256,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "AgentProject_start_built_in",
         argNames: [
           "that",
+          "thread",
           "text",
           "model",
           "base",
@@ -34737,12 +34750,14 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
     required BridgeModelChoice model,
     required BridgePermissions permissions,
     required String request,
+    String? thread,
   }) => RustLib.instance.api.crateApiSessionAgentHostAgentStart(
     that: this,
     root: root,
     model: model,
     permissions: permissions,
     request: request,
+    thread: thread,
   );
 
   Future<void> agentUndo({
@@ -35066,6 +35081,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
   );
 
   Future<AgentSession> start({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -35076,6 +35092,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStart(
     that: this,
+    thread: thread,
     text: text,
     model: model,
     base: base,
@@ -35087,6 +35104,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
   );
 
   Future<AgentSession> startBuiltIn({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -35097,6 +35115,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     required List<BridgePreviewAnnotation> previewAnnotations,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStartBuiltIn(
     that: this,
+    thread: thread,
     text: text,
     model: model,
     base: base,

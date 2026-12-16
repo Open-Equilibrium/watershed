@@ -601,6 +601,7 @@ impl AgentProject {
     #[allow(clippy::too_many_arguments)]
     pub fn start(
         &self,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -620,6 +621,7 @@ impl AgentProject {
             },
             permissions: permissions_of(permissions),
             message_id: None,
+            thread: Some(thread),
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -628,6 +630,7 @@ impl AgentProject {
     #[allow(clippy::too_many_arguments)]
     pub fn start_built_in(
         &self,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -639,6 +642,7 @@ impl AgentProject {
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
+            thread,
             text,
             model,
             base,
@@ -654,6 +658,7 @@ impl AgentProject {
     pub(crate) fn start_built_in_in(
         &self,
         folder: &Path,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -663,8 +668,9 @@ impl AgentProject {
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<AgentSession, String> {
-        let created_worktree = base.is_some();
-        let session = self.start(
+        threads::remember(folder, &thread, LIQUID_AI)?;
+        self.start(
+            thread,
             text,
             model,
             base,
@@ -673,12 +679,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
-        )?;
-        if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
-            let _ = self.delete(session.id(), created_worktree);
-            return Err(error);
-        }
-        Ok(session)
+        )
     }
 
     pub fn open(&self, id: String) -> Result<AgentSession, String> {
@@ -1088,7 +1089,7 @@ impl AgentSession {
 
     pub fn fork(&self, turn: i64) -> Result<String, String> {
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
-        run(self.thread.fork(turn))
+        run(self.thread.fork(turn, None))
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {

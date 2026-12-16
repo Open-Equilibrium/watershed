@@ -73,6 +73,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeModelChoice model,
     required BridgePermissions permissions,
     required String request,
+    String? thread,
   });
 
   Future<void> agentUndo({required String name, required PlatformInt64 change});
@@ -235,6 +236,7 @@ abstract class AgentProject implements RustOpaqueInterface {
   });
 
   Future<AgentSession> start({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -246,6 +248,7 @@ abstract class AgentProject implements RustOpaqueInterface {
   });
 
   Future<AgentSession> startBuiltIn({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
