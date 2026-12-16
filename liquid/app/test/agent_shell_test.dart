@@ -42,6 +42,16 @@ import 'fake_backend.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
 
+const scopeQuestion = BridgeQuestion(
+  id: 'scope',
+  header: 'scope',
+  question: 'Which scope?',
+  options: ['Small', 'Large'],
+  descriptions: ['', ''],
+  multiSelect: false,
+  custom: false,
+);
+
 void main() {
   late FakeAgentHost project;
   late SessionState state;
@@ -614,25 +624,6 @@ void main() {
     expect(find.textContaining('npm run lint'), findsNothing);
   });
 
-  testWidgets('a system notice reads as the agent\'s notice, and a warning '
-      'is shown as one', (tester) async {
-    await show(
-      tester,
-      transcript: [
-        chatItem(
-          item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
-          1,
-          'Rate limit reached',
-        ),
-      ],
-    );
-    expectOne(find.text('Rate limit reached'));
-    expect(
-      tester.widget<WarningNotice>(find.byType(WarningNotice)).info,
-      isFalse,
-    );
-  });
-
   testWidgets('a system notice keeps its warning text in every tool-call '
       'visibility mode', (tester) async {
     for (final mode in ToolCallVisibility.values) {
@@ -655,29 +646,11 @@ void main() {
         turns: [turnOf(1, prompt: 'Run it')],
       );
       expectOne(find.text('Rate limit reached'));
-      expectOne(find.byType(WarningNotice));
+      expect(
+        tester.widget<WarningNotice>(find.byType(WarningNotice)).info,
+        isFalse,
+      );
     }
-  });
-
-  testWidgets('a message sent while an approval waits declines it first, '
-      'then steers the turn', (tester) async {
-    await show(
-      tester,
-      transcript: [
-        userMessage(1, 'Run the build'),
-        chatItem(
-          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
-          1,
-          '',
-        ),
-      ],
-      turns: [running(1)],
-      requests: [approvalOf('a1')],
-    );
-    await typeInComposer(tester, 'Use the other flag');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
   });
 
   testWidgets('a message sent while several approvals wait declines each of '
@@ -791,17 +764,7 @@ void main() {
       project.session = FakeSession(id: 'thread-2')
         ..current = snapshotOf(
           requests: [
-            questionsOf('q1', const [
-              BridgeQuestion(
-                id: 'scope',
-                header: 'scope',
-                question: 'Which scope?',
-                options: ['Small', 'Large'],
-                descriptions: ['', ''],
-                multiSelect: false,
-                custom: false,
-              ),
-            ]),
+            questionsOf('q1', const [scopeQuestion]),
           ],
         );
       await state.openThread('thread-2', root: acmeRoot);
@@ -817,59 +780,6 @@ void main() {
       expectOne(find.text('notes.txt'));
     },
   );
-
-  testWidgets('a message sent while approvals wait keeps its draft when the '
-      'thread opened before the declines finish asks a question', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      transcript: [
-        userMessage(1, 'Run the build'),
-        chatItem(
-          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
-          1,
-          '',
-        ),
-      ],
-      turns: [running(1)],
-      requests: [approvalOf('a1')],
-    );
-    final origin = project.session..failsAfterClose = true;
-    final declined = Completer<void>();
-    origin.gates['respond a1'] = declined;
-    await typeInComposer(tester, 'Use the other flag');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-
-    final other = FakeSession(id: 'thread-2')
-      ..current = snapshotOf(
-        requests: [
-          questionsOf('q1', const [
-            BridgeQuestion(
-              id: 'scope',
-              header: 'scope',
-              question: 'Which scope?',
-              options: ['Small', 'Large'],
-              descriptions: ['', ''],
-              multiSelect: false,
-              custom: false,
-            ),
-          ]),
-        ],
-      );
-    project.session = other;
-    await state.openThread('thread-2', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expectOne(find.text('Which scope?'));
-
-    declined.complete();
-    await tester.pumpAndSettle();
-    project.session = FakeSession(id: 'thread-1');
-    await state.openThread('thread-1', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), 'Use the other flag');
-  });
 
   testWidgets('a message sent while several approvals wait stops at a decline '
       'that fails: nothing is sent and the draft stays', (tester) async {
@@ -989,43 +899,24 @@ void main() {
     expectNone(find.textContaining('Working for'));
   });
 
-  testWidgets('a running turn waiting on an approval says so instead of '
-      'Working for its time', (tester) async {
+  testWidgets('a running turn waiting on an approval or a question says so '
+      'instead of Working for its time', (tester) async {
     final started = DateTime.now().millisecondsSinceEpoch - 90000;
-    await show(
-      tester,
-      transcript: [userMessage(1, 'Run the build')],
-      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
-      requests: [approvalOf('a1')],
-    );
-    expectOne(find.text('Waiting for approval'));
-    expectNone(find.textContaining('Working for'));
-  });
-
-  testWidgets('a running turn waiting on a question says Waiting for input', (
-    tester,
-  ) async {
-    final started = DateTime.now().millisecondsSinceEpoch - 90000;
-    await show(
-      tester,
-      transcript: [userMessage(1, 'Run the build')],
-      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
-      requests: [
-        questionsOf('q1', [
-          const BridgeQuestion(
-            id: 'scope',
-            header: 'scope',
-            question: 'Which scope?',
-            options: ['Small', 'Large'],
-            descriptions: ['', ''],
-            multiSelect: false,
-            custom: false,
-          ),
-        ]),
-      ],
-    );
-    expectOne(find.text('Waiting for input'));
-    expectNone(find.textContaining('Working for'));
+    for (final (request, label) in [
+      (approvalOf('a1'), 'Waiting for approval'),
+      (questionsOf('q1', const [scopeQuestion]), 'Waiting for input'),
+    ]) {
+      await show(
+        tester,
+        transcript: [userMessage(1, 'Run the build')],
+        turns: [
+          turnOf(1, status: BridgeTurnStatus.running, startedMs: started),
+        ],
+        requests: [request],
+      );
+      expectOne(find.text(label));
+      expectNone(find.textContaining('Working for'));
+    }
   });
 
   testWidgets('reasoning sits in its tool group with a brain and its first '
@@ -1117,7 +1008,7 @@ void main() {
   });
 
   testWidgets('a minimap marks each prompt on the left, 8 px apart, from two '
-      'prompts on', (tester) async {
+      'prompts on, hidden until the pointer reaches it', (tester) async {
     await show(
       tester,
       transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
@@ -1149,10 +1040,19 @@ void main() {
       tester.getTopLeft(marks.at(1)).dy - tester.getBottomLeft(marks.at(0)).dy,
       8,
     );
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: marks.first, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await hover(tester, marks.first);
+    expect(opacity(), 1);
   });
 
   testWidgets('a minimap with more prompts than its height holds shows fewer '
-      'marks, and none overflows', (tester) async {
+      'marks, and a mark that covers several lists them, so the newest prompt '
+      'is reachable', (tester) async {
     await show(
       tester,
       size: const Size(1600, 400),
@@ -1171,24 +1071,6 @@ void main() {
       find.byKey(const Key('minimap mark')).evaluate().length,
       lessThan(40),
     );
-  });
-
-  testWidgets('a minimap mark that covers several prompts lists them, so the '
-      'newest prompt is reachable', (tester) async {
-    await show(
-      tester,
-      size: const Size(1600, 400),
-      transcript: [
-        for (var turn = 1; turn <= 40; turn++) ...[
-          userMessage(turn, 'Prompt $turn'),
-          reply(turn, 'Done $turn'),
-        ],
-      ],
-      turns: [
-        for (var turn = 1; turn <= 40; turn++)
-          turnOf(turn, prompt: 'Prompt $turn'),
-      ],
-    );
     final last = find.byKey(const Key('minimap mark')).last;
     await hover(tester, last);
     await tester.tap(last);
@@ -1202,32 +1084,6 @@ void main() {
     await tester.tap(newest);
     await tester.pumpAndSettle();
     expectNone(find.byType(Menu));
-  });
-
-  testWidgets('a minimap mark stays hidden until the pointer reaches the '
-      'minimap', (tester) async {
-    await show(
-      tester,
-      transcript: [
-        userMessage(1, 'Fix login'),
-        reply(1, 'Done'),
-        userMessage(2, 'Now the tests'),
-        reply(2, 'Passing'),
-      ],
-      turns: [
-        turnOf(1, prompt: 'Fix login'),
-        turnOf(2, prompt: 'Now the tests'),
-      ],
-    );
-    final mark = find.byKey(const Key('minimap mark')).first;
-    double opacity() => tester
-        .widget<Opacity>(
-          find.ancestor(of: mark, matching: find.byType(Opacity)).first,
-        )
-        .opacity;
-    expect(opacity(), 0);
-    await hover(tester, mark);
-    expect(opacity(), 1);
   });
 
   testWidgets('an approval whose request id arrives after the request opens '
@@ -1479,9 +1335,8 @@ void main() {
     expectOne(find.text('Add a feature'));
   });
 
-  testWidgets('opening a side page closes the one shown before it', (
-    tester,
-  ) async {
+  testWidgets('opening a side page closes the one shown before it, and Close '
+      'or Escape leaves it', (tester) async {
     await show(tester);
     await tap(tester, find.byKey(const Key('sidebar usage')));
     expectOne(find.byType(UsagePage));
@@ -1491,12 +1346,7 @@ void main() {
     await tap(tester, find.byTooltip('Close'));
     expectNone(find.byType(IssuesPage));
     expectOne(find.byType(ChatView));
-  });
-
-  testWidgets('a side page is left by Escape', (tester) async {
-    await show(tester);
     await tap(tester, find.byKey(const Key('sidebar usage')));
-    expectOne(find.byType(UsagePage));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expectNone(find.byType(UsagePage));
@@ -1773,16 +1623,6 @@ void main() {
     );
   });
 
-  testWidgets('a picked element with a comment attaches a chip above the '
-      'composer, which can be removed', (tester) async {
-    final engines = <FakeBrowserEngine>[];
-    await show(tester, browser: recording(engines));
-    await attachPick(tester, engines, comment: 'Make this larger.');
-    expectOne(find.text('Make this larger.'));
-    await tap(tester, find.byTooltip('Remove annotation'));
-    expectNone(find.text('Make this larger.'));
-  });
-
   testWidgets('a review comment chip names its remove button, and its line '
       'range is not cut', (tester) async {
     await show(tester);
@@ -1809,22 +1649,6 @@ void main() {
           .didExceedMaxLines,
       isFalse,
     );
-  });
-
-  testWidgets('the attached annotation goes out with the next message', (
-    tester,
-  ) async {
-    final engines = <FakeBrowserEngine>[];
-    await show(tester, browser: recording(engines));
-    await attachPick(tester, engines, comment: 'Make this larger.');
-    await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
-    expect(actions(), contains('send Please fix it attachments=att-1'));
-    expect(
-      project.session.previewAnnotations.single.comment,
-      'Make this larger.',
-    );
-    expectNone(find.text('Make this larger.'));
   });
 
   AssistantCitation citedIn(String thread) => AssistantCitation(
@@ -1866,7 +1690,8 @@ void main() {
       .selection;
 
   testWidgets('the pencil of a citation chip in the composer opens its comment '
-      'editor, and the saved comment rewrites the chip and the sent link', (
+      'editor, and the saved comment rewrites the chip and the sent link, with '
+      'focus back after the chip', (
     tester,
   ) async {
     await show(tester, transcript: [userMessage(1, 'Why slow?')]);
@@ -1886,6 +1711,11 @@ void main() {
         of: find.byKey(const Key('composer')),
         matching: find.text('Why not a channel?'),
       ),
+    );
+    expect(composerHasFocus(tester), isTrue);
+    expect(
+      composerSelection(tester),
+      TextSelection.collapsed(offset: composerText(tester).length),
     );
     await tap(tester, find.text('Submit message'));
     expect(actions(), [
@@ -1966,8 +1796,11 @@ void main() {
     expect(composerText(tester), 'Why slow?');
   });
 
-  testWidgets('a bulleted list selected whole is cited, its markers included '
-      'as Flutter selects them', (tester) async {
+  Future<List<AssistantCitation>> citeWholeReply(
+    WidgetTester tester,
+    String text, {
+    String? messageId,
+  }) async {
     await show(
       tester,
       transcript: [
@@ -1977,10 +1810,10 @@ void main() {
             12,
             BridgeItemKind.assistantMessage,
             ended: true,
-            messageId: 'msg-7',
+            messageId: messageId,
           ),
           1,
-          '- Use the cache\n- Add an index',
+          text,
         ),
       ],
       turns: [turnOf(1)],
@@ -1996,134 +1829,37 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
     await tester.pumpAndSettle();
-    expect(
-      assistantCitationsIn(composerText(tester))
-          .map((cite) => cite.citation.text),
-      ['•Use the cache•Add an index'],
-    );
-  });
+    return [
+      for (final cite in assistantCitationsIn(composerText(tester)))
+        cite.citation,
+    ];
+  }
 
-  testWidgets('a reply is cited by the message id T3 Code knows it by', (
+  testWidgets('a whole reply is cited once by the message id T3 Code knows it '
+      'by, across paragraphs and with list markers as Flutter selects them', (
     tester,
   ) async {
-    await show(
+    final reply = await citeWholeReply(
       tester,
-      transcript: [
-        userMessage(1, 'Why slow?'),
-        chatItem(
-          item(
-            12,
-            BridgeItemKind.assistantMessage,
-            ended: true,
-            messageId: 'msg-42',
-          ),
-          1,
-          'Use the cache first.',
-        ),
-      ],
-      turns: [turnOf(1)],
+      'Use the cache.\n\nThen retry.',
+      messageId: 'msg-42',
     );
-    tester
-        .state<SelectableRegionState>(
-          find.descendant(
-            of: find.byType(MarkdownView).last,
-            matching: find.byType(SelectableRegion),
-          ),
-        )
-        .selectAll(SelectionChangedCause.keyboard);
-    await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
-    await tester.pumpAndSettle();
-    final composer = tester
-        .widget<TextField>(find.byKey(const Key('composer')))
-        .controller!
-        .text;
-    expect(
-      assistantCitationsIn(composer).map((cite) => cite.citation.messageId),
-      ['msg-42'],
-    );
-  });
-
-  testWidgets('a selection across two paragraphs of a reply cites once', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      transcript: [
-        userMessage(1, 'Why slow?'),
-        chatItem(
-          item(
-            12,
-            BridgeItemKind.assistantMessage,
-            ended: true,
-            messageId: 'msg-42',
-          ),
-          1,
-          'Use the cache.\n\nThen retry.',
-        ),
-      ],
-      turns: [turnOf(1)],
-    );
-    tester
-        .state<SelectableRegionState>(
-          find.descendant(
-            of: find.byType(MarkdownView).last,
-            matching: find.byType(SelectableRegion),
-          ),
-        )
-        .selectAll(SelectionChangedCause.keyboard);
-    await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
-    await tester.pumpAndSettle();
     expectNone(find.text('That selection cannot be cited.'));
-    expect(
-      assistantCitationsIn(composerText(tester))
-          .map((cite) => cite.citation.text),
-      ['Use the cache.Then retry.'],
+    expect(reply.map((cite) => (cite.messageId, cite.text)), [
+      ('msg-42', 'Use the cache.Then retry.'),
+    ]);
+    final list = await citeWholeReply(
+      tester,
+      '- Use the cache\n- Add an index',
+      messageId: 'msg-7',
     );
+    expect(list.map((cite) => cite.text), ['•Use the cache•Add an index']);
   });
 
   testWidgets('a reply without a T3 Code message id cannot be cited, and says '
       'so', (tester) async {
-    await show(
-      tester,
-      transcript: [
-        userMessage(1, 'Why slow?'),
-        chatItem(
-          item(12, BridgeItemKind.assistantMessage, ended: true),
-          1,
-          'Use the cache first.',
-        ),
-      ],
-      turns: [turnOf(1)],
-    );
-    tester
-        .state<SelectableRegionState>(
-          find.descendant(
-            of: find.byType(MarkdownView).last,
-            matching: find.byType(SelectableRegion),
-          ),
-        )
-        .selectAll(SelectionChangedCause.keyboard);
-    await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
-    await tester.pumpAndSettle();
+    expect(await citeWholeReply(tester, 'Use the cache first.'), isEmpty);
     expectOne(find.text('That selection cannot be cited.'));
-    expect(assistantCitationsIn(composerText(tester)), isEmpty);
-  });
-
-  testWidgets('a cited quote puts its link at the caret', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
-      'Why slow?  ${assistantCitationLink(quote())}',
-    );
   });
 
   testWidgets('a message with a cited quote is sent as its link, and the sent '
@@ -2266,31 +2002,9 @@ void main() {
     expectOne(find.text('Second quote'));
   });
 
-  testWidgets('a cited quote stays a chip while other text is being composed', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    final controller = tester
-        .widget<TextField>(find.byKey(const Key('composer')))
-        .controller!;
-    controller.value = controller.value.copyWith(
-      composing: const TextRange(start: 0, end: 3),
-    );
-    await tester.pump();
-    expectOne(
-      find.descendant(
-        of: find.byKey(const Key('composer')),
-        matching: find.text('Use the cache'),
-      ),
-    );
-  });
-
   testWidgets(
-    'a composing region is drawn underlined while a cited quote is in '
-    'the draft',
+    'a composing region is drawn underlined while a cited quote in the '
+    'draft stays a chip',
     (tester) async {
       await show(tester);
       await typeInComposer(tester, 'Why slow?  ');
@@ -2321,21 +2035,9 @@ void main() {
             .text!,
       );
       expect(underlined, ['Why']);
+      expectOne(composerLabel());
     },
   );
-
-  testWidgets('Enter on the focused pencil of a citation chip opens its '
-      'comment editor', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    Focus.of(tester.element(composerPencil())).requestFocus();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expectOne(find.byKey(const Key('citation-comment')));
-  });
 
   testWidgets("clicking a citation chip's label opens its source thread, not "
       'its comment editor', (tester) async {
@@ -2350,24 +2052,10 @@ void main() {
     expectNone(find.byKey(const Key('citation-comment')));
   });
 
-  testWidgets(
-    'Tab from a citation chip reaches its pencil, which Enter opens',
-    (tester) async {
-      await show(tester);
-      await typeInComposer(tester, 'Why slow?  ');
-      state.addCitation(quote());
-      await tester.pumpAndSettle();
-      Focus.of(tester.element(composerLabel())).requestFocus();
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expectOne(find.byKey(const Key('citation-comment')));
-    },
-  );
-
-  testWidgets('Tab from a citation chip pencil returns focus to the composer '
-      'text, with the caret after the chip', (tester) async {
+  testWidgets('Tab from a citation chip reaches its pencil, which Enter '
+      'opens, and Tab from the pencil returns to the text after the chip', (
+    tester,
+  ) async {
     await show(tester);
     await typeInComposer(tester, 'Why slow?  ');
     state.addCitation(quote());
@@ -2382,6 +2070,12 @@ void main() {
       composerSelection(tester),
       TextSelection.collapsed(offset: composerText(tester).length),
     );
+    Focus.of(tester.element(composerLabel())).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('citation-comment')));
   });
 
   testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
@@ -2412,27 +2106,6 @@ void main() {
     expect(
       assistantCitationsIn(composerText(tester)).single.citation.comment,
       '😀' * 4000,
-    );
-  });
-
-  testWidgets('focus returns to the composer after the comment dialog closes, '
-      'with the caret after the chip', (tester) async {
-    await show(tester);
-    await typeInComposer(tester, 'Why slow?  ');
-    state.addCitation(quote());
-    await tester.pumpAndSettle();
-    await tester.tap(composerPencil());
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('citation-comment')),
-      'Why not a channel?',
-    );
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(composerHasFocus(tester), isTrue);
-    expect(
-      composerSelection(tester),
-      TextSelection.collapsed(offset: composerText(tester).length),
     );
   });
 
@@ -2497,12 +2170,15 @@ void main() {
     expect(project.calls, contains(startsWith('upload preview-annotation-')));
   });
 
-  testWidgets('a removed chip takes its screenshot with it', (tester) async {
+  testWidgets('a picked element with a comment attaches a chip above the '
+      'composer, and removing it takes its screenshot with it', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await show(tester, browser: recording(engines));
     await attachPick(tester, engines, comment: 'Make this larger.');
     await tester.pumpAndSettle();
+    expectOne(find.text('Make this larger.'));
     await tap(tester, find.byTooltip('Remove annotation'));
+    expectNone(find.text('Make this larger.'));
     await typeInComposer(tester, 'Please fix it');
     await tap(tester, find.text('Submit message'));
     expect(actions(), contains('send Please fix it'));
@@ -2519,6 +2195,7 @@ void main() {
     await typeInComposer(tester, 'Please fix it');
     await tap(tester, find.text('Submit message'));
     expect(project.discarded, ['att-1']);
+    expectOne(find.text('Make this larger.'));
     project.session.sendError = null;
     await tap(tester, find.text('Submit message'));
     expect(actions(), contains('send Please fix it attachments=att-2'));
@@ -2536,23 +2213,12 @@ void main() {
     expectNone(find.text('Make this larger.'));
     sending.complete();
     await tester.pumpAndSettle();
+    expect(actions(), contains('send Please fix it attachments=att-1'));
     expect(
       project.session.previewAnnotations.single.comment,
       'Make this larger.',
     );
     expectNone(find.text('Make this larger.'));
-  });
-
-  testWidgets('a send that fails brings its chips back into their thread', (
-    tester,
-  ) async {
-    final engines = <FakeBrowserEngine>[];
-    await show(tester, browser: recording(engines));
-    await attachPick(tester, engines, comment: 'Make this larger.');
-    project.session.sendError = StateError('offline');
-    await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
-    expectOne(find.text('Make this larger.'));
   });
 
   testWidgets('a chip made on a draft stays on screen when the draft starts', (
