@@ -268,6 +268,84 @@ void main() {
     expect(shownTitle(tester), 'P');
   });
 
+  testWidgets('a Page title another client stores while a local rename awaits '
+      'its acknowledgement shows the stored title once the rename settles', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.ackGate = Completer<void>();
+    await tester.enterText(title(), 'Porto');
+    await tester.pumpAndSettle();
+    expect(storedTitle(), 'Porto');
+
+    final area = kit.fake.pages.keys.single;
+    final page = kit.fake.pages[area]!.single;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: page.id,
+        parent: page.parent,
+        title: 'Lisbon',
+        icon: page.icon,
+        template: page.template,
+        protected: page.protected,
+      ),
+    ];
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.pages, area: area, page: page.id),
+    );
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Porto');
+
+    kit.fake.ackGate!.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Lisbon');
+    expect(inSidebar('Lisbon'), findsOneWidget);
+  });
+
+  testWidgets('a Page read that another client’s change answers after the '
+      'local rename settled shows the stored title', (tester) async {
+    await show(tester);
+    await tester.tap(title());
+    await tester.pumpAndSettle();
+    kit.fake.ackGate = Completer<void>();
+    await tester.enterText(title(), 'Porto');
+    await tester.pumpAndSettle();
+
+    final area = kit.fake.pages.keys.single;
+    final page = kit.fake.pages[area]!.single;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: page.id,
+        parent: page.parent,
+        title: 'Lisbon',
+        icon: page.icon,
+        template: page.template,
+        protected: page.protected,
+      ),
+    ];
+    kit.fake.deferredKinds = {BridgeQueryKind.pages};
+    kit.fake.deferred = [];
+    kit.fake.announce(
+      BridgeResource(
+        kind: BridgeResourceKind.pages,
+        area: area,
+        page: page.id,
+      ),
+    );
+    await tester.pump();
+    kit.fake.ackGate!.complete();
+    await tester.pumpAndSettle();
+
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Lisbon');
+  });
+
   testWidgets('a Page row’s Rename… names the Page in a dialog', (
     tester,
   ) async {

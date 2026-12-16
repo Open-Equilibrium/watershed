@@ -525,6 +525,7 @@ class WorkspaceState {
   final _touched = <String, int>{};
   final _writing = <String, int>{};
   final _renamedPages = <String, Set<String>>{};
+  final _staleTitles = <String, String>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
   bool _disposed = false;
@@ -977,6 +978,7 @@ class WorkspaceState {
       _writing.remove(page);
     }
     _touched[page] = ++_stamp;
+    if (!_writing.containsKey(page)) _rereadStale(page);
   }
 
   void _retitle(String area, String page, String title) {
@@ -1087,9 +1089,22 @@ class WorkspaceState {
   BridgePage _heldTitle(String area, BridgePage read, int since) {
     if (!_holdsTitle(read.id, since)) return read;
     for (final known in _trees[area]!.value) {
-      if (known.id == read.id) return _titled(read, known.title);
+      if (known.id == read.id) {
+        if (known.title != read.title) {
+          _staleTitles[read.id] = area;
+          if (!_writing.containsKey(read.id)) _rereadStale(read.id);
+        }
+        return _titled(read, known.title);
+      }
     }
     return read;
+  }
+
+  void _rereadStale(String page) {
+    if (_staleTitles.remove(page) case final area?) {
+      _renamedPages.putIfAbsent(area, () => {}).add(page);
+      unawaited(_guarded(_treeReads[area]!));
+    }
   }
 
   Future<void> _readPages(String area) async {
