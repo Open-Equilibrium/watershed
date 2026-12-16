@@ -97,4 +97,23 @@ void main() {
     await state.read(pages);
     expect(state.problem.value, isNull);
   });
+
+  test('a new Page opens at once by its id, and a late create never moves the open Page', () async {
+    final (fake, state, first) = await startedPage();
+    final area = state.open.value!.area;
+    fake
+      ..gatedKinds = {BridgeMutationKind.createPage}
+      ..gate = Completer<void>();
+    final made = state.newPage(area);
+    final opened = state.open.value!.page;
+    expect(opened, isNot(first));
+    state.open.value = OpenPage(area, first);
+    fake.gate!.complete();
+    await made;
+    expect(state.open.value!.page, first);
+    expect(
+      fake.applied.where((change) => change.kind == BridgeMutationKind.createPage).single.id,
+      opened,
+    );
+  });
 }
