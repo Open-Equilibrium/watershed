@@ -692,14 +692,15 @@ class SectionBlockState extends State<SectionBlock>
         _state,
         choice.layout,
         request: views.beginRequest(),
+        beginRequest: views.beginRequest,
       );
       if (picked == null || !mounted) return;
     }
-    final request = views.beginRequest();
+    final request = picked?.request ?? views.beginRequest();
     final window = widget.index + 1;
     _insert(para, (after) async {
       final added = await views.write(switch (picked) {
-        (table: final table?, :final tabs) => mutation(
+        (table: final table?, :final tabs, request: _) => mutation(
           BridgeMutationKind.addTableView,
           page: _page,
           after: after,

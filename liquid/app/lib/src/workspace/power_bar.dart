@@ -418,6 +418,7 @@ class _PowerBarState extends State<PowerBar> {
             state,
             command.layout,
             request: views.beginRequest(),
+            beginRequest: views.beginRequest,
           )
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
@@ -438,7 +439,7 @@ class _PowerBarState extends State<PowerBar> {
           );
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.write(switch (picked) {
-            (table: final table?, :final tabs) => mutation(
+            (table: final table?, :final tabs, request: _) => mutation(
               BridgeMutationKind.addTableView,
               page: views.page,
               after: after,

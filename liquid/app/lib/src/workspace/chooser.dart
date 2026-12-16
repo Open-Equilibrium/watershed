@@ -7,7 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'focus_gate.dart';
 
-typedef Choice<T> = ({T? item});
+typedef Choice<T> = ({T? item, Object? request});
 
 Future<Choice<T>?> chooseOne<T extends Object>(
   BuildContext context, {
@@ -22,6 +22,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   bool withNew = false,
   bool Function(T?)? current,
   Object? request,
+  Object Function()? beginRequest,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
@@ -37,6 +38,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     icon: icon,
     rowKey: rowKey,
     current: current,
+    beginRequest: beginRequest,
   ),
 );
 
@@ -53,6 +55,7 @@ class _Chooser<T extends Object> extends StatefulWidget {
     required this.rowKey,
     this.current,
     this.request,
+    this.beginRequest,
   });
 
   final Key dialogKey;
@@ -66,6 +69,7 @@ class _Chooser<T extends Object> extends StatefulWidget {
   final Key Function(T?) rowKey;
   final bool Function(T?)? current;
   final Object? request;
+  final Object Function()? beginRequest;
 
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
@@ -151,8 +155,10 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                           ),
                         ),
                       ),
-                      onChoose: (index) =>
-                          Navigator.of(context).pop((item: rows[index])),
+                      onChoose: (index) => Navigator.of(context).pop((
+                        item: rows[index],
+                        request: widget.beginRequest?.call(),
+                      )),
                       itemBuilder: (context, index, _) => _Row(
                         rowKey: widget.rowKey(rows[index]),
                         label: widget.label(rows[index]),
