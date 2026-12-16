@@ -305,12 +305,12 @@ void main() {
     expect(session.composerDrafts.composer.text, isEmpty);
   });
 
-  testWidgets('a Power Bar question whose agent cannot name its environment '
-      'keeps the bar with its text and reports the error', (tester) async {
-    final (kit, _, host) = await show(tester);
+  testWidgets('a Power Bar question whose agent host is lost keeps the bar '
+      'with its text and reports the error', (tester) async {
+    final (kit, session, host) = await show(tester);
     final notices = <String>[];
     kit.workspace.notify = (level, text, {undo}) => notices.add(text);
-    host.failures['environmentId'] = 'the host is offline';
+    session.failHost(null, 'the host is offline');
     await ask(tester, kit, '>ask mu');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -325,7 +325,9 @@ void main() {
           .text,
       '>ask mu',
     );
-    expect(notices, ['Liquid could not ask Muse: the host is offline']);
+    expect(notices, [
+      'Liquid could not ask Muse: Bad state: the host is offline',
+    ]);
     expect(host.calls, isNot(contains('open thread-muse')));
   });
 

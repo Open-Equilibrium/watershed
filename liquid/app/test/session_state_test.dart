@@ -123,13 +123,12 @@ void main() {
       expect(state.session, isNull);
     });
 
-    test('a question whose host cannot name its environment is not held and '
-        'does not open its thread', () async {
-      project.failures['environmentId'] = StateError('the host is offline');
+    test('a question to a host that is not connected is not held and does '
+        'not open its thread', () async {
       await expectLater(
         state.askAgent(
           HostAgent(
-            address: null,
+            address: 'ws://elsewhere.local:3774',
             agent: agentOf('news-bot', thread: 'thread-2'),
           ),
           'Summarize the feeds.',
@@ -143,10 +142,10 @@ void main() {
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
-    test('a question asked while another thread opens is kept for its thread '
-        'and does not open that thread late', () async {
+    test('a question asked while another thread opens does not open that '
+        'thread late or put its text in the open composer', () async {
       final read = Completer<void>();
-      project.gates['environmentId'] = read;
+      project.hold = read;
       final asked = state.askAgent(
         HostAgent(
           address: null,
@@ -156,16 +155,14 @@ void main() {
         () => true,
       );
       await pumpEventQueue();
+      project.hold = null;
+      project.session = FakeSession(id: 'thread-3');
       await state.open('thread-3', root: acmeRoot);
       read.complete();
-      await asked;
+      expect(await asked, isFalse);
       await pumpEventQueue();
-      expect(project.calls, contains('open thread-3'));
-      expect(project.calls, isNot(contains('open thread-2')));
+      expect(state.threadId.value, 'thread-3');
       expect(state.composerDrafts.composer.text, isEmpty);
-      await state.open('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
     });
 
     test('a question cancelled while its thread subscribes leaves the open '
@@ -642,7 +639,10 @@ void main() {
         final studio = FakeAgentHost(session: studioSession)
           ..environment = 'studio-env'
           ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-        await state.addHost('ws://reconnecting.local:3774', reconnecting);
+        await expectLater(
+          state.addHost('ws://reconnecting.local:3774', reconnecting),
+          throwsA(isA<StateError>()),
+        );
         await state.addHost('ws://elsewhere.local:3774', elsewhere);
         await state.addHost('ws://studio.local:3774', studio);
         await open();

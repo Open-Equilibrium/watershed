@@ -845,17 +845,15 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
-  void _cite(String selected) => unawaited(_citeSelection(selected));
-
-  Future<void> _citeSelection(String selected) async {
+  void _cite(String selected) {
     final thread = state.session?.id;
-    final host = state.hostOf(state.sessionAddress);
+    final environment = state.environmentOf(state.sessionAddress);
     final message = item.messageId;
-    if (thread == null || host == null) return;
+    if (thread == null || environment == null) return;
     final cite = message == null
         ? null
         : citationOf(
-            environmentId: await host.environmentId(),
+            environmentId: environment,
             threadId: thread,
             messageId: message,
             source: chatMarkdownPlainText(item.text.value),
