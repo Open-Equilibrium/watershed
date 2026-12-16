@@ -45,6 +45,7 @@ flutter:
   assets:
     - assets/fonts/LICENSE-lucide
     - assets/fonts/LICENSE-excalifont
+    - assets/fonts/LICENSE-liquid-serif
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
   fonts:
@@ -54,3 +55,7 @@ flutter:
     - family: Excalifont
       fonts:
         - asset: assets/fonts/excalifont.ttf
+    - family: Liquid Serif
+      fonts:
+        - asset: assets/fonts/liquid-serif-bold.ttf
+          weight: 700

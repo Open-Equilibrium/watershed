@@ -26,6 +26,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2024 by Excalidraw`.
 - Upstream/source: `plus.excalidraw.com/excalifont`.
 
+## Liquid Serif
+
+- Purpose: the face of Liquid's Page titles and section headings; a Modified Version of Gentium Book Bold 7.000, subset to Latin, Greek and Cyrillic with hinting removed, renamed because "Gentium" and "SIL" are Reserved Font Names; every kept glyph's outline and advance equal the upstream file's.
+- License: SIL Open Font License 1.1, with Reserved Font Names "Gentium" and "SIL".
+- License text is bundled in `liquid/app/assets/fonts/LICENSE-liquid-serif` and shipped as an app asset.
+- Copyright notice: `Copyright (c) 2003-2025 SIL Global`.
+- Upstream/source: `software.sil.org/gentium` (`GentiumBook-7.000.zip`, also `silnrsi/font-gentium` v7.000).
+
 ## rough.js
 
 - Purpose: the hand-drawn lines of Liquid's Whiteboard Blocks, ported to Dart in `liquid/app/lib/src/whiteboard/rough.dart` (ADR-0306).
