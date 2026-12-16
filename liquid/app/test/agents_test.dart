@@ -763,6 +763,24 @@ void main() {
     expect(submit().onPressed, isNotNull);
   });
 
+  testWidgets('an agent’s own thread keeps its composer while it attaches', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+      open: null,
+    );
+    final attaching = Completer<void>();
+    project.session.gates['subscribe'] = attaching;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pump();
+    expectNone(find.textContaining('An earlier thread of news-bot'));
+    expectOne(find.text('Submit message'));
+    attaching.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a send that starts a new thread and fails returns its text to '
       'the thread it was sent from', (tester) async {
     final state = await show(tester);
