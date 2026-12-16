@@ -427,6 +427,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
+  BridgeSteer dco_decode_box_autoadd_bridge_steer(dynamic raw);
+
+  @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -1241,6 +1244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStatistics dco_decode_bridge_statistics(dynamic raw);
+
+  @protected
+  BridgeSteer dco_decode_bridge_steer(dynamic raw);
 
   @protected
   BridgeStep dco_decode_bridge_step(dynamic raw);
@@ -2059,6 +2065,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
+  BridgeSteer? dco_decode_opt_box_autoadd_bridge_steer(dynamic raw);
+
+  @protected
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw);
 
   @protected
@@ -2580,6 +2589,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSensitive sse_decode_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeSteer sse_decode_box_autoadd_bridge_steer(SseDeserializer deserializer);
 
   @protected
   BridgeTemplate sse_decode_box_autoadd_bridge_template(
@@ -3600,6 +3612,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStatistics sse_decode_bridge_statistics(SseDeserializer deserializer);
+
+  @protected
+  BridgeSteer sse_decode_bridge_steer(SseDeserializer deserializer);
 
   @protected
   BridgeStep sse_decode_bridge_step(SseDeserializer deserializer);
@@ -4746,6 +4761,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSteer? sse_decode_opt_box_autoadd_bridge_steer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeTemplate? sse_decode_opt_box_autoadd_bridge_template(
     SseDeserializer deserializer,
   );
@@ -5379,6 +5399,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_sensitive(
     BridgeSensitive self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_steer(
+    BridgeSteer self,
     SseSerializer serializer,
   );
 
@@ -6779,6 +6805,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeStatistics self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_steer(BridgeSteer self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_step(BridgeStep self, SseSerializer serializer);
@@ -8244,6 +8273,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_sensitive(
     BridgeSensitive? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_steer(
+    BridgeSteer? self,
     SseSerializer serializer,
   );
 

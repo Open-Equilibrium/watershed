@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/diff/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -390,6 +391,42 @@ void main() {
     );
 
     test(
+      'a content delta does not republish unchanged pending requests',
+      () async {
+        await open();
+        session.emit(startItem(1, 1, item(1, BridgeItemKind.assistantMessage)));
+        session.emit(
+          event(BridgeEventKind.requestOpened, 2, request: approvalOf('a1')),
+        );
+        await pumpEventQueue();
+        var published = 0;
+        state.requests.addListener(() => published++);
+
+        session.emit(textDelta(3, 'streaming'));
+        await pumpEventQueue();
+        expect(published, 0);
+
+        session.emit(
+          event(BridgeEventKind.requestResolved, 4, requestId: 'a1'),
+        );
+        await pumpEventQueue();
+        expect(published, 1);
+      },
+    );
+
+    test('a snapshot restore republishes the pending requests', () async {
+      session.current = snapshotOf(requests: [approvalOf('a1')]);
+      await open();
+      var published = 0;
+      state.requests.addListener(() => published++);
+
+      session.emit(event(BridgeEventKind.fellBehind, 1));
+      await pumpEventQueue();
+      expect(published, 1);
+      expect(state.requests.value.single.id, 'a1');
+    });
+
+    test(
       'an agent change received during a snapshot recovery is still read',
       () async {
         project.agentList = [agentOf('news-bot', thread: 'thread-1')];
@@ -450,6 +487,232 @@ void main() {
       session.permissionsError = null;
       await state.setPermissions(BridgePermissions.supervised);
       expect(state.permissions.value, BridgePermissions.supervised);
+    });
+  });
+
+  group('the composer permission', () {
+    test('the first composer starts with the saved permission setting', () {
+      final fresh = SessionState(
+        project,
+        chatSettings: ChatSettingsController(
+          const ChatSettings(newThreadPermissions: BridgePermissions.auto),
+        ),
+      );
+      expect(fresh.permissions.value, BridgePermissions.auto);
+    });
+
+    test('an unrelated Chat setting keeps the composer choice, and a change '
+        'to the permission setting applies it', () async {
+      final chat = ChatSettingsController(
+        const ChatSettings(newThreadPermissions: BridgePermissions.fullAccess),
+      );
+      final composer = SessionState(project, chatSettings: chat);
+      await composer.setPermissions(BridgePermissions.supervised);
+
+      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
+      expect(composer.permissions.value, BridgePermissions.supervised);
+
+      chat.value = chat.value.copyWith(
+        newThreadPermissions: () => BridgePermissions.auto,
+      );
+      expect(composer.permissions.value, BridgePermissions.auto);
+    });
+  });
+
+  group('the composer model', () {
+    Future<SessionState> composerWith(ChatSettingsController chat) async {
+      project.providerList = [
+        providerOf(
+          models: [
+            modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+            modelOf('claude-haiku', 'Claude Haiku'),
+            modelOf('claude-sonnet', 'Claude Sonnet'),
+          ],
+        ),
+      ];
+      final composer = SessionState(project, chatSettings: chat);
+      await composer.loadStart();
+      return composer;
+    }
+
+    test('an unrelated Chat setting keeps the composer choice, and a change '
+        'to the model setting applies it', () async {
+      final chat = ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+      );
+      final composer = await composerWith(chat);
+      await composer.setModel(choiceOf('claude-opus-5-5'));
+
+      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+
+      chat.value = chat.value.copyWith(
+        newThreadModel: () => choiceOf('claude-sonnet'),
+      );
+      expect(composer.model.value, choiceOf('claude-sonnet'));
+    });
+
+    test('clearing the model setting recomputes the host default at once, '
+        'and the next thread starts with it', () async {
+      final chat = ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+      );
+      final composer = await composerWith(chat);
+
+      chat.value = chat.value.copyWith(newThreadModel: () => null);
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+
+      await composer.newSession();
+      expect(composer.model.value, choiceOf('claude-opus-5-5'));
+    });
+
+    test('a saved model is applied only while an available provider still '
+        'offers it; otherwise the host default is', () async {
+      final cases = <(List<BridgeProvider>, BridgeModelChoice)>[
+        (
+          [
+            providerOf(models: [modelOf('claude-opus-5-5', 'Claude Opus 5.5')]),
+          ],
+          choiceOf('claude-opus-5-5'),
+        ),
+        (
+          [
+            BridgeProvider(
+              instance: 'claudeAgent',
+              name: 'Claude',
+              available: false,
+              models: [modelOf('claude-haiku', 'Claude Haiku')],
+            ),
+            BridgeProvider(
+              instance: 'other',
+              name: 'Other',
+              available: true,
+              models: [modelOf('other-model', 'Other model')],
+            ),
+          ],
+          const BridgeModelChoice(
+            instance: 'other',
+            model: 'other-model',
+            optionIds: [],
+            values: [],
+          ),
+        ),
+      ];
+      for (final (providers, expected) in cases) {
+        project.providerList = providers;
+        final composer = SessionState(
+          project,
+          chatSettings: ChatSettingsController(
+            ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+          ),
+        );
+        await composer.loadStart();
+        expect(composer.model.value, expected);
+      }
+    });
+  });
+
+  group('a citation source', () {
+    test('opens on the agent host that its citation recorded', () async {
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(studio.calls, contains('open studio-thread'));
+      expect(state.session, same(studioSession));
+    });
+
+    test(
+      'a citation skips a host whose environment lookup fails or differs',
+      () async {
+        final reconnecting = FakeAgentHost(session: FakeSession(id: 'other'))
+          ..environment = 'studio-env'
+          ..failures['environmentId'] = StateError('reconnecting');
+        final elsewhere =
+            FakeAgentHost(session: FakeSession(id: 'studio-thread'))
+              ..environment = 'other-env'
+              ..threadList = [threadOf('studio-thread', title: 'Elsewhere')];
+        final studioSession = FakeSession(id: 'studio-thread');
+        final studio = FakeAgentHost(session: studioSession)
+          ..environment = 'studio-env'
+          ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+        await state.addHost('ws://reconnecting.local:3774', reconnecting);
+        await state.addHost('ws://elsewhere.local:3774', elsewhere);
+        await state.addHost('ws://studio.local:3774', studio);
+        await open();
+
+        await state.openSource('studio-thread', environment: 'studio-env');
+        await pumpEventQueue();
+
+        expect(state.session, same(studioSession));
+      },
+    );
+
+    test('a citation skips a host whose thread lookup fails', () async {
+      final broken = FakeAgentHost(session: FakeSession(id: 'other'))
+        ..environment = 'studio-env';
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://broken.local:3774', broken);
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+      broken.failures['threads'] = StateError('reconnecting');
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(state.session, same(studioSession));
+      expect(state.notice.value, isNull);
+    });
+
+    test('a citation of the open thread id from another environment opens its '
+        'own thread', () async {
+      project
+        ..environment = 'other-env'
+        ..session = FakeSession(id: 'studio-thread');
+      await state.open('studio-thread', root: acmeRoot);
+      await pumpEventQueue();
+      final studioSession = FakeSession(id: 'studio-thread');
+      final studio = FakeAgentHost(session: studioSession)
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+
+      await state.openSource('studio-thread', environment: 'studio-env');
+      await pumpEventQueue();
+
+      expect(state.session, same(studioSession));
+    });
+
+    test('a citation whose thread lookup finishes after a newer selection '
+        'does not take over', () async {
+      final studio = FakeAgentHost(session: FakeSession(id: 'studio-thread'))
+        ..environment = 'studio-env'
+        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
+      await state.addHost('ws://studio.local:3774', studio);
+      await open();
+      final lookup = Completer<void>();
+      studio.gates['threads'] = lookup;
+
+      final cited = state.openSource(
+        'studio-thread',
+        environment: 'studio-env',
+      );
+      await pumpEventQueue();
+      await switchTo(FakeSession(id: 'thread-2'));
+      lookup.complete();
+      await cited;
+      await pumpEventQueue();
+
+      expect(state.session?.id, 'thread-2');
     });
   });
 

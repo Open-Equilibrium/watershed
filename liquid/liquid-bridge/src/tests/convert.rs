@@ -1,10 +1,10 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
-    ItemDetail, ItemId, ItemKind, LineCount, ModelUsage, PendingRequest, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId,
-    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus, TaskStep,
-    ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelUsage, PendingRequest,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
+    RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus,
+    TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -723,6 +723,74 @@ fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
         updated.item.expect("the sent item").sent.as_deref(),
         Some("## Draft")
     );
+}
+
+#[test]
+fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
+    let stopped = sequenced(
+        5,
+        AgentEvent::ItemCompleted {
+            turn: TurnId(1),
+            item: ItemId(9),
+            kind: ItemKind::CommandExecution,
+            text: String::new(),
+            status: ItemStatus::Stopped,
+            duration_ms: Some(40),
+        },
+    );
+    let item = stopped.item.expect("the stopped item");
+    assert!(item.ended && item.stopped && !item.failed);
+}
+
+#[test]
+fn an_approval_request_item_crosses_as_its_timeline_entry_naming_its_request() {
+    let started = sequenced(
+        6,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(4),
+            kind: ItemKind::ApprovalRequest,
+            detail: ItemDetail::Request {
+                request: RequestId("req-5".to_owned()),
+            },
+        },
+    );
+    let item = started.item.expect("the approval item");
+    assert_eq!(item.kind, BridgeItemKind::ApprovalRequest);
+    assert_eq!(item.request_id.as_deref(), Some("req-5"));
+}
+
+#[test]
+fn a_system_notice_crosses_as_a_notice_entry_that_says_whether_it_warns() {
+    let started = sequenced(
+        7,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(5),
+            kind: ItemKind::SystemNotice,
+            detail: ItemDetail::Notice { warning: true },
+        },
+    );
+    let item = started.item.expect("the notice item");
+    assert_eq!(item.kind, BridgeItemKind::SystemNotice);
+    assert!(item.warning);
+}
+
+#[test]
+fn an_assistant_message_crosses_with_the_message_id_t3_cites_it_by() {
+    let started = sequenced(
+        8,
+        AgentEvent::ItemStarted {
+            turn: TurnId(2),
+            item: ItemId(6),
+            kind: ItemKind::AssistantMessage,
+            detail: ItemDetail::Message {
+                message_id: "msg-42".to_owned(),
+            },
+        },
+    );
+    let item = started.item.expect("the message item");
+    assert_eq!(item.message_id.as_deref(), Some("msg-42"));
 }
 
 #[test]

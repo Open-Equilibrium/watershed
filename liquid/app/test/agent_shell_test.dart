@@ -16,10 +16,12 @@ import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -27,10 +29,13 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'fake_backend.dart';
@@ -171,6 +176,29 @@ void main() {
     expect(composerText(tester), 'Hello agent');
   });
 
+  testWidgets('an edited queued message says Saving until the edit is saved', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
+      ],
+    );
+    final saving = Completer<void>();
+    project.session.gates['editQueued'] = saving;
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await typeInComposer(tester, 'Add a fix');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expectOne(find.text('Saving'));
+    saving.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Saving'));
+  });
+
   testWidgets('Submit stays disabled while a new thread attaches, so a second '
       'start cannot begin, and the thread takes the next message', (
     tester,
@@ -269,7 +297,8 @@ void main() {
         turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
       ],
     );
-    await tap(tester, find.text('Edit'));
+    expectOne(find.byIcon(LucideIcons.pencil));
+    await tap(tester, find.byTooltip('Edit in the composer'));
     project.session.turnList = [running(1), running(2)];
     await emit(
       tester,
@@ -338,7 +367,7 @@ void main() {
       turns: [turnOf(1, prompt: 'Fix login')],
     );
     await hover(tester, find.text('Done'));
-    await tester.tap(find.text('Fork from this response'));
+    await tester.tap(find.byTooltip('Fork from this response'));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
@@ -347,11 +376,892 @@ void main() {
     expect(project.calls, contains('open fork-of-thread-1'));
   });
 
+  testWidgets('a command that Stop cancels stops spinning and reads Stopped, '
+      'live and after the thread is reopened', (tester) async {
+    final command = item(
+      3,
+      BridgeItemKind.commandExecution,
+      tool: 'bash',
+      target: 'npm test',
+    );
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the tests')],
+      turns: [running(1)],
+    );
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.itemStarted, seq, turn: 1, item: command),
+    );
+    expect(find.byIcon(LucideIcons.loader), findsOneWidget);
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemCompleted,
+        seq,
+        turn: 1,
+        item: item(
+          3,
+          BridgeItemKind.commandExecution,
+          tool: 'bash',
+          target: 'npm test',
+          ended: true,
+          stopped: true,
+        ),
+      ),
+    );
+    expectOne(find.textContaining('Stopped'));
+    expect(find.byIcon(LucideIcons.loader), findsNothing);
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the tests'),
+        chatItem(
+          item(
+            3,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+            stopped: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.textContaining('Stopped'));
+    expect(find.byIcon(LucideIcons.loader), findsNothing);
+  });
+
+  testWidgets('an approval sits where the agent asked, between the replies '
+      'before and after it', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(21, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Before',
+        ),
+        chatItem(
+          item(22, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(23, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'After',
+        ),
+      ],
+      requests: [approvalOf('a1')],
+    );
+    final before = tester.getBottomLeft(find.text('Before')).dy;
+    final approval = tester.getTopLeft(find.text('Command approval')).dy;
+    final after = tester.getTopLeft(find.text('After')).dy;
+    expect(approval, greaterThan(before));
+    expect(approval, lessThan(after));
+  });
+
+  testWidgets('every pending approval shows inline in its own turn, not only '
+      'the first', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(21, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          'First',
+        ),
+        chatItem(
+          item(22, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          'Second',
+        ),
+      ],
+      requests: [
+        approvalOf('a1', prompt: 'rm one'),
+        approvalOf('a2', prompt: 'rm two'),
+      ],
+    );
+    expect(find.byType(ApprovalRow), findsNWidgets(2));
+  });
+
+  testWidgets('a steer reads Steer · waiting to be read until the agent reads '
+      'it, then Steer', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: true, promoted: false),
+          ),
+          1,
+          'You okay?',
+        ),
+      ],
+    );
+    expectOne(find.text('Steer · waiting to be read'));
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemUpdated,
+        seq,
+        turn: 1,
+        item: item(
+          11,
+          BridgeItemKind.userMessage,
+          ended: true,
+          steer: const BridgeSteer(waiting: false, promoted: false),
+        ),
+      ),
+    );
+    expectOne(find.text('Steer'));
+    expectNone(find.text('Steer · waiting to be read'));
+  });
+
+  testWidgets('a run of steers shows one Steer marker, on its first message', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(10, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Run it',
+        ),
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: false, promoted: false),
+          ),
+          1,
+          'You okay?',
+        ),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.userMessage,
+            ended: true,
+            steer: const BridgeSteer(waiting: false, promoted: false),
+          ),
+          1,
+          'Hello?',
+        ),
+      ],
+    );
+    expectOne(find.text('Steer'));
+  });
+
+  testWidgets('Hide successful keeps a stopped tool call visible and hides a '
+      'successful one', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(toolCalls: ToolCallVisibility.hideSuccessful),
+      ),
+      transcript: [
+        userMessage(1, 'Run the checks'),
+        chatItem(
+          item(
+            11,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+            stopped: true,
+          ),
+          1,
+          '',
+        ),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm run lint',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.textContaining('npm test'));
+    expect(find.textContaining('npm run lint'), findsNothing);
+  });
+
+  testWidgets('a system notice reads as the agent\'s notice, and a warning '
+      'is shown as one', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
+          1,
+          'Rate limit reached',
+        ),
+      ],
+    );
+    expectOne(find.text('Rate limit reached'));
+    expect(
+      tester.widget<WarningNotice>(find.byType(WarningNotice)).info,
+      isFalse,
+    );
+  });
+
+  testWidgets('a system notice keeps its warning text in every tool-call '
+      'visibility mode', (tester) async {
+    for (final mode in ToolCallVisibility.values) {
+      await show(
+        tester,
+        chat: ChatSettingsController(ChatSettings(toolCalls: mode)),
+        transcript: [
+          userMessage(1, 'Run it'),
+          chatItem(
+            item(11, BridgeItemKind.dynamicToolCall, tool: 'bash', ended: true),
+            1,
+            '',
+          ),
+          chatItem(
+            item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
+            1,
+            'Rate limit reached',
+          ),
+        ],
+        turns: [turnOf(1, prompt: 'Run it')],
+      );
+      expectOne(find.text('Rate limit reached'));
+      expectOne(find.byType(WarningNotice));
+    }
+  });
+
+  testWidgets('a message sent while an approval waits declines it first, '
+      'then steers the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
+  });
+
+  testWidgets('a message sent while several approvals wait declines each of '
+      'them, then steers the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), [
+      'respond a1 decline',
+      'respond a2 decline',
+      'steer Use the other flag',
+    ]);
+  });
+
+  testWidgets('a message sent while approvals wait is cancelled when another '
+      'thread is opened before the declines finish, and its draft stays', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    final origin = project.session..failsAfterClose = true;
+    final declined = Completer<void>();
+    origin.gates['respond a1'] = declined;
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    final other = FakeSession(id: 'thread-2');
+    project.session = other;
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    declined.complete();
+    await tester.pumpAndSettle();
+
+    expect(origin.calls.where((call) => !call.startsWith('changes')), [
+      'respond a1 decline',
+    ]);
+    expect(other.calls.where((call) => !call.startsWith('changes')), isEmpty);
+    expect(composerText(tester), isEmpty);
+
+    project.session = FakeSession(id: 'thread-1');
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Use the other flag');
+  });
+
+  testWidgets(
+    'a message sent while approvals wait keeps its files with its '
+    'draft when the thread opened before the declines finish asks a question',
+    (tester) async {
+      final pickFiles = MediaPlatform.pickFiles;
+      MediaPlatform.pickFiles = () async => [
+        MediaSource.bytes('notes.txt', Uint8List(3)),
+      ];
+      addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+      await show(
+        tester,
+        transcript: [
+          userMessage(1, 'Run the build'),
+          chatItem(
+            item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+            1,
+            '',
+          ),
+        ],
+        turns: [running(1)],
+        requests: [approvalOf('a1')],
+      );
+      final origin = project.session..failsAfterClose = true;
+      final declined = Completer<void>();
+      origin.gates['respond a1'] = declined;
+      await tap(tester, find.byTooltip('Attach files'));
+      await typeInComposer(tester, 'Use the other flag');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      project.session = FakeSession(id: 'thread-2')
+        ..current = snapshotOf(
+          requests: [
+            questionsOf('q1', const [
+              BridgeQuestion(
+                id: 'scope',
+                header: 'scope',
+                question: 'Which scope?',
+                options: ['Small', 'Large'],
+                descriptions: ['', ''],
+                multiSelect: false,
+                custom: false,
+              ),
+            ]),
+          ],
+        );
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expectOne(find.text('Which scope?'));
+
+      declined.complete();
+      await tester.pumpAndSettle();
+      project.session = FakeSession(id: 'thread-1');
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Use the other flag');
+      expectOne(find.text('notes.txt'));
+    },
+  );
+
+  testWidgets('a message sent while approvals wait keeps its draft when the '
+      'thread opened before the declines finish asks a question', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    final origin = project.session..failsAfterClose = true;
+    final declined = Completer<void>();
+    origin.gates['respond a1'] = declined;
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    final other = FakeSession(id: 'thread-2')
+      ..current = snapshotOf(
+        requests: [
+          questionsOf('q1', const [
+            BridgeQuestion(
+              id: 'scope',
+              header: 'scope',
+              question: 'Which scope?',
+              options: ['Small', 'Large'],
+              descriptions: ['', ''],
+              multiSelect: false,
+              custom: false,
+            ),
+          ]),
+        ],
+      );
+    project.session = other;
+    await state.open('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Which scope?'));
+
+    declined.complete();
+    await tester.pumpAndSettle();
+    project.session = FakeSession(id: 'thread-1');
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Use the other flag');
+  });
+
+  testWidgets('a message sent while several approvals wait stops at a decline '
+      'that fails: nothing is sent and the draft stays', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+        chatItem(
+          item(13, BridgeItemKind.approvalRequest, requestId: 'a2'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1'), approvalOf('a2')],
+    );
+    project.session.failures['respond a1'] = StateError('host refused');
+    await typeInComposer(tester, 'Use the other flag');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(actions(), ['respond a1 decline']);
+    expect(composerText(tester), 'Use the other flag');
+    expectOne(find.textContaining('Could not answer'));
+  });
+
+  testWidgets('in a short window the Submit button stays on screen with a long '
+      'draft and an attachment', (tester) async {
+    final pickFiles = MediaPlatform.pickFiles;
+    MediaPlatform.pickFiles = () async => [
+      MediaSource.bytes('notes.txt', Uint8List(3)),
+    ];
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Why slow?')],
+      size: const Size(900, 240),
+    );
+    await typeInComposer(
+      tester,
+      List.generate(30, (line) => 'line $line').join('\n'),
+    );
+    await tap(tester, find.byTooltip('Attach files'));
+    expectOne(find.text('notes.txt'));
+    expect(
+      tester.getBottomLeft(find.text('Submit message')).dy,
+      lessThanOrEqualTo(420),
+    );
+  });
+
+  testWidgets('while an approval waits, the primary button steers even when '
+      'Queue is the follow-up', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(followUp: FollowUp.queue),
+      ),
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    expectOne(find.text('Steer'));
+    expectNone(find.text('Queue'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
+  });
+
+  testWidgets('while an approval waits, Command-Enter declines it and queues '
+      'the message behind the turn', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
+      turns: [running(1)],
+      requests: [approvalOf('a1')],
+    );
+    await typeInComposer(tester, 'Use the other flag');
+    await chord(tester, LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(actions(), ['respond a1 decline', 'send Use the other flag']);
+  });
+
+  testWidgets('a running turn shows Working for its time at the end of the '
+      'chat until the turn ends', (tester) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+    );
+    expectOne(find.text('Working for 1m 30s'));
+    project.session.turnList = [turnOf(1, prompt: 'Run the build')];
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.turnCompleted, seq, turn: 1),
+    );
+    expectNone(find.textContaining('Working for'));
+  });
+
+  testWidgets('a running turn waiting on an approval says so instead of '
+      'Working for its time', (tester) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+      requests: [approvalOf('a1')],
+    );
+    expectOne(find.text('Waiting for approval'));
+    expectNone(find.textContaining('Working for'));
+  });
+
+  testWidgets('a running turn waiting on a question says Waiting for input', (
+    tester,
+  ) async {
+    final started = DateTime.now().millisecondsSinceEpoch - 90000;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, startedMs: started)],
+      requests: [
+        questionsOf('q1', [
+          const BridgeQuestion(
+            id: 'scope',
+            header: 'scope',
+            question: 'Which scope?',
+            options: ['Small', 'Large'],
+            descriptions: ['', ''],
+            multiSelect: false,
+            custom: false,
+          ),
+        ]),
+      ],
+    );
+    expectOne(find.text('Waiting for input'));
+    expectNone(find.textContaining('Working for'));
+  });
+
+  testWidgets('reasoning sits in its tool group with a brain and its first '
+      'line, and empty reasoning is hidden', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        chatItem(
+          item(41, BridgeItemKind.reasoning, ended: true),
+          1,
+          'Plan the\nchange',
+        ),
+        chatItem(item(42, BridgeItemKind.reasoning, ended: true), 1, '  '),
+        chatItem(
+          item(
+            43,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    expectOne(find.byKey(const Key('tool group')));
+    expectOne(find.byIcon(LucideIcons.brain));
+    expectOne(find.text('Plan the change'));
+  });
+
+  testWidgets('the final reply of a finished turn offers Copy, Fork and Reply '
+      'as icons with tooltips, and its time; the actions show on hover unless '
+      'tool calls follow the reply', (tester) async {
+    final ended = DateTime(2026, 12, 15, 9, 41).millisecondsSinceEpoch;
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login', endedMs: ended)],
+    );
+    for (final tip in [
+      'Copy message',
+      'Reply to this response',
+      'Fork from this response',
+    ]) {
+      expectOne(find.byTooltip(tip));
+    }
+    final replyRow = find
+        .ancestor(
+          of: find.byTooltip('Copy message'),
+          matching: find.byType(Opacity),
+        )
+        .first;
+    expectNone(
+      find.descendant(of: replyRow, matching: find.text('Copy message')),
+    );
+    expectOne(find.text(formatClockMs(ended)));
+    double opacity() => tester.widget<Opacity>(replyRow).opacity;
+    expect(opacity(), 0);
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        chatItem(
+          item(
+            13,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+      turns: [turnOf(1, prompt: 'Fix login', endedMs: ended)],
+    );
+    expect(opacity(), 1);
+
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running, prompt: 'Fix login')],
+    );
+    expectNone(find.byTooltip('Copy message'));
+  });
+
+  testWidgets('a minimap marks each prompt on the left, 8 px apart, from two '
+      'prompts on', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login')],
+    );
+    expectNone(find.byKey(const Key('minimap mark')));
+
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        userMessage(2, 'Now the tests'),
+        reply(2, 'Passing'),
+      ],
+      turns: [
+        turnOf(1, prompt: 'Fix login'),
+        turnOf(2, prompt: 'Now the tests'),
+      ],
+    );
+    final marks = find.byKey(const Key('minimap mark'));
+    expect(marks, findsNWidgets(2));
+    final chat = tester.getRect(find.byType(ChatView));
+    expect(
+      tester.getCenter(marks.first).dx - chat.left,
+      lessThan(chat.width / 2),
+    );
+    expect(
+      tester.getTopLeft(marks.at(1)).dy - tester.getBottomLeft(marks.at(0)).dy,
+      8,
+    );
+  });
+
+  testWidgets('a minimap with more prompts than its height holds shows fewer '
+      'marks, and none overflows', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 400),
+      transcript: [
+        for (var turn = 1; turn <= 40; turn++) ...[
+          userMessage(turn, 'Prompt $turn'),
+          reply(turn, 'Done $turn'),
+        ],
+      ],
+      turns: [
+        for (var turn = 1; turn <= 40; turn++)
+          turnOf(turn, prompt: 'Prompt $turn'),
+      ],
+    );
+    expect(
+      find.byKey(const Key('minimap mark')).evaluate().length,
+      lessThan(40),
+    );
+  });
+
+  testWidgets('a minimap mark that covers several prompts lists them, so the '
+      'newest prompt is reachable', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 400),
+      transcript: [
+        for (var turn = 1; turn <= 40; turn++) ...[
+          userMessage(turn, 'Prompt $turn'),
+          reply(turn, 'Done $turn'),
+        ],
+      ],
+      turns: [
+        for (var turn = 1; turn <= 40; turn++)
+          turnOf(turn, prompt: 'Prompt $turn'),
+      ],
+    );
+    final last = find.byKey(const Key('minimap mark')).last;
+    await hover(tester, last);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expectOne(find.byType(Menu));
+    final newest = find.descendant(
+      of: find.byType(Menu),
+      matching: find.text('Prompt 40'),
+    );
+    expectOne(newest);
+    await tester.tap(newest);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(Menu));
+  });
+
+  testWidgets('a minimap mark stays hidden until the pointer reaches the '
+      'minimap', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix login'),
+        reply(1, 'Done'),
+        userMessage(2, 'Now the tests'),
+        reply(2, 'Passing'),
+      ],
+      turns: [
+        turnOf(1, prompt: 'Fix login'),
+        turnOf(2, prompt: 'Now the tests'),
+      ],
+    );
+    final mark = find.byKey(const Key('minimap mark')).first;
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: mark, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await hover(tester, mark);
+    expect(opacity(), 1);
+  });
+
+  testWidgets('an approval whose request id arrives after the request opens '
+      'shows its controls', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemStarted,
+        seq,
+        turn: 1,
+        item: item(12, BridgeItemKind.approvalRequest),
+      ),
+    );
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectNone(find.text('Command approval'));
+    await emit(
+      tester,
+      (seq) => event(
+        BridgeEventKind.itemUpdated,
+        seq,
+        turn: 1,
+        item: item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+      ),
+    );
+    expectOne(find.text('Command approval'));
+  });
+
   testWidgets('an approval names its kind and warning, Approve answers it, '
       'and More offers the options no button shows', (tester) async {
     await show(
       tester,
-      transcript: [userMessage(1, 'Run the build')],
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
       requests: [
         approvalOf(
           'a1',
@@ -376,7 +1286,14 @@ void main() {
 
     await show(
       tester,
-      transcript: [userMessage(1, 'Run the build')],
+      transcript: [
+        userMessage(1, 'Run the build'),
+        chatItem(
+          item(12, BridgeItemKind.approvalRequest, requestId: 'a1'),
+          1,
+          '',
+        ),
+      ],
       requests: [approvalOf('a1')],
     );
     await tap(tester, find.text('More'));
@@ -792,20 +1709,32 @@ void main() {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
   }
 
-  testWidgets('without chips or files the text field keeps the composer\'s '
-      'height, and chips and files scroll above it', (tester) async {
+  testWidgets('the text field keeps two lines, and chips and files stay '
+      'above it without shrinking it', (tester) async {
     final engines = <FakeBrowserEngine>[];
     await show(tester, browser: recording(engines));
     final field = find.byKey(const Key('composer'));
-    final full = tester.getSize(field).height;
-    final room = tester.getSize(
-      find.ancestor(of: field, matching: find.byType(LayoutBuilder)).first,
-    );
-    expect(full, room.height);
+    final twoLines = tester.getSize(field).height;
     await attachPick(tester, engines, comment: 'Make this larger.');
     await tester.pumpAndSettle();
-    expect(tester.getSize(field).height, lessThan(full));
+    expect(tester.getSize(field).height, twoLines);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long prompt scrolls inside the composer, which stays at most '
+      '208 px tall and above its controls row at 520 px wide', (tester) async {
+    await show(tester, size: Size(WsMetrics.widthSide + 520, 900));
+    await typeInComposer(
+      tester,
+      [for (var line = 1; line <= 30; line++) 'line $line'].join('\n'),
+    );
+    expect(tester.takeException(), isNull);
+    final field = find.byKey(const Key('composer'));
+    expect(tester.getSize(field).height, lessThanOrEqualTo(208));
+    expect(
+      tester.getBottomLeft(field).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(PrimaryButton)).dy),
+    );
   });
 
   testWidgets('a picked element with a comment attaches a chip above the '
@@ -860,6 +1789,633 @@ void main() {
       'Make this larger.',
     );
     expectNone(find.text('Make this larger.'));
+  });
+
+  AssistantCitation citedIn(String thread) => AssistantCitation(
+    environmentId: fakeEnvironment,
+    threadId: thread,
+    messageId: '1',
+    text: 'Use the cache',
+    start: 0,
+    end: 13,
+    prefix: '',
+    suffix: '',
+  );
+
+  AssistantCitation quote() => citedIn(state.session!.id);
+
+  Finder composerLabel() => find.descendant(
+    of: find.byKey(const Key('composer')),
+    matching: find.text('Use the cache'),
+  );
+
+  Finder composerPencil() => find.descendant(
+    of: find.byKey(const Key('composer')),
+    matching: find.byIcon(LucideIcons.pencil),
+  );
+
+  bool composerHasFocus(WidgetTester tester) => tester
+      .widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('composer')),
+          matching: find.byType(EditableText),
+        ),
+      )
+      .focusNode
+      .hasFocus;
+
+  TextSelection composerSelection(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('composer')))
+      .controller!
+      .selection;
+
+  testWidgets('the pencil of a citation chip in the composer opens its comment '
+      'editor, and the saved comment rewrites the chip and the sent link', (
+    tester,
+  ) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('composer')),
+        matching: find.text('Why not a channel?'),
+      ),
+    );
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), [
+      'send Why slow?  ${assistantCitationLink(quote().withComment('Why not a channel?'))}',
+    ]);
+  });
+
+  testWidgets('opening a queued message writes its prompt exactly, even when '
+      'its citation differs from the draft only inside the link', (
+    tester,
+  ) async {
+    final queued =
+        'Compare ${assistantCitationLink(citedIn('thread-1').withComment('two'))}';
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [
+        running(1),
+        turnOf(2, status: BridgeTurnStatus.queued, prompt: queued),
+      ],
+    );
+    await typeInComposer(tester, 'Compare ');
+    state.addCitation(citedIn('thread-1').withComment('one'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    expect(composerText(tester), queued);
+  });
+
+  testWidgets('a comment saved after a failed send restored the draft lands on '
+      'its chip in the restored draft', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    final sending = Completer<void>();
+    project.session.gates['send'] = sending;
+    project.session.sendError = StateError('offline');
+    await tap(tester, find.text('Submit message'));
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    sending.complete();
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      composerText(tester),
+      'Why slow?  \n\n'
+      '${assistantCitationLink(quote().withComment('Why not a channel?'))}',
+    );
+  });
+
+  testWidgets('a comment saved after its chip left the draft is dropped '
+      'without an error', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!
+        .value = const TextEditingValue(
+      text: 'Why slow?',
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('citation-comment')));
+    expect(composerText(tester), 'Why slow?');
+  });
+
+  testWidgets('a bulleted list selected whole is cited, its markers included '
+      'as Flutter selects them', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-7',
+          ),
+          1,
+          '- Use the cache\n- Add an index',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expect(
+      assistantCitationsIn(composerText(tester))
+          .map((cite) => cite.citation.text),
+      ['•Use the cache•Add an index'],
+    );
+  });
+
+  testWidgets('a reply is cited by the message id T3 Code knows it by', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-42',
+          ),
+          1,
+          'Use the cache first.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    final composer = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!
+        .text;
+    expect(
+      assistantCitationsIn(composer).map((cite) => cite.citation.messageId),
+      ['msg-42'],
+    );
+  });
+
+  testWidgets('a selection across two paragraphs of a reply cites once', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-42',
+          ),
+          1,
+          'Use the cache.\n\nThen retry.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expectNone(find.text('That selection cannot be cited.'));
+    expect(
+      assistantCitationsIn(composerText(tester))
+          .map((cite) => cite.citation.text),
+      ['Use the cache.Then retry.'],
+    );
+  });
+
+  testWidgets('a reply without a T3 Code message id cannot be cited, and says '
+      'so', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Why slow?'),
+        chatItem(
+          item(12, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Use the cache first.',
+        ),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          find.descendant(
+            of: find.byType(MarkdownView).last,
+            matching: find.byType(SelectableRegion),
+          ),
+        )
+        .selectAll(SelectionChangedCause.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    await tester.pumpAndSettle();
+    expectOne(find.text('That selection cannot be cited.'));
+    expect(assistantCitationsIn(composerText(tester)), isEmpty);
+  });
+
+  testWidgets('a cited quote puts its link at the caret', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      'Why slow?  ${assistantCitationLink(quote())}',
+    );
+  });
+
+  testWidgets('a message with a cited quote is sent as its link, and the sent '
+      'message shows the quote as a chip', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    final cite = AssistantCitation(
+      environmentId: 'env',
+      threadId: state.session!.id,
+      messageId: '1',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    state.addCitation(cite);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), ['send Why slow?  ${assistantCitationLink(cite)}']);
+  });
+
+  testWidgets('a sent link shows as a citation chip, not as its link text', (
+    tester,
+  ) async {
+    const cite = AssistantCitation(
+      environmentId: 'env',
+      threadId: 'thread-1',
+      messageId: '1',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Why slow? ${assistantCitationLink(cite)}')],
+    );
+    expectOne(find.text('Use the cache'));
+    expectNone(find.textContaining('t3-citation'));
+    expectOne(find.text('Why slow?'));
+  });
+
+  testWidgets('a cited quote is one chip in the composer, with no row above '
+      'it and no link text', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final composer = find.byKey(const Key('composer'));
+    expectOne(find.text('Use the cache'));
+    expectOne(
+      find.descendant(of: composer, matching: find.byIcon(LucideIcons.quote)),
+    );
+    expect(
+      tester
+          .state<EditableTextState>(
+            find.descendant(of: composer, matching: find.byType(EditableText)),
+          )
+          .renderEditable
+          .text!
+          .toPlainText(),
+      isNot(contains('t3-citation')),
+    );
+  });
+
+  testWidgets('Backspace after a cited quote removes the whole link in one '
+      'step, and nothing of it remains', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(composerText(tester), 'Why slow?  ');
+    expectNone(find.text('Use the cache'));
+    await tap(tester, find.text('Submit message'));
+    expect(actions(), ['send Why slow?']);
+  });
+
+  testWidgets('the caret skips over a cited quote instead of entering it', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .selection,
+      const TextSelection.collapsed(offset: 11),
+    );
+  });
+
+  testWidgets('typing [ or inserting a citation right before a cited quote '
+      'leaves the chip intact', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!;
+
+    void insertBeforeChip(String inserted) {
+      final at = controller.text.indexOf('[');
+      controller.selection = TextSelection.collapsed(offset: at);
+      controller.value = TextEditingValue(
+        text: controller.text.replaceRange(at, at, inserted),
+        selection: TextSelection.collapsed(offset: at + inserted.length),
+      );
+    }
+
+    insertBeforeChip('[');
+    await tester.pumpAndSettle();
+    expectOne(composerLabel());
+    expect(controller.text, 'Why slow?  [${assistantCitationLink(quote())}');
+
+    insertBeforeChip(
+      assistantCitationLink(
+        AssistantCitation(
+          environmentId: 'env',
+          threadId: state.session!.id,
+          messageId: '2',
+          text: 'Second quote',
+          start: 0,
+          end: 12,
+          prefix: '',
+          suffix: '',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(composerLabel());
+    expectOne(find.text('Second quote'));
+  });
+
+  testWidgets('a cited quote stays a chip while other text is being composed', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!;
+    controller.value = controller.value.copyWith(
+      composing: const TextRange(start: 0, end: 3),
+    );
+    await tester.pump();
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('composer')),
+        matching: find.text('Use the cache'),
+      ),
+    );
+  });
+
+  testWidgets(
+    'a composing region is drawn underlined while a cited quote is in '
+    'the draft',
+    (tester) async {
+      await show(tester);
+      await typeInComposer(tester, 'Why slow?  ');
+      state.addCitation(quote());
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('composer'));
+      final controller = tester.widget<TextField>(field).controller!;
+      controller.value = controller.value.copyWith(
+        composing: const TextRange(start: 0, end: 3),
+      );
+      await tester.pump();
+      final underlined = <String>[];
+      void collect(InlineSpan span) {
+        if (span is! TextSpan) return;
+        if (span.text != null &&
+            span.style?.decoration == TextDecoration.underline) {
+          underlined.add(span.text!);
+        }
+        span.children?.forEach(collect);
+      }
+
+      collect(
+        tester
+            .state<EditableTextState>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .renderEditable
+            .text!,
+      );
+      expect(underlined, ['Why']);
+    },
+  );
+
+  testWidgets('Enter on the focused pencil of a citation chip opens its '
+      'comment editor', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(composerPencil())).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('citation-comment')));
+  });
+
+  testWidgets("clicking a citation chip's label opens its source thread, not "
+      'its comment editor', (tester) async {
+    final engines = <FakeBrowserEngine>[];
+    await showTwoThreads(tester, engines);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(citedIn('thread-2'));
+    await tester.pumpAndSettle();
+    await tester.tap(composerLabel());
+    await tester.pumpAndSettle();
+    expect(project.calls, contains('open thread-2'));
+    expectNone(find.byKey(const Key('citation-comment')));
+  });
+
+  testWidgets(
+    'Tab from a citation chip reaches its pencil, which Enter opens',
+    (tester) async {
+      await show(tester);
+      await typeInComposer(tester, 'Why slow?  ');
+      state.addCitation(quote());
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(composerLabel())).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectOne(find.byKey(const Key('citation-comment')));
+    },
+  );
+
+  testWidgets('Tab from a citation chip pencil returns focus to the composer '
+      'text, with the caret after the chip', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(composerLabel())).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(composerHasFocus(tester), isTrue);
+    expect(
+      composerSelection(tester),
+      TextSelection.collapsed(offset: composerText(tester).length),
+    );
+  });
+
+  testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
+      'saved, and one at the limit can', (tester) async {
+    await show(tester, transcript: [userMessage(1, 'Why slow?')]);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      '😀' * 4001,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('citation-comment')));
+    expectOne(find.text('Comments are limited to 8,000 characters.'));
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      '😀' * 4000,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('citation-comment')));
+    expect(
+      assistantCitationsIn(composerText(tester)).single.citation.comment,
+      '😀' * 4000,
+    );
+  });
+
+  testWidgets('focus returns to the composer after the comment dialog closes, '
+      'with the caret after the chip', (tester) async {
+    await show(tester);
+    await typeInComposer(tester, 'Why slow?  ');
+    state.addCitation(quote());
+    await tester.pumpAndSettle();
+    await tester.tap(composerPencil());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('citation-comment')),
+      'Why not a channel?',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(composerHasFocus(tester), isTrue);
+    expect(
+      composerSelection(tester),
+      TextSelection.collapsed(offset: composerText(tester).length),
+    );
+  });
+
+  testWidgets('a sent citation chip has no pencil, and its label opens its '
+      'source thread', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-2', title: 'Add tests')],
+      transcript: [
+        userMessage(
+          1,
+          'Why slow? ${assistantCitationLink(citedIn('thread-2'))}',
+        ),
+      ],
+    );
+    expectNone(find.byIcon(LucideIcons.pencil));
+    await tester.tap(find.text('Use the cache'));
+    await tester.pumpAndSettle();
+    expect(project.calls, contains('open thread-2'));
   });
 
   testWidgets('a chip made in one thread stays in that thread', (tester) async {
@@ -1027,7 +2583,7 @@ void main() {
         turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
       ],
     );
-    await tap(tester, find.text('Edit'));
+    await tap(tester, find.byTooltip('Edit in the composer'));
     await openBrowser(tester);
     await browseTo(tester, 'example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));

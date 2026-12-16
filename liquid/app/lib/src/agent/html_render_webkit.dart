@@ -17,6 +17,22 @@ const _sizeScript = '''
   post();
 })();''';
 
+const _canvasScript = '''
+(function (css) {
+  var style = document.getElementById('liquid-canvas');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'liquid-canvas';
+    document.head.prepend(style);
+  }
+  style.textContent = css;
+})''';
+
+Future<void> loadRenderedPage(
+  WebViewController controller,
+  HtmlRenderPage page,
+) => controller.loadHtmlString(page.html);
+
 Widget webKitHtmlRenderView(HtmlRenderPage page) =>
     _WebKitHtmlRenderView(page: page);
 
@@ -33,7 +49,6 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   var _loaded = false;
   late final WebViewController _controller = WebViewController()
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..setBackgroundColor(Colors.transparent)
     ..addJavaScriptChannel('LiquidRenderSize', onMessageReceived: _size)
     ..setNavigationDelegate(
       NavigationDelegate(
@@ -51,7 +66,7 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_controller.loadHtmlString(widget.page.html));
+    unawaited(loadRenderedPage(_controller, widget.page));
   }
 
   @override
@@ -82,10 +97,12 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
         'styles': {'variables': theme['variables']},
       },
     };
+    final css = 'html,body{background:${_canvas(theme)}}';
     try {
       await _controller.runJavaScript(
         '$_sizeScript\n'
         'document.documentElement.style.zoom = "${widget.page.zoom}";\n'
+        '$_canvasScript(${jsonEncode(css)});\n'
         'window.postMessage(${jsonEncode(message)}, "*");',
       );
     } on Object {
@@ -96,3 +113,6 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
 }
+
+String _canvas(Map<String, Object> theme) =>
+    (theme['variables']! as Map<String, Object>)['--background']! as String;

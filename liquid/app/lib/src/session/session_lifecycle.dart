@@ -9,8 +9,12 @@ extension SessionLifecycle on SessionState {
     final from = left ? _sessionAddress : _startHostAddress;
     _detach();
     worktree.value = null;
-    if (left) permissions.value = _defaultPermissions;
-    if (from != _startHostAddress) model.value = null;
+    if (left) permissions.value = defaultPermissions;
+    if (from != _startHostAddress) {
+      model.value = null;
+    } else if (_offeredDefault(providers.value) case final choice?) {
+      model.value = choice;
+    }
     _showStartCheckout();
     unawaited(loadStart());
   }
@@ -92,6 +96,60 @@ extension SessionLifecycle on SessionState {
       return;
     }
     await open(id, address: _sessionAddress, root: root);
+  }
+
+  Future<void> openSource(String id, {required String environment}) async {
+    final current = _agents[_sessionAddress];
+    if (session?.id == id &&
+        current != null &&
+        await _environmentOf(current) == environment) {
+      return;
+    }
+    final switchRequest = ++_switchRequests;
+    try {
+      for (final address in _agents.connected) {
+        final host = _agents[address];
+        if (host == null || await _environmentOf(host) != environment) {
+          continue;
+        }
+        final listed = await _listedThread(host, id);
+        if (listed != null) {
+          await _attach(
+            await host.open(listed.root, id),
+            switchRequest,
+            host,
+            address,
+            listed.root,
+            () => true,
+          );
+          return;
+        }
+      }
+      notify(
+        NoticeLevel.error,
+        'Could not open that thread: its folder is unknown.',
+      );
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not open that thread: $error');
+    }
+  }
+
+  Future<BridgeHostThread?> _listedThread(HostBackend host, String id) async {
+    try {
+      return (await host.threads())
+          .where((entry) => entry.thread.id == id)
+          .firstOrNull;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<String?> _environmentOf(HostBackend host) async {
+    try {
+      return await host.environmentId();
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> draftFor(BridgeCheckedOut checked) async {
@@ -236,6 +294,7 @@ extension SessionLifecycle on SessionState {
     items.value = const [];
     runningInstances.value = const [];
     request.value = null;
+    requests.value = const [];
     queued.value = const [];
     turns.value = const [];
     totals.value = const SessionTotals();

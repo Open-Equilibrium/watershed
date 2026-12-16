@@ -252,7 +252,8 @@ class Sidebar extends StatelessWidget {
                 slivers: [
                   if (workspace case final workspace?)
                     Explorer(state: workspace),
-                  SliverToBoxAdapter(
+                  SliverFillRemaining(
+                    hasScrollBody: false,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -323,11 +324,13 @@ class Sidebar extends StatelessWidget {
                           },
                         ),
                         if (state case final state?)
-                          _ThreadList(
-                            state: state,
-                            workspace: workspace,
-                            onShow: onShowSession,
-                            onMove: onMove,
+                          Expanded(
+                            child: _ThreadList(
+                              state: state,
+                              workspace: workspace,
+                              onShow: onShowSession,
+                              onMove: onMove,
+                            ),
                           ),
                       ],
                     ),
@@ -521,7 +524,6 @@ class _ThreadList extends StatefulWidget {
 }
 
 class _ThreadListState extends State<_ThreadList> {
-  final _search = TextEditingController();
   final _collapsed = {
     ThreadSection.working,
     ThreadSection.snoozed,
@@ -529,8 +531,6 @@ class _ThreadListState extends State<_ThreadList> {
   };
   var _settledShown = _settledInitialCount;
   Timer? _minute;
-  Timer? _typing;
-  Map<String, String> _messages = const {};
 
   @override
   void initState() {
@@ -543,27 +543,7 @@ class _ThreadListState extends State<_ThreadList> {
   @override
   void dispose() {
     _minute?.cancel();
-    _typing?.cancel();
-    _search.dispose();
     super.dispose();
-  }
-
-  void _typed(String text) {
-    _typing?.cancel();
-    final query = text.trim();
-    setState(() => _messages = const {});
-    if (query.length < 2) return;
-    _typing = Timer(const Duration(milliseconds: 250), () async {
-      final found = await widget.state.searchMessages(query);
-      if (mounted && _search.text.trim() == query) {
-        setState(() => _messages = found);
-      }
-    });
-  }
-
-  void _clearSearch() {
-    writeText(_search, TextEditingValue.empty);
-    _typed('');
   }
 
   void _toggle(ThreadSection section) => setState(() {
@@ -583,57 +563,14 @@ class _ThreadListState extends State<_ThreadList> {
     ]),
     builder: (context, _) {
       final visible = _visibleThreads(widget.state);
-      final query = _search.text.trim();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ThreadSearch(
-            controller: _search,
-            onChanged: _typed,
-            onClear: _clearSearch,
-          ),
-          if (query.isNotEmpty)
-            ..._results(visible, query)
-          else if (visible.isEmpty)
-            const _NoThreads()
-          else
-            ..._sections(visible),
+          if (visible.isEmpty) const _NoThreads() else ..._sections(visible),
         ],
       );
     },
   );
-
-  List<Widget> _results(List<HostThread> visible, String query) {
-    final needle = query.toLowerCase();
-    bool titled(HostThread listed) =>
-        listed.thread.title.toLowerCase().contains(needle) ||
-        (listed.thread.branch ?? '').toLowerCase().contains(needle) ||
-        projectName(listed.root).toLowerCase().contains(needle);
-    final titles = visible.where(titled).toList();
-    final messages = [
-      for (final listed in visible)
-        if (!titled(listed) && _messages[listed.thread.id] != null)
-          (listed, _messages[listed.thread.id]!),
-    ];
-    if (titles.isEmpty && messages.isEmpty) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WsMetrics.space3,
-            vertical: WsMetrics.space2,
-          ),
-          child: Text(
-            'No results',
-            style: TextStyle(color: context.ws.textFaint),
-          ),
-        ),
-      ];
-    }
-    return [
-      for (final listed in titles) _card(listed),
-      for (final (listed, snippet) in messages) _card(listed, snippet: snippet),
-    ];
-  }
 
   List<Widget> _sections(List<HostThread> visible) {
     final state = widget.state;
@@ -683,6 +620,7 @@ class _ThreadListState extends State<_ThreadList> {
         for (final listed in shelf(ThreadSection.snoozed, list.snoozed))
           _dragSource(listed, card(listed)),
       ],
+      if (list.working.isEmpty && list.snoozed.isEmpty) const Spacer(),
       DragTarget<HostThread>(
         onWillAcceptWithDetails: (details) =>
             !details.data.thread.placement.settled,
@@ -801,60 +739,18 @@ class _ThreadListState extends State<_ThreadList> {
     ),
   );
 
-  Widget _card(
-    HostThread listed, {
-    DateTime? now,
-    bool open = true,
-    String? snippet,
-  }) => _ThreadCard(
-    state: widget.state,
-    listed: listed,
-    now: now ?? widget.state.clock(),
-    selected:
-        open &&
-        widget.state.session?.id == listed.thread.id &&
-        widget.state.sessionAddress == listed.address,
-    snippet: snippet,
-    onShow: widget.onShow,
-    onMove: widget.onMove,
-  );
-}
-
-class _ThreadSearch extends StatelessWidget {
-  const _ThreadSearch({
-    required this.controller,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-      child: CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClear},
-        child: TextField(
-          key: const Key('thread search'),
-          controller: controller,
-          onChanged: onChanged,
-          style: TextStyle(fontSize: WsMetrics.fsCompact),
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: 'Search threads',
-            hintStyle: TextStyle(color: ws.textFaint),
-            prefixIcon: Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-            prefixIconConstraints: const BoxConstraints(minWidth: 30),
-            border: InputBorder.none,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _card(HostThread listed, {DateTime? now, bool open = true}) =>
+      _ThreadCard(
+        state: widget.state,
+        listed: listed,
+        now: now ?? widget.state.clock(),
+        selected:
+            open &&
+            widget.state.session?.id == listed.thread.id &&
+            widget.state.sessionAddress == listed.address,
+        onShow: widget.onShow,
+        onMove: widget.onMove,
+      );
 }
 
 class _NoThreads extends StatelessWidget {
@@ -1017,6 +913,52 @@ _StateWord _stateWord(SessionState state, HostThread listed) {
   };
 }
 
+class _Ticking extends StatefulWidget {
+  const _Ticking({required this.active, required this.builder});
+
+  final bool active;
+  final WidgetBuilder builder;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  Timer? _second;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Ticking old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _second?.cancel();
+    super.dispose();
+  }
+
+  void _sync() {
+    if (!widget.active) {
+      _second?.cancel();
+      _second = null;
+    } else {
+      _second ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
 class _ThreadCard extends StatelessWidget {
   const _ThreadCard({
     required this.state,
@@ -1025,7 +967,6 @@ class _ThreadCard extends StatelessWidget {
     required this.selected,
     required this.onShow,
     this.onMove,
-    this.snippet,
   });
 
   final SessionState state;
@@ -1034,8 +975,6 @@ class _ThreadCard extends StatelessWidget {
   final bool selected;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
-
-  final String? snippet;
 
   BridgeThreadSummary get thread => listed.thread;
 
@@ -1192,7 +1131,7 @@ class _ThreadCard extends StatelessWidget {
     final ws = context.ws;
     final word = _stateWord(state, listed);
     return switch (word) {
-      _StateWord.working => ('Working', ws.accent),
+      _StateWord.working => (_working(), ws.accent),
       _StateWord.approval => ('Pending Approval', ws.warning),
       _StateWord.input => ('Awaiting Input', ws.warning),
       _StateWord.settingUp => ('Connecting', ws.textMuted),
@@ -1207,6 +1146,13 @@ class _ThreadCard extends StatelessWidget {
     };
   }
 
+  String _working() {
+    final since = thread.placement.workingSinceMs;
+    return since == null
+        ? 'Working'
+        : 'Working ${formatWorkingDuration(state.clock().millisecondsSinceEpoch - since)}';
+  }
+
   String _time() {
     final updated = thread.updatedMs;
     return updated == null ? '' : formatAgo(updated, now);
@@ -1215,7 +1161,6 @@ class _ThreadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final (text, color) = _label(context);
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
@@ -1281,14 +1226,22 @@ class _ThreadCard extends StatelessWidget {
                               children: [
                                 Opacity(
                                   opacity: shown ? 0 : 1,
-                                  child: Text(
-                                    text,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontSize: WsMetrics.fsSmall,
-                                    ),
+                                  child: _Ticking(
+                                    active:
+                                        _stateWord(state, listed) ==
+                                        _StateWord.working,
+                                    builder: (context) {
+                                      final (text, color) = _label(context);
+                                      return Text(
+                                        text,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: color,
+                                          fontSize: WsMetrics.fsSmall,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                                 menu,
@@ -1304,16 +1257,14 @@ class _ThreadCard extends StatelessWidget {
                       ),
                       Row(
                         children: [
-                          if (snippet == null) ...[
-                            MachineIcon(
-                              listed.machine ?? 'server',
-                              name: state.hostNameOf(listed.address),
-                            ),
-                            const SizedBox(width: WsMetrics.space2),
-                          ],
+                          MachineIcon(
+                            listed.machine ?? 'server',
+                            name: state.hostNameOf(listed.address),
+                          ),
+                          const SizedBox(width: WsMetrics.space2),
                           Expanded(
                             child: Text(
-                              snippet ?? state.hostNameOf(listed.address),
+                              state.hostNameOf(listed.address),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

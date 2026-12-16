@@ -8,6 +8,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 
 import '../controls.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import '../diff/review_comments.dart';
 import '../browser/browser_pick.dart';
 import '../text.dart';
@@ -16,6 +17,7 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -34,6 +36,8 @@ import 'question_card.dart';
 import 'start_page.dart';
 
 const double actionAreaHeight = 150;
+
+const double composerFieldMaxHeight = 208;
 
 bool _asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
@@ -94,38 +98,43 @@ class _ActionAreaState extends State<ActionArea> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
-        SizedBox(
-          height: actionAreaHeight,
+        Flexible(
           child: ListenableBuilder(
             listenable: Listenable.merge([state.request, state.handoff]),
             builder: (context, _) {
               final move = state.handoff.value;
               if (move != null) {
-                return HandoffNotice(
-                  state: state,
-                  handoff: move,
-                  onRetry: () {
-                    final listed = state.handoffListing;
-                    if (listed != null) {
-                      unawaited(
-                        handoffSession(
-                          context,
-                          state,
-                          listed,
-                          nameOf: (address) =>
-                              state.hostLabel?.call(address) ?? 'Agent host',
-                        ),
-                      );
-                    }
-                  },
+                return SizedBox(
+                  height: actionAreaHeight,
+                  child: HandoffNotice(
+                    state: state,
+                    handoff: move,
+                    onRetry: () {
+                      final listed = state.handoffListing;
+                      if (listed != null) {
+                        unawaited(
+                          handoffSession(
+                            context,
+                            state,
+                            listed,
+                            nameOf: (address) =>
+                                state.hostLabel?.call(address) ?? 'Agent host',
+                          ),
+                        );
+                      }
+                    },
+                  ),
                 );
               }
               final request = state.request.value;
               return request != null && request.approval == null
-                  ? QuestionCard(
-                      key: ValueKey(request.id),
-                      request: request,
-                      state: state,
+                  ? SizedBox(
+                      height: actionAreaHeight,
+                      child: QuestionCard(
+                        key: ValueKey(request.id),
+                        request: request,
+                        state: state,
+                      ),
                     )
                   : Composer(
                       state: state,
@@ -235,7 +244,13 @@ class _ComposerState extends State<Composer> {
   ComposerAttachments get _attachments =>
       widget.state.composerDrafts.attachments;
 
+  List<BridgeRequest> get _waitingApprovals => [
+    for (final request in widget.state.requests.value)
+      if (request.approval != null) request,
+  ];
+
   bool get steerFirst =>
+      _waitingApprovals.isNotEmpty ||
       (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
 
   void _settingsChanged() => setState(() {});
@@ -251,8 +266,24 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
+    widget.state.lastCitation.addListener(_citeAdded);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
+  }
+
+  void _citeAdded() {
+    final cite = widget.state.lastCitation.value;
+    if (cite == null) return;
+    final value = widget.controller.value;
+    final at = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final token = assistantCitationLink(cite);
+    widget.controller.value = TextEditingValue(
+      text: value.text.replaceRange(at.start, at.end, token),
+      selection: TextSelection.collapsed(offset: at.start + token.length),
+    );
+    widget.focusNode?.requestFocus();
   }
 
   bool _watchPaste(KeyEvent event) {
@@ -373,6 +404,7 @@ class _ComposerState extends State<Composer> {
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
+    widget.state.lastCitation.removeListener(_citeAdded);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     super.dispose();
@@ -506,7 +538,7 @@ class _ComposerState extends State<Composer> {
           MentionKind.command => '/',
           _ => '@',
         }}${choice.name} ';
-    writeText(
+    replaceDraft(
       widget.controller,
       TextEditingValue(
         text: text,
@@ -571,6 +603,7 @@ class _ComposerState extends State<Composer> {
         _deliver(
           text,
           steer: steer,
+          decline: _waitingApprovals,
           restore: restore,
           from: from,
           attachments: files,
@@ -598,13 +631,15 @@ class _ComposerState extends State<Composer> {
   Future<void> _deliver(
     String text, {
     required bool steer,
+    List<BridgeRequest> decline = const [],
     required VoidCallback restore,
     required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
-    final thread = widget.state.session?.id;
+    final origin = widget.state.session;
+    final thread = origin?.id;
     widget.state.removeAnnotations(previewAnnotations);
     final sent = await widget.state.send(
       text,
@@ -612,6 +647,8 @@ class _ComposerState extends State<Composer> {
       attachments: attachments,
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
+      decline: decline,
+      origin: origin,
     );
     if (sent) from.forget(attachments);
     if (sent && reviewComments.isNotEmpty) {
@@ -667,7 +704,7 @@ class _ComposerState extends State<Composer> {
 
   void _edit(BridgeTurn turn) {
     setState(() => _editing = turn);
-    writeText(
+    replaceDraft(
       widget.controller,
       TextEditingValue(
         text: turn.prompt,
@@ -683,11 +720,11 @@ class _ComposerState extends State<Composer> {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    return DragTarget<FileMention>(
+    final card = DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
-        writeText(
+        replaceDraft(
           controller,
           TextEditingValue(
             text: text,
@@ -759,9 +796,9 @@ class _ComposerState extends State<Composer> {
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
                   .firstOrNull;
-              final starting = state.items.value.isEmpty;
               final stopOnly = busy && !sendable && editing == null;
               return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (queued.isNotEmpty)
                     Padding(
@@ -774,121 +811,123 @@ class _ComposerState extends State<Composer> {
                         onCancelEdit: () => setState(() => _editing = null),
                       ),
                     ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, room) => Column(
-                        children: [
-                          if (editing == null)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: room.maxHeight / 2,
-                              ),
-                              child: SingleChildScrollView(
-                                child: Column(
-                                  children: [
-                                    ValueListenableBuilder(
-                                      valueListenable: state.diff.comments,
-                                      builder: (context, comments, _) =>
-                                          comments.isEmpty
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: WsMetrics.space2,
-                                              ),
-                                              child: ChipRow(
-                                                items: comments,
-                                                label: reviewCommentLabel,
-                                                removeTooltip:
-                                                    'Remove review comment',
-                                                maxWidth: double.infinity,
-                                                onRemove: (comment) =>
-                                                    _keepReviews(
-                                                      state,
-                                                      comments,
-                                                      removing: comment,
-                                                    ),
-                                              ),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (editing == null)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: actionAreaHeight / 2,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  ValueListenableBuilder(
+                                    valueListenable: state.diff.comments,
+                                    builder: (context, comments, _) =>
+                                        comments.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
                                             ),
-                                    ),
-                                    ValueListenableBuilder(
-                                      valueListenable: state.annotations,
-                                      builder: (context, annotations, _) =>
-                                          annotations.isEmpty
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: WsMetrics.space2,
-                                              ),
-                                              child: ChipRow(
-                                                items: annotations,
-                                                label: browserAnnotationLabel,
-                                                removeTooltip:
-                                                    'Remove annotation',
-                                                onRemove: (annotation) =>
-                                                    state.removeAnnotations([
-                                                      annotation,
-                                                    ]),
-                                              ),
+                                            child: ChipRow(
+                                              items: comments,
+                                              label: reviewCommentLabel,
+                                              removeTooltip:
+                                                  'Remove review comment',
+                                              maxWidth: double.infinity,
+                                              onRemove: (comment) =>
+                                                  _keepReviews(
+                                                    state,
+                                                    comments,
+                                                    removing: comment,
+                                                  ),
                                             ),
-                                    ),
-                                    AttachmentStrip(attachments: _attachments),
-                                  ],
-                                ),
+                                          ),
+                                  ),
+                                  ValueListenableBuilder(
+                                    valueListenable: state.annotations,
+                                    builder: (context, annotations, _) =>
+                                        annotations.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: WsMetrics.space2,
+                                            ),
+                                            child: ChipRow(
+                                              items: annotations,
+                                              label: browserAnnotationLabel,
+                                              removeTooltip:
+                                                  'Remove annotation',
+                                              onRemove: (annotation) =>
+                                                  state.removeAnnotations([
+                                                    annotation,
+                                                  ]),
+                                            ),
+                                          ),
+                                  ),
+                                  AttachmentStrip(attachments: _attachments),
+                                ],
                               ),
                             ),
-                          Expanded(
-                            child: CallbackShortcuts(
-                              bindings: keys.bind({
-                                Command.send: () =>
-                                    _send(steer: busy && steerFirst),
-                                Command.queue: () =>
-                                    _send(steer: busy && !steerFirst),
-                                Command.steerQueued: () =>
-                                    _sendQueuedNow(state),
-                                Command.sendInNewThread: () =>
-                                    _sendInNewThread(state),
-                                if (busy) Command.stop: state.stop,
-                              }),
-                              child: Focus(
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                onKeyEvent: (node, event) =>
-                                    _menuKey(event) == KeyEventResult.handled
-                                    ? KeyEventResult.handled
-                                    : event is KeyRepeatEvent &&
-                                          [
-                                                Command.send,
-                                                Command.queue,
-                                                Command.stop,
-                                              ]
-                                              .expand(keys.bindings)
-                                              .any(
-                                                (held) =>
-                                                    held.repeating.accepts(
-                                                      event,
-                                                      HardwareKeyboard.instance,
-                                                    ),
-                                              )
-                                    ? KeyEventResult.handled
-                                    : KeyEventResult.ignored,
-                                child: AnchoredMenu(
-                                  controller: _menu,
-                                  height: MentionMenu.heightFor(_choices),
-                                  menu: (context) => MentionMenu(
-                                    choices: _choices,
-                                    chosen: _chosen,
-                                    onChoose: _take,
-                                    onHover: (index) =>
-                                        setState(() => _chosen = index),
-                                  ),
-                                  child: composingField(
-                                    controller,
-                                    TextField(
+                          ),
+                        Flexible(
+                          child: CallbackShortcuts(
+                            bindings: keys.bind({
+                              Command.send: () =>
+                                  _send(steer: busy && steerFirst),
+                              Command.queue: () =>
+                                  _send(steer: busy && !steerFirst),
+                              Command.steerQueued: () => _sendQueuedNow(state),
+                              Command.sendInNewThread: () =>
+                                  _sendInNewThread(state),
+                              if (busy) Command.stop: state.stop,
+                            }),
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onKeyEvent: (node, event) =>
+                                  _menuKey(event) == KeyEventResult.handled
+                                  ? KeyEventResult.handled
+                                  : event is KeyRepeatEvent &&
+                                        [
+                                              Command.send,
+                                              Command.queue,
+                                              Command.stop,
+                                            ]
+                                            .expand(keys.bindings)
+                                            .any(
+                                              (held) => held.repeating.accepts(
+                                                event,
+                                                HardwareKeyboard.instance,
+                                              ),
+                                            )
+                                  ? KeyEventResult.handled
+                                  : KeyEventResult.ignored,
+                              child: AnchoredMenu(
+                                controller: _menu,
+                                height: MentionMenu.heightFor(_choices),
+                                menu: (context) => MentionMenu(
+                                  choices: _choices,
+                                  chosen: _chosen,
+                                  onChoose: _take,
+                                  onHover: (index) =>
+                                      setState(() => _chosen = index),
+                                ),
+                                child: composingField(
+                                  controller,
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: composerFieldMaxHeight,
+                                    ),
+                                    child: TextField(
                                       key: const Key('composer'),
                                       controller: controller,
                                       focusNode: widget.focusNode,
+                                      minLines: 2,
                                       maxLines: null,
-                                      expands: true,
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyLarge,
@@ -908,8 +947,8 @@ class _ComposerState extends State<Composer> {
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                   Row(
@@ -917,10 +956,7 @@ class _ComposerState extends State<Composer> {
                       Expanded(
                         child: Row(
                           children: [
-                            if (starting)
-                              Flexible(child: StartChips(state: state))
-                            else
-                              Flexible(child: _ThreadChips(state: state)),
+                            Flexible(child: ComposerChips(state: state)),
                           ],
                         ),
                       ),
@@ -973,10 +1009,50 @@ class _ComposerState extends State<Composer> {
         ),
       ),
     );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: card),
+        ListenableBuilder(
+          listenable: state.items,
+          builder: (context, _) => state.items.value.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  child: StartStrip(state: state),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
   }
 }
 
 String _nameOf(String path) => path.split(RegExp(r'[/\\]')).last;
+
+class _QueueIcon extends StatelessWidget {
+  const _QueueIcon({
+    required this.icon,
+    required this.message,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String message;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: message,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        child: Icon(icon, size: 12, color: context.ws.textFaint),
+      ),
+    ),
+  );
+}
 
 class _Queue extends StatelessWidget {
   const _Queue({
@@ -1010,9 +1086,14 @@ class _Queue extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Queued message ${index + 1} of ${turns.length}, not sent',
-                        style: small,
+                      ValueListenableBuilder(
+                        valueListenable: state.savingQueued,
+                        builder: (context, saving, _) => Text(
+                          saving.contains(turn.number)
+                              ? 'Saving'
+                              : 'Queued message ${index + 1} of ${turns.length}, not sent',
+                          style: small,
+                        ),
                       ),
                       Text(
                         turn.prompt,
@@ -1035,22 +1116,15 @@ class _Queue extends StatelessWidget {
                     icon: LucideIcons.arrowUp,
                     onPressed: () => unawaited(state.sendQueuedNow(turn)),
                   ),
-                  GhostButton(label: 'Edit', onPressed: () => onEdit(turn)),
-                  Tooltip(
+                  _QueueIcon(
+                    icon: LucideIcons.pencil,
+                    message: 'Edit in the composer',
+                    onTap: () => onEdit(turn),
+                  ),
+                  _QueueIcon(
+                    icon: LucideIcons.x,
                     message: 'Remove from queue',
-                    child: InkWell(
-                      onTap: () => unawaited(state.cancelQueued(turn)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space2,
-                        ),
-                        child: Icon(
-                          LucideIcons.x,
-                          size: 12,
-                          color: ws.textFaint,
-                        ),
-                      ),
-                    ),
+                    onTap: () => unawaited(state.cancelQueued(turn)),
                   ),
                 ],
               ],
@@ -1059,37 +1133,4 @@ class _Queue extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ThreadChips extends StatelessWidget {
-  const _ThreadChips({required this.state});
-
-  final SessionState state;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      state.model,
-      state.providers,
-      state.favorites,
-      state.permissions,
-    ]),
-    builder: (context, _) => Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
-      children: [
-        ModelMenu(
-          providers: state.providers.value,
-          favorites: state.favorites.value,
-          choice: state.model.value,
-          onChanged: (next) => unawaited(state.setModel(next)),
-          onFavorite: (model) => unawaited(state.toggleFavorite(model)),
-        ),
-        PermissionsMenu(
-          value: state.permissions.value,
-          onChanged: (next) => unawaited(state.setPermissions(next)),
-        ),
-      ],
-    ),
-  );
 }

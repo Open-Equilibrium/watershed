@@ -902,6 +902,7 @@ class ChipRow<T> extends StatelessWidget {
     required this.label,
     required this.removeTooltip,
     required this.onRemove,
+    this.onTap,
     this.maxWidth = 240,
   });
 
@@ -909,6 +910,7 @@ class ChipRow<T> extends StatelessWidget {
   final String Function(T item) label;
   final String removeTooltip;
   final ValueChanged<T> onRemove;
+  final ValueChanged<T>? onTap;
   final double maxWidth;
 
   @override
@@ -931,10 +933,13 @@ class ChipRow<T> extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: Text(
-                      label(item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    child: GestureDetector(
+                      onTap: onTap == null ? null : () => onTap!(item),
+                      child: Text(
+                        label(item),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                   LiquidIconButton(

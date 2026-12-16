@@ -129,8 +129,12 @@ fn message(item: &ChatItem) -> Option<Message> {
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
+        | ItemDetail::Message { .. }
         | ItemDetail::HtmlRender(_)
-        | ItemDetail::Sent { .. } => "",
+        | ItemDetail::Sent { .. }
+        | ItemDetail::Request { .. }
+        | ItemDetail::Steer { .. }
+        | ItemDetail::Notice { .. } => "",
     };
     let (role, kind, body) = match item.kind {
         ItemKind::UserMessage => (Role::User, "user_message", item.text.clone()),
@@ -147,7 +151,11 @@ fn message(item: &ChatItem) -> Option<Message> {
         ),
         ItemKind::Error => (Role::Assistant, "error", item.text.clone()),
         ItemKind::ProposedPlan => (Role::Assistant, "proposed_plan", item.text.clone()),
-        ItemKind::Reasoning | ItemKind::DynamicToolCall | ItemKind::TaskList => return None,
+        ItemKind::Reasoning
+        | ItemKind::DynamicToolCall
+        | ItemKind::TaskList
+        | ItemKind::ApprovalRequest
+        | ItemKind::SystemNotice => return None,
     };
     let speaker = match role {
         Role::User => "user",

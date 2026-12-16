@@ -392,7 +392,7 @@ async fn converse(
                 let (session, out) = (session.clone(), out.clone());
                 tasks.spawn(async move {
                     let _permit = permit;
-                    let reply = match session.call(call).await {
+                    let reply = match session.call(*call).await {
                         Ok(ok) => Reply::Ok { id, ok },
                         Err(error) => Reply::Error { id, error },
                     };

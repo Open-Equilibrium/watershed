@@ -17,7 +17,7 @@ use crate::api::details::{
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
     BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeRenderHeight, BridgeRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -63,6 +63,8 @@ fn item_kind(kind: ItemKind) -> BridgeItemKind {
         ItemKind::Error => BridgeItemKind::Error,
         ItemKind::TaskList => BridgeItemKind::TaskList,
         ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
+        ItemKind::ApprovalRequest => BridgeItemKind::ApprovalRequest,
+        ItemKind::SystemNotice => BridgeItemKind::SystemNotice,
     }
 }
 
@@ -79,7 +81,11 @@ fn item(
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
         | ItemDetail::Opening { .. }
+        | ItemDetail::Message { .. }
         | ItemDetail::HtmlRender(_)
+        | ItemDetail::Request { .. }
+        | ItemDetail::Steer { .. }
+        | ItemDetail::Notice { .. }
         | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
@@ -132,6 +138,23 @@ fn item(
         target,
         ended: status.is_some(),
         failed: status == Some(ItemStatus::Failed),
+        stopped: status == Some(ItemStatus::Stopped),
+        request_id: match detail {
+            ItemDetail::Request { request } => Some(request.0.clone()),
+            _ => None,
+        },
+        message_id: match detail {
+            ItemDetail::Message { message_id } => Some(message_id.clone()),
+            _ => None,
+        },
+        warning: matches!(detail, ItemDetail::Notice { warning: true }),
+        steer: match detail {
+            ItemDetail::Steer { waiting, promoted } => Some(BridgeSteer {
+                waiting: *waiting,
+                promoted: *promoted,
+            }),
+            _ => None,
+        },
         duration_ms: duration_ms.map(int),
         steps,
         routine,
@@ -484,6 +507,7 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
         inbox_ms: placement.inbox_ms.map(int),
         sent_ms: placement.sent_ms.map(int),
         working: placement.working,
+        working_since_ms: placement.working_since_ms.map(int),
         settled: placement.settled,
         settled_ms: placement.settled_ms.map(int),
         snoozed_until_ms: placement.snoozed_until_ms.map(int),

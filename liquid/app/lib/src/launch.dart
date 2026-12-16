@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
@@ -31,6 +32,7 @@ Launch launchFromEnvironment(
   Map<String, String> environment, {
   String? startAddress,
   ProjectList? projects,
+  ChatSettingsController? chatSettings,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -41,6 +43,7 @@ Launch launchFromEnvironment(
       startsOn: startAddress,
       projects: projects ?? ProjectList(first: first),
       reviewDrafts: pullRequestDrafts,
+      chatSettings: chatSettings,
       folders: home == null
           ? null
           : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),

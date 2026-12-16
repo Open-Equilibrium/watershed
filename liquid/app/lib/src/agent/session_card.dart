@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../menu.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/details.dart';
-import '../session/session_statistics.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -505,28 +504,16 @@ class _StatisticsSection extends StatelessWidget {
   final bool divided;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.statistics, state.status, state.turns]),
-    builder: (context, _) {
-      final ws = context.ws;
-      final stored = state.statistics.value;
-      return CardSection(
-        divided: divided,
+  Widget build(BuildContext context) => CardSection(
+    divided: divided,
+    children: [
+      CardRow(
+        onTap: () => state.statisticsOpen.value = true,
         children: [
-          if (stored != null)
-            ...sessionStatisticsRows(
-              context,
-              SessionStatistics(stored, running: turnRuns(state)),
-            ),
-          CardRow(
-            onTap: () => state.statisticsOpen.value = true,
-            children: [
-              Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
-              const Text('Statistics'),
-            ],
-          ),
+          Icon(LucideIcons.barChart3, size: 16, color: context.ws.textFaint),
+          const Text('Statistics'),
         ],
-      );
-    },
+      ),
+    ],
   );
 }

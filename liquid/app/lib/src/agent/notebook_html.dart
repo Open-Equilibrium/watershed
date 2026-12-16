@@ -227,10 +227,14 @@ const notebookHtmlPolicy =
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
     "base-uri 'none'; form-action 'none'";
 
-String notebookHtmlDocument(String sanitized, {required bool dark}) =>
+String notebookHtmlDocument(
+  String sanitized, {
+  required bool dark,
+  required String background,
+}) =>
     '<!doctype html><html><head><meta charset="utf-8">'
     '<meta http-equiv="Content-Security-Policy" content="$notebookHtmlPolicy">'
-    '<style>html,body{margin:0;padding:0;background:transparent;'
+    '<style>html,body{margin:0;padding:0;background:$background;'
     'color:${dark ? '#e5e5e5' : '#1f1f1f'};'
     'font:13px -apple-system,system-ui,sans-serif}'
     'table{border-collapse:collapse}th,td{border:1px solid '

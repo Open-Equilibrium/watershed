@@ -195,6 +195,14 @@ fn opening(item: &Value) -> Option<u64> {
     crate::agents::opening_generation(item["messageId"].as_str()?)
 }
 
+fn assistant_detail(item: &Value) -> ItemDetail {
+    item["messageId"]
+        .as_str()
+        .map_or(ItemDetail::None, |id| ItemDetail::Message {
+            message_id: id.to_owned(),
+        })
+}
+
 fn message_detail(item: &Value) -> ItemDetail {
     if let Some(task) = item["scheduledTaskId"].as_str() {
         ItemDetail::Routine {
@@ -205,16 +213,35 @@ fn message_detail(item: &Value) -> ItemDetail {
             handoff: generation > 0,
         }
     } else {
-        ItemDetail::None
+        match item["inputIntent"].as_str() {
+            intent @ Some("steer" | "promoted_queued_to_steer") => ItemDetail::Steer {
+                waiting: item["status"] == "pending",
+                promoted: intent == Some("promoted_queued_to_steer"),
+            },
+            _ => ItemDetail::None,
+        }
     }
 }
 
 pub(super) fn status_of(item: &Value) -> ItemStatus {
-    if failed(item) {
+    if stopped(item) {
+        ItemStatus::Stopped
+    } else if failed(item) {
         ItemStatus::Failed
     } else {
         ItemStatus::Completed
     }
+}
+
+pub(super) fn ended(item: &Value) -> bool {
+    matches!(
+        item["status"].as_str(),
+        Some("completed" | "failed" | "cancelled" | "interrupted")
+    )
+}
+
+fn stopped(item: &Value) -> bool {
+    matches!(item["status"].as_str(), Some("cancelled" | "interrupted"))
 }
 
 pub(crate) fn failed(item: &Value) -> bool {
@@ -329,7 +356,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     };
     Some(match item["type"].as_str()? {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
-        "assistant_message" => (ItemKind::AssistantMessage, ItemDetail::None),
+        "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
         "command_execution" => (
             ItemKind::CommandExecution,
@@ -341,6 +368,18 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         ),
         "error" => (ItemKind::Error, ItemDetail::None),
         "proposed_plan" => (ItemKind::ProposedPlan, ItemDetail::None),
+        "system_notice" => (
+            ItemKind::SystemNotice,
+            ItemDetail::Notice {
+                warning: item["level"] != "info",
+            },
+        ),
+        "approval_request" => (
+            ItemKind::ApprovalRequest,
+            ItemDetail::Request {
+                request: RequestId(item["requestId"].as_str().unwrap_or_default().to_owned()),
+            },
+        ),
         "todo_list" => (
             ItemKind::TaskList,
             ItemDetail::Tasks {

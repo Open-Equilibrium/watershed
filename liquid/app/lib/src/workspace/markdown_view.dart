@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../highlight.dart';
+import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
@@ -24,6 +25,49 @@ abstract final class ChatMarkdown {
       chatMarkdownTasks(text: text);
 }
 
+List<List<String>> _tableRows(String text) => [
+  for (final line in text.split('\n')) line.split('\t'),
+];
+
+List<String> _listMarkers(List<BridgePasted> blocks) {
+  final numbers = <int>[];
+  return [
+    for (final block in blocks)
+      block.kind == BridgePastedKind.paragraph
+          ? _markerOf(block.paragraph, numbers)
+          : '',
+  ];
+}
+
+String _markerOf(BridgeParagraph paragraph, List<int> numbers) {
+  final level = paragraph.indent;
+  if (paragraph.style != BridgeTextStyle.numbered) {
+    if (numbers.length > level) numbers.length = level;
+    return paragraph.style == BridgeTextStyle.bullet ? '•' : '';
+  }
+  if (numbers.length > level + 1) numbers.length = level + 1;
+  while (numbers.length <= level) {
+    numbers.add(0);
+  }
+  return '${++numbers[level]}.';
+}
+
+String chatMarkdownPlainText(String text) {
+  final blocks = ChatMarkdown.read(text);
+  final markers = _listMarkers(blocks);
+  return [
+    for (final (index, block) in blocks.indexed)
+      switch (block.kind) {
+        BridgePastedKind.paragraph =>
+          markers[index] + block.paragraph.runs.map((run) => run.text).join(),
+        BridgePastedKind.table => _tableRows(
+          block.text,
+        ).expand((row) => row).join(),
+        _ => block.text,
+      },
+  ].join();
+}
+
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
     super.key,
@@ -32,9 +76,12 @@ class MarkdownView extends StatefulWidget {
     this.onTask,
     this.embed,
     this.openPage,
+    this.onCite,
   });
 
   final String text;
+
+  final ValueChanged<String>? onCite;
 
   final Widget Function(String page, String block, Widget link)? embed;
 
@@ -50,11 +97,59 @@ class MarkdownView extends StatefulWidget {
 
 class _MarkdownViewState extends State<MarkdownView> {
   final _taps = <TapGestureRecognizer>[];
+  final _body = GlobalKey();
+  final _citeFocus = FocusNode(debugLabel: 'Cite toolbar');
+  OverlayEntry? _toolbar;
+  var _selected = '';
+  var _anchor = Offset.zero;
+  var _focusingCite = false;
 
   @override
   void dispose() {
+    _dismissToolbar();
+    _citeFocus.dispose();
     _drop();
     super.dispose();
+  }
+
+  void _dismissToolbar() {
+    _toolbar?.remove();
+    _toolbar = null;
+  }
+
+  void _selectionChanged(String? content) {
+    if (content == null && _focusingCite) return;
+    _selected = content ?? '';
+    final region = _body.currentContext
+        ?.findAncestorStateOfType<SelectableRegionState>();
+    if (widget.onCite == null || region == null || _selected.isEmpty) {
+      _dismissToolbar();
+      return;
+    }
+    _anchor = region.contextMenuAnchors.primaryAnchor;
+    if (_toolbar case final toolbar?) {
+      toolbar.markNeedsBuild();
+      return;
+    }
+    _toolbar = OverlayEntry(
+      builder: (_) => _CiteToolbar(
+        anchor: _anchor,
+        tooLong: _selected.length > assistantCitationMaxLength,
+        focus: _citeFocus,
+        onCite: () => _cite(region),
+        onDismiss: _dismissToolbar,
+      ),
+    );
+    Overlay.of(context).insert(_toolbar!);
+  }
+
+  void _cite(SelectableRegionState? region) {
+    final cite = widget.onCite;
+    final selected = _selected;
+    _dismissToolbar();
+    region?.clearSelection();
+    region?.hideToolbar();
+    if (cite != null) cite(selected);
   }
 
   void _drop() {
@@ -76,6 +171,26 @@ class _MarkdownViewState extends State<MarkdownView> {
     return tap;
   }
 
+  Widget _selectionMenu(BuildContext context, SelectableRegionState region) {
+    final selected = _selected;
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: region.contextMenuAnchors,
+      buttonItems: [
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.copy,
+          onPressed: () {
+            unawaited(Clipboard.setData(ClipboardData(text: selected)));
+            region.hideToolbar();
+          },
+        ),
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.selectAll,
+          onPressed: () => region.selectAll(SelectionChangedCause.toolbar),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _drop();
@@ -83,75 +198,99 @@ class _MarkdownViewState extends State<MarkdownView> {
     final items = widget.chat
         ? ChatMarkdown.read(widget.text)
         : SectionMarkdown.read(widget.text, true);
-    var number = 0;
+    final markers = _listMarkers(items);
+
     var task = 0;
-    return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final item in items)
-            switch (item.kind) {
-              BridgePastedKind.paragraph => _embedOr(
-                item.paragraph,
-                _line(
-                  context,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent || _toolbar == null) {
+          return KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _dismissToolbar();
+        } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+          _focusingCite = true;
+          _citeFocus.requestFocus();
+          FocusManager.instance.applyFocusChangesIfNeeded();
+          _focusingCite = false;
+        } else {
+          return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: SelectionArea(
+        onSelectionChanged: (content) => _selectionChanged(content?.plainText),
+        contextMenuBuilder: _selectionMenu,
+        child: Column(
+          key: _body,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, item) in items.indexed)
+              switch (item.kind) {
+                BridgePastedKind.paragraph => _embedOr(
                   item.paragraph,
-                  item.paragraph.style == BridgeTextStyle.numbered
-                      ? ++number
-                      : number = 0,
-                  switch (item.paragraph.style) {
-                    BridgeTextStyle.todo || BridgeTextStyle.done => task++,
-                    _ => task,
-                  },
+                  _line(
+                    context,
+                    item.paragraph,
+                    markers[index],
+                    switch (item.paragraph.style) {
+                      BridgeTextStyle.todo || BridgeTextStyle.done => task++,
+                      _ => task,
+                    },
+                  ),
                 ),
-              ),
-              BridgePastedKind.code => _framed(
-                ws,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.chat)
-                      Row(
-                        children: [
-                          Text(
-                            item.language,
-                            style: TextStyle(
-                              color: ws.textMuted,
-                              fontSize: WsMetrics.fsSmall,
+                BridgePastedKind.code => _framed(
+                  ws,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.chat)
+                        Row(
+                          children: [
+                            Text(
+                              item.language,
+                              style: TextStyle(
+                                color: ws.textMuted,
+                                fontSize: WsMetrics.fsSmall,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          GhostButton(
-                            label: 'Copy',
-                            onPressed: () => unawaited(
-                              Clipboard.setData(ClipboardData(text: item.text)),
+                            const Spacer(),
+                            GhostButton(
+                              label: 'Copy',
+                              onPressed: () => unawaited(
+                                Clipboard.setData(
+                                  ClipboardData(text: item.text),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      Text.rich(
+                        highlight(context, item.text, language: item.language),
+                        style: const TextStyle(
+                          fontFamilyFallback: WsMetrics.fontMono,
+                          fontSize: WsMetrics.fsCompact,
+                        ),
                       ),
-                    Text.rich(
-                      highlight(context, item.text, language: item.language),
-                      style: const TextStyle(
-                        fontFamilyFallback: WsMetrics.fontMono,
-                        fontSize: WsMetrics.fsCompact,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              BridgePastedKind.table => _table(ws, item.text),
-              BridgePastedKind.math => _framed(
-                ws,
-                Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
-              ),
-            },
-        ],
+                BridgePastedKind.table => _table(ws, item.text),
+                BridgePastedKind.math => _framed(
+                  ws,
+                  Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
+                ),
+              },
+          ],
+        ),
       ),
     );
   }
 
   Widget _table(WsPalette ws, String text) {
-    final rows = [for (final line in text.split('\n')) line.split('\t')];
+    final rows = _tableRows(text);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
       child: SingleChildScrollView(
@@ -196,7 +335,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _line(
     BuildContext context,
     BridgeParagraph paragraph,
-    int number,
+    String label,
     int task,
   ) {
     final ws = context.ws;
@@ -226,17 +365,10 @@ class _MarkdownViewState extends State<MarkdownView> {
     );
     Widget marker(Widget child) => SizedBox(width: 24, child: child);
     text = switch (paragraph.style) {
-      BridgeTextStyle.bullet => Row(
+      BridgeTextStyle.bullet || BridgeTextStyle.numbered => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          marker(Text('•', style: base)),
-          Expanded(child: text),
-        ],
-      ),
-      BridgeTextStyle.numbered => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          marker(Text('$number.', style: base)),
+          marker(Text(label, style: base)),
           Expanded(child: text),
         ],
       ),
@@ -267,7 +399,11 @@ class _MarkdownViewState extends State<MarkdownView> {
       _ => text,
     };
     return Padding(
-      padding: EdgeInsets.only(top: top, bottom: WsMetrics.space1),
+      padding: EdgeInsets.only(
+        top: top,
+        bottom: WsMetrics.space1,
+        left: 24.0 * paragraph.indent,
+      ),
       child: text,
     );
   }
@@ -305,4 +441,46 @@ class _MarkdownViewState extends State<MarkdownView> {
       .where((mark) => mark.kind == BridgeMarkKind.link)
       .firstOrNull
       ?.url;
+}
+
+class _CiteToolbar extends StatelessWidget {
+  const _CiteToolbar({
+    required this.anchor,
+    required this.tooLong,
+    required this.focus,
+    required this.onCite,
+    required this.onDismiss,
+  });
+
+  final Offset anchor;
+  final bool tooLong;
+  final FocusNode focus;
+  final VoidCallback onCite;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: anchor.dx,
+    top: anchor.dy - WsMetrics.space6,
+    child: Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.escape) {
+          return KeyEventResult.ignored;
+        }
+        onDismiss();
+        return KeyEventResult.handled;
+      },
+      child: FloatingPanel(
+        padding: const EdgeInsets.all(WsMetrics.space1),
+        child: GhostButton(
+          label: tooLong ? 'Shorten selection' : 'Cite',
+          icon: LucideIcons.textQuote,
+          focusNode: focus,
+          onPressed: tooLong ? () {} : onCite,
+        ),
+      ),
+    ),
+  );
 }

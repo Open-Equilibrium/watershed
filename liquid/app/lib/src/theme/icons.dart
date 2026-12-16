@@ -38,6 +38,8 @@ abstract final class LucideIcons {
   static const arrowLeftRight = IconData(0xe24a, fontFamily: _family);
   static const gitPullRequest = IconData(0xe0e5, fontFamily: _family);
   static const undo2 = IconData(0xe2a1, fontFamily: _family);
+  static const brain = IconData(0xe3c6, fontFamily: _family);
+  static const redo2 = IconData(0xe2a0, fontFamily: _family);
   static const ellipsis = IconData(0xe0b6, fontFamily: _family);
   static const ellipsisVertical = IconData(0xe0b7, fontFamily: _family);
   static const file = IconData(0xe0c0, fontFamily: _family);
@@ -62,6 +64,7 @@ abstract final class LucideIcons {
   static const heading3 = IconData(0xe387, fontFamily: _family);
   static const list = IconData(0xe106, fontFamily: _family);
   static const listOrdered = IconData(0xe1d1, fontFamily: _family);
+  static const quote = IconData(0xe239, fontFamily: _family);
   static const textQuote = IconData(0xe49e, fontFamily: _family);
   static const slidersHorizontal = IconData(0xe29a, fontFamily: _family);
   static const fileDiff = IconData(0xe317, fontFamily: _family);
@@ -94,6 +97,7 @@ abstract final class LucideIcons {
   static const bot = IconData(0xe1bb, fontFamily: _family);
   static const messagesSquare = IconData(0xe40d, fontFamily: _family);
   static const gitFork = IconData(0xe28d, fontFamily: _family);
+  static const reply = IconData(0xe22a, fontFamily: _family);
   static const unplug = IconData(0xe45d, fontFamily: _family);
   static const chevronUp = IconData(0xe070, fontFamily: _family);
   static const code = IconData(0xe093, fontFamily: _family);

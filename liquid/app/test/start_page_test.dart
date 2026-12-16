@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/start_page.dart'
+    show PermissionsMenu, RunOnMenu;
+import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -40,7 +44,9 @@ void main() {
     List<BridgeThreadSummary> threads = const [],
     Size size = const Size(1600, 900),
     DiffSettingsController? diff,
+    ChatSettingsController? chat,
   }) async {
+    chat ??= ChatSettingsController();
     await tester.binding.setSurfaceSize(size);
     project = FakeAgentHost()
       ..providerList =
@@ -55,9 +61,13 @@ void main() {
           ]
       ..threadList = threads
       ..gitBackend.refList.add(refOf('develop'));
-    state = SessionState(project)..chooseStartRoot(acmeRoot);
+    state = SessionState(project, chatSettings: chat)
+      ..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await pumpApp(tester, AgentShell(state: state, diffSettings: diff));
+    await pumpApp(
+      tester,
+      AgentShell(state: state, diffSettings: diff, chatSettings: chat),
+    );
   }
 
   Future<void> sendFirst(WidgetTester tester, String text) async {
@@ -87,19 +97,37 @@ void main() {
     );
   });
 
-  testWidgets('the permissions menu picks a mode', (tester) async {
+  testWidgets('the model picker footer picks the permission mode, and a mode '
+      'other than the default shows its chip in the row', (tester) async {
     await show(tester);
+    expect(find.byType(PermissionsMenu), findsNothing);
+    await tap(tester, find.text('Claude Opus 5.5'));
     await tap(tester, find.text('Full access'));
     await tap(tester, find.text('Auto-accept edits'));
+    await tap(tester, find.textContaining('What should we build'));
+    expect(find.byType(PermissionsMenu), findsOneWidget);
     expect(find.text('Auto-accept edits'), findsOneWidget);
 
     await sendFirst(tester, 'Fix login');
     expect(project.calls.single, endsWith(' autoAcceptEdits'));
   });
 
-  testWidgets('a model option such as effort is chosen from its chip', (
-    tester,
-  ) async {
+  testWidgets('the run-on host and the new thread environment sit in a strip '
+      'under the composer, not in its row', (tester) async {
+    await show(tester);
+    final composerBottom = tester.getBottomLeft(find.byType(InputCard)).dy;
+    expect(
+      tester.getTopLeft(find.byType(RunOnMenu)).dy,
+      greaterThan(composerBottom),
+    );
+    expect(
+      tester.getTopLeft(find.text('From main')).dy,
+      greaterThan(composerBottom),
+    );
+  });
+
+  testWidgets('a model option such as effort is chosen in the model picker, '
+      'and the model button shows it', (tester) async {
     await show(
       tester,
       providers: [
@@ -122,10 +150,64 @@ void main() {
         ),
       ],
     );
+    await tap(tester, find.text('Claude Opus 5.5 · High'));
     await tap(tester, find.text('High'));
     await tap(tester, find.text('Low'));
-    expect(find.text('Low'), findsOneWidget);
+    await tap(tester, find.textContaining('What should we build'));
+    expect(find.text('Claude Opus 5.5 · Low'), findsOneWidget);
     expect(state.model.value?.values, ['low']);
+  });
+
+  testWidgets('a Chat default starts every new thread with its model and '
+      'permissions', (tester) async {
+    await show(
+      tester,
+      chat: ChatSettingsController(
+        ChatSettings(
+          newThreadModel: choiceOf('claude-sonnet-5-5'),
+          newThreadPermissions: BridgePermissions.auto,
+        ),
+      ),
+    );
+    expect(find.byType(PermissionsMenu), findsNothing);
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, contains('claude-sonnet-5-5'));
+    expect(project.calls.single, endsWith(' auto'));
+  });
+
+  testWidgets('a Chat default whose provider the host does not offer is not '
+      'applied, and the first model the host offers starts the thread', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      providers: [
+        BridgeProvider(
+          instance: 'codexAgent',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-5', 'GPT-5')],
+        ),
+      ],
+      chat: ChatSettingsController(
+        ChatSettings(newThreadModel: choiceOf('claude-sonnet-5-5')),
+      ),
+    );
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, contains('gpt-5'));
+    expect(project.calls.single, isNot(contains('claude-sonnet-5-5')));
+  });
+
+  testWidgets('New threads in Chat settings sets the permissions a new '
+      'thread starts with', (tester) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Chat')));
+    await tap(tester, inSettings(find.text('Auto')));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await sendFirst(tester, 'Fix login');
+    expect(project.calls.single, endsWith(' auto'));
   });
 
   testWidgets('a thread is archived from its menu, and a running one is not', (

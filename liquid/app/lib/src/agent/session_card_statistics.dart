@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
-import '../session/session_statistics.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'fill_bar.dart';
-import 'segment_bar.dart';
 import 'statistics_chart.dart';
 
 const _valueWidth = 110.0;
@@ -20,7 +18,6 @@ class StatisticsRow extends StatefulWidget {
     required this.value,
     this.bar,
     this.tip,
-    this.faint = false,
   });
 
   final String label;
@@ -29,8 +26,6 @@ class StatisticsRow extends StatefulWidget {
   final Widget? bar;
 
   final List<String>? tip;
-
-  final bool faint;
 
   @override
   State<StatisticsRow> createState() => _StatisticsRowState();
@@ -57,7 +52,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
     final small = TextStyle(
       fontSize: WsMetrics.fsSmall,
       fontWeight: WsMetrics.fwRegular,
-      color: widget.faint ? ws.textFaint : ws.text,
+      color: ws.text,
     );
     final value = DefaultTextStyle.merge(
       maxLines: 1,
@@ -65,7 +60,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
       softWrap: false,
       style: small.copyWith(
         fontWeight: WsMetrics.fwMedium,
-        color: widget.faint ? ws.textFaint : ws.text,
+        color: ws.text,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       child: widget.value,
@@ -185,119 +180,3 @@ class ContextRow extends StatelessWidget {
 
 bool turnRuns(SessionState state) =>
     state.turns.value.any((turn) => turn.status == BridgeTurnStatus.running);
-
-List<Widget> sessionStatisticsRows(
-  BuildContext context,
-  SessionStatistics statistics,
-) {
-  final ws = context.ws;
-  final usage = statistics.usage;
-  final failed = statistics.toolsFailed;
-  return [
-    StatisticsRow(
-      label: 'Tokens',
-      bar: SegmentBar(
-        segments: [
-          BarSegment(usage.input, ws.data1),
-          BarSegment(usage.cacheRead, ws.data2),
-          BarSegment(usage.cacheWrite, ws.textFaint),
-          BarSegment(usage.output, ws.data3),
-        ],
-      ),
-      value: Text(formatTokens(statistics.tokens)),
-      tip: [
-        'Tokens: ${formatTokens(statistics.tokens)}',
-        'Input ${formatTokens(usage.input)}',
-        'Cache read ${formatTokens(usage.cacheRead)}',
-        'Cache write ${formatTokens(usage.cacheWrite)}',
-        'Output ${formatTokens(usage.output)}',
-      ],
-    ),
-    StatisticsRow(
-      label: 'Cost',
-      faint: true,
-      bar: Text(
-        'T3 Code reports no cost',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
-      value: const Text('—'),
-      tip: const ['Cost', 'T3 Code reports no cost'],
-    ),
-    ..._timeRows(statistics),
-    StatisticsRow(
-      label: 'Tool calls',
-      bar: SegmentBar(
-        segments: [
-          BarSegment(statistics.toolsSucceeded, ws.textFaint),
-          BarSegment(failed, ws.danger),
-          BarSegment(statistics.toolsCancelled, ws.borderStrong),
-          BarSegment(statistics.toolsRunning, ws.textFaint, hatched: true),
-        ],
-      ),
-      value: Text.rich(
-        TextSpan(
-          children: [
-            if (failed > 0)
-              TextSpan(
-                text: '$failed failed · ',
-                style: TextStyle(color: ws.danger),
-              ),
-            TextSpan(text: '${statistics.toolCalls}'),
-          ],
-        ),
-      ),
-      tip: statistics.toolCalls == 0
-          ? null
-          : [
-              'Tool calls: ${statistics.toolCalls}',
-              _outcomes(statistics),
-              ?_failingTools(statistics),
-            ],
-    ),
-  ];
-}
-
-List<Widget> _timeRows(SessionStatistics statistics) {
-  final working = formatDuration(statistics.workingMs);
-  final tool = statistics.toolMs;
-  return [
-    StatisticsRow(
-      label: 'Working time',
-      value: Text(working),
-      tip: ['Working time $working'],
-    ),
-    StatisticsRow(
-      label: 'Tool time',
-      faint: tool == null,
-      value: Text(tool == null ? '—' : formatDuration(tool)),
-      tip: tool == null ? null : ['Tool time ${formatDuration(tool)}'],
-    ),
-    const StatisticsRow(
-      label: 'Model time',
-      faint: true,
-      value: Text('—'),
-      tip: ['Model time', 'T3 Code reports no timing of single model requests'],
-    ),
-  ];
-}
-
-String _outcomes(SessionStatistics statistics) {
-  final running = statistics.toolsRunning;
-  return [
-    '${statistics.toolsSucceeded} succeeded',
-    '${statistics.toolsFailed} failed',
-    '${statistics.toolsCancelled} cancelled',
-    if (running > 0) '$running running',
-  ].join(' · ');
-}
-
-String? _failingTools(SessionStatistics statistics) {
-  final failing = [
-    for (final tool in statistics.tools)
-      if (tool.failed > 0) tool,
-  ]..sort((a, b) => b.failed.compareTo(a.failed));
-  if (failing.isEmpty) return null;
-  return failing.map((tool) => '${tool.name} ${tool.failed} failed').join(', ');
-}

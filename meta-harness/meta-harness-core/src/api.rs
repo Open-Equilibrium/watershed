@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 20;
+pub const API_VERSION: u32 = 21;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -574,7 +574,7 @@ pub(crate) enum Stream {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub(crate) enum Request {
-    Call { id: u64, call: Call },
+    Call { id: u64, call: Box<Call> },
     Stream { id: u64, stream: Stream },
     Cancel { cancel: u64 },
     Credit { credit: u64 },

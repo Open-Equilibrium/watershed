@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::record::{describe, duration, pending, status_of, text_of, turn_of, turns, usage_of};
+use super::record::{
+    describe, duration, ended, pending, status_of, text_of, turn_of, turns, usage_of,
+};
 use super::{ChatItem, Snapshot, State, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -82,13 +84,17 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
             if !state.projection.visible(payload) {
                 return Vec::new();
             }
-            if let Some(request) = pending(&state.projection, payload)
-                && before.is_none()
-            {
-                return vec![AgentEvent::RequestOpened { request }];
-            }
+            let was_pending = before
+                .as_ref()
+                .filter(|item| state.projection.visible(item))
+                .and_then(|item| pending(&state.projection, item))
+                .is_some();
+            let opened = (!was_pending)
+                .then(|| pending(&state.projection, payload))
+                .flatten()
+                .map(|request| AgentEvent::RequestOpened { request });
             let Some((kind, detail)) = describe(payload) else {
-                return Vec::new();
+                return opened.into_iter().collect();
             };
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
@@ -107,6 +113,8 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                             ItemDetail::Tasks { .. }
                                 | ItemDetail::HtmlRender(_)
                                 | ItemDetail::Sent { .. }
+                                | ItemDetail::Steer { .. }
+                                | ItemDetail::Request { .. }
                         ) =>
                 {
                     events.push(AgentEvent::ItemUpdated { item, detail });
@@ -121,8 +129,6 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                     delta: delta.to_owned(),
                 });
             }
-            let ended =
-                |item: &Value| matches!(item["status"].as_str(), Some("completed" | "failed"));
             if ended(payload) && !before.as_ref().is_some_and(ended) {
                 events.push(AgentEvent::ItemCompleted {
                     turn,
@@ -133,6 +139,7 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                     duration_ms: duration(payload),
                 });
             }
+            events.extend(opened);
             events
         }
         Change::ProviderTurn => match usage_of(payload) {
@@ -146,10 +153,20 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
         },
         Change::Checkpoint => vec![AgentEvent::TurnsChanged],
         Change::RuntimeRequest(was_pending) => {
+            let request = RequestId(payload["id"].as_str().unwrap_or_default().to_owned());
             if was_pending && payload["status"] != "pending" {
-                vec![AgentEvent::RequestResolved {
-                    request: RequestId(payload["id"].as_str().unwrap_or_default().to_owned()),
-                }]
+                vec![AgentEvent::RequestResolved { request }]
+            } else if !was_pending && payload["status"] == "pending" {
+                state
+                    .projection
+                    .turn_items
+                    .iter()
+                    .filter(|item| {
+                        item["requestId"] == payload["id"] && state.projection.visible(item)
+                    })
+                    .filter_map(|item| pending(&state.projection, item))
+                    .map(|request| AgentEvent::RequestOpened { request })
+                    .collect()
             } else {
                 Vec::new()
             }
@@ -182,8 +199,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
                 kind,
                 detail,
                 text: text_of(item).to_owned(),
-                status: matches!(item["status"].as_str(), Some("completed" | "failed"))
-                    .then(|| status_of(item)),
+                status: ended(item).then(|| status_of(item)),
                 duration_ms: duration(item),
             })
         })

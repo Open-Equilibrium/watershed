@@ -76,7 +76,7 @@ extension SessionHosts on SessionState {
         if (identical(view, _viewProject)) {
           providers.value = listed;
           favorites.value = starred;
-          model.value ??= _firstModel(listed);
+          model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
         }
       }
       final address = _startHostAddress;

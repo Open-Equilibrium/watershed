@@ -15,6 +15,8 @@ pub enum ItemKind {
     Error,
     TaskList,
     ProposedPlan,
+    ApprovalRequest,
+    SystemNotice,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -24,8 +26,12 @@ pub enum ItemDetail {
     Tasks { steps: Vec<TaskStep> },
     Routine { task: String },
     Opening { handoff: bool },
+    Message { message_id: String },
     HtmlRender(HtmlRender),
     Sent { text: String },
+    Request { request: RequestId },
+    Steer { waiting: bool, promoted: bool },
+    Notice { warning: bool },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -100,6 +106,7 @@ pub struct Question {
 pub enum ItemStatus {
     Completed,
     Failed,
+    Stopped,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

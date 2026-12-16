@@ -63,31 +63,48 @@ extension SessionActions on SessionState {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeRequest> decline = const [],
+    SessionBackend? origin,
   }) async {
-    final session = _session;
+    final session = origin ?? _session;
     var shotsAt = composerAddress;
     final shots = <BridgeAttachment>[];
+    bool moved() => !identical(session, _session);
     try {
       if (session != null) {
-        if (agents.isMention(text)) {
+        final mention = agents.isMention(text);
+        if (mention) {
           final refusal = _agentRefusal(
             attachments,
             reviewComments,
             previewAnnotations,
           );
-          if (refusal == null) return await agents.mention(text);
-          notify(NoticeLevel.error, refusal);
+          if (refusal != null) {
+            notify(NoticeLevel.error, refusal);
+            return false;
+          }
+        }
+        for (final request in decline) {
+          if (!await respond(request, 'decline', origin: session) || moved()) {
+            return false;
+          }
+        }
+        if (moved()) return false;
+        if (mention) return await agents.mention(text);
+        final uploaded = await _withShots(
+          attachments,
+          previewAnnotations,
+          shotsAt,
+          shots,
+        );
+        if (moved()) {
+          _discardShots(shotsAt, shots);
           return false;
         }
         await session.send(
           text,
           steer: steer,
-          attachments: await _withShots(
-            attachments,
-            previewAnnotations,
-            shotsAt,
-            shots,
-          ),
+          attachments: uploaded,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
         );
@@ -162,13 +179,15 @@ extension SessionActions on SessionState {
       }
       return true;
     } on Object catch (error) {
-      for (final shot in shots) {
-        unawaited(
-          discardAttachment(shotsAt, shot.id).catchError((Object _) {}),
-        );
-      }
+      _discardShots(shotsAt, shots);
       notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
+    }
+  }
+
+  void _discardShots(String? address, List<BridgeAttachment> shots) {
+    for (final shot in shots) {
+      unawaited(discardAttachment(address, shot.id).catchError((Object _) {}));
     }
   }
 
@@ -204,10 +223,14 @@ extension SessionActions on SessionState {
     final host = _startHostAddress;
     startRoot.value = root;
     if (root != null) _projectAddress = address;
-    if (_startHostAddress != host && _session == null) model.value = null;
+    if (_startHostAddress != host && _session == null) {
+      model.value = null;
+    } else if (_offeredDefault(providers.value) case final choice?) {
+      model.value = choice;
+    }
     base.value = null;
     worktree.value = null;
-    permissions.value = _defaultPermissions;
+    permissions.value = defaultPermissions;
     if (_session == null) _showStartCheckout();
     unawaited(loadStart());
   }
@@ -248,17 +271,35 @@ extension SessionActions on SessionState {
     () => _session!.sendQueuedNow(turn.number),
     'send the queued message',
   );
-  Future<void> editQueued(BridgeTurn turn, String text) => _act(
+  Future<void> editQueued(BridgeTurn turn, String text) => _savingQueued(
+    turn,
     () => _session!.editQueued(turn.number, text),
     'update the queued message',
   );
+  Future<void> _savingQueued(
+    BridgeTurn turn,
+    Future<void> Function() action,
+    String what,
+  ) async {
+    savingQueued.value = {...savingQueued.value, turn.number};
+    try {
+      await _act(action, what);
+    } finally {
+      savingQueued.value = {...savingQueued.value}..remove(turn.number);
+    }
+  }
+
   Future<void> cancelQueued(BridgeTurn turn) => _act(
     () => _session!.cancelQueued(turn.number),
     'remove the queued message',
   );
 
-  Future<void> respond(BridgeRequest request, String decision) =>
-      _act(() => _session!.respond(request.id, decision), 'answer');
+  Future<bool> respond(
+    BridgeRequest request,
+    String decision, {
+    SessionBackend? origin,
+  }) =>
+      _act(() => (origin ?? _session)!.respond(request.id, decision), 'answer');
 
   Future<void> answer(
     BridgeRequest request,
@@ -452,26 +493,6 @@ extension SessionActions on SessionState {
       id: id,
       change: choose(listed.thread.placement),
     );
-  }
-
-  Future<Map<String, String>> searchMessages(String query) async {
-    final found = <String, String>{};
-    for (final address in _agents.connected) {
-      final listed = recent.value
-          .where((l) => l.address == address)
-          .firstOrNull;
-      if (listed == null) continue;
-      try {
-        for (final match in await _connected(
-          address,
-        ).searchThreads(listed.root, query)) {
-          found.putIfAbsent(match.threadId, () => match.snippet);
-        }
-      } on Object catch (error) {
-        notify(NoticeLevel.error, 'Could not search the threads: $error');
-      }
-    }
-    return found;
   }
 
   Future<void> renameSession(String title) => _act(() async {

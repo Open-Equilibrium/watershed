@@ -10,6 +10,8 @@ import '../theme/tokens.g.dart';
 
 typedef _Row = ({String? heading, BridgeProvider provider, BridgeModel model});
 
+const modelPickerGroup = 'model picker';
+
 class ModelPicker extends StatefulWidget {
   const ModelPicker({
     super.key,
@@ -18,6 +20,7 @@ class ModelPicker extends StatefulWidget {
     required this.onChanged,
     required this.onFavorite,
     required this.child,
+    this.footer,
   });
 
   final List<BridgeProvider> providers;
@@ -25,6 +28,7 @@ class ModelPicker extends StatefulWidget {
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
   final Widget child;
+  final Widget? footer;
 
   @override
   State<ModelPicker> createState() => _ModelPickerState();
@@ -32,6 +36,7 @@ class ModelPicker extends StatefulWidget {
 
 class _ModelPickerState extends State<ModelPicker> {
   static const _width = 320.0;
+  static const _footerHeight = 56.0;
 
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
@@ -265,6 +270,14 @@ class _ModelPickerState extends State<ModelPicker> {
                   );
                 }),
               ),
+              if (widget.footer case final footer?)
+                Container(
+                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: ws.border)),
+                  ),
+                  child: footer,
+                ),
             ],
           ),
         ),
@@ -277,7 +290,11 @@ class _ModelPickerState extends State<ModelPicker> {
     final rows = _rows();
     return AnchoredMenu(
       controller: _menu,
-      height: 48 + Menu.heightOf(_entries(rows)),
+      group: modelPickerGroup,
+      height:
+          48 +
+          Menu.heightOf(_entries(rows)) +
+          (widget.footer == null ? 0 : _footerHeight),
       onTapOutside: (_) => _menu.hide(),
       menu: (context) => _panel(context, rows),
       child: Tooltip(

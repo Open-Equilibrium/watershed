@@ -11,6 +11,7 @@ pub struct Placement {
     pub inbox_ms: Option<u64>,
     pub sent_ms: Option<u64>,
     pub working: bool,
+    pub working_since_ms: Option<u64>,
     pub settled: bool,
     pub settled_ms: Option<u64>,
     pub snoozed_until_ms: Option<u64>,
@@ -90,6 +91,11 @@ pub(crate) fn of(thread: &Value) -> Placement {
         .max(),
         sent_ms: created.into_iter().chain(sent).max(),
         working,
+        working_since_ms: if working {
+            working_start(thread, run_started, run_requested)
+        } else {
+            None
+        },
         settled: thread["settledOverride"] == "settled",
         settled_ms: settled_at.or(activity),
         snoozed_until_ms: millis(&thread["snoozedUntil"]),
@@ -106,6 +112,24 @@ pub(crate) fn of(thread: &Value) -> Placement {
             },
             str::to_owned,
         ),
+    }
+}
+
+fn working_start(
+    thread: &Value,
+    run_started: Option<u64>,
+    run_requested: Option<u64>,
+) -> Option<u64> {
+    if thread.get("activityRunStartedAt").is_some() {
+        return millis(&thread["activityRunStartedAt"]);
+    }
+    let active_run = !thread["latestRunId"].is_null()
+        && thread["latestRunId"] == thread["activeRunId"]
+        && thread["latestRunCompletedAt"].is_null();
+    if active_run {
+        run_started.or(run_requested)
+    } else {
+        None
     }
 }
 
@@ -357,6 +381,57 @@ mod tests {
             json!({"latestRunRequestedAt": "2026-12-01T12:00:00Z"}),
         ));
         assert_eq!(requested.sent_ms, Some(1_796_126_400_000));
+    }
+
+    #[test]
+    fn a_working_thread_carries_its_run_start_and_an_idle_one_carries_none() {
+        let running = of(&shell(json!({
+            "status": "running",
+            "activeRunId": "run",
+            "latestRunId": "run",
+            "latestRunStartedAt": "2026-12-01T12:00:00Z",
+        })));
+        assert_eq!(running.working_since_ms, Some(1_796_126_400_000));
+        let idle = of(&shell(json!({
+            "status": "completed",
+            "latestRunId": "run",
+            "latestRunStartedAt": "2026-12-01T12:00:00Z",
+        })));
+        assert_eq!(idle.working_since_ms, None);
+    }
+
+    #[test]
+    fn a_working_timer_starts_at_the_active_run_as_t3_code_does() {
+        for status in ["queued", "cancelled"] {
+            let completed = if status == "cancelled" {
+                json!("2026-12-01T13:00:00Z")
+            } else {
+                Value::Null
+            };
+            let thread = of(&shell(json!({
+                "status": status,
+                "activityRunStatus": "running",
+                "activeRunId": "run",
+                "latestRunId": "newer-run",
+                "latestRunRequestedAt": "2026-12-01T13:00:00Z",
+                "latestRunCompletedAt": completed,
+                "activityRunStartedAt": "2026-12-01T12:00:00Z",
+            })));
+            assert_eq!(
+                thread.working_since_ms,
+                Some(1_796_126_400_000),
+                "{status} follow-up"
+            );
+        }
+        let other_run = of(&shell(json!({
+            "status": "queued",
+            "activityRunStatus": "running",
+            "activeRunId": "run",
+            "latestRunId": "newer-run",
+            "latestRunRequestedAt": "2026-12-01T13:00:00Z",
+            "latestRunStartedAt": "2026-12-01T12:30:00Z",
+        })));
+        assert_eq!(other_run.working_since_ms, None);
     }
 }
 

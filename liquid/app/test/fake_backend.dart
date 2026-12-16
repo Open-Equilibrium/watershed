@@ -53,7 +53,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
   final openedRoots = <String>[];
-  List<BridgeThreadMatch> matchList = [];
   List<BridgeProvider> providerList = [providerOf()];
   List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
@@ -278,15 +277,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }) async {
     calls.add('snooze $id $untilMs');
     _rebuild(id, snoozedUntilMs: untilMs);
-  }
-
-  @override
-  Future<List<BridgeThreadMatch>> searchThreads(
-    String root,
-    String query,
-  ) async {
-    calls.add('search $query');
-    return matchList;
   }
 
   void _rebuild(
@@ -821,11 +811,18 @@ class FakeSession with CallHooks implements SessionBackend {
     diskTotalBytes: 214748364800,
   );
   bool closed = false;
+  bool failsAfterClose = false;
   void emit(BridgeEvent event) => _events.add(event);
   void fail(Object error) => _events.addError(error);
 
   @override
   void close() => closed = true;
+
+  @override
+  Future<void> hook(String call) async {
+    if (closed && failsAfterClose) throw StateError('$id is closed');
+    return super.hook(call);
+  }
 
   @override
   Future<BridgeSubscription> subscribe() async {
@@ -926,8 +923,10 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<void> respond(String request, String decision) async =>
-      calls.add('respond $request $decision');
+  Future<void> respond(String request, String decision) async {
+    calls.add('respond $request $decision');
+    await hook('respond $request');
+  }
 
   @override
   Future<void> answer(
@@ -974,8 +973,10 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> sendQueuedNow(int turn) async => calls.add('send now $turn');
 
   @override
-  Future<void> editQueued(int turn, String text) async =>
-      calls.add('edit $turn $text');
+  Future<void> editQueued(int turn, String text) async {
+    await hook('editQueued');
+    calls.add('edit $turn $text');
+  }
 
   @override
   Future<void> cancelQueued(int turn) async => calls.add('cancel $turn');
@@ -1904,6 +1905,7 @@ BridgeThreadPlacement placementOf({
   int? inboxMs,
   int? sentMs,
   bool working = false,
+  int? workingSinceMs,
   bool settled = false,
   int? settledMs,
   int? snoozedUntilMs,
@@ -1918,6 +1920,7 @@ BridgeThreadPlacement placementOf({
   inboxMs: inboxMs,
   sentMs: sentMs,
   working: working,
+  workingSinceMs: workingSinceMs,
   settled: settled,
   settledMs: settledMs,
   snoozedUntilMs: snoozedUntilMs,
@@ -1966,8 +1969,13 @@ BridgeItem item(
   String? target,
   bool ended = false,
   bool failed = false,
+  bool stopped = false,
   int? durationMs,
   List<BridgeTaskStep> steps = const [],
+  String? requestId,
+  String? messageId,
+  BridgeSteer? steer,
+  bool warning = false,
   String? routine,
   BridgeOpening opening = BridgeOpening.none,
   BridgeHtmlRender? render,
@@ -1979,8 +1987,13 @@ BridgeItem item(
   target: target,
   ended: ended,
   failed: failed,
+  stopped: stopped,
   durationMs: durationMs,
   steps: steps,
+  requestId: requestId,
+  messageId: messageId,
+  steer: steer,
+  warning: warning,
   routine: routine,
   opening: opening,
   render: render,
@@ -2022,11 +2035,13 @@ BridgeTurn turnOf(
   int removed = 0,
   bool checkpoint = true,
   int? startedMs,
+  int? endedMs,
 }) => BridgeTurn(
   number: number,
   status: status,
   prompt: prompt,
   startedMs: startedMs,
+  endedMs: endedMs,
   files: files,
   added: added,
   removed: removed,

@@ -73,7 +73,6 @@ abstract interface class HostBackend {
     required String title,
   });
   Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference);
-  Future<List<BridgeThreadMatch>> searchThreads(String root, String query);
 
   GitBackend git(String root);
   Future<List<BridgeProvider>> providers();
@@ -714,9 +713,6 @@ class RustHostBackend implements HostBackend {
         root,
         (project) => project.snoozeThread(id: id, untilMs: untilMs),
       );
-  @override
-  Future<List<BridgeThreadMatch>> searchThreads(String root, String query) =>
-      _projects.use(root, (project) => project.searchThreads(query: query));
   @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));

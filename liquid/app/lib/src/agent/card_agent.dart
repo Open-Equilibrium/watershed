@@ -16,13 +16,7 @@ import '../workspace/roles.dart' show agentRoleOf;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'session_card_rows.dart';
-
-const permissionNames = {
-  BridgePermissions.supervised: 'Approval required',
-  BridgePermissions.autoAcceptEdits: 'Auto-accept edits',
-  BridgePermissions.auto: 'Auto',
-  BridgePermissions.fullAccess: 'Full access',
-};
+import 'start_page.dart' show permissionsText;
 
 class AgentSection extends StatefulWidget {
   const AgentSection({
@@ -180,10 +174,10 @@ class _AgentSectionState extends State<AgentSection> {
           ),
         CardChoice<BridgePermissions>(
           label: 'Permissions',
-          value: permissionNames[agent.permissions] ?? '',
+          value: permissionsText(agent.permissions).$1,
           options: [
-            for (final MapEntry(:key, :value) in permissionNames.entries)
-              (key, value),
+            for (final mode in BridgePermissions.values)
+              (mode, permissionsText(mode).$1),
           ],
           onSelect: (permissions) =>
               unawaited(agents.setPermissions(permissions)),

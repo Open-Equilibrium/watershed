@@ -33,7 +33,6 @@ class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_controller.setBackgroundColor(Colors.transparent));
     unawaited(
       _controller.setNavigationDelegate(
         NavigationDelegate(

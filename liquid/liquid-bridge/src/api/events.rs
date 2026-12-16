@@ -40,6 +40,8 @@ pub enum BridgeItemKind {
     Error,
     TaskList,
     ProposedPlan,
+    ApprovalRequest,
+    SystemNotice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,12 +52,23 @@ pub struct BridgeItem {
     pub target: Option<String>,
     pub ended: bool,
     pub failed: bool,
+    pub stopped: bool,
+    pub request_id: Option<String>,
+    pub message_id: Option<String>,
     pub duration_ms: Option<i64>,
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,
     pub opening: BridgeOpening,
     pub render: Option<BridgeHtmlRender>,
     pub sent: Option<String>,
+    pub steer: Option<BridgeSteer>,
+    pub warning: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeSteer {
+    pub waiting: bool,
+    pub promoted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

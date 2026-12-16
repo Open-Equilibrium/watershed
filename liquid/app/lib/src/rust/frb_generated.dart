@@ -12844,6 +12844,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSteer dco_decode_box_autoadd_bridge_steer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_steer(raw);
+  }
+
+  @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_template(raw);
@@ -14753,8 +14759,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeItem dco_decode_bridge_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return BridgeItem(
       id: dco_decode_i_64(arr[0]),
       kind: dco_decode_bridge_item_kind(arr[1]),
@@ -14762,12 +14768,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       target: dco_decode_opt_String(arr[3]),
       ended: dco_decode_bool(arr[4]),
       failed: dco_decode_bool(arr[5]),
-      durationMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
-      steps: dco_decode_list_bridge_task_step(arr[7]),
-      routine: dco_decode_opt_String(arr[8]),
-      opening: dco_decode_bridge_opening(arr[9]),
-      render: dco_decode_opt_box_autoadd_bridge_html_render(arr[10]),
-      sent: dco_decode_opt_String(arr[11]),
+      stopped: dco_decode_bool(arr[6]),
+      requestId: dco_decode_opt_String(arr[7]),
+      messageId: dco_decode_opt_String(arr[8]),
+      durationMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      steps: dco_decode_list_bridge_task_step(arr[10]),
+      routine: dco_decode_opt_String(arr[11]),
+      opening: dco_decode_bridge_opening(arr[12]),
+      render: dco_decode_opt_box_autoadd_bridge_html_render(arr[13]),
+      sent: dco_decode_opt_String(arr[14]),
+      steer: dco_decode_opt_box_autoadd_bridge_steer(arr[15]),
+      warning: dco_decode_bool(arr[16]),
     );
   }
 
@@ -16308,6 +16319,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSteer dco_decode_bridge_steer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeSteer(
+      waiting: dco_decode_bool(arr[0]),
+      promoted: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
   BridgeStep dco_decode_bridge_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -16530,8 +16553,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadPlacement dco_decode_bridge_thread_placement(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeThreadPlacement(
       pinned: dco_decode_bool(arr[0]),
       pinOrderKey: dco_decode_opt_String(arr[1]),
@@ -16539,12 +16562,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inboxMs: dco_decode_opt_box_autoadd_i_64(arr[3]),
       sentMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
       working: dco_decode_bool(arr[5]),
-      settled: dco_decode_bool(arr[6]),
-      settledMs: dco_decode_opt_box_autoadd_i_64(arr[7]),
-      snoozedUntilMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
-      raisedHand: dco_decode_bool(arr[9]),
-      completedRun: dco_decode_bool(arr[10]),
-      activeOrderKey: dco_decode_String(arr[11]),
+      workingSinceMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      settled: dco_decode_bool(arr[7]),
+      settledMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      snoozedUntilMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      raisedHand: dco_decode_bool(arr[10]),
+      completedRun: dco_decode_bool(arr[11]),
+      activeOrderKey: dco_decode_String(arr[12]),
     );
   }
 
@@ -18380,6 +18404,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSteer? dco_decode_opt_box_autoadd_bridge_steer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_steer(raw);
+  }
+
+  @protected
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_template(raw);
@@ -19309,6 +19339,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_sensitive(deserializer));
+  }
+
+  @protected
+  BridgeSteer sse_decode_box_autoadd_bridge_steer(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_steer(deserializer));
   }
 
   @protected
@@ -21545,6 +21583,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_target = sse_decode_opt_String(deserializer);
     var var_ended = sse_decode_bool(deserializer);
     var var_failed = sse_decode_bool(deserializer);
+    var var_stopped = sse_decode_bool(deserializer);
+    var var_requestId = sse_decode_opt_String(deserializer);
+    var var_messageId = sse_decode_opt_String(deserializer);
     var var_durationMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_steps = sse_decode_list_bridge_task_step(deserializer);
     var var_routine = sse_decode_opt_String(deserializer);
@@ -21553,6 +21594,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_sent = sse_decode_opt_String(deserializer);
+    var var_steer = sse_decode_opt_box_autoadd_bridge_steer(deserializer);
+    var var_warning = sse_decode_bool(deserializer);
     return BridgeItem(
       id: var_id,
       kind: var_kind,
@@ -21560,12 +21603,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       target: var_target,
       ended: var_ended,
       failed: var_failed,
+      stopped: var_stopped,
+      requestId: var_requestId,
+      messageId: var_messageId,
       durationMs: var_durationMs,
       steps: var_steps,
       routine: var_routine,
       opening: var_opening,
       render: var_render,
       sent: var_sent,
+      steer: var_steer,
+      warning: var_warning,
     );
   }
 
@@ -23407,6 +23455,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSteer sse_decode_bridge_steer(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_waiting = sse_decode_bool(deserializer);
+    var var_promoted = sse_decode_bool(deserializer);
+    return BridgeSteer(waiting: var_waiting, promoted: var_promoted);
+  }
+
+  @protected
   BridgeStep sse_decode_bridge_step(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_bridge_step_kind(deserializer);
@@ -23663,6 +23719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_inboxMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_sentMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_working = sse_decode_bool(deserializer);
+    var var_workingSinceMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_settled = sse_decode_bool(deserializer);
     var var_settledMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_snoozedUntilMs = sse_decode_opt_box_autoadd_i_64(deserializer);
@@ -23676,6 +23733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inboxMs: var_inboxMs,
       sentMs: var_sentMs,
       working: var_working,
+      workingSinceMs: var_workingSinceMs,
       settled: var_settled,
       settledMs: var_settledMs,
       snoozedUntilMs: var_snoozedUntilMs,
@@ -26878,6 +26936,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSteer? sse_decode_opt_box_autoadd_bridge_steer(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_steer(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeTemplate? sse_decode_opt_box_autoadd_bridge_template(
     SseDeserializer deserializer,
   ) {
@@ -28103,6 +28174,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_sensitive(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_steer(
+    BridgeSteer self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_steer(self, serializer);
   }
 
   @protected
@@ -29836,12 +29916,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.target, serializer);
     sse_encode_bool(self.ended, serializer);
     sse_encode_bool(self.failed, serializer);
+    sse_encode_bool(self.stopped, serializer);
+    sse_encode_opt_String(self.requestId, serializer);
+    sse_encode_opt_String(self.messageId, serializer);
     sse_encode_opt_box_autoadd_i_64(self.durationMs, serializer);
     sse_encode_list_bridge_task_step(self.steps, serializer);
     sse_encode_opt_String(self.routine, serializer);
     sse_encode_bridge_opening(self.opening, serializer);
     sse_encode_opt_box_autoadd_bridge_html_render(self.render, serializer);
     sse_encode_opt_String(self.sent, serializer);
+    sse_encode_opt_box_autoadd_bridge_steer(self.steer, serializer);
+    sse_encode_bool(self.warning, serializer);
   }
 
   @protected
@@ -31221,6 +31306,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_steer(BridgeSteer self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.waiting, serializer);
+    sse_encode_bool(self.promoted, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_step(BridgeStep self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_step_kind(self.kind, serializer);
@@ -31439,6 +31531,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.inboxMs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.sentMs, serializer);
     sse_encode_bool(self.working, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.workingSinceMs, serializer);
     sse_encode_bool(self.settled, serializer);
     sse_encode_opt_box_autoadd_i_64(self.settledMs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.snoozedUntilMs, serializer);
@@ -34248,6 +34341,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_sensitive(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_steer(
+    BridgeSteer? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_steer(self, serializer);
     }
   }
 

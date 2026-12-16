@@ -945,7 +945,7 @@ void main() {
 
     expectOne(find.text('Agent'));
     expectOne(find.text('Read the feeds.'));
-    expectOne(find.text('Approval required'));
+    expectOne(find.text('Supervised'));
 
     await tap(tester, find.text('Rename'));
     await tester.enterText(find.byKey(const Key('agent-text')), 'morning-news');

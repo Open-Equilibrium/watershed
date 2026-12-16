@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
 import '../text.dart';
 
@@ -17,6 +18,8 @@ class ComposerDrafts extends ChangeNotifier {
 
   final AttachmentUpload upload;
   final AttachmentDiscard discard;
+  TextEditingController Function(TextEditingValue value) _create =
+      TextEditingController.fromValue;
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
@@ -29,6 +32,14 @@ class ComposerDrafts extends ChangeNotifier {
 
   DraftKey get key => _key;
 
+  void createWith(
+    TextEditingController Function(TextEditingValue value) create,
+  ) {
+    _create = create;
+    _composer = adoptController(_composer, create: create);
+    notifyListeners();
+  }
+
   void moveTo(DraftKey next) {
     if (next == _key) return;
     _keep(_key, _composer.value);
@@ -37,9 +48,7 @@ class ComposerDrafts extends ChangeNotifier {
     _files = _storedFiles.remove(next) ?? _newFiles();
     _composer = adoptController(
       _composer,
-      create: (_) => TextEditingController.fromValue(
-        _stored.remove(next) ?? TextEditingValue.empty,
-      ),
+      create: (_) => _create(_stored.remove(next) ?? TextEditingValue.empty),
     );
     notifyListeners();
   }
@@ -86,7 +95,7 @@ class ComposerDrafts extends ChangeNotifier {
   }
 
   void _write(TextEditingValue value) {
-    if (!writeText(_composer, value)) return;
+    if (!replaceDraft(_composer, value)) return;
     notifyListeners();
   }
 

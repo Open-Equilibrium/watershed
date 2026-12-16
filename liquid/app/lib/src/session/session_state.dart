@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../agent/chat_settings.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/attachments.dart';
@@ -14,6 +15,7 @@ import 'host_link.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
+import 'assistant_citation.dart';
 import 'composer_drafts.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
@@ -76,12 +78,17 @@ class SessionState {
     ProjectList? projects,
     this.folders,
     ReviewDrafts? reviewDrafts,
+    this.chatSettings,
   }) : _startAddress = startsOn,
        projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts() {
     if (thisMac != null) _agents.put(null, thisMac, null);
     diff.hideWhitespace.addListener(() => unawaited(readChanges()));
     threadStarted.addListener(_threadStartedAnnotations);
+    _permissionSetting = chatSettings?.value.newThreadPermissions;
+    _modelSetting = chatSettings?.value.newThreadModel;
+    permissions.value = defaultPermissions;
+    chatSettings?.addListener(_chatDefaultsChanged);
     agents.composing.addListener(_syncDraftKey);
   }
 
@@ -105,6 +112,8 @@ class SessionState {
   final ProjectList projects;
 
   final ThreadFolders? folders;
+
+  final ChatSettingsController? chatSettings;
 
   final startRoot = ValueNotifier<String?>(null);
 
@@ -145,9 +154,45 @@ class SessionState {
 
   String? get startAddress => _startAddress;
 
-  BridgePermissions get _defaultPermissions => startRoot.value == null
-      ? BridgePermissions.supervised
-      : BridgePermissions.fullAccess;
+  BridgePermissions get defaultPermissions =>
+      chatSettings?.value.newThreadPermissions ??
+      (startRoot.value == null
+          ? BridgePermissions.supervised
+          : BridgePermissions.fullAccess);
+
+  BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
+
+  BridgePermissions? _permissionSetting;
+  BridgeModelChoice? _modelSetting;
+
+  BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
+    final choice = defaultModel;
+    return choice != null &&
+            offered.any(
+              (provider) =>
+                  provider.available &&
+                  provider.instance == choice.instance &&
+                  provider.models.any((model) => model.id == choice.model),
+            )
+        ? choice
+        : null;
+  }
+
+  void _chatDefaultsChanged() {
+    final setting = chatSettings?.value.newThreadPermissions;
+    if (setting != _permissionSetting) {
+      _permissionSetting = setting;
+      if (_session == null) permissions.value = defaultPermissions;
+    }
+    final choice = chatSettings?.value.newThreadModel;
+    if (choice != _modelSetting) {
+      _modelSetting = choice;
+      if (_session == null) {
+        model.value =
+            _offeredDefault(providers.value) ?? _firstModel(providers.value);
+      }
+    }
+  }
 
   String? get _startHostAddress =>
       startRoot.value == null ? null : _projectAddress;
@@ -177,6 +222,7 @@ class SessionState {
   final readingChat = ValueNotifier(false);
 
   final request = ValueNotifier<BridgeRequest?>(null);
+  final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final sessionTitle = ValueNotifier<String?>(null);
   final renaming = ValueNotifier<bool>(false);
   final nextBuiltIn = ValueNotifier(false);
@@ -186,6 +232,7 @@ class SessionState {
   final _pending = <String?, List<BridgePreviewAnnotation>>{};
   final _shots = Expando<Uint8List>();
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
+  final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
   final replyDrafts = <String, String>{};
@@ -199,6 +246,7 @@ class SessionState {
   final totals = ValueNotifier(const SessionTotals());
 
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
+  final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
   final statistics = ValueNotifier<BridgeStatistics?>(null);
 
@@ -277,6 +325,8 @@ class SessionState {
 
   void _showPending() => annotations.value = _pending[_session?.id] ?? const [];
 
+  void addCitation(AssistantCitation cite) => lastCitation.value = cite;
+
   void _setPending(String? thread, List<BridgePreviewAnnotation> next) {
     if (next.isEmpty) {
       _pending.remove(thread);
@@ -318,6 +368,7 @@ class SessionState {
   int? _confirmingFor;
 
   Future<void> dispose() async {
+    chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
     _detach();

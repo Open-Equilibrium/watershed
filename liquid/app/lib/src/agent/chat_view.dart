@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
+import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -20,6 +22,7 @@ import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
 import 'app_embed.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -177,16 +180,27 @@ class _ChatViewState extends State<ChatView> {
           state.items,
           state.readingChat,
           state.request,
+          state.requests,
           state.agents.mentions,
           state.agents.composing,
+          state.turns,
           ?widget.cards?.changes,
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final items = _shown(
-            state.items.value,
-            widget.chatSettings?.value.toolCalls ?? ToolCallVisibility.showAll,
-          );
+          final pending = {
+            for (final request in state.requests.value) request.id,
+          };
+          final items = [
+            for (final item in _shown(
+              state.items.value,
+              widget.chatSettings?.value.toolCalls ??
+                  ToolCallVisibility.showAll,
+            ))
+              if (item.kind != BridgeItemKind.approvalRequest ||
+                  pending.contains(item.requestId))
+                item,
+          ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
             return state.session != null && state.readingChat.value
@@ -200,175 +214,202 @@ class _ChatViewState extends State<ChatView> {
                 : StartPage(state: state);
           }
           final extras = agentExtras(state, items);
+          final replies = _replyPlaces(items, {
+            for (final turn in state.turns.value)
+              if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
+          });
           final rows = _rows(items, extras);
-          final request = state.request.value;
-          final approval = request?.approval;
+          final working = state.turns.value
+              .where((turn) => turn.status == BridgeTurnStatus.running)
+              .lastOrNull;
           final above = [
-            if (approval != null)
-              ApprovalRow(state: state, request: request!, approval: approval),
+            if (working != null)
+              WorkingRow(
+                startedMs: working.startedMs?.toInt(),
+                awaiting: switch (state.request.value) {
+                  null => null,
+                  final request when request.approval != null =>
+                    'Waiting for approval',
+                  _ => 'Waiting for input',
+                },
+              ),
             ...?widget.cards?.of(state.session?.id),
           ];
           final offset = above.length;
-          return Stack(
-            children: [
-              Align(
-                alignment: Alignment.topCenter,
-                child: ListView.builder(
-                  controller: _scroll,
-                  shrinkWrap: true,
-                  reverse: true,
-                  padding: EdgeInsets.only(
-                    top: WsMetrics.space5,
-                    bottom:
-                        WsMetrics.space5 +
-                        (widget.input == null ? 0 : inputClearance),
-                  ),
-                  itemCount: rows.length + offset,
-                  itemBuilder: (context, index) {
-                    if (index < offset) {
+          return LayoutBuilder(
+            builder: (context, box) => Stack(
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: ListView.builder(
+                    controller: _scroll,
+                    shrinkWrap: true,
+                    reverse: true,
+                    padding: EdgeInsets.only(
+                      top: WsMetrics.space5,
+                      bottom:
+                          WsMetrics.space5 +
+                          (widget.input == null ? 0 : inputClearance),
+                    ),
+                    itemCount: rows.length + offset,
+                    itemBuilder: (context, index) {
+                      if (index < offset) {
+                        return Center(
+                          child: SizedBox(
+                            width: readingWidth,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: WsMetrics.space4,
+                              ),
+                              child: above[index],
+                            ),
+                          ),
+                        );
+                      }
+                      final at = rows.length - 1 - (index - offset);
+                      final row = rows[at];
+                      final item = row.first;
+                      final before = at > 0 ? rows[at - 1] : null;
+                      final continuesSteer =
+                          before != null &&
+                          before.length == 1 &&
+                          before.first.kind == BridgeItemKind.userMessage &&
+                          before.first.steer.value != null &&
+                          item.steer.value != null;
                       return Center(
+                        key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
                           width: readingWidth,
                           child: Padding(
                             padding: const EdgeInsets.only(
                               bottom: WsMetrics.space4,
                             ),
-                            child: above[index],
-                          ),
-                        ),
-                      );
-                    }
-                    final row = rows[rows.length - 1 - (index - offset)];
-                    final item = row.first;
-                    return Center(
-                      key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
-                      child: SizedBox(
-                        width: readingWidth,
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: WsMetrics.space4,
-                          ),
-                          child: RepaintBoundary(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (row.length > 1) ...[
-                                  WorkGroup(items: row),
-                                  if (extras.lastOfTurn.contains(row.last.id))
-                                    AgentTurnLines(
-                                      state: state,
-                                      turn: row.last.turn,
-                                    ),
-                                  for (final mention
-                                      in extras.mentionsAfter[row.last.id] ??
-                                          const [])
-                                    MentionBlock(
-                                      state: state,
-                                      mention: mention,
-                                    ),
-                                ] else ...[
-                                  if (extras.divider.contains(item.id))
-                                    const SinceLastVisit(),
-                                  if (item.routine != null)
-                                    RoutineHeading(state: state, item: item),
-                                  switch (item.marker) {
-                                    final text? => MoveMarker(text),
-                                    null => switch (item.turnEnd) {
-                                      final turn? => TurnChanges(
-                                        turn: turn,
-                                        onOpenDiff: widget.onOpenDiff == null
-                                            ? null
-                                            : () => widget.onOpenDiff!(
-                                                turn.number,
-                                              ),
-                                        onRevert: () => unawaited(
-                                          confirmRevert(
-                                            context,
-                                            state,
-                                            turn.number,
+                            child: RepaintBoundary(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (row.length > 1) ...[
+                                    WorkGroup(items: row),
+                                    if (extras.lastOfTurn.contains(row.last.id))
+                                      AgentTurnLines(
+                                        state: state,
+                                        turn: row.last.turn,
+                                      ),
+                                    for (final mention
+                                        in extras.mentionsAfter[row.last.id] ??
+                                            const [])
+                                      MentionBlock(
+                                        state: state,
+                                        mention: mention,
+                                      ),
+                                  ] else ...[
+                                    if (extras.divider.contains(item.id))
+                                      const SinceLastVisit(),
+                                    if (item.routine != null)
+                                      RoutineHeading(state: state, item: item),
+                                    switch (item.marker) {
+                                      final text? => MoveMarker(text),
+                                      null => switch (item.turnEnd) {
+                                        final turn? => TurnChanges(
+                                          turn: turn,
+                                          onOpenDiff: widget.onOpenDiff == null
+                                              ? null
+                                              : () => widget.onOpenDiff!(
+                                                  turn.number,
+                                                ),
+                                          onRevert: () => unawaited(
+                                            confirmRevert(
+                                              context,
+                                              state,
+                                              turn.number,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      null => ItemTile(
-                                        item: item,
-                                        state: state,
-                                        workspace: widget.cards?.workspace,
-                                      ),
+                                        null => ItemTile(
+                                          item: item,
+                                          state: state,
+                                          workspace: widget.cards?.workspace,
+                                          replyPlace: replies[item.id],
+                                          continuesSteer: continuesSteer,
+                                        ),
+                                      },
                                     },
-                                  },
-                                  if (extras.lastOfTurn.contains(item.id))
-                                    AgentTurnLines(
-                                      state: state,
-                                      turn: item.turn,
-                                    ),
-                                  for (final mention
-                                      in extras.mentionsAfter[item.id] ??
-                                          const [])
-                                    MentionBlock(
-                                      state: state,
-                                      mention: mention,
-                                    ),
+                                    if (extras.lastOfTurn.contains(item.id))
+                                      AgentTurnLines(
+                                        state: state,
+                                        turn: item.turn,
+                                      ),
+                                    for (final mention
+                                        in extras.mentionsAfter[item.id] ??
+                                            const [])
+                                      MentionBlock(
+                                        state: state,
+                                        mention: mention,
+                                      ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: widget.input == null
-                    ? WsMetrics.space4
-                    : inputClearance,
-                child: ValueListenableBuilder(
-                  valueListenable: _away,
-                  builder: (context, away, _) => away
-                      ? Center(
-                          child: SecondaryButton(
-                            label: 'Scroll to end',
-                            icon: LucideIcons.chevronDown,
-                            onPressed: _scrollToEnd,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: widget.input == null
+                      ? WsMetrics.space4
+                      : inputClearance,
+                  child: ValueListenableBuilder(
+                    valueListenable: _away,
+                    builder: (context, away, _) => away
+                        ? Center(
+                            child: SecondaryButton(
+                              label: 'Scroll to end',
+                              icon: LucideIcons.chevronDown,
+                              onPressed: _scrollToEnd,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-              Positioned(
-                top: WsMetrics.space5,
-                bottom: widget.input == null
-                    ? WsMetrics.space5
-                    : inputClearance,
-                right: WsMetrics.space2,
-                width: WsMetrics.space4,
-                child: _Minimap(
-                  prompts: [
-                    for (final item in items)
-                      if (item.kind == BridgeItemKind.userMessage) item,
-                  ],
-                  onJump: (prompt) => unawaited(_scrollTo(prompt.turn)),
+                Positioned(
+                  top: WsMetrics.space5,
+                  bottom: widget.input == null
+                      ? WsMetrics.space5
+                      : inputClearance,
+                  left: WsMetrics.space2,
+                  width: WsMetrics.space7,
+                  child: _Minimap(
+                    prompts: [
+                      for (final item in items)
+                        if (item.kind == BridgeItemKind.userMessage) item,
+                    ],
+                    persistent:
+                        (box.maxWidth - readingWidth) / 2 >= _minimapGutter,
+                    onJump: (prompt) => unawaited(_scrollTo(prompt.turn)),
+                  ),
                 ),
-              ),
-              Positioned(
-                top: WsMetrics.space4,
-                right: WsMetrics.space5,
-                child: ValueListenableBuilder(
-                  valueListenable: widget.finding ?? _never,
-                  builder: (context, finding, _) => finding
-                      ? DocumentFind(
-                          autofocus: true,
-                          label: _count,
-                          onQuery: _search,
-                          onStep: _step,
-                          onClose: () => widget.finding!.value = false,
-                        )
-                      : const SizedBox.shrink(),
+                Positioned(
+                  top: WsMetrics.space4,
+                  right: WsMetrics.space5,
+                  child: ValueListenableBuilder(
+                    valueListenable: widget.finding ?? _never,
+                    builder: (context, finding, _) => finding
+                        ? DocumentFind(
+                            autofocus: true,
+                            label: _count,
+                            onQuery: _search,
+                            onStep: _step,
+                            onClose: () => widget.finding!.value = false,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -377,43 +418,108 @@ class _ChatViewState extends State<ChatView> {
 }
 
 final _never = ValueNotifier(false);
+const _minimapGutter = 48.0;
+const _minimapMarkHeight = 2 + WsMetrics.space3;
 
-class _Minimap extends StatelessWidget {
-  const _Minimap({required this.prompts, required this.onJump});
+List<List<ItemView>> _minimapMarks(List<ItemView> prompts, double height) {
+  final room = height.isFinite
+      ? (height / _minimapMarkHeight).floor()
+      : prompts.length;
+  final count = math.min(prompts.length, math.max(1, room));
+  final marks = List.generate(count, (_) => <ItemView>[]);
+  for (var index = 0; index < prompts.length; index++) {
+    final mark = (index * (count - 1) / (prompts.length - 1)).round();
+    marks[mark].add(prompts[index]);
+  }
+  return marks;
+}
+
+class _Minimap extends StatefulWidget {
+  const _Minimap({
+    required this.prompts,
+    required this.persistent,
+    required this.onJump,
+  });
 
   final List<ItemView> prompts;
-
+  final bool persistent;
   final ValueChanged<ItemView> onJump;
+
+  @override
+  State<_Minimap> createState() => _MinimapState();
+}
+
+class _MinimapState extends State<_Minimap> {
+  var _hovered = false;
+
+  Future<void> _open(BuildContext mark, List<ItemView> group) async {
+    if (group.length == 1) {
+      widget.onJump(group.single);
+      return;
+    }
+    final box = mark.findRenderObject()! as RenderBox;
+    final chosen = await showContextMenu<ItemView>(
+      context,
+      box.localToGlobal(Offset(box.size.width, 0)),
+      (choose) => [
+        for (final prompt in group)
+          MenuRow(label: prompt.text.value, onTap: () => choose(prompt)),
+      ],
+    );
+    if (chosen != null && mounted) widget.onJump(chosen);
+  }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Column(
-      children: [
-        for (final prompt in prompts)
-          Expanded(
-            child: Tooltip(
-              message: prompt.text.value,
-              child: InkWell(
-                onTap: () => onJump(prompt),
-                child: Center(
-                  child: Container(
-                    width: WsMetrics.space4,
-                    height: 2,
-                    color: ws.textFaint,
+    if (widget.prompts.length < 2) return const SizedBox.shrink();
+    return MouseRegion(
+      opaque: false,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Opacity(
+        opacity: widget.persistent || _hovered ? 1 : 0,
+        child: Center(
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final group in _minimapMarks(
+                  widget.prompts,
+                  box.maxHeight,
+                ))
+                  Tooltip(
+                    message: group.first.text.value,
+                    child: Builder(
+                      builder: (mark) => InkWell(
+                        onTap: () => unawaited(_open(mark, group)),
+                        child: SizedBox(
+                          width: WsMetrics.space7,
+                          height: _minimapMarkHeight,
+                          child: Center(
+                            child: Container(
+                              key: const Key('minimap mark'),
+                              width: WsMetrics.space4,
+                              height: 2,
+                              color: ws.textFaint,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
 
 List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
-      _isToolCall(item) &&
+      (_isToolCall(item) || item.kind == BridgeItemKind.reasoning) &&
       item.marker == null &&
       item.turnEnd == null &&
       item.routine == null &&
@@ -440,7 +546,7 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
       ToolCallVisibility.showAll => items,
       ToolCallVisibility.hideSuccessful => [
         for (final item in items)
-          if (!(_isToolCall(item) && item.outcome.value?.failed == false)) item,
+          if (!(_isToolCall(item) && _succeeded(item))) item,
       ],
       ToolCallVisibility.hideAll => [
         for (final item in items)
@@ -452,6 +558,11 @@ List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
       ],
     };
 
+bool _succeeded(ItemView item) {
+  final outcome = item.outcome.value;
+  return outcome != null && !outcome.failed && !outcome.stopped;
+}
+
 bool _isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&
     item.render.value == null &&
@@ -460,7 +571,9 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
       BridgeItemKind.reasoning ||
+      BridgeItemKind.approvalRequest ||
       BridgeItemKind.error ||
+      BridgeItemKind.systemNotice ||
       BridgeItemKind.taskList ||
       BridgeItemKind.proposedPlan => false,
       _ => true,
@@ -481,16 +594,28 @@ class _WorkGroupState extends State<WorkGroup> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final count = widget.items.length;
     final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final tools = [
+      for (final item in widget.items)
+        if (item.kind != BridgeItemKind.reasoning) item,
+    ];
+    final thoughts = [
+      for (final item in widget.items)
+        if (item.kind == BridgeItemKind.reasoning) item,
+    ];
     return ListenableBuilder(
       listenable: Listenable.merge([
         for (final item in widget.items) item.outcome,
+        for (final thought in thoughts) thought.text,
       ]),
       builder: (context, _) {
-        final running = widget.items
+        final running = tools
             .where((item) => item.outcome.value == null)
             .length;
+        final latest = thoughts
+            .map((thought) => _firstLine(thought.text.value))
+            .where((line) => line.isNotEmpty)
+            .lastOrNull;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -517,7 +642,7 @@ class _WorkGroupState extends State<WorkGroup> {
                       color: ws.textMuted,
                     ),
                     const SizedBox(width: WsMetrics.space3),
-                    Text('$count tool calls', style: style),
+                    Text('${tools.length} tool calls', style: style),
                     if (running > 0) ...[
                       const SizedBox(width: WsMetrics.space3),
                       Text('$running running', style: style),
@@ -526,11 +651,14 @@ class _WorkGroupState extends State<WorkGroup> {
                 ),
               ),
             ),
+            if (!_open && latest != null) ReasoningRow(text: latest),
             if (_open)
               for (final item in widget.items)
                 Padding(
                   padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: ToolRow(item: item),
+                  child: item.kind == BridgeItemKind.reasoning
+                      ? ReasoningRow(item: item)
+                      : ToolRow(item: item),
                 ),
           ],
         );
@@ -705,13 +833,59 @@ class ItemTile extends StatelessWidget {
     required this.item,
     required this.state,
     this.workspace,
+    this.replyPlace,
+    this.continuesSteer = false,
   });
 
   final ItemView item;
   final SessionState state;
   final WorkspaceState? workspace;
+  final ({bool last, bool alwaysVisible})? replyPlace;
+  final bool continuesSteer;
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
+
+  void _cite(String selected) => unawaited(_citeSelection(selected));
+
+  Future<void> _citeSelection(String selected) async {
+    final thread = state.session?.id;
+    final host = state.hostOf(state.sessionAddress);
+    final message = item.messageId;
+    if (thread == null || host == null) return;
+    final cite = message == null
+        ? null
+        : citationOf(
+            environmentId: await host.environmentId(),
+            threadId: thread,
+            messageId: message,
+            source: chatMarkdownPlainText(item.text.value),
+            selected: selected,
+          );
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That selection cannot be cited.');
+      return;
+    }
+    state.addCitation(cite);
+  }
+
+  Widget _sentText(String text, TextStyle? prose) {
+    final split = splitAssistantCitations(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: WsMetrics.space2,
+      children: [
+        for (final cite in split.citations)
+          CitationChip(
+            cite,
+            onOpen: () => unawaited(
+              state.openSource(cite.threadId, environment: cite.environmentId),
+            ),
+          ),
+        if (split.body.isNotEmpty)
+          SentText(split.body, style: prose, openPage: _openPage),
+      ],
+    );
+  }
 
   void Function(String page)? get _openPage {
     final workspace = this.workspace;
@@ -723,11 +897,12 @@ class ItemTile extends StatelessWidget {
     };
   }
 
-  Widget _markdown(String text) {
+  Widget _markdown(String text, {ValueChanged<String>? onCite}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
+      onCite: onCite,
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -750,6 +925,7 @@ class ItemTile extends StatelessWidget {
         item.outcome,
         item.render,
         item.sent,
+        item.steer,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -788,20 +964,29 @@ class ItemTile extends StatelessWidget {
         return switch (item.kind) {
           BridgeItemKind.userMessage => _HoverActions(
             end: true,
-            message: Align(
-              alignment: Alignment.centerRight,
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: readingWidth * 0.8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space5,
-                  vertical: WsMetrics.space4,
+            message: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (!continuesSteer)
+                  if (item.steer.value case final steer?) _SteerMarker(steer),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      maxWidth: readingWidth * 0.8,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space5,
+                      vertical: WsMetrics.space4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ws.hover,
+                      borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                    ),
+                    child: _sentText(text, prose),
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: ws.hover,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-                ),
-                child: SentText(text, style: prose, openPage: _openPage),
-              ),
+              ],
             ),
             actions: [
               GhostButton(
@@ -816,30 +1001,63 @@ class ItemTile extends StatelessWidget {
               ),
             ],
           ),
-          BridgeItemKind.assistantMessage => _HoverActions(
-            end: false,
-            message: _markdown(text),
-            actions: [
-              GhostButton(
-                label: 'Copy message',
-                onPressed: () =>
-                    unawaited(Clipboard.setData(ClipboardData(text: text))),
-              ),
-              if (item.outcome.value != null) ...[
-                GhostButton(
-                  label: 'Reply to this response',
-                  onPressed: () => state.draft.value = _quoted(text),
+          BridgeItemKind.assistantMessage => switch (replyPlace) {
+            null => _markdown(text, onCite: _cite),
+            final place => _HoverActions(
+              end: false,
+              alwaysVisible: place.alwaysVisible,
+              message: _markdown(text, onCite: _cite),
+              actions: [
+                LiquidIconButton(
+                  icon: LucideIcons.copy,
+                  tooltip: 'Copy message',
+                  onPressed: () =>
+                      unawaited(Clipboard.setData(ClipboardData(text: text))),
                 ),
-                GhostButton(
-                  label: 'Fork from this response',
-                  onPressed: () => unawaited(state.fork(item.turn)),
-                ),
+                if (item.outcome.value != null) ...[
+                  LiquidIconButton(
+                    icon: LucideIcons.reply,
+                    tooltip: 'Reply to this response',
+                    onPressed: () => state.draft.value = _quoted(text),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.gitFork,
+                    tooltip: 'Fork from this response',
+                    onPressed: () => unawaited(state.fork(item.turn)),
+                  ),
+                ],
+                if (place.last)
+                  if (_endedAt(state, item.turn) case final ended?)
+                    Text(
+                      formatClockMs(ended),
+                      style: TextStyle(
+                        color: ws.textMuted,
+                        fontSize: WsMetrics.fsSmall,
+                      ),
+                    ),
               ],
-            ],
+            ),
+          },
+          BridgeItemKind.reasoning => ReasoningRow(item: item),
+          BridgeItemKind.approvalRequest => ValueListenableBuilder(
+            valueListenable: state.requests,
+            builder: (context, requests, _) {
+              final request = requests
+                  .where((request) => request.id == item.requestId)
+                  .firstOrNull;
+              final approval = request?.approval;
+              return approval != null
+                  ? ApprovalRow(
+                      state: state,
+                      request: request!,
+                      approval: approval,
+                    )
+                  : const SizedBox.shrink();
+            },
           ),
-          BridgeItemKind.reasoning => Text(
-            item.outcome.value == null ? 'Thinking' : 'Thought',
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+          BridgeItemKind.systemNotice => WarningNotice(
+            text,
+            info: !item.warning,
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item, state: state),
@@ -851,19 +1069,178 @@ class ItemTile extends StatelessWidget {
   }
 }
 
+String _firstLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+class ReasoningRow extends StatelessWidget {
+  const ReasoningRow({super.key, this.item, this.text});
+
+  final ItemView? item;
+
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final thought = item;
+    Widget row(String line) => Row(
+      children: [
+        Icon(LucideIcons.brain, size: 14, color: ws.textMuted),
+        const SizedBox(width: WsMetrics.space3),
+        Expanded(
+          child: Text(
+            line,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ws.textMuted,
+              fontSize: WsMetrics.fsCompact,
+            ),
+          ),
+        ),
+      ],
+    );
+    if (thought == null) return row(text ?? '');
+    return ValueListenableBuilder(
+      valueListenable: thought.text,
+      builder: (context, value, _) {
+        final line = _firstLine(value);
+        return line.isEmpty ? const SizedBox.shrink() : row(line);
+      },
+    );
+  }
+}
+
+class WorkingRow extends StatefulWidget {
+  const WorkingRow({super.key, this.startedMs, this.awaiting});
+
+  final int? startedMs;
+
+  final String? awaiting;
+
+  @override
+  State<WorkingRow> createState() => _WorkingRowState();
+}
+
+class _WorkingRowState extends State<WorkingRow> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final started = widget.startedMs;
+    final seconds = started == null
+        ? null
+        : math.max(
+            0,
+            (DateTime.now().millisecondsSinceEpoch - started) ~/ 1000,
+          );
+    final time = switch (seconds) {
+      null => null,
+      < 60 => '${seconds}s',
+      _ => formatDuration(seconds * 1000),
+    };
+    return Text(
+      widget.awaiting ?? (time == null ? 'Working...' : 'Working for $time'),
+      style: TextStyle(
+        color: context.ws.textMuted,
+        fontSize: WsMetrics.fsCompact,
+      ),
+    );
+  }
+}
+
+class _SteerMarker extends StatelessWidget {
+  const _SteerMarker(this.steer);
+
+  final BridgeSteer steer;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final waiting = steer.waiting;
+    return Tooltip(
+      message: waiting
+          ? 'Waiting for the agent to read this. It reads steers between steps, after a running command finishes.'
+          : steer.promoted
+          ? 'Originally queued, then promoted to steer the active turn'
+          : 'Steered the active turn',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: WsMetrics.space1,
+          children: [
+            Icon(LucideIcons.redo2, size: 12, color: ws.textMuted),
+            Text(
+              waiting ? 'Steer · waiting to be read' : 'Steer',
+              style: TextStyle(
+                color: ws.textMuted,
+                fontSize: WsMetrics.fsSmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _quoted(String text) =>
     '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
+
+Map<int, ({bool last, bool alwaysVisible})> _replyPlaces(
+  List<ItemView> items,
+  Set<int> running,
+) {
+  final found = <int, ({bool last, bool alwaysVisible})>{};
+  final after = <int, ({bool reply, bool tools})>{};
+  for (final item in items.reversed) {
+    final tail = after[item.turn] ?? (reply: false, tools: false);
+    final reply =
+        item.kind == BridgeItemKind.assistantMessage && item.turnEnd == null;
+    if (reply && !running.contains(item.turn)) {
+      found[item.id] = (
+        last: !tail.reply,
+        alwaysVisible: !tail.reply && tail.tools,
+      );
+    }
+    after[item.turn] = (
+      reply: tail.reply || reply,
+      tools: tail.tools || _isToolCall(item),
+    );
+  }
+  return found;
+}
+
+int? _endedAt(SessionState state, int turn) => state.turns.value
+    .where((item) => item.number.toInt() == turn)
+    .firstOrNull
+    ?.endedMs
+    ?.toInt();
 
 class _HoverActions extends StatefulWidget {
   const _HoverActions({
     required this.end,
     required this.message,
     required this.actions,
+    this.alwaysVisible = false,
   });
 
   final bool end;
   final Widget message;
   final List<Widget> actions;
+  final bool alwaysVisible;
 
   @override
   State<_HoverActions> createState() => _HoverActionsState();
@@ -883,9 +1260,9 @@ class _HoverActionsState extends State<_HoverActions> {
       children: [
         widget.message,
         Opacity(
-          opacity: _hovered ? 1 : 0,
+          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
           child: IgnorePointer(
-            ignoring: !_hovered,
+            ignoring: !_hovered && !widget.alwaysVisible,
             child: Wrap(
               alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
               children: widget.actions,
@@ -929,8 +1306,18 @@ class ToolRow extends StatelessWidget {
       valueListenable: item.outcome,
       builder: (context, outcome, _) {
         final (mark, markColor) = switch (outcome) {
-          (failed: true, durationMs: _) => (LucideIcons.x, ws.danger),
-          (failed: false, durationMs: _) => (LucideIcons.check, ws.success),
+          (stopped: true, failed: _, durationMs: _) => (
+            LucideIcons.circleSlash,
+            ws.textMuted,
+          ),
+          (failed: true, stopped: _, durationMs: _) => (
+            LucideIcons.x,
+            ws.danger,
+          ),
+          (failed: false, stopped: _, durationMs: _) => (
+            LucideIcons.check,
+            ws.success,
+          ),
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
@@ -950,7 +1337,9 @@ class ToolRow extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: item.tool ?? '',
+                        text: outcome?.stopped == true
+                            ? 'Stopped'
+                            : item.tool ?? '',
                         style: TextStyle(
                           color: ws.textMuted,
                           fontSize: WsMetrics.fsCompact,

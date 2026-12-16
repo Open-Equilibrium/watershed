@@ -18,6 +18,7 @@ extension SessionEvents on SessionState {
     _requests
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
+    requests.value = _requests.values.toList();
     _setTurns(snapshot.turns);
     _status();
   }
@@ -25,9 +26,11 @@ extension SessionEvents on SessionState {
   ItemView _settled(ItemView view, BridgeTranscriptItem entry) {
     view.text.value = entry.text;
     view.steps.value = entry.item.steps;
+    view.steer.value = entry.item.steer;
     if (entry.item.ended) {
       view.outcome.value = (
         failed: entry.item.failed,
+        stopped: entry.item.stopped,
         durationMs: entry.item.durationMs,
       );
     }
@@ -42,9 +45,13 @@ extension SessionEvents on SessionState {
           tool: item.tool,
           target: item.target,
           routine: item.routine,
+          requestId: item.requestId,
+          messageId: item.messageId,
+          warning: item.warning,
           opening: item.opening,
         )
         ..steps.value = item.steps
+        ..steer.value = item.steer
         ..render.value = item.render
         ..sent.value = item.sent;
 
@@ -82,6 +89,13 @@ extension SessionEvents on SessionState {
 
   void _status() {
     request.value = _requests.values.firstOrNull;
+    final pending = _requests.values.toList();
+    if (!listEquals(
+      [for (final r in pending) r.id],
+      [for (final r in requests.value) r.id],
+    )) {
+      requests.value = pending;
+    }
     final tasks = items.value.lastWhere(
       (item) => item.kind == BridgeItemKind.taskList,
       orElse: () => ItemView(id: 0, kind: BridgeItemKind.taskList, turn: 0),
@@ -165,10 +179,16 @@ extension SessionEvents on SessionState {
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
       case BridgeEventKind.itemUpdated:
-        _byId[event.item!.id]
-          ?..steps.value = event.item!.steps
-          ..render.value = event.item!.render
-          ..sent.value = event.item!.sent;
+        final view = _byId[event.item!.id];
+        if (view != null) {
+          view
+            ..steps.value = event.item!.steps
+            ..steer.value = event.item!.steer
+            ..render.value = event.item!.render
+            ..sent.value = event.item!.sent
+            ..requestId = event.item!.requestId;
+          items.value = [...items.value];
+        }
       case BridgeEventKind.agentChanged:
         return;
       case BridgeEventKind.itemCompleted:
@@ -180,6 +200,7 @@ extension SessionEvents on SessionState {
           view
             ..outcome.value = (
               failed: event.item!.failed,
+              stopped: event.item!.stopped,
               durationMs: event.item!.durationMs,
             )
             ..text.value = event.text ?? view.text.value;

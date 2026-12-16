@@ -14,6 +14,9 @@ class ItemView {
     this.turnEnd,
     this.marker,
     this.routine,
+    this.requestId,
+    this.messageId,
+    this.warning = false,
     this.opening = BridgeOpening.none,
   });
 
@@ -30,6 +33,9 @@ class ItemView {
   final String? marker;
 
   final String? routine;
+  String? requestId;
+  final String? messageId;
+  final bool warning;
   final BridgeOpening opening;
   final ValueNotifier<String> text = ValueNotifier('');
 
@@ -37,12 +43,14 @@ class ItemView {
 
   final ValueNotifier<BridgeHtmlRender?> render = ValueNotifier(null);
 
+  final ValueNotifier<BridgeSteer?> steer = ValueNotifier(null);
+
   final ValueNotifier<String?> sent = ValueNotifier(null);
 
   final ValueNotifier<List<BridgeTaskStep>> steps = ValueNotifier(const []);
 }
 
-typedef ItemOutcome = ({bool failed, int? durationMs});
+typedef ItemOutcome = ({bool failed, bool stopped, int? durationMs});
 
 @immutable
 class SessionTotals {

@@ -17100,6 +17100,9 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_target = <Option<String>>::sse_decode(deserializer);
         let mut var_ended = <bool>::sse_decode(deserializer);
         let mut var_failed = <bool>::sse_decode(deserializer);
+        let mut var_stopped = <bool>::sse_decode(deserializer);
+        let mut var_requestId = <Option<String>>::sse_decode(deserializer);
+        let mut var_messageId = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_steps = <Vec<crate::api::events::BridgeTaskStep>>::sse_decode(deserializer);
         let mut var_routine = <Option<String>>::sse_decode(deserializer);
@@ -17107,6 +17110,8 @@ impl SseDecode for crate::api::events::BridgeItem {
         let mut var_render =
             <Option<crate::api::events::BridgeHtmlRender>>::sse_decode(deserializer);
         let mut var_sent = <Option<String>>::sse_decode(deserializer);
+        let mut var_steer = <Option<crate::api::events::BridgeSteer>>::sse_decode(deserializer);
+        let mut var_warning = <bool>::sse_decode(deserializer);
         return crate::api::events::BridgeItem {
             id: var_id,
             kind: var_kind,
@@ -17114,12 +17119,17 @@ impl SseDecode for crate::api::events::BridgeItem {
             target: var_target,
             ended: var_ended,
             failed: var_failed,
+            stopped: var_stopped,
+            request_id: var_requestId,
+            message_id: var_messageId,
             duration_ms: var_durationMs,
             steps: var_steps,
             routine: var_routine,
             opening: var_opening,
             render: var_render,
             sent: var_sent,
+            steer: var_steer,
+            warning: var_warning,
         };
     }
 }
@@ -17138,6 +17148,8 @@ impl SseDecode for crate::api::events::BridgeItemKind {
             6 => crate::api::events::BridgeItemKind::Error,
             7 => crate::api::events::BridgeItemKind::TaskList,
             8 => crate::api::events::BridgeItemKind::ProposedPlan,
+            9 => crate::api::events::BridgeItemKind::ApprovalRequest,
+            10 => crate::api::events::BridgeItemKind::SystemNotice,
             _ => unreachable!("Invalid variant for BridgeItemKind: {}", inner),
         };
     }
@@ -19403,6 +19415,18 @@ impl SseDecode for crate::api::thread::BridgeStatistics {
     }
 }
 
+impl SseDecode for crate::api::events::BridgeSteer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_waiting = <bool>::sse_decode(deserializer);
+        let mut var_promoted = <bool>::sse_decode(deserializer);
+        return crate::api::events::BridgeSteer {
+            waiting: var_waiting,
+            promoted: var_promoted,
+        };
+    }
+}
+
 impl SseDecode for crate::api::automation::BridgeStep {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -19736,6 +19760,7 @@ impl SseDecode for crate::api::session::BridgeThreadPlacement {
         let mut var_inboxMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_sentMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_working = <bool>::sse_decode(deserializer);
+        let mut var_workingSinceMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_settled = <bool>::sse_decode(deserializer);
         let mut var_settledMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_snoozedUntilMs = <Option<i64>>::sse_decode(deserializer);
@@ -19749,6 +19774,7 @@ impl SseDecode for crate::api::session::BridgeThreadPlacement {
             inbox_ms: var_inboxMs,
             sent_ms: var_sentMs,
             working: var_working,
+            working_since_ms: var_workingSinceMs,
             settled: var_settled,
             settled_ms: var_settledMs,
             snoozed_until_ms: var_snoozedUntilMs,
@@ -23025,6 +23051,17 @@ impl SseDecode for Option<crate::api::role::BridgeSensitive> {
             return Some(<crate::api::role::BridgeSensitive>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::events::BridgeSteer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::events::BridgeSteer>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -28025,12 +28062,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItem {
             self.target.into_into_dart().into_dart(),
             self.ended.into_into_dart().into_dart(),
             self.failed.into_into_dart().into_dart(),
+            self.stopped.into_into_dart().into_dart(),
+            self.request_id.into_into_dart().into_dart(),
+            self.message_id.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.steps.into_into_dart().into_dart(),
             self.routine.into_into_dart().into_dart(),
             self.opening.into_into_dart().into_dart(),
             self.render.into_into_dart().into_dart(),
             self.sent.into_into_dart().into_dart(),
+            self.steer.into_into_dart().into_dart(),
+            self.warning.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -28059,6 +28101,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeItemKind {
             Self::Error => 6.into_dart(),
             Self::TaskList => 7.into_dart(),
             Self::ProposedPlan => 8.into_dart(),
+            Self::ApprovalRequest => 9.into_dart(),
+            Self::SystemNotice => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -31049,6 +31093,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeStatistics>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeSteer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.waiting.into_into_dart().into_dart(),
+            self.promoted.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::events::BridgeSteer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeSteer>
+    for crate::api::events::BridgeSteer
+{
+    fn into_into_dart(self) -> crate::api::events::BridgeSteer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStep {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -31517,6 +31582,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadPlacemen
             self.inbox_ms.into_into_dart().into_dart(),
             self.sent_ms.into_into_dart().into_dart(),
             self.working.into_into_dart().into_dart(),
+            self.working_since_ms.into_into_dart().into_dart(),
             self.settled.into_into_dart().into_dart(),
             self.settled_ms.into_into_dart().into_dart(),
             self.snoozed_until_ms.into_into_dart().into_dart(),
@@ -34544,12 +34610,17 @@ impl SseEncode for crate::api::events::BridgeItem {
         <Option<String>>::sse_encode(self.target, serializer);
         <bool>::sse_encode(self.ended, serializer);
         <bool>::sse_encode(self.failed, serializer);
+        <bool>::sse_encode(self.stopped, serializer);
+        <Option<String>>::sse_encode(self.request_id, serializer);
+        <Option<String>>::sse_encode(self.message_id, serializer);
         <Option<i64>>::sse_encode(self.duration_ms, serializer);
         <Vec<crate::api::events::BridgeTaskStep>>::sse_encode(self.steps, serializer);
         <Option<String>>::sse_encode(self.routine, serializer);
         <crate::api::events::BridgeOpening>::sse_encode(self.opening, serializer);
         <Option<crate::api::events::BridgeHtmlRender>>::sse_encode(self.render, serializer);
         <Option<String>>::sse_encode(self.sent, serializer);
+        <Option<crate::api::events::BridgeSteer>>::sse_encode(self.steer, serializer);
+        <bool>::sse_encode(self.warning, serializer);
     }
 }
 
@@ -34567,6 +34638,8 @@ impl SseEncode for crate::api::events::BridgeItemKind {
                 crate::api::events::BridgeItemKind::Error => 6,
                 crate::api::events::BridgeItemKind::TaskList => 7,
                 crate::api::events::BridgeItemKind::ProposedPlan => 8,
+                crate::api::events::BridgeItemKind::ApprovalRequest => 9,
+                crate::api::events::BridgeItemKind::SystemNotice => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -36309,6 +36382,14 @@ impl SseEncode for crate::api::thread::BridgeStatistics {
     }
 }
 
+impl SseEncode for crate::api::events::BridgeSteer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.waiting, serializer);
+        <bool>::sse_encode(self.promoted, serializer);
+    }
+}
+
 impl SseEncode for crate::api::automation::BridgeStep {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -36586,6 +36667,7 @@ impl SseEncode for crate::api::session::BridgeThreadPlacement {
         <Option<i64>>::sse_encode(self.inbox_ms, serializer);
         <Option<i64>>::sse_encode(self.sent_ms, serializer);
         <bool>::sse_encode(self.working, serializer);
+        <Option<i64>>::sse_encode(self.working_since_ms, serializer);
         <bool>::sse_encode(self.settled, serializer);
         <Option<i64>>::sse_encode(self.settled_ms, serializer);
         <Option<i64>>::sse_encode(self.snoozed_until_ms, serializer);
@@ -39013,6 +39095,16 @@ impl SseEncode for Option<crate::api::role::BridgeSensitive> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::role::BridgeSensitive>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::events::BridgeSteer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::events::BridgeSteer>::sse_encode(value, serializer);
         }
     }
 }

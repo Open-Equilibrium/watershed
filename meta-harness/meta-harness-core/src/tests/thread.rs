@@ -122,6 +122,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     let item = |id: &str| {
         ItemId(match id {
             "c1" => 1,
+            "ap1" => 3,
             _ => 2,
         })
     };
@@ -253,6 +254,13 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             delta("a1", "Hi"),
             delta("a1", " there"),
             completed("a1", ItemKind::AssistantMessage, "Hi there", None),
+            started(
+                "ap1",
+                ItemKind::ApprovalRequest,
+                ItemDetail::Request {
+                    request: RequestId("req-9".to_owned())
+                }
+            ),
             AgentEvent::RequestOpened { request },
             AgentEvent::RequestResolved {
                 request: RequestId("req-9".to_owned())
@@ -281,6 +289,316 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     let pulls = thread.record()["thread"]["pullRequests"].clone();
     assert_eq!(pulls.as_array().map(Vec::len), Some(2));
     assert_eq!(pulls[0]["title"], "Renamed PR");
+}
+
+#[tokio::test]
+async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request_turns_pending() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
+        5,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
+            event(8, "runtime-request.updated", json!({"id": "req-10", "status": "resolved"})),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 9).await;
+    let request = PendingRequest {
+        id: RequestId("req-10".to_owned()),
+        turn: TurnId(2),
+        request: Request::Approval {
+            kind: "command".to_owned(),
+            prompt: "rm -rf build".to_owned(),
+            reason: None,
+            options: vec![ApprovalOption {
+                decision: "accept".to_owned(),
+                label: "Approve".to_owned(),
+                warning: None,
+            }],
+        },
+    };
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(1),
+                kind: ItemKind::ApprovalRequest,
+                detail: ItemDetail::Request {
+                    request: RequestId("req-10".to_owned())
+                },
+            },
+            AgentEvent::RequestOpened { request },
+            AgentEvent::RequestResolved {
+                request: RequestId("req-10".to_owned())
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens_then() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
+        5,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
+            event(8, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
+                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+                "options": [{"decision": "accept", "label": "Approve"}]})),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 9).await;
+    let opened = seen
+        .iter()
+        .filter(|event| matches!(event, AgentEvent::RequestOpened { .. }))
+        .count();
+    assert_eq!(opened, 1);
+    assert!(seen.contains(&AgentEvent::ItemUpdated {
+        item: ItemId(1),
+        detail: ItemDetail::Request {
+            request: RequestId("req-10".to_owned()),
+        },
+    }));
+    assert!(seen.contains(&AgentEvent::RequestOpened {
+        request: PendingRequest {
+            id: RequestId("req-10".to_owned()),
+            turn: TurnId(2),
+            request: Request::Approval {
+                kind: "command".to_owned(),
+                prompt: "rm -rf build".to_owned(),
+                reason: None,
+                options: vec![ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Approve".to_owned(),
+                    warning: None,
+                }],
+            },
+        },
+    }));
+}
+
+#[tokio::test]
+async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "c1", "runId": "r2", "type": "command_execution", "status": "interrupted",
+                "input": "npm test", "startedAt": "2026-11-15T10:02:00.000Z", "completedAt": "2026-11-15T10:02:01.000Z"}],
+        })),
+        5,
+    )
+    .await;
+    assert_eq!(
+        thread.snapshot().transcript[0].status,
+        Some(ItemStatus::Stopped)
+    );
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "c2", "runId": "r2", "type": "command_execution",
+            "status": "cancelled", "input": "npm test"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::CommandExecution,
+                detail: ItemDetail::Tool {
+                    name: "bash".to_owned(),
+                    target: "npm test".to_owned()
+                },
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::CommandExecution,
+                text: String::new(),
+                status: ItemStatus::Stopped,
+                duration_ms: None,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "runtimeRequests": [{"id": "req-5", "status": "pending"}],
+            "turnItems": [
+                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "First"},
+                {"id": "ap1", "runId": "r2", "type": "approval_request", "requestId": "req-5", "requestKind": "command",
+                    "prompt": "rm -rf build", "status": "waiting", "options": []},
+                {"id": "a2", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "Last"},
+            ],
+        })),
+        5,
+    )
+    .await;
+    let places: Vec<(ItemKind, ItemDetail)> = thread
+        .snapshot()
+        .transcript
+        .into_iter()
+        .map(|item| (item.kind, item.detail))
+        .collect();
+    assert_eq!(
+        places,
+        vec![
+            (ItemKind::AssistantMessage, ItemDetail::None),
+            (
+                ItemKind::ApprovalRequest,
+                ItemDetail::Request {
+                    request: RequestId("req-5".to_owned())
+                }
+            ),
+            (ItemKind::AssistantMessage, ItemDetail::None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_assistant_message_names_the_message_t3_cites_it_by() {
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [
+                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed",
+                    "messageId": "msg-42", "text": "Hi"},
+            ],
+        })),
+        5,
+    )
+    .await;
+    assert_eq!(
+        thread.snapshot().transcript[0].detail,
+        ItemDetail::Message {
+            message_id: "msg-42".to_owned()
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_steer_says_whether_the_agent_has_read_it() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "s1", "runId": "r2", "type": "user_message", "status": "pending",
+                "inputIntent": "steer", "text": "You okay?"}],
+        })),
+        5,
+    )
+    .await;
+    let steer = ItemDetail::Steer {
+        waiting: true,
+        promoted: false,
+    };
+    assert_eq!(thread.snapshot().transcript[0].detail, steer);
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "s1", "runId": "r2", "type": "user_message",
+            "status": "completed", "inputIntent": "steer", "text": "You okay?"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemUpdated {
+                item: ItemId(1),
+                detail: ItemDetail::Steer {
+                    waiting: false,
+                    promoted: false,
+                },
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(1),
+                kind: ItemKind::UserMessage,
+                text: "You okay?".to_owned(),
+                status: ItemStatus::Completed,
+                duration_ms: None,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_system_notice_is_a_timeline_entry_that_warns_when_its_level_is_not_info() {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "n1", "runId": "r2", "type": "system_notice", "status": "completed",
+                "level": "warning", "message": "Rate limit reached"}],
+        })),
+        5,
+    )
+    .await;
+    let transcript = thread.snapshot().transcript;
+    assert_eq!(transcript[0].kind, ItemKind::SystemNotice);
+    assert_eq!(transcript[0].detail, ItemDetail::Notice { warning: true });
+    assert_eq!(transcript[0].text, "Rate limit reached");
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(
+            6,
+            "turn-item.updated",
+            json!({"id": "n2", "runId": "r2", "type": "system_notice",
+            "status": "completed", "level": "info", "message": "Resumed"}),
+        )],
+    );
+    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(
+        seen,
+        vec![
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::SystemNotice,
+                detail: ItemDetail::Notice { warning: false },
+            },
+            AgentEvent::ContentDelta {
+                item: ItemId(2),
+                delta: "Resumed".to_owned(),
+            },
+            AgentEvent::ItemCompleted {
+                turn: TurnId(2),
+                item: ItemId(2),
+                kind: ItemKind::SystemNotice,
+                text: "Resumed".to_owned(),
+                status: ItemStatus::Completed,
+                duration_ms: None,
+            },
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

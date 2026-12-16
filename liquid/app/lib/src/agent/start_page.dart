@@ -50,8 +50,10 @@ class StartPage extends StatelessWidget {
   );
 }
 
-class StartChips extends StatelessWidget {
-  const StartChips({super.key, required this.state});
+const _maxChipWidth = 240.0;
+
+class ComposerChips extends StatelessWidget {
+  const ComposerChips({super.key, required this.state});
 
   final SessionState state;
 
@@ -62,27 +64,56 @@ class StartChips extends StatelessWidget {
       state.providers,
       state.favorites,
       state.permissions,
-      state.agents.composing,
-      state.startRoot,
     ]),
+    builder: (context, _) {
+      final permissions = state.permissions.value;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: WsMetrics.space2,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _maxChipWidth),
+              child: ModelMenu(
+                providers: state.providers.value,
+                favorites: state.favorites.value,
+                choice: state.model.value,
+                onChanged: (next) => unawaited(state.setModel(next)),
+                onFavorite: (model) => unawaited(state.toggleFavorite(model)),
+                permissions: permissions,
+                onPermissions: (next) => unawaited(state.setPermissions(next)),
+              ),
+            ),
+            if (permissions != state.defaultPermissions)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxChipWidth),
+                child: PermissionsMenu(
+                  value: permissions,
+                  onChanged: (next) => unawaited(state.setPermissions(next)),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class StartStrip extends StatelessWidget {
+  const StartStrip({super.key, required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.agents.composing, state.startRoot]),
     builder: (context, _) => Wrap(
       spacing: WsMetrics.space2,
       runSpacing: WsMetrics.space2,
       children: [
+        RunOnMenu(state: state),
         if (!state.agents.composing.value && state.startRoot.value != null)
           WorkspaceMenu(state: state),
-        RunOnMenu(state: state),
-        ModelMenu(
-          providers: state.providers.value,
-          favorites: state.favorites.value,
-          choice: state.model.value,
-          onChanged: (next) => unawaited(state.setModel(next)),
-          onFavorite: (model) => unawaited(state.toggleFavorite(model)),
-        ),
-        PermissionsMenu(
-          value: state.permissions.value,
-          onChanged: (next) => unawaited(state.setPermissions(next)),
-        ),
       ],
     ),
   );
@@ -238,6 +269,8 @@ class ModelMenu extends StatelessWidget {
     required this.choice,
     required this.onChanged,
     required this.onFavorite,
+    this.permissions,
+    this.onPermissions,
   });
 
   final List<BridgeProvider> providers;
@@ -245,34 +278,61 @@ class ModelMenu extends StatelessWidget {
   final BridgeModelChoice? choice;
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
+  final BridgePermissions? permissions;
+  final ValueChanged<BridgePermissions>? onPermissions;
 
   @override
   Widget build(BuildContext context) {
     final current = choice;
     final model = current == null ? null : modelOf(providers, current);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: WsMetrics.space2,
-      children: [
-        Flexible(
-          child: ModelPicker(
-            providers: providers,
-            favorites: favorites,
-            onChanged: onChanged,
-            onFavorite: onFavorite,
-            child: _Chip(
-              icon: LucideIcons.sparkles,
-              label: model?.name ?? current?.model ?? 'Choose model',
-              menu: true,
-            ),
-          ),
+    final mode = permissions;
+    final onMode = onPermissions;
+    final footer = [
+      if (current != null && model != null)
+        for (final option in model.options)
+          _EffortMenu(option: option, choice: current, onChanged: onChanged),
+      if (mode != null && onMode != null)
+        PermissionsMenu(
+          value: mode,
+          onChanged: onMode,
+          group: modelPickerGroup,
         ),
-        if (current != null && model != null)
-          for (final option in model.options)
-            _EffortMenu(option: option, choice: current, onChanged: onChanged),
-      ],
+    ];
+    return ModelPicker(
+      providers: providers,
+      favorites: favorites,
+      onChanged: onChanged,
+      onFavorite: onFavorite,
+      footer: footer.isEmpty
+          ? null
+          : Wrap(
+              spacing: WsMetrics.space2,
+              runSpacing: WsMetrics.space2,
+              children: footer,
+            ),
+      child: _Chip(
+        icon: LucideIcons.sparkles,
+        label: _modelLabel(current, model),
+        menu: true,
+      ),
     );
   }
+}
+
+String _modelLabel(BridgeModelChoice? choice, BridgeModel? model) {
+  if (model == null) return choice?.model ?? 'Choose model';
+  for (final option in model.options) {
+    if (option.id != 'effort' || choice == null) continue;
+    final picked = _pickedIndex(option, choice);
+    if (picked >= 0) return '${model.name} · ${option.labels[picked]}';
+  }
+  return model.name;
+}
+
+int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
+  final at = choice.optionIds.indexOf(option.id);
+  final value = at < 0 ? option.default_ : choice.values[at];
+  return option.choices.indexOf(value ?? '');
 }
 
 class _EffortMenu extends StatelessWidget {
@@ -288,11 +348,10 @@ class _EffortMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final at = choice.optionIds.indexOf(option.id);
-    final value = at < 0 ? option.default_ : choice.values[at];
-    final picked = option.choices.indexOf(value ?? '');
+    final picked = _pickedIndex(option, choice);
     return MenuButton<String>(
       tooltip: option.label,
+      group: modelPickerGroup,
       onSelected: (id) => onChanged(_withValue(choice, option.id, id)),
       entries: (choose) => [
         for (final (index, id) in option.choices.indexed)
@@ -365,15 +424,18 @@ class PermissionsMenu extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.group,
   });
 
   final BridgePermissions value;
   final ValueChanged<BridgePermissions> onChanged;
+  final Object? group;
 
   @override
   Widget build(BuildContext context) {
     return MenuButton<BridgePermissions>(
       tooltip: 'Permissions',
+      group: group,
       onSelected: onChanged,
       width: 280,
       entries: (choose) => [

@@ -143,7 +143,7 @@ async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64
     while let Some(Ok(Message::Text(text))) = socket.next().await {
         let reply = match serde_json::from_str::<api::Request>(&text).unwrap() {
             api::Request::Call { id, call } => {
-                let ok = match call {
+                let ok = match *call {
                     api::Call::Project {
                         call: api::ProjectCall::Threads,
                         ..

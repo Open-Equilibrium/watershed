@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/html_render.dart';
+import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'focus_kit.dart';
 
@@ -18,7 +20,30 @@ const sales = BridgeHtmlRender(
   ],
 );
 
+class _LoadedPage implements WebViewController {
+  String? html;
+
+  @override
+  Future<void> loadHtmlString(String html, {String? baseUrl}) async {
+    this.html = html;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('a page whose head start tag is omitted loads exactly as sent, so its '
+      'doctype stays first', () async {
+    const source = '<!doctype html><html><body>b</body></html>';
+    final loaded = _LoadedPage();
+    await loadRenderedPage(
+      loaded,
+      HtmlRenderPage(html: source, theme: const {}, zoom: 1, onHeight: (_) {}),
+    );
+    expect(loaded.html, source);
+  });
+
   test('the frame fits the page as T3 sizes it', () {
     const plain = BridgeHtmlRender(
       attachmentId: 'a',

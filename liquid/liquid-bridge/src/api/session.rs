@@ -279,6 +279,7 @@ pub struct BridgeThreadPlacement {
     pub inbox_ms: Option<i64>,
     pub sent_ms: Option<i64>,
     pub working: bool,
+    pub working_since_ms: Option<i64>,
     pub settled: bool,
     pub settled_ms: Option<i64>,
     pub snoozed_until_ms: Option<i64>,

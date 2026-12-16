@@ -1,24 +1,84 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../agent/chat_settings.dart';
+import '../agent/start_page.dart' show ModelMenu, permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
+import '../rust/api/session.dart';
+import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
 class ChatPane extends StatelessWidget {
-  const ChatPane({super.key, required this.settings});
+  const ChatPane({super.key, required this.settings, this.state});
 
   final ChatSettingsController settings;
+  final SessionState? state;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
     builder: (context, _) {
       final chat = settings.value;
+      final threads = state;
       return ClientPage(
         title: 'Chat',
         children: [
+          if (threads != null) ...[
+            const SettingsSectionTitle('New threads'),
+            SettingRow.text(
+              newThreadModelText,
+              reset: chat.newThreadModel == null
+                  ? null
+                  : SettingResetIcon(
+                      label: 'Reset model for new threads to default',
+                      onPressed: () => settings.change(
+                        chat.copyWith(newThreadModel: () => null),
+                      ),
+                    ),
+              below: ListenableBuilder(
+                listenable: Listenable.merge([
+                  threads.providers,
+                  threads.favorites,
+                ]),
+                builder: (context, _) => ModelMenu(
+                  providers: threads.providers.value,
+                  favorites: threads.favorites.value,
+                  choice: chat.newThreadModel,
+                  onChanged: (next) => settings.change(
+                    chat.copyWith(newThreadModel: () => next),
+                  ),
+                  onFavorite: (model) =>
+                      unawaited(threads.toggleFavorite(model)),
+                ),
+              ),
+            ),
+            SettingRow.text(
+              newThreadPermissionsText,
+              reset: chat.newThreadPermissions == null
+                  ? null
+                  : SettingResetIcon(
+                      label: 'Reset permissions for new threads to default',
+                      onPressed: () => settings.change(
+                        chat.copyWith(newThreadPermissions: () => null),
+                      ),
+                    ),
+              below: Segments<BridgePermissions?>(
+                dense: true,
+                options: <(BridgePermissions?, String)>[
+                  (null, 'Default'),
+                  for (final mode in BridgePermissions.values)
+                    (mode, permissionsText(mode).$1),
+                ],
+                selected: chat.newThreadPermissions,
+                onSelect: (mode) => settings.change(
+                  chat.copyWith(newThreadPermissions: () => mode),
+                ),
+              ),
+            ),
+          ],
           const SettingsSectionTitle('Follow-ups'),
           SettingRow.text(
             followUpBehaviorText,
@@ -191,7 +251,7 @@ const followUpBehaviorText = SettingText(
 );
 const toolCallsInChatText = SettingText(
   'Tool calls in chat',
-  'Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.',
+  'Hide the commands, edits, and searches agents run. Hide successful keeps failures and stopped calls. Zen shows only final answers. Approvals, questions, and errors always show.',
 );
 const diffLayoutText = SettingText(
   'Diff layout',
@@ -206,12 +266,23 @@ const defaultDiffFileStateText = SettingText(
   'Start with files expanded or collapsed when opening diffs.',
 );
 
+const newThreadModelText = SettingText(
+  'Model',
+  'The model new threads start with. Unset keeps the model you last chose.',
+);
+const newThreadPermissionsText = SettingText(
+  'Permissions',
+  'The permissions new threads start with. Unset uses Full access in a project and Supervised without one.',
+);
+
 const autoShowFloatingPreviewText = SettingText(
   'Auto-show floating preview',
   'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
 );
 
 const chatTexts = [
+  newThreadModelText,
+  newThreadPermissionsText,
   followUpBehaviorText,
   toolCallsInChatText,
   autoShowFloatingPreviewText,

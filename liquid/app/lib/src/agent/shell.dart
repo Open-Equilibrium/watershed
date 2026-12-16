@@ -19,11 +19,14 @@ import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
+import 'citation_text.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
+import '../session/assistant_citation.dart';
+import '../session/projects.dart';
 import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
@@ -224,7 +227,11 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.draft.addListener(_applyDraft);
-      state.composerDrafts.addListener(_composerChanged);
+      state.composerDrafts
+        ..createWith(
+          (value) => CitationText.fromValue(value, onOpen: _openCitation),
+        )
+        ..addListener(_composerChanged);
       state.mention.addListener(_applyMention);
       state.request.addListener(_requestChanged);
       state.threadDeleted.addListener(_threadDeleted);
@@ -635,6 +642,10 @@ class _AgentShellState extends State<AgentShell> {
     _rightTab.value = null;
     _focus.requestFocus();
   }
+
+  void _openCitation(AssistantCitation cite) => unawaited(
+    widget.state?.openSource(cite.threadId, environment: cite.environmentId),
+  );
 
   void _jumpToThread(SessionState state, int index) {
     final threads = sidebarThreads(state);
@@ -1051,7 +1062,7 @@ class _AgentShellState extends State<AgentShell> {
                 onClose: _toggleSettings,
                 saveFailure: _saveFailure,
                 onDismissSaveFailure: () => _saveFailure.value = null,
-                chat: ChatPane(settings: _chatSettings),
+                chat: ChatPane(settings: _chatSettings, state: widget.state),
                 diffs: DiffsPane(settings: _diffSettings),
                 agents: switch (widget.centralConfig) {
                   final config? => AgentsPane(config: config),
@@ -1167,6 +1178,22 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
+                threads: () => [
+                  if (widget.state case final state?)
+                    for (final listed in sidebarThreads(state))
+                      (
+                        title: listed.thread.title,
+                        project: projectName(listed.root),
+                        open: () async {
+                          _showSession();
+                          await state.open(
+                            listed.thread.id,
+                            address: listed.address,
+                            root: listed.root,
+                          );
+                        },
+                      ),
+                ],
                 agents: [
                   if (widget.state case final state?) ...[
                     (
