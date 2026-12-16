@@ -20,7 +20,45 @@ const _readSinks = {'open.value', 'currentPage.value'};
 
 const _controllerProperties = {'selection', 'text', 'value'};
 
-const _controllerNameEndings = ['controller', 'text', 'name'];
+const _draftControllers = {
+  '_address',
+  '_amount',
+  '_body',
+  '_comment',
+  '_composer',
+  '_controller',
+  '_dialogText',
+  '_draftText',
+  '_edit',
+  '_every',
+  '_field',
+  '_findText',
+  '_height',
+  '_input',
+  '_label',
+  '_message',
+  '_name',
+  '_once',
+  '_optionName',
+  '_pickText',
+  '_prompt',
+  '_query',
+  '_reason',
+  '_reply',
+  '_repository',
+  '_search',
+  '_searchText',
+  '_text',
+  '_time',
+  '_title',
+  '_typed',
+  '_width',
+  'composer',
+  'controller',
+  'edit',
+  'name',
+  'pickText',
+};
 
 const _callSinks = {
   'requestFocus',
@@ -82,10 +120,9 @@ bool _isControllerWrite(Expression expression) {
     ),
     _ => (null, ''),
   };
-  final lower = owner?.toLowerCase();
-  return lower != null &&
+  return owner != null &&
       _controllerProperties.contains(member) &&
-      _controllerNameEndings.any(lower.endsWith);
+      _draftControllers.contains(owner);
 }
 
 bool _isNavigator(Expression? target) =>
@@ -136,6 +173,15 @@ bool _isTaintedClosure(FunctionBody body, _Scope? outer) {
   return _isAsyncHelper(call);
 }
 
+final class _Span {
+  const _Span(this.start, this.end);
+
+  final int start;
+  final int end;
+
+  bool holds(AstNode node) => start <= node.offset && node.end <= end;
+}
+
 final class _Taint {
   const _Taint({
     required this.from,
@@ -145,15 +191,12 @@ final class _Taint {
 
   final int from;
   final int anchor;
-  final List<AstNode> exclusions;
+  final List<_Span> exclusions;
 
   bool covers(AstNode node) {
     final reached =
         node.end > from || (node.end == from && node.offset <= anchor);
-    return reached &&
-        !exclusions.any(
-          (branch) => branch.offset <= node.offset && node.end <= branch.end,
-        );
+    return reached && !exclusions.any((span) => span.holds(node));
   }
 }
 
@@ -165,6 +208,13 @@ final class _Scope {
 
   bool covers(AstNode node) =>
       external || taints.any((taint) => taint.covers(node));
+}
+
+final class _Exit {
+  const _Exit({required this.span, required this.loops});
+
+  final _Span? span;
+  final List<AstNode> loops;
 }
 
 Iterable<AstNode> _siblingBranches(AstNode parent, AstNode child) =>
@@ -189,11 +239,120 @@ Iterable<AstNode> _siblingBranches(AstNode parent, AstNode child) =>
       _ => const [],
     };
 
+bool _isLoop(AstNode node) =>
+    node is ForStatement || node is WhileStatement || node is DoStatement;
+
+List<AstNode> _loopsFrom(AstNode? node, AstNode root) {
+  final loops = <AstNode>[];
+  var current = node;
+  while (current != null && !identical(current, root)) {
+    if (_isLoop(current)) loops.add(current);
+    current = current.parent;
+  }
+  return loops;
+}
+
+List<Statement>? _allJumps(Iterable<Statement> parts) {
+  final jumps = <Statement>[];
+  for (final part in parts) {
+    final found = _jumps(part);
+    if (found == null) return null;
+    jumps.addAll(found);
+  }
+  return jumps;
+}
+
+List<Statement>? _jumps(Statement statement) => switch (statement) {
+  ReturnStatement() || BreakStatement() || ContinueStatement() => [statement],
+  ExpressionStatement(:final expression)
+      when expression is ThrowExpression || expression is RethrowExpression =>
+    [statement],
+  Block(:final statements) when statements.isNotEmpty => _jumps(
+    statements.last,
+  ),
+  IfStatement(:final thenStatement, :final elseStatement) =>
+    elseStatement == null
+        ? null
+        : _allJumps([thenStatement, elseStatement]),
+  TryStatement(:final body, :final catchClauses) => _allJumps([
+    body,
+    for (final clause in catchClauses) clause.body,
+  ]),
+  _ => null,
+};
+
+({AstNode owner, List<Statement> jumps})? _branch(
+  AstNode parent,
+  AstNode child,
+) {
+  if (child is! Statement) return null;
+  if (parent is SwitchMember) {
+    final statements = parent.statements;
+    final jumps = statements.isEmpty ? null : _jumps(statements.last);
+    return jumps == null ? null : (owner: parent.parent!, jumps: jumps);
+  }
+  if (parent is! Statement) return null;
+  final jumps = switch (parent) {
+    IfStatement() => _jumps(child),
+    TryStatement(:final body) when identical(body, child) => _jumps(parent),
+    _ => null,
+  };
+  return jumps == null ? null : (owner: parent, jumps: jumps);
+}
+
+AstNode? _jumpTarget(Statement jump) {
+  if (jump is! BreakStatement && jump is! ContinueStatement) return null;
+  for (AstNode? node = jump.parent; node != null; node = node.parent) {
+    if (_isLoop(node) || (jump is BreakStatement && node is SwitchStatement)) {
+      return node;
+    }
+  }
+  return null;
+}
+
+_Exit _confined(AstNode owner, List<Statement> jumps, AstNode root) {
+  var end = root.end;
+  final loops = <AstNode>[];
+  for (final jump in jumps) {
+    final target = _jumpTarget(jump);
+    if (target == null) continue;
+    if (target.end < end) end = target.end;
+    loops.addAll(
+      _loopsFrom(jump is BreakStatement ? target.parent : target, root),
+    );
+  }
+  var node = owner;
+  while (!identical(node, root) && node.parent != null) {
+    final parent = node.parent!;
+    if (parent is TryStatement &&
+        identical(node, parent.body) &&
+        parent.body.end < end) {
+      end = parent.body.end;
+    }
+    node = parent;
+  }
+  return _Exit(
+    span: owner.end < end ? _Span(owner.end, end) : null,
+    loops: loops,
+  );
+}
+
+_Exit _exitOf(AstNode anchor, AstNode root) {
+  var child = anchor;
+  while (!identical(child, root) && child.parent != null) {
+    final parent = child.parent!;
+    final branch = _branch(parent, child);
+    if (branch != null) return _confined(branch.owner, branch.jumps, root);
+    child = parent;
+  }
+  return _Exit(span: null, loops: _loopsFrom(anchor, root));
+}
+
 final class _TaintScan extends RecursiveAstVisitor<void> {
   _TaintScan(this._root);
 
   final FunctionBody _root;
-  final _points = <({AstNode anchor, int from})>[];
+  final _points = <({AstNode anchor, int from, _Exit exit})>[];
   final _loops = <AstNode>[];
 
   List<_Taint> get taints => [
@@ -201,13 +360,10 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
       _Taint(
         from: point.from,
         anchor: point.anchor.offset,
-        exclusions: _exclusions(point.anchor),
+        exclusions: [..._exclusions(point.anchor), ?point.exit.span],
       ),
     for (final loop in _loops)
-      if (_points.any(
-        (point) =>
-            loop.offset <= point.anchor.offset && point.anchor.end <= loop.end,
-      ))
+      if (_points.any((point) => point.exit.loops.contains(loop)))
         _Taint(
           from: loop.offset,
           anchor: loop.offset,
@@ -215,12 +371,17 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
         ),
   ];
 
-  List<AstNode> _exclusions(AstNode anchor) {
-    final excluded = <AstNode>[];
+  List<_Span> _exclusions(AstNode anchor) {
+    final excluded = <_Span>[];
     var child = anchor;
     while (!identical(child, _root) && child.parent != null) {
       final parent = child.parent!;
-      excluded.addAll(_siblingBranches(parent, child));
+      excluded.addAll(
+        _siblingBranches(
+          parent,
+          child,
+        ).map((branch) => _Span(branch.offset, branch.end)),
+      );
       child = parent;
     }
     return excluded;
@@ -239,7 +400,7 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
   @override
   void visitAwaitExpression(AwaitExpression node) {
     if (!_isModal(node.expression)) {
-      _points.add((anchor: node, from: node.end));
+      _points.add((from: node.end, anchor: node, exit: _exitOf(node, _root)));
     }
     super.visitAwaitExpression(node);
   }
@@ -249,7 +410,11 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
     if (node.awaitKeyword == null) {
       _loops.add(node);
     } else {
-      _points.add((anchor: node, from: node.body.offset));
+      _points.add((
+        from: node.body.offset,
+        anchor: node,
+        exit: _exitOf(node, _root),
+      ));
     }
     super.visitForStatement(node);
   }
@@ -449,7 +614,9 @@ void main() {
     final lines = [
       for (final hit in found) '${hit.path}:${hit.line} ${hit.sink}',
     ];
-    expect(lines, isEmpty, reason: lines.join('\n'));
+    if (lines.isNotEmpty) {
+      fail('${lines.length} violations:\n${lines.join('\n')}');
+    }
   });
 
   group('grammar', () {
@@ -556,12 +723,36 @@ void main() {
       );
     });
 
-    test('a controller text write after an await is flagged', () {
+    test('a draft controller text write after an await is flagged', () {
+      expect(
+        flagged('Future<void> f() async { await load(); _name.text = t; }'),
+        ['1 write _name.text'],
+      );
+    });
+
+    test('a controller outside the closed list is not flagged', () {
       expect(
         flagged(
           'Future<void> f() async { await load(); _nameController.text = t; }',
         ),
-        ['1 write _nameController.text'],
+        isEmpty,
+      );
+    });
+
+    test('an item text notifier and a host name are not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(ItemView item) async { await load(); '
+          'item.text.value = t; hostName.value = h; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a writeText call after an await is flagged', () {
+      expect(
+        flagged('Future<void> f() async { await load(); writeText(_name, v); }'),
+        ['1 call writeText'],
       );
     });
 
@@ -720,6 +911,147 @@ void main() {
           'switch (k) { case 1: await load(); break; case 2: open.value = page; } }',
         ),
         isEmpty,
+      );
+    });
+
+    test('a write after an awaiting branch that returns is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); return; } open.value = page; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write before the return of an awaiting branch is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); open.value = page; return; } }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write after an awaiting branch that throws or rethrows is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); throw page; } open.value = page; }',
+        ),
+        isEmpty,
+      );
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'if (c) { await load(); rethrow; } open.value = page; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write after a switch case that returns is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(int k) async { '
+          'switch (k) { case 1: await load(); return; } open.value = page; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write after a switch whose case awaits and breaks is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(int k) async { '
+          'switch (k) { case 1: await load(); break; } open.value = page; }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write later in a loop after an awaiting break is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'for (final x in xs) { if (c) { await g(x); break; } open.value = x; } }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write after a loop left by an awaiting break is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'for (final x in xs) { if (c) { await g(x); break; } } open.value = page; }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write later in a loop after an awaiting continue is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'for (final x in xs) { if (c) { await g(x); continue; } open.value = x; } }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('an earlier loop write before an awaiting return is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'for (final x in xs) { open.value = x; if (c) { await g(x); return; } } }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a catch clause after an awaiting throw in a try body is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'try { if (c) { await load(); throw page; } } '
+          'catch (e) { open.value = page; } }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a finally clause after an awaiting return in a try body is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { '
+          'try { if (c) { await load(); return; } } '
+          'finally { open.value = page; } }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write after a try body whose catch also returns is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f(bool c) async { if (c) { '
+          'try { await load(); return; } catch (e) { return; } } '
+          'open.value = page; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a write after a try body whose catch completes normally is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { '
+          'try { await load(); return; } catch (e) { log(e); } '
+          'open.value = page; }',
+        ),
+        ['1 write open.value'],
       );
     });
 
