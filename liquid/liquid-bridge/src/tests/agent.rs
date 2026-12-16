@@ -247,12 +247,35 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
 }
 
 #[test]
-fn a_session_starts_under_the_thread_id_it_is_given() {
+fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_liquid_ai() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
+    let built_in = |folder: &Path| {
+        project.start_built_in_in(
+            folder,
+            fresh_thread(),
+            "built".to_owned(),
+            scripted(),
+            Some("main".to_owned()),
+            None,
+            BridgePermissions::FullAccess,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+    };
+    let blocked = fixture.0.join("blocked");
+    std::fs::write(&blocked, "a file, not a folder").unwrap();
+    assert!(built_in(&blocked).is_err());
+    assert!(host.threads().unwrap().is_empty());
+    let folder = fixture.0.join("threads");
+    let built = built_in(&folder).expect("session starts");
     let given = "thread-0123456789abcdef01234567".to_owned();
-    let session = project
+    let ordinary = project
         .start(
             given.clone(),
             "given".to_owned(),
@@ -265,108 +288,33 @@ fn a_session_starts_under_the_thread_id_it_is_given() {
             Vec::new(),
         )
         .expect("session starts");
-    assert_eq!(session.id(), given);
-    stop(service);
-}
-
-#[test]
-fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let project = project_at(&host, &fixture.repo());
-    let folder = fixture.0.join("threads");
-    let built = project
-        .start_built_in_in(
-            &folder,
-            fresh_thread(),
-            "built".to_owned(),
-            scripted(),
-            Some("main".to_owned()),
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        )
-        .expect("session starts");
-    let ordinary = begin(&project, "ordinary");
+    assert_eq!(ordinary.id(), given);
     assert!(built.built_in_in(&folder).unwrap());
     assert!(!ordinary.built_in_in(&folder).unwrap());
     stop(service);
 }
 
 #[test]
-fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
-    let _listing = super::LISTING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let project = project_at(&host, &fixture.repo());
-    let blocked = fixture.0.join("blocked");
-    std::fs::write(&blocked, "a file, not a folder").unwrap();
-    let failed = project.start_built_in_in(
-        &blocked,
-        fresh_thread(),
-        "built".to_owned(),
-        scripted(),
-        None,
-        None,
-        BridgePermissions::FullAccess,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
-    assert!(failed.is_err());
-    assert!(host.threads().unwrap().is_empty());
-    stop(service);
-}
-
-#[test]
-fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
+fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_as_typed_back() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let root = fixture.repo().to_string_lossy().into_owned();
     let blocked = fixture.0.join("blocked");
     std::fs::write(&blocked, "a file, not a folder").unwrap();
-    let failed = host.agent_start_in(
-        &blocked,
-        root.clone(),
-        scripted(),
-        BridgePermissions::FullAccess,
-        "hello".to_owned(),
-        None,
-    );
-    assert!(failed.is_err());
-    assert!(host.agents().unwrap().is_empty());
-    host.agent_start_in(
-        &fixture.0.join("threads"),
-        root,
-        scripted(),
-        BridgePermissions::FullAccess,
-        "hello".to_owned(),
-        None,
-    )
-    .unwrap();
-    assert_eq!(host.agents().unwrap().len(), 1);
-    stop(service);
-}
-
-#[test]
-fn an_agent_rename_typed_back_from_its_screen_keeps_hidden_characters() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let root = fixture.repo().to_string_lossy().into_owned();
-    let created = host
-        .agent_start_in(
-            &fixture.0.join("threads"),
-            root,
+    let start = |folder: &Path| {
+        host.agent_start_in(
+            folder,
+            root.clone(),
             scripted(),
             BridgePermissions::FullAccess,
             "hello".to_owned(),
             None,
         )
-        .unwrap();
+    };
+    assert!(start(&blocked).is_err());
+    assert!(host.agents().unwrap().is_empty());
+    let created = start(&fixture.0.join("threads")).unwrap();
+    assert_eq!(host.agents().unwrap().len(), 1);
     let renamed = host
         .agent_update(
             created.name,
