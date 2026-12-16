@@ -76,21 +76,24 @@ void main() {
     expect(onTablePage(find.text('💰')), findsNothing);
   });
 
-  testWidgets('Delete Table… asks nothing when input came while the Table was '
-      'read', (tester) async {
+  testWidgets('Delete Table… opens at once and fills when the rows answer', (
+    tester,
+  ) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table actions')));
     kit.fake.deferred = [];
     kit.fake.deferredKinds = {BridgeQueryKind.rows};
-    await tap(tester, find.text('Delete Table…'));
-    kit.workspace.personInput();
+    await tester.tap(find.text('Delete Table…'));
+    await tester.pump();
+    expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
+    expect(find.textContaining('go with it'), findsNothing);
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
     }
     await tester.pumpAndSettle();
-    expect(find.text('Delete the Table “Expenses”?'), findsNothing);
+    expect(find.textContaining('go with it'), findsOneWidget);
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {

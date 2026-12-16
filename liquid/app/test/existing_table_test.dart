@@ -84,24 +84,26 @@ void main() {
     );
   });
 
-  testWidgets('a Table picked from / takes no caret when input came while '
-      'its Views were read', (tester) async {
+  testWidgets('a Table picked from / opens Add a View at once, and the View '
+      'it adds takes the caret', (tester) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
     kit.fake.deferred = [];
     kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
-    kit.workspace.personInput();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('Add a View of “Expenses”'), findsOneWidget);
     kit.fake.deferred!.single.complete();
     await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expect(kit.applied(BridgeMutationKind.addTableView), hasLength(1));
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Section');
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
   });
 
-  testWidgets('a Table with Views picked from / opens no Add a View dialog '
-      'when input came while those Views were read', (tester) async {
+  testWidgets('a Table with Views picked from / lists those Views when they '
+      'answer', (tester) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
     final expenses = kit.fake.tables.single.id;
@@ -118,14 +120,16 @@ void main() {
     kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
-    kit.workspace.personInput();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('Or copy the tabs of'), findsNothing);
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
     }
     await tester.pumpAndSettle();
-    expect(find.text('Add a View of “Expenses”'), findsNothing);
+    expect(find.text('Or copy the tabs of'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.enter);
     expect(kit.applied(BridgeMutationKind.addTableView), hasLength(2));
   });
 

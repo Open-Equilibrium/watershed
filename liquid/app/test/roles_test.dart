@@ -58,8 +58,9 @@ void main() {
     expect(kit.applied(BridgeMutationKind.removeRole), hasLength(1));
   });
 
-  testWidgets('Protect… asks nothing when input came while the Roles were '
-      'read', (tester) async {
+  testWidgets('Protect… opens at once and lists the Roles when they answer', (
+    tester,
+  ) async {
     final kit = PageKit();
     final table = await showBudget(tester, kit);
     kit.workspace.openTable(table);
@@ -67,14 +68,16 @@ void main() {
     await tap(tester, find.byKey(const Key('table actions')));
     kit.fake.deferred = [];
     kit.fake.deferredKinds = {BridgeQueryKind.allows};
-    await tap(tester, find.text('Protect…'));
-    kit.workspace.personInput();
+    await tester.tap(find.text('Protect…'));
+    await tester.pump();
+    expect(find.text('Protect “Expenses”?'), findsOneWidget);
+    expect(find.byKey(const Key('keep $canEdit')), findsNothing);
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
     }
     await tester.pumpAndSettle();
-    expect(find.text('Protect “Expenses”?'), findsNothing);
+    expect(find.byKey(const Key('keep $canEdit')), findsOneWidget);
   });
 
   testWidgets('a Table is protected for the Roles chosen for it and shows a '

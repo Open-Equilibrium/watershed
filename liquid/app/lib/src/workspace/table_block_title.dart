@@ -21,42 +21,44 @@ extension _TableBlockTitle on _TableBlockState {
 
   void _openTable() => _state.openTable(_block);
 
-  Future<void> _deleteView() async {
-    final BridgeAnswer shown;
-    try {
-      shown = await _state.read(
-        query(BridgeQueryKind.tableViews, block: _block, limit: 2),
-      );
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    if (!mounted) return;
-    final remove = mutation(
-      BridgeMutationKind.removeView,
-      page: _page,
-      view: widget.view.id,
+  Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
+    final shown = await _state.read(
+      query(BridgeQueryKind.tableViews, block: _block, limit: 2),
     );
     if (shown.count > 1) {
-      unawaited(_write(remove));
-      return;
+      return (isLast: false, dependents: const <BridgeDependent>[]);
     }
-    final List<BridgeDependent> dependents;
-    try {
-      dependents = (await _state.read(
-        query(BridgeQueryKind.tableDependents, block: _block),
-      )).dependents;
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    if (!mounted) return;
+    final dependents = await _state.read(
+      query(BridgeQueryKind.tableDependents, block: _block),
+    );
+    return (isLast: true, dependents: dependents.dependents);
+  }
+
+  Future<void> _deleteView() async {
+    final view = widget.view.title.isEmpty ? untitled : widget.view.title;
     final chosen = await showDialog<LastView>(
       context: context,
-      builder: (_) => LastViewDialog(
-        name: _database?.name ?? '',
-        rows: _rows.allRows ?? _rows.count ?? 0,
-        dependents: dependents,
+      builder: (_) => LoadedDialog(
+        state: _state,
+        title: 'Delete the View “$view”?',
+        load: _lastView(),
+        builder: (context, last) => !last.isLast
+            ? ActionDialog(
+                title: 'Delete the View “$view”?',
+                cancelled: false,
+                actions: [
+                  DangerButton(
+                    label: 'Delete View',
+                    onPressed: () => Navigator.of(context).pop(LastView.view),
+                  ),
+                ],
+                children: const [],
+              )
+            : LastViewDialog(
+                name: _database?.name ?? '',
+                rows: _rows.allRows ?? _rows.count ?? 0,
+                dependents: last.dependents,
+              ),
       ),
     );
     if (!mounted || chosen == null) return;
@@ -64,7 +66,11 @@ extension _TableBlockTitle on _TableBlockState {
       _write(
         chosen == LastView.table
             ? mutation(BridgeMutationKind.deleteTable, block: _block)
-            : remove,
+            : mutation(
+                BridgeMutationKind.removeView,
+                page: _page,
+                view: widget.view.id,
+              ),
       ),
     );
   }
