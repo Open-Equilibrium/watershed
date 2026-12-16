@@ -226,6 +226,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await state.open('thread-2', root: acmeRoot);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.tap(find.text('Submit message'));
       expect(
         project.session.calls.where((call) => call.startsWith('send ')),

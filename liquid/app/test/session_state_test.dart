@@ -201,6 +201,53 @@ void main() {
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
+    test(
+      'a question cancelled while its thread reads the title leaves the open '
+      'thread and its draft as they were',
+      () async {
+        await open();
+        final title = Completer<void>();
+        project.session.gates['title'] = title;
+        var asking = true;
+        final asked = state.askAgent(
+          HostAgent(
+            address: null,
+            agent: agentOf('news-bot', thread: 'thread-2'),
+          ),
+          'Summarize the feeds.',
+          () => asking,
+        );
+        await pumpEventQueue();
+        asking = false;
+        title.complete();
+
+        expect(await asked, isFalse);
+        await pumpEventQueue();
+        expect(state.threadId.value, 'thread-1');
+        expect(state.composerDrafts.composer.text, isEmpty);
+      },
+    );
+
+    test('a thread whose title cannot be read reports the error and leaves the '
+        'open thread as it was', () async {
+      await open();
+      project.session.failures['title'] = StateError('the host is busy');
+      final asked = await state.askAgent(
+        HostAgent(
+          address: null,
+          agent: agentOf('news-bot', thread: 'thread-2'),
+        ),
+        'Summarize the feeds.',
+        () => true,
+      );
+
+      expect(asked, isFalse);
+      await pumpEventQueue();
+      expect(state.notice.value?.text, contains('the host is busy'));
+      expect(state.threadId.value, 'thread-1');
+      expect(state.composerDrafts.composer.text, isEmpty);
+    });
+
     test('a question that switched threads is not undone while the previous '
         'thread is still closing', () async {
       final previous = SlowCancel();

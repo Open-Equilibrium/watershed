@@ -122,6 +122,9 @@ extension SessionLifecycle on SessionState {
     }
     final String environment;
     final BridgeSubscription subscribed;
+    final String title;
+    final bool builtIn;
+    final BridgeModelChoice? chosen;
     try {
       environment = await host.environmentId();
       if (!current()) {
@@ -129,6 +132,9 @@ extension SessionLifecycle on SessionState {
         return false;
       }
       subscribed = await next.subscribe();
+      title = await next.title();
+      builtIn = await next.builtIn();
+      chosen = await next.model();
     } on Object catch (error) {
       next.close();
       notify(NoticeLevel.error, 'Could not open the thread: $error');
@@ -160,6 +166,9 @@ extension SessionLifecycle on SessionState {
         .visitedMs;
     _sessionLost = false;
     _updateSessionProblem();
+    sessionTitle.value = title;
+    sessionBuiltIn.value = builtIn;
+    if (chosen != null) model.value = chosen;
     final generation = ++_generation;
     try {
       _setGit(next.git());
@@ -174,15 +183,6 @@ extension SessionLifecycle on SessionState {
           }
         },
       );
-      final titleRead = ++_titleReads;
-      final title = await next.title();
-      if (generation != _generation) return false;
-      if (titleRead == _titleReads) sessionTitle.value = title;
-      sessionBuiltIn.value = await next.builtIn();
-      if (generation != _generation) return false;
-      final chosen = await next.model();
-      if (generation != _generation) return false;
-      if (chosen != null) model.value = chosen;
     } on Object catch (error) {
       if (generation == _generation) {
         _detach();
