@@ -118,6 +118,16 @@ const direct = <Site>[
     reason: 'picker row tap, synchronous pointer',
   ),
   (
+    file: 'lib/src/workspace/markdown_view.dart',
+    method: '_selectionChanged',
+    reason: 'cite toolbar for the text the person selects, synchronous',
+  ),
+  (
+    file: 'lib/src/workspace/markdown_view.dart',
+    method: 'build',
+    reason: 'Tab moves into the cite toolbar, synchronous key',
+  ),
+  (
     file: 'lib/src/workspace/block_handle.dart',
     method: '_sync',
     reason:

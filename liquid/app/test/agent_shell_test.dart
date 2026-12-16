@@ -736,6 +736,11 @@ void main() {
       'respond a1 decline',
     ]);
     expect(other.calls.where((call) => !call.startsWith('changes')), isEmpty);
+    expect(composerText(tester), isEmpty);
+
+    project.session = FakeSession(id: 'thread-1');
+    await state.open('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
     expect(composerText(tester), 'Use the other flag');
   });
 
@@ -791,7 +796,7 @@ void main() {
 
       declined.complete();
       await tester.pumpAndSettle();
-      project.session = origin;
+      project.session = FakeSession(id: 'thread-1');
       await state.open('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Use the other flag');
@@ -846,7 +851,7 @@ void main() {
 
     declined.complete();
     await tester.pumpAndSettle();
-    project.session = origin;
+    project.session = FakeSession(id: 'thread-1');
     await state.open('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Use the other flag');
