@@ -984,7 +984,7 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             turn,
             restore_files,
         } => to(thread.revert(turn, restore_files).await?),
-        ThreadCall::Fork(turn) => to(thread.fork(turn).await?),
+        ThreadCall::Fork { turn, thread: id } => to(thread.fork(turn, id).await?),
         ThreadCall::SetPermissions(permissions) => to(thread.set_permissions(permissions).await?),
         ThreadCall::SetModel(model) => to(thread.set_model(&model).await?),
         ThreadCall::SendQueuedNow(turn) => to(thread.send_queued_now(turn).await?),
