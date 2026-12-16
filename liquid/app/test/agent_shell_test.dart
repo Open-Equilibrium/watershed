@@ -239,6 +239,26 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('text typed into the start composer while a new thread attaches '
+      'moves into that thread’s draft', (tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+    final attaching = Completer<void>();
+    project.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await typeInComposer(tester, 'Hello agent');
+    await tap(tester, find.text('Submit message'));
+    await typeInComposer(tester, 'Follow up');
+
+    attaching.complete();
+    await tester.pumpAndSettle();
+    expect(state.threadId.value, 'thread-3');
+    expect(composerText(tester), 'Follow up');
+  });
+
   testWidgets('a queued message that starts while it is edited is sent as a '
       'new message', (tester) async {
     await show(

@@ -148,7 +148,7 @@ extension SessionActions on SessionState {
         if (switchRequest == _switchRequests) threadStarted.value = next.id;
         nextBuiltIn.value = false;
         unawaited(loadStart());
-        await _attach(
+        final attached = await _attach(
           next,
           switchRequest,
           host,
@@ -156,6 +156,7 @@ extension SessionActions on SessionState {
           target.root,
           () => true,
         );
+        if (attached) composerDrafts.carryFrom(startDraft);
       } finally {
         startingThread.value = false;
       }
