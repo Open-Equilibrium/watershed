@@ -250,7 +250,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
   Future<void> _conflict(BridgeEntry entry, BridgeReverted reverted) async {
     final page = entry.page;
     final later = reverted.laterAction;
-    final choice = await showDialog<String>(
+    final choice = await showDialog<({String action, Object? request})>(
       context: context,
       builder: (_) => ActionDialog(
         title: 'Revert “${entry.title}”?',
@@ -258,12 +258,14 @@ class _HistoryDialogState extends State<HistoryDialog> {
           if (page != null)
             PrimaryButton(
               label: 'Restore version…',
-              onPressed: () => Navigator.of(context).pop('restore'),
+              onPressed: () => Navigator.of(context)
+                  .pop((action: 'restore', request: _state.beginNavigation())),
             ),
           if (later != null)
             SecondaryButton(
               label: 'Show the later change',
-              onPressed: () => Navigator.of(context).pop('later'),
+              onPressed: () =>
+                  Navigator.of(context).pop((action: 'later', request: null)),
             ),
         ],
         children: [
@@ -280,14 +282,11 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ],
       ),
     );
-    if (!mounted) return;
-    if (choice == 'restore' && page != null) {
-      _state.pageHistory.value = (
-        page: page,
-        request: _state.beginNavigation(),
-      );
+    if (!mounted || choice == null) return;
+    if (choice.action == 'restore' && page != null) {
+      _state.pageHistory.value = (page: page, request: choice.request);
       widget.onClose();
-    } else if (choice == 'later') {
+    } else if (choice.action == 'later') {
       _choose(
         _entries.where((shown) => shown.actions.contains(later)).firstOrNull ??
             _chosen,
