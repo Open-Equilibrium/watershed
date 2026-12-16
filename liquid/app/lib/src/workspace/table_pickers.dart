@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chooser.dart';
+import 'loaded_dialog.dart';
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'table_tabs.dart';
@@ -26,18 +27,11 @@ Future<TableChoice?> pickTable(
   WorkspaceState state,
   BridgeLayout layout,
 ) async {
-  final choice = await _choose(context, state, newTable: true);
+  final choice = await pickTableChoice(context, state, newTable: true);
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
     return (table: null, tabs: const <BridgeTab>[]);
-  }
-  final shown = (await state.read(
-    query(BridgeQueryKind.tableViews, block: table.id),
-  )).shown;
-  if (!context.mounted) return null;
-  if (shown.isEmpty) {
-    return (table: table, tabs: [tabOfLayout(layout)]);
   }
   final pages = {
     for (final area in state.areas.value)
@@ -45,19 +39,27 @@ Future<TableChoice?> pickTable(
   };
   final offered = await showDialog<List<BridgeTab>>(
     context: context,
-    builder: (_) => _AddView(
-      table: table,
-      layout: layout,
-      views: [
-        for (final view in shown)
-          (
-            title: '${_named(pages[view.page] ?? '')} › ${_named(view.title)}',
-            detail: view.tabs.length == 1
-                ? '1 tab'
-                : '${view.tabs.length} tabs',
-            tabs: view.tabs,
-          ),
-      ],
+    builder: (_) => LoadedDialog(
+      state: state,
+      title: 'Add a View of “${_named(table.name)}”',
+      load: state
+          .read(query(BridgeQueryKind.tableViews, block: table.id))
+          .then((answer) => answer.shown),
+      builder: (_, shown) => _AddView(
+        table: table,
+        layout: layout,
+        views: [
+          for (final view in shown)
+            (
+              title:
+                  '${_named(pages[view.page] ?? '')} › ${_named(view.title)}',
+              detail: view.tabs.length == 1
+                  ? '1 tab'
+                  : '${view.tabs.length} tabs',
+              tabs: view.tabs,
+            ),
+        ],
+      ),
     ),
   );
   if (offered == null) return null;
@@ -68,14 +70,14 @@ Future<BridgeTable?> pickSourceTable(
   BuildContext context,
   WorkspaceState state,
   String current,
-) async => (await _choose(
+) async => (await pickTableChoice(
   context,
   state,
   newTable: false,
   current: current,
 ))?.item;
 
-Future<Choice<BridgeTable>?> _choose(
+Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
   WorkspaceState state, {
   required bool newTable,

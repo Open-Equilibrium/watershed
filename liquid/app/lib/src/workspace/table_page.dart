@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'loaded_dialog.dart';
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -153,34 +154,41 @@ class _TablePageState extends State<TablePage> {
     }
   }
 
-  Future<void> _delete() async {
-    final request = widget.state.beginNavigation();
-    final name = _table?.name ?? '';
-    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
-    final rows = (await widget.state.read(
+  Future<({int rows, List<BridgeDependent> dependents})> _counts() async => (
+    rows: (await widget.state.read(
       query(BridgeQueryKind.rows, block: widget.table, limit: 0),
-    )).count;
-    final dependents = (await widget.state.read(
+    )).count,
+    dependents: (await widget.state.read(
       query(BridgeQueryKind.tableDependents, block: widget.table),
-    )).dependents;
-    if (!mounted || !widget.state.navigationIsCurrent(request)) return;
+    )).dependents,
+  );
+
+  Future<void> _delete() async {
+    final title = 'Delete the Table “${_named(_table?.name ?? '')}”?';
+    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the Table “${_named(name)}”?',
-        action: 'Delete Table',
-        children: [
-          Text(
-            views == 0
-                ? 'Its ${rowCount(rows)} go with it.'
-                : 'Its ${rowCount(rows)} go with it, and so do its '
-                      '$views ${views == 1 ? 'View' : 'Views'} on '
-                      '${_list(pages.toList())}.',
-            style: DangerDialog.text(context),
-          ),
-          if (dependents.isNotEmpty) DependentsList(dependents),
-        ],
+      builder: (_) => LoadedDialog(
+        state: widget.state,
+        title: title,
+        load: _counts(),
+        builder: (_, counts) => DangerDialog(
+          title: title,
+          action: 'Delete Table',
+          children: [
+            Text(
+              views == 0
+                  ? 'Its ${rowCount(counts.rows)} go with it.'
+                  : 'Its ${rowCount(counts.rows)} go with it, and so do its '
+                        '$views ${views == 1 ? 'View' : 'Views'} on '
+                        '${_list(pages.toList())}.',
+              style: DangerDialog.text(context),
+            ),
+            if (counts.dependents.isNotEmpty)
+              DependentsList(counts.dependents),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;

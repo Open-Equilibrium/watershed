@@ -149,8 +149,9 @@ void main() {
     );
   });
 
-  testWidgets('a refused revert that ends after the person picked another '
-      'entry opens no conflict dialog', (tester) async {
+  testWidgets('a refused revert fills its dialog when the answer arrives', (
+    tester,
+  ) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.entries
@@ -166,14 +167,12 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
     await tap(tester, find.text('Revert…'));
-    await tap(tester, find.text('Revert'));
-    await tap(
-      tester,
-      inHistory(find.text('Changed a cell of “Expenses”')).first,
-    );
+    await tester.tap(find.text('Revert'));
+    await tester.pump();
+    expect(find.text('Show the later change'), findsNothing);
     kit.fake.revertGate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Show the later change'), findsNothing);
+    expect(find.text('Show the later change'), findsOneWidget);
   });
 
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '

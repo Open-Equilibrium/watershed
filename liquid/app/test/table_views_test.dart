@@ -28,19 +28,22 @@ void main() {
     await tap(tester, find.text('Delete View…'));
   }
 
-  testWidgets('the last View asks nothing when input came while the Table was '
-      'read', (tester) async {
+  testWidgets('Delete View… opens at once and asks about the last View when '
+      'the Table answers', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableDependents};
-    await deleteView(tester);
-    kit.workspace.personInput();
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tester.tap(find.text('Delete View…'));
+    await tester.pump();
+    expect(find.textContaining('Delete the View'), findsOneWidget);
+    expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
     }
     await tester.pumpAndSettle();
-    expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
+    expect(find.text('Delete the last View of “Expenses”?'), findsOneWidget);
   });
 
   List<BridgeView> viewsOf(String block) =>
