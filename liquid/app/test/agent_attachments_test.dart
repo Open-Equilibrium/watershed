@@ -56,7 +56,7 @@ void main() {
   group('composer attachments', () {
     test('removing a ready file discards its upload', () async {
       final model = attachments();
-      await model.add([file('notes.txt', 3)], 'host-a');
+      await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
       await pumpEventQueue();
       await model.remove(model.items.single.key);
       expect(discards, ['host-a att-1']);
@@ -68,7 +68,7 @@ void main() {
       () async {
         final model = attachments();
         uploadError = StateError('offline');
-        await model.add([file('notes.txt', 3)], 'host-a');
+        await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
         await pumpEventQueue();
         expect(model.failed, isTrue);
         expect(model.ready, isEmpty);
@@ -92,9 +92,10 @@ void main() {
       await File(path).writeAsBytes(Uint8List(3));
 
       drafts.moveTo(thread1);
-      final reading = drafts.attachments.add([
-        MediaSource.file('notes.txt', path, 3),
-      ], 'host-a');
+      final reading = drafts.attachments.add(
+        Future.value([MediaSource.file('notes.txt', path, 3)]),
+        'host-a',
+      );
       drafts.moveTo(thread2);
       await reading;
       await pumpEventQueue();
@@ -192,6 +193,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('notes.txt'), findsOneWidget);
       expect(state.composerDrafts.composer.text, 'Hello');
+    });
+
+    testWidgets('files picked for a thread stay with it when the picker '
+        'returns after the composer moved', (tester) async {
+      await show(tester);
+      final picked = Completer<List<MediaSource>>();
+      MediaPlatform.pickFiles = () => picked.future;
+      await tap(tester, find.byTooltip('Attach files'));
+
+      await state.open('thread-2', root: acmeRoot);
+      await tester.pumpAndSettle();
+      picked.complete([file('notes.txt', 3)]);
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsNothing);
+
+      await state.open('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt'), findsOneWidget);
     });
 
     testWidgets('a send through a composer that a thread switch has replaced '

@@ -264,14 +264,16 @@ class _ComposerState extends State<Composer> {
     return false;
   }
 
-  Future<void> _pasteFiles() async {
+  Future<void> _pasteFiles() => _addFiles(_clipboardFiles());
+
+  Future<List<MediaSource>> _clipboardFiles() async {
     final Pasted pasted;
     try {
       pasted = await readClipboard();
     } on Object {
-      return;
+      return const [];
     }
-    final sources = [
+    return [
       if (pasted.image case final image?)
         MediaSource.bytes('Pasted image.png', image),
       for (final path in pasted.files)
@@ -281,21 +283,22 @@ class _ComposerState extends State<Composer> {
           await MediaPlatform.fileSize(path),
         ),
     ];
-    await _addFiles(sources);
   }
 
-  Future<void> _pickFiles() async => _addFiles(await MediaPlatform.pickFiles());
+  Future<void> _pickFiles() => _addFiles(MediaPlatform.pickFiles());
 
   void _attachRequested() {
     final paths = widget.state.attachPaths.value;
     if (paths.isEmpty) return;
     widget.state.attachPaths.value = const [];
     unawaited(
-      Future.wait([
-        for (final path in paths)
-          MediaPlatform.fileSize(path)
-              .then((size) => MediaSource.file(_nameOf(path), path, size)),
-      ]).then(_addFiles),
+      _addFiles(
+        Future.wait([
+          for (final path in paths)
+            MediaPlatform.fileSize(path)
+                .then((size) => MediaSource.file(_nameOf(path), path, size)),
+        ]),
+      ),
     );
   }
 
@@ -310,20 +313,20 @@ class _ComposerState extends State<Composer> {
     return _attachments.canSend;
   }
 
-  Future<void> _dropped(DropDoneDetails details) async {
-    final sources = [
-      for (final item in details.files)
-        if (item is! DropItemDirectory)
-          MediaSource.file(
-            _nameOf(item.path),
-            item.path,
-            await MediaPlatform.fileSize(item.path),
-          ),
-    ];
-    await _addFiles(sources);
-  }
+  Future<void> _dropped(DropDoneDetails details) =>
+      _addFiles(_droppedFiles(details));
 
-  Future<void> _addFiles(List<MediaSource> sources) async {
+  Future<List<MediaSource>> _droppedFiles(DropDoneDetails details) async => [
+    for (final item in details.files)
+      if (item is! DropItemDirectory)
+        MediaSource.file(
+          _nameOf(item.path),
+          item.path,
+          await MediaPlatform.fileSize(item.path),
+        ),
+  ];
+
+  Future<void> _addFiles(Future<List<MediaSource>> sources) async {
     final refused = await _attachments.add(
       sources,
       widget.state.composerAddress,

@@ -107,14 +107,17 @@ class ComposerAttachments extends ChangeNotifier {
   bool elsewhere(String? address) =>
       _items.any((item) => item.address != address);
 
-  Future<List<String>> add(List<MediaSource> sources, String? address) {
+  Future<List<String>> add(Future<List<MediaSource>> sources, String? address) {
     _adding++;
     return _add(sources, address).whenComplete(() => _adding--);
   }
 
-  Future<List<String>> _add(List<MediaSource> sources, String? address) async {
+  Future<List<String>> _add(
+    Future<List<MediaSource>> sources,
+    String? address,
+  ) async {
     final refused = <String>[];
-    for (final source in sources) {
+    for (final source in await sources) {
       final mimeType = _mimeTypeOf(source.name);
       final kind = _imageTypes.contains(mimeType)
           ? BridgeAttachmentKind.image
