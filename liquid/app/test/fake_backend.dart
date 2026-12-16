@@ -249,8 +249,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   @override
-  Future<void> rename(String root, String id, {required String title}) async =>
-      calls.add('rename $id $title');
+  Future<void> rename(String root, String id, {required String title}) async {
+    await hook('rename');
+    calls.add('rename $id $title');
+  }
 
   @override
   Future<void> archive(String root, String id, {required bool archived}) async {
