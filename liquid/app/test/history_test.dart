@@ -175,6 +175,76 @@ void main() {
     expect(find.text('Show the later change'), findsOneWidget);
   });
 
+  testWidgets('a revert dismissed while it loads still completes', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries.add(
+      entry('a1', 'Edited text on “Budget”', page: kit.page),
+    );
+    kit.fake.revertGate = Completer<void>();
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+    await tap(tester, find.text('Revert…'));
+    await tester.tap(find.text('Revert'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Revert “Edited text on “Budget””?'), findsNothing);
+    kit.fake.entries.insert(
+      0,
+      entry('r1', 'Reverted “Edited text on “Budget””', page: kit.page),
+    );
+    kit.fake.revertGate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.fake.reverted, [
+      ['a1'],
+    ]);
+    expect(notices, isEmpty);
+    expect(
+      inHistory(find.text('Reverted “Edited text on “Budget””')),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('a refused revert dismissed while it loads reports its conflict '
+      'in the status bar', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries
+      ..add(entry('a2', 'Changed a cell of “Expenses”', page: kit.page))
+      ..add(entry('a1', 'Edited text on “Budget”', page: kit.page));
+    kit.fake.revertOutcome = const BridgeReverted(
+      conflict: true,
+      purged: false,
+      laterAction: 'a2',
+      laterTitle: 'Changed a cell of “Expenses”',
+    );
+    kit.fake.revertGate = Completer<void>();
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
+    await tap(tester, find.text('Revert…'));
+    await tester.tap(find.text('Revert'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    kit.fake.revertGate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.fake.reverted, [
+      ['a1'],
+    ]);
+    expect(find.text('Show the later change'), findsNothing);
+    expect(notices, [
+      'It cannot be reverted cleanly: “Changed a cell of “Expenses”” changed '
+          'it later. History can restore a version of the Page.',
+    ]);
+  });
+
   testWidgets(
     'a revert that goes through adds its undo and closes the dialog',
     (tester) async {

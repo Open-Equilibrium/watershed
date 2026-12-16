@@ -423,6 +423,12 @@ class WorkspaceState {
     if (reverted.purged) {
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.conflict && explain) {
+      reportConflict(reverted);
+    }
+    return reverted;
+  }
+
+  void reportConflict(BridgeReverted reverted) =>
       report(switch (reverted.laterTitle) {
         final title? =>
           'It cannot be reverted cleanly: “$title” changed it later. '
@@ -431,9 +437,6 @@ class WorkspaceState {
           'It cannot be reverted cleanly: a later change touched the same '
               'thing. History can restore a version of the Page.',
       });
-    }
-    return reverted;
-  }
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 

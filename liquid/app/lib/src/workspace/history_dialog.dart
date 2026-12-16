@@ -188,14 +188,18 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final changes = _chosen == entry ? _changes : const <BridgeObjectChange>[];
     final outcome = await showDialog<_Reverting>(
       context: context,
-      builder: (_) =>
-          _RevertDialog(state: _state, entry: entry, changes: changes),
+      builder: (_) => _RevertDialog(
+        state: _state,
+        entry: entry,
+        changes: changes,
+        onDone: () {
+          if (mounted) unawaited(_read(fresh: true));
+        },
+      ),
     );
     if (!mounted || outcome == null) return;
     final page = entry.page;
-    if (outcome.action == 'done') {
-      await _read(fresh: true);
-    } else if (outcome.action == 'restore' && page != null) {
+    if (outcome.action == 'restore' && page != null) {
       _state.pageHistory.value = (page: page, request: null);
       widget.onClose();
     } else if (outcome.action == 'later') {
@@ -759,11 +763,13 @@ class _RevertDialog extends StatefulWidget {
     required this.state,
     required this.entry,
     required this.changes,
+    required this.onDone,
   });
 
   final WorkspaceState state;
   final BridgeEntry entry;
   final List<BridgeObjectChange> changes;
+  final VoidCallback onDone;
 
   @override
   State<_RevertDialog> createState() => _RevertDialogState();
@@ -782,11 +788,13 @@ class _RevertDialogState extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
-        if (!mounted) return;
-        if (reverted == null) {
+        if (reverted != null && !reverted.conflict) widget.onDone();
+        if (!mounted) {
+          if (reverted case final refused? when refused.conflict) {
+            widget.state.reportConflict(refused);
+          }
+        } else if (reverted == null || !reverted.conflict) {
           Navigator.of(context).pop();
-        } else if (!reverted.conflict) {
-          Navigator.of(context).pop((action: 'done', later: null));
         }
       }),
     );
