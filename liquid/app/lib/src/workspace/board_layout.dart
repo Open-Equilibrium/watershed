@@ -55,6 +55,7 @@ class _BoardLayoutState extends State<BoardLayout> {
   int _reads = 0;
   String? _open;
   Object? _openRequest;
+  ({String row, Object request})? _added;
   final _popover = Object();
 
   @override
@@ -108,9 +109,29 @@ class _BoardLayoutState extends State<BoardLayout> {
                 .toList(),
           ),
       ];
-      if (mounted && read == _reads) setState(() => _columns = columns);
+      if (mounted && read == _reads) {
+        setState(() {
+          _columns = columns;
+          _showAdded();
+        });
+      }
     } on Object {
       return;
+    }
+  }
+
+  void _showAdded() {
+    final added = _added;
+    if (added == null ||
+        !(_columns ?? const <_Column>[]).any(
+          (column) => column.rows.any((row) => row.id == added.row),
+        )) {
+      return;
+    }
+    _added = null;
+    if (widget.data.isCurrent(added.request)) {
+      _open = added.row;
+      _openRequest = added.request;
     }
   }
 
@@ -168,10 +189,10 @@ class _BoardLayoutState extends State<BoardLayout> {
     final request = widget.data.beginRequest();
     try {
       final row = await widget.data.addRow(cells);
-      if (mounted && widget.data.isCurrent(request)) {
+      if (mounted && row != null) {
         setState(() {
-          _open = row;
-          _openRequest = request;
+          _added = (row: row, request: request);
+          _showAdded();
         });
       }
     } on Object {

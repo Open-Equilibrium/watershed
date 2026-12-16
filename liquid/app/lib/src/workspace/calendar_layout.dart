@@ -69,6 +69,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   int _reads = 0;
   String? _open;
   Object? _openRequest;
+  ({String row, Object request})? _added;
   final _popover = Object();
   String? _listed;
   String? _hovered;
@@ -154,11 +155,26 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         _undated = undated.rows;
         _undatedCount = undated.count;
         _dated = (shown: dated.rows.length, count: dated.count);
+        _showAdded();
       });
     } on Object {
       return;
     }
   }
+
+  void _showAdded() {
+    final added = _added;
+    if (added == null || !_shows(added.row)) return;
+    _added = null;
+    if (widget.data.isCurrent(added.request)) {
+      _open = added.row;
+      _openRequest = added.request;
+    }
+  }
+
+  bool _shows(String id) =>
+      _undated.any((row) => row.id == id) ||
+      _days.values.any((rows) => rows.any((row) => row.id == id));
 
   void _write(Future<Object?> write) =>
       unawaited(write.then((_) {}, onError: (Object _) {}));
@@ -186,10 +202,10 @@ class _CalendarLayoutState extends State<CalendarLayout> {
               when field != widget.date!.id)
             field: shown,
       });
-      if (mounted && widget.data.isCurrent(request)) {
+      if (mounted && row != null) {
         setState(() {
-          _open = row;
-          _openRequest = request;
+          _added = (row: row, request: request);
+          _showAdded();
         });
       }
     } on Object {
