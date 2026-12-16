@@ -107,7 +107,7 @@ Each topic's canonical home; other files link there.
 | Flow configuration authority | [PROTOCOL.md](PROTOCOL.md#local-run-storage-and-m11-conversation-trees) |
 | Portable continuation | [Flow Agent V-Spec](docs/concept/V-Spec_FlowAgent.html#accepted-target) |
 | Harness governance | [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) |
-| Harness configurations | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#config) |
+| Harness configurations | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#config); editing in Liquid (Capabilities): [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#permissions) |
 | Meta-Harness service, its API and `meta` | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |
 | Installing Meta-Harness | [meta-harness/README.md](meta-harness/README.md#install) |
 | Remote access, pairing and host links | commands: [meta-harness/README.md](meta-harness/README.md#remote-access-and-host-links); mechanism: [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |

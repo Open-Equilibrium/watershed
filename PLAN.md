@@ -89,7 +89,8 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
-- Liquid edits each agent's memory, and sends every configuration change to all linked hosts (ADR-0358).
+- Thread groups: once a thread works in a Git project, group its threads under the project, show issues and branches there and offer developer tools only in that context; a designer works it out first.
+- Capabilities (ADR-0360) replaces Settings › Agents, with each agent's memory, parameters, secret requests through T3 Code and every change sent to all linked hosts (ADR-0358).
 
 #### M3a — Local Workspace foundation
 
