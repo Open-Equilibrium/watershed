@@ -1,0 +1,446 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _scanned = ['lib/src/workspace'];
+
+const _writeSinks = {
+  'open.value',
+  'caret',
+  'caret.value',
+  'focusBoard.value',
+  'fullBoard.value',
+};
+
+const _readSinks = {'open.value', 'currentPage.value'};
+
+const _controllerProperties = {'selection', 'text', 'value'};
+
+const _controllerNameEndings = ['controller', 'text', 'name'];
+
+const _callSinks = {
+  'requestFocus',
+  'unfocus',
+  'focusAfterWait',
+  'land',
+  'writeText',
+  'showDialog',
+  'showMenu',
+  'showGeneralDialog',
+  'showModalBottomSheet',
+};
+
+const _modalCalls = {
+  'showDialog',
+  'showMenu',
+  'showGeneralDialog',
+  'showModalBottomSheet',
+  'getDirectoryPath',
+  'openFile',
+  'openFiles',
+  'getSaveLocation',
+};
+
+const _closureHelpers = {'then', 'whenComplete', 'catchError'};
+
+String? _ownerName(Expression? expression) => switch (expression) {
+  SimpleIdentifier(:final name) => name,
+  PrefixedIdentifier(:final identifier) => identifier.name,
+  PropertyAccess(:final propertyName) => propertyName.name,
+  _ => null,
+};
+
+String? _joined(String? owner, String member) =>
+    owner == null ? null : '$owner.$member';
+
+String? _qualifiedName(Expression expression) => switch (expression) {
+  SimpleIdentifier(:final name) => name,
+  PrefixedIdentifier(:final prefix, :final identifier) => _joined(
+    _ownerName(prefix),
+    identifier.name,
+  ),
+  PropertyAccess(:final target, :final propertyName) => _joined(
+    _ownerName(target),
+    propertyName.name,
+  ),
+  _ => null,
+};
+
+bool _isControllerWrite(Expression expression) {
+  final (owner, member) = switch (expression) {
+    PrefixedIdentifier(:final prefix, :final identifier) => (
+      _ownerName(prefix),
+      identifier.name,
+    ),
+    PropertyAccess(:final target, :final propertyName) => (
+      _ownerName(target),
+      propertyName.name,
+    ),
+    _ => (null, ''),
+  };
+  final lower = owner?.toLowerCase();
+  return lower != null &&
+      _controllerProperties.contains(member) &&
+      _controllerNameEndings.any(lower.endsWith);
+}
+
+bool _isNavigator(Expression? target) =>
+    target != null && target.toSource().toLowerCase().contains('navigator');
+
+bool _isOverlayOf(Expression? target) =>
+    target != null && target.toSource().startsWith('Overlay.of(');
+
+bool _isCallSink(MethodInvocation call) {
+  final name = call.methodName.name;
+  return _callSinks.contains(name) ||
+      (name == 'push' && _isNavigator(call.target)) ||
+      (name == 'insert' && _isOverlayOf(call.target));
+}
+
+bool _isModal(Expression expression) {
+  if (expression is! MethodInvocation) return false;
+  final name = expression.methodName.name;
+  return _modalCalls.contains(name) ||
+      name.startsWith('pick') ||
+      (name == 'push' && _isNavigator(expression.target));
+}
+
+bool _isAsyncHelper(MethodInvocation call) {
+  final name = call.methodName.name;
+  final target = call.target?.toSource();
+  return _closureHelpers.contains(name) ||
+      (name == 'delayed' && target == 'Future') ||
+      (name == 'periodic' && target == 'Timer') ||
+      (target == null && (name == 'Timer' || name == 'scheduleMicrotask'));
+}
+
+bool _isTaintedClosure(FunctionBody body, _Scope? outer) {
+  final closure = body.parent;
+  if (closure is! FunctionExpression) return false;
+  var argument = closure.parent;
+  if (argument is NamedArgument) argument = argument.parent;
+  final call = argument is ArgumentList ? argument.parent : null;
+  if (call is! MethodInvocation) return false;
+  if (call.methodName.name == 'addPostFrameCallback') {
+    return outer?.covers(call) ?? false;
+  }
+  return _isAsyncHelper(call);
+}
+
+typedef _Taint = ({int from, int anchor});
+
+final class _Scope {
+  const _Scope({required this.external, required this.taint});
+
+  final bool external;
+  final _Taint? taint;
+
+  bool covers(AstNode node) {
+    final taint = this.taint;
+    if (external) return true;
+    if (taint == null) return false;
+    return node.end > taint.from ||
+        (node.end == taint.from && node.offset <= taint.anchor);
+  }
+}
+
+final class _TaintScan extends RecursiveAstVisitor<void> {
+  _TaintScan(this._root);
+
+  final FunctionBody _root;
+  final _points = <({AstNode anchor, int from})>[];
+  final _loops = <AstNode>[];
+
+  _Taint? get firstTaint {
+    final starts = [
+      for (final point in _points)
+        (from: point.from, anchor: point.anchor.offset),
+      for (final loop in _loops)
+        if (_points.any(
+          (point) =>
+              loop.offset <= point.anchor.offset &&
+              point.anchor.end <= loop.end,
+        ))
+          (from: loop.offset, anchor: loop.offset),
+    ];
+    if (starts.isEmpty) return null;
+    return starts.reduce((a, b) => a.from <= b.from ? a : b);
+  }
+
+  @override
+  void visitBlockFunctionBody(BlockFunctionBody node) {
+    if (identical(node, _root)) super.visitBlockFunctionBody(node);
+  }
+
+  @override
+  void visitExpressionFunctionBody(ExpressionFunctionBody node) {
+    if (identical(node, _root)) super.visitExpressionFunctionBody(node);
+  }
+
+  @override
+  void visitAwaitExpression(AwaitExpression node) {
+    if (!_isModal(node.expression)) {
+      _points.add((anchor: node, from: node.end));
+    }
+    super.visitAwaitExpression(node);
+  }
+
+  @override
+  void visitForStatement(ForStatement node) {
+    if (node.awaitKeyword == null) {
+      _loops.add(node);
+    } else {
+      _points.add((anchor: node, from: node.body.offset));
+    }
+    super.visitForStatement(node);
+  }
+
+  @override
+  void visitWhileStatement(WhileStatement node) {
+    _loops.add(node);
+    super.visitWhileStatement(node);
+  }
+
+  @override
+  void visitDoStatement(DoStatement node) {
+    _loops.add(node);
+    super.visitDoStatement(node);
+  }
+}
+
+final class _Detector extends RecursiveAstVisitor<void> {
+  _Detector(this._result);
+
+  final ParseStringResult _result;
+  final _scopes = <_Scope>[];
+  final hits = <({int line, String sink})>[];
+
+  void _report(AstNode node, String sink) {
+    if (_scopes.isNotEmpty && _scopes.last.covers(node)) {
+      final line = _result.lineInfo.getLocation(node.offset).lineNumber;
+      hits.add((line: line, sink: sink));
+    }
+  }
+
+  void _enter(FunctionBody body) {
+    final outer = _scopes.isEmpty ? null : _scopes.last;
+    final scan = _TaintScan(body);
+    body.accept(scan);
+    _scopes.add(
+      _Scope(external: _isTaintedClosure(body, outer), taint: scan.firstTaint),
+    );
+  }
+
+  @override
+  void visitBlockFunctionBody(BlockFunctionBody node) {
+    _enter(node);
+    super.visitBlockFunctionBody(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitExpressionFunctionBody(ExpressionFunctionBody node) {
+    _enter(node);
+    super.visitExpressionFunctionBody(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    final target = node.leftHandSide;
+    final name = _qualifiedName(target);
+    if (name != null &&
+        (_writeSinks.contains(name) || _isControllerWrite(target))) {
+      _report(node, 'write $name');
+    }
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    _readSink(node);
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitPropertyAccess(PropertyAccess node) {
+    _readSink(node);
+    super.visitPropertyAccess(node);
+  }
+
+  void _readSink(Expression node) {
+    final name = _qualifiedName(node);
+    final parent = node.parent;
+    final written =
+        parent is AssignmentExpression && identical(parent.leftHandSide, node);
+    if (!written && name != null && _readSinks.contains(name)) {
+      _report(node, 'read $name');
+    }
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_isCallSink(node)) _report(node, 'call ${node.methodName.name}');
+    super.visitMethodInvocation(node);
+  }
+}
+
+List<({int line, String sink})> _flagged(String source, String path) {
+  final result = parseString(content: source, path: path);
+  final detector = _Detector(result);
+  result.unit.accept(detector);
+  return detector.hits;
+}
+
+void main() {
+  test('no open page, caret, focus or draft write or read follows an await in workspace code', () {
+    final found = <({String path, int line, String sink})>[];
+    for (final dir in _scanned) {
+      final files = Directory(dir)
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'))
+          .toList();
+      expect(files, isNotEmpty, reason: '$dir has no Dart files');
+      for (final file in files) {
+        for (final hit in _flagged(file.readAsStringSync(), file.path)) {
+          found.add((path: file.path, line: hit.line, sink: hit.sink));
+        }
+      }
+    }
+    found.sort(
+      (a, b) => a.path == b.path ? a.line - b.line : a.path.compareTo(b.path),
+    );
+    final lines = [
+      for (final hit in found) '${hit.path}:${hit.line} ${hit.sink}',
+    ];
+    expect(lines, isEmpty, reason: lines.join('\n'));
+  });
+
+  group('grammar', () {
+    List<String> flagged(String source) => [
+      for (final hit in _flagged(source, 'fixture.dart'))
+        '${hit.line} ${hit.sink}',
+    ];
+
+    test('a write after an await is flagged', () {
+      expect(
+        flagged('Future<void> f() async { await load(); open.value = page; }'),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write before the first await is not flagged', () {
+      expect(
+        flagged('Future<void> f() async { open.value = page; await load(); }'),
+        isEmpty,
+      );
+    });
+
+    test('a write in a then closure is flagged', () {
+      expect(flagged('void f() { load().then((_) { open.value = page; }); }'), [
+        '1 write open.value',
+      ]);
+    });
+
+    test('a post-frame callback registered before an await is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { '
+          'WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); '
+          'await load(); }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a post-frame callback registered after an await is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { await load(); '
+          'WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write after an await of a modal is not flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { '
+          'await showDialog<void>(context: c, builder: (_) => w); '
+          'open.value = page; }',
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a closure after an await that is no async helper is its own body',
+      () {
+        expect(
+          flagged(
+            'Future<void> f() async { await load(); '
+            'items.forEach((item) { open.value = item; }); }',
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test('an await inside such a closure starts its own taint', () {
+      expect(
+        flagged(
+          'Future<void> f() async { await load(); '
+          'items.forEach((item) async { await save(item); open.value = item; }); }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a loop with an await taints its earlier statements', () {
+      expect(
+        flagged(
+          'Future<void> f() async { '
+          'for (final x in xs) { open.value = x; await g(x); } }',
+        ),
+        ['1 write open.value'],
+      );
+    });
+
+    test('a write whose value awaits is flagged', () {
+      expect(flagged('Future<void> f() async { open.value = await load(); }'), [
+        '1 write open.value',
+      ]);
+    });
+
+    test('a read after an await is flagged', () {
+      expect(
+        flagged('Future<void> f() async { await load(); print(open.value); }'),
+        ['1 read open.value'],
+      );
+    });
+
+    test('a controller text write after an await is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { await load(); _nameController.text = t; }',
+        ),
+        ['1 write _nameController.text'],
+      );
+    });
+
+    test('a focus call after an await is flagged', () {
+      expect(
+        flagged(
+          'Future<void> f() async { await load(); focus.requestFocus(); }',
+        ),
+        ['1 call requestFocus'],
+      );
+    });
+  });
+}
