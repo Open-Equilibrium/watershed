@@ -26,7 +26,7 @@ void main() {
     host.session.current = snapshotOf(transcript: [reply(1, text)]);
     final session = SessionState(host);
     await session.loadStart();
-    await session.open('thread-1', root: acmeRoot);
+    await session.openThread('thread-1', root: acmeRoot);
     await kit.show(
       tester,
       const [],

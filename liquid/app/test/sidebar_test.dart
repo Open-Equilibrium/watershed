@@ -84,7 +84,7 @@ void main() {
       AgentShell(state: state),
       size: const Size(1200, 800),
     );
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
 
     await chord(tester, LogicalKeyboardKey.keyP, shift: true);
@@ -196,7 +196,7 @@ void main() {
       AgentShell(state: state),
       size: const Size(1200, 800),
     );
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('session-thread-1')),

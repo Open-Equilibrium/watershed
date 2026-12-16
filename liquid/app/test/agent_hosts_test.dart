@@ -134,7 +134,7 @@ void main() {
       FakeHost(),
     );
     final state = SessionState(FakeAgentHost());
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       AgentShell(state: state, shortcuts: shortcuts, agentHosts: hosts),
@@ -306,7 +306,7 @@ void main() {
       ..hostName = 'Studio mini'
       ..agentList = [agentOf('news-bot', named: false, thread: 'studio')];
     await state.addHost(remote, studio);
-    await state.open('local', root: acmeRoot);
+    await state.openThread('local', root: acmeRoot);
     await pumpSessions(tester, state);
     expectOne(find.text('New agent'));
 
@@ -364,7 +364,7 @@ void main() {
       ..threadList = [threadOf('studio', title: 'Studio session')];
     final state = SessionState(FakeAgentHost());
     await state.addHost(remote, studio);
-    await state.open('studio', address: remote, root: acmeRoot);
+    await state.openThread('studio', address: remote, root: acmeRoot);
     await pumpSessions(tester, state);
 
     session.fail('the host is down');

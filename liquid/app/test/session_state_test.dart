@@ -87,7 +87,7 @@ void main() {
 
   Future<void> open([BridgeSnapshot? snapshot]) async {
     if (snapshot != null) session.current = snapshot;
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpEventQueue();
   }
 
@@ -95,7 +95,7 @@ void main() {
 
   Future<void> switchTo(FakeSession next) async {
     project.session = next;
-    await state.open(next.id, root: acmeRoot);
+    await state.openThread(next.id, root: acmeRoot);
     await pumpEventQueue();
   }
 
@@ -114,7 +114,7 @@ void main() {
         'environment is read', () async {
       final read = Completer<void>();
       project.gates['environmentId'] = read;
-      unawaited(state.open('thread-1', root: acmeRoot));
+      unawaited(state.openThread('thread-1', root: acmeRoot));
       await pumpEventQueue();
       await state.removeHost(null);
 
@@ -137,7 +137,7 @@ void main() {
         throwsA(isA<StateError>()),
       );
       expect(project.calls, isNot(contains('open thread-2')));
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await pumpEventQueue();
       expect(state.composerDrafts.composer.text, isEmpty);
     });
@@ -157,7 +157,7 @@ void main() {
       await pumpEventQueue();
       project.hold = null;
       project.session = FakeSession(id: 'thread-3');
-      await state.open('thread-3', root: acmeRoot);
+      await state.openThread('thread-3', root: acmeRoot);
       read.complete();
       expect(await asked, isFalse);
       await pumpEventQueue();
@@ -173,7 +173,7 @@ void main() {
       unawaited(state.renameSession('Renamed'));
       await pumpEventQueue();
       project.session = FakeSession(id: 'thread-2')..sessionTitle = 'Ops';
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await pumpEventQueue();
       renaming.complete();
       await pumpEventQueue();
@@ -329,7 +329,7 @@ void main() {
     test('a thread whose events cannot be subscribed reports the error and is '
         'not left open', () async {
       project.session = UnreadableEvents(id: 'thread-2');
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await pumpEventQueue();
 
       expect(state.notice.value?.text, contains('the stream is closed'));
@@ -694,7 +694,7 @@ void main() {
       project
         ..environment = 'other-env'
         ..session = FakeSession(id: 'studio-thread');
-      await state.open('studio-thread', root: acmeRoot);
+      await state.openThread('studio-thread', root: acmeRoot);
       await pumpEventQueue();
       final studioSession = FakeSession(id: 'studio-thread');
       final studio = FakeAgentHost(session: studioSession)
@@ -754,7 +754,7 @@ void main() {
       await open();
       state.annotate(annotation(), send: false);
       await state.delete('thread-1', worktree: false, root: acmeRoot);
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await pumpEventQueue();
       expect(state.annotations.value, isEmpty);
     });

@@ -83,7 +83,7 @@ void main() {
         ),
       ),
     );
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
   }
 

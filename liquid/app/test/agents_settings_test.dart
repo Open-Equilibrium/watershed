@@ -73,7 +73,7 @@ void main() {
       FakeHost(),
     );
     final state = SessionState(FakeAgentHost());
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       AgentShell(state: state, shortcuts: shortcuts, centralConfig: config),

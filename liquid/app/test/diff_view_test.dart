@@ -35,7 +35,7 @@ void main() {
       ..changes = changes
       ..patches = patches;
     final state = SessionState(project);
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       AgentShell(state: state, parseDiff: parse, diffSettings: diffSettings),

@@ -79,7 +79,7 @@ void main() {
       ..isBuiltIn = builtIn
       ..scriptList = scripts;
     state = SessionState(project);
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       AgentShell(
@@ -256,7 +256,7 @@ void main() {
     await tap(tester, find.text('Submit message'));
 
     project.session = FakeSession(id: 'thread-1');
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     await typeInComposer(tester, 'Follow up');
     await tap(tester, find.text('Submit message'));
@@ -727,7 +727,7 @@ void main() {
 
     final other = FakeSession(id: 'thread-2');
     project.session = other;
-    await state.open('thread-2', root: acmeRoot);
+    await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     declined.complete();
     await tester.pumpAndSettle();
@@ -739,7 +739,7 @@ void main() {
     expect(composerText(tester), isEmpty);
 
     project.session = FakeSession(id: 'thread-1');
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Use the other flag');
   });
@@ -790,14 +790,14 @@ void main() {
             ]),
           ],
         );
-      await state.open('thread-2', root: acmeRoot);
+      await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
       expectOne(find.text('Which scope?'));
 
       declined.complete();
       await tester.pumpAndSettle();
       project.session = FakeSession(id: 'thread-1');
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Use the other flag');
       expectOne(find.text('notes.txt'));
@@ -845,14 +845,14 @@ void main() {
         ],
       );
     project.session = other;
-    await state.open('thread-2', root: acmeRoot);
+    await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expectOne(find.text('Which scope?'));
 
     declined.complete();
     await tester.pumpAndSettle();
     project.session = FakeSession(id: 'thread-1');
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Use the other flag');
   });
@@ -1661,13 +1661,13 @@ void main() {
 
     await state.archive('thread-2', root: acmeRoot, archived: false);
     project.session = FakeSession(id: 'thread-2');
-    await state.open('thread-2', root: acmeRoot);
+    await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     await browseTo(tester, 'example.com');
     final third = engines.last;
     expect(third, isNot(same(second)));
     project.session = first;
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
 
     await state.archive('thread-2', root: acmeRoot, archived: true);
@@ -2540,7 +2540,7 @@ void main() {
     await tester.pumpAndSettle();
     state.threadStarted.value = 'thread-3';
     project.session = FakeSession(id: 'thread-3');
-    await state.open('thread-3', root: acmeRoot);
+    await state.openThread('thread-3', root: acmeRoot);
     await tester.pumpAndSettle();
     expectOne(find.text('Make this larger.'));
   });

@@ -33,7 +33,7 @@ extension SessionHandoff on SessionState {
       );
       return;
     }
-    await open(threadId, address: found.address, root: root);
+    await openThread(threadId, address: found.address, root: root);
   }
 
   HostThread? get handoffListing {

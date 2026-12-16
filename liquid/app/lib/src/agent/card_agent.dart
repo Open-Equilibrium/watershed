@@ -263,7 +263,7 @@ class _Earlier extends StatelessWidget {
         id;
     return MenuButton<String>(
       onSelected: (id) => unawaited(
-        state.open(id, address: hosted.address, root: hosted.agent.root),
+        state.openThread(id, address: hosted.address, root: hosted.agent.root),
       ),
       entries: (choose) => [
         for (final id in earlier)

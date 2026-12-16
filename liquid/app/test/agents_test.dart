@@ -114,7 +114,7 @@ void main() {
       ..chosen = choiceOf('gpt-6.1');
     final state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    if (open != null) await state.open(open, root: acmeRoot);
+    if (open != null) await state.openThread(open, root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
     return state;
   }
@@ -202,7 +202,7 @@ void main() {
       tester,
       threads: [threadOf('thread-2', title: 'Ops')],
     );
-    await state.open('thread-2', root: acmeRoot);
+    await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(find.text('Read the feeds.'));
 
@@ -562,11 +562,11 @@ void main() {
       );
       await typeInComposer(tester, 'Local draft.');
       await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
-      await state.open('thread-1', address: 'remote', root: acmeRoot);
+      await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), isEmpty);
 
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Local draft.');
     },
@@ -584,7 +584,7 @@ void main() {
       final remote = FakeAgentHost()
         ..failures['environmentId'] = 'the host is offline';
       await expectLater(state.addHost('remote', remote), throwsA(anything));
-      await state.open('thread-1', address: 'remote', root: acmeRoot);
+      await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(state.threadId.value, isNull);
       expect(state.notice.value?.text, contains('Could not open the thread:'));
@@ -604,10 +604,10 @@ void main() {
     await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
     final opening = Completer<void>();
     project.hold = opening;
-    unawaited(state.open('thread-1', root: acmeRoot));
+    unawaited(state.openThread('thread-1', root: acmeRoot));
     await tester.pumpAndSettle();
     expect(project.calls, contains('open thread-1'));
-    await state.open('thread-2', address: 'remote', root: acmeRoot);
+    await state.openThread('thread-2', address: 'remote', root: acmeRoot);
     await tester.pumpAndSettle();
     opening.complete();
     await tester.pumpAndSettle();
@@ -623,7 +623,7 @@ void main() {
     expect(composerText(tester), isEmpty);
 
     project.openError = null;
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Start fresh.');
   });
@@ -1166,7 +1166,7 @@ void main() {
       await typeInComposer(tester, '@Avalon');
       expectOne(find.byType(MentionMenu));
 
-      await state.open('thread-3', root: acmeRoot);
+      await state.openThread('thread-3', root: acmeRoot);
       await tester.pumpAndSettle();
       expectNone(find.byType(MentionMenu));
       expect(composerText(tester), isEmpty);
@@ -1188,7 +1188,7 @@ void main() {
       ]
       ..gates['searchEntries'] = release;
     await typeInComposer(tester, '@md');
-    await state.open('thread-3', root: acmeRoot);
+    await state.openThread('thread-3', root: acmeRoot);
     await tester.pumpAndSettle();
     git.pathList = [
       BridgePathEntry(path: 'new.md', directory: false, ignored: false),

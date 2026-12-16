@@ -329,7 +329,7 @@ extension SessionActions on SessionState {
     try {
       final id = await session!.fork(turn);
       if (generation != _generation) return;
-      await open(id, address: address, root: root!);
+      await openThread(id, address: address, root: root!);
       unawaited(loadStart());
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Failed to fork this response. $error');
@@ -462,7 +462,7 @@ extension SessionActions on SessionState {
         _session?.id == id &&
         _sessionAddress == address &&
         _sessionRoot != moved.root) {
-      await open(id, address: address, root: moved.root);
+      await openThread(id, address: address, root: moved.root);
     }
     return true;
   }
@@ -558,7 +558,7 @@ extension SessionActions on SessionState {
     }
     final root = _sessionRoot;
     if (target != null && generation == _generation && root != null) {
-      await open(target, address: _sessionAddress, root: root);
+      await openThread(target, address: _sessionAddress, root: root);
     }
   }
 

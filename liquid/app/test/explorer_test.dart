@@ -23,7 +23,7 @@ void main() {
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
       await session.loadStart();
-      await session.open('thread-1', root: acmeRoot);
+      await session.openThread('thread-1', root: acmeRoot);
     }
     await kit.show(tester, const [], fresh: true, session: session);
   }
