@@ -159,6 +159,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Source** — An external or shared resource addressable from a Workspace, such as a local file or folder that Liquid reads but never writes. Sources appear beside Pages in the Explorer and use the same open/navigation flow, but are not authored Pages internally (ADR-0235, ADR-0324).
 - **Explorer** — Liquid's primary Workspace navigation surface, listing Pages and Sources as peer entries.
 - **Rail** — The column left of the sidebar that switches between Inbox, Pages and Chats (ADR-0241).
+- **Liquid Serif** — The bold serif of Liquid's Page titles and section headings: a renamed Latin, Greek and Cyrillic subset of Gentium Book ([notice](THIRD_PARTY_NOTICES.md#liquid-serif)); other scripts use the platform's serif.
 - **Page template** — A reusable starting composition of Blocks, Views, Connections and Automations for one use case, saved from Arrange mode; it creates an ordinary Page, asking by default for the Chats it shows (ADR-0241).
 - **PowerBar** — Liquid's command and creation surface for finding Workspace objects and agent threads, adding Blocks and invoking permitted actions. Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` is kept for people (ADR-0236).
 - **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The PowerBar's `/` lists the same.
