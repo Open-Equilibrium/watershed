@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liquid: rail icons</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* The colour behind a selected icon's cut-out details; from the approved look (liquid-look.html) until its slice moves it into tokens.css */
+.theme-dark{--knock:#1a1c1f}.theme-light{--knock:#f9f5eb}
+body{background:var(--ws-card);color:var(--ws-text);font:14px/21px var(--ws-font-ui)}
+main{max-width:728px;margin:0 auto;padding:24px 16px 48px;box-sizing:border-box}
+h1{font-size:24px;line-height:30px;margin:0 0 8px}
+h2{font-size:18px;line-height:24px;margin:36px 0 6px}
+p{margin:0 0 10px;color:var(--ws-text-muted)}
+.note{font-size:12px;line-height:17px;color:var(--ws-text-faint)}
+/* Tumbled icons, as in the approved look */
+.i{width:20px;height:20px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.bd{fill:currentColor;fill-opacity:var(--icon-fill,.16);stroke:none}
+.bdo{fill:currentColor;fill-opacity:var(--icon-solid,0);stroke:none}.kn{stroke:var(--icon-knock,currentColor)}.kf{fill:var(--icon-knock,currentColor)}
+.solid{--icon-fill:1;--icon-solid:1;--icon-knock:var(--ws-chrome);color:var(--ws-text)}
+/* Rail item: rest, hover (round fill), selected (solid ink glyph on the soft pool, bold label) */
+.ri{position:relative;isolation:isolate;width:58px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;font-size:12px;line-height:16px;color:var(--ws-text-muted);white-space:nowrap}
+.ri .ib{width:42px;height:30px;display:grid;place-items:center;border-radius:999px}
+.ri.h>.ib{background:var(--ws-hover)}
+.ri.on{color:var(--ws-text);font-weight:600;--icon-fill:1;--icon-solid:1;--icon-knock:var(--knock)}
+.ri.on.h{--icon-knock:var(--ws-hover)}
+.ri.on:before{content:"";position:absolute;left:50%;top:50%;width:84px;height:66px;margin:-33px 0 0 -42px;z-index:-1;background:radial-gradient(closest-side,var(--ws-pool),transparent);pointer-events:none}
+/* Candidate cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(336px,1fr));gap:12px}
+.card{border-radius:6px;box-shadow:0 0 0 1px var(--ws-border);padding:12px 12px 10px;background:var(--ws-card)}
+.card h3{font-size:15px;line-height:20px;margin:0}
+.card p{font-size:12.5px;line-height:18px;margin:2px 0 8px}
+.band{display:grid;grid-template-columns:repeat(3,60px) 48px 48px;gap:0 6px;align-items:center;justify-items:center;padding:12px 8px 10px;background:var(--ws-chrome);border-radius:6px;overflow:hidden;color:var(--ws-text-muted)}
+.band+.band{margin-top:6px}
+.band .cap{grid-row:1;font-size:10px;line-height:12px;color:var(--ws-text-faint);margin-bottom:8px;font-weight:400}
+.x2{width:40px;height:40px;background-image:linear-gradient(var(--ws-border) .5px,transparent .5px),linear-gradient(90deg,var(--ws-border) .5px,transparent .5px);background-size:calc(40px / 12) calc(40px / 12)}
+.x2 .i{width:40px;height:40px}
+/* Rail strips */
+.strips{display:flex;gap:6px;padding:10px 8px;border-radius:6px;background:var(--ws-chrome);overflow:hidden}
+.strips+.strips{margin-top:8px}
+.strip{display:flex;flex-direction:column;align-items:center}
+.rail{width:68px;height:372px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 0 8px;box-sizing:border-box}
+.rail .logo{width:26px;height:26px;margin:0 0 14px}
+.rail .sp{flex:1}
+.me{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ws-hover);color:var(--ws-text);font-size:12px;font-weight:600;margin-top:8px}
+.strip .tag{font-size:11px;color:var(--ws-text-faint);margin-top:4px}
+/* Neighbour check */
+.nb{display:grid;grid-template-columns:96px 1fr;gap:10px 12px;align-items:center}
+.row{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:6px;background:var(--ws-chrome);color:var(--ws-text-muted);width:max-content}
+.row>*{width:26px;height:26px;display:grid;place-items:center}
+.row .first{box-shadow:0 0 0 1px var(--ws-border-strong);border-radius:4px}
+.row.sq{filter:blur(1.1px)}
+.wsav{width:20px;height:20px;display:grid;place-items:center;border-radius:6px;background:var(--ws-hover);color:var(--ws-text);font-size:11px;font-weight:600}
+.row.sq .wsav{background:var(--ws-text);color:var(--ws-chrome)}
+.nb .lab{font-size:13px;font-weight:600}
+.nb .v{grid-column:2;font-size:12.5px;line-height:18px;color:var(--ws-text-muted);margin:-4px 0 6px}
+.pair{display:flex;gap:8px;flex-wrap:wrap}
+.heads{display:flex;gap:6px;padding:0 8px;font-size:10px;color:var(--ws-text-faint)}
+.heads span{width:26px;text-align:center}
+ul.rec{margin:0;padding-left:18px;color:var(--ws-text-muted)}
+ul.rec li{margin:4px 0}
+ul.rec b{color:var(--ws-text)}
+</style></head>
+<body class="theme-dark">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- Approved Tumbled icons, copied from liquid-look.html -->
+<symbol id="inbox" viewBox="0 0 24 24"><path class="bd" d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path class="kn" d="M4 13.5h3.6c.6 0 1 .4 1.3.9a3.4 3.4 0 0 0 6.2 0c.3-.5.7-.9 1.3-.9H20"/></symbol>
+<symbol id="page" viewBox="0 0 24 24"><path class="bd" d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="kn" d="M13.5 3.8V7.6c0 .8.6 1.4 1.4 1.4h3.7M8.6 13h6.6M8.6 16.4h4.2"/></symbol>
+<symbol id="table" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3"/><rect x="4" y="5" width="16" height="14" rx="3"/><path class="kn" d="M4 10h16M10 10v9"/></symbol>
+<symbol id="chats" viewBox="0 0 24 24"><path class="bd" d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path class="kn" d="M8.8 11h.01M12 11h.01M15.2 11h.01" stroke-width="2.3"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path class="bdo" d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><path d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><circle class="bd kf" cx="12" cy="12" r="3.3"/><circle cx="12" cy="12" r="3.3"/></symbol>
+<symbol id="capabilities" viewBox="0 0 24 24"><path class="bd" d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path class="bd" d="M10.6 9.3H14v10.5a1.7 1.7 0 0 1-3.4 0Z"/><path d="M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3"/></symbol>
+<linearGradient id="lgN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1a3a"/><stop offset="1" stop-color="#050914"/></linearGradient>
+<linearGradient id="lgG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+<filter id="lgL" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+<clipPath id="lgT"><rect width="100" height="100" rx="23"/></clipPath>
+<symbol id="logo" viewBox="0 0 100 100"><g clip-path="url(#lgT)"><rect width="100" height="100" fill="url(#lgN)"/><circle cx="66" cy="34" r="24" fill="#22d3ee" opacity=".45" filter="url(#lgL)"/><circle cx="34" cy="70" r="24" fill="#8b5cf6" opacity=".5" filter="url(#lgL)"/></g><rect x="18" y="18" width="64" height="64" rx="18" fill="url(#lgG)" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/><path d="M40 30V66H62" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<!-- Overlaps: a shape behind another is cut by a 1.25-unit gap around the front shape (compiled vectors bake the cut into the path) -->
+<mask id="mk-sheets-f" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><rect x="3.5" y="9.5" width="11" height="10.5" rx="2.6" fill="#000" stroke="#000" stroke-width="4.25"/></mask>
+<mask id="mk-sheets-m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><rect x="6.5" y="6.5" width="11" height="10.5" rx="2.6" fill="#000" stroke="#000" stroke-width="4.25"/></mask>
+<mask id="mk-holder" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><rect x="3.5" y="12" width="17" height="8" rx="2.6" fill="#000" stroke="#000" stroke-width="4.25"/></mask>
+<mask id="mk-pair" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M6.5 3.5H12.5A3 3 0 0 1 15.5 6.5V10.5A3 3 0 0 1 12.5 13.5H8.6L5.1 16.1C4.4 16.6 3.5 16.1 3.5 15.3V6.5A3 3 0 0 1 6.5 3.5Z" fill="#000" stroke="#000" stroke-width="4.25" stroke-linejoin="round"/></mask>
+<mask id="mk-duo" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M9.9 3.5C13.58 3.5 16.3 5.82 16.3 8.94S13.58 14.38 9.9 14.38C9.26 14.38 8.62 14.3 7.98 14.14L5.26 15.66C4.78 15.9 4.3 15.5 4.46 15.02L5.02 12.94C4.14 11.98 3.5 10.54 3.5 8.94C3.5 5.82 6.22 3.5 9.9 3.5Z" fill="#000" stroke="#000" stroke-width="4.25" stroke-linejoin="round"/></mask>
+<mask id="mk-stack" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M10.3 7.3C14.21 7.3 17.1 9.77 17.1 13.08S14.21 18.86 10.3 18.86C9.62 18.86 8.94 18.78 8.26 18.61L5.37 20.22C4.86 20.48 4.35 20.05 4.52 19.54L5.12 17.33C4.18 16.31 3.5 14.78 3.5 13.08C3.5 9.77 6.39 7.3 10.3 7.3Z" fill="#000" stroke="#000" stroke-width="4.25" stroke-linejoin="round"/></mask>
+<!-- Library candidates -->
+<symbol id="lib-shelf" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="4.5" width="4.2" height="15" rx="1.4"/><rect class="bd" x="7.7" y="7.5" width="4" height="12" rx="1.4"/><rect class="bd" x="14.3" y="7" width="3.6" height="12.5" rx="1.4" transform="rotate(12 17.9 19.5)"/><rect x="3.5" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="7.7" y="7.5" width="4" height="12" rx="1.4"/><rect x="14.3" y="7" width="3.6" height="12.5" rx="1.4" transform="rotate(12 17.9 19.5)"/><path class="kn" d="M7.7 9.2v8.6"/></symbol>
+<symbol id="lib-stack" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="14.6" width="16.5" height="4.9" rx="1.6"/><rect class="bd" x="5.5" y="9.7" width="13.5" height="4.9" rx="1.6"/><rect class="bd" x="4.5" y="4.8" width="12" height="4.9" rx="1.6"/><rect x="3.5" y="14.6" width="16.5" height="4.9" rx="1.6"/><rect x="5.5" y="9.7" width="13.5" height="4.9" rx="1.6"/><rect x="4.5" y="4.8" width="12" height="4.9" rx="1.6"/><path class="kn" d="M7 14.6h10.5M7 9.7h8"/></symbol>
+<symbol id="lib-book" viewBox="0 0 24 24"><path class="bd" d="M12 6.8C10 5.2 7.6 4.5 5.3 4.6A1.8 1.8 0 0 0 3.5 6.4V15.8A1.8 1.8 0 0 0 5.3 17.6C7.6 17.6 9.9 18.2 12 19.5C14.1 18.2 16.4 17.6 18.7 17.6A1.8 1.8 0 0 0 20.5 15.8V6.4A1.8 1.8 0 0 0 18.7 4.6C16.4 4.5 14 5.2 12 6.8Z"/><path d="M12 6.8C10 5.2 7.6 4.5 5.3 4.6A1.8 1.8 0 0 0 3.5 6.4V15.8A1.8 1.8 0 0 0 5.3 17.6C7.6 17.6 9.9 18.2 12 19.5C14.1 18.2 16.4 17.6 18.7 17.6A1.8 1.8 0 0 0 20.5 15.8V6.4A1.8 1.8 0 0 0 18.7 4.6C16.4 4.5 14 5.2 12 6.8Z"/><path class="kn" d="M12 8.4v9.4"/></symbol>
+<symbol id="lib-sheets" viewBox="0 0 24 24"><g mask="url(#mk-sheets-m)"><rect class="bd" x="9.5" y="3.5" width="11" height="10.5" rx="2.6"/><rect x="9.5" y="3.5" width="11" height="10.5" rx="2.6"/></g><g mask="url(#mk-sheets-f)"><rect class="bd" x="6.5" y="6.5" width="11" height="10.5" rx="2.6"/><rect x="6.5" y="6.5" width="11" height="10.5" rx="2.6"/></g><rect class="bd" x="3.5" y="9.5" width="11" height="10.5" rx="2.6"/><rect x="3.5" y="9.5" width="11" height="10.5" rx="2.6"/></symbol>
+<symbol id="lib-drawers" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="4" width="17" height="16" rx="3"/><rect x="3.5" y="4" width="17" height="16" rx="3"/><path class="kn" d="M3.5 12h17M10 8h4M10 16h4"/></symbol>
+<symbol id="lib-holder" viewBox="0 0 24 24"><g mask="url(#mk-holder)"><rect class="bd" x="5.2" y="3.8" width="3.3" height="12" rx="1.3"/><rect x="5.2" y="3.8" width="3.3" height="12" rx="1.3"/><path class="bd" d="M13.3 6.2h2.6c.5 0 1 .2 1.3.5l.8.8c.3.3.5.8.5 1.3V15h-7V8a1.8 1.8 0 0 1 1.8-1.8Z"/><path d="M13.3 6.2h2.6c.5 0 1 .2 1.3.5l.8.8c.3.3.5.8.5 1.3V15h-7V8a1.8 1.8 0 0 1 1.8-1.8Z"/></g><rect class="bd" x="3.5" y="12" width="17" height="8" rx="2.6"/><rect x="3.5" y="12" width="17" height="8" rx="2.6"/></symbol>
+<!-- Messages candidates -->
+<symbol id="msg-pair" viewBox="0 0 24 24"><g mask="url(#mk-pair)"><path class="bd" d="M11.5 8H17.5A3 3 0 0 1 20.5 11V18.8C20.5 19.6 19.6 20.1 18.9 19.6L15.4 17H11.5A3 3 0 0 1 8.5 14V11A3 3 0 0 1 11.5 8Z"/><path d="M11.5 8H17.5A3 3 0 0 1 20.5 11V18.8C20.5 19.6 19.6 20.1 18.9 19.6L15.4 17H11.5A3 3 0 0 1 8.5 14V11A3 3 0 0 1 11.5 8Z"/></g><path class="bd" d="M6.5 3.5H12.5A3 3 0 0 1 15.5 6.5V10.5A3 3 0 0 1 12.5 13.5H8.6L5.1 16.1C4.4 16.6 3.5 16.1 3.5 15.3V6.5A3 3 0 0 1 6.5 3.5Z"/><path d="M6.5 3.5H12.5A3 3 0 0 1 15.5 6.5V10.5A3 3 0 0 1 12.5 13.5H8.6L5.1 16.1C4.4 16.6 3.5 16.1 3.5 15.3V6.5A3 3 0 0 1 6.5 3.5Z"/><path class="kn" d="M6.8 8.5h.01M9.5 8.5h.01M12.2 8.5h.01" stroke-width="2.1"/></symbol>
+<symbol id="msg-duo" viewBox="0 0 24 24"><g mask="url(#mk-duo)"><path class="bd" d="M15.06 9.76C11.93 9.76 9.62 11.73 9.62 14.38S11.93 19 15.06 19C15.6 19 16.15 18.94 16.69 18.8L19 20.09C19.41 20.3 19.82 19.96 19.68 19.55L19.21 17.78C19.96 16.96 20.5 15.74 20.5 14.38C20.5 11.73 18.19 9.76 15.06 9.76Z"/><path d="M15.06 9.76C11.93 9.76 9.62 11.73 9.62 14.38S11.93 19 15.06 19C15.6 19 16.15 18.94 16.69 18.8L19 20.09C19.41 20.3 19.82 19.96 19.68 19.55L19.21 17.78C19.96 16.96 20.5 15.74 20.5 14.38C20.5 11.73 18.19 9.76 15.06 9.76Z"/></g><path class="bd" d="M9.9 3.5C13.58 3.5 16.3 5.82 16.3 8.94S13.58 14.38 9.9 14.38C9.26 14.38 8.62 14.3 7.98 14.14L5.26 15.66C4.78 15.9 4.3 15.5 4.46 15.02L5.02 12.94C4.14 11.98 3.5 10.54 3.5 8.94C3.5 5.82 6.22 3.5 9.9 3.5Z"/><path d="M9.9 3.5C13.58 3.5 16.3 5.82 16.3 8.94S13.58 14.38 9.9 14.38C9.26 14.38 8.62 14.3 7.98 14.14L5.26 15.66C4.78 15.9 4.3 15.5 4.46 15.02L5.02 12.94C4.14 11.98 3.5 10.54 3.5 8.94C3.5 5.82 6.22 3.5 9.9 3.5Z"/><path class="kn" d="M7.34 8.94h.01M9.9 8.94h.01M12.46 8.94h.01" stroke-width="2"/></symbol>
+<symbol id="msg-stack" viewBox="0 0 24 24"><g mask="url(#mk-stack)"><g transform="translate(3.4 -3.4)"><path class="bd" d="M10.3 7.3C14.21 7.3 17.1 9.77 17.1 13.08S14.21 18.86 10.3 18.86C9.62 18.86 8.94 18.78 8.26 18.61L5.37 20.22C4.86 20.48 4.35 20.05 4.52 19.54L5.12 17.33C4.18 16.31 3.5 14.78 3.5 13.08C3.5 9.77 6.39 7.3 10.3 7.3Z"/><path d="M10.3 7.3C14.21 7.3 17.1 9.77 17.1 13.08S14.21 18.86 10.3 18.86C9.62 18.86 8.94 18.78 8.26 18.61L5.37 20.22C4.86 20.48 4.35 20.05 4.52 19.54L5.12 17.33C4.18 16.31 3.5 14.78 3.5 13.08C3.5 9.77 6.39 7.3 10.3 7.3Z"/></g></g><path class="bd" d="M10.3 7.3C14.21 7.3 17.1 9.77 17.1 13.08S14.21 18.86 10.3 18.86C9.62 18.86 8.94 18.78 8.26 18.61L5.37 20.22C4.86 20.48 4.35 20.05 4.52 19.54L5.12 17.33C4.18 16.31 3.5 14.78 3.5 13.08C3.5 9.77 6.39 7.3 10.3 7.3Z"/><path d="M10.3 7.3C14.21 7.3 17.1 9.77 17.1 13.08S14.21 18.86 10.3 18.86C9.62 18.86 8.94 18.78 8.26 18.61L5.37 20.22C4.86 20.48 4.35 20.05 4.52 19.54L5.12 17.33C4.18 16.31 3.5 14.78 3.5 13.08C3.5 9.77 6.39 7.3 10.3 7.3Z"/><path class="kn" d="M7.58 13.08h.01M10.3 13.08h.01M13.02 13.08h.01" stroke-width="2.1"/></symbol>
+</defs></svg>
+<main>
+<h1>Rail icons · Library and Messages</h1>
+<p>Not yet approved. The rail item Pages becomes <b>Library</b> (one explorer for Pages, Tables and Sources such as folders and Git repositories, later cloud files) and Chats becomes <b>Messages</b> (chats with people and agents, agent threads, later mail); Inbox stays for what needs handling (maintainer, 2026-12-16). Every candidate is drawn in the approved Tumbled style: 24-unit grid, 1.75 stroke with round ends, a 16 % body at rest, and when selected the solid ink glyph with its inner lines cut out, on the soft pool. Recommendations are in section 5.</p>
+
+<section><h2>1 · Library candidates</h2>
+<p class="note">Each card: dark above, light below; at rail size at rest, hovered (round fill) and selected (solid glyph, pool, bold label), then at 2× on a 2-unit grid at rest and solid.</p>
+<div class="cards" id="lib"></div></section>
+
+<section><h2>2 · Messages candidates</h2>
+<p class="note">All three keep the approved bubble's tail and three dots on the front bubble; the second bubble makes it more than one conversation.</p>
+<div class="cards" id="msg"></div></section>
+
+<section><h2>3 · In the rail</h2>
+<p class="note">The real order: logo, Inbox, Library, Messages; Capabilities (hammer) and Settings (gear) at the foot, then the avatar. Messages is drawn as M2 in every strip. Top: dark, Library selected. Bottom: light, Messages selected, so Library is seen at rest.</p>
+<div id="strips"></div></section>
+
+<section><h2>4 · Distinct from its neighbours</h2>
+<p class="note">Each Library candidate (framed) beside Inbox, Messages (M2), Capabilities, Settings, the Workspace switcher, and the Page and Table glyphs the Library lists. Left: at rest. Right: solid and blurred, a squint test of the silhouette.</p>
+<div class="heads" style="margin-left:108px"><span>Lib.</span><span>Inbox</span><span>Msg.</span><span>Caps</span><span>Sett.</span><span>Wsp.</span><span>Page</span><span>Table</span></div>
+<div class="nb" id="nb"></div></section>
+
+<section><h2>5 · Recommendation</h2>
+<ul class="rec">
+<li><b>A · Shelf — recommended for Library.</b> The sign people already read as “library” in music and reading apps; it names no content type, and its upright-with-a-lean outline is unlike every neighbour.</li>
+<li><b>B · Stack.</b> Reads as books up close, but at 20 px the three bars also read as layers or a database.</li>
+<li><b>C · Open book.</b> Clear and calm, but says “read” or “help and docs” more than “everything you keep”.</li>
+<li><b>D · Layers.</b> Neutral about content and the calmest; second choice, but two of its cards echo the common “copy” sign.</li>
+<li><b>E · Card catalog.</b> Says “filed away”, which leans to Archive (already a thread action), and its split box sits close to the Table glyph.</li>
+<li><b>F · Holder.</b> The best idea (different kinds in one place), but at 20 px book and sheet merge and the holder echoes the Inbox tray.</li>
+<li><b>M1 · Pair.</b> Clearly a conversation, but its squared bubbles break with the approved round bubble.</li>
+<li><b>M2 · Duo — recommended for Messages.</b> Keeps the approved bubble and adds a second voice with its own tail: people and agents talking, which also fits mail threads later.</li>
+<li><b>M3 · Stack.</b> Says “many threads”, but at 20 px the echo reads as a shadow.</li>
+</ul>
+<p class="note" style="margin-top:8px">Overlaps are cut with a 1.25-unit gap; compiled vectors bake the cut into the path, so the shipped icons stay plain paths like the rest of the set.</p></section>
+</main>
+<script>
+const LIB=[['lib-shelf','A · Shelf','Upright volumes, one leaning: the common library sign.'],['lib-stack','B · Stack','Volumes lying flat: a pile of collected material.'],['lib-book','C · Open book','One open volume: reading and reference.'],['lib-sheets','D · Layers','Three stacked cards with no content type: a collection of anything.'],['lib-drawers','E · Card catalog','A two-drawer catalog cabinet: filed and findable.'],['lib-holder','F · Holder','A book and a sheet standing in one holder: mixed kinds in one place.']];
+const MSG=[['msg-pair','M1 · Pair','Two squared bubbles, the back one answering from below.'],['msg-duo','M2 · Duo','The approved round bubble with a smaller reply behind it, its tail on the other side.'],['msg-stack','M3 · Stack','The approved bubble with an echo behind it: many threads.']];
+const I=id=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`;
+const RI=(id,label,st='')=>`<div class="ri${st?' '+st:''}"${/\bon\b/.test(st)?' aria-current="page"':''}><span class="ib">${I(id)}</span>${label}</div>`;
+const FOOT=(id,label)=>`<div class="ri" title="${label}"><span class="ib" role="img" aria-label="${label}">${I(id)}</span></div>`;
+const BAND=(th,id,label)=>`<div class="band ${th}"><span class="cap">Rest</span><span class="cap">Hover</span><span class="cap">Selected</span><span class="cap">2×</span><span class="cap">2× solid</span>${RI(id,label)}${RI(id,label,'h')}${RI(id,label,'on')}<span class="x2">${I(id)}</span><span class="x2 solid">${I(id)}</span></div>`;
+const CARD=([id,name,idea],label)=>`<div class="card"><h3>${name}</h3><p>${idea}</p>${BAND('theme-dark',id,label)}${BAND('theme-light',id,label)}</div>`;
+document.getElementById('lib').innerHTML=LIB.map(c=>CARD(c,'Library')).join('');
+document.getElementById('msg').innerHTML=MSG.map(c=>CARD(c,'Messages')).join('');
+const RAIL=(lib,sel)=>`<nav class="rail" aria-label="Rail"><svg class="logo" aria-label="Liquid"><use href="#logo"/></svg>${RI('inbox','Inbox')}${RI(lib,'Library',sel==='lib'?'on':'')}${RI('msg-duo','Messages',sel==='msg'?'on':'')}<span class="sp"></span>${FOOT('capabilities','Capabilities')}${FOOT('settings','Settings')}<span class="me">BW</span></nav>`;
+const STRIPS=(th,sel)=>`<div class="strips ${th}">${LIB.map(([id,name])=>`<div class="strip">${RAIL(id,sel)}<span class="tag">${name.split(' · ')[0]}</span></div>`).join('')}</div>`;
+document.getElementById('strips').innerHTML=STRIPS('theme-dark','lib')+STRIPS('theme-light','msg');
+const VERDICT={'lib-shelf':'Distinct: the only vertical, open silhouette; Inbox is a tray, the hammer a T, the switcher a lettered square.','lib-stack':'Distinct from the rail, but its stacked bars come close to a database or layers sign.','lib-book':'Distinct: the only wide, winged outline; no neighbour shares the centre spine.','lib-sheets':'Distinct from the rail; the stepped corner keeps it apart from Page and Table.','lib-drawers':'Close: the split box squints like Table and, filled, like the lettered switcher square.','lib-holder':'Close: the lower half is a tray, so it squints like Inbox.'};
+const NB=(lib,sq)=>`<div class="row${sq?' sq':''}">${[lib,'inbox','msg-duo','capabilities','settings','ws','page','table'].map((id,k)=>id==='ws'?`<span><span class="wsav">S</span></span>`:`<span class="${k?'':'first '}${sq?'solid':''}">${I(id)}</span>`).join('')}</div>`;
+document.getElementById('nb').innerHTML=LIB.map(([id,name])=>`<span class="lab">${name}</span><div class="pair">${NB(id,0)}${NB(id,1)}</div><div class="v">${VERDICT[id]}</div>`).join('');
+</script>
+</body></html>
