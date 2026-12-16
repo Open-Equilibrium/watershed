@@ -234,7 +234,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     if (!mounted) return;
     int? rowIndex(String id) => _rows.indexWhere((row) => row.id == id);
     _cells
-      ..relocate(rowIndex)
+      ..relocate(rowIndex, _cells.request)
       ..read(rowIndex);
     _rowHandles.read();
     _update(() {});

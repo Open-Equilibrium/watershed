@@ -455,12 +455,12 @@ class CellSelection extends ChangeNotifier {
     _fieldId = field < all.length ? all[field].id : null;
   }
 
-  void relocate(int? Function(String row) rowIndex) {
+  void relocate(int? Function(String row) rowIndex, Object? request) {
     final (row, _) = selected ?? (-1, -1);
     if (row < 0 || _relocating) return;
     _relocating = true;
     try {
-      _relocate(row, rowIndex);
+      _relocate(row, rowIndex, request);
     } finally {
       _relocating = false;
     }
@@ -468,7 +468,7 @@ class CellSelection extends ChangeNotifier {
 
   var _relocating = false;
 
-  void _relocate(int row, int? Function(String row) rowIndex) {
+  void _relocate(int row, int? Function(String row) rowIndex, Object? request) {
     _rowId ??= rowAt(row)?.id;
     final (rowId, fieldId) = (_rowId, _fieldId);
     if (rowId == null || fieldId == null) return;
@@ -480,7 +480,7 @@ class CellSelection extends ChangeNotifier {
       if (picking) {
         picking = false;
         error = null;
-        focusAfterWait(_request, cellsFocus);
+        focusAfterWait(request, cellsFocus);
       }
       _changed();
       return;
