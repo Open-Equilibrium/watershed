@@ -33,7 +33,12 @@ class _AgentsPaneState extends State<AgentsPane> {
   Future<void> _read() async {
     try {
       final config = await widget.config.read();
-      if (mounted) setState(() => _config = config);
+      if (mounted) {
+        setState(() {
+          _config = config;
+          _problem = null;
+        });
+      }
     } on Object catch (error) {
       if (mounted) {
         setState(

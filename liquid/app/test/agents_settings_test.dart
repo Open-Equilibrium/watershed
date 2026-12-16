@@ -18,32 +18,36 @@ class FakeCentralConfig implements CentralConfig {
   final calls = <String>[];
   String newsBot = 'Read the feeds.';
   Completer<void>? gate;
+  Object? readError;
 
   @override
-  Future<BridgeCentralConfig> read() async => BridgeCentralConfig(
-    instructions: [
-      BridgeConfigItem(name: 'news-bot', text: newsBot, liquid: false),
-    ],
-    skills: [
-      BridgeConfigItem(
-        name: 'weekly-review',
-        text: 'Summarize the week.',
-        liquid: false,
-      ),
-      BridgeConfigItem(
-        name: 'liquid-apps',
-        text: 'Build Liquid Apps.',
-        liquid: true,
-      ),
-    ],
-    mcpServers: [
-      BridgeConfigItem(
-        name: 'docs',
-        text: '{"url": "https://docs.example"}',
-        liquid: false,
-      ),
-    ],
-  );
+  Future<BridgeCentralConfig> read() async {
+    if (readError case final error?) throw error;
+    return BridgeCentralConfig(
+      instructions: [
+        BridgeConfigItem(name: 'news-bot', text: newsBot, liquid: false),
+      ],
+      skills: [
+        BridgeConfigItem(
+          name: 'weekly-review',
+          text: 'Summarize the week.',
+          liquid: false,
+        ),
+        BridgeConfigItem(
+          name: 'liquid-apps',
+          text: 'Build Liquid Apps.',
+          liquid: true,
+        ),
+      ],
+      mcpServers: [
+        BridgeConfigItem(
+          name: 'docs',
+          text: '{"url": "https://docs.example"}',
+          liquid: false,
+        ),
+      ],
+    );
+  }
 
   @override
   Future<bool> proposeInstruction(String name, String text, String base) async {
@@ -186,5 +190,24 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(config.calls, isEmpty);
     expectNone(find.byKey(const Key('config text')));
+  });
+
+  testWidgets('a refresh that reads again after a failed one clears the '
+      'error and keeps the list', (tester) async {
+    final config = FakeCentralConfig();
+    await openAgents(tester, config);
+    config.readError = StateError('the host is busy');
+    await tap(tester, find.text('news-bot'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Could not read this Mac'));
+    expectOne(find.text('news-bot'));
+
+    config.readError = null;
+    await tap(tester, find.text('news-bot'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('Could not read this Mac'));
+    expectOne(find.text('news-bot'));
   });
 }
