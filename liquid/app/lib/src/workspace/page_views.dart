@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/section.dart' show BridgeSectionEdit;
@@ -44,6 +45,44 @@ abstract interface class ParagraphTail {
 
 abstract interface class CaretRect {
   Rect? caretRect();
+}
+
+Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
+  if (_laidOutEditable(field) case final editable?) {
+    final local = _localCaret(editable, text);
+    return Rect.fromPoints(
+      editable.localToGlobal(local.topLeft),
+      editable.localToGlobal(local.bottomRight),
+    );
+  }
+  return null;
+}
+
+void revealEditableCaret(GlobalKey field, TextEditingController text) {
+  if (_laidOutEditable(field) case final editable?) {
+    editable.showOnScreen(rect: _localCaret(editable, text));
+  }
+}
+
+RenderEditable? _laidOutEditable(GlobalKey field) {
+  final editable = _renderEditable(field.currentContext?.findRenderObject());
+  return editable != null && editable.attached && editable.hasSize
+      ? editable
+      : null;
+}
+
+Rect _localCaret(RenderEditable editable, TextEditingController text) {
+  final at = text.selection.extentOffset.clamp(0, text.text.length);
+  return editable.getLocalRectForCaret(TextPosition(offset: at));
+}
+
+RenderEditable? _renderEditable(RenderObject? node) {
+  if (node is RenderEditable) return node;
+  RenderEditable? found;
+  node?.visitChildren((child) {
+    found ??= _renderEditable(child);
+  });
+  return found;
 }
 
 const keptViewWindows = 10;

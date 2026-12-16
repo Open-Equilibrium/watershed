@@ -214,4 +214,24 @@ void main() {
       expect(visible(), isTrue);
     },
   );
+
+  testWidgets('a later caret move onto a Math Block keeps its source open when '
+      'an earlier move onto it lays out after', (tester) async {
+    await math(tester, r'\frac{a}{b}');
+    final views = kit.workspace.currentPage.value!;
+    final view = views.at(0)!.id;
+    views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
+    views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
+    await tester.pumpAndSettle();
+    expect(source, findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: source, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+  });
 }

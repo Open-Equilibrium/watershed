@@ -3,7 +3,6 @@ import 'history_dialog.dart' show LiveFocusNode;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
@@ -47,6 +46,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   String get _page => widget.views.page;
   String get _block => widget.view.block;
   bool _editing = false;
+  Object? _opening;
 
   @override
   void initState() {
@@ -84,27 +84,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   }
 
   @override
-  Rect? caretRect() {
-    final editable = _editable(_source.currentContext?.findRenderObject());
-    if (editable == null || !editable.attached || !editable.hasSize) {
-      return null;
-    }
-    final at = _text.selection.extentOffset.clamp(0, _text.text.length);
-    final local = editable.getLocalRectForCaret(TextPosition(offset: at));
-    return Rect.fromPoints(
-      editable.localToGlobal(local.topLeft),
-      editable.localToGlobal(local.bottomRight),
-    );
-  }
-
-  static RenderEditable? _editable(RenderObject? node) {
-    if (node is RenderEditable) return node;
-    RenderEditable? found;
-    node?.visitChildren((child) {
-      found ??= _editable(child);
-    });
-    return found;
-  }
+  Rect? caretRect() => editableCaretRect(_source, _text);
 
   void _report(Object error) {
     if (mounted) _state.readFailed(error);
@@ -203,6 +183,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   void _open(int? offset, Object? request) {
     if (_stored == null) return;
     setState(() => _editing = true);
+    _opening = request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final focused = focusAfterWait(
@@ -213,7 +194,9 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
           offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
         ),
       );
-      if (!focused) setState(() => _editing = false);
+      if (!focused && identical(_opening, request)) {
+        setState(() => _editing = false);
+      }
     });
   }
 
