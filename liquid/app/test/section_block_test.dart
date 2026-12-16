@@ -386,6 +386,53 @@ void main() {
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
+  testWidgets('Save in the Edit link dialog opened from the hover card returns '
+      'focus to the Section', (tester) async {
+    await kit.show(tester, const [TextPart('Read the plan')]);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pump();
+    editorOf(tester, 0).focus.requestFocus();
+    editorOf(tester, 0).select((para: 0, offset: 9), (para: 0, offset: 13));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
+    kit.workspace.personInput();
+    await tester.tap(find.text('Add link').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('page-title')));
+    await tester.pump();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    final view = tester.state<ParagraphViewState>(
+      find.byType(ParagraphView).first,
+    );
+    final box = view.renderParagraph!;
+    final rect = box
+        .getBoxesForSelection(
+          TextSelection(
+            baseOffset: view.toRendered(11, true),
+            extentOffset: view.toRendered(12, true),
+          ),
+        )
+        .first
+        .toRect();
+    await mouse.moveTo(box.localToGlobal(rect.center));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev/2');
+    kit.workspace.personInput();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('link address')), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
   ) async {
