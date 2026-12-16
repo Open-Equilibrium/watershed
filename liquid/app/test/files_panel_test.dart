@@ -465,24 +465,6 @@ void main() {
     expect(find.text('later'), findsOneWidget);
   });
 
-  testWidgets('opening another file saves the edit at once', (tester) async {
-    final session = FakeSession()
-      ..files.addAll({'a.dart': 'a\n', 'b.dart': 'b\n'});
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('a.dart');
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('file editor')), 'edited\n');
-    files.open('b.dart');
-    await tester.pumpAndSettle();
-    final calls = session.calls;
-    expect(
-      calls.indexOf('write file a.dart'),
-      lessThan(calls.lastIndexOf('read file b.dart')),
-    );
-    expect(session.files['a.dart'], 'edited\n');
-  });
-
   testWidgets('every switch between edited files saves the edit first', (
     tester,
   ) async {
@@ -510,7 +492,8 @@ void main() {
   });
 
   testWidgets(
-    'a file changed on disk since it was read is shown again, not overwritten',
+    'a file changed on disk since it was read is shown again, not '
+    'overwritten, and an edit made after that saves to disk',
     (tester) async {
       final session = FakeSession()..files['a.dart'] = 'a\n';
       final errors = <String>[];
@@ -530,26 +513,12 @@ void main() {
         'a.dart changed on disk, so it shows the new version. Your last '
             'edits were not saved.',
       ]);
+      await tester.enterText(find.byKey(const Key('file editor')), 'again\n');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(session.files['a.dart'], 'again\n');
     },
   );
-
-  testWidgets('an edit made after the disk version is shown saves to disk', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['a.dart'] = 'a\n';
-    final files = FilesController();
-    await _pump(tester, session, files, onError: (_) {});
-    files.open('a.dart');
-    await tester.pumpAndSettle();
-    session.files['a.dart'] = 'agent\n';
-    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('file editor')), 'again\n');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    expect(session.files['a.dart'], 'again\n');
-  });
 
   testWidgets('a save queued behind a slow save is not taken for a change on '
       'disk', (tester) async {
