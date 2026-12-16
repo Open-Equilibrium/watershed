@@ -238,9 +238,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final request = _state.beginNavigation();
     final reverted = await _state.revertChanges(entry.actions, explain: false);
     if (!mounted || reverted == null) return;
-    if (reverted.conflict) {
+    if (reverted.conflict && requestIsCurrent(request)) {
       await _conflict(entry, reverted);
       return;
     }

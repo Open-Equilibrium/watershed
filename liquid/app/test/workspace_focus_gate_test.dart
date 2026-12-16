@@ -151,7 +151,7 @@ const direct = <Site>[
   (
     file: 'lib/src/workspace/history_dialog.dart',
     method: '_conflict',
-    reason: 'conflict dialog from a restore, synchronous',
+    reason: 'conflict dialog after a revert, guarded by its request in _revert',
   ),
   (
     file: 'lib/src/workspace/history_dialog.dart',

@@ -389,10 +389,12 @@ class FakeWorkspace implements LiquidWorkspace {
     conflict: false,
     purged: false,
   );
+  Completer<void>? revertGate;
 
   @override
   Future<BridgeReverted> revert({required List<String> actions}) async {
     reverted.add(actions);
+    await revertGate?.future;
     return revertOutcome;
   }
 
