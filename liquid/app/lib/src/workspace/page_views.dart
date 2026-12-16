@@ -346,10 +346,7 @@ class PageViews extends ChangeNotifier {
     return true;
   }
 
-  Object? _running;
   Caret? _seek;
-
-  bool get navigating => _running != null;
 
   Object beginRequest() => state.beginNavigation();
 
@@ -357,14 +354,9 @@ class PageViews extends ChangeNotifier {
       !_disposed && state.navigationIsCurrent(request);
 
   Future<void> _navigate(Future<void> Function(Object request) step) async {
-    final request = beginRequest();
-    _running = request;
     try {
-      await step(request);
-    } on Object catch (_) {
-    } finally {
-      if (identical(_running, request)) _running = null;
-    }
+      await step(beginRequest());
+    } on Object catch (_) {}
   }
 
   Future<void> land(Object request, Caret caret, {int? window}) async {

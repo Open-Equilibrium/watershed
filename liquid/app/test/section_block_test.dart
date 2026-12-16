@@ -287,6 +287,30 @@ void main() {
     expect((caret.center.dy - glyph.center.dy).abs(), lessThanOrEqualTo(1));
   });
 
+  testWidgets(
+    '↓ in the title moves into the first Section after a click cancelled an earlier ↓ from the title',
+    (tester) async {
+      await kit.show(tester, [
+        TablePart(expenses),
+        for (var table = 0; table < 119; table++) const TablePart([]),
+        const TextPart('Hello'),
+      ]);
+      await tester.tap(find.byKey(const Key('page-title')));
+      kit.fake.deferred = [];
+      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      await tester.tap(find.byKey(const Key('page-title')));
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      kit.fake.deferredKinds = {};
+      for (final release in [...kit.fake.deferred!]) {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Section');
+    },
+  );
+
   testWidgets('arrows leave a Section for the Block next to it', (
     tester,
   ) async {

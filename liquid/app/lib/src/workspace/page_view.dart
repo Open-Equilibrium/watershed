@@ -256,6 +256,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
   }
 
+  Future<void>? _leaving;
+
   void _titleChanged() {
     final title = _page?.title ?? '';
     if (_titleFocus.hasFocus && _title.composing) return;
@@ -276,13 +278,20 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey != LogicalKeyboardKey.arrowDown) {
       return KeyEventResult.ignored;
     }
-    if (_views.navigating) return KeyEventResult.handled;
+    if (_leaving != null && event.logicalKey == LogicalKeyboardKey.enter) {
+      return KeyEventResult.handled;
+    }
     if (_views.textFrom(0, 1) case final first?) {
       _views.moveCaret(Caret(first.id, 0));
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      unawaited(_views.caretAfter(-1, sectionFirst: true));
+      final leaving = _leaving = _views.caretAfter(-1, sectionFirst: true);
+      unawaited(
+        leaving.whenComplete(() {
+          if (identical(_leaving, leaving)) _leaving = null;
+        }),
+      );
     }
     return KeyEventResult.handled;
   }
