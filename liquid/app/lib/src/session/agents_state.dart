@@ -104,7 +104,7 @@ class AgentsState {
     _back = thread == null || root == null
         ? null
         : (thread: thread, address: _state.thread.address, root: root);
-    _state.newSession();
+    _state.newSession(agent: true);
     composing.value = true;
   }
 
@@ -130,6 +130,8 @@ class AgentsState {
     }
     final mode = draft.permissions.value;
     final project = draft.startRoot.value != null;
+    draft.newAgent = true;
+    draft.sessionTitle.value = 'New agent';
     composing.value = false;
     draft.starting.value = true;
     _creating = true;
@@ -172,7 +174,6 @@ class AgentsState {
       );
       return false;
     } on Object catch (error) {
-      if (identical(_state.thread, draft)) composing.value = true;
       _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
       return false;
     } finally {

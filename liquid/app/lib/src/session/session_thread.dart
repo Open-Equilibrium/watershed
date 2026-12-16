@@ -21,6 +21,7 @@ class ThreadSession {
   ThreadKey key;
   bool draft;
   bool startAttempted = false;
+  bool newAgent = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
   String? address;

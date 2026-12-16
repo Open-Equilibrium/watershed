@@ -179,6 +179,7 @@ class _ChatViewState extends State<ChatView> {
         listenable: Listenable.merge([
           state.thread.items,
           state.thread.readingChat,
+          state.thread.starting,
           state.thread.request,
           state.thread.requests,
           state.agents.mentions,
@@ -203,8 +204,11 @@ class _ChatViewState extends State<ChatView> {
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
-            return state.thread.session != null &&
-                    state.thread.readingChat.value
+            final loading = state.thread.newAgent
+                ? state.thread.starting.value
+                : state.thread.session != null &&
+                      state.thread.readingChat.value;
+            return loading
                 ? const Padding(
                     padding: EdgeInsets.only(top: WsMetrics.space5),
                     child: Align(

@@ -305,7 +305,8 @@ extension ThreadActions on ThreadSession {
         );
         return true;
       }
-      if (_state.agents.composing.value) {
+      if (starting.value) return false;
+      if (_state.agents.composing.value || newAgent) {
         final refusal = _state._agentRefusal(
           attachments,
           reviewComments,
@@ -317,7 +318,6 @@ extension ThreadActions on ThreadSession {
         }
         return await _state.agents.start(text);
       }
-      if (starting.value) return false;
       final chosen = model.value;
       if (chosen == null) {
         _state.notify(NoticeLevel.error, 'No model is available.');
