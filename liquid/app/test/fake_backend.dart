@@ -90,6 +90,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
+  Completer<void>? onlyGate;
   Object? openError;
   Completer<void>? hold;
   Object? onlyInWorktreeError;
@@ -193,6 +194,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<bool> onlySessionInWorktree(String root, String id) async {
+    await onlyGate?.future;
     if (onlyInWorktreeError case final error?) throw error;
     return onlyInWorktree;
   }

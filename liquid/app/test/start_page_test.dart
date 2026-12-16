@@ -79,11 +79,6 @@ void main() {
   Future<void> openMenu(WidgetTester tester, String title) =>
       tap(tester, find.text(title), buttons: kSecondaryButton);
 
-  Future<void> deleteFixLogin(WidgetTester tester) async {
-    await openMenu(tester, 'Fix login');
-    await tap(tester, find.text('Delete…'));
-  }
-
   testWidgets('a new worktree starts from the branch picked', (tester) async {
     await show(tester);
     await tap(tester, find.text('From main'));
@@ -229,14 +224,20 @@ void main() {
     expect(project.calls, isNot(contains('archive thread-3 true')));
   });
 
-  testWidgets('confirming deletes the worktree with its only thread', (
-    tester,
-  ) async {
+  testWidgets('delete opens at once and offers the worktree once the host says '
+      'the thread is its only one', (tester) async {
     await show(tester, threads: fixLogin(worktree: '/worktrees/fix'));
+    final answer = project.onlyGate = Completer<void>();
+    await openMenu(tester, 'Fix login');
+    await tester.tap(find.text('Delete…'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Delete thread “Fix login”?'), findsOneWidget);
+    expect(find.text('Also delete the worktree'), findsNothing);
     project.onlyInWorktree = true;
-    await deleteFixLogin(tester);
+    answer.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Also delete the worktree'));
     await tap(tester, find.text('Delete thread'));
-    await tap(tester, find.text('Delete worktree'));
     expect(project.calls, contains('delete thread-2 worktree=true'));
   });
 
