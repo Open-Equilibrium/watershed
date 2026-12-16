@@ -48,7 +48,7 @@ class ComposerDrafts extends ChangeNotifier {
       ComposerAttachments(upload: upload, discard: discard);
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
-    if (files.items.isEmpty) {
+    if (files.idle) {
       _storedFiles.remove(target);
     } else {
       _storedFiles[target] = files;

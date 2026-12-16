@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
+import 'package:liquid/src/session/composer_drafts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
@@ -24,20 +26,29 @@ void main() {
     uploadError = null;
   });
 
-  ComposerAttachments attachments() => ComposerAttachments(
-    upload: (address, kind, name, mimeType, bytes) async {
-      uploads.add('$address ${kind.name} $name $mimeType ${bytes.length}');
-      if (uploadError case final error?) throw error;
-      return BridgeAttachment(
-        kind: kind,
-        id: 'att-${uploads.length}',
-        name: name,
-        mimeType: mimeType,
-        sizeBytes: bytes.length,
-      );
-    },
-    discard: (address, id) async => discards.add('$address $id'),
-  );
+  Future<BridgeAttachment> upload(
+    String? address,
+    BridgeAttachmentKind kind,
+    String name,
+    String mimeType,
+    Uint8List bytes,
+  ) async {
+    uploads.add('$address ${kind.name} $name $mimeType ${bytes.length}');
+    if (uploadError case final error?) throw error;
+    return BridgeAttachment(
+      kind: kind,
+      id: 'att-${uploads.length}',
+      name: name,
+      mimeType: mimeType,
+      sizeBytes: bytes.length,
+    );
+  }
+
+  Future<void> discard(String? address, String id) async =>
+      discards.add('$address $id');
+
+  ComposerAttachments attachments() =>
+      ComposerAttachments(upload: upload, discard: discard);
 
   MediaSource file(String name, int size) =>
       MediaSource.bytes(name, Uint8List(size));
@@ -69,6 +80,31 @@ void main() {
         expect(model.ready.map((attachment) => attachment.id), ['att-2']);
       },
     );
+
+    test('a file read still pending when the composer moves keeps its draft '
+        'and lands there', () async {
+      final drafts = ComposerDrafts(upload: upload, discard: discard);
+      const thread1 = (environment: 'env', thread: 'thread-1', newAgent: false);
+      const thread2 = (environment: 'env', thread: 'thread-2', newAgent: false);
+      final dir = Directory.systemTemp.createTempSync('composer-drafts');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/notes.txt';
+      await File(path).writeAsBytes(Uint8List(3));
+
+      drafts.moveTo(thread1);
+      final reading = drafts.attachments.add([
+        MediaSource.file('notes.txt', path, 3),
+      ], 'host-a');
+      drafts.moveTo(thread2);
+      await reading;
+      await pumpEventQueue();
+      expect(drafts.attachments.items, isEmpty);
+
+      drafts.moveTo(thread1);
+      expect(drafts.attachments.ready.map((attachment) => attachment.id), [
+        'att-1',
+      ]);
+    });
   });
 
   group('composer', () {
