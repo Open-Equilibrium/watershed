@@ -646,9 +646,10 @@ abstract class RustLibApi extends BaseApi {
     required String contents,
   });
 
-  Future<String> crateApiSessionAgentSessionFork({
+  Future<void> crateApiSessionAgentSessionFork({
     required AgentSession that,
     required PlatformInt64 turn,
+    required String thread,
   });
 
   Future<GitCheckout> crateApiSessionAgentSessionGit({
@@ -5585,9 +5586,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<String> crateApiSessionAgentSessionFork({
+  Future<void> crateApiSessionAgentSessionFork({
     required AgentSession that,
     required PlatformInt64 turn,
+    required String thread,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5598,6 +5600,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_i_64(turn, serializer);
+          sse_encode_String(thread, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5606,11 +5609,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionForkConstMeta,
-        argValues: [that, turn],
+        argValues: [that, turn, thread],
         apiImpl: this,
       ),
     );
@@ -5619,7 +5622,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentSessionForkConstMeta =>
       const TaskConstMeta(
         debugName: "AgentSession_fork",
-        argNames: ["that", "turn"],
+        argNames: ["that", "turn", "thread"],
       );
 
   @override
@@ -35382,8 +35385,12 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
         contents: contents,
       );
 
-  Future<String> fork({required PlatformInt64 turn}) => RustLib.instance.api
-      .crateApiSessionAgentSessionFork(that: this, turn: turn);
+  Future<void> fork({required PlatformInt64 turn, required String thread}) =>
+      RustLib.instance.api.crateApiSessionAgentSessionFork(
+        that: this,
+        turn: turn,
+        thread: thread,
+      );
 
   Future<GitCheckout> git() =>
       RustLib.instance.api.crateApiSessionAgentSessionGit(that: this);

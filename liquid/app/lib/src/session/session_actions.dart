@@ -470,14 +470,25 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> fork(int turn) async {
+    final source = _session;
+    if (source == null || root == null) return;
+    final id = _newThreadId();
+    final forking = source.fork(turn, id);
+    final forked = _state._select(
+      (environment: key.environment, thread: id),
+      address: address,
+      root: root,
+    );
     try {
-      final id = await _session!.fork(turn);
-      if (_left) return;
-      await _state.openThread(id, address: address, root: root!);
-      unawaited(_state.loadStart());
+      await forking;
     } on Object catch (error) {
+      if (forked._left) return;
+      forked.openFailed.value = true;
       _state.notify(NoticeLevel.error, 'Failed to fork this response. $error');
+      return;
     }
+    await _state._load(forked);
+    unawaited(_state.loadStart());
   }
 
   Future<void> setModel(BridgeModelChoice next) async {

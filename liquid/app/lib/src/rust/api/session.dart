@@ -360,7 +360,7 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> filesWrite({required String path, required String contents});
 
-  Future<String> fork({required PlatformInt64 turn});
+  Future<void> fork({required PlatformInt64 turn, required String thread});
 
   Future<GitCheckout> git();
 

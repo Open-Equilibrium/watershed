@@ -1090,9 +1090,9 @@ impl AgentSession {
         run(self.thread.revert(turn, restore_files))
     }
 
-    pub fn fork(&self, turn: i64) -> Result<String, String> {
+    pub fn fork(&self, turn: i64, thread: String) -> Result<(), String> {
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
-        run(self.thread.fork(turn, None))
+        run(self.thread.fork(turn, Some(thread))).map(drop)
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {

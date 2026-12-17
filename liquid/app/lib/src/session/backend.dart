@@ -206,7 +206,7 @@ abstract interface class SessionBackend {
 
   Future<String> revert(int turn, {required bool restoreFiles});
 
-  Future<String> fork(int turn);
+  Future<void> fork(int turn, String thread);
   Future<void> respond(String request, String decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers);
   Future<void> dismiss(String request);
@@ -878,7 +878,8 @@ class RustSessionBackend implements SessionBackend {
   Future<String> revert(int turn, {required bool restoreFiles}) =>
       _session.revert(turn: turn, restoreFiles: restoreFiles);
   @override
-  Future<String> fork(int turn) => _session.fork(turn: turn);
+  Future<void> fork(int turn, String thread) =>
+      _session.fork(turn: turn, thread: thread);
   @override
   Future<void> respond(String request, String decision) =>
       _session.respond(request: request, decision: decision);

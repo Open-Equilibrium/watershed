@@ -412,7 +412,9 @@ void main() {
   });
 
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
-      'response opens the new session it returns', (tester) async {
+      'response opens the fork at once under the id Liquid gives it', (
+    tester,
+  ) async {
     await show(
       tester,
       transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
@@ -435,13 +437,20 @@ void main() {
       turns: [turnOf(1, prompt: 'Fix login')],
     );
     await hover(tester, find.text('Done'));
+    final forking = Completer<void>();
+    project.session.gates['fork'] = forking;
     await tester.tap(find.byTooltip('Fork from this response'));
+    await tester.pump();
+    final id = project.session.forks.single;
+    expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
+    expect(state.open.value.thread, id);
+    forking.complete();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pumpAndSettle();
     expect(actions(), ['fork 1']);
-    expect(project.calls, contains('open fork-of-thread-1'));
+    expect(project.calls, contains('open $id'));
   });
 
   testWidgets('a command that Stop cancels stops spinning and reads Stopped, '

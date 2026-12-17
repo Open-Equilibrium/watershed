@@ -582,8 +582,17 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
     assert_eq!(checkout.worktree().expect("the worktree"), None);
-    let forked = checkout.fork(1).expect("forked from the first turn");
-    assert_ne!(forked, checkout.id(), "a fork is a session of its own");
+    let forked = fresh_thread();
+    checkout
+        .fork(1, forked.clone())
+        .expect("forked from the first turn");
+    assert!(
+        host.threads()
+            .expect("the threads")
+            .iter()
+            .any(|listed| listed.thread.id == forked),
+        "a fork is a session of its own under the id Liquid gave it"
+    );
     stop(service);
 }
 
@@ -675,7 +684,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     );
     session.usage_limits().expect("usage limits");
 
-    let fork_id = session.fork(1).expect("forked");
+    let fork_id = fresh_thread();
+    session.fork(1, fork_id.clone()).expect("forked");
     let fork = project.open(fork_id.clone()).expect("opened");
     fork.send(
         "append in fork".to_owned(),

@@ -798,6 +798,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
+  final forks = <String>[];
   String sessionTitle = 'Session';
   FakeGit gitBackend = FakeGit();
   String revertedPrompt = '';
@@ -932,9 +933,10 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<String> fork(int turn) async {
+  Future<void> fork(int turn, String thread) async {
     calls.add('fork $turn');
-    return 'fork-of-$id';
+    forks.add(thread);
+    await hook('fork');
   }
 
   @override

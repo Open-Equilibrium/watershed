@@ -106,26 +106,34 @@ extension SessionLifecycle on SessionState {
     bool renameOnAttach = false,
   }) async {
     agents.composing.value = false;
-    final ThreadSession session;
+    final ThreadKey key;
     try {
-      session = ThreadSession._(
-        this,
-        (environment: _environmentFor(address), thread: id),
-        address,
-        root,
-      );
+      key = (environment: _environmentFor(address), thread: id);
     } on Object catch (error) {
       notify(NoticeLevel.error, '$openFailure: $error');
       return false;
     }
+    final session = _select(key, address: address, root: root);
     session.renameOnAttach = renameOnAttach;
-    _adopt(session);
     if (draft.isNotEmpty) {
       composerDrafts.merge(draftOfThread(session.key), draft);
     }
+    return _load(session);
+  }
+
+  ThreadSession _select(ThreadKey key, {String? address, String? root}) {
+    final session = ThreadSession._(this, key, address, root);
+    _adopt(session);
+    return session;
+  }
+
+  Future<bool> _load(ThreadSession session) async {
     try {
-      final host = _connected(address);
-      return await session.attach(await host.open(root, id), host);
+      final host = _connected(session.address);
+      return await session.attach(
+        await host.open(session.root!, session.key.thread),
+        host,
+      );
     } on Object catch (error) {
       session._failOpen(error);
       return false;

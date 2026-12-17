@@ -5458,6 +5458,7 @@ fn wire__crate__api__session__AgentSession_fork_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentSession>,
             >>::sse_decode(&mut deserializer);
             let api_turn = <i64>::sse_decode(&mut deserializer);
+            let api_thread = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -5475,8 +5476,11 @@ fn wire__crate__api__session__AgentSession_fork_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::session::AgentSession::fork(&*api_that_guard, api_turn)?;
+                    let output_ok = crate::api::session::AgentSession::fork(
+                        &*api_that_guard,
+                        api_turn,
+                        api_thread,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
