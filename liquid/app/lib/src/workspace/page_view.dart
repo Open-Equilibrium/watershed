@@ -87,7 +87,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
   late final _review = widget.version
       ? null
       : (PageReview(widget.state, widget.open.page, widget.agents)
-          ..addListener(_reveal));
+          ..addListener(() => _reveal()));
   String? _revealed;
 
   final _scroll = ScrollController();
@@ -114,7 +114,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _tree.addListener(_titleChanged);
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
-    _views.addListener(_reveal);
+    _views.addListener(() => _reveal(load: false));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -230,7 +230,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _review?.agents = widget.agents;
   }
 
-  void _reveal() {
+  void _reveal({bool load = true}) {
     final review = _review;
     if (review == null) return;
     final action = review.shown?.action;
@@ -240,7 +240,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
         .where((mark) => mark.action == action)
         .firstOrNull
         ?.block;
-    final view = block == null ? null : _viewOf(block);
+    final view = block == null ? null : _viewOf(block, load: load);
     if (view == null) return review.anchorAt(null);
     final first = action != _revealed;
     _revealed = action;
@@ -248,12 +248,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (first) unawaited(_scrollToChange(view));
   }
 
-  String? _viewOf(String block) {
+  String? _viewOf(String block, {required bool load}) {
     final count = _views.count ?? 0;
     for (var index = 0; index < count; index++) {
-      if (_views.at(index) case final shown? when shown.block == block) {
-        return shown.id;
-      }
+      final found = load ? _views.at(index) : _views.peek(index);
+      if (found case final shown? when shown.block == block) return shown.id;
     }
     return null;
   }
