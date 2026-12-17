@@ -1612,6 +1612,7 @@ class FakeGit with CallHooks implements GitBackend {
     nextCursors: [],
   );
   final issuePages = <String, BridgeIssueListing>{};
+  final issueListings = <String, BridgeIssueListing>{};
   List<BridgeIssueThread> issueThreadList = [];
   BridgeIssueDetail? issueDetail;
   final issueDetails = <String, BridgeIssueDetail>{};
@@ -1713,11 +1714,12 @@ class FakeGit with CallHooks implements GitBackend {
         if (query.host case final host?) 'host=$host',
         if (query.cursors.isNotEmpty)
           'cursors=${query.cursors.map((c) => c.cursor).join(',')}',
+        if (query.project case final project?) 'project=$project',
       ].whereType<String>().join(' '),
     );
     if (query.cursors.isNotEmpty) await hook('issuesMore');
     final listed = query.cursors.isEmpty
-        ? issueListing
+        ? issueListings[query.involvement] ?? issueListing
         : issuePages[query.cursors.map((c) => c.cursor).join(',')]!;
     await hook('issues');
     return listed;
