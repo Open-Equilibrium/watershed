@@ -405,6 +405,41 @@ void main() {
       expect(state.thread.session?.id, id);
     });
 
+    test('a retry after a failed start with no project starts in the project '
+        'chosen since, and drops the folder the failed start kept', () async {
+      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+      addTearDown(() => threads.deleteSync(recursive: true));
+      state = SessionState(project, folders: ThreadFolders(threads.path));
+      await state.loadStart();
+      project.openError = StateError('the host is busy');
+      project.failures['threads'] = StateError('the host is unreachable');
+      expect(await state.thread.send('Plan the release.'), isFalse);
+      expect(threads.listSync(), isEmpty);
+      project.openError = null;
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+
+      expect(project.startRoots.last, acmeRoot);
+    });
+
+    test('a retry after a failed start in a project starts in the project '
+        'chosen since', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      project.openError = StateError('the host is busy');
+      expect(await state.thread.send('Plan the release.'), isFalse);
+      project.openError = null;
+      state.chooseStartRoot('/work/beta-web');
+      await pumpEventQueue();
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+
+      expect(project.startRoots.last, '/work/beta-web');
+    });
+
     test('New chat after a Liquid AI start fails opens a fresh draft', () async {
       await state.loadStart();
       state.newSession(builtIn: true, start: (address: null, root: acmeRoot));

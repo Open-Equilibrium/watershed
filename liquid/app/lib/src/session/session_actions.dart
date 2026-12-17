@@ -365,8 +365,9 @@ extension ThreadActions on ThreadSession {
             );
           }
         } on Object {
-          if (!project && !await _recorded()) {
-            await _state.discardFolder(root!);
+          if (!await _recorded()) {
+            if (!project) await _state.discardFolder(root!);
+            address = null;
             root = null;
           }
           rethrow;
@@ -398,7 +399,7 @@ extension ThreadActions on ThreadSession {
     try {
       return await _startedOn(_state._connected(address));
     } on Object {
-      return true;
+      return false;
     }
   }
 
