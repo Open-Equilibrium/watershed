@@ -120,6 +120,7 @@ fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
         .pull_request
     };
     let pulls = serde_json::json!([
+        linked(9, "feature", "2026-12-05T10:00:00.000Z", "agent", draft),
         linked(
             7,
             "feature",
@@ -127,7 +128,6 @@ fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
             "manual",
             open.clone()
         ),
-        linked(9, "feature", "2026-12-05T10:00:00.000Z", "agent", draft),
         linked(
             11,
             "other",
