@@ -327,14 +327,14 @@ extension ThreadActions on ThreadSession {
       final mode = permissions.value;
       final fromBase = project && newWorktree.value ? base.value : null;
       final inWorktree = project && !newWorktree.value ? worktree.value : null;
-      if (root == null) {
-        final target = await _state.newTarget(this);
-        locate(target.address, target.root);
-      }
-      shotsAt = address;
       var resumed = false;
       starting.value = true;
       try {
+        if (root == null) {
+          final target = await _state.newTarget(this);
+          locate(target.address, target.root);
+        }
+        shotsAt = address;
         final SessionBackend next;
         final HostBackend host;
         try {

@@ -367,6 +367,22 @@ void main() {
       expect(Directory(project.startRoots.last).existsSync(), isTrue);
     });
 
+    test('a new thread switched away from while its folder is made starts '
+        'without holding its session open', () async {
+      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+      addTearDown(() => threads.deleteSync(recursive: true));
+      state = SessionState(project, folders: ThreadFolders(threads.path));
+      await state.loadStart();
+      final started = state.thread.send('Plan the release.');
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+      await started;
+
+      expect(project.startThreads, hasLength(1));
+      expect(session.closed, isTrue);
+      expect(state.open.value.thread, 'thread-2');
+    });
+
     test('a draft left while its start fails starts and opens when New '
         'thread returns to it', () async {
       await state.loadStart();
