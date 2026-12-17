@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
+import '../agent/side_row.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart';
@@ -67,10 +68,10 @@ class SidebarHeading extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: ws.textFaint,
+              color: ws.textMuted,
               fontSize: WsMetrics.fsSmall,
               height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwMedium,
+              fontWeight: WsMetrics.fwSemibold,
             ),
           ),
         ),
@@ -79,39 +80,41 @@ class SidebarHeading extends StatelessWidget {
           Icon(
             folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
             size: 11,
-            color: ws.textFaint,
+            color: ws.textMuted,
           ),
         ],
       ],
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space3,
-        WsMetrics.space5,
-        WsMetrics.space2,
-        WsMetrics.space2,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: onToggle == null
-                  ? label
-                  : Semantics(
-                      button: true,
-                      label: '${folded! ? 'Unfold' : 'Fold'} $text',
-                      child: GestureDetector(
-                        key: Key('fold $text'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onToggle,
-                        child: ExcludeSemantics(child: label),
+      padding: const EdgeInsetsDirectional.fromSTEB(sideInset, 14, 3, 4),
+      child: SizedBox(
+        height: WsMetrics.lhSmall,
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: onToggle == null
+                    ? label
+                    : Semantics(
+                        button: true,
+                        label: '${folded! ? 'Unfold' : 'Fold'} $text',
+                        child: GestureDetector(
+                          key: Key('fold $text'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onToggle,
+                          child: ExcludeSemantics(child: label),
+                        ),
                       ),
-                    ),
+              ),
             ),
-          ),
-          ?trailing,
-        ],
+            if (trailing case final trailing?)
+              SizedBox(
+                width: 24,
+                child: OverflowBox(maxHeight: 24, child: trailing),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -129,7 +132,6 @@ class _Tables extends StatefulWidget {
 class _TablesState extends State<_Tables> {
   static const _section = 'tables';
   bool _hovered = false;
-  bool _focused = false;
 
   void _newTable() {
     final state = widget.state;
@@ -141,7 +143,6 @@ class _TablesState extends State<_Tables> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final state = widget.state;
     return ListenableBuilder(
       listenable: Listenable.merge([state.tables, state.folded, state.open]),
@@ -159,26 +160,10 @@ class _TablesState extends State<_Tables> {
                   'Tables',
                   folded: folded,
                   onToggle: () => state.toggleFold(_section),
-                  trailing: Opacity(
-                    opacity: _hovered || _focused ? 1 : 0,
-                    alwaysIncludeSemantics: true,
-                    child: Tooltip(
-                      message: 'New Table',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        onFocusChange: (focused) =>
-                            setState(() => _focused = focused),
-                        onTap: _newTable,
-                        child: Padding(
-                          padding: const EdgeInsets.all(WsMetrics.space1),
-                          child: Icon(
-                            LucideIcons.plus,
-                            size: 14,
-                            color: ws.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
+                  trailing: HeadingButton(
+                    tooltip: 'New Table',
+                    shown: _hovered,
+                    onPressed: _newTable,
                   ),
                 ),
               ),
@@ -267,7 +252,7 @@ class _Templates extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: WsMetrics.space2),
+                      const SizedBox(width: WsMetrics.space3),
                       Expanded(
                         child: Text(
                           template.title.isEmpty ? untitled : template.title,
@@ -314,16 +299,16 @@ class _RowShell extends StatelessWidget {
     selected: selected,
     child: InkWell(
       onTap: onOpen,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      customBorder: sideRowShape,
       child: Ink(
         height: WsMetrics.rowSide,
-        padding: EdgeInsets.only(
-          left: WsMetrics.space3 + depth * 18,
-          right: WsMetrics.space3,
+        padding: EdgeInsetsDirectional.only(
+          start: sideInset + depth * 18,
+          end: sideInset,
         ),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: selected ? context.ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          shape: sideRowShape,
         ),
         child: Row(children: children),
       ),
@@ -357,7 +342,7 @@ class _TableRow extends StatelessWidget {
             child: PageIcon(table.icon, fallback: LucideIcons.table),
           ),
         ),
-        const SizedBox(width: WsMetrics.space2),
+        const SizedBox(width: WsMetrics.space3),
         Expanded(
           child: Text(
             table.name.isEmpty ? untitled : table.name,
@@ -501,7 +486,6 @@ class _AreaState extends State<_Area> {
   }
 
   bool _hovered = false;
-  bool _focused = false;
 
   @override
   void initState() {
@@ -578,74 +562,62 @@ class _AreaState extends State<_Area> {
               widget.area.name,
               folded: folded,
               onToggle: () => widget.state.toggleFold(widget.area.id),
-              trailing: Opacity(
-                opacity: _hovered || _focused ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                child: Focus(
-                  canRequestFocus: false,
-                  onFocusChange: (focused) =>
-                      setState(() => _focused = focused),
-                  child: MenuButton<VoidCallback>(
-                    tooltip: 'New Page or Source',
-                    icon: LucideIcons.plus,
-                    onSelected: (run) => run(),
-                    entries: (choose) => [
-                      MenuRow(
-                        key: const Key('new page'),
-                        icon: LucideIcons.filePlus,
-                        label: 'New Page',
-                        onTap: () => choose(_newPage),
-                      ),
-                      for (final (_, template) in widget.state.templates)
-                        MenuRow(
-                          key: ValueKey('new from ${template.id}'),
-                          leading: PageIcon(template.icon),
-                          label: template.title.isEmpty
-                              ? untitled
-                              : template.title,
-                          detail: 'Template',
-                          onTap: () => choose(
-                            () => unawaited(
-                              widget.state.newPageFrom(
-                                widget.area.id,
-                                template.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                      const MenuDivider(),
-                      MenuRow(
-                        key: const Key('add source'),
-                        icon: LucideIcons.folderOpen,
-                        label: 'Add Source…',
-                        onTap: () => choose(
-                          () =>
-                              unawaited(widget.state.addSource(widget.area.id)),
-                        ),
-                      ),
-                      MenuRow(
-                        key: const Key('rename area'),
-                        icon: LucideIcons.pencil,
-                        label: 'Rename area…',
-                        onTap: () => choose(
-                          () => unawaited(
-                            renameArea(context, widget.state, widget.area),
-                          ),
-                        ),
-                      ),
-                      MenuRow(
-                        key: const Key('import markdown'),
-                        icon: LucideIcons.download,
-                        label: 'Import Markdown…',
-                        onTap: () => choose(
-                          () => unawaited(
-                            widget.state.importMarkdown(widget.area.id),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              trailing: MenuButton<VoidCallback>(
+                trigger: (open) => HeadingButton(
+                  tooltip: 'New Page or Source',
+                  shown: _hovered,
+                  onPressed: open,
                 ),
+                onSelected: (run) => run(),
+                entries: (choose) => [
+                  MenuRow(
+                    key: const Key('new page'),
+                    icon: LucideIcons.filePlus,
+                    label: 'New Page',
+                    onTap: () => choose(_newPage),
+                  ),
+                  for (final (_, template) in widget.state.templates)
+                    MenuRow(
+                      key: ValueKey('new from ${template.id}'),
+                      leading: PageIcon(template.icon),
+                      label: template.title.isEmpty ? untitled : template.title,
+                      detail: 'Template',
+                      onTap: () => choose(
+                        () => unawaited(
+                          widget.state.newPageFrom(widget.area.id, template.id),
+                        ),
+                      ),
+                    ),
+                  const MenuDivider(),
+                  MenuRow(
+                    key: const Key('add source'),
+                    icon: LucideIcons.folderOpen,
+                    label: 'Add Source…',
+                    onTap: () => choose(
+                      () => unawaited(widget.state.addSource(widget.area.id)),
+                    ),
+                  ),
+                  MenuRow(
+                    key: const Key('rename area'),
+                    icon: LucideIcons.pencil,
+                    label: 'Rename area…',
+                    onTap: () => choose(
+                      () => unawaited(
+                        renameArea(context, widget.state, widget.area),
+                      ),
+                    ),
+                  ),
+                  MenuRow(
+                    key: const Key('import markdown'),
+                    icon: LucideIcons.download,
+                    label: 'Import Markdown…',
+                    onTap: () => choose(
+                      () => unawaited(
+                        widget.state.importMarkdown(widget.area.id),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -875,7 +847,7 @@ class _PageRow extends StatelessWidget {
           ),
           const SizedBox(width: WsMetrics.space2),
           SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
-          const SizedBox(width: WsMetrics.space2),
+          const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Text(
               page.title.isEmpty ? untitled : page.title,
@@ -1018,7 +990,7 @@ class _SourceRow extends StatelessWidget {
         ),
         const SizedBox(width: WsMetrics.space2),
         SizedBox(width: 18, child: Icon(icon, size: 14, color: ws.textFaint)),
-        const SizedBox(width: WsMetrics.space2),
+        const SizedBox(width: WsMetrics.space3),
         Expanded(
           child: Text(
             name,

@@ -20,6 +20,7 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'rail.dart';
+import 'side_row.dart';
 import 'custom_snooze_dialog.dart';
 import 'statistics_chart.dart';
 import 'move_thread_dialog.dart';
@@ -169,10 +170,10 @@ class Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: WsMetrics.widthSide,
-    padding: const EdgeInsets.fromLTRB(
-      WsMetrics.space3,
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      WsMetrics.space1,
       WsMetrics.rowHeader,
-      WsMetrics.space3,
+      WsMetrics.space4,
       WsMetrics.space4,
     ),
     child: Column(
@@ -394,14 +395,14 @@ class _FootRow extends StatelessWidget {
           shortcuts: activateKeys,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            customBorder: sideRowShape,
             child: Container(
               height: WsMetrics.rowSide,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const EdgeInsets.symmetric(horizontal: sideInset),
               child: Row(
                 children: [
                   Icon(icon, size: 14, color: ws.textMuted),
-                  const SizedBox(width: WsMetrics.space3),
+                  const SizedBox(width: sideInset),
                   Expanded(
                     child: Text(label, style: TextStyle(color: ws.textMuted)),
                   ),
@@ -425,8 +426,7 @@ class _NewThreadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<bool>(
     key: const Key('new-thread'),
-    icon: LucideIcons.plus,
-    tooltip: 'New thread',
+    trigger: (open) => HeadingButton(tooltip: 'New thread', onPressed: open),
     entries: (choose) => [
       MenuRow(label: 'New thread', onTap: () => choose(false)),
       MenuRow(label: 'New thread with Tide', onTap: () => choose(true)),
@@ -751,10 +751,10 @@ class _ShelfHeader extends StatelessWidget {
       shortcuts: activateKeys,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        customBorder: sideRowShape,
         child: Container(
           height: WsMetrics.rowSide,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const EdgeInsets.symmetric(horizontal: sideInset),
           child: Row(
             children: [
               Icon(
@@ -768,7 +768,7 @@ class _ShelfHeader extends StatelessWidget {
                 style: TextStyle(
                   color: ws.textMuted,
                   fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwMedium,
+                  fontWeight: WsMetrics.fwSemibold,
                 ),
               ),
               const Spacer(),
@@ -798,10 +798,10 @@ class _ShowMore extends StatelessWidget {
     shortcuts: activateKeys,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      customBorder: sideRowShape,
       child: Container(
         height: WsMetrics.rowSide,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const EdgeInsets.symmetric(horizontal: sideInset),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
@@ -1126,17 +1126,17 @@ class _ThreadCard extends StatelessWidget {
                 }
                 onShow?.call();
               },
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              customBorder: sideRowShape,
               child: Ink(
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: selected ? ws.hover : null,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  shape: sideRowShape,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    WsMetrics.space3,
+                    sideInset,
                     WsMetrics.space2,
-                    WsMetrics.space3,
+                    sideInset,
                     WsMetrics.space2,
                   ),
                   child: Column(
