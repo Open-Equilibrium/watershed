@@ -271,6 +271,19 @@ void main() {
     expectNone(find.text('From issue'));
   });
 
+  testWidgets('a Tide draft offers no From issue', (tester) async {
+    await show(
+      tester,
+      issues: {
+        'assigned': tracked([csvExport]),
+      },
+    );
+    expectOne(find.text('From issue'));
+    state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
+    await tester.pumpAndSettle();
+    expectNone(find.text('From issue'));
+  });
+
   testWidgets('a project outside Git starts in its folder, not from a ref', (
     tester,
   ) async {

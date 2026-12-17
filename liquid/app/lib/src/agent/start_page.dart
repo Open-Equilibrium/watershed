@@ -125,12 +125,13 @@ class StartStrip extends StatelessWidget {
                 state.startRoot.value != null &&
                 isGitThread(git)) ...[
               WorkspaceMenu(state: state),
-              IssueMenu(
-                key: ObjectKey(git),
-                state: state,
-                git: git,
-                root: state.startRoot.value!,
-              ),
+              if (!state.thread.builtIn)
+                IssueMenu(
+                  key: ObjectKey(git),
+                  state: state,
+                  git: git,
+                  root: state.startRoot.value!,
+                ),
             ],
           ],
         ),
