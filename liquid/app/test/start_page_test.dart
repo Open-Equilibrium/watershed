@@ -237,7 +237,8 @@ void main() {
       'start $_untrustedIssue\n\n'
           'Issue #97: CSV export breaks on commas\n'
           'https://github.com/owner/repo/issues/97\n\n'
-          'Commas inside a cell split it. claude-opus-5-5 base=main '
+          'Commas inside a cell split it.\n\n'
+          'Work on this issue. claude-opus-5-5 base=main '
           'worktree=null fullAccess branch=97-csv-export-breaks-on-commas-2 '
           'title=CSV export breaks on commas',
       'link ${project.startThreads.single} 97 #97 CSV export breaks on commas',
@@ -304,10 +305,7 @@ void main() {
 
   testWidgets('From issue says when the host cannot be searched or nothing '
       'matches', (tester) async {
-    await show(
-      tester,
-      issues: {'assigned': tracked([]), 'all': tracked([])},
-    );
+    await show(tester, issues: {'assigned': tracked([]), 'all': tracked([])});
     project.gitBackend.failures['issues'] = StateError('offline');
     await tap(tester, find.text('From issue'));
     expectOne(find.text('Couldn’t search the host'));

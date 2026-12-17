@@ -700,5 +700,5 @@ String _issuePrompt(BridgeIssueDetail issue, String text) => [
   'Issue ${issue.summary.displayKey}: ${issue.summary.title}\n'
       '${issue.summary.url}',
   if (issue.body.isNotEmpty) issue.body,
-  if (text.isNotEmpty) text,
+  text.isEmpty ? 'Work on this issue.' : text,
 ].join('\n\n');
