@@ -35,7 +35,7 @@ extension SessionHandoff on SessionState {
       await session.attach(await host.open(root, threadId), host);
     } on Object catch (error) {
       if (!session._left) {
-        notify(NoticeLevel.error, 'Could not open the thread: $error');
+        notify(NoticeLevel.error, '$openFailure: $error');
       }
     }
   }
