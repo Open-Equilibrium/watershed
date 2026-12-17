@@ -1446,6 +1446,17 @@ void main() {
     expectOne(find.byType(FilesPanel));
   });
 
+  testWidgets('the panel shortcut closes the Files that show in place of a '
+      'Diff tab left behind by a non-Git thread', (tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyD);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectOne(find.byType(FilesPanel));
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expectNone(find.byType(FilesPanel));
+  });
+
   testWidgets('a thread that becomes a Git thread adds Diff and Pull request '
       'after Files, and the tabs already shown do not move', (tester) async {
     await show(tester);
@@ -1464,8 +1475,12 @@ void main() {
       for (final label in before)
         tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
     ], left);
-    final files = tester.getTopLeft(find.byKey(const Key('right panel tab Files')));
-    final diff = tester.getTopLeft(find.byKey(const Key('right panel tab Diff')));
+    final files = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Files')),
+    );
+    final diff = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Diff')),
+    );
     final pull = tester.getTopLeft(
       find.byKey(const Key('right panel tab Pull request')),
     );

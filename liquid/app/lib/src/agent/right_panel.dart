@@ -20,6 +20,9 @@ enum RightTab {
   bool get needsGit => this == diff || this == pullRequest;
 }
 
+RightTab shownRightTab(RightTab tab, {required bool git}) =>
+    git || !tab.needsGit ? tab : RightTab.files;
+
 class RightPanel extends StatelessWidget {
   const RightPanel({
     super.key,

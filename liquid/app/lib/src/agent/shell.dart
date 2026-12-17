@@ -596,7 +596,7 @@ class _AgentShellState extends State<AgentShell> {
         ]),
         builder: (context, _) {
           final gitThread = isGitThread(git);
-          final shown = gitThread || !tab.needsGit ? tab : RightTab.files;
+          final shown = shownRightTab(tab, git: gitThread);
           return RightPanel(
             tab: shown,
             git: gitThread,
@@ -678,8 +678,19 @@ class _AgentShellState extends State<AgentShell> {
     terminals.active?.type(' ${script.command}\r');
   }
 
+  RightTab? get _shownRight {
+    final tab = _rightTab.value;
+    final state = widget.state;
+    return tab == null
+        ? null
+        : shownRightTab(
+            tab,
+            git: state != null && isGitThread(state.thread.git.value),
+          );
+  }
+
   void _toggleRight(RightTab tab) {
-    if (_rightTab.value != tab) return _selectRight(tab);
+    if (_shownRight != tab) return _selectRight(tab);
     _showSession();
     _rightTab.value = null;
     _focus.requestFocus();
