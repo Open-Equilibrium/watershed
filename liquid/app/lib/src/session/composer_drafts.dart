@@ -99,11 +99,10 @@ class ComposerDrafts extends ChangeNotifier {
     ),
   );
 
-  VoidCallback takeSent() {
-    final target = _key;
-    final sent = _composer.text;
+  ({DraftKey key, String text}) takeSent() {
+    final taken = (key: _key, text: _composer.text);
     _write(TextEditingValue.empty);
-    return () => merge(target, sent);
+    return taken;
   }
 
   void _keep(DraftKey target, TextEditingValue value) {

@@ -187,6 +187,25 @@ void main() {
     expect(composerText(tester), 'Hello agent');
   });
 
+  testWidgets('a start that fails after its host answered keeps the typed '
+      'prompt in the composer', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    project = FakeAgentHost();
+    final answered = Completer<void>();
+    project.gates['environmentId'] = answered;
+    state = SessionState(project);
+    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    state.chooseStartRoot(acmeRoot);
+    await typeInComposer(tester, 'Hello agent');
+    answered.complete();
+    await tester.pumpAndSettle();
+    project.openError = StateError('the host is busy');
+
+    await tap(tester, find.text('Submit message'));
+
+    expect(composerText(tester), 'Hello agent');
+  });
+
   testWidgets('an edited queued message says Saving until the edit is saved', (
     tester,
   ) async {

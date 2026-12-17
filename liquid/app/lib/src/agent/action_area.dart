@@ -599,7 +599,7 @@ class _ComposerState extends State<Composer> {
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = drafts.takeSent();
+    final taken = drafts.takeSent();
     final target = _editing;
     final editing = widget.state.thread.queued.value
         .where((turn) => turn.number == target?.number)
@@ -614,7 +614,7 @@ class _ComposerState extends State<Composer> {
           text,
           steer: steer,
           decline: _waitingApprovals,
-          restore: restore,
+          taken: taken,
           from: from,
           attachments: files,
           reviewComments: reviews,
@@ -643,13 +643,14 @@ class _ComposerState extends State<Composer> {
     String text, {
     required bool steer,
     List<BridgeRequest> decline = const [],
-    required VoidCallback restore,
+    required ({DraftKey key, String text}) taken,
     required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     final thread = owner.key.thread;
+    final typedIn = taken.key == draftOfThread(owner.key);
     widget.state.removeAnnotations(previewAnnotations);
     final sent = await owner.send(
       text,
@@ -666,7 +667,12 @@ class _ComposerState extends State<Composer> {
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (!sent) restore();
+    if (!sent) {
+      widget.state.composerDrafts.merge(
+        typedIn ? draftOfThread(owner.key) : taken.key,
+        taken.text,
+      );
+    }
   }
 
   void _sendInNewThread(SessionState state) {
@@ -684,14 +690,14 @@ class _ComposerState extends State<Composer> {
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = drafts.takeSent();
+    final taken = drafts.takeSent();
     state.newSession(start: (address: state.thread.address, root: root));
     unawaited(
       _deliver(
         state.thread,
         text,
         steer: false,
-        restore: restore,
+        taken: taken,
         from: from,
         attachments: files,
       ),
