@@ -101,6 +101,12 @@ void main() {
     expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('opening a Page reads its history once', (tester) async {
+    await kit.show(tester, const [TextPart('Groceries')]);
+    await tester.pump(const Duration(seconds: 2));
+    expect(kit.fake.historyAsked, hasLength(1));
+  });
+
   testWidgets('a burst of writes to the Page reads its history once, after the '
       'burst settles', (tester) async {
     await kit.show(tester, const [TextPart('Groceries')]);

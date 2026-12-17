@@ -42,33 +42,29 @@ class _PageEditedState extends State<PageEdited> {
     super.initState();
     final state = widget.views.state;
     state.reviews.addListener(_changed);
+    widget.views.addListener(_changed);
     final page = widget.views.page;
     _subscriptions
       ..add(widget.views.written.listen((_) => _changed()))
       ..add(
         follow(
           state.workspace,
-          BridgeResource(kind: BridgeResourceKind.views, page: page),
-        ).listen((_) => _changed()),
-      )
-      ..add(
-        follow(
-          state.workspace,
           BridgeResource(kind: BridgeResourceKind.pages, area: widget.area),
-        ).listen((change) {
-          if (change.resource.page case final renamed? when renamed != page) {
+        ).skip(1).listen((change) {
+          if (change.resource.page case final changedPage?
+              when changedPage != page) {
             return;
           }
           _changed();
-        }),
+        }, onError: _failed),
       );
-    unawaited(_read());
+    _changed();
   }
 
   @override
   void dispose() {
-    final state = widget.views.state;
-    state.reviews.removeListener(_changed);
+    widget.views.state.reviews.removeListener(_changed);
+    widget.views.removeListener(_changed);
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
@@ -100,7 +96,7 @@ class _PageEditedState extends State<PageEdited> {
       );
       if (mounted) setState(() => _last = found.entries.firstOrNull);
     } on Object catch (error) {
-      if (mounted) state.readFailed(error);
+      _failed(error);
     } finally {
       _reading = false;
     }
@@ -108,6 +104,10 @@ class _PageEditedState extends State<PageEdited> {
       _stale = false;
       _changed();
     }
+  }
+
+  void _failed(Object error) {
+    if (mounted) widget.views.state.readFailed(error);
   }
 
   @override
