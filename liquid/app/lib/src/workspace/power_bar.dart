@@ -556,7 +556,7 @@ class _PowerBarState extends State<PowerBar> {
               run: () async {
                 final [table, row] = hit.id.split('/');
                 if (tables.containsKey(table)) {
-                  _state.openTable(table, row: row, request: Object());
+                  _state.openTable(table, row: row);
                 }
               },
             ),

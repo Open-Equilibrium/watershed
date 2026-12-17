@@ -199,14 +199,14 @@ class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
-      request = null,
+      rowReveal = null,
       source = null,
       inside = '',
       app = null,
       title = '',
       review = false;
 
-  const OpenPage.table(String this.table, {this.row, this.request})
+  const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
       page = '',
       fresh = false,
@@ -221,7 +221,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
-      request = null,
+      rowReveal = null,
       app = null,
       title = '',
       review = false;
@@ -231,7 +231,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
-      request = null,
+      rowReveal = null,
       source = null,
       inside = '';
 
@@ -246,7 +246,7 @@ class OpenPage {
 
   final String? row;
 
-  final Object? request;
+  final int? rowReveal;
 
   final String? source;
 
@@ -967,9 +967,15 @@ class WorkspaceState {
 
   OpenPage? _back;
 
-  void openTable(String table, {String? row, Object? request}) {
+  int _rowReveals = 0;
+
+  void openTable(String table, {String? row}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table, row: row, request: request);
+    open.value = OpenPage.table(
+      table,
+      row: row,
+      rowReveal: row == null ? null : ++_rowReveals,
+    );
   }
 
   Future<void> deleteTable(String table) async {
@@ -988,9 +994,8 @@ class WorkspaceState {
       apply(mutation(BridgeMutationKind.renameWorkspace, text: name));
 
   Future<String> createArea(String name, {String? id}) async =>
-      (await apply(
-        mutation(BridgeMutationKind.createArea, text: name, id: id),
-      )).area!;
+      (await apply(mutation(BridgeMutationKind.createArea, text: name, id: id)))
+          .area!;
 
   Future<void> renameArea(String area, String name) =>
       apply(mutation(BridgeMutationKind.renameArea, area: area, text: name));

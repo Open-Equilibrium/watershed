@@ -70,7 +70,7 @@ class TableBlock extends StatefulWidget {
     required this.view,
     this.fullPage = false,
     this.row,
-    this.request,
+    this.rowReveal,
   });
 
   final PageViews views;
@@ -80,7 +80,7 @@ class TableBlock extends StatefulWidget {
 
   final String? row;
 
-  final Object? request;
+  final int? rowReveal;
 
   @override
   State<TableBlock> createState() => _TableBlockState();
@@ -315,7 +315,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   @override
   void didUpdateWidget(TableBlock old) {
     super.didUpdateWidget(old);
-    if (widget.request != old.request) _lookUpRow();
+    if (widget.rowReveal != old.rowReveal) _lookUpRow();
     if (widget.view.title != old.view.title &&
         !_nameFocus.hasFocus &&
         widget.views.pending(widget.view.id) == 0) {

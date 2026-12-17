@@ -25,13 +25,13 @@ class TablePage extends StatefulWidget {
     required this.state,
     required this.table,
     this.row,
-    this.request,
+    this.rowReveal,
   });
 
   final WorkspaceState state;
   final String table;
   final String? row;
-  final Object? request;
+  final int? rowReveal;
 
   @override
   State<TablePage> createState() => _TablePageState();
@@ -186,8 +186,7 @@ class _TablePageState extends State<TablePage> {
                         '${_list(pages.toList())}.',
               style: DangerDialog.text(context),
             ),
-            if (counts.dependents.isNotEmpty)
-              DependentsList(counts.dependents),
+            if (counts.dependents.isNotEmpty) DependentsList(counts.dependents),
           ],
         ),
       ),
@@ -387,7 +386,7 @@ class _TablePageState extends State<TablePage> {
                         views: _views,
                         fullPage: true,
                         row: widget.row,
-                        request: widget.request,
+                        rowReveal: widget.rowReveal,
                         view: BridgeView(
                           id: 'table ${widget.table}',
                           block: widget.table,

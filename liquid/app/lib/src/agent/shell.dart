@@ -953,7 +953,7 @@ class _AgentShellState extends State<AgentShell> {
                                                 state: widget.workspace!,
                                                 table: table,
                                                 row: open?.row,
-                                                request: open?.request,
+                                                rowReveal: open?.rowReveal,
                                               )
                                             else if (open?.app case final app?)
                                               AppPage(
