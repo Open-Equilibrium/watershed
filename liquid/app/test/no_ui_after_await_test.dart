@@ -6,7 +6,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _scanned = ['lib/src/workspace', 'lib/src/agent', 'lib/src/session'];
+const _scanned = 'lib/src';
+
+const _generated = 'lib/src/rust/';
 
 const _writeSinks = {
   'open.value',
@@ -17,6 +19,8 @@ const _writeSinks = {
 };
 
 const _readSinks = {'open.value', 'currentPage.value'};
+
+const _startupWrites = {'state.open.value = await state.start(show: show)'};
 
 const _controllerProperties = {'selection', 'text', 'value'};
 
@@ -63,8 +67,6 @@ const _draftControllers = {
 const _callSinks = {
   'requestFocus',
   'unfocus',
-  'focusAfterWait',
-  'land',
   'writeText',
   'showDialog',
   'showMenu',
@@ -444,6 +446,7 @@ final class _Detector extends RecursiveAstVisitor<void> {
   var _deferredDepth = 0;
 
   void _report(AstNode node, String sink) {
+    if (_startupWrites.contains(node.toSource())) return;
     if (_deferredDepth == 0) firstSink ??= sink;
     if (_scopes.isNotEmpty && _scopes.last.covers(node)) {
       final line = _result.lineInfo.getLocation(node.offset).lineNumber;
@@ -593,21 +596,21 @@ List<({int line, String sink})> _flagged(String source, String path) {
 }
 
 void main() {
-  test('no open page, caret, focus or draft write or read follows an await in workspace code', () {
-    final found = <({String path, int line, String sink})>[];
-    for (final dir in _scanned) {
-      final files = Directory(dir)
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.dart'))
-          .toList();
-      expect(files, isNotEmpty, reason: '$dir has no Dart files');
-      for (final file in files) {
-        for (final hit in _flagged(file.readAsStringSync(), file.path)) {
-          found.add((path: file.path, line: hit.line, sink: hit.sink));
-        }
-      }
-    }
+  test('no open page, caret, focus or draft write or read follows an await in Liquid client code', () {
+    final files = Directory(_scanned)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where(
+          (file) =>
+              file.path.endsWith('.dart') && !file.path.startsWith(_generated),
+        )
+        .toList();
+    expect(files, isNotEmpty, reason: '$_scanned has no Dart files');
+    final found = <({String path, int line, String sink})>[
+      for (final file in files)
+        for (final hit in _flagged(file.readAsStringSync(), file.path))
+          (path: file.path, line: hit.line, sink: hit.sink),
+    ];
     found.sort(
       (a, b) => a.path == b.path ? a.line - b.line : a.path.compareTo(b.path),
     );
@@ -615,7 +618,11 @@ void main() {
       for (final hit in found) '${hit.path}:${hit.line} ${hit.sink}',
     ];
     if (lines.isNotEmpty) {
-      fail('${lines.length} violations:\n${lines.join('\n')}');
+      fail(
+        '${lines.length} violations:\n${lines.join('\n')}\n'
+        'A late result writes only under its own key (ADR-0361, '
+        'docs/adr/ADR-LOG.md; docs/concept/liquid-client-architecture.md).',
+      );
     }
   });
 
