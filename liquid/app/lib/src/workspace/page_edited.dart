@@ -58,7 +58,7 @@ class _PageEditedState extends State<PageEdited> {
           _changed();
         }, onError: _failed),
       );
-    _changed();
+    unawaited(_read());
   }
 
   @override
