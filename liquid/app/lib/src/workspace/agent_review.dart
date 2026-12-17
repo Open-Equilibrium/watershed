@@ -123,6 +123,15 @@ class PageReview extends ChangeNotifier {
 
   final link = LayerLink();
   final target = ValueNotifier<BuildContext?>(null);
+  String? _anchorView;
+
+  String? get anchorView => _anchorView;
+
+  void anchorAt(String? view) {
+    if (_anchorView == view) return;
+    _anchorView = view;
+    notifyListeners();
+  }
 
   void _target(BuildContext shown) {
     if (!_disposed) target.value = shown;
@@ -139,22 +148,26 @@ class PageReview extends ChangeNotifier {
         .firstOrNull;
   }
 
-  bool anchorsBlock(String block) => switch (_anchor) {
-    final mark? =>
-      mark.block == block &&
-          mark.kind != BridgeReviewMarkKind.row &&
-          mark.kind != BridgeReviewMarkKind.cell,
-    null => false,
-  };
+  bool anchorsBlock(String view, String block) =>
+      _anchorView == view &&
+      switch (_anchor) {
+        final mark? =>
+          mark.block == block &&
+              mark.kind != BridgeReviewMarkKind.row &&
+              mark.kind != BridgeReviewMarkKind.cell,
+        null => false,
+      };
 
-  bool anchorsRow(String table, String row) => switch (_anchor) {
-    final mark? =>
-      mark.block == table &&
-          mark.row == row &&
-          (mark.kind == BridgeReviewMarkKind.row ||
-              mark.kind == BridgeReviewMarkKind.cell),
-    null => false,
-  };
+  bool anchorsRow(String view, String table, String row) =>
+      _anchorView == view &&
+      switch (_anchor) {
+        final mark? =>
+          mark.block == table &&
+              mark.row == row &&
+              (mark.kind == BridgeReviewMarkKind.row ||
+                  mark.kind == BridgeReviewMarkKind.cell),
+        null => false,
+      };
 
   List<int> numbersAt(String block) {
     final steps = this.steps;
@@ -185,6 +198,18 @@ class ReviewScope extends InheritedNotifier<PageReview> {
 
   static PageReview? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReviewScope>()?.notifier;
+}
+
+class ReviewView extends InheritedWidget {
+  const ReviewView({super.key, required this.view, required super.child});
+
+  final String view;
+
+  static String? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReviewView>()?.view;
+
+  @override
+  bool updateShouldNotify(ReviewView old) => view != old.view;
 }
 
 Widget reviewedCell(
@@ -259,8 +284,14 @@ class ReviewRemoved extends StatelessWidget {
 }
 
 class ReviewMarked extends StatelessWidget {
-  const ReviewMarked({super.key, required this.block, required this.child});
+  const ReviewMarked({
+    super.key,
+    required this.view,
+    required this.block,
+    required this.child,
+  });
 
+  final String view;
   final String block;
   final Widget child;
 
@@ -272,6 +303,7 @@ class ReviewMarked extends StatelessWidget {
     final mark = review.block(block);
     final ws = context.ws;
     final current = review.current + 1;
+    final viewed = ReviewView(view: view, child: child);
     final shown = Column(
       children: [
         for (final number in numbers)
@@ -297,8 +329,14 @@ class ReviewMarked extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        child,
-        if (review.anchorsBlock(block))
+        mark == null
+            ? viewed
+            : Tooltip(
+                key: ValueKey('review mark $block'),
+                message: review.describe(mark, 'Changed'),
+                child: viewed,
+              ),
+        if (review.anchorsBlock(view, block))
           Positioned(
             left: 0,
             right: 0,
@@ -306,17 +344,7 @@ class ReviewMarked extends StatelessWidget {
             child: ReviewTarget(review: review),
           ),
         if (numbers.isNotEmpty)
-          PositionedDirectional(
-            start: -_numberGutter,
-            top: 2,
-            child: mark == null
-                ? shown
-                : Tooltip(
-                    key: ValueKey('review mark $block'),
-                    message: review.describe(mark, 'Changed'),
-                    child: shown,
-                  ),
-          ),
+          PositionedDirectional(start: -_numberGutter, top: 2, child: shown),
       ],
     );
   }
@@ -422,7 +450,10 @@ void _later(VoidCallback run) => WidgetsBinding.instance
 
 Widget? reviewRowTarget(BuildContext context, String table, String row) {
   final review = ReviewScope.of(context);
-  if (review == null || !review.anchorsRow(table, row)) return null;
+  final view = ReviewView.of(context);
+  if (review == null || view == null || !review.anchorsRow(view, table, row)) {
+    return null;
+  }
   return Positioned(
     left: 0,
     right: 0,

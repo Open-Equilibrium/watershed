@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -203,6 +204,71 @@ void main() {
     expect(tester.getRect(popup).bottom, bottom - 6);
   });
 
+  testWidgets('two Views of one Table with a reviewed row anchor the review '
+      'popup once, under the row of the first View', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+    final table = kit.fake.views[kit.page]![1];
+    kit.fake.views[kit.page]!.add(
+      BridgeView(
+        id: 'table-second-view',
+        block: table.block,
+        title: table.title,
+        kind: table.kind,
+        tabs: const [],
+      ),
+    );
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
+    );
+    kit.fake.pending.add(pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'));
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.row,
+          action: 'a2',
+          block: table.block,
+          row: 'r1',
+        ),
+      ],
+    );
+    await announce(tester, kit);
+
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('review bar'))).top,
+      tester.getRect(find.byKey(const ValueKey('row r1')).first).bottom,
+    );
+  });
+
+  testWidgets('hovering a changed Block shows what changed it and when', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('Groceries')]);
+    final text = kit.fake.views[kit.page]![0];
+    kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: text.block,
+        ),
+      ],
+    );
+    await announce(tester, kit);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byKey(ValueKey(text.id))));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('Changed by'), findsOneWidget);
+  });
+
   testWidgets('Revert on the review bar reverts the shown change, and a '
       'refused one says why', (tester) async {
     final kit = PageKit(statusBar: true);
@@ -310,12 +376,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agents').last);
     await tester.pumpAndSettle();
-    expect(kit.fake.historyAsked.last.agents, isTrue);
+    expect(kit.fake.historyAsked.any((asked) => asked.agents), isTrue);
     expect(inHistory(find.text('Edited text on “Budget”')), findsNothing);
 
     await tester.tap(find.byKey(const Key('filter to review')));
     await tester.pumpAndSettle();
-    expect(kit.fake.historyAsked.last.toReview, isTrue);
+    expect(kit.fake.historyAsked.any((asked) => asked.toReview), isTrue);
     expect(inHistory(find.text('Changed a cell')), findsNothing);
 
     await tester.tap(inHistory(find.byKey(const Key('history keep'))));

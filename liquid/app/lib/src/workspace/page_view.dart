@@ -114,6 +114,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _tree.addListener(_titleChanged);
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
+    _views.addListener(_reveal);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -229,25 +230,35 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _review?.agents = widget.agents;
   }
 
-  Future<void> _reveal() async {
+  void _reveal() {
     final review = _review;
-    final action = review?.shown?.action;
-    if (review == null || action == null || action == _revealed) return;
-    _revealed = action;
+    if (review == null) return;
+    final action = review.shown?.action;
+    if (action == null) return review.anchorAt(null);
+    if (action == _revealed && review.anchorView != null) return;
     final block = review.marks.marks
         .where((mark) => mark.action == action)
         .firstOrNull
         ?.block;
-    if (block == null) return;
+    final view = block == null ? null : _viewOf(block);
+    if (view == null) return review.anchorAt(null);
+    final first = action != _revealed;
+    _revealed = action;
+    review.anchorAt(view);
+    if (first) unawaited(_scrollToChange(view));
+  }
+
+  String? _viewOf(String block) {
     final count = _views.count ?? 0;
-    String? view;
     for (var index = 0; index < count; index++) {
       if (_views.at(index) case final shown? when shown.block == block) {
-        view = shown.id;
-        break;
+        return shown.id;
       }
     }
-    if (view == null) return;
+    return null;
+  }
+
+  Future<void> _scrollToChange(String view) async {
     final shown = await _scrollTo(view);
     if (shown != null && shown.mounted) {
       await Scrollable.ensureVisible(shown, alignment: 0.3);
@@ -374,7 +385,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
             index: index,
             child: widget.version
                 ? block
-                : ReviewMarked(block: view.block, child: block),
+                : ReviewMarked(view: view.id, block: view.block, child: block),
           ),
           flow: flow,
         ),
