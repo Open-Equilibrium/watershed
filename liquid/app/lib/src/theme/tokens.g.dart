@@ -45,6 +45,7 @@ abstract final class WsMetrics {
   static const double lhCompact = 20;
   static const double fsSmall = 12;
   static const double lhSmall = 18;
+  static const double lhSmallDense = 16;
   static const double fsCaption = 11;
   static const double lhCaption = 14;
   static const double fsMono = 13;
@@ -73,6 +74,7 @@ abstract final class WsMetrics {
   static const double rowSide = 32;
   static const double rowMenu = 32;
   static const double widthSide = 240;
+  static const double widthMenu = 256;
   static const double widthReading = 708;
   static const double widthVersion = 80;
   static const double widthTime = 140;

@@ -42,7 +42,7 @@ class _TokenState extends State<Token> {
         : (ws.subtle, ws.text, ws.border);
     return AnchoredMenu(
       controller: _menu,
-      height: WsMetrics.rowMenu * widget.choices.length + 2 * WsMetrics.space1,
+      height: WsMetrics.rowMenu * widget.choices.length + 2 * WsMetrics.space2,
       onTapOutside: (_) => setState(_menu.hide),
       menu: (_) => choiceMenu([
         for (final (label, chosen, onTap) in widget.choices)

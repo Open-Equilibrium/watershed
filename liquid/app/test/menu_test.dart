@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'focus_kit.dart';
 
@@ -130,6 +131,50 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expectOne(find.text('Path'));
+    },
+  );
+
+  testWidgets(
+    'a context menu is 256 wide with 32 px rows, its highlighted row on the '
+    'glass highlight and its dividers on the rim',
+    (tester) async {
+      const light = WsPalette.light;
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContextMenu<String>(
+                context,
+                Offset.zero,
+                (choose) => [
+                  MenuRow(
+                    key: const Key('copy'),
+                    label: 'Copy',
+                    onTap: () => choose('copy'),
+                  ),
+                  const MenuDivider(),
+                  MenuRow(label: 'Paste', onTap: () => choose('paste')),
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tap(tester, find.text('Open'));
+      expect(tester.getSize(find.byType(Menu)).width, 256);
+      final copy = find.byKey(const Key('copy'));
+      expect(tester.getSize(copy).height, 32);
+      expect(
+        tester.widget<Divider>(find.byType(Divider)).color,
+        light.glassRim,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final row = tester.widget<Container>(copy).decoration! as BoxDecoration;
+      expect(row.color, light.glassHighlight);
+      expect(row.border, Border.all(color: light.glassHighlightRim));
     },
   );
 }

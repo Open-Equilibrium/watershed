@@ -411,7 +411,7 @@ void main() {
     await tester.tap(row, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expectOne(find.text('Rename…'));
-    expect(tester.getSize(find.byType(Menu)).width, 200);
+    expect(tester.getSize(find.byType(Menu)).width, 256);
     expect(tester.getTopLeft(find.byType(Menu)), at);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

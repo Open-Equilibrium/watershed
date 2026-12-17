@@ -25,6 +25,7 @@
   --ws-lh-compact: 20px;
   --ws-fs-small: 12px;
   --ws-lh-small: 18px;
+  --ws-lh-small-dense: 16px;
   --ws-fs-caption: 11px;
   --ws-lh-caption: 14px;
   --ws-fs-mono: 13px;
@@ -53,6 +54,7 @@
   --ws-row-side: 32px;
   --ws-row-menu: 32px;
   --ws-width-side: 240px;
+  --ws-width-menu: 256px;
   --ws-width-reading: 708px;
   --ws-width-version: 80px;
   --ws-width-time: 140px;
