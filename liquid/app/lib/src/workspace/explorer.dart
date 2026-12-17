@@ -23,18 +23,24 @@ import 'workspace_state.dart';
 const untitled = 'Untitled';
 
 class Explorer extends StatelessWidget {
-  const Explorer({super.key, required this.state});
+  const Explorer({super.key, required this.state, this.underRow = false});
 
   final WorkspaceState state;
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.areas,
     builder: (context, areas, _) => SliverMainAxisGroup(
       slivers: [
-        for (final area in areas)
-          _Area(key: ValueKey(area.id), state: state, area: area),
-        _Tables(state: state),
+        for (final (index, area) in areas.indexed)
+          _Area(
+            key: ValueKey(area.id),
+            state: state,
+            area: area,
+            underRow: underRow && index == 0,
+          ),
+        _Tables(state: state, underRow: underRow && areas.isEmpty),
         _Templates(state: state),
       ],
     ),
@@ -48,6 +54,7 @@ class SidebarHeading extends StatelessWidget {
     this.trailing,
     this.folded,
     this.onToggle,
+    this.underRow = false,
   });
 
   final String text;
@@ -55,6 +62,7 @@ class SidebarHeading extends StatelessWidget {
 
   final bool? folded;
   final VoidCallback? onToggle;
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +95,12 @@ class SidebarHeading extends StatelessWidget {
       ],
     );
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(sideInset, 14, 3, 4),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        sideInset,
+        underRow ? 10 : 14,
+        3,
+        4,
+      ),
       child: SizedBox(
         height: WsMetrics.lhSmall,
         child: Row(
@@ -122,9 +135,10 @@ class SidebarHeading extends StatelessWidget {
 }
 
 class _Tables extends StatefulWidget {
-  const _Tables({required this.state});
+  const _Tables({required this.state, this.underRow = false});
 
   final WorkspaceState state;
+  final bool underRow;
 
   @override
   State<_Tables> createState() => _TablesState();
@@ -159,6 +173,7 @@ class _TablesState extends State<_Tables> {
                 onExit: (_) => setState(() => _hovered = false),
                 child: SidebarHeading(
                   'Tables',
+                  underRow: widget.underRow,
                   folded: folded,
                   onToggle: () => state.toggleFold(_section),
                   trailing: HeadingButton(
@@ -369,10 +384,16 @@ class _TableRow extends StatelessWidget {
 }
 
 class _Area extends StatefulWidget {
-  const _Area({super.key, required this.state, required this.area});
+  const _Area({
+    super.key,
+    required this.state,
+    required this.area,
+    this.underRow = false,
+  });
 
   final WorkspaceState state;
   final BridgeArea area;
+  final bool underRow;
 
   @override
   State<_Area> createState() => _AreaState();
@@ -568,6 +589,7 @@ class _AreaState extends State<_Area> {
             onExit: (_) => setState(() => _hovered = false),
             child: SidebarHeading(
               widget.area.name,
+              underRow: widget.underRow,
               folded: folded,
               onToggle: () => widget.state.toggleFold(widget.area.id),
               trailing: MenuButton<VoidCallback>(

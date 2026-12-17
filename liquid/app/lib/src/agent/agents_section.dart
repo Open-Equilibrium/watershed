@@ -20,11 +20,13 @@ class AgentsSection extends StatefulWidget {
     required this.state,
     this.onShow,
     this.onMove,
+    this.underRow = false,
   });
 
   final SessionState state;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
+  final bool underRow;
 
   @override
   State<AgentsSection> createState() => _AgentsSectionState();
@@ -54,6 +56,7 @@ class _AgentsSectionState extends State<AgentsSection> {
             onExit: (_) => setState(() => _hovered = false),
             child: SidebarHeading(
               'Agents',
+              underRow: widget.underRow,
               trailing: HeadingButton(
                 key: const Key('new-agent'),
                 tooltip: 'New agent',

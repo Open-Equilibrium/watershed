@@ -33,7 +33,6 @@ const workspaceIcons = [
 
 const _pill = 100.0;
 const _cell = 30.0;
-const _overlap = 4.0;
 
 const unnamedWorkspace = 'Workspace';
 
@@ -119,60 +118,54 @@ class WorkspaceSwitcher extends StatelessWidget {
                 : others.take(room).toList();
             final hidden = others.skip(shown.length).toList();
             return SizedBox(
-              height: WsMetrics.rowSide - _overlap,
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                maxHeight: WsMetrics.rowSide,
-                child: Row(
-                  children: [
-                    for (final (index, entry) in entries.indexed)
-                      if (index == at)
-                        Expanded(
-                          child: _Current(
-                            state: state,
-                            dir: current.dir,
-                            named: named,
-                            workspaces: workspaces,
-                          ),
-                        )
-                      else if (shown.any((item) => item.$1 == index))
-                        Tooltip(
-                          message: _shown(entry.name),
-                          child: InkWell(
-                            key: Key('workspace $index'),
-                            borderRadius: BorderRadius.circular(
-                              WsMetrics.radius,
-                            ),
-                            onTap: () => unawaited(workspaces?.switchTo(index)),
-                            child: SizedBox(
-                              width: _cell,
-                              height: 28,
-                              child: Center(
-                                child: WorkspaceIcon(
-                                  dir: entry.dir,
-                                  name: entry.name,
-                                  icon: entry.icon,
-                                ),
+              height: WsMetrics.rowSide,
+              child: Row(
+                children: [
+                  for (final (index, entry) in entries.indexed)
+                    if (index == at)
+                      Expanded(
+                        child: _Current(
+                          state: state,
+                          dir: current.dir,
+                          named: named,
+                          workspaces: workspaces,
+                        ),
+                      )
+                    else if (shown.any((item) => item.$1 == index))
+                      Tooltip(
+                        message: _shown(entry.name),
+                        child: InkWell(
+                          key: Key('workspace $index'),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                          onTap: () => unawaited(workspaces?.switchTo(index)),
+                          child: SizedBox(
+                            width: _cell,
+                            height: 28,
+                            child: Center(
+                              child: WorkspaceIcon(
+                                dir: entry.dir,
+                                name: entry.name,
+                                icon: entry.icon,
                               ),
                             ),
                           ),
                         ),
-                    if (hidden.isNotEmpty)
-                      _More(hidden: hidden, workspaces: workspaces!)
-                    else if (workspaces != null)
-                      SizedBox(
-                        width: _cell,
-                        child: Center(
-                          child: LiquidIconButton(
-                            key: const Key('new workspace'),
-                            icon: LucideIcons.plus,
-                            tooltip: 'New Workspace',
-                            onPressed: () => unawaited(workspaces.create()),
-                          ),
+                      ),
+                  if (hidden.isNotEmpty)
+                    _More(hidden: hidden, workspaces: workspaces!)
+                  else if (workspaces != null)
+                    SizedBox(
+                      width: _cell,
+                      child: Center(
+                        child: LiquidIconButton(
+                          key: const Key('new workspace'),
+                          icon: LucideIcons.plus,
+                          tooltip: 'New Workspace',
+                          onPressed: () => unawaited(workspaces.create()),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             );
           },

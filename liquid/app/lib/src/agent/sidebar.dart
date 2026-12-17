@@ -224,7 +224,7 @@ class Sidebar extends StatelessWidget {
     final ws = context.ws;
     return _list(
       [
-        Explorer(state: workspace),
+        Explorer(state: workspace, underRow: true),
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -317,6 +317,7 @@ class Sidebar extends StatelessWidget {
                 state: state,
                 onShow: onShowSession,
                 onMove: onMove,
+                underRow: true,
               ),
               SidebarHeading(
                 'Threads',
