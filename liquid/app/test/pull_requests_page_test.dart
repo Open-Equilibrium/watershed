@@ -339,4 +339,22 @@ void main() {
     expectOne(find.text(_problem));
     expectNone(find.text('No projects in this workspace'));
   });
+
+  testWidgets('a failed read of the host’s Git projects names the host with '
+      'its problem instead of saying there are no projects', (tester) async {
+    final git = FakeGit(status: gitStatusOf(repository: false));
+    final host = FakeAgentHost(git: git)
+      ..failures['gitProjects'] = StateError('offline');
+    state = SessionState(host)..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: PullRequestsPage(state: state, onClose: () {}),
+      ),
+    );
+    expectOne(find.text("Can’t reach This Mac"));
+    expectOne(find.text('Bad state: offline.'));
+    expectNone(find.text('No projects in this workspace'));
+  });
 }

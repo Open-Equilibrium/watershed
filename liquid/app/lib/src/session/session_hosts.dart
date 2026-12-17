@@ -194,16 +194,16 @@ extension SessionHosts on SessionState {
   ) async {
     final read = _gitProjectReads[address] =
         (_gitProjectReads[address] ?? 0) + 1;
+    bool current() =>
+        identical(_agents[address], host) && read == _gitProjectReads[address];
     final List<String> roots;
     try {
       roots = [for (final project in await host.gitProjects()) project.root];
-    } on Object {
+    } on Object catch (error) {
+      if (current()) failHost(address, hostProblem(address, error));
       return _gitProjects[address] ?? const [];
     }
-    if (!identical(_agents[address], host) ||
-        read != _gitProjectReads[address]) {
-      return roots;
-    }
+    if (!current()) return roots;
     _gitProjects[address] = roots;
     await gitHosts.mark(address, roots.isNotEmpty);
     return roots;
