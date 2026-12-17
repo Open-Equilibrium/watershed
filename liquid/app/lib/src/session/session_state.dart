@@ -288,7 +288,7 @@ class SessionState {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
-    _current.dispose();
+    _current.leave();
     _agents.closeAll();
   }
 }

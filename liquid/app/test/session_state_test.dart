@@ -379,6 +379,14 @@ void main() {
       expect(state.open.value.thread, isNot(asked));
     });
 
+    test('leaving a thread stops following its checkout', () async {
+      await open();
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+
+      expect(session.gitBackend.closed, isTrue);
+    });
+
     test(
       'a new thread without a project needs a folder store to start',
       () async {

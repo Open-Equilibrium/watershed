@@ -96,11 +96,6 @@ class ThreadSession {
     _release();
   }
 
-  void dispose() {
-    leave();
-    git.value.dispose();
-  }
-
   void locate(String? address, String root) {
     this.address = address;
     this.root = root;
@@ -116,6 +111,7 @@ class ThreadSession {
     _follows.clear();
     _session?.close();
     _session = null;
+    _setGit(const NoCheckout());
   }
 
   Future<_Opened?> _readOpened(SessionBackend next) async {
