@@ -542,6 +542,22 @@ extension ThreadActions on ThreadSession {
   Future<void> dismiss(BridgeRequest request) =>
       _state._act(() => _session!.dismiss(request.id), 'dismiss the question');
 
+  Future<bool> answerSecret(
+    BridgeRequest request,
+    Map<String, String> values,
+  ) => _state._act(
+    () => _session!.answerSecret(request.id, [
+      for (final MapEntry(:key, :value) in values.entries)
+        BridgeSecretValue(field: key, value: value),
+    ]),
+    'save the secret',
+  );
+
+  Future<bool> declineSecret(BridgeRequest request) => _state._act(
+    () => _session!.declineSecret(request.id),
+    'decline the secret request',
+  );
+
   Future<bool> revert(int turn, {required bool restoreFiles}) async {
     try {
       final text = await _session!.revert(turn, restoreFiles: restoreFiles);

@@ -973,6 +973,23 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> dismiss(String request) async => calls.add('dismiss $request');
 
   @override
+  Future<void> answerSecret(
+    String request,
+    List<BridgeSecretValue> values,
+  ) async {
+    calls.add(
+      'answerSecret $request ${[for (final v in values) '${v.field}=${v.value}'].join(' ')}',
+    );
+    await hook('answerSecret $request');
+  }
+
+  @override
+  Future<void> declineSecret(String request) async {
+    calls.add('declineSecret $request');
+    await hook('declineSecret $request');
+  }
+
+  @override
   Future<BridgeStatistics> statistics() async {
     await hook('statistics');
     return stats;
@@ -2117,6 +2134,23 @@ BridgeRequest approvalOf(
 
 BridgeRequest questionsOf(String id, List<BridgeQuestion> questions) =>
     BridgeRequest(id: id, turn: 1, questions: questions);
+
+BridgeRequest secretOf(
+  String id, {
+  List<BridgeSecretField> fields = const [
+    BridgeSecretField(name: '', label: 'API token', secret: true),
+  ],
+}) => BridgeRequest(
+  id: id,
+  turn: 1,
+  questions: const [],
+  secret: BridgeSecretRequest(
+    label: 'API token',
+    reason: 'To call the API',
+    file: false,
+    fields: fields,
+  ),
+);
 
 BridgeQuestion questionOf(
   String id,

@@ -37,6 +37,7 @@ class ThreadSession {
   final readingChat = ValueNotifier(false);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
+  final secretRequest = ValueNotifier<BridgeRequest?>(null);
   final sessionTitle = ValueNotifier<String?>(null);
   final renaming = ValueNotifier<bool>(false);
   final sessionBuiltIn = ValueNotifier(false);
@@ -244,6 +245,7 @@ class ThreadSession {
     items.value = const [];
     requests.value = const [];
     request.value = null;
+    secretRequest.value = null;
     queued.value = const [];
     turns.value = const [];
     runningInstances.value = const [];

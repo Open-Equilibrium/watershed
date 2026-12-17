@@ -214,6 +214,8 @@ abstract interface class SessionBackend {
   Future<void> respond(String request, String decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers);
   Future<void> dismiss(String request);
+  Future<void> answerSecret(String request, List<BridgeSecretValue> values);
+  Future<void> declineSecret(String request);
   Future<BridgeStatistics> statistics();
   Future<BridgeContext?> context();
   Future<BridgeModelChoice?> model();
@@ -898,6 +900,12 @@ class RustSessionBackend implements SessionBackend {
       _session.answer(request: request, answers: answers);
   @override
   Future<void> dismiss(String request) => _session.dismiss(request: request);
+  @override
+  Future<void> answerSecret(String request, List<BridgeSecretValue> values) =>
+      _session.answerSecret(request: request, values: values);
+  @override
+  Future<void> declineSecret(String request) =>
+      _session.declineSecret(request: request);
   @override
   Future<BridgeStatistics> statistics() => _session.statistics();
   @override
