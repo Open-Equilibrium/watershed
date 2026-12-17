@@ -31,9 +31,7 @@ class SessionHeader extends StatelessWidget {
   final VoidCallback onDetails;
 
   String get _project {
-    final root = state.thread.session == null
-        ? state.startRoot.value
-        : state.thread.root;
+    final root = _folder(state);
     return root == null || state.isNoProjectRoot(root)
         ? 'No project'
         : projectName(root);
@@ -98,28 +96,7 @@ class SessionHeader extends StatelessWidget {
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                   ),
                 ),
-                MenuButton<VoidCallback>(
-                  icon: LucideIcons.chevronDown,
-                  tooltip: 'Thread menu',
-                  entries: (choose) => [
-                    MenuRow(
-                      label: 'Rename thread',
-                      onTap: () =>
-                          choose(() => state.thread.renaming.value = true),
-                    ),
-                    MenuRow(
-                      label: 'Copy thread ID',
-                      onTap: () => choose(
-                        () => unawaited(
-                          Clipboard.setData(
-                            ClipboardData(text: state.thread.session?.id ?? ''),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  onSelected: (action) => action(),
-                ),
+                _ThreadMenu(state: state),
                 Flexible(
                   child: ListenableBuilder(
                     listenable: state.thread.sessionBuiltIn,
@@ -136,6 +113,70 @@ class SessionHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _folder(SessionState state) =>
+    state.thread.session == null ? state.startRoot.value : state.thread.root;
+
+class _ThreadMenu extends StatelessWidget {
+  const _ThreadMenu({required this.state});
+
+  final SessionState state;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
+    valueListenable: state.thread.git,
+    builder: (context, git, _) => ListenableBuilder(
+      listenable: Listenable.merge([
+        git.status,
+        git.problem,
+        state.thread.status,
+      ]),
+      builder: (context, _) {
+        final root = _folder(state);
+        final status = git.status.value;
+        final initialize =
+            root != null &&
+            !state.isNoProjectRoot(root) &&
+            git.problem.value == null &&
+            status != null &&
+            !status.repository;
+        final running = state.thread.status.value != RunStatus.idle;
+        return MenuButton<VoidCallback>(
+          icon: LucideIcons.chevronDown,
+          tooltip: 'Thread menu',
+          entries: (choose) => [
+            MenuRow(
+              label: 'Rename thread',
+              onTap: () => choose(() => state.thread.renaming.value = true),
+            ),
+            MenuRow(
+              label: 'Copy thread ID',
+              onTap: () => choose(
+                () => unawaited(
+                  Clipboard.setData(
+                    ClipboardData(text: state.thread.session?.id ?? ''),
+                  ),
+                ),
+              ),
+            ),
+            if (initialize)
+              MenuRow(
+                label: 'Initialize Git',
+                icon: LucideIcons.gitBranchPlus,
+                onTap: running
+                    ? null
+                    : () => choose(() => unawaited(git.initialize())),
+                disabledReason: running
+                    ? 'Stop the current turn to initialize Git.'
+                    : null,
+              ),
+          ],
+          onSelected: (action) => action(),
+        );
+      },
+    ),
+  );
 }
 
 class _DetailsButton extends StatelessWidget {

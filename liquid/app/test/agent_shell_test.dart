@@ -74,6 +74,7 @@ void main() {
     List<BridgeProjectScript> scripts = const [],
     ChatSettingsController? chat,
     BrowserEngineFactory? browser,
+    String root = acmeRoot,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
@@ -91,7 +92,7 @@ void main() {
       ..scriptList = scripts;
     state = SessionState(project);
     await tester.pump();
-    await state.openThread('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: root);
     await pumpApp(
       tester,
       AgentShell(
@@ -1350,6 +1351,47 @@ void main() {
     await tap(tester, find.text('Rename thread'));
     expectOne(find.byKey(const Key('rename field')));
   });
+
+  testWidgets('Initialize Git in the thread menu starts Git in a project '
+      'outside Git', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Initialize Git'));
+    expect(project.session.gitBackend.calls, contains('init'));
+  });
+
+  testWidgets('Initialize Git does nothing while the thread runs', (
+    tester,
+  ) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    state.thread.status.value = RunStatus.running;
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Initialize Git'));
+    expect(project.session.gitBackend.calls, isNot(contains('init')));
+  });
+
+  testWidgets(
+    'a thread in no project, or in a folder that is a Git repository, '
+    'offers no Initialize Git',
+    (tester) async {
+      await show(
+        tester,
+        root: '/Users/ann/Library/Application Support/Liquid/Threads/2026-12-15 1200',
+      );
+      project.session.gitBackend.change(gitStatusOf(repository: false));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Thread menu'));
+      expectNone(find.text('Initialize Git'));
+
+      await show(tester);
+      await tap(tester, find.byTooltip('Thread menu'));
+      expectNone(find.text('Initialize Git'));
+    },
+  );
 
   testWidgets('the Pull request tab of the right panel shows the thread\'s '
       'pull request', (tester) async {
