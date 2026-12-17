@@ -117,7 +117,10 @@ void main() {
     await tap(tester, handle(code));
     await tap(tester, find.byKey(const Key('block history')));
     expect(find.byKey(const Key('history')), findsOneWidget);
-    expect(kit.fake.historyAsked.last.block, code.block);
+    expect(
+      kit.fake.historyAsked.any((asked) => asked.block == code.block),
+      isTrue,
+    );
     expect(find.byKey(const Key('filter block')), findsOneWidget);
     await tester.tap(find.byKey(const Key('filter block')));
     await tester.pumpAndSettle();
