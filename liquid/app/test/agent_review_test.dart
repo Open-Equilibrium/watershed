@@ -66,19 +66,18 @@ void main() {
     expect(find.byKey(Key('review mark $text')), findsOneWidget);
     expect(find.byKey(const Key('review cell r1 amount')), findsOneWidget);
     expect(find.text('1 row removed by Tide'), findsOneWidget);
-    expect(find.text('Tide · 2 changes'), findsOneWidget);
     expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.text('Changed a cell of “Expenses”'), findsOneWidget);
+    expect(find.byTooltip('Changed a cell of “Expenses”'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('review next')));
     await tester.pumpAndSettle();
     expect(find.text('2 of 2'), findsOneWidget);
-    expect(find.text('Added a Text Block'), findsOneWidget);
+    expect(find.byTooltip('Added a Text Block'), findsOneWidget);
 
     kit.fake.pending.insert(0, pendingOf(kit, 'a3', 'Added a row'));
     await announce(tester, kit);
     expect(find.text('3 of 3'), findsOneWidget);
-    expect(find.text('Added a Text Block'), findsOneWidget);
+    expect(find.byTooltip('Added a Text Block'), findsOneWidget);
     kit.fake.pending.removeAt(0);
     await announce(tester, kit);
 
@@ -88,9 +87,9 @@ void main() {
       ['a1'],
     ]);
     expect(find.byKey(Key('review mark $text')), findsNothing);
-    expect(find.text('Tide · 1 change'), findsOneWidget);
+    expect(find.text('1 of 1'), findsOneWidget);
 
-    await tester.tap(find.text('Keep all'));
+    await tester.tap(find.text('Keep all on Page'));
     await tester.pumpAndSettle();
     expect(kit.fake.kept.last, ['a2']);
     expect(find.byKey(const Key('review bar')), findsNothing);
@@ -143,6 +142,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(number(1).style?.fontWeight, FontWeight.w600);
     expect(number(2).style?.fontWeight, FontWeight.w800);
+  });
+
+  testWidgets('the review popup opens under the current change and waits at '
+      'the Page foot while the change is out of view', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [
+      const TextPart('Groceries'),
+      TablePart(expenses),
+      for (var line = 0; line < 40; line++) TextPart('Line $line'),
+    ]);
+    final views = kit.fake.views[kit.page]!;
+    final text = views[0];
+    final table = views[1].block;
+    kit.fake.pending.addAll([
+      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
+      pendingOf(kit, 'a1', 'Added a Text Block'),
+    ]);
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: text.block,
+        ),
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.cell,
+          action: 'a2',
+          block: table,
+          row: 'r1',
+          field: 'amount',
+        ),
+      ],
+    );
+    await announce(tester, kit);
+    final popup = find.byKey(const Key('review bar'));
+
+    expect(
+      tester.getRect(popup).top,
+      tester.getRect(find.byKey(const ValueKey('row r1'))).bottom,
+    );
+
+    await tester.tap(find.byKey(const Key('review next')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(popup).top,
+      tester.getRect(find.byKey(ValueKey(text.id))).bottom,
+    );
+
+    final page = find
+        .ancestor(
+          of: find.byKey(ValueKey(text.id)),
+          matching: find.byType(CustomScrollView),
+        )
+        .first;
+    final bottom = tester.getRect(page).bottom;
+    await tester.drag(page, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(popup).bottom, bottom - 6);
   });
 
   testWidgets('Revert on the review bar reverts the shown change, and a '

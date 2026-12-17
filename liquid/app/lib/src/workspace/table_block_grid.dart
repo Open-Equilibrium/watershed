@@ -683,6 +683,7 @@ extension _TableBlockGrid on _TableBlockState {
                       builder: (context, offered, _) => Stack(
                         children: [
                           shown,
+                          ?reviewRowTarget(context, _block, row.id),
                           if (offered.isNotEmpty)
                             Positioned(
                               left: 0,

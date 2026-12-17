@@ -621,12 +621,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
             children: [
               Positioned.fill(child: _content(ws, firstLine)),
               if (_review case final review?)
-                Positioned(
-                  left: WsMetrics.space5,
-                  right: WsMetrics.space5,
-                  bottom: WsMetrics.space5,
-                  child: Center(child: ReviewBar(review: review)),
-                ),
+                ReviewLayer(review: review, scroll: _scroll),
             ],
           ),
         ),

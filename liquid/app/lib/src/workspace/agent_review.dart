@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderStack;
 
 import '../controls.dart';
 import '../rust/api/history.dart';
@@ -119,6 +120,41 @@ class PageReview extends ChangeNotifier {
 
   bool isShown(BridgeReviewMark mark) => shown?.action == mark.action;
 
+  final link = LayerLink();
+  final target = ValueNotifier<BuildContext?>(null);
+
+  void _target(BuildContext shown) {
+    if (!_disposed) target.value = shown;
+  }
+
+  void _untarget(BuildContext shown) {
+    if (!_disposed && target.value == shown) target.value = null;
+  }
+
+  BridgeReviewMark? get _anchor {
+    final action = shown?.action;
+    return marks.marks
+        .where((mark) => mark.action == action && _pending(mark.action) != null)
+        .firstOrNull;
+  }
+
+  bool anchorsBlock(String block) => switch (_anchor) {
+    final mark? =>
+      mark.block == block &&
+          mark.kind != BridgeReviewMarkKind.row &&
+          mark.kind != BridgeReviewMarkKind.cell,
+    null => false,
+  };
+
+  bool anchorsRow(String table, String row) => switch (_anchor) {
+    final mark? =>
+      mark.block == table &&
+          mark.row == row &&
+          (mark.kind == BridgeReviewMarkKind.row ||
+              mark.kind == BridgeReviewMarkKind.cell),
+    null => false,
+  };
+
   List<int> numbersAt(String block) {
     final steps = this.steps;
     return {
@@ -133,6 +169,7 @@ class PageReview extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    target.dispose();
     state.reviews.removeListener(_changed);
     super.dispose();
   }
@@ -260,6 +297,13 @@ class ReviewMarked extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
+        if (review.anchorsBlock(block))
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ReviewTarget(review: review),
+          ),
         if (numbers.isNotEmpty)
           PositionedDirectional(
             start: -_numberGutter,
@@ -340,6 +384,150 @@ class ReviewBanner extends StatelessWidget {
   );
 }
 
+class ReviewTarget extends StatefulWidget {
+  const ReviewTarget({super.key, required this.review});
+
+  final PageReview review;
+
+  @override
+  State<ReviewTarget> createState() => _ReviewTargetState();
+}
+
+class _ReviewTargetState extends State<ReviewTarget> {
+  @override
+  void initState() {
+    super.initState();
+    _later(() => widget.review._target(context));
+  }
+
+  @override
+  void dispose() {
+    final review = widget.review;
+    final shown = context;
+    _later(() => review._untarget(shown));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CompositedTransformTarget(
+    link: widget.review.link,
+    child: const SizedBox(height: 0),
+  );
+}
+
+void _later(VoidCallback run) => WidgetsBinding.instance
+  ..addPostFrameCallback((_) => run())
+  ..ensureVisualUpdate();
+
+Widget? reviewRowTarget(BuildContext context, String table, String row) {
+  final review = ReviewScope.of(context);
+  if (review == null || !review.anchorsRow(table, row)) return null;
+  return Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    child: ReviewTarget(review: review),
+  );
+}
+
+class ReviewLayer extends StatefulWidget {
+  const ReviewLayer({super.key, required this.review, required this.scroll});
+
+  final PageReview review;
+  final ScrollController scroll;
+
+  @override
+  State<ReviewLayer> createState() => _ReviewLayerState();
+}
+
+class _ReviewLayerState extends State<ReviewLayer> {
+  var _atChange = false;
+  var _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.review.addListener(_check);
+    widget.review.target.addListener(_check);
+    widget.scroll.addListener(_check);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    widget.review.removeListener(_check);
+    widget.review.target.removeListener(_check);
+    widget.scroll.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    if (_checking) return;
+    _checking = true;
+    _later(() {
+      _checking = false;
+      if (!mounted) return;
+      final atChange = _changeInView();
+      if (atChange != _atChange) setState(() => _atChange = atChange);
+    });
+  }
+
+  bool _changeInView() {
+    final shown = widget.review.target.value;
+    if (shown == null || !shown.mounted) return false;
+    final target = shown.findRenderObject();
+    final own = context.findAncestorRenderObjectOfType<RenderStack>();
+    if (target is! RenderBox ||
+        !target.attached ||
+        own == null ||
+        !own.hasSize) {
+      return false;
+    }
+    final at = own.globalToLocal(target.localToGlobal(Offset.zero)).dy;
+    return at >= 0 && at <= own.size.height - _popupRoom;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = ReviewBar(review: widget.review);
+    if (!_atChange) {
+      return Positioned(
+        left: WsMetrics.space5,
+        right: WsMetrics.space5,
+        bottom: WsMetrics.space2,
+        child: Center(child: bar),
+      );
+    }
+    final direction = Directionality.of(context);
+    return Positioned.fill(
+      child: ClipRect(
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              child: CompositedTransformFollower(
+                link: widget.review.link,
+                showWhenUnlinked: false,
+                targetAnchor: AlignmentDirectional.bottomEnd.resolve(direction),
+                followerAnchor: AlignmentDirectional.topEnd.resolve(direction),
+                offset: Offset(
+                  direction == TextDirection.ltr ? _overhang : -_overhang,
+                  0,
+                ),
+                child: bar,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const double _overhang = 10;
+const double _popupRoom = 48;
+
 class ReviewBar extends StatelessWidget {
   const ReviewBar({super.key, required this.review});
 
@@ -355,71 +543,96 @@ class ReviewBar extends StatelessWidget {
       final ws = context.ws;
       final names = {for (final step in steps) review.nameOf(step.actor)};
       final count = steps.length;
-      final changes = '$count ${count == 1 ? 'change' : 'changes'}';
       final actions = [for (final step in steps) step.action];
+      Widget rule() => SizedBox(
+        height: WsMetrics.space5,
+        child: VerticalDivider(width: WsMetrics.space3, color: ws.border),
+      );
       return FloatingPanel(
         key: const Key('review bar'),
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
           WsMetrics.space4,
-          WsMetrics.space1,
-          WsMetrics.space1,
-          WsMetrics.space1,
+          WsMetrics.space2,
+          WsMetrics.space2,
+          WsMetrics.space2,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: WsMetrics.space2,
-          children: [
-            Text(
-              names.length == 1
-                  ? '${names.single} · $changes'
-                  : 'Agents · $changes',
-            ),
-            LiquidIconButton(
-              key: const Key('review previous'),
-              icon: LucideIcons.arrowUp,
-              tooltip: 'Previous change',
-              onPressed: count > 1 ? () => review.step(-1) : null,
-              disabledReason: 'This is the only change',
-            ),
-            Text(
-              '${review.current + 1} of $count',
-              style: TextStyle(color: ws.textMuted),
-            ),
-            LiquidIconButton(
-              key: const Key('review next'),
-              icon: LucideIcons.arrowDown,
-              tooltip: 'Next change',
-              onPressed: count > 1 ? () => review.step(1) : null,
-              disabledReason: 'This is the only change',
-            ),
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 280),
-                child: Text(
-                  shown.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: ws.textMuted),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            fontSize: WsMetrics.fsCompact,
+            height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+            color: ws.textMuted,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 2,
+            children: [
+              Text(
+                names.length == 1 ? names.single : 'Agents',
+                style: TextStyle(
+                  color: ws.text,
+                  fontWeight: WsMetrics.fwSemibold,
                 ),
               ),
-            ),
-            SecondaryButton(
-              key: const Key('review revert'),
-              label: 'Revert',
-              onPressed: () =>
-                  unawaited(review.state.revertChanges([shown.action])),
-            ),
-            PrimaryButton(
-              key: const Key('review keep'),
-              label: 'Keep',
-              onPressed: () => unawaited(review.state.keep([shown.action])),
-            ),
-            SizedBox(height: 20, child: VerticalDivider(color: ws.border)),
-            GhostButton(
-              label: 'Keep all',
-              onPressed: () => unawaited(review.state.keep(actions)),
-            ),
-          ],
+              Tooltip(
+                message: shown.title,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space2,
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${review.current + 1}',
+                          style: TextStyle(
+                            color: ws.tide,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        TextSpan(text: ' of $count'),
+                      ],
+                    ),
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+              rule(),
+              LiquidIconButton(
+                key: const Key('review previous'),
+                icon: LucideIcons.arrowUp,
+                tooltip: 'Previous change',
+                onPressed: count > 1 ? () => review.step(-1) : null,
+                disabledReason: 'This is the only change',
+              ),
+              LiquidIconButton(
+                key: const Key('review next'),
+                icon: LucideIcons.arrowDown,
+                tooltip: 'Next change',
+                onPressed: count > 1 ? () => review.step(1) : null,
+                disabledReason: 'This is the only change',
+              ),
+              rule(),
+              GhostButton(
+                key: const Key('review revert'),
+                icon: LucideIcons.undo2,
+                label: 'Revert',
+                onPressed: () =>
+                    unawaited(review.state.revertChanges([shown.action])),
+              ),
+              PrimaryButton(
+                key: const Key('review keep'),
+                label: 'Keep',
+                onPressed: () => unawaited(review.state.keep([shown.action])),
+              ),
+              GhostButton(
+                key: const Key('review keep all'),
+                label: 'Keep all on Page',
+                onPressed: () => unawaited(review.state.keep(actions)),
+              ),
+            ],
+          ),
         ),
       );
     },
