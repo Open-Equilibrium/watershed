@@ -21,6 +21,7 @@ import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/glass.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -727,7 +728,7 @@ class _ComposerState extends State<Composer> {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    final card = DragTarget<FileMention>(
+    Widget card(bool tide) => DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
@@ -743,11 +744,12 @@ class _ComposerState extends State<Composer> {
         onDragDone: (details) => unawaited(_dropped(details)),
         child: InputCard(
           ring: hovering.isEmpty ? null : ws.accent,
+          rim: tide ? GlassRim.tide : GlassRim.neutral,
           padding: const EdgeInsets.fromLTRB(
-            WsMetrics.space5,
             WsMetrics.space4,
-            WsMetrics.space4,
-            WsMetrics.space4,
+            10,
+            WsMetrics.space2,
+            WsMetrics.space2,
           ),
           child: ListenableBuilder(
             listenable: Listenable.merge([
@@ -942,17 +944,23 @@ class _ComposerState extends State<Composer> {
                                       focusNode: widget.focusNode,
                                       minLines: 2,
                                       maxLines: null,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge,
+                                      style: TextStyle(
+                                        fontSize: WsMetrics.fsUi,
+                                        height:
+                                            WsMetrics.lhComposer /
+                                            WsMetrics.fsUi,
+                                        color: ws.text,
+                                      ),
                                       decoration: InputDecoration.collapsed(
                                         hintText: approving
                                             ? 'Send a message to decline and redirect the agent'
                                             : state.agents.composing.value
                                             ? 'Describe the agent’s job…'
+                                            : tide
+                                            ? 'Ask Tide. @ mention, / commands'
                                             : 'Ask anything. @ files, \$ skills, / commands',
                                         hintStyle: TextStyle(
-                                          color: ws.textFaint,
+                                          color: ws.textPlaceholder,
                                         ),
                                       ),
                                     ),
@@ -999,7 +1007,7 @@ class _ComposerState extends State<Composer> {
                           ),
                           const SizedBox(width: WsMetrics.space3),
                         ],
-                        PrimaryButton(
+                        SendButton(
                           label: editing != null
                               ? 'Update queued message'
                               : busy && !steerFirst
@@ -1027,7 +1035,13 @@ class _ComposerState extends State<Composer> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Flexible(child: card),
+        Flexible(
+          child: ValueListenableBuilder(
+            valueListenable: state.thread.sessionBuiltIn,
+            builder: (context, opened, _) =>
+                card(opened || state.thread.builtIn),
+          ),
+        ),
         ListenableBuilder(
           listenable: state.thread.items,
           builder: (context, _) => state.thread.items.value.isEmpty

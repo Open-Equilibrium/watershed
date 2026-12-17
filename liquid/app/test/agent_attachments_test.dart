@@ -139,7 +139,7 @@ void main() {
       await show(tester);
       await tap(tester, find.byTooltip('Attach files'));
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Submit message'));
+      await tap(tester, find.byTooltip('Submit message'));
       expect(
         project.session.calls,
         contains(
@@ -157,7 +157,7 @@ void main() {
       await tester.pumpAndSettle();
       final sending = Completer<void>();
       project.session.gates['send'] = sending;
-      await tap(tester, find.text('Submit message'));
+      await tap(tester, find.byTooltip('Submit message'));
       MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
       await tap(tester, find.byTooltip('Attach files'));
       await tester.pumpAndSettle();
@@ -179,7 +179,7 @@ void main() {
       expect(find.text('notes.txt'), findsNothing);
       await tester.enterText(find.byKey(const Key('composer')), 'Hello');
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Submit message'));
+      await tap(tester, find.byTooltip('Submit message'));
       expect(project.session.calls, contains('send Hello'));
 
       await state.openThread('thread-1', root: acmeRoot);
@@ -198,7 +198,7 @@ void main() {
       project.session
         ..gates['send'] = sending
         ..sendError = StateError('offline');
-      await tap(tester, find.text('Submit message'));
+      await tap(tester, find.byTooltip('Submit message'));
 
       await state.openThread('thread-2', root: acmeRoot);
       await tester.pumpAndSettle();
@@ -245,7 +245,7 @@ void main() {
 
       await state.openThread('thread-2', root: acmeRoot);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.tap(find.text('Submit message'));
+      await tester.tap(find.byTooltip('Submit message'));
       expect(
         project.session.calls.where((call) => call.startsWith('send ')),
         isEmpty,
@@ -293,7 +293,7 @@ void main() {
       final attaching = Completer<void>();
       project.session = FakeSession(id: 'thread-3')
         ..gates['subscribe'] = attaching;
-      await tap(tester, find.text('Submit message'));
+      await tap(tester, find.byTooltip('Submit message'));
 
       MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
       await tap(tester, find.byTooltip('Attach files'));

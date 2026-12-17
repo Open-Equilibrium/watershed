@@ -800,27 +800,85 @@ class InputCard extends StatelessWidget {
   const InputCard({
     super.key,
     this.ring,
+    this.rim = GlassRim.neutral,
     required this.padding,
     required this.child,
   });
 
   final Color? ring;
+  final GlassRim rim;
   final EdgeInsetsGeometry padding;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: context.ws.surface,
       borderRadius: BorderRadius.circular(WsMetrics.radius),
       boxShadow: [
         if (ring case final ring?) BoxShadow(color: ring, spreadRadius: 1),
-        ...context.ws.shadow,
       ],
     ),
-    padding: padding,
-    child: Material(type: MaterialType.transparency, child: child),
+    child: Glass(
+      rim: rim,
+      child: Padding(
+        padding: padding,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+    ),
   );
+}
+
+class SendButton extends StatelessWidget {
+  const SendButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.shortcut,
+    this.disabledReason,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
+
+  final String label;
+  final VoidCallback? onPressed;
+  final String? shortcut;
+  final String? disabledReason;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = onPressed != null;
+    final button = Tooltip(
+      message: enabled ? label : disabledReason!,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: _Pressable(
+          onTap: onPressed,
+          shape: const CircleBorder(),
+          fill: enabled ? ws.key : ws.hoverCard,
+          child: SizedBox.square(
+            dimension: WsMetrics.sizeSend,
+            child: Icon(
+              LucideIcons.arrowUp,
+              size: WsMetrics.iconMd,
+              color: enabled ? ws.onKey : ws.textDisabled,
+            ),
+          ),
+        ),
+      ),
+    );
+    final hint = shortcut;
+    if (!enabled ||
+        hint == null ||
+        hint.isEmpty ||
+        !ShortcutReveal.shown(context)) {
+      return button;
+    }
+    return BadgedAction(hint: hint, child: button);
+  }
 }
 
 const activateKeys = <ShortcutActivator, Intent>{
@@ -956,13 +1014,18 @@ class ChipRow<T> extends StatelessWidget {
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
             child: Container(
-              padding: const EdgeInsets.only(left: WsMetrics.space3),
+              height: WsMetrics.heightChip,
+              padding: const EdgeInsets.only(
+                left: WsMetrics.space3,
+                right: WsMetrics.space1,
+              ),
               decoration: BoxDecoration(
-                color: ws.subtle,
+                border: Border.all(color: ws.rimChip),
                 borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                spacing: WsMetrics.space2,
                 children: [
                   Flexible(
                     child: GestureDetector(
@@ -971,13 +1034,31 @@ class ChipRow<T> extends StatelessWidget {
                         label(item),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsCompact,
+                          color: ws.text,
+                        ),
                       ),
                     ),
                   ),
-                  LiquidIconButton(
-                    icon: LucideIcons.x,
-                    tooltip: removeTooltip,
-                    onPressed: () => onRemove(item),
+                  Tooltip(
+                    message: removeTooltip,
+                    child: Semantics(
+                      button: true,
+                      label: removeTooltip,
+                      child: _Pressable(
+                        onTap: () => onRemove(item),
+                        shape: const CircleBorder(),
+                        child: SizedBox.square(
+                          dimension: WsMetrics.iconMd + WsMetrics.space1,
+                          child: Icon(
+                            LucideIcons.x,
+                            size: WsMetrics.iconSm,
+                            color: ws.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

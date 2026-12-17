@@ -39,6 +39,7 @@ abstract final class WsMetrics {
   static const double lhProse = 24;
   static const double fsUi = 14;
   static const double lhUi = 20;
+  static const double lhComposer = 21;
   static const double fsSide = 14;
   static const double lhSide = 20;
   static const double fsCompact = 13;
@@ -70,6 +71,8 @@ abstract final class WsMetrics {
   static const double iconSm = 14;
   static const double focusWidth = 2;
   static const double sizeButton = 28;
+  static const double sizeSend = 32;
+  static const double heightChip = 26;
   static const double rowNav = 28;
   static const double rowSide = 32;
   static const double rowMenu = 32;

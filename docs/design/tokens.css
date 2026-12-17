@@ -19,6 +19,7 @@
   --ws-lh-prose: 24px;
   --ws-fs-ui: 14px;
   --ws-lh-ui: 20px;
+  --ws-lh-composer: 21px;
   --ws-fs-side: 14px;
   --ws-lh-side: 20px;
   --ws-fs-compact: 13px;
@@ -50,6 +51,8 @@
   --ws-icon-sm: 14px;
   --ws-focus-width: 2px;
   --ws-size-button: 28px;
+  --ws-size-send: 32px;
+  --ws-height-chip: 26px;
   --ws-row-nav: 28px;
   --ws-row-side: 32px;
   --ws-row-menu: 32px;
