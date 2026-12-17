@@ -199,8 +199,7 @@ extension SessionHosts on SessionState {
     final List<String> roots;
     try {
       roots = [for (final project in await host.gitProjects()) project.root];
-    } on Object catch (error) {
-      if (current()) failHost(address, hostProblem(address, error));
+    } on Object {
       return _gitProjects[address] ?? const [];
     }
     if (!current()) return roots;

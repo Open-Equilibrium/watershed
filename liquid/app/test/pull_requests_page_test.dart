@@ -342,8 +342,8 @@ void main() {
     expectNone(find.text('No projects in this workspace'));
   });
 
-  testWidgets('a failed read of the host’s Git projects names the host with '
-      'its problem instead of saying there are no projects', (tester) async {
+  testWidgets('a failed read of the host’s Git projects keeps the host '
+      'connected and the page readable', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
     final host = FakeAgentHost(git: git)
       ..failures['gitProjects'] = StateError('offline');
@@ -355,9 +355,8 @@ void main() {
         body: PullRequestsPage(state: state, onClose: () {}),
       ),
     );
-    expectOne(find.text("Can’t reach This Mac"));
-    expectOne(find.text('Bad state: offline.'));
-    expectNone(find.text('No projects in this workspace'));
+    expectNone(find.text("Can’t reach This Mac"));
+    expectOne(find.text('No pull requests yet.'));
   });
 
   testWidgets('a project T3 could not list is named above the pull requests '
