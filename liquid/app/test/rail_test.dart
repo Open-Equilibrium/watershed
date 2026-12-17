@@ -87,6 +87,19 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
   });
 
+  testWidgets('a screen reader press on a rail item switches the rail', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await kit.show(tester, const [TextPart('Hello')]);
+    expect(find.byKey(const Key('sidebar pull requests')), findsNothing);
+
+    tester.semantics.tap(find.semantics.byLabel('Messages'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sidebar pull requests')), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('Library lists the Workspace with Automations and History, and '
       'Messages lists agents and threads with the Git rows and Usage', (
     tester,

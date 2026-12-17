@@ -244,6 +244,7 @@ class _ChromeButtonState extends State<ChromeButton> {
       selected: widget.selected,
       expanded: widget.expanded,
       label: widget.label,
+      onTap: widget.onPressed,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
           mouseCursor: widget.cursor,
