@@ -32,7 +32,7 @@ Liquid's agent surface copies T3 Code's GUI 1:1 (ADR-0350). Open gaps:
 - Files: Office previews ([D-123](docs/decisions/open-decisions.html#d-123)).
 - Workflows: live run updates; the run feed with its references and linked threads; keys in the Needs you queue; the editor's warning when its file changes on disk; the other Labs settings.
 - Usage: environment and provider filters, the Day/Hour breakdown table and the model dialog, type and speed share bars, custom model prices (“Custom model prices”), reset credits and ChatGPT shared usage, the partial-scan notice, and remembering the last tab and window.
-- Sidebar: the pull request, issue, subagent, terminal, provider and Woke badges and the hover card's model, handoff and pull request lines (Meta-Harness does not carry them yet), and a thread's linked issues and pull requests in its right panel; Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups (T3 0.1.16 beta).
+- Sidebar: the issue, subagent, terminal, provider and Woke badges and the hover card's model and handoff lines (Meta-Harness does not carry them yet), and a thread's linked issues and pull requests in its right panel; Guest Request and Plan Ready words; multi-select actions; Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle behavior; thread groups (T3 0.1.16 beta).
 - Mermaid diagrams in Markdown: deferred, since agents show diagrams as HTML renders; merman 0.12.3 was checked and needs two unmaintained font crates.
 - HTML renders: links and images that open from the page, the `htmlPreviewWidth` setting.
 
