@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'page_kit.dart';
@@ -72,6 +75,31 @@ void main() {
     await tester.tapAt(row);
     await tester.pumpAndSettle();
     expect(calls, ['drag', 'doubleClick']);
+  });
+
+  testWidgets('the status bar notices open on a glass panel that lists them, '
+      'and Clear all empties it', (tester) async {
+    final state = SessionState(null);
+    await kit.show(tester, const [TextPart('Hello')], session: state);
+    state.notify(NoticeLevel.warning, 'Rate limit reached');
+    await tester.pump();
+    await tester.tap(find.text('Rate limit reached'));
+    await tester.pumpAndSettle();
+    final list = find.ancestor(
+      of: find.text('Notifications'),
+      matching: find.byType(FloatingPanel),
+    );
+    expect(list, findsOneWidget);
+    expect(
+      find.descendant(of: list, matching: find.text('Rate limit reached')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(state.notices.value, isEmpty);
+    expect(find.text('Notifications'), findsNothing);
+    await tester.pump(noticeFade);
   });
 
   testWidgets('the entry in the top row opens the Command Center and shows '

@@ -237,18 +237,12 @@ class _NoticeListState extends State<_NoticeList> {
           offset: const Offset(-WsMetrics.space2, -WsMetrics.space3),
           child: Align(
             alignment: Alignment.bottomLeft,
-            child: Material(
-              color: ws.card,
-              elevation: 0,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              child: Container(
-                width: 320,
-                constraints: const BoxConstraints(maxHeight: 320),
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  boxShadow: ws.shadow,
-                ),
+            child: FloatingPanel(
+              width: 320,
+              constraints: const BoxConstraints(maxHeight: 320),
+              padding: const EdgeInsets.all(WsMetrics.space2),
+              child: Material(
+                type: MaterialType.transparency,
                 child: ValueListenableBuilder(
                   valueListenable: state.notices,
                   builder: (context, notices, _) => Column(
