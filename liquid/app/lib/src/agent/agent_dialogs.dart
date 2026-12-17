@@ -83,9 +83,10 @@ class _InstructionsDialogState extends State<_InstructionsDialog> {
   late final _read = widget.agents.instructions(widget.hosted);
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: _read,
-    builder: (context, read) => switch (read.data) {
+  Widget build(BuildContext context) => LoadedDialog(
+    title: 'Instructions · ${widget.hosted.name}',
+    load: _read,
+    builder: (_, text) => switch (text) {
       final text? => _TextDialog(
         title: 'Instructions · ${widget.hosted.name}',
         action: 'Save',
@@ -101,6 +102,7 @@ class _InstructionsDialogState extends State<_InstructionsDialog> {
       null => ActionDialog(
         title: 'Instructions · ${widget.hosted.name}',
         actions: const [],
+        dismiss: 'Cancel',
         children: const [],
       ),
     },

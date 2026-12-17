@@ -311,6 +311,19 @@ void main() {
     expect(project.instructionsText, '# news-bot\n\nSummarize the feeds.\n');
   });
 
+  testWidgets('instructions that cannot be read show a dialog to cancel', (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    project.instructionsError = 'unreadable';
+
+    await tap(tester, find.text('Instructions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.byType(LoadingRow), findsNothing);
+    expect(find.textContaining('Could not read the instructions'), findsOneWidget);
+  });
+
   testWidgets('a thread opened from its agent shows the agent’s permissions', (
     tester,
   ) async {

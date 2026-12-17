@@ -14,7 +14,6 @@ import '../theme/tokens.g.dart';
 import 'automation_tokens.dart' show Token;
 import 'explorer.dart' show untitled;
 import 'table_view_parts.dart' show MoreMenu;
-import 'loaded_dialog.dart';
 import 'workspace_state.dart';
 
 const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
@@ -1042,7 +1041,7 @@ Future<void> protectTable(
   final kept = await showDialog<List<String>>(
     context: context,
     builder: (_) => LoadedDialog(
-      state: state,
+      onError: state.readFailed,
       title: 'Protect “$shown”?',
       load: state.allowsOn(table),
       builder: (_, allows) => _ProtectDialog(

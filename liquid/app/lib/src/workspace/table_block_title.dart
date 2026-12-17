@@ -39,7 +39,7 @@ extension _TableBlockTitle on _TableBlockState {
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LoadedDialog(
-        state: _state,
+        onError: _state.readFailed,
         title: 'Delete the View “$view”?',
         load: _lastView(),
         settle: (last) => last.isLast ? null : LastView.view,

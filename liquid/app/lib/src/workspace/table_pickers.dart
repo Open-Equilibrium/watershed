@@ -10,7 +10,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chooser.dart';
-import 'loaded_dialog.dart';
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'table_tabs.dart';
@@ -40,7 +39,7 @@ Future<TableChoice?> pickTable(
   final offered = await showDialog<List<BridgeTab>>(
     context: context,
     builder: (_) => LoadedDialog(
-      state: state,
+      onError: state.readFailed,
       title: 'Add a View of “${_named(table.name)}”',
       load: state
           .read(query(BridgeQueryKind.tableViews, block: table.id))

@@ -119,6 +119,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeMention> mentionList = [];
   Object? mentionError;
   String instructionsText = '';
+  String? instructionsError;
 
   @override
   Future<List<BridgeHostThread>> threads() async {
@@ -696,7 +697,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<String> agentInstructions(String name) async => instructionsText;
+  Future<String> agentInstructions(String name) async =>
+      instructionsError == null ? instructionsText : throw instructionsError!;
 
   @override
   Future<void> agentSetInstructions(String name, String text) async {

@@ -9,7 +9,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
-import 'loaded_dialog.dart';
 import 'table_cells.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'history_dialog.dart' show actorName;
@@ -51,7 +50,7 @@ Future<List<String>?> _confirmDrops(
 }) => showDialog<List<String>>(
   context: context,
   builder: (_) => LoadedDialog(
-    state: state,
+    onError: state.readFailed,
     title: title,
     load: load,
     settle: (drops) => drops.isEmpty ? drops : null,

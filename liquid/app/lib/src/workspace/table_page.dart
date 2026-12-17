@@ -10,7 +10,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
-import 'loaded_dialog.dart';
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -172,7 +171,7 @@ class _TablePageState extends State<TablePage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => LoadedDialog(
-        state: widget.state,
+        onError: widget.state.readFailed,
         title: title,
         load: _counts(),
         builder: (_, counts) => DangerDialog(
