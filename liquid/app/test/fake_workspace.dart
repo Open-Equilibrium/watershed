@@ -164,6 +164,9 @@ class FakeWorkspace implements LiquidWorkspace {
   final asked = <BridgeQuery>[];
   String? refuseQueries;
   BridgeQueryKind? refuseNextQuery;
+  int? viewReadLimit;
+  int get viewReads =>
+      asked.where((query) => query.kind == BridgeQueryKind.views).length;
   List<Completer<void>>? deferred;
   Set<BridgeQueryKind> deferredKinds = BridgeQueryKind.values.toSet();
   final _followers = <int, (BridgeResource, StreamController<BridgeChange>)>{};
@@ -571,6 +574,11 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {
     asked.add(query);
+    if (query.kind == BridgeQueryKind.views &&
+        viewReadLimit != null &&
+        viewReads > viewReadLimit!) {
+      throw 'View reads are capped';
+    }
     if (query.kind == BridgeQueryKind.agentGrants) await agentWorkGate?.future;
     if (refuseQueries case final refused?) throw refused;
     if (refuseNextQuery == query.kind) {

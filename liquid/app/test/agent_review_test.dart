@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 
 import 'history_test.dart' show entry, inHistory, you;
 import 'page_kit.dart';
@@ -235,6 +236,53 @@ void main() {
     await tester.drag(page, const Offset(0, -2000));
     await tester.pumpAndSettle();
     expect(tester.getRect(popup).bottom, bottom - 6);
+  });
+
+  testWidgets('scrolling a long Page past the anchored Block re-anchors the '
+      'review popup without reading the Page’s View windows over and over', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, [
+      const TextPart('Groceries'),
+      for (var line = 0; line < 2400; line++) TextPart('Line $line'),
+    ]);
+    final views = kit.fake.views[kit.page]!;
+    final first = views.first;
+    kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: first.block,
+        ),
+      ],
+    );
+    await announce(tester, kit);
+    final controller = tester
+        .widget<CustomScrollView>(
+          find
+              .ancestor(
+                of: find.byKey(ValueKey(first.id)),
+                matching: find.byType(CustomScrollView),
+              )
+              .first,
+        )
+        .controller!;
+    final windows = (views.length / windowItems).ceil();
+    kit.fake.viewReadLimit = 2 * windows;
+
+    for (var step = 1; step <= 26; step++) {
+      controller.jumpTo(controller.position.maxScrollExtent * step / 26);
+      await tester.pumpAndSettle();
+    }
+    final settled = kit.fake.viewReads;
+    await tester.pumpAndSettle();
+    expect(kit.fake.viewReads, settled);
+    expect(settled, lessThanOrEqualTo(2 * windows));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('two Views of one Table with a reviewed row anchor the review '

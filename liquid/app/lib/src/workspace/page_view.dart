@@ -245,7 +245,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
         .where((mark) => mark.action == action)
         .firstOrNull
         ?.block;
-    final view = block == null ? null : _viewOf(block, load: load);
+    final view = block == null
+        ? null
+        : _viewOf(block, load: load && action != _revealed);
     if (view == null) return review.anchorAt(null);
     final first = action != _revealed;
     _revealed = action;
