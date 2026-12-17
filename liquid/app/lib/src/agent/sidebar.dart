@@ -485,7 +485,7 @@ class _NewThreadButton extends StatelessWidget {
     tooltip: 'New thread',
     entries: (choose) => [
       MenuRow(label: 'New thread', onTap: () => choose(false)),
-      MenuRow(label: 'New thread with Liquid AI', onTap: () => choose(true)),
+      MenuRow(label: 'New thread with Tide', onTap: () => choose(true)),
     ],
     onSelected: (builtIn) => builtIn ? onBuiltIn() : onNew(),
   );

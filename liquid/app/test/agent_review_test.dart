@@ -64,8 +64,8 @@ void main() {
 
     expect(find.byKey(Key('review mark $text')), findsOneWidget);
     expect(find.byKey(const Key('review cell r1 amount')), findsOneWidget);
-    expect(find.text('1 row removed by Liquid AI'), findsOneWidget);
-    expect(find.text('Liquid AI · 2 changes'), findsOneWidget);
+    expect(find.text('1 row removed by Tide'), findsOneWidget);
+    expect(find.text('Tide · 2 changes'), findsOneWidget);
     expect(find.text('1 of 2'), findsOneWidget);
     expect(find.text('Changed a cell of “Expenses”'), findsOneWidget);
 
@@ -87,7 +87,7 @@ void main() {
       ['a1'],
     ]);
     expect(find.byKey(Key('review mark $text')), findsNothing);
-    expect(find.text('Liquid AI · 1 change'), findsOneWidget);
+    expect(find.text('Tide · 1 change'), findsOneWidget);
 
     await tester.tap(find.text('Keep all'));
     await tester.pumpAndSettle();
@@ -167,14 +167,14 @@ void main() {
     );
     await announce(tester, kit);
 
-    expect(find.textContaining('Liquid AI created this Page'), findsOneWidget);
+    expect(find.textContaining('Tide created this Page'), findsOneWidget);
     expect(find.byKey(const Key('review bar')), findsNothing);
     await tester.tap(find.byKey(const Key('review banner keep')));
     await tester.pumpAndSettle();
     expect(kit.fake.kept, [
       ['a1'],
     ]);
-    expect(find.textContaining('Liquid AI created this Page'), findsNothing);
+    expect(find.textContaining('Tide created this Page'), findsNothing);
   });
 
   testWidgets('History filters to agents and to what is left to review, and '

@@ -73,12 +73,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a question after > asks Liquid AI about the open Page in a new '
+  testWidgets('a question after > asks Tide about the open Page in a new '
       'thread', (tester) async {
     final (kit, session, _) = await show(tester);
     await ask(tester, kit, '>what is overdue');
 
-    expect(inBar('Ask Liquid AI'), findsOneWidget);
+    expect(inBar('Ask Tide'), findsOneWidget);
     expect(inBar('Ask Muse'), findsOneWidget);
     expect(inBar('“what is overdue” · about Habits'), findsNWidgets(2));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -96,7 +96,7 @@ void main() {
     final (kit, _, host) = await show(tester);
     await ask(tester, kit, '>ask mu');
 
-    expect(inBar('Ask Liquid AI'), findsNothing);
+    expect(inBar('Ask Tide'), findsNothing);
     expect(inBar('about Habits'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -198,7 +198,7 @@ void main() {
     await ask(tester, kit, '>ask news-bot');
 
     expect(inBar('Ask Avalon'), findsOneWidget);
-    expect(inBar('Ask Liquid AI'), findsNothing);
+    expect(inBar('Ask Tide'), findsNothing);
     expect(inBar('news-bot · about Habits'), findsOneWidget);
   });
 
@@ -300,7 +300,7 @@ void main() {
     expect(kit.workspace.open.value?.page, 'p1');
   });
 
-  testWidgets('New App… in the App picker starts a Liquid AI thread with the '
+  testWidgets('New App… in the App picker starts a Tide thread with the '
       'Page linked and the draft unsent', (tester) async {
     final (kit, session, _) = await show(tester);
     await ask(tester, kit, '/app');

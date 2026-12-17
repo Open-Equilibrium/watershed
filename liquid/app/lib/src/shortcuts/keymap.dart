@@ -307,7 +307,7 @@ enum Command {
     liquid: true,
   ),
   newBuiltInThread(
-    'New thread with Liquid AI',
+    'New thread with Tide',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true, alt: true),
     liquid: true,

@@ -423,7 +423,7 @@ class _Source extends StatelessWidget {
                 ),
               ),
               Text(
-                'Liquid AI edits Apps in drafts',
+                'Tide edits Apps in drafts',
                 style: appType(
                   WsMetrics.fsCompact,
                   WsMetrics.lhCompact,

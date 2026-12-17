@@ -56,7 +56,7 @@ String agentName(
   BridgeActor actor,
   List<HostAgent> agents,
 ) => actor.id == state.builtInAgent
-    ? 'Liquid AI'
+    ? 'Tide'
     : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
           'An agent';
 

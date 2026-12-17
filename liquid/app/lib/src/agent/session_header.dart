@@ -124,7 +124,7 @@ class SessionHeader extends StatelessWidget {
                   child: ListenableBuilder(
                     listenable: state.thread.sessionBuiltIn,
                     builder: (context, _) => state.thread.sessionBuiltIn.value
-                        ? chip('Liquid AI')
+                        ? chip('Tide')
                         : const SizedBox.shrink(),
                   ),
                 ),

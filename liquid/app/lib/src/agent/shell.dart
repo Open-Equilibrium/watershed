@@ -1188,7 +1188,7 @@ class _AgentShellState extends State<AgentShell> {
                 agents: [
                   if (widget.state case final state?) ...[
                     (
-                      name: 'Liquid AI',
+                      name: 'Tide',
                       slug: null,
                       icon: LucideIcons.sparkles,
                       ask: (draft) =>

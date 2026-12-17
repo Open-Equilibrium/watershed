@@ -19,7 +19,7 @@ String draftWriter(
   BridgeAppDraft draft,
   List<HostAgent> agents,
 ) => switch (draft.author) {
-  null => 'Liquid AI',
+  null => 'Tide',
   final author => actorName(state, author, agents),
 };
 

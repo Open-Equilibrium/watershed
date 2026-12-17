@@ -289,7 +289,7 @@ void main() {
 
       await tap(tester, find.text('Code'));
       expect(find.text('ui.tsx'), findsOneWidget);
-      expect(find.text('Liquid AI edits Apps in drafts'), findsOneWidget);
+      expect(find.text('Tide edits Apps in drafts'), findsOneWidget);
       await tap(tester, find.text('ui.tsx'));
       final code = find.descendant(
         of: find.byType(AppPage),

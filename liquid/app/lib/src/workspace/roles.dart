@@ -353,7 +353,7 @@ class _RolesPaneState extends State<RolesPane> {
                     _AgentRow(
                       state: _state,
                       agent: _state.builtInAgent,
-                      name: 'Liquid AI',
+                      name: 'Tide',
                     ),
                     const SizedBox(height: WsMetrics.space2),
                     _AgentRow(
