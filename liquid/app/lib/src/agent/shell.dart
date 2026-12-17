@@ -146,7 +146,11 @@ class AgentShell extends StatefulWidget {
   State<AgentShell> createState() => _AgentShellState();
 }
 
-const _toggleStart = 260.0;
+const _toggleStart =
+    railWidth +
+    WsMetrics.space3 +
+    WsMetrics.widthCommandEntry +
+    WsMetrics.space2;
 
 class _AgentShellState extends State<AgentShell> {
   final _composerFocus = FocusNode(debugLabel: 'composer');
