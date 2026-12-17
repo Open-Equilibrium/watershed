@@ -363,7 +363,7 @@ enum Command {
     Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
   ),
   toggleSidebar(
-    'Sidebar',
+    'Show or hide the sidebar',
     Area.app,
     Keys(LogicalKeyboardKey.keyS, meta: true, control: true),
     liquid: true,
