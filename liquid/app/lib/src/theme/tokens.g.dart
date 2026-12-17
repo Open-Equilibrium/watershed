@@ -160,6 +160,8 @@ final class WsPalette {
     required this.rimTide,
     required this.rimPerson,
     required this.pool,
+    required this.poolCard,
+    required this.raised,
     required this.glassHighlight,
     required this.glassHighlightRim,
     required this.rimChip,
@@ -236,6 +238,8 @@ final class WsPalette {
   final Color rimTide;
   final Color rimPerson;
   final Color pool;
+  final Color poolCard;
+  final Color raised;
   final Color glassHighlight;
   final Color glassHighlightRim;
   final Color rimChip;
@@ -325,6 +329,8 @@ final class WsPalette {
     rimTide: Color(0x665A35C4),
     rimPerson: Color(0x66065C6A),
     pool: Color(0xBFFEFAF0),
+    poolCard: Color(0x14141820),
+    raised: Color(0xFFF2ECDF),
     glassHighlight: Color(0x0F141820),
     glassHighlightRim: Color(0x1F141820),
     rimChip: Color(0x2E141820),
@@ -409,6 +415,8 @@ final class WsPalette {
     rimTide: Color(0x75B6A1FB),
     rimPerson: Color(0x7567D5EA),
     pool: Color(0x0DFFFFFF),
+    poolCard: Color(0x12FFFFFF),
+    raised: Color(0xFF282C33),
     glassHighlight: Color(0x14FFFFFF),
     glassHighlightRim: Color(0x24FFFFFF),
     rimChip: Color(0x33FFFFFF),
