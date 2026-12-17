@@ -562,7 +562,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
           ),
           MenuButton<VoidCallback>(
             key: const Key('code options'),
-            tooltip: 'Snippet options',
+            tooltip: 'More actions',
             icon: LucideIcons.ellipsis,
             end: true,
             onSelected: (run) => run(),
@@ -630,15 +630,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         color: ws.recess,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
-        boxShadow: _focus.hasFocus
-            ? [
-                BoxShadow(
-                  color: ws.focus,
-                  spreadRadius: 2 * WsMetrics.focusWidth,
-                ),
-                BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
-              ]
-            : null,
+        boxShadow: _focus.hasFocus ? focusRing(ws) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -92,7 +92,12 @@ void main() {
     expect(find.text('Plain text'), findsOneWidget);
     expect(find.text('· snippet, never runs'), findsOneWidget);
     expect(find.text('Copy'), findsNothing);
-    await tester.tap(find.byTooltip('Snippet options'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('code options')),
+        matching: find.byTooltip('More actions'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy'));
     await tester.pumpAndSettle();
