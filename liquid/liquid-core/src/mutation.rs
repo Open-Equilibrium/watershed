@@ -162,8 +162,6 @@ pub enum Mutation {
         parent: Option<PageId>,
         name: String,
         kind: crate::SourceKind,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<crate::SourceId>,
     },
     RenameSource {
         source: crate::SourceId,

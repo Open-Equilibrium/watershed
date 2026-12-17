@@ -375,7 +375,6 @@ fn deleting_a_page_for_good_keeps_the_history_of_the_pages_and_sources_under_it(
         .action;
     let source = budget
         .edit(Mutation::AddSource {
-            id: None,
             area,
             parent: Some(page.clone()),
             name: "list.txt".into(),

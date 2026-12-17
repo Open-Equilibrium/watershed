@@ -567,7 +567,6 @@ impl<S: Store> Workspace<S> {
             actor: actor.clone(),
             origin: Origin::Ui,
             mutation: Mutation::AddSource {
-                id: None,
                 area: area.clone(),
                 parent: parent.cloned(),
                 name,
@@ -687,9 +686,8 @@ impl<S: Store> Workspace<S> {
         parent: Option<&PageId>,
         name: &str,
         kind: SourceKind,
-        id: Option<&SourceId>,
     ) -> Result<Written, Error> {
-        let id = self.fresh_id(id, Document::Source, SourceId::new)?;
+        let id = SourceId::new()?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
             model::live(doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
