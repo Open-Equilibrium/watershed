@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 23;
+pub const API_VERSION: u32 = 24;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -299,6 +299,11 @@ pub(crate) enum ThreadCall {
         answers: Vec<(String, Vec<String>)>,
     },
     Dismiss(String),
+    AnswerSecret {
+        request: String,
+        values: Vec<(String, crate::Secret)>,
+    },
+    DeclineSecret(String),
     SetBranch {
         branch: String,
         worktree: Option<String>,

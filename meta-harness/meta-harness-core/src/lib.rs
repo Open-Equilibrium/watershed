@@ -40,7 +40,8 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
-    PendingRequest, Question, Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, TurnId, Usage,
 };
 pub use files::{
     ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,

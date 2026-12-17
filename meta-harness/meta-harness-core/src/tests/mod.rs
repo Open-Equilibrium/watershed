@@ -22,6 +22,7 @@ mod projection;
 mod pull_request;
 mod remote;
 mod repositories;
+mod secrets;
 mod statistics;
 mod t3_server;
 mod thread;

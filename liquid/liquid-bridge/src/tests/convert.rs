@@ -3,13 +3,15 @@ use meta_harness_core::{
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
     ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelUsage, PendingRequest,
     PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
-    RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, Statistics, StepStatus,
-    TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
+    RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
+    SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent,
+    ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
     BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
-    BridgeItemKind, BridgeRenderHeight, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus,
+    BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -17,6 +19,7 @@ use crate::api::git::{
     BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition,
     BridgeTimelineEvent, review_position,
 };
+use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
 use crate::convert;
 
@@ -218,6 +221,48 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
         convert::answer_values(&questions, "pick", vec!["keep<U+202E>".to_owned()], true),
         ["keep<U+202E>"]
     );
+}
+
+#[test]
+fn a_secret_request_crosses_with_its_fields_and_hidden_characters_written_out() {
+    let request = convert::request(PendingRequest {
+        id: RequestId("s1".to_owned()),
+        turn: TurnId(3),
+        request: Request::Secret(SecretRequest {
+            label: "Token\u{202E}".to_owned(),
+            reason: "To call\u{200B}\nthe API".to_owned(),
+            url: Some("https://example.com/tokens".to_owned()),
+            file: true,
+            fields: vec![SecretField {
+                name: "token".to_owned(),
+                label: "API\u{202E}\ntoken".to_owned(),
+                placeholder: Some("tok_\u{2066}".to_owned()),
+                secret: false,
+            }],
+        }),
+    });
+    assert_eq!((request.id.as_str(), request.turn), ("s1", 3));
+    assert!(request.approval.is_none() && request.questions.is_empty());
+    assert_eq!(
+        request.secret,
+        Some(BridgeSecretRequest {
+            label: "Token<U+202E>".to_owned(),
+            reason: "To call<U+200B>\nthe API".to_owned(),
+            url: Some("https://example.com/tokens".to_owned()),
+            file: true,
+            fields: vec![BridgeSecretField {
+                name: "token".to_owned(),
+                label: "API<U+202E><U+000A>token".to_owned(),
+                placeholder: Some("tok_<U+2066>".to_owned()),
+                secret: false,
+            }],
+        })
+    );
+    let value = BridgeSecretValue {
+        field: "token".to_owned(),
+        value: "fake-secret-value".to_owned(),
+    };
+    assert!(!format!("{value:?}").contains("fake-secret-value"));
 }
 
 #[test]

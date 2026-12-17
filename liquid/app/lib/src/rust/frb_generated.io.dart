@@ -424,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSchedule dco_decode_box_autoadd_bridge_schedule(dynamic raw);
 
   @protected
+  BridgeSecretRequest dco_decode_box_autoadd_bridge_secret_request(dynamic raw);
+
+  @protected
   BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
@@ -1204,6 +1207,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeScheduleKind dco_decode_bridge_schedule_kind(dynamic raw);
 
   @protected
+  BridgeSecretField dco_decode_bridge_secret_field(dynamic raw);
+
+  @protected
+  BridgeSecretRequest dco_decode_bridge_secret_request(dynamic raw);
+
+  @protected
+  BridgeSecretValue dco_decode_bridge_secret_value(dynamic raw);
+
+  @protected
   BridgeSectionEdit dco_decode_bridge_section_edit(dynamic raw);
 
   @protected
@@ -1790,6 +1802,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeRun> dco_decode_list_bridge_run(dynamic raw);
 
   @protected
+  List<BridgeSecretField> dco_decode_list_bridge_secret_field(dynamic raw);
+
+  @protected
+  List<BridgeSecretValue> dco_decode_list_bridge_secret_value(dynamic raw);
+
+  @protected
   List<BridgeSectionEdit> dco_decode_list_bridge_section_edit(dynamic raw);
 
   @protected
@@ -2077,6 +2095,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRoleSetup? dco_decode_opt_box_autoadd_bridge_role_setup(dynamic raw);
+
+  @protected
+  BridgeSecretRequest? dco_decode_opt_box_autoadd_bridge_secret_request(
+    dynamic raw,
+  );
 
   @protected
   BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw);
@@ -2603,6 +2626,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSchedule sse_decode_box_autoadd_bridge_schedule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSecretRequest sse_decode_box_autoadd_bridge_secret_request(
     SseDeserializer deserializer,
   );
 
@@ -3589,6 +3617,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSecretField sse_decode_bridge_secret_field(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSecretRequest sse_decode_bridge_secret_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSecretValue sse_decode_bridge_secret_value(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSectionEdit sse_decode_bridge_section_edit(
     SseDeserializer deserializer,
   );
@@ -4403,6 +4446,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeRun> sse_decode_list_bridge_run(SseDeserializer deserializer);
 
   @protected
+  List<BridgeSecretField> sse_decode_list_bridge_secret_field(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeSecretValue> sse_decode_list_bridge_secret_value(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeSectionEdit> sse_decode_list_bridge_section_edit(
     SseDeserializer deserializer,
   );
@@ -4798,6 +4851,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRoleSetup? sse_decode_opt_box_autoadd_bridge_role_setup(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSecretRequest? sse_decode_opt_box_autoadd_bridge_secret_request(
     SseDeserializer deserializer,
   );
 
@@ -5445,6 +5503,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_schedule(
     BridgeSchedule self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_secret_request(
+    BridgeSecretRequest self,
     SseSerializer serializer,
   );
 
@@ -6787,6 +6851,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_secret_field(
+    BridgeSecretField self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_secret_request(
+    BridgeSecretRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_secret_value(
+    BridgeSecretValue self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_section_edit(
     BridgeSectionEdit self,
     SseSerializer serializer,
@@ -7849,6 +7931,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_secret_field(
+    List<BridgeSecretField> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_secret_value(
+    List<BridgeSecretValue> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_section_edit(
     List<BridgeSectionEdit> self,
     SseSerializer serializer,
@@ -8349,6 +8443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_role_setup(
     BridgeRoleSetup? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_secret_request(
+    BridgeSecretRequest? self,
     SseSerializer serializer,
   );
 

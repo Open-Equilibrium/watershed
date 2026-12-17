@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -359,17 +359,23 @@ class BridgeRequest {
   final PlatformInt64 turn;
   final BridgeApproval? approval;
   final List<BridgeQuestion> questions;
+  final BridgeSecretRequest? secret;
 
   const BridgeRequest({
     required this.id,
     required this.turn,
     this.approval,
     required this.questions,
+    this.secret,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ turn.hashCode ^ approval.hashCode ^ questions.hashCode;
+      id.hashCode ^
+      turn.hashCode ^
+      approval.hashCode ^
+      questions.hashCode ^
+      secret.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -379,7 +385,71 @@ class BridgeRequest {
           id == other.id &&
           turn == other.turn &&
           approval == other.approval &&
-          questions == other.questions;
+          questions == other.questions &&
+          secret == other.secret;
+}
+
+class BridgeSecretField {
+  final String name;
+  final String label;
+  final String? placeholder;
+  final bool secret;
+
+  const BridgeSecretField({
+    required this.name,
+    required this.label,
+    this.placeholder,
+    required this.secret,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ label.hashCode ^ placeholder.hashCode ^ secret.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSecretField &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          label == other.label &&
+          placeholder == other.placeholder &&
+          secret == other.secret;
+}
+
+class BridgeSecretRequest {
+  final String label;
+  final String reason;
+  final String? url;
+  final bool file;
+  final List<BridgeSecretField> fields;
+
+  const BridgeSecretRequest({
+    required this.label,
+    required this.reason,
+    this.url,
+    required this.file,
+    required this.fields,
+  });
+
+  @override
+  int get hashCode =>
+      label.hashCode ^
+      reason.hashCode ^
+      url.hashCode ^
+      file.hashCode ^
+      fields.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSecretRequest &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          reason == other.reason &&
+          url == other.url &&
+          file == other.file &&
+          fields == other.fields;
 }
 
 class BridgeSteer {

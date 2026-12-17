@@ -999,6 +999,12 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             to(thread.answer(&RequestId(request), &answers).await?)
         }
         ThreadCall::Dismiss(request) => to(thread.dismiss(&RequestId(request)).await?),
+        ThreadCall::AnswerSecret { request, values } => {
+            to(thread.answer_secret(&RequestId(request), values).await?)
+        }
+        ThreadCall::DeclineSecret(request) => {
+            to(thread.decline_secret(&RequestId(request)).await?)
+        }
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),

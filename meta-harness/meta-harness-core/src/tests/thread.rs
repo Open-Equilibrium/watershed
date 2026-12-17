@@ -11,7 +11,7 @@ use crate::event::{
 use crate::thread::{Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
-const SUBSCRIBE: &str = "orchestration.subscribeThread";
+pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
 const COMMAND: &str = "orchestration.dispatchCommand";
 
 pub(super) fn projection(records: Value) -> Value {
@@ -33,7 +33,7 @@ pub(super) fn projection(records: Value) -> Value {
     projection
 }
 
-fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value {
+pub(super) fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value {
     json!({
         "id": id, "ordinal": ordinal, "status": status, "userMessageId": message,
         "startedAt": "2026-11-15T10:00:00.000Z", "completedAt": null,
@@ -74,7 +74,7 @@ pub(super) fn event(sequence: u64, kind: &str, payload: Value) -> Value {
     json!({"kind": "event", "sequence": sequence, "event": {"type": kind, "payload": payload}})
 }
 
-async fn until_sequence(
+pub(super) async fn until_sequence(
     fake: &Fake,
     events: &mut mpsc::Receiver<ThreadEvent>,
     sequence: u64,
