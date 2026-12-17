@@ -10,20 +10,27 @@ import 'tokens.g.dart';
 enum GlassRim { neutral, tide, person }
 
 final reduceTransparency = ValueNotifier(false);
+final increaseContrast = ValueNotifier(false);
 
 const _accessibility = MethodChannel('liquid/accessibility');
 
 Future<void> watchReduceTransparency() async {
   _accessibility.setMethodCallHandler((call) async {
-    if (call.method == 'reduceTransparency') {
-      reduceTransparency.value = call.arguments == true;
+    switch (call.method) {
+      case 'reduceTransparency':
+        reduceTransparency.value = call.arguments == true;
+      case 'increaseContrast':
+        increaseContrast.value = call.arguments == true;
     }
   });
   try {
     reduceTransparency.value =
         await _accessibility.invokeMethod<bool>('reduceTransparency') ?? false;
+    increaseContrast.value =
+        await _accessibility.invokeMethod<bool>('increaseContrast') ?? false;
   } on MissingPluginException {
     reduceTransparency.value = false;
+    increaseContrast.value = false;
   }
 }
 
@@ -34,10 +41,14 @@ class Glass extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: reduceTransparency,
-    builder: (context, reduced, _) =>
-        _pane(context, reduced || MediaQuery.highContrastOf(context)),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([reduceTransparency, increaseContrast]),
+    builder: (context, _) => _pane(
+      context,
+      reduceTransparency.value ||
+          increaseContrast.value ||
+          MediaQuery.highContrastOf(context),
+    ),
   );
 
   Widget _pane(BuildContext context, bool opaque) {

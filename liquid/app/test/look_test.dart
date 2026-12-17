@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/side_row.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -78,10 +79,14 @@ void main() {
     (tester) async {
       const channel = MethodChannel('liquid/accessibility');
       final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async => true);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'reduceTransparency',
+      );
       addTearDown(() {
         messenger.setMockMethodCallHandler(channel, null);
         reduceTransparency.value = false;
+        increaseContrast.value = false;
       });
       await watchReduceTransparency();
       await tester.pumpWidget(
@@ -138,6 +143,75 @@ void main() {
       BackdropGroup.of(tester.element(glass))!.backdropKey,
     );
   });
+
+  testWidgets(
+    'glass and soft selections turn solid under Increase Contrast from macOS, '
+    'read at start and on change',
+    (tester) async {
+      const channel = MethodChannel('liquid/accessibility');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'increaseContrast',
+      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        reduceTransparency.value = false;
+        increaseContrast.value = false;
+      });
+      await watchReduceTransparency();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Glass(child: SizedBox(width: 120, height: 40)),
+                SoftStart(child: SizedBox(width: 120, height: 40)),
+              ],
+            ),
+          ),
+        ),
+      );
+      Color glassSurface() => tester
+          .widget<ColoredBox>(
+            find
+                .descendant(
+                  of: find.byType(Glass),
+                  matching: find.byType(ColoredBox),
+                )
+                .first,
+          )
+          .color;
+      bool softSolid() =>
+          (tester
+                      .widget<CustomPaint>(
+                        find
+                            .descendant(
+                              of: find.byType(SoftStart),
+                              matching: find.byType(CustomPaint),
+                            )
+                            .first,
+                      )
+                      .painter!
+                  as SoftStartPainter)
+              .solid;
+      expect(glassSurface(), WsPalette.light.glassOpaque);
+      expect(softSolid(), isTrue);
+
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('increaseContrast', false),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(glassSurface(), WsPalette.light.glass);
+      expect(softSolid(), isFalse);
+    },
+  );
 
   testWidgets('a tooltip is a 28 px glass tip with 12/16 text', (tester) async {
     final tip = GlobalKey<TooltipState>();

@@ -101,8 +101,11 @@ private let topRowHeight: CGFloat = 44
 private func watchReduceTransparency(_ channel: FlutterMethodChannel) {
   let workspace = NSWorkspace.shared
   channel.setMethodCallHandler { call, result in
-    guard call.method == "reduceTransparency" else { return result(FlutterMethodNotImplemented) }
-    result(workspace.accessibilityDisplayShouldReduceTransparency)
+    switch call.method {
+    case "reduceTransparency": result(workspace.accessibilityDisplayShouldReduceTransparency)
+    case "increaseContrast": result(workspace.accessibilityDisplayShouldIncreaseContrast)
+    default: result(FlutterMethodNotImplemented)
+    }
   }
   workspace.notificationCenter.addObserver(
     forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
@@ -110,6 +113,8 @@ private func watchReduceTransparency(_ channel: FlutterMethodChannel) {
   ) { _ in
     channel.invokeMethod(
       "reduceTransparency", arguments: workspace.accessibilityDisplayShouldReduceTransparency)
+    channel.invokeMethod(
+      "increaseContrast", arguments: workspace.accessibilityDisplayShouldIncreaseContrast)
   }
 }
 

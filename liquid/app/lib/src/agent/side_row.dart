@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../theme/glass.dart' show increaseContrast;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -93,14 +94,17 @@ class SoftStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return CustomPaint(
-      painter: SoftStartPainter(
-        card: ws.card,
-        edge: ws.borderStrong,
-        solid: MediaQuery.highContrastOf(context),
-        rtl: Directionality.of(context) == TextDirection.rtl,
+    return ListenableBuilder(
+      listenable: increaseContrast,
+      builder: (context, _) => CustomPaint(
+        painter: SoftStartPainter(
+          card: ws.card,
+          edge: ws.borderStrong,
+          solid: increaseContrast.value || MediaQuery.highContrastOf(context),
+          rtl: Directionality.of(context) == TextDirection.rtl,
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }
