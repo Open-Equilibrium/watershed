@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the sidebar\'s gear opens Settings, where theme and text size '
+  testWidgets('the rail\'s gear opens Settings, where theme and text size '
       'apply at once, and the thread details rows are set', (tester) async {
     final appearance = AppearanceController();
     final cards = SessionCardSettingsController();
@@ -74,7 +74,7 @@ void main() {
     double sidebar() => tester.getRect(find.byType(Sidebar)).width;
     expect(sidebar(), WsMetrics.widthSide, reason: 'the default size');
     expect(
-      tester.getSize(find.byTooltip('Settings')).height,
+      tester.getSize(find.byKey(const Key('sidebar usage'))).height,
       WsMetrics.rowSide,
       reason: 'sidebar rows at the default size',
     );

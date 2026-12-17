@@ -125,7 +125,7 @@ void main() {
     ]);
     expectNone(find.text('Old plan'));
 
-    await tap(tester, find.text('Settings'));
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Archive'));
     await tap(tester, find.text('Unarchive'));
 

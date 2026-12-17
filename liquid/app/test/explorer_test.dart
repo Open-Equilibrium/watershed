@@ -214,10 +214,14 @@ void main() {
     expect(find.byType(WorkspacePage), findsOneWidget);
     expect(find.byType(ChatView), findsNothing);
 
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-thread-1')));
     await tester.pumpAndSettle();
     expect(find.byType(ChatView), findsOneWidget);
 
+    await tester.tap(find.bySemanticsLabel('Library'));
+    await tester.pumpAndSettle();
     await tester.tap(inSidebar('Untitled'));
     await tester.pumpAndSettle();
     await shortcut(tester, LogicalKeyboardKey.digit1);

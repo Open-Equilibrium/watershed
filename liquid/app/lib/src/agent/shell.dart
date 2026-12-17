@@ -778,6 +778,13 @@ class _AgentShellState extends State<AgentShell> {
 
   var _sidebarShown = true;
 
+  late final _railItems = [
+    if (widget.workspace != null) RailItem.library,
+    if (widget.state != null) RailItem.messages,
+  ];
+
+  late var _section = _railItems.firstOrNull ?? RailItem.messages;
+
   void _toggleSidebar() => setState(() => _sidebarShown = !_sidebarShown);
 
   final _commandCenter = ValueNotifier(false);
@@ -884,6 +891,13 @@ class _AgentShellState extends State<AgentShell> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                Rail(
+                                  items: _railItems,
+                                  selected: _section,
+                                  onSelect: (item) =>
+                                      setState(() => _section = item),
+                                  onSettings: _toggleSettings,
+                                ),
                                 if (_sidebarShown) _sidebar(),
                                 Expanded(child: _content()),
                               ],
@@ -926,12 +940,12 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   Widget _sidebar() => Sidebar(
+    section: _section,
     state: widget.state,
     workspace: widget.workspace,
     workspaceProblem: widget.workspaceProblem,
     workspaces: widget.workspaces,
     agentProblem: widget.agentProblem,
-    onSettings: _toggleSettings,
     onPullRequests: widget.state == null
         ? null
         : () => _showPage(AgentPage.pullRequests),

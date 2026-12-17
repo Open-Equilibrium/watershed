@@ -10,7 +10,6 @@ import '../menu.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
@@ -20,6 +19,7 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'rail.dart';
 import 'custom_snooze_dialog.dart';
 import 'statistics_chart.dart';
 import 'move_thread_dialog.dart';
@@ -120,12 +120,12 @@ final _noPage = ValueNotifier<OpenPage?>(null);
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
+    this.section = RailItem.messages,
     this.state,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
     this.agentProblem,
-    this.onSettings,
     this.onPullRequests,
     this.onIssues,
     this.onUsage,
@@ -138,6 +138,8 @@ class Sidebar extends StatelessWidget {
     this.onMove,
   });
 
+  final RailItem section;
+
   final SessionState? state;
 
   final WorkspaceState? workspace;
@@ -146,7 +148,6 @@ class Sidebar extends StatelessWidget {
   final Workspaces? workspaces;
 
   final String? agentProblem;
-  final VoidCallback? onSettings;
 
   final VoidCallback? onPullRequests;
   final VoidCallback? onIssues;
@@ -166,202 +167,204 @@ class Sidebar extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      width: WsMetrics.widthSide,
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space3,
-        WsMetrics.rowHeader,
-        WsMetrics.space3,
-        WsMetrics.space4,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (workspace != null || workspaces != null)
-            WorkspaceSwitcher(
-              key: ValueKey((workspace, workspaces)),
-              state: workspace,
-              workspaces: workspaces,
-            ),
-          const SizedBox(height: WsMetrics.space3),
-          Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: CustomScrollView(
-                slivers: [
-                  if (workspace case final workspace?)
-                    Explorer(state: workspace),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (workspaceProblem case final problem?)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: WsMetrics.space3,
-                            ),
-                            child: WarningNotice(problem),
-                          ),
-                        if (agentProblem case final problem?)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: WsMetrics.space3,
-                            ),
-                            child: WarningNotice(problem),
-                          ),
-                        if (state case final state?)
-                          ListenableBuilder(
-                            listenable: state.hostProblems,
-                            builder: (context, _) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final problem
-                                    in state.hostProblems.value.values)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: WsMetrics.space3,
-                                    ),
-                                    child: WarningNotice(problem),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (workspace case final workspace?)
-                          ListenableBuilder(
-                            listenable: Listenable.merge([
-                              workspace.problem,
-                              workspace.open,
-                            ]),
-                            builder: (context, _) => switch ((
-                              workspace.problem.value,
-                              workspace.open.value,
-                            )) {
-                              (final problem?, null) => Padding(
-                                padding: const EdgeInsets.only(
-                                  top: WsMetrics.space3,
-                                ),
-                                child: WarningNotice(problem, danger: true),
-                              ),
-                              _ => const SizedBox.shrink(),
-                            },
-                          ),
-                        if (state case final state?)
-                          AgentsSection(
-                            state: state,
-                            onShow: onShowSession,
-                            onMove: onMove,
-                          ),
-                        SidebarHeading(
-                          'Threads',
-                          trailing: switch (onNewSession) {
-                            final onNew? => _NewThreadButton(
-                              onNew: onNew,
-                              onBuiltIn: onNewBuiltInThread ?? onNew,
-                            ),
-                            null => null,
-                          },
-                        ),
-                        if (state case final state?)
-                          Expanded(
-                            child: _ThreadList(
-                              state: state,
-                              workspace: workspace,
-                              onShow: onShowSession,
-                              onMove: onMove,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  Widget build(BuildContext context) => Container(
+    width: WsMetrics.widthSide,
+    padding: const EdgeInsets.fromLTRB(
+      WsMetrics.space3,
+      WsMetrics.rowHeader,
+      WsMetrics.space3,
+      WsMetrics.space4,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (workspace != null || workspaces != null)
+          WorkspaceSwitcher(
+            key: ValueKey((workspace, workspaces)),
+            state: workspace,
+            workspaces: workspaces,
           ),
-          if (onPullRequests case final onPullRequests?)
-            _FootRow(
-              key: const Key('sidebar pull requests'),
-              icon: LucideIcons.gitPullRequest,
-              label: 'Pull requests',
-              onTap: onPullRequests,
-            ),
-          if (onIssues case final onIssues?)
-            _FootRow(
-              key: const Key('sidebar issues'),
-              icon: LucideIcons.circleDot,
-              label: 'Issues',
-              onTap: onIssues,
-            ),
-          if (onUsage case final onUsage?)
-            _FootRow(
-              key: const Key('sidebar usage'),
-              icon: LucideIcons.barChart3,
-              label: 'Usage',
-              onTap: onUsage,
-            ),
-          if (onWorkflows case final onWorkflows?)
-            _FootRow(
-              key: const Key('sidebar workflows'),
-              icon: LucideIcons.gitBranch,
-              label: 'Workflows',
-              onTap: onWorkflows,
-            ),
-          if ((workspace, onAutomations) case (
-            final workspace?,
-            final onAutomations?,
-          ))
-            ValueListenableBuilder(
-              valueListenable: workspace.automations,
-              builder: (context, automations, _) {
-                final attention = automations
-                    .where((automation) => automation.attention != null)
-                    .length;
-                return _FootRow(
-                  key: const Key('sidebar automations'),
-                  icon: LucideIcons.zap,
-                  label: 'Automations',
-                  onTap: onAutomations,
-                  trailing: attention == 0
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: WsMetrics.space1,
-                          children: [
-                            Icon(
-                              LucideIcons.triangleAlert,
-                              size: 12,
+        Expanded(
+          child: IndexedStack(
+            index: section.index,
+            sizing: StackFit.expand,
+            children: [_library(context), _messages(context)],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _list(List<Widget> slivers, List<Widget> foot) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: Material(
+          type: MaterialType.transparency,
+          child: CustomScrollView(slivers: slivers),
+        ),
+      ),
+      ...foot,
+    ],
+  );
+
+  static Widget _warning(String problem, {bool danger = false}) => Padding(
+    padding: const EdgeInsets.only(top: WsMetrics.space3),
+    child: WarningNotice(problem, danger: danger),
+  );
+
+  Widget _library(BuildContext context) {
+    final workspace = this.workspace;
+    if (workspace == null) return const SizedBox.shrink();
+    final ws = context.ws;
+    return _list(
+      [
+        Explorer(state: workspace),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (workspaceProblem case final problem?) _warning(problem),
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  workspace.problem,
+                  workspace.open,
+                ]),
+                builder: (context, _) =>
+                    switch ((workspace.problem.value, workspace.open.value)) {
+                      (final problem?, null) => _warning(problem, danger: true),
+                      _ => const SizedBox.shrink(),
+                    },
+              ),
+            ],
+          ),
+        ),
+      ],
+      [
+        if (onAutomations case final onAutomations?)
+          ValueListenableBuilder(
+            valueListenable: workspace.automations,
+            builder: (context, automations, _) {
+              final attention = automations
+                  .where((automation) => automation.attention != null)
+                  .length;
+              return _FootRow(
+                key: const Key('sidebar automations'),
+                icon: LucideIcons.zap,
+                label: 'Automations',
+                onTap: onAutomations,
+                trailing: attention == 0
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: WsMetrics.space1,
+                        children: [
+                          Icon(
+                            LucideIcons.triangleAlert,
+                            size: 12,
+                            color: ws.warning,
+                          ),
+                          Text(
+                            '$attention',
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
                               color: ws.warning,
                             ),
-                            Text(
-                              '$attention',
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsSmall,
-                                color: ws.warning,
-                              ),
-                            ),
-                          ],
-                        ),
-                );
-              },
-            ),
-          if (onHistory case final onHistory?)
-            _FootRow(
-              key: const Key('sidebar history'),
-              icon: LucideIcons.clock,
-              label: 'History',
-              onTap: onHistory,
-            ),
-          if (onSettings case final onSettings?)
-            _FootRow(
-              icon: LucideIcons.settings,
-              label: 'Settings',
-              onTap: onSettings,
-              trailing: Hint(Keymap.of(context).label(Command.settings)),
-            ),
-        ],
-      ),
+                          ),
+                        ],
+                      ),
+              );
+            },
+          ),
+        if (onHistory case final onHistory?)
+          _FootRow(
+            key: const Key('sidebar history'),
+            icon: LucideIcons.clock,
+            label: 'History',
+            onTap: onHistory,
+          ),
+      ],
+    );
+  }
+
+  Widget _messages(BuildContext context) {
+    final state = this.state;
+    if (state == null) return const SizedBox.shrink();
+    return _list(
+      [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (agentProblem case final problem?) _warning(problem),
+              ListenableBuilder(
+                listenable: state.hostProblems,
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final problem in state.hostProblems.value.values)
+                      _warning(problem),
+                  ],
+                ),
+              ),
+              AgentsSection(
+                state: state,
+                onShow: onShowSession,
+                onMove: onMove,
+              ),
+              SidebarHeading(
+                'Threads',
+                trailing: switch (onNewSession) {
+                  final onNew? => _NewThreadButton(
+                    onNew: onNew,
+                    onBuiltIn: onNewBuiltInThread ?? onNew,
+                  ),
+                  null => null,
+                },
+              ),
+              Expanded(
+                child: _ThreadList(
+                  state: state,
+                  workspace: workspace,
+                  onShow: onShowSession,
+                  onMove: onMove,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      [
+        if (onPullRequests case final onPullRequests?)
+          _FootRow(
+            key: const Key('sidebar pull requests'),
+            icon: LucideIcons.gitPullRequest,
+            label: 'Pull requests',
+            onTap: onPullRequests,
+          ),
+        if (onIssues case final onIssues?)
+          _FootRow(
+            key: const Key('sidebar issues'),
+            icon: LucideIcons.circleDot,
+            label: 'Issues',
+            onTap: onIssues,
+          ),
+        if (onUsage case final onUsage?)
+          _FootRow(
+            key: const Key('sidebar usage'),
+            icon: LucideIcons.barChart3,
+            label: 'Usage',
+            onTap: onUsage,
+          ),
+        if (onWorkflows case final onWorkflows?)
+          _FootRow(
+            key: const Key('sidebar workflows'),
+            icon: LucideIcons.gitBranch,
+            label: 'Workflows',
+            onTap: onWorkflows,
+          ),
+      ],
     );
   }
 }
