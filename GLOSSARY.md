@@ -158,7 +158,9 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Needs attention** — The status of an Automation that a deleted Table or a removed field broke; it stays off until repaired (ADR-0317).
 - **Source** — An external or shared resource addressable from a Workspace, such as a local file or folder that Liquid reads but never writes. Sources appear beside Pages in the Explorer and use the same open/navigation flow, but are not authored Pages internally (ADR-0235, ADR-0324).
 - **Explorer** — Liquid's primary Workspace navigation surface, listing Pages and Sources as peer entries.
-- **Rail** — The column left of the sidebar that switches between Inbox, Pages and Chats (ADR-0241).
+- **Rail** — The column left of the sidebar that switches it between Library and Messages, with Settings at its foot; Inbox joins later (ADR-0239).
+- **Library** — The rail item whose sidebar lists the Workspace's Areas, Tables and Templates, with Automations and History at its foot.
+- **Messages** — The rail item whose sidebar lists Agents and threads, with Pull requests, Issues, Usage and Workflows at its foot.
 - **Liquid Serif** — The bold serif of Liquid's Page titles and section headings: a renamed Latin, Greek and Cyrillic subset of Gentium Book ([notice](THIRD_PARTY_NOTICES.md#liquid-serif)); other scripts use the platform's serif.
 - **Page template** — A reusable starting composition of Blocks, Views, Connections and Automations for one use case, saved from Arrange mode; it creates an ordinary Page, asking by default for the Chats it shows (ADR-0241).
 - **Command Center** — The ⌘K popup to search, open, run actions and ask Tide. Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` is kept for people (ADR-0236). Formerly PowerBar.
