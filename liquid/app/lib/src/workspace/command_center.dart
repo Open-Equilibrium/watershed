@@ -744,10 +744,10 @@ class _CommandCenterState extends State<CommandCenter> {
                       children: [
                         Container(
                           padding: const EdgeInsets.fromLTRB(
-                            WsMetrics.space3 + 2,
-                            WsMetrics.space3 + 2,
-                            WsMetrics.space3 + 2,
-                            WsMetrics.space4 + 2,
+                            WsMetrics.space2 + menuInset,
+                            WsMetrics.space2 + menuInset,
+                            WsMetrics.space2 + menuInset,
+                            WsMetrics.space2 + menuInset,
                           ),
                           decoration: BoxDecoration(
                             border: Border(
