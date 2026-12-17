@@ -285,6 +285,35 @@ void main() {
     ]);
   });
 
+  testWidgets('Submit says Loading the thread… while a thread loads, Could not '
+      'open the thread after it fails and Sending when ready while a new '
+      'thread starts', (tester) async {
+    await show(tester);
+    String? reason() => tester
+        .widget<PrimaryButton>(
+          find.ancestor(
+            of: find.text('Submit message'),
+            matching: find.byType(PrimaryButton),
+          ),
+        )
+        .disabledReason;
+    final loading = Completer<void>();
+    project.session = FakeSession(id: 'thread-2')
+      ..gates['subscribe'] = loading
+      ..failures['subscribe'] = StateError('the host is busy');
+    unawaited(state.openThread('thread-2', root: acmeRoot));
+    await tester.pump();
+    expect(reason(), 'Loading the thread…');
+    loading.complete();
+    await tester.pumpAndSettle();
+    expect(reason(), 'Could not open the thread');
+
+    final attaching = await startAttaching(tester);
+    expect(reason(), 'Sending when ready');
+    attaching.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('an open thread’s Submit sends while a new thread attaches', (
     tester,
   ) async {

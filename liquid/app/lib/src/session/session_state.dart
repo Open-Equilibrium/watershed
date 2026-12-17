@@ -50,6 +50,8 @@ typedef ThreadKey = ({String? environment, String thread});
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
 
+const openFailure = 'Could not open the thread';
+
 String _newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable

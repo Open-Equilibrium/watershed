@@ -115,7 +115,7 @@ extension SessionLifecycle on SessionState {
         root,
       );
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not open the thread: $error');
+      notify(NoticeLevel.error, '$openFailure: $error');
       return false;
     }
     session.renameOnAttach = renameOnAttach;
@@ -127,9 +127,7 @@ extension SessionLifecycle on SessionState {
       final host = _connected(address);
       return await session.attach(await host.open(root, id), host);
     } on Object catch (error) {
-      if (!session._left) {
-        notify(NoticeLevel.error, 'Could not open the thread: $error');
-      }
+      session._failOpen(error);
       return false;
     }
   }
@@ -172,10 +170,7 @@ extension SessionLifecycle on SessionState {
             ?.root ??
         thread.root;
     if (root == null) {
-      notify(
-        NoticeLevel.error,
-        'Could not open that thread: its folder is unknown.',
-      );
+      notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
       return;
     }
     await openThread(id, address: thread.address, root: root);
@@ -208,16 +203,9 @@ extension SessionLifecycle on SessionState {
         await session.attach(await host.open(listed.root, id), host);
         return;
       }
-      if (!session._left) {
-        notify(
-          NoticeLevel.error,
-          'Could not open that thread: its folder is unknown.',
-        );
-      }
+      session._failOpen('its folder is unknown.');
     } on Object catch (error) {
-      if (!session._left) {
-        notify(NoticeLevel.error, 'Could not open that thread: $error');
-      }
+      session._failOpen(error);
     }
   }
 

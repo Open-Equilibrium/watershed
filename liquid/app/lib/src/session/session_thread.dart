@@ -25,6 +25,7 @@ class ThreadSession {
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final openFailed = ValueNotifier(false);
   String? address;
   String? root;
 
@@ -96,6 +97,12 @@ class ThreadSession {
     _release();
   }
 
+  void _failOpen(Object error) {
+    if (_left) return;
+    openFailed.value = true;
+    _state.notify(NoticeLevel.error, '$openFailure: $error');
+  }
+
   void locate(String? address, String root) {
     this.address = address;
     this.root = root;
@@ -124,9 +131,7 @@ class ThreadSession {
       );
     } on Object catch (error) {
       next.close();
-      if (!_left) {
-        _state.notify(NoticeLevel.error, 'Could not open the thread: $error');
-      }
+      _failOpen(error);
       return null;
     }
   }
@@ -164,9 +169,7 @@ class ThreadSession {
     } on Object catch (error) {
       _release();
       _clear();
-      if (!_left) {
-        _state.notify(NoticeLevel.error, 'Could not open the thread: $error');
-      }
+      _failOpen(error);
       return false;
     }
     unawaited(readStatistics());

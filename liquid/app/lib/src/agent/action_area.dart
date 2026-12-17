@@ -759,6 +759,7 @@ class _ComposerState extends State<Composer> {
               state.open,
               state.annotations,
               state.thread.starting,
+              state.thread.openFailed,
               controller,
               _attachments,
             ]),
@@ -797,8 +798,12 @@ class _ComposerState extends State<Composer> {
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
                   ? 'Retry or remove the failed uploads to send'
-                  : attaching
+                  : state.thread.starting.value
                   ? 'Sending when ready'
+                  : state.thread.openFailed.value
+                  ? openFailure
+                  : attaching
+                  ? 'Loading the thread…'
                   : 'Type a message first';
               final approving = state.thread.request.value?.approval != null;
               final queued = state.thread.queued.value;
