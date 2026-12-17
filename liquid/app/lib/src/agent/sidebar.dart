@@ -406,7 +406,7 @@ class _FootRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: sideInset),
               child: Row(
                 children: [
-                  Icon(icon, size: 14, color: ws.textMuted),
+                  Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
                   const SizedBox(width: sideInset),
                   Expanded(
                     child: Text(label, style: TextStyle(color: ws.textMuted)),

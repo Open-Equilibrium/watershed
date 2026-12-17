@@ -955,7 +955,11 @@ class _AddInsideState extends State<_AddInside> {
         onTap: widget.onAdd,
         child: Padding(
           padding: const EdgeInsets.all(WsMetrics.space1),
-          child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
+          child: Icon(
+            LucideIcons.plus,
+            size: WsMetrics.iconSm,
+            color: context.ws.textMuted,
+          ),
         ),
       ),
     ),
@@ -1018,7 +1022,10 @@ class _SourceRow extends StatelessWidget {
               : null,
         ),
         const SizedBox(width: WsMetrics.space2),
-        SizedBox(width: 18, child: Icon(icon, size: 14, color: ws.textFaint)),
+        SizedBox(
+          width: 18,
+          child: Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+        ),
         const SizedBox(width: WsMetrics.space3),
         Expanded(
           child: Text(

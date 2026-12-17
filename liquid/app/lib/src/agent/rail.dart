@@ -117,7 +117,7 @@ class _RailButton extends StatelessWidget {
                 ),
                 if (shown)
                   SizedBox(
-                    height: 16,
+                    height: WsMetrics.lhSmallDense,
                     child: OverflowBox(
                       maxWidth: railWidth,
                       child: Text(
@@ -127,7 +127,7 @@ class _RailButton extends StatelessWidget {
                         style: TextStyle(
                           color: ink,
                           fontSize: WsMetrics.fsSmall,
-                          height: 16 / WsMetrics.fsSmall,
+                          height: WsMetrics.lhSmallDense / WsMetrics.fsSmall,
                           fontWeight: selected
                               ? WsMetrics.fwSemibold
                               : WsMetrics.fwRegular,
