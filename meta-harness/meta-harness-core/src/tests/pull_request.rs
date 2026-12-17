@@ -337,7 +337,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
         projects: Vec::new(),
     };
     assert_eq!(
-        git.pull_requests(&query).await.unwrap(),
+        git.pull_requests(&query).await.unwrap().pull_requests,
         vec![PullRequestSummary {
             number: 42,
             title: "Add it".to_owned(),
@@ -367,7 +367,10 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
         projects: vec!["/gone".to_owned()],
         ..PullRequestQuery::default()
     };
-    assert_eq!(git.pull_requests(&gone).await.unwrap(), Vec::new());
+    assert_eq!(
+        git.pull_requests(&gone).await.unwrap().pull_requests,
+        Vec::new()
+    );
     assert_eq!(
         fake.payloads("pullRequests.list"),
         vec![
@@ -381,6 +384,47 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             }),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_that_fails_is_named_beside_the_pull_requests_of_the_others() {
+    let listing = json!({
+        "viewers": {}, "providers": [], "truncated": false, "nextCursors": {},
+        "errors": [{"projectId": "project-2", "projectTitle": "other", "message": "No token."}],
+        "entries": [{
+            "projectId": "project-1", "number": 42, "title": "Add it", "url": URL, "state": "open",
+            "isDraft": false, "headBranch": "feature", "baseBranch": "main",
+            "author": null, "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": null,
+            "reviewDecision": null,
+        }],
+    });
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![ok(id, listing.clone())],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: vec![CWD.to_owned()],
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        listed
+            .pull_requests
+            .iter()
+            .map(|pull| pull.number)
+            .collect::<Vec<_>>(),
+        vec![42]
+    );
+    assert_eq!(listed.problems, vec!["No token.".to_owned()]);
 }
 
 #[test]

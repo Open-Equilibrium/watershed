@@ -40,7 +40,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   String _query = '';
   Timer? _search;
   late final _pages = widget.state.gitPages();
-  late Future<List<BridgePullRequestSummary>?> _listing = _read();
+  late Future<BridgePullRequestListing?> _listing = _read();
   GitScope? _scope;
   BridgeBranchPullRequest? _open;
   String? _openProject;
@@ -56,9 +56,11 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
 
   String? _choice(String value) => value == 'all' ? null : value;
 
-  Future<List<BridgePullRequestSummary>?> _read() async {
+  Future<BridgePullRequestListing?> _read() async {
     final scope = _scope = await _pages.scope();
-    if (scope == null || !mounted) return const [];
+    if (scope == null || !mounted) {
+      return const BridgePullRequestListing(pullRequests: [], problems: []);
+    }
     try {
       return await _pages
           .checkout(scope)
@@ -286,7 +288,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   }
 
   Widget _list(BuildContext context) =>
-      FutureBuilder<List<BridgePullRequestSummary>?>(
+      FutureBuilder<BridgePullRequestListing?>(
         future: _listing,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -305,23 +307,33 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
                   'appear here.',
             );
           }
-          if (listed.isEmpty) {
-            final unfiltered =
-                _query.isEmpty &&
-                _state == 'open' &&
-                _involvement == 'all' &&
-                _draft == 'all' &&
-                _review == 'all' &&
-                _checks == 'all';
-            return _Notice(unfiltered ? 'No pull requests yet.' : 'No results');
-          }
-          return ListView(
+          final pulls = listed.pullRequests;
+          final unfiltered =
+              _query.isEmpty &&
+              _state == 'open' &&
+              _involvement == 'all' &&
+              _draft == 'all' &&
+              _review == 'all' &&
+              _checks == 'all';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final summary in listed)
-                _PullRequestRow(
-                  summary: summary,
-                  onTap: () => _openPullRequest(summary),
-                ),
+              for (final problem in listed.problems) _Problem(problem),
+              Expanded(
+                child: pulls.isEmpty
+                    ? _Notice(
+                        unfiltered ? 'No pull requests yet.' : 'No results',
+                      )
+                    : ListView(
+                        children: [
+                          for (final summary in pulls)
+                            _PullRequestRow(
+                              summary: summary,
+                              onTap: () => _openPullRequest(summary),
+                            ),
+                        ],
+                      ),
+              ),
             ],
           );
         },
@@ -435,6 +447,27 @@ class _Notice extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(WsMetrics.space4),
       child: Text(text, style: TextStyle(color: context.ws.textMuted)),
+    ),
+  );
+}
+
+class _Problem extends StatelessWidget {
+  const _Problem(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WsMetrics.space4,
+      vertical: WsMetrics.space2,
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: WsMetrics.fsSmall,
+        color: context.ws.textMuted,
+      ),
     ),
   );
 }

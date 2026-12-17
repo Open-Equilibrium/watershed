@@ -133,14 +133,21 @@ async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
         ..PullRequestQuery::default()
     };
     for projects in [Vec::new(), vec![repo.to_string_lossy().into_owned()]] {
-        let error = checkout
+        let listed = checkout
             .pull_requests(&PullRequestQuery {
                 projects,
                 ..query.clone()
             })
             .await
-            .unwrap_err();
-        assert!(error.contains("could not be read"), "{error}");
+            .unwrap();
+        assert!(listed.pull_requests.is_empty(), "{listed:?}");
+        assert!(
+            listed
+                .problems
+                .iter()
+                .any(|problem| problem.contains("could not be read")),
+            "{listed:?}"
+        );
     }
     for (commit, step) in [(None, "getdiff"), (Some("abc1234"), "activity")] {
         let error = checkout.pull_request_files(42, commit).await.unwrap_err();

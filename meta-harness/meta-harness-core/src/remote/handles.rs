@@ -12,7 +12,7 @@ use crate::{
     GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
     IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread,
     LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing, Permissions,
-    ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestQuery, PullRequestSummary, Refs,
+    ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestListing, PullRequestQuery, Refs,
     Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
     ServerBrowserTab, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
     ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
@@ -748,7 +748,7 @@ impl Git {
     pub async fn pull_requests(
         &self,
         query: &PullRequestQuery,
-    ) -> Result<Vec<PullRequestSummary>, String> {
+    ) -> Result<PullRequestListing, String> {
         self.call(GitCall::PullRequests(query.clone())).await
     }
 

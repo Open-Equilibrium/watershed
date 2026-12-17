@@ -51,12 +51,14 @@ void main() {
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     List<BridgePullRequestSummary> listed = const [],
+    List<String> problems = const [],
     bool repository = true,
     List<BridgeHostProject> gitProjects = const [acmeGitProject],
     Map<String, FakeGit> projectGits = const {},
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
-      ..listed = [...listed];
+      ..listed = [...listed]
+      ..listProblems = [...problems];
     final host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
@@ -356,5 +358,27 @@ void main() {
     expectOne(find.text("Can’t reach This Mac"));
     expectOne(find.text('Bad state: offline.'));
     expectNone(find.text('No projects in this workspace'));
+  });
+
+  testWidgets('a project T3 could not list is named above the pull requests '
+      'of the others', (tester) async {
+    await pumpPage(
+      tester,
+      listed: [summaryOf(number: 7, title: 'Add a feature')],
+      problems: const ['Could not read the pull requests of site: No token.'],
+    );
+    expectOne(find.text('Add a feature'));
+    expectOne(find.text('Could not read the pull requests of site: No token.'));
+    expectNone(find.text('No pull requests yet.'));
+  });
+
+  testWidgets('a project T3 could not list leaves the page saying so when no '
+      'other project has a pull request', (tester) async {
+    await pumpPage(
+      tester,
+      problems: const ['Could not read the pull requests of site: No token.'],
+    );
+    expectOne(find.text('Could not read the pull requests of site: No token.'));
+    expectOne(find.text('No pull requests yet.'));
   });
 }

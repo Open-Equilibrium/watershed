@@ -375,6 +375,12 @@ pub struct PullRequestSummary {
     pub project: Option<String>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestListing {
+    pub pull_requests: Vec<PullRequestSummary>,
+    pub problems: Vec<String>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PullRequestState {
@@ -431,7 +437,7 @@ impl Git {
     pub async fn pull_requests(
         &self,
         query: &PullRequestQuery,
-    ) -> Result<Vec<PullRequestSummary>, String> {
+    ) -> Result<PullRequestListing, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
         let projects = super::projects_of(&shell);
         let scope = if query.projects.is_empty() {
@@ -443,7 +449,7 @@ impl Git {
                 .filter_map(|root| super::project_at(projects, root))
                 .collect();
             if ids.is_empty() {
-                return Ok(Vec::new());
+                return Ok(PullRequestListing::default());
             }
             json!({"projectIds": ids})
         };
@@ -471,20 +477,20 @@ impl Git {
             payload["query"] = json!(search);
         }
         let result = self.client.call("pullRequests.list", payload).await?;
-        if let (true, Some(error)) = (
-            result["entries"].as_array().is_none_or(Vec::is_empty),
-            result["errors"]
+        Ok(PullRequestListing {
+            pull_requests: result["entries"]
                 .as_array()
-                .and_then(|errors| errors.first()),
-        ) {
-            return Err(text(&error["message"]));
-        }
-        Ok(result["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|entry| summary(entry, projects))
-            .collect())
+                .into_iter()
+                .flatten()
+                .map(|entry| summary(entry, projects))
+                .collect(),
+            problems: result["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|error| text(&error["message"]))
+                .collect(),
+        })
     }
 
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {

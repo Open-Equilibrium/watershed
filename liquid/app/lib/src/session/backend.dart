@@ -361,9 +361,7 @@ abstract interface class GitBackend {
     String? baseRef,
   });
   Future<BridgePullRequestDetail> pullRequest(int number);
-  Future<List<BridgePullRequestSummary>> pullRequests(
-    BridgePullRequestFilter filter,
-  );
+  Future<BridgePullRequestListing> pullRequests(BridgePullRequestFilter filter);
   Future<BridgeIssueListing> issues(BridgeIssueQuery query);
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference);
   Future<BridgeIssueCommentPage> issueComments(
@@ -1207,7 +1205,7 @@ class RustGitBackend implements GitBackend {
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
   @override
-  Future<List<BridgePullRequestSummary>> pullRequests(
+  Future<BridgePullRequestListing> pullRequests(
     BridgePullRequestFilter filter,
   ) async => (await _git).pullRequests(filter: filter);
   @override

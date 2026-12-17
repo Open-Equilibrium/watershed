@@ -17,9 +17,9 @@ pub use issue::{
 
 pub use pull_request::{
     ChecksState, FileViewed, LineComment, PullRequestAbilities, PullRequestCheck,
-    PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestQuery, PullRequestState,
-    PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict, ThreadComment,
-    ThreadPullRequest, TimelineEvent,
+    PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing, PullRequestQuery,
+    PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
+    ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,

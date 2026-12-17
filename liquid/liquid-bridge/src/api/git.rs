@@ -360,6 +360,12 @@ pub struct BridgePullRequestSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestListing {
+    pub pull_requests: Vec<BridgePullRequestSummary>,
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeGitStatus {
     pub repository: bool,
     pub branch: Option<String>,
@@ -853,7 +859,7 @@ impl GitCheckout {
     pub fn pull_requests(
         &self,
         filter: BridgePullRequestFilter,
-    ) -> Result<Vec<BridgePullRequestSummary>, String> {
+    ) -> Result<BridgePullRequestListing, String> {
         let listed = run(self.git.pull_requests(&PullRequestQuery {
             state: filter.state,
             involvement: filter.involvement,
@@ -863,10 +869,14 @@ impl GitCheckout {
             query: filter.query,
             projects: filter.projects,
         }))?;
-        Ok(listed
-            .into_iter()
-            .map(convert::pull_request_summary)
-            .collect())
+        Ok(BridgePullRequestListing {
+            pull_requests: listed
+                .pull_requests
+                .into_iter()
+                .map(convert::pull_request_summary)
+                .collect(),
+            problems: listed.problems.iter().map(|text| visible(text)).collect(),
+        })
     }
 
     pub fn issues(&self, query: BridgeIssueQuery) -> Result<BridgeIssueListing, String> {

@@ -53,9 +53,9 @@ pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
     IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestQuery,
-    PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
-    ThreadComment, ThreadPullRequest, TimelineEvent,
+    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
+    PullRequestQuery, PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,

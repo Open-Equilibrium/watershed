@@ -1587,12 +1587,13 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   List<BridgePullRequestSummary> listed = [];
+  List<String> listProblems = [];
 
   final pullRequestProjects = <List<String>>[];
   final issueProjects = <String?>[];
 
   @override
-  Future<List<BridgePullRequestSummary>> pullRequests(
+  Future<BridgePullRequestListing> pullRequests(
     BridgePullRequestFilter filter,
   ) async {
     pullRequestProjects.add(filter.projects);
@@ -1607,7 +1608,10 @@ class FakeGit with CallHooks implements GitBackend {
         filter.query,
       ].whereType<String>().join(' '),
     );
-    return listed;
+    return BridgePullRequestListing(
+      pullRequests: listed,
+      problems: listProblems,
+    );
   }
 
   BridgeIssueListing issueListing = const BridgeIssueListing(
