@@ -5,11 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+
+const _problem =
+    'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 
 BridgeIssueSummary issueOf({
   required int number,
@@ -141,11 +145,14 @@ void main() {
     void Function(SessionState state)? onState,
     bool repository = true,
     String? root = acmeRoot,
+    List<BridgeHostProject> gitProjects = const [acmeGitProject],
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
       ..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
-    final state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(root);
+    final state = SessionState(
+      FakeAgentHost(git: git)..gitProjectList = gitProjects,
+    )..chooseStartRoot(root);
     addTearDown(state.dispose);
     onState?.call(state);
     await pumpApp(
@@ -250,6 +257,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(git.calls.last, 'issues open all crash');
     expectOne(find.text('Nothing matches that.'));
+  });
+
+  testWidgets('a host without a Git project says it has no trackers to read', (
+    tester,
+  ) async {
+    await pumpPage(tester, repository: false, gitProjects: const []);
+    expectOne(find.text('No trackers to read'));
+    expectOne(
+      find.text('Add a project whose remote is on a supported tracker.'),
+    );
+    expectNone(find.text('No issues under these filters.'));
+  });
+
+  testWidgets('a host that goes offline is named with its problem once the '
+      'list reads again', (tester) async {
+    late SessionState session;
+    await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [],
+      onState: (state) => session = state,
+    );
+    session.failHost(null, _problem);
+    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
+    await tester.pumpAndSettle();
+    expectOne(find.text("Can’t reach This Mac"));
+    expectOne(find.text(_problem));
+    expectNone(find.text('No trackers to read'));
   });
 
   testWidgets('an issue shows its activity, linked pull requests and older '

@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_scope_notice.dart';
 import 'issue_detail.dart';
 import 'issue_links.dart';
 import 'issue_views.dart';
@@ -715,6 +716,13 @@ class _IssuesPageState extends State<IssuesPage> {
       }
       final listed = snapshot.data;
       if (listed == null) return const _Notice('Could not list issues.');
+      if (_scope == null) {
+        return GitScopeNotice.unscoped(
+          widget.state,
+          title: 'No trackers to read',
+          detail: 'Add a project whose remote is on a supported tracker.',
+        );
+      }
       final allHidden =
           listed.projects.isNotEmpty &&
           listed.projects.every((p) => _filters.hidden.contains(p.id));

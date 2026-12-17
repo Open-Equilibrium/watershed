@@ -32,6 +32,8 @@ BridgePullRequestSummary summaryOf({
   project: project,
 );
 
+const _problem =
+    'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 const siteRoot = '/work/site';
 const siteGitProject = BridgeHostProject(
   root: siteRoot,
@@ -313,5 +315,28 @@ void main() {
     await tap(tester, find.text('Refresh'));
     expectOne(find.byType(PullRequestView));
     expectNone(find.text('Could not read this pull request.'));
+  });
+
+  testWidgets('a workspace without a Git project says so instead of an empty '
+      'list', (tester) async {
+    await pumpPage(tester, repository: false, gitProjects: const []);
+    expectOne(find.text('No projects in this workspace'));
+    expectOne(
+      find.text(
+        'Add a project, and the pull requests from its repository appear here.',
+      ),
+    );
+    expectNone(find.text('No pull requests yet.'));
+  });
+
+  testWidgets('a host that goes offline is named with its problem once the '
+      'list reads again', (tester) async {
+    await pumpPage(tester, repository: false, gitProjects: const []);
+    state.failHost(null, _problem);
+    await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
+    await tester.pumpAndSettle();
+    expectOne(find.text("Can’t reach This Mac"));
+    expectOne(find.text(_problem));
+    expectNone(find.text('No projects in this workspace'));
   });
 }

@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_scope_notice.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_tab.dart';
 
@@ -294,6 +295,15 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
           final listed = snapshot.data;
           if (listed == null) {
             return const _Notice('Could not list pull requests.');
+          }
+          if (_scope == null) {
+            return GitScopeNotice.unscoped(
+              widget.state,
+              title: 'No projects in this workspace',
+              detail:
+                  'Add a project, and the pull requests from its repository '
+                  'appear here.',
+            );
           }
           if (listed.isEmpty) {
             final unfiltered =
