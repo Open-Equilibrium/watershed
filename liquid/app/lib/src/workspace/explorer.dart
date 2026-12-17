@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
+import '../agent/side_row.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart';
@@ -21,18 +23,24 @@ import 'workspace_state.dart';
 const untitled = 'Untitled';
 
 class Explorer extends StatelessWidget {
-  const Explorer({super.key, required this.state});
+  const Explorer({super.key, required this.state, this.underRow = false});
 
   final WorkspaceState state;
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.areas,
     builder: (context, areas, _) => SliverMainAxisGroup(
       slivers: [
-        for (final area in areas)
-          _Area(key: ValueKey(area.id), state: state, area: area),
-        _Tables(state: state),
+        for (final (index, area) in areas.indexed)
+          _Area(
+            key: ValueKey(area.id),
+            state: state,
+            area: area,
+            underRow: underRow && index == 0,
+          ),
+        _Tables(state: state, underRow: underRow && areas.isEmpty),
         _Templates(state: state),
       ],
     ),
@@ -46,6 +54,7 @@ class SidebarHeading extends StatelessWidget {
     this.trailing,
     this.folded,
     this.onToggle,
+    this.underRow = false,
   });
 
   final String text;
@@ -53,6 +62,7 @@ class SidebarHeading extends StatelessWidget {
 
   final bool? folded;
   final VoidCallback? onToggle;
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) {
@@ -67,10 +77,10 @@ class SidebarHeading extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: ws.textFaint,
+              color: ws.textMuted,
               fontSize: WsMetrics.fsSmall,
               height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwMedium,
+              fontWeight: WsMetrics.fwSemibold,
             ),
           ),
         ),
@@ -79,48 +89,56 @@ class SidebarHeading extends StatelessWidget {
           Icon(
             folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
             size: 11,
-            color: ws.textFaint,
+            color: ws.textMuted,
           ),
         ],
       ],
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space3,
-        WsMetrics.space5,
-        WsMetrics.space2,
-        WsMetrics.space2,
+      padding: EdgeInsetsDirectional.fromSTEB(
+        sideInset,
+        underRow ? 10 : 14,
+        3,
+        4,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: onToggle == null
-                  ? label
-                  : Semantics(
-                      button: true,
-                      label: '${folded! ? 'Unfold' : 'Fold'} $text',
-                      child: GestureDetector(
-                        key: Key('fold $text'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onToggle,
-                        child: ExcludeSemantics(child: label),
+      child: SizedBox(
+        height: WsMetrics.lhSmall,
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: onToggle == null
+                    ? label
+                    : Semantics(
+                        button: true,
+                        label: '${folded! ? 'Unfold' : 'Fold'} $text',
+                        child: GestureDetector(
+                          key: Key('fold $text'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onToggle,
+                          child: ExcludeSemantics(child: label),
+                        ),
                       ),
-                    ),
+              ),
             ),
-          ),
-          ?trailing,
-        ],
+            if (trailing case final trailing?)
+              SizedBox(
+                width: 24,
+                child: OverflowBox(maxHeight: 24, child: trailing),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Tables extends StatefulWidget {
-  const _Tables({required this.state});
+  const _Tables({required this.state, this.underRow = false});
 
   final WorkspaceState state;
+  final bool underRow;
 
   @override
   State<_Tables> createState() => _TablesState();
@@ -129,7 +147,6 @@ class _Tables extends StatefulWidget {
 class _TablesState extends State<_Tables> {
   static const _section = 'tables';
   bool _hovered = false;
-  bool _focused = false;
 
   void _newTable() {
     final state = widget.state;
@@ -141,7 +158,6 @@ class _TablesState extends State<_Tables> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final state = widget.state;
     return ListenableBuilder(
       listenable: Listenable.merge([state.tables, state.folded, state.open]),
@@ -157,28 +173,13 @@ class _TablesState extends State<_Tables> {
                 onExit: (_) => setState(() => _hovered = false),
                 child: SidebarHeading(
                   'Tables',
+                  underRow: widget.underRow,
                   folded: folded,
                   onToggle: () => state.toggleFold(_section),
-                  trailing: Opacity(
-                    opacity: _hovered || _focused ? 1 : 0,
-                    alwaysIncludeSemantics: true,
-                    child: Tooltip(
-                      message: 'New Table',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                        onFocusChange: (focused) =>
-                            setState(() => _focused = focused),
-                        onTap: _newTable,
-                        child: Padding(
-                          padding: const EdgeInsets.all(WsMetrics.space1),
-                          child: Icon(
-                            LucideIcons.plus,
-                            size: 14,
-                            color: ws.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
+                  trailing: HeadingButton(
+                    tooltip: 'New Table',
+                    shown: _hovered,
+                    onPressed: _newTable,
                   ),
                 ),
               ),
@@ -223,7 +224,6 @@ class _Templates extends StatelessWidget {
         return const SliverToBoxAdapter(child: SizedBox.shrink());
       }
       final folded = state.folded.value.contains(_section);
-      final ws = context.ws;
       return SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
@@ -253,6 +253,7 @@ class _Templates extends StatelessWidget {
                     ),
                   ],
                   builder: (context, menu, _) => _RowShell(
+                    controls: WsMetrics.rowMenu,
                     selected: state.open.value?.page == template.id,
                     onOpen: () =>
                         state.open.value = OpenPage(area, template.id),
@@ -267,16 +268,15 @@ class _Templates extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: WsMetrics.space2),
+                      const SizedBox(width: WsMetrics.space3),
                       Expanded(
                         child: Text(
                           template.title.isEmpty ? untitled : template.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textMuted,
-                            fontSize: WsMetrics.fsSide,
-                            height: WsMetrics.lhSide / WsMetrics.fsSide,
+                          style: _rowText(
+                            context,
+                            selected: state.open.value?.page == template.id,
                           ),
                         ),
                       ),
@@ -301,33 +301,46 @@ class _RowShell extends StatelessWidget {
     required this.selected,
     required this.onOpen,
     this.depth = 0,
+    this.controls = 0,
     required this.children,
   });
 
   final bool selected;
   final VoidCallback onOpen;
   final int depth;
+  final double controls;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: InkWell(
-      onTap: onOpen,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      child: Ink(
-        height: WsMetrics.rowSide,
-        padding: EdgeInsets.only(
-          left: WsMetrics.space3 + depth * 18,
-          right: WsMetrics.space3,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? context.ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-        ),
-        child: Row(children: children),
+  Widget build(BuildContext context) {
+    final row = Container(
+      height: WsMetrics.rowSide,
+      padding: EdgeInsetsDirectional.only(
+        start: sideInset + depth * 18,
+        end: selected
+            ? math.max(sideInset, SoftStart.endPadding - controls)
+            : sideInset,
       ),
-    ),
+      child: Row(children: children),
+    );
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: onOpen,
+        customBorder: sideRowShape,
+        child: selected ? SoftStart(child: row) : row,
+      ),
+    );
+  }
+}
+
+TextStyle _rowText(BuildContext context, {required bool selected}) {
+  final ws = context.ws;
+  return TextStyle(
+    color: selected ? ws.text : ws.textMuted,
+    fontSize: WsMetrics.fsSide,
+    height: WsMetrics.lhSide / WsMetrics.fsSide,
+    fontWeight: selected ? WsMetrics.fwSemibold : null,
   );
 }
 
@@ -345,7 +358,6 @@ class _TableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return _RowShell(
       selected: selected,
       onOpen: onOpen,
@@ -357,17 +369,13 @@ class _TableRow extends StatelessWidget {
             child: PageIcon(table.icon, fallback: LucideIcons.table),
           ),
         ),
-        const SizedBox(width: WsMetrics.space2),
+        const SizedBox(width: WsMetrics.space3),
         Expanded(
           child: Text(
             table.name.isEmpty ? untitled : table.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? ws.text : ws.textMuted,
-              fontSize: WsMetrics.fsSide,
-              height: WsMetrics.lhSide / WsMetrics.fsSide,
-            ),
+            style: _rowText(context, selected: selected),
           ),
         ),
       ],
@@ -376,10 +384,16 @@ class _TableRow extends StatelessWidget {
 }
 
 class _Area extends StatefulWidget {
-  const _Area({super.key, required this.state, required this.area});
+  const _Area({
+    super.key,
+    required this.state,
+    required this.area,
+    this.underRow = false,
+  });
 
   final WorkspaceState state;
   final BridgeArea area;
+  final bool underRow;
 
   @override
   State<_Area> createState() => _AreaState();
@@ -501,7 +515,6 @@ class _AreaState extends State<_Area> {
   }
 
   bool _hovered = false;
-  bool _focused = false;
 
   @override
   void initState() {
@@ -576,76 +589,65 @@ class _AreaState extends State<_Area> {
             onExit: (_) => setState(() => _hovered = false),
             child: SidebarHeading(
               widget.area.name,
+              underRow: widget.underRow,
               folded: folded,
               onToggle: () => widget.state.toggleFold(widget.area.id),
-              trailing: Opacity(
-                opacity: _hovered || _focused ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                child: Focus(
-                  canRequestFocus: false,
-                  onFocusChange: (focused) =>
-                      setState(() => _focused = focused),
-                  child: MenuButton<VoidCallback>(
-                    tooltip: 'New Page or Source',
-                    icon: LucideIcons.plus,
-                    onSelected: (run) => run(),
-                    entries: (choose) => [
-                      MenuRow(
-                        key: const Key('new page'),
-                        icon: LucideIcons.filePlus,
-                        label: 'New Page',
-                        onTap: () => choose(_newPage),
-                      ),
-                      for (final (_, template) in widget.state.templates)
-                        MenuRow(
-                          key: ValueKey('new from ${template.id}'),
-                          leading: PageIcon(template.icon),
-                          label: template.title.isEmpty
-                              ? untitled
-                              : template.title,
-                          detail: 'Template',
-                          onTap: () => choose(
-                            () => unawaited(
-                              widget.state.newPageFrom(
-                                widget.area.id,
-                                template.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                      const MenuDivider(),
-                      MenuRow(
-                        key: const Key('add source'),
-                        icon: LucideIcons.folderOpen,
-                        label: 'Add Source…',
-                        onTap: () => choose(
-                          () =>
-                              unawaited(widget.state.addSource(widget.area.id)),
-                        ),
-                      ),
-                      MenuRow(
-                        key: const Key('rename area'),
-                        icon: LucideIcons.pencil,
-                        label: 'Rename area…',
-                        onTap: () => choose(
-                          () => unawaited(
-                            renameArea(context, widget.state, widget.area),
-                          ),
-                        ),
-                      ),
-                      MenuRow(
-                        key: const Key('import markdown'),
-                        icon: LucideIcons.download,
-                        label: 'Import Markdown…',
-                        onTap: () => choose(
-                          () => unawaited(
-                            widget.state.importMarkdown(widget.area.id),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              trailing: MenuButton<VoidCallback>(
+                trigger: (open) => HeadingButton(
+                  tooltip: 'New Page or Source',
+                  shown: _hovered,
+                  onPressed: open,
                 ),
+                onSelected: (run) => run(),
+                entries: (choose) => [
+                  MenuRow(
+                    key: const Key('new page'),
+                    icon: LucideIcons.filePlus,
+                    label: 'New Page',
+                    onTap: () => choose(_newPage),
+                  ),
+                  for (final (_, template) in widget.state.templates)
+                    MenuRow(
+                      key: ValueKey('new from ${template.id}'),
+                      leading: PageIcon(template.icon),
+                      label: template.title.isEmpty ? untitled : template.title,
+                      detail: 'Template',
+                      onTap: () => choose(
+                        () => unawaited(
+                          widget.state.newPageFrom(widget.area.id, template.id),
+                        ),
+                      ),
+                    ),
+                  const MenuDivider(),
+                  MenuRow(
+                    key: const Key('add source'),
+                    icon: LucideIcons.folderOpen,
+                    label: 'Add Source…',
+                    onTap: () => choose(
+                      () => unawaited(widget.state.addSource(widget.area.id)),
+                    ),
+                  ),
+                  MenuRow(
+                    key: const Key('rename area'),
+                    icon: LucideIcons.pencil,
+                    label: 'Rename area…',
+                    onTap: () => choose(
+                      () => unawaited(
+                        renameArea(context, widget.state, widget.area),
+                      ),
+                    ),
+                  ),
+                  MenuRow(
+                    key: const Key('import markdown'),
+                    icon: LucideIcons.download,
+                    label: 'Import Markdown…',
+                    onTap: () => choose(
+                      () => unawaited(
+                        widget.state.importMarkdown(widget.area.id),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -848,6 +850,7 @@ class _PageRow extends StatelessWidget {
     return Shortcuts(
       shortcuts: activateKeys,
       child: _RowShell(
+        controls: _AddInside.width + WsMetrics.rowMenu,
         selected: selected,
         onOpen: onOpen,
         depth: depth,
@@ -861,7 +864,7 @@ class _PageRow extends StatelessWidget {
                     child: InkWell(
                       key: const Key('disclosure'),
                       onTap: onToggle,
-                      borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
                       child: Icon(
                         expanded
                             ? LucideIcons.chevronDown
@@ -875,17 +878,13 @@ class _PageRow extends StatelessWidget {
           ),
           const SizedBox(width: WsMetrics.space2),
           SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
-          const SizedBox(width: WsMetrics.space2),
+          const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Text(
               page.title.isEmpty ? untitled : page.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: selected ? ws.text : ws.textMuted,
-                fontSize: WsMetrics.fsSide,
-                height: WsMetrics.lhSide / WsMetrics.fsSide,
-              ),
+              style: _rowText(context, selected: selected),
             ),
           ),
           ValueListenableBuilder(
@@ -935,6 +934,8 @@ class _AddInside extends StatefulWidget {
   final bool shown;
   final VoidCallback onAdd;
 
+  static const width = WsMetrics.iconSm + 2 * WsMetrics.space1;
+
   @override
   State<_AddInside> createState() => _AddInsideState();
 }
@@ -949,12 +950,16 @@ class _AddInsideState extends State<_AddInside> {
     child: Tooltip(
       message: 'Add a Page inside',
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         onFocusChange: (focused) => setState(() => _focused = focused),
         onTap: widget.onAdd,
         child: Padding(
           padding: const EdgeInsets.all(WsMetrics.space1),
-          child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
+          child: Icon(
+            LucideIcons.plus,
+            size: WsMetrics.iconSm,
+            color: context.ws.textMuted,
+          ),
         ),
       ),
     ),
@@ -1004,7 +1009,7 @@ class _SourceRow extends StatelessWidget {
                   child: InkWell(
                     key: const Key('source disclosure'),
                     onTap: onToggle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     child: Icon(
                       expanded
                           ? LucideIcons.chevronDown
@@ -1017,18 +1022,17 @@ class _SourceRow extends StatelessWidget {
               : null,
         ),
         const SizedBox(width: WsMetrics.space2),
-        SizedBox(width: 18, child: Icon(icon, size: 14, color: ws.textFaint)),
-        const SizedBox(width: WsMetrics.space2),
+        SizedBox(
+          width: 18,
+          child: Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+        ),
+        const SizedBox(width: WsMetrics.space3),
         Expanded(
           child: Text(
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? ws.text : ws.textMuted,
-              fontSize: WsMetrics.fsSide,
-              height: WsMetrics.lhSide / WsMetrics.fsSide,
-            ),
+            style: _rowText(context, selected: selected),
           ),
         ),
       ],
@@ -1093,7 +1097,7 @@ class _DropTarget extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: ws.accent),
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -1130,7 +1134,7 @@ class _DragFeedback extends StatelessWidget {
           decoration: BoxDecoration(
             color: ws.accentSubtle,
             border: Border.all(color: ws.accent),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Text(
             name,

@@ -46,7 +46,7 @@ class SessionHeader extends StatelessWidget {
       margin: const EdgeInsets.only(left: WsMetrics.space3),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.borderStrong),
       ),
       child: Text(
@@ -124,7 +124,7 @@ class SessionHeader extends StatelessWidget {
                   child: ListenableBuilder(
                     listenable: state.thread.sessionBuiltIn,
                     builder: (context, _) => state.thread.sessionBuiltIn.value
-                        ? chip('Liquid AI')
+                        ? chip('Tide')
                         : const SizedBox.shrink(),
                   ),
                 ),

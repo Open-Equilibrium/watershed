@@ -282,8 +282,8 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                 : null,
             decoration: widget.framed
                 ? BoxDecoration(
-                    color: _board.paged ? ws.subtle : ws.canvas,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+                    color: _board.paged ? ws.subtle : ws.card,
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                     border: Border.all(
                       color: focused ? ws.accent : ws.border,
                       width: focused ? 1.5 : 1,
@@ -415,14 +415,9 @@ class PageCounter extends StatelessWidget {
       builder: (context, _) {
         final middle = board.toBoard(size().center(Offset.zero));
         final page = board.pages?.pageNear(middle) ?? 0;
-        return Container(
+        return FloatingPanel(
           key: const Key('page counter'),
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-            boxShadow: ws.shadow,
-          ),
           child: Text(
             '${page + 1} / ${board.sheets.length}',
             style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
@@ -532,7 +527,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
       onKeyEvent: (_, event) => _key(event),
       child: ColoredBox(
         key: const Key('whiteboard full'),
-        color: paged ? ws.subtle : ws.canvas,
+        color: paged ? ws.subtle : ws.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -543,7 +538,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 right: WsMetrics.space4,
               ),
               decoration: BoxDecoration(
-                color: ws.canvas,
+                color: ws.card,
                 border: Border(bottom: BorderSide(color: ws.border)),
               ),
               child: Row(

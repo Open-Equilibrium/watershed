@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
 import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
+import 'side_row.dart';
 import 'sidebar.dart';
 
 class AgentsSection extends StatefulWidget {
@@ -20,11 +20,13 @@ class AgentsSection extends StatefulWidget {
     required this.state,
     this.onShow,
     this.onMove,
+    this.underRow = false,
   });
 
   final SessionState state;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
+  final bool underRow;
 
   @override
   State<AgentsSection> createState() => _AgentsSectionState();
@@ -32,13 +34,11 @@ class AgentsSection extends StatefulWidget {
 
 class _AgentsSectionState extends State<AgentsSection> {
   var _hovered = false;
-  var _focused = false;
 
   AgentsState get agents => widget.state.agents;
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return ListenableBuilder(
       listenable: Listenable.merge([
         agents.list,
@@ -56,30 +56,15 @@ class _AgentsSectionState extends State<AgentsSection> {
             onExit: (_) => setState(() => _hovered = false),
             child: SidebarHeading(
               'Agents',
-              trailing: Opacity(
-                opacity: _hovered || _focused ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                child: Tooltip(
-                  message: 'New agent',
-                  child: InkWell(
-                    key: const Key('new-agent'),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                    onFocusChange: (focused) =>
-                        setState(() => _focused = focused),
-                    onTap: () {
-                      agents.compose();
-                      widget.onShow?.call();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space1),
-                      child: Icon(
-                        LucideIcons.plus,
-                        size: 14,
-                        color: ws.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
+              underRow: widget.underRow,
+              trailing: HeadingButton(
+                key: const Key('new-agent'),
+                tooltip: 'New agent',
+                shown: _hovered,
+                onPressed: () {
+                  agents.compose();
+                  widget.onShow?.call();
+                },
               ),
             ),
           ),
@@ -214,7 +199,7 @@ class _AgentRow extends StatelessWidget {
               }
               onShow?.call();
             },
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            customBorder: sideRowShape,
             child: _Row(
               selected: selected,
               initial: agent.named
@@ -279,17 +264,22 @@ class _Row extends StatelessWidget {
     final ws = context.ws;
     return Ink(
       height: WsMetrics.rowSide,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: selected ? ws.hover : null,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        shape: sideRowShape,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const EdgeInsets.symmetric(horizontal: sideInset),
       child: Row(
         children: [
           AgentInitial(initial, empty: empty, icon: icon),
-          const SizedBox(width: WsMetrics.space3),
+          const SizedBox(width: sideInset),
           Expanded(
-            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: selected ? ws.text : ws.textMuted),
+            ),
           ),
           trailing,
         ],
@@ -319,7 +309,7 @@ class AgentInitial extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: empty ? ws.subtle : ws.accent,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: empty ? Border.all(color: ws.borderStrong) : null,
       ),
       child: icon.isEmpty

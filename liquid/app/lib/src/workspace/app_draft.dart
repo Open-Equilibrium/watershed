@@ -19,7 +19,7 @@ String draftWriter(
   BridgeAppDraft draft,
   List<HostAgent> agents,
 ) => switch (draft.author) {
-  null => 'Liquid AI',
+  null => 'Tide',
   final author => actorName(state, author, agents),
 };
 
@@ -202,7 +202,7 @@ class AppDraftRow extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         spacing: WsMetrics.space4,
@@ -413,9 +413,7 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                         ),
                         decoration: BoxDecoration(
                           color: ws.accentSubtle,
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusSm,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: Text(
                           'In use',

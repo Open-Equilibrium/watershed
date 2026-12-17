@@ -192,6 +192,8 @@ void main() {
     tester,
   ) async {
     await calendar(tester, [namedRow(3)]);
+    await tester.ensureVisible(find.text('No date · 1'));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('No date · 1'));
     await tap(tester, textIn(dayList, 'Row 3'));
     expect(find.byKey(const Key('row popover')), findsOneWidget);

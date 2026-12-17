@@ -158,10 +158,13 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Needs attention** — The status of an Automation that a deleted Table or a removed field broke; it stays off until repaired (ADR-0317).
 - **Source** — An external or shared resource addressable from a Workspace, such as a local file or folder that Liquid reads but never writes. Sources appear beside Pages in the Explorer and use the same open/navigation flow, but are not authored Pages internally (ADR-0235, ADR-0324).
 - **Explorer** — Liquid's primary Workspace navigation surface, listing Pages and Sources as peer entries.
-- **Rail** — The column left of the sidebar that switches between Inbox, Pages and Chats (ADR-0241).
+- **Rail** — The column left of the sidebar that switches it between Library and Messages, with Settings at its foot; Inbox joins later (ADR-0239).
+- **Library** — The rail item whose sidebar lists the Workspace's Areas, Tables and Templates, with Automations and History at its foot.
+- **Messages** — The rail item whose sidebar lists Agents and threads, with Pull requests, Issues, Usage and Workflows at its foot.
+- **Liquid Serif** — The bold serif of Liquid's Page titles and section headings: a renamed Latin, Greek and Cyrillic subset of Gentium Book ([notice](THIRD_PARTY_NOTICES.md#liquid-serif)); other scripts use the platform's serif.
 - **Page template** — A reusable starting composition of Blocks, Views, Connections and Automations for one use case, saved from Arrange mode; it creates an ordinary Page, asking by default for the Chats it shows (ADR-0241).
-- **PowerBar** — Liquid's command and creation surface for finding Workspace objects and agent threads, adding Blocks and invoking permitted actions. Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` is kept for people (ADR-0236).
-- **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The PowerBar's `/` lists the same.
+- **Command Center** — The ⌘K popup to search, open, run actions and ask Tide (Liquid AI). Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` lists agents and their threads, later people (ADR-0236).
+- **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The Command Center's `/` lists the same.
 - **Liquid key** — Caps Lock when the user opts in: a tap opens Liquid from any app, holding it in Liquid reveals shortcuts and ⇪ plus a key runs a Liquid command.
 - **Shortcut profile** — Liquid's set of shortcuts: Liquid key, Standard (⌘ only) or Custom.
 - **Reveal key** — The key whose hold shows contextual shortcut hints: the Liquid key while it is on, ⌘ otherwise.
@@ -294,5 +297,5 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Other agents** — The agent profile of every thread that is neither the built-in agent nor a persistent agent; its Role is set under Settings › Roles › Agents.
 - **Liquid agent skills** — The three skills Liquid installs into Meta-Harness for `liq` (`liquid-workspace`, `liquid-tables`, `liquid-apps`), at start, as one configuration proposal Liquid approves itself (ADR-0347). Canonical: [client architecture](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread).
 - **liq link** — `<Liquid support folder>/bin/liq`, a symlink to the `liq` Liquid bundles, at a path the Liquid agent skills name (ADR-0347). Canonical: [client architecture](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread).
-- **Liquid AI** — Liquid's built-in Workspace assistant. It runs as a built-in agent profile on an agent host, limited to Liquid actions, and uses the same Role, capability, mutation and History boundaries as external agents (ADR-0229).
+- **Liquid AI** — Liquid's built-in Workspace assistant. The app shows it as Tide. It runs as a built-in agent profile on an agent host, limited to Liquid actions, and uses the same Role, capability, mutation and History boundaries as external agents (ADR-0229).
 - **External agent** — Any agent or tool, including BYOA and Meta-Harness-orchestrated agents, that uses the Workspace CLI/API. Its effective access is scoped, attributed and reversible.

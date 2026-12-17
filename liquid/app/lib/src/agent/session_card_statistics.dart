@@ -75,7 +75,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: (_hovered || _focused) && tip != null ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           spacing: 10,
@@ -124,7 +124,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
             text: index == lines.length - 1 ? line : '$line\n',
             style: index == 0
                 ? style.copyWith(fontWeight: WsMetrics.fwSemibold)
-                : style.copyWith(color: ws.canvas.withValues(alpha: 0.72)),
+                : style.copyWith(color: ws.card.withValues(alpha: 0.72)),
           ),
       ],
     );

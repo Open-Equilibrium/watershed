@@ -197,7 +197,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Submit message'));
+    await tester.tap(find.byTooltip('Submit message'));
     await tester.pumpAndSettle();
 
     final sent = project.session.reviewComments.single;

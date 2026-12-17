@@ -105,7 +105,7 @@ class _LiveAppState extends State<_LiveApp> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

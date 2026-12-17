@@ -199,7 +199,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
               padding: const EdgeInsets.all(WsMetrics.space2),
               decoration: BoxDecoration(
                 color: ws.warningSubtle,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +284,7 @@ class _Banner extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,7 +350,7 @@ class _Excerpt extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       padding: const EdgeInsets.all(WsMetrics.space2),
       child: Column(

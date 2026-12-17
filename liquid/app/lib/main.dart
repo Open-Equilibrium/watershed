@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
 import 'src/agent/issue_views.dart';
+import 'src/agent/layout_settings.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
@@ -27,10 +28,12 @@ import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
 import 'src/shortcuts/shortcut_store.dart';
+import 'src/theme/glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   logKeysIfAsked(Platform.environment);
+  unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
     externalLibrary: ExternalLibrary.open(
@@ -124,6 +127,9 @@ Future<void> main() async {
       ),
       cardSettings: await SessionCardSettingsController.load(
         SettingsFile(File('$settings/session_card.json')),
+      ),
+      layout: await LayoutSettingsController.load(
+        SettingsFile(File('$settings/layout.json')),
       ),
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),

@@ -107,7 +107,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: () => setState(() => _picked = value),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: WsMetrics.space3,
@@ -115,7 +115,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
               ),
               decoration: BoxDecoration(
                 color: picked ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Row(
                 spacing: WsMetrics.space3,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
+import 'theme/glass.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -44,7 +45,7 @@ class KeyBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
       decoration: BoxDecoration(
         color: ws.text,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: ws.shadow,
       ),
       child: Text(
@@ -65,13 +66,13 @@ class _Button extends StatelessWidget {
     required this.label,
     required this.onPressed,
     required this.foreground,
-    required this.background,
-    this.outline,
+    this.background,
     this.icon,
     this.shortcut,
     this.focusNode,
     this.semanticsLabel,
     this.disabledReason,
+    this.weight = WsMetrics.fwMedium,
   }) : assert(
          onPressed != null || disabledReason != null,
          'A disabled button says why',
@@ -84,8 +85,8 @@ class _Button extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final Color foreground;
-  final Color background;
-  final Color? outline;
+  final Color? background;
+  final FontWeight weight;
 
   final IconData? icon;
 
@@ -95,58 +96,221 @@ class _Button extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = onPressed != null;
+    final color = enabled ? foreground : ws.textDisabled;
     final button = Semantics(
       button: true,
-      enabled: onPressed != null,
+      enabled: enabled,
       label: semanticsLabel,
-      child: Material(
-        color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          side: outline == null ? BorderSide.none : BorderSide(color: outline!),
-        ),
-        child: InkWell(
-          onTap: onPressed,
-          focusNode: focusNode,
-          canRequestFocus: focusNode != null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon case final icon?) ...[
-                  Icon(icon, size: 16, color: foreground),
-                  const SizedBox(width: WsMetrics.space2),
-                ],
-                Flexible(
-                  child: ExcludeSemantics(
-                    excluding: semanticsLabel != null,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _buttonLabel.copyWith(color: foreground),
+      child: _Pressable(
+        onTap: onPressed,
+        focusNode: focusNode,
+        canRequestFocus: focusNode != null,
+        shape: const StadiumBorder(),
+        fill: background == null || enabled ? background : ws.hoverCard,
+        child: Container(
+          height: WsMetrics.sizeButton,
+          padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon case final icon?) ...[
+                Icon(icon, size: WsMetrics.iconMd, color: color),
+                const SizedBox(width: WsMetrics.space2),
+              ],
+              Flexible(
+                child: ExcludeSemantics(
+                  excluding: semanticsLabel != null,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _buttonLabel.copyWith(
+                      color: color,
+                      fontWeight: weight,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
-    if (onPressed == null) {
-      return DisabledAction(reason: disabledReason!, child: button);
-    }
+    if (!enabled) return Tooltip(message: disabledReason!, child: button);
     final hint = shortcut;
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
     }
     return BadgedAction(hint: hint, child: button);
   }
+}
+
+class _Pressable extends StatefulWidget {
+  const _Pressable({
+    required this.onTap,
+    required this.shape,
+    required this.child,
+    this.fill,
+    this.focusNode,
+    this.canRequestFocus = true,
+  });
+
+  final VoidCallback? onTap;
+  final ShapeBorder shape;
+  final Color? fill;
+  final FocusNode? focusNode;
+  final bool canRequestFocus;
+  final Widget child;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  var _hovered = false;
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = widget.onTap != null;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: widget.onTap,
+        focusNode: widget.focusNode,
+        canRequestFocus: widget.canRequestFocus,
+        customBorder: widget.shape,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onHover: (hovered) => setState(() => _hovered = hovered),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: FocusRing(
+          shown: _focused,
+          shape: widget.shape,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: widget.shape,
+              color: widget.fill ?? (enabled && _hovered ? ws.hoverCard : null),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+List<BoxShadow> focusRing(WsPalette ws) => [
+  BoxShadow(color: ws.focus, spreadRadius: 2 * WsMetrics.focusWidth),
+  BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
+];
+
+class ChromeButton extends StatefulWidget {
+  const ChromeButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required this.builder,
+    this.tooltip,
+    this.selected,
+    this.expanded,
+    this.cursor = SystemMouseCursors.click,
+  });
+
+  final String label;
+  final String? tooltip;
+  final VoidCallback onPressed;
+  final bool? selected;
+  final bool? expanded;
+  final MouseCursor cursor;
+  final Widget Function(BuildContext context, bool hovered, bool focused)
+  builder;
+
+  @override
+  State<ChromeButton> createState() => _ChromeButtonState();
+}
+
+class _ChromeButtonState extends State<ChromeButton> {
+  var _hovered = false;
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Semantics(
+      button: true,
+      selected: widget.selected,
+      expanded: widget.expanded,
+      label: widget.label,
+      onTap: widget.onPressed,
+      child: ExcludeSemantics(
+        child: FocusableActionDetector(
+          mouseCursor: widget.cursor,
+          onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => widget.onPressed(),
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: widget.builder(context, _hovered, _focused),
+          ),
+        ),
+      ),
+    );
+    return switch (widget.tooltip) {
+      final tip? => Tooltip(message: tip, child: button),
+      null => button,
+    };
+  }
+}
+
+class FocusRing extends StatelessWidget {
+  const FocusRing({
+    super.key,
+    required this.shown,
+    required this.shape,
+    required this.child,
+  });
+
+  final bool shown;
+  final ShapeBorder shape;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: shown ? _FocusRingPainter(shape, context.ws.focus) : null,
+    child: child,
+  );
+}
+
+class _FocusRingPainter extends CustomPainter {
+  const _FocusRingPainter(this.shape, this.color);
+
+  final ShapeBorder shape;
+  final Color color;
+
+  static const _centre = WsMetrics.focusWidth * 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      shape.getOuterPath((Offset.zero & size).inflate(_centre)),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = WsMetrics.focusWidth,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FocusRingPainter old) =>
+      old.shape != shape || old.color != color;
 }
 
 class BadgedAction extends StatelessWidget {
@@ -184,11 +348,8 @@ class DisabledAction extends StatelessWidget {
   );
 }
 
-const _buttonLabel = TextStyle(
-  fontWeight: WsMetrics.fwMedium,
-  fontSize: WsMetrics.fsCompact,
-);
-const _buttonPadding = WsMetrics.space4;
+const _buttonLabel = TextStyle(fontSize: WsMetrics.fsCompact);
+const _buttonPadding = 10.0;
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
@@ -214,8 +375,9 @@ class PrimaryButton extends StatelessWidget {
     onPressed: onPressed,
     focusNode: focusNode,
     disabledReason: disabledReason,
-    foreground: context.ws.onAccent,
-    background: context.ws.accent,
+    foreground: context.ws.onKey,
+    background: context.ws.key,
+    weight: WsMetrics.fwSemibold,
   );
 }
 
@@ -338,14 +500,13 @@ class ActionDialog extends StatelessWidget {
         autofocus: true,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
-          backgroundColor: context.ws.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-          ),
-          child: ConstrainedBox(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: FloatingPanel(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space5),
+            padding: const EdgeInsets.all(WsMetrics.space5),
+            child: Material(
+              type: MaterialType.transparency,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -514,7 +675,7 @@ class WarningNotice extends StatelessWidget {
             : danger
             ? ws.dangerSubtle
             : ws.warningSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: SelectableText(
         text,
@@ -562,9 +723,7 @@ class SecondaryButton extends StatelessWidget {
     focusNode: focusNode,
     semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
-    foreground: color ?? context.ws.text,
-    background: context.ws.canvas,
-    outline: context.ws.borderStrong,
+    foreground: color ?? context.ws.textMuted,
   );
 }
 
@@ -596,8 +755,7 @@ class GhostButton extends StatelessWidget {
       onPressed: onPressed,
       focusNode: focusNode,
       foreground: on ? ws.accent : ws.textMuted,
-      background: on ? ws.accentSubtle : Colors.transparent,
-      outline: on ? ws.accent.withValues(alpha: 0.4) : null,
+      background: on ? ws.accentSubtle : null,
     );
   }
 }
@@ -608,35 +766,31 @@ class FloatingPanel extends StatelessWidget {
     this.width,
     this.constraints,
     this.padding,
-    this.clipBehavior = Clip.none,
+    this.rim = GlassRim.neutral,
     required this.child,
   });
 
   final double? width;
   final BoxConstraints? constraints;
   final EdgeInsetsGeometry? padding;
-  final Clip clipBehavior;
+  final GlassRim rim;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      width: width,
-      constraints: constraints,
-      padding: padding,
-      clipBehavior: clipBehavior,
-      decoration: BoxDecoration(
-        color: ws.surface,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-        boxShadow: ws.shadow,
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: width,
+    constraints: constraints,
+    child: Glass(
+      rim: rim,
+      child: switch (padding) {
+        final padding? => Padding(padding: padding, child: child),
+        null => child,
+      },
+    ),
+  );
 }
 
-class LiquidIconButton extends StatefulWidget {
+class LiquidIconButton extends StatelessWidget {
   const LiquidIconButton({
     super.key,
     required this.icon,
@@ -664,72 +818,53 @@ class LiquidIconButton extends StatefulWidget {
   final FocusNode? focusNode;
 
   @override
-  State<LiquidIconButton> createState() => _LiquidIconButtonState();
-}
-
-class _LiquidIconButtonState extends State<LiquidIconButton> {
-  var _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final enabled = widget.onPressed != null;
-    final on = widget.on;
+    final enabled = onPressed != null;
+
     final glyph = Icon(
-      widget.icon,
+      icon,
       size: WsMetrics.iconMd,
-      color: on ? ws.accent : ws.textMuted,
+      color: !enabled
+          ? ws.textDisabled
+          : on
+          ? ws.accent
+          : ws.textMuted,
     );
     final button = Semantics(
       button: true,
       enabled: enabled,
       selected: on,
-      label: widget.semanticsLabel ?? widget.tooltip,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: widget.onPressed,
-          focusNode: widget.focusNode,
-          onFocusChange: (focused) => setState(() => _focused = focused),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-          child: Container(
-            width: WsMetrics.rowMenu,
-            height: WsMetrics.rowMenu,
+      label: semanticsLabel ?? tooltip,
+      child: _Pressable(
+        onTap: onPressed,
+        focusNode: focusNode,
+        shape: const CircleBorder(),
+        fill: on && enabled ? ws.accentSubtle : null,
+        child: SizedBox.square(
+          dimension: WsMetrics.sizeButton,
+          child: Stack(
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? ws.accentSubtle : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              border: _focused
-                  ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
-                  : null,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                widget.spinning ? _Spin(child: glyph) : glyph,
-                if (widget.caption case final caption?)
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: Text(
-                      caption,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCaption,
-                        color: ws.textFaint,
-                      ),
+            children: [
+              spinning ? _Spin(child: glyph) : glyph,
+              if (caption case final caption?)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Text(
+                    caption,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsCaption,
+                      color: ws.textFaint,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
     );
-    final tip = Tooltip(
-      message: enabled ? widget.tooltip : widget.disabledReason!,
-      child: button,
-    );
-    return enabled ? tip : Opacity(opacity: 0.45, child: tip);
+    return Tooltip(message: enabled ? tooltip : disabledReason!, child: button);
   }
 }
 
@@ -773,27 +908,85 @@ class InputCard extends StatelessWidget {
   const InputCard({
     super.key,
     this.ring,
+    this.rim = GlassRim.neutral,
     required this.padding,
     required this.child,
   });
 
   final Color? ring;
+  final GlassRim rim;
   final EdgeInsetsGeometry padding;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: context.ws.surface,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       boxShadow: [
         if (ring case final ring?) BoxShadow(color: ring, spreadRadius: 1),
-        ...context.ws.shadow,
       ],
     ),
-    padding: padding,
-    child: Material(type: MaterialType.transparency, child: child),
+    child: Glass(
+      rim: rim,
+      child: Padding(
+        padding: padding,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+    ),
   );
+}
+
+class SendButton extends StatelessWidget {
+  const SendButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.shortcut,
+    this.disabledReason,
+  }) : assert(
+         onPressed != null || disabledReason != null,
+         'A disabled button says why',
+       );
+
+  final String label;
+  final VoidCallback? onPressed;
+  final String? shortcut;
+  final String? disabledReason;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = onPressed != null;
+    final button = Tooltip(
+      message: enabled ? label : disabledReason!,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: _Pressable(
+          onTap: onPressed,
+          shape: const CircleBorder(),
+          fill: enabled ? ws.key : ws.hoverCard,
+          child: SizedBox.square(
+            dimension: WsMetrics.sizeSend,
+            child: Icon(
+              LucideIcons.arrowUp,
+              size: WsMetrics.iconMd,
+              color: enabled ? ws.onKey : ws.textDisabled,
+            ),
+          ),
+        ),
+      ),
+    );
+    final hint = shortcut;
+    if (!enabled ||
+        hint == null ||
+        hint.isEmpty ||
+        !ShortcutReveal.shown(context)) {
+      return button;
+    }
+    return BadgedAction(hint: hint, child: button);
+  }
 }
 
 const activateKeys = <ShortcutActivator, Intent>{
@@ -824,7 +1017,7 @@ class Segments<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: ws.subtle,
         border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -868,7 +1061,7 @@ class _Segment extends StatelessWidget {
         shortcuts: activateKeys,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Ink(
             height: dense ? 20 : 24,
             padding: EdgeInsets.symmetric(
@@ -877,7 +1070,7 @@ class _Segment extends StatelessWidget {
             decoration: selected
                 ? BoxDecoration(
                     color: ws.accentSubtle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   )
                 : null,
             child: Center(
@@ -929,13 +1122,18 @@ class ChipRow<T> extends StatelessWidget {
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
             child: Container(
-              padding: const EdgeInsets.only(left: WsMetrics.space3),
+              height: WsMetrics.heightChip,
+              padding: const EdgeInsets.only(
+                left: WsMetrics.space3,
+                right: WsMetrics.space1,
+              ),
               decoration: BoxDecoration(
-                color: ws.subtle,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                border: Border.all(color: ws.rimChip),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                spacing: WsMetrics.space2,
                 children: [
                   Flexible(
                     child: GestureDetector(
@@ -944,13 +1142,31 @@ class ChipRow<T> extends StatelessWidget {
                         label(item),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: WsMetrics.fsCompact,
+                          color: ws.text,
+                        ),
                       ),
                     ),
                   ),
-                  LiquidIconButton(
-                    icon: LucideIcons.x,
-                    tooltip: removeTooltip,
-                    onPressed: () => onRemove(item),
+                  Tooltip(
+                    message: removeTooltip,
+                    child: Semantics(
+                      button: true,
+                      label: removeTooltip,
+                      child: _Pressable(
+                        onTap: () => onRemove(item),
+                        shape: const CircleBorder(),
+                        child: SizedBox.square(
+                          dimension: WsMetrics.iconMd + WsMetrics.space1,
+                          child: Icon(
+                            LucideIcons.x,
+                            size: WsMetrics.iconSm,
+                            color: ws.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

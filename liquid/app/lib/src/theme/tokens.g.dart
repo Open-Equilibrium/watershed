@@ -16,6 +16,8 @@ abstract final class WsMetrics {
     'Arial',
     'sans-serif',
   ];
+  static const List<String> fontHeading = ['Liquid Serif', 'serif'];
+  static const double headingAdjust = 1.09;
   static const List<String> fontMono = [
     'ui-monospace',
     'SFMono-Regular',
@@ -23,28 +25,34 @@ abstract final class WsMetrics {
     'Consolas',
     'monospace',
   ];
+  static const double fsTitle = 30;
+  static const double lhTitle = 36;
   static const double fsDisplay = 40;
   static const double lhDisplay = 48;
-  static const double fsH1 = 30;
-  static const double lhH1 = 38;
-  static const double fsH2 = 24;
-  static const double lhH2 = 32;
-  static const double fsH3 = 20;
-  static const double lhH3 = 28;
+  static const double fsH1 = 22;
+  static const double lhH1 = 28;
+  static const double fsH2 = 18;
+  static const double lhH2 = 26;
+  static const double fsH3 = 16;
+  static const double lhH3 = 24;
   static const double fsProse = 16;
   static const double lhProse = 24;
   static const double fsUi = 14;
   static const double lhUi = 20;
+  static const double lhComposer = 21;
   static const double fsSide = 14;
   static const double lhSide = 20;
   static const double fsCompact = 13;
   static const double lhCompact = 20;
   static const double fsSmall = 12;
   static const double lhSmall = 18;
+  static const double lhSmallDense = 16;
   static const double fsCaption = 11;
   static const double lhCaption = 14;
   static const double fsMono = 13;
   static const double lhMono = 20;
+  static const double fsCode = 13;
+  static const double lhCode = 21;
   static const FontWeight fwRegular = FontWeight.w400;
   static const FontWeight fwMedium = FontWeight.w500;
   static const FontWeight fwSemibold = FontWeight.w600;
@@ -57,40 +65,47 @@ abstract final class WsMetrics {
   static const double space6 = 20;
   static const double space7 = 24;
   static const double space8 = 32;
-  static const double radiusSm = 4;
-  static const double radiusMd = 6;
-  static const double radiusLg = 8;
-  static const double radiusXl = 12;
-  static const double radiusPill = 999;
+  static const double radius = 6;
+  static const double radiusRound = 999;
   static const double iconMd = 16;
   static const double iconSm = 14;
   static const double focusWidth = 2;
+  static const double sizeButton = 28;
+  static const double sizeSend = 32;
+  static const double heightChip = 26;
   static const double rowNav = 28;
-  static const double rowSide = 28;
-  static const double rowMenu = 28;
+  static const double rowSide = 32;
+  static const double rowMenu = 32;
   static const double widthSide = 240;
+  static const double widthMenu = 256;
   static const double widthReading = 708;
   static const double widthVersion = 80;
   static const double widthTime = 140;
   static const double widthAuthor = 192;
   static const double widthConnection = 120;
-  static const double rowHeader = 45;
+  static const double widthCommandEntry = 178;
+  static const double heightCommandEntry = 28;
+  static const double rowHeader = 44;
   static const double rowTable = 34;
+  static const double reviewMargin = 56;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motionPanel = Duration(milliseconds: 200);
   static const Duration tooltipWait = Duration(milliseconds: 600);
+  static const double glassBlur = 12;
   static const Cubic ease = Cubic(0, 0, 0.2, 1);
 }
 
 /// The colors and shadows of one theme.
 final class WsPalette {
   const WsPalette({
-    required this.canvas,
+    required this.chrome,
+    required this.card,
     required this.subtle,
     required this.surface,
     required this.hover,
+    required this.hoverCard,
+    required this.field,
     required this.selected,
-    required this.titlebar,
     required this.border,
     required this.borderStrong,
     required this.text,
@@ -99,7 +114,12 @@ final class WsPalette {
     required this.accent,
     required this.onAccent,
     required this.accentSubtle,
+    required this.person,
+    required this.tide,
+    required this.tideUnder,
     required this.focus,
+    required this.key,
+    required this.onKey,
     required this.success,
     required this.successSubtle,
     required this.warning,
@@ -111,7 +131,7 @@ final class WsPalette {
     required this.diffAddStrong,
     required this.diffDel,
     required this.diffDelStrong,
-    required this.code,
+    required this.recess,
     required this.synKw,
     required this.synStr,
     required this.synCom,
@@ -138,14 +158,31 @@ final class WsPalette {
     required this.notePurple,
     required this.scrim,
     required this.shadow,
+    required this.glass,
+    required this.glassOpaque,
+    required this.glassSaturation,
+    required this.glassRim,
+    required this.glassSpec,
+    required this.rimTide,
+    required this.rimPerson,
+    required this.pool,
+    required this.raised,
+    required this.glassHighlight,
+    required this.glassHighlightRim,
+    required this.rimChip,
+    required this.textPlaceholder,
+    required this.textDisabled,
+    required this.iconKnock,
   });
 
-  final Color canvas;
+  final Color chrome;
+  final Color card;
   final Color subtle;
   final Color surface;
   final Color hover;
+  final Color hoverCard;
+  final Color field;
   final Color selected;
-  final Color titlebar;
   final Color border;
   final Color borderStrong;
   final Color text;
@@ -154,7 +191,12 @@ final class WsPalette {
   final Color accent;
   final Color onAccent;
   final Color accentSubtle;
+  final Color person;
+  final Color tide;
+  final Color tideUnder;
   final Color focus;
+  final Color key;
+  final Color onKey;
   final Color success;
   final Color successSubtle;
   final Color warning;
@@ -166,7 +208,7 @@ final class WsPalette {
   final Color diffAddStrong;
   final Color diffDel;
   final Color diffDelStrong;
-  final Color code;
+  final Color recess;
   final Color synKw;
   final Color synStr;
   final Color synCom;
@@ -193,35 +235,57 @@ final class WsPalette {
   final Color notePurple;
   final Color scrim;
   final List<BoxShadow> shadow;
+  final Color glass;
+  final Color glassOpaque;
+  final double glassSaturation;
+  final Color glassRim;
+  final Color glassSpec;
+  final Color rimTide;
+  final Color rimPerson;
+  final Color pool;
+  final Color raised;
+  final Color glassHighlight;
+  final Color glassHighlightRim;
+  final Color rimChip;
+  final Color textPlaceholder;
+  final Color textDisabled;
+  final Color iconKnock;
 
   static const light = WsPalette(
-    canvas: Color(0xFFFFFFFF),
+    chrome: Color(0xFFEAE5DA),
+    card: Color(0xFFFEFAF0),
     subtle: Color(0xFFF7F7F5),
     surface: Color(0xFFFFFFFF),
-    hover: Color(0xFFEFEFED),
+    hover: Color(0xFFD0C9BB),
+    hoverCard: Color(0xFFEFE8DA),
+    field: Color(0xFFDED8CC),
     selected: Color(0xFFDFEDFC),
-    titlebar: Color(0xFFF7F7F5),
-    border: Color(0xFFE9E9E7),
-    borderStrong: Color(0xFFDCDBD8),
-    text: Color(0xFF37352F),
-    textMuted: Color(0xFF504F4C),
-    textFaint: Color(0xFF6B6A67),
-    accent: Color(0xFF0064D2),
+    border: Color(0xFFE6DFD1),
+    borderStrong: Color(0xFF777268),
+    text: Color(0xFF1D2026),
+    textMuted: Color(0xFF444950),
+    textFaint: Color(0xFF51555C),
+    accent: Color(0xFF0052AD),
     onAccent: Color(0xFFFFFFFF),
     accentSubtle: Color(0xFFE5F0FD),
-    focus: Color(0xFF0064D2),
-    success: Color(0xFF376E4F),
+    person: Color(0xFF065C6A),
+    tide: Color(0xFF5A35C4),
+    tideUnder: Color(0x1A5A35C4),
+    focus: Color(0xFF1D2026),
+    key: Color(0xFF1D2026),
+    onKey: Color(0xFFFEFAF0),
+    success: Color(0xFF2F5E44),
     successSubtle: Color(0xFFEDF3EC),
-    warning: Color(0xFF9A4F00),
+    warning: Color(0xFF854400),
     warningSubtle: Color(0xFFFBECDD),
     warningBorder: Color(0xFFF2C9A0),
-    danger: Color(0xFFB03A35),
+    danger: Color(0xFF86201E),
     dangerSubtle: Color(0xFFFDEBEC),
     diffAdd: Color(0xFFE6FFEC),
     diffAddStrong: Color(0xFFCCFFD8),
     diffDel: Color(0xFFFFEBE9),
     diffDelStrong: Color(0xFFFFD7D5),
-    code: Color(0xFFF7F6F3),
+    recess: Color(0xFFF2ECDF),
     synKw: Color(0xFFCF222E),
     synStr: Color(0xFF0A3069),
     synCom: Color(0xFF5F6873),
@@ -249,54 +313,70 @@ final class WsPalette {
     scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
-        offset: Offset(0, 0),
-        blurRadius: 0,
-        spreadRadius: 1,
-        color: Color(0x0D0F0F0F),
+        offset: Offset(0, 10),
+        blurRadius: 30,
+        spreadRadius: 0,
+        color: Color(0x241C2028),
       ),
       BoxShadow(
-        offset: Offset(0, 3),
-        blurRadius: 6,
+        offset: Offset(0, 1),
+        blurRadius: 3,
         spreadRadius: 0,
-        color: Color(0x1A0F0F0F),
-      ),
-      BoxShadow(
-        offset: Offset(0, 9),
-        blurRadius: 24,
-        spreadRadius: 0,
-        color: Color(0x330F0F0F),
+        color: Color(0x141C2028),
       ),
     ],
+    glass: Color(0x99FEFAF0),
+    glassOpaque: Color(0xFFF8F2E7),
+    glassSaturation: 1.8,
+    glassRim: Color(0x1A141820),
+    glassSpec: Color(0xF2FFFFFF),
+    rimTide: Color(0x665A35C4),
+    rimPerson: Color(0x66065C6A),
+    pool: Color(0xBFFEFAF0),
+    raised: Color(0xFFF2ECDF),
+    glassHighlight: Color(0x0F141820),
+    glassHighlightRim: Color(0x1F141820),
+    rimChip: Color(0x2E141820),
+    textPlaceholder: Color(0xFF2A2E34),
+    textDisabled: Color(0xFFA3A7AD),
+    iconKnock: Color(0xFFF9F5EB),
   );
 
   static const dark = WsPalette(
-    canvas: Color(0xFF191919),
+    chrome: Color(0xFF0E1013),
+    card: Color(0xFF1E2126),
     subtle: Color(0xFF202020),
     surface: Color(0xFF252525),
-    hover: Color(0xFF2C2C2C),
+    hover: Color(0xFF2D3138),
+    hoverCard: Color(0xFF2A2E34),
+    field: Color(0xFF1F2227),
     selected: Color(0xFF1B3556),
-    titlebar: Color(0xFF202020),
-    border: Color(0xFF2F2F2F),
-    borderStrong: Color(0xFF3A3A3A),
-    text: Color(0xFFD4D4D4),
-    textMuted: Color(0xFFB7B7B7),
-    textFaint: Color(0xFF9D9D9D),
+    border: Color(0xFF2D3138),
+    borderStrong: Color(0xFF6B717B),
+    text: Color(0xFFE6E8EB),
+    textMuted: Color(0xFFB3B8C0),
+    textFaint: Color(0xFF979DA5),
     accent: Color(0xFF3D9BFF),
     onAccent: Color(0xFF0B1626),
     accentSubtle: Color(0xFF182C44),
-    focus: Color(0xFF3D9BFF),
+    person: Color(0xFF67D5EA),
+    tide: Color(0xFFB6A1FB),
+    tideUnder: Color(0x29B6A1FB),
+    focus: Color(0xFFE6E8EB),
+    key: Color(0xFFE6E8EB),
+    onKey: Color(0xFF16181C),
     success: Color(0xFF4DAB9A),
     successSubtle: Color(0xFF1C302B),
     warning: Color(0xFFFFA344),
     warningSubtle: Color(0xFF3A2A17),
     warningBorder: Color(0xFF6A4A22),
-    danger: Color(0xFFFF7369),
+    danger: Color(0xFFFFB6AE),
     dangerSubtle: Color(0xFF3F2523),
     diffAdd: Color(0xFF1A2E22),
     diffAddStrong: Color(0xFF23472F),
     diffDel: Color(0xFF3A1F1F),
     diffDelStrong: Color(0xFF5C2B2B),
-    code: Color(0xFF202020),
+    recess: Color(0xFF15171B),
     synKw: Color(0xFFFF7B72),
     synStr: Color(0xFFA5D6FF),
     synCom: Color(0xFF8B949E),
@@ -324,23 +404,26 @@ final class WsPalette {
     scrim: Color(0x2E000000),
     shadow: [
       BoxShadow(
-        offset: Offset(0, 0),
-        blurRadius: 0,
-        spreadRadius: 1,
-        color: Color(0x12FFFFFF),
-      ),
-      BoxShadow(
-        offset: Offset(0, 3),
-        blurRadius: 6,
+        offset: Offset(0, 12),
+        blurRadius: 32,
         spreadRadius: 0,
-        color: Color(0x4D000000),
-      ),
-      BoxShadow(
-        offset: Offset(0, 9),
-        blurRadius: 24,
-        spreadRadius: 0,
-        color: Color(0x66000000),
+        color: Color(0x6B000000),
       ),
     ],
+    glass: Color(0xB3101318),
+    glassOpaque: Color(0xFF2A2D33),
+    glassSaturation: 1.5,
+    glassRim: Color(0x29FFFFFF),
+    glassSpec: Color(0x1AFFFFFF),
+    rimTide: Color(0x75B6A1FB),
+    rimPerson: Color(0x7567D5EA),
+    pool: Color(0x0DFFFFFF),
+    raised: Color(0xFF282C33),
+    glassHighlight: Color(0x14FFFFFF),
+    glassHighlightRim: Color(0x24FFFFFF),
+    rimChip: Color(0x33FFFFFF),
+    textPlaceholder: Color(0xFFD3D6DB),
+    textDisabled: Color(0xFF5D636C),
+    iconKnock: Color(0xFF1A1C1F),
   );
 }

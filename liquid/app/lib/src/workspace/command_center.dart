@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -24,7 +25,13 @@ import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
 const _width = 560.0;
+const _top = 64.0;
 const _shown = 8;
+const _prefixes = {'/', '>', '@'};
+const _query = TextStyle(
+  fontSize: WsMetrics.fsProse,
+  height: WsMetrics.lhProse / WsMetrics.fsProse,
+);
 
 Future<String?> _after(PageViews views) async {
   final focused = views.lastFocused;
@@ -42,13 +49,13 @@ typedef _Item = ({
   Future<void> Function() run,
 });
 
-typedef PowerThread = ({
+typedef CommandThread = ({
   String title,
   String project,
   Future<void> Function() open,
 });
 
-List<PowerThread> _noThreads() => const [];
+List<CommandThread> _noThreads() => const [];
 
 typedef AskAgent = ({
   String name,
@@ -57,8 +64,8 @@ typedef AskAgent = ({
   Future<void> Function(String draft) ask,
 });
 
-class PowerBar extends StatefulWidget {
-  const PowerBar({
+class CommandCenter extends StatefulWidget {
+  const CommandCenter({
     super.key,
     required this.state,
     required this.onClose,
@@ -75,18 +82,20 @@ class PowerBar extends StatefulWidget {
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
-  final List<PowerThread> Function() threads;
+  final List<CommandThread> Function() threads;
 
   @override
-  State<PowerBar> createState() => _PowerBarState();
+  State<CommandCenter> createState() => _CommandCenterState();
 }
 
 bool _searchable(String typed) =>
-    typed.trim().isNotEmpty && !typed.startsWith('/') && !typed.startsWith('>');
+    typed.trim().isNotEmpty && !_prefixes.any(typed.startsWith);
 
-class _PowerBarState extends State<PowerBar> {
+class _CommandCenterState extends State<CommandCenter> {
   final _text = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'PowerBar');
+  final _focus = FocusNode(debugLabel: 'Command Center');
+  final _before = FocusManager.instance.primaryFocus;
+  var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
   int _chosen = 0;
   Timer? _settle;
@@ -108,6 +117,10 @@ class _PowerBarState extends State<PowerBar> {
     _settle?.cancel();
     _text.dispose();
     _focus.dispose();
+    if (_before case final before?
+        when !_taken && (before.context?.mounted ?? false)) {
+      before.requestFocus();
+    }
     super.dispose();
   }
 
@@ -455,8 +468,41 @@ class _PowerBarState extends State<PowerBar> {
     }
   }
 
+  List<_Item> _threads(String needle) => [
+    for (final thread in widget.threads())
+      if (thread.title.toLowerCase().contains(needle))
+        (
+          group: 'Threads',
+          icon: LucideIcons.messagesSquare,
+          label: thread.title,
+          detail: thread.project,
+          keys: null,
+          run: thread.open,
+        ),
+  ];
+
+  List<_Item> _mentions(String needle) => [
+    for (final agent in widget.agents)
+      if ([
+        agent.name,
+        ?agent.slug,
+      ].any((name) => name.toLowerCase().contains(needle)))
+        (
+          group: 'Agents',
+          icon: agent.icon,
+          label: agent.name,
+          detail: agent.slug == agent.name ? null : agent.slug,
+          keys: null,
+          run: () => agent.ask(''),
+        ),
+    ..._threads(needle),
+  ];
+
   List<_Item> _items() {
     final typed = _text.text;
+    if (typed.startsWith('@')) {
+      return _mentions(typed.substring(1).trim().toLowerCase());
+    }
     if (typed.startsWith('>')) {
       final question = typed.substring(1).trim();
       return [..._actions(question.toLowerCase()), ..._asks(question)];
@@ -575,16 +621,7 @@ class _PowerBarState extends State<PowerBar> {
               },
             ),
           },
-        for (final thread in widget.threads())
-          if (thread.title.toLowerCase().contains(needle))
-            (
-              group: 'Threads',
-              icon: LucideIcons.messagesSquare,
-              label: thread.title,
-              detail: thread.project,
-              keys: null,
-              run: thread.open,
-            ),
+        ..._threads(needle),
       ];
     }
     return [
@@ -607,11 +644,12 @@ class _PowerBarState extends State<PowerBar> {
   void _close() => widget.onClose();
 
   Future<void> _run(_Item item) async {
+    _taken = true;
     _close();
     await item.run();
   }
 
-  Picker _choices(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
+  Picker _picker(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
       Picker(
         count: items.length,
         chosen: _chosen,
@@ -622,19 +660,52 @@ class _PowerBarState extends State<PowerBar> {
         onEscape: _close,
       );
 
-  KeyEventResult _key(FocusNode _, KeyEvent event, List<_Item> items) =>
-      _choices(items).key(event);
+  Widget _icon(Object icon, Color color) => switch (icon) {
+    final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),
+    final icon => SizedBox(
+      width: WsMetrics.iconMd,
+      child: Center(
+        child: PageIcon('$icon', size: WsMetrics.iconMd, color: color),
+      ),
+    ),
+  };
+
+  Widget _placeholder(BuildContext context) {
+    final ws = context.ws;
+    const prefix = TextStyle(fontWeight: WsMetrics.fwSemibold);
+    return Text.rich(
+      TextSpan(
+        style: _query.copyWith(color: ws.textPlaceholder),
+        children: [
+          const TextSpan(text: 'Search or ask Tide. '),
+          TextSpan(
+            text: '/',
+            style: prefix.copyWith(color: ws.text),
+          ),
+          const TextSpan(text: ' blocks, '),
+          TextSpan(
+            text: '>',
+            style: prefix.copyWith(color: ws.text),
+          ),
+          const TextSpan(text: ' actions, '),
+          TextSpan(
+            text: '@',
+            style: prefix.copyWith(color: ws.text),
+          ),
+          const TextSpan(text: ' people and agents'),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final items = _items();
     final typed = _text.text;
-    final footer = typed.startsWith('>')
-        ? 'Only actions your Role allows'
-        : typed.startsWith('/')
-        ? null
-        : '/ Blocks    > Actions';
+    final loading = _searchable(typed) && _hits.$1 != typed;
     final before = <int, MenuEntry>{};
     String? group;
     for (final (index, item) in items.indexed) {
@@ -643,118 +714,82 @@ class _PowerBarState extends State<PowerBar> {
         before[index] = MenuHeading(item.group);
       }
     }
-    if (_searchable(typed) && _hits.$1 != typed) {
-      before[items.length] = const MenuWidget(LoadingRow());
-    }
-    final choices = _choices(items, before: before);
-    return LargeDialog(
-      onClose: _close,
-      alignment: Alignment.topCenter,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 96),
-        child: Focus(
-          onKeyEvent: (node, event) => _key(node, event, items),
-          child: FloatingPanel(
-            key: const Key('power bar'),
-            width: _width,
-            constraints: const BoxConstraints(maxHeight: 520),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: ws.border)),
-                    ),
-                    child: Row(
+    if (loading) before[items.length] = const MenuWidget(LoadingRow());
+    final choices = _picker(items, before: before);
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _close,
+            ),
+          ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: _top),
+              child: Focus(
+                onKeyEvent: (_, event) => choices.key(event),
+                child: FloatingPanel(
+                  key: const Key('command center'),
+                  width: _width,
+                  constraints: const BoxConstraints(maxHeight: 520),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          LucideIcons.search,
-                          size: WsMetrics.iconMd,
-                          color: ws.textFaint,
-                        ),
-                        const SizedBox(width: WsMetrics.space3),
-                        Expanded(
+                        Container(
+                          padding: const EdgeInsets.all(
+                            WsMetrics.space2 + menuInset,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: ws.glassRim),
+                            ),
+                          ),
                           child: TextField(
                             controller: _text,
                             focusNode: _focus,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsProse,
-                              color: ws.text,
-                            ),
+                            style: _query.copyWith(color: ws.text),
                             decoration: InputDecoration.collapsed(
-                              hintText: 'Search or run a command',
-                              hintStyle: TextStyle(color: ws.textFaint),
+                              hintText: null,
+                              hint: _placeholder(context),
                             ),
                           ),
                         ),
+                        if (items.isNotEmpty || loading)
+                          Flexible(
+                            child: choices.menu((index, take) {
+                              final item = items[index];
+                              return MenuRow(
+                                leading: _icon(item.icon, ws.textMuted),
+                                label: item.label,
+                                detail: item.detail,
+                                trailing: item.keys == null
+                                    ? null
+                                    : Text(
+                                        item.keys!,
+                                        style: TextStyle(
+                                          fontSize: WsMetrics.fsCompact,
+                                          color: ws.textFaint,
+                                        ),
+                                      ),
+                                onTap: take,
+                              );
+                            }),
+                          ),
                       ],
                     ),
                   ),
-                  Flexible(
-                    child: choices.menu((index, take) {
-                      final item = items[index];
-                      return MenuRow(
-                        leading: switch (item.icon) {
-                          final IconData icon => Icon(
-                            icon,
-                            size: WsMetrics.iconMd,
-                            color: ws.textMuted,
-                          ),
-                          final icon => SizedBox(
-                            width: WsMetrics.iconMd,
-                            child: Center(
-                              child: PageIcon(
-                                '$icon',
-                                size: WsMetrics.iconMd,
-                                color: ws.textMuted,
-                              ),
-                            ),
-                          ),
-                        },
-                        label: item.label,
-                        detail: item.detail,
-                        trailing: item.keys == null
-                            ? null
-                            : Text(
-                                item.keys!,
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsCompact,
-                                  color: ws.textFaint,
-                                ),
-                              ),
-                        onTap: take,
-                      );
-                    }),
-                  ),
-                  if (footer case final footer?)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space3,
-                        vertical: WsMetrics.space2,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: ws.border)),
-                      ),
-                      child: Text(
-                        footer,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

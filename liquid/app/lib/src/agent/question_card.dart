@@ -265,7 +265,7 @@ class _Option extends StatelessWidget {
     final text = description;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: WsMetrics.space2,
@@ -273,7 +273,7 @@ class _Option extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: chosen ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

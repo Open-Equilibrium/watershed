@@ -16,8 +16,9 @@ import 'page_kit.dart';
 
 void main() {
   final kit = PageKit();
+  final withRail = PageKit(statusBar: true);
 
-  Finder bar() => find.byKey(const Key('power bar'));
+  Finder bar() => find.byKey(const Key('command center'));
 
   Finder inBar(String text) =>
       find.descendant(of: bar(), matching: find.text(text));
@@ -44,6 +45,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the empty query teaches the prefixes', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await open(tester);
+    const hint = 'Search or ask Tide. / blocks, > actions, @ people and agents';
+    expect(
+      find.descendant(of: bar(), matching: find.text(hint, findRichText: true)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Escape or a click outside closes it and gives the focus back', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 2));
+    await open(tester);
+    expect(editorOf(tester, 0).focus.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+
+    await open(tester);
+    await tester.tapAt(const Offset(20, 880));
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+    expect(find.byKey(const Key('settings')), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
   testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
     tester,
   ) async {
@@ -65,22 +96,89 @@ void main() {
     expect(host.calls, contains('open one'));
   });
 
-  testWidgets('a thread found in the PowerBar shows the Chat over an open '
-      'Page', (tester) async {
+  testWidgets('↓ moves to the next result, and ⏎ takes the highlighted one', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()
+      ..threadList = [
+        threadOf('one', title: 'Fix login'),
+        threadOf('two', title: 'Login page'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await kit.show(tester, const [], session: state);
+    await open(tester);
+    await type(tester, 'log');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await enter(tester);
+    expect(host.calls, contains('open two'));
+    expect(host.calls, isNot(contains('open one')));
+  });
+
+  testWidgets(
+    'a thread found in the Command Center shows the Chat over an open '
+    'Page',
+    (tester) async {
+      final host = FakeAgentHost()
+        ..threadList = [threadOf('one', title: 'Fix login')];
+      final state = SessionState(host);
+      await state.loadStart();
+      final workspace = WorkspaceState(FakeWorkspace());
+      addTearDown(workspace.dispose);
+      workspace.open.value = await workspace.start(show: true);
+      await pumpApp(tester, AgentShell(state: state, workspace: workspace));
+      expect(workspace.open.value, isNotNull);
+      await open(tester);
+      await type(tester, 'login');
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(workspace.open.value, isNull);
+    },
+  );
+
+  testWidgets('a thread opened from the Command Center selects Messages and '
+      'shows its row', (tester) async {
     final host = FakeAgentHost()
       ..threadList = [threadOf('one', title: 'Fix login')];
     final state = SessionState(host);
     await state.loadStart();
-    final workspace = WorkspaceState(FakeWorkspace());
-    addTearDown(workspace.dispose);
-    workspace.open.value = await workspace.start(show: true);
-    await pumpApp(tester, AgentShell(state: state, workspace: workspace));
-    expect(workspace.open.value, isNotNull);
+    await withRail.show(tester, const [], session: state);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Library')),
+      isSemantics(isSelected: true),
+    );
+
     await open(tester);
     await type(tester, 'login');
     await enter(tester);
-    expect(bar(), findsNothing);
-    expect(workspace.open.value, isNull);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
+    expect(find.byKey(const Key('session-one')).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a Page opened from the Command Center selects Library', (
+    tester,
+  ) async {
+    await withRail.show(tester, const [TextPart('Plan')]);
+    withRail.workspace.open.value = null;
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
+
+    await open(tester);
+    await type(tester, 'plan');
+    await enter(tester);
+    expect(withRail.workspace.open.value, isNotNull);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Library')),
+      isSemantics(isSelected: true),
+    );
   });
 
   Future<void> releaseReads(WidgetTester tester) async {
@@ -160,22 +258,23 @@ void main() {
     );
   });
 
-  testWidgets('/app in the PowerBar opens the App picker, and ⏎ adds the App', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const AppPart('Fitness overview'),
-    ]);
-    await open(tester);
-    await type(tester, '/app');
-    await enter(tester);
-    expect(bar(), findsNothing);
-    expect(find.byKey(const Key('app picker')), findsOneWidget);
-    await enter(tester);
-    final added = kit.applied(BridgeMutationKind.addAppView).single;
-    expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
-  });
+  testWidgets(
+    '/app in the Command Center opens the App picker, and ⏎ adds the App',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        const AppPart('Fitness overview'),
+      ]);
+      await open(tester);
+      await type(tester, '/app');
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(find.byKey(const Key('app picker')), findsOneWidget);
+      await enter(tester);
+      final added = kit.applied(BridgeMutationKind.addAppView).single;
+      expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
+    },
+  );
 
   testWidgets('a tap of the Liquid key opens it, and the sidebar does too', (
     tester,
@@ -200,7 +299,7 @@ void main() {
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'a hold shows the shortcuts instead');
-    await tester.tap(find.text('Search or run a command'));
+    await tester.tap(find.text('Search, run or ask'));
     await tester.pumpAndSettle();
     expect(bar(), findsOneWidget);
     await type(tester, '/table');

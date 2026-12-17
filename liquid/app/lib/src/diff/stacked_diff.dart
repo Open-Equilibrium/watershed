@@ -496,14 +496,14 @@ class DiffToggle extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           child: Ink(
             height: 28,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
             decoration: BoxDecoration(
               color: on ? ws.accentSubtle : null,
               border: on ? null : Border.all(color: ws.borderStrong),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Center(
               widthFactor: 1,

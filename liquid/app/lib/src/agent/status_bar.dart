@@ -78,9 +78,6 @@ class _StatusBarState extends State<StatusBar> {
     return Container(
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space5),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: ws.border)),
-      ),
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.thread.status,
@@ -240,18 +237,12 @@ class _NoticeListState extends State<_NoticeList> {
           offset: const Offset(-WsMetrics.space2, -WsMetrics.space3),
           child: Align(
             alignment: Alignment.bottomLeft,
-            child: Material(
-              color: ws.canvas,
-              elevation: 0,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-              child: Container(
-                width: 320,
-                constraints: const BoxConstraints(maxHeight: 320),
-                padding: const EdgeInsets.all(WsMetrics.space2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-                  boxShadow: ws.shadow,
-                ),
+            child: FloatingPanel(
+              width: 320,
+              constraints: const BoxConstraints(maxHeight: 320),
+              padding: const EdgeInsets.all(WsMetrics.space2),
+              child: Material(
+                type: MaterialType.transparency,
                 child: ValueListenableBuilder(
                   valueListenable: state.notices,
                   builder: (context, notices, _) => Column(
@@ -289,14 +280,14 @@ class _NoticeListState extends State<_NoticeList> {
                                         _open = _open == notice ? null : notice,
                                   ),
                                   borderRadius: BorderRadius.circular(
-                                    WsMetrics.radiusMd,
+                                    WsMetrics.radius,
                                   ),
                                   child: Ink(
                                     height: WsMetrics.rowNav,
                                     decoration: BoxDecoration(
                                       color: _open == notice ? ws.hover : null,
                                       borderRadius: BorderRadius.circular(
-                                        WsMetrics.radiusMd,
+                                        WsMetrics.radius,
                                       ),
                                     ),
                                     child: Row(
@@ -343,7 +334,7 @@ class _NoticeListState extends State<_NoticeList> {
                                   decoration: BoxDecoration(
                                     color: ws.subtle,
                                     borderRadius: BorderRadius.circular(
-                                      WsMetrics.radiusMd,
+                                      WsMetrics.radius,
                                     ),
                                   ),
                                   child: SelectableText(

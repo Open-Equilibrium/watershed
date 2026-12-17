@@ -307,7 +307,7 @@ enum Command {
     liquid: true,
   ),
   newBuiltInThread(
-    'New thread with Liquid AI',
+    'New thread with Tide',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true, alt: true),
     liquid: true,
@@ -318,8 +318,8 @@ enum Command {
     Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
   ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
-  powerBar(
-    'PowerBar',
+  commandCenter(
+    'Command Center',
     Area.app,
     Keys(LogicalKeyboardKey.keyK, meta: true),
     liquid: true,
@@ -361,6 +361,12 @@ enum Command {
     'Settle or un-settle the thread',
     Area.app,
     Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
+  ),
+  toggleSidebar(
+    'Show or hide the sidebar',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyS, meta: true, control: true),
+    liquid: true,
   ),
   rightPanel(
     'Right panel',
@@ -486,6 +492,7 @@ const _menuCommands = {
   Command.terminal,
   Command.usage,
   Command.sessionDetails,
+  Command.toggleSidebar,
   Command.focusInput,
 };
 

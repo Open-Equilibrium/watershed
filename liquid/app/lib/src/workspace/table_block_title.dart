@@ -170,15 +170,9 @@ extension _TableBlockTitle on _TableBlockState {
         padding: const EdgeInsets.only(top: WsMetrics.space2),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Container(
-            height: 30,
+          child: FloatingPanel(
+            constraints: const BoxConstraints.tightFor(height: 30),
             padding: const EdgeInsets.only(left: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: ws.surface,
-              border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-              boxShadow: ws.shadow,
-            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -64,7 +64,7 @@
         <div class="card"><h3 class="bad">Meta-Harness does not own</h3><ul>
           <li>Liquid Pages, Blocks or rendering;</li>
           <li>mobile/desktop app UX;</li>
-          <li>PowerBar UX;</li>
+          <li>Command Center UX;</li>
           <li>the visual workspace model;</li>
           <li>Flow Agent runtime internals;</li>
 <li>governance inside a harness, such as tool approvals and sandboxes, which the harness brings and Meta-Harness neither adds nor changes (ADR-0252);</li>
@@ -89,7 +89,7 @@
 
 Liquid
   native UI / workspace
-  Pages, Blocks, Views, PowerBar
+  Pages, Blocks, Views, Command Center
   visual session / config / metric surfaces</code></pre>
       <p>Projections from one or more Meta-Harness instances may be combined visually; their ownership rules are in <a href="../../PROTOCOL.md#topology-and-ownership-invariants">PROTOCOL.md</a>.</p>
       <p>Liquid <strong>must not duplicate</strong> a Meta-Harness session registry, adapter logic, config resolution, AgentPulse engine or scheduling engine, and it must not invent global cross-instance authority.</p>
@@ -121,7 +121,7 @@ Liquid
   connects to the local Meta-Harness service
     starts/monitors Flow Agent, Codex CLI, Claude Code, ...
     stores local sessions/config/metrics</code></pre>
-        <p class="muted">Liquid reaches the Meta-Harness on its own host over the private local connection, like any client (ADR-0215); a login service starts it (ADR-0286). PowerBar commands go to the service, which owns the CLI processes on that host; Liquid Blocks render sessions, transcripts, metrics and the approvals a harness itself asks for. After local provisioning, this mode may bind Flow Agent to a device-local model runtime and operate its core path with network interfaces disabled.</p>
+        <p class="muted">Liquid reaches the Meta-Harness on its own host over the private local connection, like any client (ADR-0215); a login service starts it (ADR-0286). Command Center commands go to the service, which owns the CLI processes on that host; Liquid Blocks render sessions, transcripts, metrics and the approvals a harness itself asks for. After local provisioning, this mode may bind Flow Agent to a device-local model runtime and operate its core path with network interfaces disabled.</p>
       </div>
       <div class="card"><h3>Mode B — server-host Meta-Harness</h3>
         <pre><code>Liquid Desktop/Mobile → authenticated Meta-Harness API

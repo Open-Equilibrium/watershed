@@ -142,7 +142,7 @@ const _tipWidth = 196.0;
 
 BoxDecoration statisticsTipDecoration(WsPalette ws) => BoxDecoration(
   color: ws.text,
-  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+  borderRadius: BorderRadius.circular(WsMetrics.radius),
 );
 
 const statisticsTipPadding = EdgeInsets.symmetric(
@@ -152,7 +152,7 @@ const statisticsTipPadding = EdgeInsets.symmetric(
 
 TextStyle statisticsTipStyle(WsPalette ws) => TextStyle(
   fontSize: WsMetrics.fsSmall,
-  color: ws.canvas,
+  color: ws.card,
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
@@ -205,7 +205,7 @@ class _Tip extends StatelessWidget {
             for (final note in tip.notes)
               Text(
                 note,
-                style: style.copyWith(color: ws.canvas.withValues(alpha: 0.72)),
+                style: style.copyWith(color: ws.card.withValues(alpha: 0.72)),
               ),
           ],
         ),

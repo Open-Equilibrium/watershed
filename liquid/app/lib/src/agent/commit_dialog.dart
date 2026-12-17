@@ -96,7 +96,7 @@ class _CommitDialogState extends State<_CommitDialog> {
             padding: const EdgeInsets.all(WsMetrics.space4),
             decoration: BoxDecoration(
               color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,9 +167,7 @@ class _CommitDialogState extends State<_CommitDialog> {
                         height: 176,
                         decoration: BoxDecoration(
                           color: ws.surface,
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusMd,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: ListView(
                           padding: const EdgeInsets.all(WsMetrics.space2),

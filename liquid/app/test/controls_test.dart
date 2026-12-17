@@ -3,16 +3,36 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
+import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'focus_kit.dart';
 
-Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key);
-  await tester.pumpAndSettle();
-}
-
 void main() {
+  testWidgets('a floating panel is glass, neutral unless it is Tide\'s', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      const Scaffold(
+        body: Column(
+          children: [
+            FloatingPanel(width: 120, child: Text('Menu')),
+            FloatingPanel(rim: GlassRim.tide, child: Text('Tide')),
+          ],
+        ),
+      ),
+    );
+    GlassRim rimOf(String text) => tester
+        .widget<Glass>(
+          find.ancestor(of: find.text(text), matching: find.byType(Glass)),
+        )
+        .rim;
+    expect(rimOf('Menu'), GlassRim.neutral);
+    expect(rimOf('Tide'), GlassRim.tide);
+    expect(tester.getSize(find.byType(Glass).first).width, 120);
+  });
+
   testWidgets(
     'holding ⌘ shows ⏎ on the main action of a dialog, and releasing hides it',
     (tester) async {
@@ -38,6 +58,10 @@ void main() {
         ),
       );
       await tap(tester, find.text('Open'));
+      expect(
+        find.ancestor(of: find.text('Merge?'), matching: find.byType(Glass)),
+        findsOneWidget,
+      );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump(revealDelay);
       expectOne(find.text('⏎'));

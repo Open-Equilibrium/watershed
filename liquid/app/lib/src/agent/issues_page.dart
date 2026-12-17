@@ -336,7 +336,7 @@ class _IssuesPageState extends State<IssuesPage> {
     final ws = context.ws;
     final open = _open;
     return ColoredBox(
-      color: ws.canvas,
+      color: ws.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

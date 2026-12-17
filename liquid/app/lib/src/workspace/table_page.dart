@@ -233,7 +233,7 @@ class _TablePageState extends State<TablePage> {
                     state: widget.state,
                     icon: table.icon,
                     shown: true,
-                    size: WsMetrics.fsH1,
+                    size: WsMetrics.fsTitle,
                     onIcon: (icon) =>
                         widget.state.setTableIcon(widget.table, icon),
                   ),
@@ -246,12 +246,7 @@ class _TablePageState extends State<TablePage> {
                       key: const Key('table page name'),
                       controller: _name.controller,
                       focusNode: _nameFocus,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsH1,
-                        height: WsMetrics.lhH1 / WsMetrics.fsH1,
-                        fontWeight: WsMetrics.fwBold,
-                        color: ws.text,
-                      ),
+                      style: Theme.of(context).textTheme.displaySmall,
                       decoration: InputDecoration.collapsed(
                         hintText: untitled,
                         hintStyle: TextStyle(color: ws.textFaint),
@@ -426,7 +421,7 @@ class _ShownIn extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space2),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -446,7 +441,7 @@ class _ShownIn extends StatelessWidget {
           ),
           for (final at in shown)
             InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => onOpen(at),
               child: Container(
                 height: 32,

@@ -440,7 +440,7 @@ void main() {
       expect(project.startRoots.last, '/work/beta-web');
     });
 
-    test('New chat after a Liquid AI start fails opens a fresh draft', () async {
+    test('New chat after a Tide start fails opens a fresh draft', () async {
       await state.loadStart();
       state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
       await pumpEventQueue();

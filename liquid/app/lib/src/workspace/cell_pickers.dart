@@ -127,7 +127,6 @@ class _SelectPickerState extends State<SelectPicker> {
     return FloatingPanel(
       key: const Key('select picker'),
       width: 240,
-      clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -402,7 +401,6 @@ class _DatePickerState extends State<DatePicker> {
     return FloatingPanel(
       key: const Key('date picker'),
       width: 244,
-      clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
@@ -419,8 +417,8 @@ class _DatePickerState extends State<DatePicker> {
                 ),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: ws.canvas,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  color: ws.card,
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   border: Border.all(color: ws.accent, width: 1.5),
                 ),
                 child: TextField(
@@ -577,7 +575,7 @@ class _HoveredState extends State<_Hovered> {
         alignment: widget.alignment,
         decoration: BoxDecoration(
           color: widget.color ?? (_hovered ? context.ws.hover : null),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: widget.child,
       ),

@@ -256,7 +256,7 @@ class _Resolved extends StatelessWidget {
       padding: const EdgeInsets.all(WsMetrics.space4),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

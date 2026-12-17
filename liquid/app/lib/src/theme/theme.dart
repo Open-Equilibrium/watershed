@@ -36,13 +36,13 @@ ThemeData liquidTheme(Brightness brightness) {
   );
   return ThemeData(
     brightness: brightness,
-    scaffoldBackgroundColor: palette.canvas,
+    scaffoldBackgroundColor: palette.card,
     colorScheme: ColorScheme.fromSeed(
       seedColor: palette.accent,
       brightness: brightness,
       primary: palette.accent,
       onPrimary: palette.onAccent,
-      surface: palette.canvas,
+      surface: palette.card,
       onSurface: palette.text,
       error: palette.danger,
     ),
@@ -51,11 +51,32 @@ ThemeData liquidTheme(Brightness brightness) {
     focusColor: palette.hover,
     highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
-    tooltipTheme: TooltipThemeData(waitDuration: WsMetrics.tooltipWait),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: WsMetrics.tooltipWait,
+      constraints: const BoxConstraints(minHeight: WsMetrics.sizeButton),
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      decoration: BoxDecoration(
+        color: palette.glassOpaque,
+        border: Border.all(color: palette.glassRim),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        boxShadow: palette.shadow,
+      ),
+      textStyle: style(
+        WsMetrics.fsSmall,
+        WsMetrics.lhSmallDense,
+        WsMetrics.fwRegular,
+        palette.text,
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+      ),
+    ),
     checkboxTheme: CheckboxThemeData(
       side: BorderSide(color: palette.borderStrong),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
@@ -84,18 +105,12 @@ ThemeData liquidTheme(Brightness brightness) {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
     textTheme: TextTheme(
-      displaySmall: style(
-        WsMetrics.fsDisplay,
-        WsMetrics.lhDisplay,
-        WsMetrics.fwBold,
+      displaySmall: headingStyle(
+        WsMetrics.fsTitle,
+        WsMetrics.lhTitle,
         palette.text,
       ),
-      headlineSmall: style(
-        WsMetrics.fsH1,
-        WsMetrics.lhH1,
-        WsMetrics.fwSemibold,
-        palette.text,
-      ),
+      headlineSmall: headingStyle(WsMetrics.fsH1, WsMetrics.lhH1, palette.text),
       titleLarge: style(
         WsMetrics.fsH2,
         WsMetrics.lhH2,
@@ -137,10 +152,27 @@ ThemeData liquidTheme(Brightness brightness) {
   );
 }
 
+TextStyle headingStyle(double size, double lineHeight, Color color) {
+  final adjusted = size * WsMetrics.headingAdjust;
+  return TextStyle(
+    fontFamily: WsMetrics.fontHeading.first,
+    fontFamilyFallback: WsMetrics.fontHeading,
+    fontSize: adjusted,
+    height: lineHeight / adjusted,
+    fontWeight: WsMetrics.fwBold,
+    color: color,
+  );
+}
+
 TextStyle monoStyle(BuildContext context, {Color? color}) => TextStyle(
   fontFamily: 'Menlo',
   fontFamilyFallback: WsMetrics.fontMono,
   fontSize: WsMetrics.fsMono,
   height: WsMetrics.lhMono / WsMetrics.fsMono,
   color: color ?? context.ws.text,
+);
+
+TextStyle codeStyle(BuildContext context) => monoStyle(context).copyWith(
+  fontSize: WsMetrics.fsCode,
+  height: WsMetrics.lhCode / WsMetrics.fsCode,
 );

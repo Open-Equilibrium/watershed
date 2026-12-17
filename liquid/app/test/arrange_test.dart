@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,11 +76,16 @@ void main() {
           for (var line = 0; line < 60; line++) TextPart('Line $line'),
         ]);
         if (arranged) await arrange(tester);
-        await tester.fling(
-          find.byType(CustomScrollView).last,
-          const Offset(0, -10000),
-          8000,
-        );
+        final page = tester.getCenter(find.byType(CustomScrollView).last);
+        for (var step = 0; step < 16; step++) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: page,
+              scrollDelta: const Offset(0, 800),
+            ),
+          );
+          await tester.pump();
+        }
         await tester.pumpAndSettle();
         expect(
           tester.getSize(find.byKey(const Key('page-tail'))).height,

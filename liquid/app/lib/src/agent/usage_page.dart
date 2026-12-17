@@ -43,7 +43,7 @@ const _providerColors = {
 Color providerColor(BuildContext context, String provider) =>
     _providerColors[provider] ??
     (provider == 'grok'
-        ? Color.lerp(context.ws.text, context.ws.canvas, 0.28)!
+        ? Color.lerp(context.ws.text, context.ws.card, 0.28)!
         : context.ws.text);
 
 String providerName(String provider) => _providerNames[provider] ?? provider;
@@ -182,7 +182,7 @@ class _UsagePageState extends State<UsagePage> {
       focusNode: _focus,
       onKeyEvent: _key,
       child: ColoredBox(
-        color: ws.canvas,
+        color: ws.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

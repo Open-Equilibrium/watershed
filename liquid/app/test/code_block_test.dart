@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
+import 'package:liquid/src/workspace/paste.dart';
 
 import 'page_kit.dart';
 
@@ -78,6 +79,29 @@ void main() {
     expect(kit.fake.languages[block], 'typescript');
     expect(find.byKey(const Key('language search')), findsNothing);
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
+  });
+
+  testWidgets('the header always names the language and copies the code '
+      'from its options', (tester) async {
+    String? copied;
+    final original = writeClipboard;
+    writeClipboard = (text) async => copied = text;
+    addTearDown(() => writeClipboard = original);
+    await kit.show(tester, [const CodePart('let x = 1;')]);
+
+    expect(find.text('Plain text'), findsOneWidget);
+    expect(find.text('· snippet, never runs'), findsOneWidget);
+    expect(find.text('Copy'), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('code options')),
+        matching: find.byTooltip('More actions'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, 'let x = 1;');
   });
 
   testWidgets(

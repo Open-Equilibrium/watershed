@@ -25,7 +25,7 @@ void main() {
       'areas and Tables, one capability at a time', (tester) async {
     final kit = PageKit();
     final table = await showBudget(tester, kit);
-    await tap(tester, find.text('Settings'));
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
     for (final name in ['Can manage', 'Can edit', 'Can view']) {
       expect(find.text(name), findsWidgets, reason: name);
@@ -115,7 +115,7 @@ void main() {
         ],
       ),
     ]);
-    await tap(tester, find.text('Settings'));
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
     await tap(tester, find.text('New Role'));
     await tap(tester, find.byKey(const Key('token add grant')));
@@ -189,7 +189,7 @@ void main() {
       path: '/Users/benni/bank-export.csv',
     );
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Settings'));
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
     await tap(tester, find.text('New Role'));
     await tap(tester, find.byKey(const Key('token add grant')));
@@ -214,7 +214,7 @@ void main() {
   ) async {
     final kit = PageKit();
     await showBudget(tester, kit);
-    await tap(tester, find.text('Settings'));
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
     await tap(tester, find.text('New Role'));
     expect(find.text('Sensitive changes'), findsOneWidget);
@@ -237,7 +237,7 @@ void main() {
     (tester) async {
       final kit = PageKit();
       await showBudget(tester, kit);
-      await tap(tester, find.text('Settings'));
+      await tap(tester, find.byTooltip('Settings'));
       await tap(tester, find.text('Roles'));
       expect(find.text('Other agents'), findsOneWidget);
       await tap(tester, find.byKey(const Key('token agent role')).last);

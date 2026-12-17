@@ -411,7 +411,7 @@ void main() {
     await tester.tap(row, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expectOne(find.text('Rename…'));
-    expect(tester.getSize(find.byType(Menu)).width, 200);
+    expect(tester.getSize(find.byType(Menu)).width, 256);
     expect(tester.getTopLeft(find.byType(Menu)), at);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -757,12 +757,7 @@ void main() {
     unawaited(state.openThread('thread-1', root: acmeRoot));
     await tester.pumpAndSettle();
     await typeInComposer(tester, 'Follow up');
-    PrimaryButton submit() => tester.widget<PrimaryButton>(
-      find.ancestor(
-        of: find.text('Submit message'),
-        matching: find.byType(PrimaryButton),
-      ),
-    );
+    SendButton submit() => tester.widget<SendButton>(find.byType(SendButton));
     expect(submit().onPressed, isNull);
     loading.complete();
     await tester.pumpAndSettle();
@@ -782,7 +777,7 @@ void main() {
     unawaited(state.openThread('thread-1', root: acmeRoot));
     await tester.pump();
     expectNone(find.textContaining('An earlier thread of news-bot'));
-    expectOne(find.text('Submit message'));
+    expectOne(find.byType(SendButton));
     attaching.complete();
     await tester.pumpAndSettle();
   });
@@ -989,12 +984,7 @@ void main() {
       await typeInComposer(tester, 'Triage new issues.');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      PrimaryButton submit() => tester.widget<PrimaryButton>(
-        find.ancestor(
-          of: find.text('Submit message'),
-          matching: find.byType(PrimaryButton),
-        ),
-      );
+      SendButton submit() => tester.widget<SendButton>(find.byType(SendButton));
 
       await tester.pump(const Duration(seconds: 1));
       expect(state.open.value.thread, project.agentStartThreads.single);

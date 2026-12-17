@@ -32,6 +32,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -182,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     state.thread.model.value = null;
     await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expectOne(find.text('No model is available.'));
     expect(composerText(tester), 'Hello agent');
   });
@@ -201,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
     project.openError = StateError('the host is busy');
 
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
 
     expect(composerText(tester), 'Hello agent');
   });
@@ -239,7 +240,7 @@ void main() {
     project.session = FakeSession(id: 'thread-3')
       ..gates['subscribe'] = attaching;
     await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     return attaching;
   }
 
@@ -256,19 +257,12 @@ void main() {
     final subscribe = Completer<void>();
     project.session.gates['subscribe'] = subscribe;
     await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     await typeInComposer(tester, 'Follow up');
     await tester.pumpAndSettle();
 
     expect(
-      tester
-          .widget<PrimaryButton>(
-            find.ancestor(
-              of: find.text('Submit message'),
-              matching: find.byType(PrimaryButton),
-            ),
-          )
-          .onPressed,
+      tester.widget<SendButton>(find.byType(SendButton)).onPressed,
       isNull,
     );
     expect(
@@ -279,7 +273,7 @@ void main() {
     subscribe.complete();
     await tester.pumpAndSettle();
     await typeInComposer(tester, 'Follow up');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(project.session.calls.where((call) => call.startsWith('send ')), [
       'send Follow up',
     ]);
@@ -289,14 +283,8 @@ void main() {
       'open the thread after it fails and Sending when ready while a new '
       'thread starts', (tester) async {
     await show(tester);
-    String? reason() => tester
-        .widget<PrimaryButton>(
-          find.ancestor(
-            of: find.text('Submit message'),
-            matching: find.byType(PrimaryButton),
-          ),
-        )
-        .disabledReason;
+    String? reason() =>
+        tester.widget<SendButton>(find.byType(SendButton)).disabledReason;
     final loading = Completer<void>();
     project.session = FakeSession(id: 'thread-2')
       ..gates['subscribe'] = loading
@@ -323,7 +311,7 @@ void main() {
     await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     await typeInComposer(tester, 'Follow up');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(project.session.calls.where((call) => call.startsWith('send ')), [
       'send Follow up',
     ]);
@@ -883,7 +871,7 @@ void main() {
     await tap(tester, find.byTooltip('Attach files'));
     expectOne(find.text('notes.txt'));
     expect(
-      tester.getBottomLeft(find.text('Submit message')).dy,
+      tester.getBottomLeft(find.byTooltip('Submit message')).dy,
       lessThanOrEqualTo(420),
     );
   });
@@ -907,8 +895,8 @@ void main() {
       requests: [approvalOf('a1')],
     );
     await typeInComposer(tester, 'Use the other flag');
-    expectOne(find.text('Steer'));
-    expectNone(find.text('Queue'));
+    expectOne(find.byTooltip('Steer'));
+    expectNone(find.byTooltip('Queue'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
@@ -1552,7 +1540,7 @@ void main() {
     await tester.pump();
     expect(addressText(tester), 'https://example.com');
     await typeInComposer(tester, 'Hello agent');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(addressText(tester), 'https://example.com');
     expect(engines, hasLength(2));
   });
@@ -1672,7 +1660,7 @@ void main() {
     expect(tester.getSize(field).height, lessThanOrEqualTo(208));
     expect(
       tester.getBottomLeft(field).dy,
-      lessThanOrEqualTo(tester.getTopLeft(find.byType(PrimaryButton)).dy),
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(SendButton)).dy),
     );
   });
 
@@ -1777,7 +1765,7 @@ void main() {
       composerSelection(tester),
       TextSelection.collapsed(offset: composerText(tester).length),
     );
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), [
       'send Why slow?  ${assistantCitationLink(quote().withComment('Why not a channel?'))}',
     ]);
@@ -1811,7 +1799,7 @@ void main() {
     final sending = Completer<void>();
     project.session.gates['send'] = sending;
     project.session.sendError = StateError('offline');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     state.addCitation(quote());
     await tester.pumpAndSettle();
     await tester.tap(composerPencil());
@@ -1933,7 +1921,7 @@ void main() {
     );
     state.addCitation(cite);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), ['send Why slow?  ${assistantCitationLink(cite)}']);
   });
 
@@ -1986,7 +1974,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Why slow?  ');
     expectNone(find.text('Use the cache'));
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), ['send Why slow?']);
   });
 
@@ -2169,7 +2157,7 @@ void main() {
     await tap(tester, find.text('Add tests'));
     expectNone(find.text('Make this larger.'));
     await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(project.session.previewAnnotations, isEmpty);
 
     project.session = first;
@@ -2190,14 +2178,14 @@ void main() {
     project.session = FakeSession(id: 'thread-2');
     await tap(tester, find.text('Add tests'));
     await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), contains('send Please fix it'));
     expect(uploaded(), isFalse);
 
     project.session = first;
     await tap(tester, find.text('Fix login'));
     await typeInComposer(tester, 'Now this');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), contains('send Now this attachments=att-1'));
     expect(project.calls, contains(startsWith('upload preview-annotation-')));
   });
@@ -2212,7 +2200,7 @@ void main() {
     await tap(tester, find.byTooltip('Remove annotation'));
     expectNone(find.text('Make this larger.'));
     await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), contains('send Please fix it'));
     expect(uploaded(), isFalse);
   });
@@ -2225,11 +2213,11 @@ void main() {
     await tester.pumpAndSettle();
     project.session.sendError = StateError('offline');
     await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(project.discarded, ['att-1']);
     expectOne(find.text('Make this larger.'));
     project.session.sendError = null;
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions(), contains('send Please fix it attachments=att-2'));
   });
 
@@ -2241,7 +2229,7 @@ void main() {
     final sending = Completer<void>();
     project.session.gates['send'] = sending;
     await typeInComposer(tester, 'Please fix it');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expectNone(find.text('Make this larger.'));
     sending.complete();
     await tester.pumpAndSettle();
@@ -2338,7 +2326,7 @@ void main() {
     final engines = <FakeBrowserEngine>[];
     await show(tester, browser: recording(engines));
     await attachPick(tester, engines, comment: 'Make this larger.');
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
     expect(actions().last, 'send $attachmentOnlyPrompt attachments=att-1');
     expect(project.session.previewAnnotations, hasLength(1));
   });
@@ -2511,5 +2499,49 @@ void main() {
     expect(engines.last.loads, [Uri.parse('http://localhost:3000')]);
     expect(project.session.calls, contains('browser close t9'));
     expectOne(find.byKey(const Key('browser address')));
+  });
+
+  String? placeholder(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('composer')))
+      .decoration
+      ?.hintText;
+
+  GlassRim composerRim(WidgetTester tester) => tester
+      .widget<Glass>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('composer')),
+              matching: find.byType(Glass),
+            )
+            .first,
+      )
+      .rim;
+
+  testWidgets('an agent thread keeps T3\'s placeholder on neutral glass', (
+    tester,
+  ) async {
+    await show(tester);
+    expect(placeholder(tester), 'Ask anything. @ files, \$ skills, / commands');
+    expect(composerRim(tester), GlassRim.neutral);
+  });
+
+  testWidgets('a Tide thread asks Tide on violet glass', (tester) async {
+    await show(tester, builtIn: true);
+    expect(placeholder(tester), 'Ask Tide. @ mention, / commands');
+    expect(composerRim(tester), GlassRim.tide);
+  });
+
+  testWidgets('Send is a 32 px round key with ↑ that names its action', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeInComposer(tester, 'Hello agent');
+    final send = find.byTooltip('Submit message');
+    expect(tester.getSize(send), const Size.square(32));
+    expectOne(
+      find.descendant(of: send, matching: find.byIcon(LucideIcons.arrowUp)),
+    );
+    await tap(tester, send);
+    expect(actions(), contains('send Hello agent'));
   });
 }

@@ -27,9 +27,9 @@ void main() {
     expect(reserved(Command.newSession, commandF), 'Find in the document');
     expect(reserved(Command.diff, commandK), 'Add or edit a link');
     expect(
-      reserved(Command.powerBar, commandF),
+      reserved(Command.commandCenter, commandF),
       isNull,
-      reason: 'PowerBar is no menu item',
+      reason: 'Command Center is no menu item',
     );
   });
 }

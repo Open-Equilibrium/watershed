@@ -201,7 +201,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   double _estimate(Para para) {
-    final (_, line, _, top) = paragraphMetrics(para.style);
+    final (_, line, top) = paragraphMetrics(para.style);
     final lines = math.max(1, (para.text.length / 60).ceil());
     return top + line * lines + WsMetrics.space1;
   }

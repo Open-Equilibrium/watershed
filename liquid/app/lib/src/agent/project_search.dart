@@ -149,7 +149,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? ws.accentSubtle : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Text(
             label,

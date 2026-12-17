@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -45,7 +46,7 @@ class RowHandle extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
             child: Icon(
               icon,
@@ -77,19 +78,15 @@ class RowHandle extends StatelessWidget {
               data: row,
               feedback: Material(
                 color: Colors.transparent,
-                child: Container(
+                child: FloatingPanel(
                   width: 20,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: ws.canvas,
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
-                    boxShadow: ws.shadow,
-                  ),
-                  child: Icon(
-                    LucideIcons.gripVertical,
-                    size: 14,
-                    color: ws.textMuted,
+                  constraints: const BoxConstraints.tightFor(height: 24),
+                  child: Center(
+                    child: Icon(
+                      LucideIcons.gripVertical,
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
                   ),
                 ),
               ),

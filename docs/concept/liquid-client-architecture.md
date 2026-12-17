@@ -42,7 +42,7 @@ flowchart TD
 1. At each start Liquid points the liq link ([glossary](../../GLOSSARY.md)) at the `liq` beside its executable, creating or atomically replacing the symlink. A link already correct is left alone; a failure is the Workspace channel notice (`liquid_channel::point_liq_link`).
 2. Liquid agent skills ([glossary](../../GLOSSARY.md)) are `liquid/liquid-cli/skills/<name>/SKILL.md`, with the link's path filled in. When the Meta-Harness configuration lacks them or holds different text, Liquid installs them at start with no prompt, in one proposal it approves itself, "Add" or "Update": it reuses its own pending proposal of exactly that text and withdraws its other pending ones (`liquid-bridge` `api/skills.rs`).
 3. `liq help workspace`, `tables` and `apps` and `help --agent` print from the command table in `liquid-channel`, so the skills point to them instead of repeating commands.
-4. The built-in thread is an ordinary thread started with the person's harness, model and permissions (`start_built_in`). Its id is recorded as `liquid-ai` in the support folder's `threads.json` before the start and removed when the start fails; each `liq` call reads that file to pick the profile. Agents reach the `liq` skills through the liq link in Liquid's support folder. A grant takes the registered profile when the person allows it, so a call that arrives before the registry write still ends as `liquid-ai`; the header and grant card name Liquid AI.
+4. The built-in thread is an ordinary thread started with the person's harness, model and permissions (`start_built_in`). Its id is recorded as `liquid-ai` in the support folder's `threads.json` before the start and removed when the start fails; each `liq` call reads that file to pick the profile. Agents reach the `liq` skills through the liq link in Liquid's support folder. A grant takes the registered profile when the person allows it, so a call that arrives before the registry write still ends as `liquid-ai`; the header and grant card name Tide.
 
 ### Rendering
 
@@ -65,7 +65,7 @@ flowchart TD
 
 ### Storage
 
-15. The local replica is SQLite in write-ahead-log mode, encrypted with SQLCipher, with FTS5 for PowerBar search (ADR-0237). Its key lives in the operating system's keystore (who may read it: [SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0254); attachments are kept in that encrypted database too, in parts of at most 1 MiB, named by the SHA-256 of their file's bytes, each part its own commit (ADR-0305). Commits synchronize fully, on Apple systems with F_FULLFSYNC, so an acknowledged change survives a power loss. SQL stays inside `liquid-storage` behind typed reads and writes, so no other crate depends on the engine and replacing it touches only that crate and a one-time migration.
+15. The local replica is SQLite in write-ahead-log mode, encrypted with SQLCipher, with FTS5 for Command Center search (ADR-0237). Its key lives in the operating system's keystore (who may read it: [SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0254); attachments are kept in that encrypted database too, in parts of at most 1 MiB, named by the SHA-256 of their file's bytes, each part its own commit (ADR-0305). Commits synchronize fully, on Apple systems with F_FULLFSYNC, so an acknowledged change survives a power loss. SQL stays inside `liquid-storage` behind typed reads and writes, so no other crate depends on the engine and replacing it touches only that crate and a one-time migration.
 
 ### App code
 

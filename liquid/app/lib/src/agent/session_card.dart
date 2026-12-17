@@ -91,12 +91,12 @@ class _SessionCardState extends State<SessionCard> {
         child: DecoratedBox(
           key: const Key('session-card-frame'),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           child: Material(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             clipBehavior: Clip.antiAlias,
             child: LayoutBuilder(
               builder: (context, box) => ListenableBuilder(

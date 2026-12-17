@@ -46,11 +46,12 @@ const List<_Group> _left = [
       _Entry(Command.newBuiltInThread),
       _Entry(Command.newPage),
       _Entry(Command.settings),
-      _Entry(Command.powerBar),
+      _Entry(Command.commandCenter),
       _Entry(Command.diff),
       _Entry(Command.terminal),
       _Entry(Command.usage),
       _Entry(Command.sessionDetails),
+      _Entry(Command.toggleSidebar),
       _Entry(Command.rightPanel),
       _Entry(Command.focusInput),
       _Entry(Command.findInThread),
@@ -383,7 +384,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                   alignment: Alignment.centerLeft,
                   decoration: BoxDecoration(
                     border: Border.all(color: ws.borderStrong),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
                   ),
                   child: Row(
                     children: [
@@ -679,13 +680,13 @@ class _Row extends StatelessWidget {
     return Material(
       color: recording ? ws.accentSubtle : Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         side: recording ? BorderSide(color: ws.accent) : BorderSide.none,
       ),
       child: InkWell(
         onTap: onTap,
         canRequestFocus: onTap != null,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         child: Container(
           height: WsMetrics.rowNav,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -741,10 +742,10 @@ class _Kbd extends StatelessWidget {
         color: switch (tone) {
           _Tone.plain || _Tone.changed => ws.subtle,
           _Tone.faint => null,
-          _Tone.recording => ws.canvas,
+          _Tone.recording => ws.card,
         },
         border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Text(
         text,
@@ -772,7 +773,7 @@ class _Link extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+    borderRadius: BorderRadius.circular(WsMetrics.radius),
     child: Text(
       text,
       style: TextStyle(color: context.ws.accent, fontSize: WsMetrics.fsSmall),
@@ -823,7 +824,7 @@ class _ReplaceCustom extends StatelessWidget {
           decoration: BoxDecoration(
             color: ws.warningSubtle,
             border: Border.all(color: ws.warningBorder),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Material(
             type: MaterialType.transparency,

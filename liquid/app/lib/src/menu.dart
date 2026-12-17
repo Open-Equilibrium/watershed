@@ -99,11 +99,13 @@ class Menu extends StatefulWidget {
     this.onHighlight,
   });
 
-  static const _headingHeight = 26.0;
-  static const _dividerHeight = 2 * WsMetrics.space1 + 1;
+  static const _headingHeight =
+      WsMetrics.space3 + WsMetrics.lhSmallDense + WsMetrics.space1;
+  static const _dividerHeight = 2 * _dividerGap + 1;
+  static const _dividerGap = 5.0;
 
   static double heightOf(List<MenuEntry> entries) {
-    var height = 2 * WsMetrics.space1;
+    var height = 2 * WsMetrics.space2;
     for (final entry in entries) {
       height += switch (entry) {
         MenuRow() => WsMetrics.rowMenu,
@@ -324,6 +326,7 @@ class _MenuState extends State<Menu> {
     final top = _shown[index].top;
     final open = _opened.contains(top);
     final enabled = row.onTap != null || submenu != null;
+    final highlighted = enabled && index == _at;
     final tint = row.danger ? ws.danger : null;
     final reason = row.disabledReason;
     final shown = MouseRegion(
@@ -339,15 +342,18 @@ class _MenuState extends State<Menu> {
             key: row.key,
             height: WsMetrics.rowMenu,
             padding: EdgeInsets.only(
-              left: WsMetrics.space3 + (child ? WsMetrics.space5 : 0),
-              right: WsMetrics.space3,
+              left: menuInset + (child ? WsMetrics.space5 : 0),
+              right: menuInset,
             ),
-            decoration: BoxDecoration(
-              color: enabled && index == _at ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-            ),
+            decoration: highlighted
+                ? BoxDecoration(
+                    color: ws.glassHighlight,
+                    border: Border.all(color: ws.glassHighlightRim),
+                    borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  )
+                : null,
             child: Row(
-              spacing: WsMetrics.space3,
+              spacing: menuInset,
               children: [
                 if (row.leading case final leading?)
                   leading
@@ -355,7 +361,7 @@ class _MenuState extends State<Menu> {
                   Icon(
                     icon,
                     size: WsMetrics.iconMd,
-                    color: tint ?? ws.textMuted,
+                    color: tint ?? (highlighted ? ws.text : ws.textMuted),
                   ),
                 Expanded(
                   child:
@@ -418,7 +424,7 @@ class _MenuState extends State<Menu> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final list = Padding(
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const EdgeInsets.all(WsMetrics.space2),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final column = Column(
@@ -437,25 +443,32 @@ class _MenuState extends State<Menu> {
                     ),
                     MenuHeading(:final text) => Padding(
                       padding: const EdgeInsets.fromLTRB(
+                        menuInset,
                         WsMetrics.space3,
-                        WsMetrics.space2,
-                        WsMetrics.space3,
+                        menuInset,
                         WsMetrics.space1,
                       ),
                       child: Text(
                         text,
                         style: TextStyle(
                           fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
+                          height: (WsMetrics.lhSmallDense) / WsMetrics.fsSmall,
+                          fontWeight: WsMetrics.fwSemibold,
+                          color: ws.textMuted,
                         ),
                       ),
                     ),
                     MenuWidget(:final child) => child,
                     MenuDivider() => Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: WsMetrics.space1,
+                        vertical: Menu._dividerGap,
+                        horizontal: WsMetrics.space1,
                       ),
-                      child: Divider(height: 1, thickness: 1, color: ws.border),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: ws.glassRim,
+                      ),
                     ),
                   },
                 ),
@@ -480,7 +493,7 @@ Future<T?> showContextMenu<T>(
   BuildContext context,
   Offset at,
   List<MenuEntry> Function(ValueChanged<T> choose) entries, {
-  double width = 200,
+  double width = WsMetrics.widthMenu,
   Listenable? listenable,
 }) => Navigator.of(context).push<T>(
   _MenuRoute<T>(at: at, width: width, entries: entries, listenable: listenable),
@@ -567,7 +580,7 @@ class MenuButton<T> extends StatefulWidget {
     this.tooltip,
     this.semanticsLabel,
     this.enabled = true,
-    this.width = 200,
+    this.width = WsMetrics.widthMenu,
     this.end = false,
     this.listenable,
     this.controller,
@@ -821,6 +834,8 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
   }
 }
 
+const menuInset = 10.0;
+
 final class Picker {
   const Picker({
     required this.count,
@@ -998,8 +1013,7 @@ class _ChoiceListState extends State<ChoiceList> {
 }
 
 Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
-  width: 220,
-  padding: const EdgeInsets.all(WsMetrics.space1),
+  width: WsMetrics.widthMenu,
   child: ConstrainedBox(
     constraints: const BoxConstraints(maxHeight: 320),
     child: SingleChildScrollView(

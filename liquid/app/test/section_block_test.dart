@@ -749,7 +749,7 @@ void main() {
   );
 
   testWidgets(
-    'a Section split whose write is still saving cancels its caret move when the Power Bar takes the keyboard',
+    'a Section split whose write is still saving cancels its caret move when the Command Center takes the keyboard',
     (tester) async {
       await kit.show(tester, const [TextPart('Plan\nIdeas')]);
       await place(tester, 0, (para: 0, offset: 4));
@@ -768,7 +768,7 @@ void main() {
         ['Plan'],
         ['Ideas'],
       ]);
-      expect(find.byKey(const Key('power bar')), findsOneWidget);
+      expect(find.byKey(const Key('command center')), findsOneWidget);
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
   );

@@ -85,13 +85,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       },
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           boxShadow: ws.shadow,
         ),
         child: Material(
           key: const Key('statistics-panel'),
           color: ws.surface,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           clipBehavior: Clip.antiAlias,
           child: ListenableBuilder(
             listenable: Listenable.merge([
@@ -252,8 +252,8 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                 Text(
                   hero,
                   style: TextStyle(
-                    fontSize: WsMetrics.fsH1,
-                    height: WsMetrics.lhH1 / WsMetrics.fsH1,
+                    fontSize: WsMetrics.fsTitle,
+                    height: WsMetrics.lhTitle / WsMetrics.fsTitle,
                     fontWeight: WsMetrics.fwSemibold,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: ws.text,

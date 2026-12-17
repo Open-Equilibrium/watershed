@@ -97,7 +97,7 @@ class _BranchRowState extends State<BranchRow> {
                   key: const Key('branch-chevron'),
                   canRequestFocus: false,
                   hoverColor: ws.hover,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                   onTap: open,
                   child: Icon(
                     LucideIcons.chevronDown,
@@ -337,7 +337,6 @@ class _BranchPickerState extends State<_BranchPicker> {
           right: WsMetrics.space7,
           width: 360,
           child: FloatingPanel(
-            clipBehavior: Clip.antiAlias,
             child: Material(
               type: MaterialType.transparency,
               child: CallbackShortcuts(
@@ -474,7 +473,7 @@ class _MenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       onTap: onTap,
       child: SizedBox(
         height: 28,

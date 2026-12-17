@@ -189,16 +189,10 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       onClose: widget.onClose,
       child: Focus(
         focusNode: _root,
-        child: Container(
+        child: FloatingPanel(
           key: const Key('page history'),
           width: 1080,
-          height: 680,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-            boxShadow: ws.shadow,
-          ),
+          constraints: const BoxConstraints.tightFor(height: 680),
           child: Material(
             type: MaterialType.transparency,
             child: Column(
@@ -343,7 +337,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
         ),
         for (final version in _versions)
           InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
             onTap: () => unawaited(_choose(version)),
             child: Container(
               padding: const EdgeInsets.symmetric(
@@ -352,7 +346,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
               ),
               decoration: BoxDecoration(
                 color: version == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

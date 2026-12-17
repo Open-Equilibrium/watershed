@@ -101,7 +101,7 @@ class AgentCards {
 
   String nameOf(String thread) =>
       _hostedOf(thread)?.name ??
-      (_builtInThread(thread) ? 'Liquid AI' : 'The agent');
+      (_builtInThread(thread) ? 'Tide' : 'The agent');
 
   bool _builtInThread(String thread) => workspace.agentWork.grants.value.any(
     (grant) =>

@@ -27,7 +27,7 @@ class SourceCard extends StatelessWidget {
       key: const Key('source card'),
       padding: const EdgeInsets.all(WsMetrics.space4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
       ),
       child: Row(

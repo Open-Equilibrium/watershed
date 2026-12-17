@@ -255,7 +255,7 @@ class _ModelPickerState extends State<ModelPicker> {
                               ? BoxDecoration(
                                   border: Border.all(color: ws.accent),
                                   borderRadius: BorderRadius.circular(
-                                    WsMetrics.radiusMd,
+                                    WsMetrics.radius,
                                   ),
                                 )
                               : null,
@@ -300,7 +300,7 @@ class _ModelPickerState extends State<ModelPicker> {
       child: Tooltip(
         message: 'Model',
         child: InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           onTap: _open,
           child: widget.child,
         ),

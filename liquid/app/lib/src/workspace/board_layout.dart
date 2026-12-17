@@ -228,7 +228,7 @@ class _BoardLayoutState extends State<BoardLayout> {
       decoration: BoxDecoration(
         color: ws.surface,
         border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: lifted ? ws.shadow : null,
       ),
       child: Column(
@@ -342,7 +342,7 @@ class _BoardLayoutState extends State<BoardLayout> {
         padding: const EdgeInsets.all(WsMetrics.space2),
         decoration: BoxDecoration(
           color: offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: _scrolled(
           height,
@@ -387,7 +387,7 @@ class _BoardLayoutState extends State<BoardLayout> {
                   child: Text('${data.numbers.format(more)} more'),
                 ),
               InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 onTap: () => unawaited(_add(column)),
                 child: SizedBox(
                   height: 28,
@@ -421,7 +421,7 @@ class _BoardLayoutState extends State<BoardLayout> {
         padding: const EdgeInsets.all(WsMetrics.space4),
         decoration: BoxDecoration(
           color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
         ),
         child: Row(
           children: [

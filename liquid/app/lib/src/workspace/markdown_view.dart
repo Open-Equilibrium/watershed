@@ -327,7 +327,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     padding: const EdgeInsets.all(WsMetrics.space3),
     decoration: BoxDecoration(
       color: ws.subtle,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
     ),
     child: child,
   );
@@ -339,15 +339,9 @@ class _MarkdownViewState extends State<MarkdownView> {
     int task,
   ) {
     final ws = context.ws;
-    final (size, line, weight, top) = paragraphMetrics(paragraph.style);
+    final (_, _, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == BridgeTextStyle.done;
-    final base = TextStyle(
-      fontSize: size,
-      height: line / size,
-      fontWeight: weight,
-      color: done ? ws.textFaint : ws.text,
-      decoration: done ? TextDecoration.lineThrough : null,
-    );
+    final base = paragraphStyle(context, paragraph.style);
     Widget text = Text.rich(
       TextSpan(
         style: base,

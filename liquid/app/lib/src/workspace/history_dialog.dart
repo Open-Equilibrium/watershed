@@ -56,7 +56,7 @@ String agentName(
   BridgeActor actor,
   List<HostAgent> agents,
 ) => actor.id == state.builtInAgent
-    ? 'Liquid AI'
+    ? 'Tide'
     : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
           'An agent';
 
@@ -259,16 +259,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
       onClose: widget.onClose,
       child: Focus(
         focusNode: _root,
-        child: Container(
+        child: FloatingPanel(
           key: const Key('history'),
           width: historyWidth,
-          height: 640,
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusXl),
-            boxShadow: ws.shadow,
-          ),
-          clipBehavior: Clip.antiAlias,
+          constraints: const BoxConstraints.tightFor(height: 640),
           child: Material(
             type: MaterialType.transparency,
             child: Column(
@@ -695,7 +689,7 @@ class _EntryRow extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: entry.toReview ? ws.accentSubtle : ws.subtle,
                             borderRadius: BorderRadius.circular(
-                              WsMetrics.radiusSm,
+                              WsMetrics.radius,
                             ),
                           ),
                           child: Text(

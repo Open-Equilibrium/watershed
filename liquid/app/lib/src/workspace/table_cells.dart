@@ -117,13 +117,13 @@ class CellButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
       onTap: onPressed,
       child: Container(
         height: 22,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           border: Border.all(color: ws.borderStrong),
         ),
         child: Row(
@@ -226,7 +226,7 @@ class OptionTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
       decoration: BoxDecoration(
         color: colors[option.color % colors.length],
-        borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Text(
         option.name,
@@ -257,7 +257,7 @@ class CellCheckbox extends StatelessWidget {
         height: 14,
         decoration: BoxDecoration(
           color: checked ? ws.accent : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusSm),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
           border: checked
               ? null
               : Border.all(color: ws.borderStrong, width: 1.5),

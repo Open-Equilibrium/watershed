@@ -10,9 +10,7 @@ import '../menu.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
-import '../theme/logo.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,6 +19,8 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'rail.dart';
+import 'side_row.dart';
 import 'custom_snooze_dialog.dart';
 import 'statistics_chart.dart';
 import 'move_thread_dialog.dart';
@@ -121,24 +121,25 @@ final _noPage = ValueNotifier<OpenPage?>(null);
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
+    this.section = RailItem.messages,
     this.state,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
     this.agentProblem,
-    this.onSettings,
     this.onPullRequests,
     this.onIssues,
     this.onUsage,
     this.onWorkflows,
     this.onAutomations,
     this.onHistory,
-    this.onSearch,
     this.onNewSession,
     this.onNewBuiltInThread,
     this.onShowSession,
     this.onMove,
   });
+
+  final RailItem section;
 
   final SessionState? state;
 
@@ -148,7 +149,6 @@ class Sidebar extends StatelessWidget {
   final Workspaces? workspaces;
 
   final String? agentProblem;
-  final VoidCallback? onSettings;
 
   final VoidCallback? onPullRequests;
   final VoidCallback? onIssues;
@@ -159,8 +159,6 @@ class Sidebar extends StatelessWidget {
 
   final VoidCallback? onHistory;
 
-  final VoidCallback? onSearch;
-
   final VoidCallback? onNewSession;
 
   final VoidCallback? onNewBuiltInThread;
@@ -170,257 +168,209 @@ class Sidebar extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Container(
+    width: WsMetrics.widthSide,
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      WsMetrics.space1,
+      WsMetrics.rowHeader,
+      WsMetrics.space4,
+      WsMetrics.space4,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (workspace != null || workspaces != null)
+          WorkspaceSwitcher(
+            key: ValueKey((workspace, workspaces)),
+            state: workspace,
+            workspaces: workspaces,
+          ),
+        Expanded(
+          child: IndexedStack(
+            index: section.index,
+            sizing: StackFit.expand,
+            clipBehavior: Clip.none,
+            children: [_library(context), _messages(context)],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _list(List<Widget> slivers, List<Widget> foot) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: ClipRect(
+          clipper: const SideReach(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: CustomScrollView(clipBehavior: Clip.none, slivers: slivers),
+          ),
+        ),
+      ),
+      ...foot,
+    ],
+  );
+
+  static Widget _warning(String problem, {bool danger = false}) => Padding(
+    padding: const EdgeInsets.only(top: WsMetrics.space3),
+    child: WarningNotice(problem, danger: danger),
+  );
+
+  Widget _library(BuildContext context) {
+    final workspace = this.workspace;
+    if (workspace == null) return const SizedBox.shrink();
     final ws = context.ws;
-    return Container(
-      width: WsMetrics.widthSide,
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        border: Border(right: BorderSide(color: ws.border)),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space3,
-        WsMetrics.space5,
-        WsMetrics.space3,
-        WsMetrics.space4,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (workspace != null || workspaces != null)
-            WorkspaceSwitcher(
-              key: ValueKey((workspace, workspaces)),
-              state: workspace,
-              workspaces: workspaces,
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              child: Row(
-                children: [
-                  const LiquidMark(),
-                  const SizedBox(width: WsMetrics.space3),
-                  Text(
-                    'Liquid',
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-                  ),
-                ],
+    return _list(
+      [
+        Explorer(state: workspace, underRow: true),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (workspaceProblem case final problem?) _warning(problem),
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  workspace.problem,
+                  workspace.open,
+                ]),
+                builder: (context, _) =>
+                    switch ((workspace.problem.value, workspace.open.value)) {
+                      (final problem?, null) => _warning(problem, danger: true),
+                      _ => const SizedBox.shrink(),
+                    },
               ),
-            ),
-          const SizedBox(height: WsMetrics.space3),
-          if (onSearch case final search?)
-            InkWell(
-              key: const Key('sidebar search'),
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-              onTap: search,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                  vertical: WsMetrics.space2,
-                ),
-                child: Row(
+            ],
+          ),
+        ),
+      ],
+      [
+        if (onAutomations case final onAutomations?)
+          ValueListenableBuilder(
+            valueListenable: workspace.automations,
+            builder: (context, automations, _) {
+              final attention = automations
+                  .where((automation) => automation.attention != null)
+                  .length;
+              return _FootRow(
+                key: const Key('sidebar automations'),
+                icon: LucideIcons.zap,
+                label: 'Automations',
+                onTap: onAutomations,
+                trailing: attention == 0
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: WsMetrics.space1,
+                        children: [
+                          Icon(
+                            LucideIcons.triangleAlert,
+                            size: 12,
+                            color: ws.warning,
+                          ),
+                          Text(
+                            '$attention',
+                            style: TextStyle(
+                              fontSize: WsMetrics.fsSmall,
+                              color: ws.warning,
+                            ),
+                          ),
+                        ],
+                      ),
+              );
+            },
+          ),
+        if (onHistory case final onHistory?)
+          _FootRow(
+            key: const Key('sidebar history'),
+            icon: LucideIcons.clock,
+            label: 'History',
+            onTap: onHistory,
+          ),
+      ],
+    );
+  }
+
+  Widget _messages(BuildContext context) {
+    final state = this.state;
+    if (state == null) return const SizedBox.shrink();
+    return _list(
+      [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (agentProblem case final problem?) _warning(problem),
+              ListenableBuilder(
+                listenable: state.hostProblems,
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-                    const SizedBox(width: WsMetrics.space2),
-                    Expanded(
-                      child: Text(
-                        'Search or run a command',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.textMuted,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      Keymap.of(context).label(Command.powerBar),
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
+                    for (final problem in state.hostProblems.value.values)
+                      _warning(problem),
                   ],
                 ),
               ),
-            ),
-          Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: CustomScrollView(
-                slivers: [
-                  if (workspace case final workspace?)
-                    Explorer(state: workspace),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (workspaceProblem case final problem?)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: WsMetrics.space3,
-                            ),
-                            child: WarningNotice(problem),
-                          ),
-                        if (agentProblem case final problem?)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: WsMetrics.space3,
-                            ),
-                            child: WarningNotice(problem),
-                          ),
-                        if (state case final state?)
-                          ListenableBuilder(
-                            listenable: state.hostProblems,
-                            builder: (context, _) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final problem
-                                    in state.hostProblems.value.values)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: WsMetrics.space3,
-                                    ),
-                                    child: WarningNotice(problem),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (workspace case final workspace?)
-                          ListenableBuilder(
-                            listenable: Listenable.merge([
-                              workspace.problem,
-                              workspace.open,
-                            ]),
-                            builder: (context, _) => switch ((
-                              workspace.problem.value,
-                              workspace.open.value,
-                            )) {
-                              (final problem?, null) => Padding(
-                                padding: const EdgeInsets.only(
-                                  top: WsMetrics.space3,
-                                ),
-                                child: WarningNotice(problem, danger: true),
-                              ),
-                              _ => const SizedBox.shrink(),
-                            },
-                          ),
-                        if (state case final state?)
-                          AgentsSection(
-                            state: state,
-                            onShow: onShowSession,
-                            onMove: onMove,
-                          ),
-                        SidebarHeading(
-                          'Threads',
-                          trailing: switch (onNewSession) {
-                            final onNew? => _NewThreadButton(
-                              onNew: onNew,
-                              onBuiltIn: onNewBuiltInThread ?? onNew,
-                            ),
-                            null => null,
-                          },
-                        ),
-                        if (state case final state?)
-                          Expanded(
-                            child: _ThreadList(
-                              state: state,
-                              workspace: workspace,
-                              onShow: onShowSession,
-                              onMove: onMove,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+              AgentsSection(
+                state: state,
+                onShow: onShowSession,
+                onMove: onMove,
+                underRow: true,
               ),
-            ),
+              SidebarHeading(
+                'Threads',
+                trailing: switch (onNewSession) {
+                  final onNew? => _NewThreadButton(
+                    onNew: onNew,
+                    onBuiltIn: onNewBuiltInThread ?? onNew,
+                  ),
+                  null => null,
+                },
+              ),
+              Expanded(
+                child: _ThreadList(
+                  state: state,
+                  workspace: workspace,
+                  onShow: onShowSession,
+                  onMove: onMove,
+                ),
+              ),
+            ],
           ),
-          if (onPullRequests case final onPullRequests?)
-            _FootRow(
-              key: const Key('sidebar pull requests'),
-              icon: LucideIcons.gitPullRequest,
-              label: 'Pull requests',
-              onTap: onPullRequests,
-            ),
-          if (onIssues case final onIssues?)
-            _FootRow(
-              key: const Key('sidebar issues'),
-              icon: LucideIcons.circleDot,
-              label: 'Issues',
-              onTap: onIssues,
-            ),
-          if (onUsage case final onUsage?)
-            _FootRow(
-              key: const Key('sidebar usage'),
-              icon: LucideIcons.barChart3,
-              label: 'Usage',
-              onTap: onUsage,
-            ),
-          if (onWorkflows case final onWorkflows?)
-            _FootRow(
-              key: const Key('sidebar workflows'),
-              icon: LucideIcons.gitBranch,
-              label: 'Workflows',
-              onTap: onWorkflows,
-            ),
-          if ((workspace, onAutomations) case (
-            final workspace?,
-            final onAutomations?,
-          ))
-            ValueListenableBuilder(
-              valueListenable: workspace.automations,
-              builder: (context, automations, _) {
-                final attention = automations
-                    .where((automation) => automation.attention != null)
-                    .length;
-                return _FootRow(
-                  key: const Key('sidebar automations'),
-                  icon: LucideIcons.zap,
-                  label: 'Automations',
-                  onTap: onAutomations,
-                  trailing: attention == 0
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: WsMetrics.space1,
-                          children: [
-                            Icon(
-                              LucideIcons.triangleAlert,
-                              size: 12,
-                              color: ws.warning,
-                            ),
-                            Text(
-                              '$attention',
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsSmall,
-                                color: ws.warning,
-                              ),
-                            ),
-                          ],
-                        ),
-                );
-              },
-            ),
-          if (onHistory case final onHistory?)
-            _FootRow(
-              key: const Key('sidebar history'),
-              icon: LucideIcons.clock,
-              label: 'History',
-              onTap: onHistory,
-            ),
-          if (onSettings case final onSettings?)
-            _FootRow(
-              icon: LucideIcons.settings,
-              label: 'Settings',
-              onTap: onSettings,
-              trailing: Hint(Keymap.of(context).label(Command.settings)),
-            ),
-        ],
-      ),
+        ),
+      ],
+      [
+        if (onPullRequests case final onPullRequests?)
+          _FootRow(
+            key: const Key('sidebar pull requests'),
+            icon: LucideIcons.gitPullRequest,
+            label: 'Pull requests',
+            onTap: onPullRequests,
+          ),
+        if (onIssues case final onIssues?)
+          _FootRow(
+            key: const Key('sidebar issues'),
+            icon: LucideIcons.circleDot,
+            label: 'Issues',
+            onTap: onIssues,
+          ),
+        if (onUsage case final onUsage?)
+          _FootRow(
+            key: const Key('sidebar usage'),
+            icon: LucideIcons.barChart3,
+            label: 'Usage',
+            onTap: onUsage,
+          ),
+        if (onWorkflows case final onWorkflows?)
+          _FootRow(
+            key: const Key('sidebar workflows'),
+            icon: LucideIcons.gitBranch,
+            label: 'Workflows',
+            onTap: onWorkflows,
+          ),
+      ],
     );
   }
 }
@@ -450,14 +400,14 @@ class _FootRow extends StatelessWidget {
           shortcuts: activateKeys,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            customBorder: sideRowShape,
             child: Container(
               height: WsMetrics.rowSide,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const EdgeInsets.symmetric(horizontal: sideInset),
               child: Row(
                 children: [
-                  Icon(icon, size: 14, color: ws.textMuted),
-                  const SizedBox(width: WsMetrics.space3),
+                  Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
+                  const SizedBox(width: sideInset),
                   Expanded(
                     child: Text(label, style: TextStyle(color: ws.textMuted)),
                   ),
@@ -481,11 +431,10 @@ class _NewThreadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<bool>(
     key: const Key('new-thread'),
-    icon: LucideIcons.plus,
-    tooltip: 'New thread',
+    trigger: (open) => HeadingButton(tooltip: 'New thread', onPressed: open),
     entries: (choose) => [
       MenuRow(label: 'New thread', onTap: () => choose(false)),
-      MenuRow(label: 'New thread with Liquid AI', onTap: () => choose(true)),
+      MenuRow(label: 'New thread with Tide', onTap: () => choose(true)),
     ],
     onSelected: (builtIn) => builtIn ? onBuiltIn() : onNew(),
   );
@@ -555,6 +504,7 @@ class _ThreadListState extends State<_ThreadList> {
     listenable: Listenable.merge([
       widget.state.recent,
       widget.state.thread.sessionTitle,
+      widget.state.thread.sessionBuiltIn,
       widget.state.thread.status,
       widget.state.thread.request,
       widget.state.agents.list,
@@ -807,10 +757,10 @@ class _ShelfHeader extends StatelessWidget {
       shortcuts: activateKeys,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        customBorder: sideRowShape,
         child: Container(
           height: WsMetrics.rowSide,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const EdgeInsets.symmetric(horizontal: sideInset),
           child: Row(
             children: [
               Icon(
@@ -824,7 +774,7 @@ class _ShelfHeader extends StatelessWidget {
                 style: TextStyle(
                   color: ws.textMuted,
                   fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwMedium,
+                  fontWeight: WsMetrics.fwSemibold,
                 ),
               ),
               const Spacer(),
@@ -854,10 +804,10 @@ class _ShowMore extends StatelessWidget {
     shortcuts: activateKeys,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+      customBorder: sideRowShape,
       child: Container(
         height: WsMetrics.rowSide,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const EdgeInsets.symmetric(horizontal: sideInset),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
@@ -1150,9 +1100,13 @@ class _ThreadCard extends StatelessWidget {
     return updated == null ? '' : formatAgo(updated, now);
   }
 
+  static Widget _soft(bool tide, Widget child) =>
+      tide ? SoftStart(child: child) : child;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final tide = selected && state.thread.sessionBuiltIn.value;
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
@@ -1182,92 +1136,100 @@ class _ThreadCard extends StatelessWidget {
                 }
                 onShow?.call();
               },
-              borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+              customBorder: sideRowShape,
               child: Ink(
-                decoration: BoxDecoration(
-                  color: selected ? ws.hover : null,
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                decoration: ShapeDecoration(
+                  color: selected && !tide ? ws.hover : null,
+                  shape: sideRowShape,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    WsMetrics.space3,
-                    WsMetrics.space2,
-                    WsMetrics.space3,
-                    WsMetrics.space2,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              project,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ws.textFaint,
-                                fontSize: WsMetrics.fsSmall,
-                              ),
-                            ),
-                          ),
-                          Flexible(
-                            child: Stack(
-                              alignment: Alignment.centerRight,
-                              children: [
-                                Opacity(
-                                  opacity: shown ? 0 : 1,
-                                  child: _Ticking(
-                                    active:
-                                        _stateWord(state, listed) ==
-                                        _StateWord.working,
-                                    builder: (context) {
-                                      final (text, color) = _label(context);
-                                      return Text(
-                                        text,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontSize: WsMetrics.fsSmall,
-                                        ),
-                                      );
-                                    },
-                                  ),
+                child: _soft(
+                  tide,
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      sideInset,
+                      WsMetrics.space2,
+                      tide ? SoftStart.endPadding : sideInset,
+                      WsMetrics.space2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                project,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ws.textFaint,
+                                  fontSize: WsMetrics.fsSmall,
                                 ),
-                                menu,
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        thread.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Row(
-                        children: [
-                          MachineIcon(
-                            listed.machine ?? 'server',
-                            name: state.hostNameOf(listed.address),
-                          ),
-                          const SizedBox(width: WsMetrics.space2),
-                          Expanded(
-                            child: Text(
-                              state.hostNameOf(listed.address),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ws.textFaint,
-                                fontSize: WsMetrics.fsSmall,
-                                height: WsMetrics.lhSmall / WsMetrics.fsSmall,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            Flexible(
+                              child: Stack(
+                                alignment: Alignment.centerRight,
+                                children: [
+                                  Opacity(
+                                    opacity: shown ? 0 : 1,
+                                    child: _Ticking(
+                                      active:
+                                          _stateWord(state, listed) ==
+                                          _StateWord.working,
+                                      builder: (context) {
+                                        final (text, color) = _label(context);
+                                        return Text(
+                                          text,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: color,
+                                            fontSize: WsMetrics.fsSmall,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  menu,
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          thread.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tide
+                              ? const TextStyle(
+                                  fontWeight: WsMetrics.fwSemibold,
+                                )
+                              : null,
+                        ),
+                        Row(
+                          children: [
+                            MachineIcon(
+                              listed.machine ?? 'server',
+                              name: state.hostNameOf(listed.address),
+                            ),
+                            const SizedBox(width: WsMetrics.space2),
+                            Expanded(
+                              child: Text(
+                                state.hostNameOf(listed.address),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ws.textFaint,
+                                  fontSize: WsMetrics.fsSmall,
+                                  height: WsMetrics.lhSmall / WsMetrics.fsSmall,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1281,7 +1243,7 @@ class _ThreadCard extends StatelessWidget {
   TextSpan _hoverCard(BuildContext context, String project) {
     final ws = context.ws;
     final style = statisticsTipStyle(ws).copyWith(height: 1.4);
-    final faint = style.copyWith(color: ws.canvas.withValues(alpha: 0.72));
+    final faint = style.copyWith(color: ws.card.withValues(alpha: 0.72));
     return TextSpan(
       style: style,
       children: [

@@ -654,7 +654,7 @@ class _Choice extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: WsMetrics.space3,
@@ -662,7 +662,7 @@ class _Choice extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: on ? ws.accentSubtle : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -743,7 +743,7 @@ class _InkPickerState extends State<_InkPicker> {
             ),
           const SizedBox(height: WsMetrics.space3),
           SizedBox(
-            width: WsMetrics.rowMenu * 6,
+            width: WsMetrics.sizeButton * 6,
             child: TextField(
               key: const Key('custom hex'),
               controller: _hex,
@@ -823,8 +823,8 @@ class _Swatch extends StatelessWidget {
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: WsMetrics.rowMenu,
-          height: WsMetrics.rowMenu,
+          width: WsMetrics.sizeButton,
+          height: WsMetrics.sizeButton,
           child: Center(
             child: on
                 ? Container(

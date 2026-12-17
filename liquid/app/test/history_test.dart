@@ -128,7 +128,7 @@ void main() {
       await tap(tester, find.byKey(const Key('sidebar history')));
 
       expect(
-        inHistory(find.text('Liquid AI for you, approved by you · App')),
+        inHistory(find.text('Tide for you, approved by you · App')),
         findsOneWidget,
       );
     },

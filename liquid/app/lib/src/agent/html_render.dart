@@ -70,7 +70,7 @@ Map<String, Object> htmlRenderTheme(BuildContext context) {
   return {
     'appearance': dark ? 'dark' : 'light',
     'variables': {
-      '--background': cssHex(ws.canvas),
+      '--background': cssHex(ws.card),
       '--foreground': cssHex(ws.text),
       '--muted': cssHex(ws.subtle),
       '--muted-foreground': cssHex(ws.textMuted),
@@ -177,9 +177,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
                     children: [
                       Positioned.fill(
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            WsMetrics.radiusLg,
-                          ),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
                           child: widget.view(
                             HtmlRenderPage(
                               html: html,

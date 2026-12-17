@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'text_edit.dart';
 import 'page_views.dart';
+import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
 
 const codeLanguages = [
@@ -165,10 +166,6 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   StreamSubscription<BridgeChange>? _followed;
   StreamSubscription<String>? _settled;
 
-  bool _hovered = false;
-  bool _copied = false;
-  Timer? _copiedFor;
-
   final _picker = OverlayPortalController();
   final _search = TextEditingController();
   late final _searchFocus = FocusNode(
@@ -212,7 +209,6 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     widget.views.ready.removeListener(_redraw);
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
-    _copiedFor?.cancel();
     _text.dispose();
     _focus.dispose();
     _search.dispose();
@@ -400,14 +396,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     }
   }
 
-  void _copy() {
-    unawaited(Clipboard.setData(ClipboardData(text: _text.text)));
-    _copiedFor?.cancel();
-    setState(() => _copied = true);
-    _copiedFor = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => _copied = false);
-    });
-  }
+  void _copy() => unawaited(writeClipboard(_text.text));
 
   List<(String, String)> get _choices {
     final typed = _search.text.toLowerCase();
@@ -504,7 +493,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
                   vertical: WsMetrics.space2,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -523,80 +512,73 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     );
   }
 
-  Widget _button(Widget child, {required VoidCallback onTap, Key? key}) =>
-      MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          key: key,
-          onTap: onTap,
-          child: Container(
-            height: 24,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            alignment: Alignment.center,
-            child: child,
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
-    final shown = _hovered || _focus.hasFocus || _picker.isShowing;
-    final header = Opacity(
-      opacity: shown ? 1 : 0,
-      child: SizedBox(
-        height: 32,
-        child: Padding(
-          padding: const EdgeInsets.only(
-            left: WsMetrics.space2,
-            right: WsMetrics.space2,
-          ),
-          child: Row(
-            children: [
-              AnchoredMenu(
-                controller: _picker,
-                height: 360,
-                onTapOutside: (_) => _closePicker(),
-                menu: _pickerView,
-                child: _button(
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(languageLabel(_language), style: small),
-                      const SizedBox(width: WsMetrics.space1),
-                      Icon(
-                        LucideIcons.chevronDown,
-                        size: 12,
-                        color: ws.textMuted,
-                      ),
-                    ],
+    final header = Container(
+      height: _headerHeight,
+      padding: const EdgeInsetsDirectional.only(
+        start: WsMetrics.space4,
+        end: WsMetrics.space2,
+      ),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ws.border)),
+      ),
+      child: Row(
+        spacing: WsMetrics.space3,
+        children: [
+          Icon(LucideIcons.code, size: WsMetrics.iconMd, color: ws.textMuted),
+          AnchoredMenu(
+            controller: _picker,
+            height: 360,
+            onTapOutside: (_) => _closePicker(),
+            menu: _pickerView,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: const Key('code language'),
+                onTap: _openPicker,
+                child: Text(
+                  languageLabel(_language),
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsCompact,
+                    fontWeight: WsMetrics.fwSemibold,
+                    color: ws.text,
                   ),
-                  onTap: _openPicker,
                 ),
               ),
-              const Spacer(),
-              _button(
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _copied ? LucideIcons.check : LucideIcons.copy,
-                      size: 14,
-                      color: ws.textMuted,
-                    ),
-                    const SizedBox(width: WsMetrics.space2),
-                    Text(_copied ? 'Copied' : 'Copy', style: small),
-                  ],
-                ),
-                onTap: _copy,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              '· snippet, never runs',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: WsMetrics.fsCompact,
+                color: ws.textFaint,
+              ),
+            ),
+          ),
+          MenuButton<VoidCallback>(
+            key: const Key('code options'),
+            tooltip: 'More actions',
+            icon: LucideIcons.ellipsis,
+            end: true,
+            onSelected: (run) => run(),
+            entries: (choose) => [
+              MenuRow(
+                key: const Key('copy code'),
+                icon: LucideIcons.copy,
+                label: 'Copy',
+                onTap: () => choose(_copy),
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
-    final mono = monoStyle(context);
+    final mono = codeStyle(context);
     final code = _stored == null
         ? const LoadingRow()
         : ListenableBuilder(
@@ -610,7 +592,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
                 ).width;
                 return ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: codeLines * WsMetrics.lhMono,
+                    maxHeight: codeLines * WsMetrics.lhCode,
                   ),
                   child: SingleChildScrollView(
                     child: SingleChildScrollView(
@@ -641,35 +623,27 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
               },
             ),
           );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-        decoration: BoxDecoration(
-          color: ws.code,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusLg),
-          border: Border.all(
-            color: _focus.hasFocus ? ws.accent : Colors.transparent,
-            width: 1.5,
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: ws.recess,
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: Border.all(color: ws.border),
+        boxShadow: _focus.hasFocus ? focusRing(ws) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, WsMetrics.space4),
+            child: code,
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WsMetrics.space4,
-                0,
-                WsMetrics.space4,
-                WsMetrics.space3,
-              ),
-              child: code,
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 }
+
+const double _headerHeight = 34;

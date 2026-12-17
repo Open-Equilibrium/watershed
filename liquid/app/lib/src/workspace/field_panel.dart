@@ -126,8 +126,8 @@ class _FieldPanelState extends State<FieldPanel> {
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
-                color: ws.canvas,
-                borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
+                color: ws.card,
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
                 border: Border.all(
                   color: ws.focus,
                   width: WsMetrics.focusWidth,

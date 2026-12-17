@@ -73,7 +73,7 @@ void main() {
   Future<void> sendFirst(WidgetTester tester, String text) async {
     await tester.enterText(find.byKey(const Key('composer')), text);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Submit message'));
+    await tap(tester, find.byTooltip('Submit message'));
   }
 
   Future<void> openMenu(WidgetTester tester, String title) =>

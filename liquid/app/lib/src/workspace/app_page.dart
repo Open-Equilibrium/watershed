@@ -423,7 +423,7 @@ class _Source extends StatelessWidget {
                 ),
               ),
               Text(
-                'Liquid AI edits Apps in drafts',
+                'Tide edits Apps in drafts',
                 style: appType(
                   WsMetrics.fsCompact,
                   WsMetrics.lhCompact,
@@ -435,7 +435,7 @@ class _Source extends StatelessWidget {
         ),
         Expanded(
           child: Container(
-            color: ws.code,
+            color: ws.recess,
             padding: const EdgeInsets.all(WsMetrics.space4),
             child: SingleChildScrollView(
               child: SelectableText(
