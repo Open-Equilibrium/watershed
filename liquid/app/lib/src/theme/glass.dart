@@ -53,6 +53,7 @@ class Glass extends StatelessWidget {
       child: opaque
           ? child
           : Stack(
+              fit: StackFit.passthrough,
               children: [
                 child,
                 Positioned(

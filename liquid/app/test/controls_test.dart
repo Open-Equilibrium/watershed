@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
+import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -113,6 +114,30 @@ void main() {
     final button = find.byType(LiquidIconButton);
     expect(tester.getSize(button), const Size.square(28));
     expect(face(tester, button).shape, isA<CircleBorder>());
+  });
+
+  testWidgets('a floating panel is glass, neutral unless it is Tide\'s', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      const Scaffold(
+        body: Column(
+          children: [
+            FloatingPanel(width: 120, child: Text('Menu')),
+            FloatingPanel(rim: GlassRim.tide, child: Text('Tide')),
+          ],
+        ),
+      ),
+    );
+    GlassRim rimOf(String text) => tester
+        .widget<Glass>(
+          find.ancestor(of: find.text(text), matching: find.byType(Glass)),
+        )
+        .rim;
+    expect(rimOf('Menu'), GlassRim.neutral);
+    expect(rimOf('Tide'), GlassRim.tide);
+    expect(tester.getSize(find.byType(Glass).first).width, 120);
   });
 
   testWidgets(

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
+import 'theme/glass.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -658,32 +659,28 @@ class FloatingPanel extends StatelessWidget {
     this.width,
     this.constraints,
     this.padding,
-    this.clipBehavior = Clip.none,
+    this.rim = GlassRim.neutral,
     required this.child,
   });
 
   final double? width;
   final BoxConstraints? constraints;
   final EdgeInsetsGeometry? padding;
-  final Clip clipBehavior;
+  final GlassRim rim;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      width: width,
-      constraints: constraints,
-      padding: padding,
-      clipBehavior: clipBehavior,
-      decoration: BoxDecoration(
-        color: ws.surface,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        boxShadow: ws.shadow,
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: width,
+    constraints: constraints,
+    child: Glass(
+      rim: rim,
+      child: switch (padding) {
+        final padding? => Padding(padding: padding, child: child),
+        null => child,
+      },
+    ),
+  );
 }
 
 class LiquidIconButton extends StatelessWidget {

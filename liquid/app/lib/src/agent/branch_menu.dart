@@ -337,7 +337,6 @@ class _BranchPickerState extends State<_BranchPicker> {
           right: WsMetrics.space7,
           width: 360,
           child: FloatingPanel(
-            clipBehavior: Clip.antiAlias,
             child: Material(
               type: MaterialType.transparency,
               child: CallbackShortcuts(
