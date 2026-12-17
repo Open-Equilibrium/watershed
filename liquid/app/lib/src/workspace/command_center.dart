@@ -26,7 +26,6 @@ import 'workspace_state.dart';
 
 const _width = 560.0;
 const _top = 64.0;
-const _row = 36.0;
 const _shown = 8;
 const _prefixes = {'/', '>', '@'};
 const _query = TextStyle(
@@ -50,13 +49,13 @@ typedef _Item = ({
   Future<void> Function() run,
 });
 
-typedef PowerThread = ({
+typedef CommandThread = ({
   String title,
   String project,
   Future<void> Function() open,
 });
 
-List<PowerThread> _noThreads() => const [];
+List<CommandThread> _noThreads() => const [];
 
 typedef AskAgent = ({
   String name,
@@ -83,7 +82,7 @@ class CommandCenter extends StatefulWidget {
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
-  final List<PowerThread> Function() threads;
+  final List<CommandThread> Function() threads;
 
   @override
   State<CommandCenter> createState() => _CommandCenterState();
@@ -95,7 +94,6 @@ bool _searchable(String typed) =>
 class _CommandCenterState extends State<CommandCenter> {
   final _text = TextEditingController();
   final _focus = FocusNode(debugLabel: 'Command Center');
-  final _rows = <int, GlobalKey>{};
   final _before = FocusManager.instance.primaryFocus;
   var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
@@ -651,22 +649,16 @@ class _CommandCenterState extends State<CommandCenter> {
     await item.run();
   }
 
-  void _choose(int index) {
-    setState(() => _chosen = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _rows[index]?.currentContext;
-      if (mounted && row != null) Scrollable.ensureVisible(row);
-    });
-  }
-
-  KeyEventResult _key(KeyEvent event, List<_Item> items) => Picker(
-    count: items.length,
-    chosen: _chosen,
-    onChoose: _choose,
-    onTake: (index) => unawaited(_run(items[index])),
-    field: _text,
-    onEscape: _close,
-  ).key(event);
+  Picker _picker(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
+      Picker(
+        count: items.length,
+        chosen: _chosen,
+        onChoose: (index) => setState(() => _chosen = index),
+        onTake: (index) => unawaited(_run(items[index])),
+        before: before,
+        field: _text,
+        onEscape: _close,
+      );
 
   Widget _icon(Object icon, Color color) => switch (icon) {
     final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),
@@ -677,90 +669,6 @@ class _CommandCenterState extends State<CommandCenter> {
       ),
     ),
   };
-
-  Widget _item(BuildContext context, int index, _Item item, bool chosen) {
-    final ws = context.ws;
-    return MouseRegion(
-      key: _rows.putIfAbsent(index, GlobalKey.new),
-      onEnter: (_) {
-        if (_chosen != index) setState(() => _chosen = index);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => unawaited(_run(item)),
-        child: Container(
-          height: _row,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3 + 1),
-          decoration: BoxDecoration(
-            color: chosen ? ws.glassHighlight : null,
-            border: Border.all(
-              color: chosen ? ws.glassHighlightRim : const Color(0x00000000),
-            ),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
-          child: Row(
-            spacing: WsMetrics.space3 + 2,
-            children: [
-              _icon(item.icon, ws.text),
-              Expanded(
-                child: Row(
-                  spacing: WsMetrics.space2,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.text,
-                        ),
-                      ),
-                    ),
-                    if (item.detail case final detail?)
-                      Flexible(
-                        child: Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.text,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (item.keys case final keys?)
-                Text(
-                  keys,
-                  style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _heading(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      WsMetrics.space3 + 2,
-      WsMetrics.space3,
-      WsMetrics.space3 + 2,
-      WsMetrics.space1,
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        height: 16 / WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwSemibold,
-        color: context.ws.text,
-      ),
-    ),
-  );
 
   Widget _placeholder(BuildContext context) {
     final ws = context.ws;
@@ -797,17 +705,17 @@ class _CommandCenterState extends State<CommandCenter> {
     final ws = context.ws;
     final items = _items();
     final typed = _text.text;
-    final chosen = items.isEmpty ? -1 : _chosen.clamp(0, items.length - 1);
-    final rows = <Widget>[];
+    final loading = _searchable(typed) && _hits.$1 != typed;
+    final before = <int, MenuEntry>{};
     String? group;
     for (final (index, item) in items.indexed) {
       if (item.group != group) {
         group = item.group;
-        rows.add(_heading(context, item.group));
+        before[index] = MenuHeading(item.group);
       }
-      rows.add(_item(context, index, item, index == chosen));
     }
-    if (_searchable(typed) && _hits.$1 != typed) rows.add(const LoadingRow());
+    if (loading) before[items.length] = const MenuWidget(LoadingRow());
+    final choices = _picker(items, before: before);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
       child: Stack(
@@ -823,11 +731,10 @@ class _CommandCenterState extends State<CommandCenter> {
             child: Padding(
               padding: const EdgeInsets.only(top: _top),
               child: Focus(
-                onKeyEvent: (_, event) => _key(event, items),
+                onKeyEvent: (_, event) => _picker(items).key(event),
                 child: FloatingPanel(
                   key: const Key('command center'),
                   width: _width,
-                  padding: const EdgeInsets.all(WsMetrics.space2),
                   constraints: const BoxConstraints(maxHeight: 520),
                   child: Material(
                     type: MaterialType.transparency,
@@ -857,15 +764,26 @@ class _CommandCenterState extends State<CommandCenter> {
                             ),
                           ),
                         ),
-                        if (rows.isNotEmpty)
+                        if (items.isNotEmpty || loading)
                           Flexible(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: rows,
-                              ),
-                            ),
+                            child: choices.menu((index, take) {
+                              final item = items[index];
+                              return MenuRow(
+                                leading: _icon(item.icon, ws.textMuted),
+                                label: item.label,
+                                detail: item.detail,
+                                trailing: item.keys == null
+                                    ? null
+                                    : Text(
+                                        item.keys!,
+                                        style: TextStyle(
+                                          fontSize: WsMetrics.fsCompact,
+                                          color: ws.textFaint,
+                                        ),
+                                      ),
+                                onTap: take,
+                              );
+                            }),
                           ),
                       ],
                     ),
