@@ -4,20 +4,13 @@
 <style>
 .toolbar{justify-content:flex-end;flex-wrap:nowrap}
 .page{max-width:1040px}
-p.sub,.qs,.cap2{max-width:900px}
 .maps td:first-child{color:var(--ws-text-muted)}
 h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
-.cap2{font-size:13px;color:var(--ws-text-muted);margin:10px 0 0;line-height:1.5}
 .lb2{font-size:12.5px;line-height:18px;color:var(--ws-text-muted);font-weight:600;margin:0 0 6px}
 .lb2 span{font-weight:400;color:var(--ws-text-faint)}
 .stage+.stage{margin-top:12px}
 .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
-.bd{fill:currentColor;fill-opacity:var(--icon-fill,.16);stroke:none}
-.bdo{fill:currentColor;fill-opacity:var(--icon-solid,0);stroke:none}.kn{stroke:var(--icon-knock,currentColor)}.kf{fill:var(--icon-knock,currentColor);stroke:none}
-.i14{width:14px;height:14px}.i12{width:12px;height:12px}
-.orb{width:var(--s,16px);height:var(--s,16px);border-radius:50%;flex:none;display:inline-grid;place-items:center;background:radial-gradient(circle at 34% 30%,#7dd3fc,#3d7bff 55%,#1e1b6b)}
-.orb svg{width:66%;height:66%;overflow:visible}.orb path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}.orb path.f{opacity:.45}
-/* a window, cropped on the right at 640 px */
+.i14{width:14px;height:14px}/* a window, cropped on the right at 640 px */
 .lw{--knock:var(--ws-chrome);position:relative;width:640px;height:var(--h,640px);border-radius:14px 0 0 14px;overflow:hidden;background:var(--ws-chrome);display:grid;grid-template-columns:68px 228px 1fr;grid-template-rows:44px 1fr;color:var(--ws-text-muted);font:14px/20px var(--ws-font-ui);white-space:nowrap;-webkit-font-smoothing:antialiased}
 .lights{position:absolute;left:18px;top:16px;display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--ws-hover)}
 .lw .cc{position:absolute;left:76px;top:8px;z-index:3;width:178px;height:28px;box-sizing:border-box;display:flex;align-items:center;padding:0 9px 0 10px;border-radius:var(--ws-radius);background:var(--ws-field);color:var(--ws-text-muted);font-size:13px}
@@ -42,62 +35,17 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 .rw .n{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}
 .rw.on{isolation:isolate;margin-right:0;color:var(--ws-text);font-weight:600;padding-right:16px;border-radius:0;background:linear-gradient(to right,transparent 0,var(--ws-card) 55%,var(--ws-card) calc(100% - 75px),transparent 0)}
 .neck{z-index:-1;position:absolute;right:-8px;top:-14px;fill:var(--ws-card);pointer-events:none}
-/* T3's thread card: project and state word, title, agent host */
-.tc{position:relative;flex:none;height:64px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding:0 10px;margin-right:12px;border-radius:var(--ws-radius);font-size:12px;line-height:16px;color:var(--ws-text-faint)}
-.tc .l1,.tc .l3{display:flex;align-items:center;gap:6px;min-width:0}
-.tc .l1 .sw2{margin-left:auto;flex:none}
-.tc .l2{display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;color:var(--ws-text);margin:1px 0}
-.tc .l2 .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tc .l3 .h{flex:none}
-.tc .l3 .b{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tc.on{isolation:isolate;margin-right:0;padding-right:16px;border-radius:0;background:linear-gradient(to right,transparent 0,var(--ws-card) 55%,var(--ws-card) calc(100% - 75px),transparent 0)}
-.tc.on .l2{font-weight:600}
-.tc.hv{background:var(--ws-hover)}
-.pb{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:400}
-.pb.open{color:var(--ws-success)}.pb.draft{color:var(--ws-text-faint)}
-.br{font-family:var(--ws-font-mono);font-size:11.5px}
-.wn{color:var(--ws-warning)}.ac{color:var(--ws-accent)}.ok{color:var(--ws-success)}
+.wn{color:var(--ws-warning)}.ok{color:var(--ws-success)}
 .ft{margin-top:auto;padding-top:6px;display:flex;flex-direction:column}
 .ft .rw{height:30px}
 .av{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;flex:none;background:var(--ws-person);color:var(--ws-card)}
-.av.ag{border-radius:var(--ws-radius);background:var(--ws-hover);color:var(--ws-text)}
 .mc{position:relative;grid-column:3;grid-row:2;margin:0 0 8px 8px;background:var(--ws-card);border-radius:var(--ws-radius) 0 0 var(--ws-radius);overflow:hidden;color:var(--ws-text)}
-.mh{height:44px;display:flex;align-items:center;gap:4px;padding:0 12px 0 24px;font-size:13px;color:var(--ws-text-muted)}
-.mh b{color:var(--ws-text);font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.mh .end{margin-left:auto;display:flex;gap:4px}
 .bt{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:999px;color:var(--ws-text-muted);font-size:13px;font-weight:500;flex:none}
 .bt.ic{width:28px;padding:0;justify-content:center}
 .bt.on{background:var(--ws-hover-card);color:var(--ws-text)}
-.msgs{padding:8px 24px;display:flex;flex-direction:column;gap:12px;white-space:normal;font-size:14px;line-height:22px}
 .you{align-self:flex-end;max-width:80%;background:var(--ws-subtle);border-radius:var(--ws-radius);padding:8px 12px}
-.glass{position:absolute;z-index:4;border-radius:var(--ws-radius);padding:6px;background:var(--ws-glass);-webkit-backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));box-shadow:inset 0 0 0 1px var(--ws-glass-rim),inset 0 1px 0 var(--ws-glass-spec),var(--ws-shadow);font-size:13px;color:var(--ws-text);white-space:nowrap}
-.glass .lb{font-size:12px;font-weight:600;color:var(--ws-text-muted);padding:6px 8px 2px}
-.glass .it{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:var(--ws-radius)}
-.glass .it.hl{background:var(--ws-hover)}
-.glass .it .r{margin-left:auto;padding-left:12px;color:var(--ws-text-faint);font-size:12px}
-.glass hr{border:0;height:1px;background:var(--ws-glass-rim);margin:4px 2px}
-.glass .q{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px;font-size:15px;border-bottom:1px solid var(--ws-glass-rim);margin:-2px -6px 4px;padding-inline:14px}
-.glass .q .ph{color:var(--ws-text-faint)}
-.tip{padding:10px 12px;font-size:12.5px;line-height:18px;white-space:nowrap}
-.tip b{font-weight:600}.tip div{color:var(--ws-text-muted)}
-/* right crop: the Chat's right part, the thread details card and the right panel */
-.rc{position:relative;width:640px;height:var(--h,560px);border-radius:0 14px 14px 0;background:var(--ws-chrome);display:grid;grid-template-columns:1fr var(--pw,296px);grid-template-rows:44px 1fr;color:var(--ws-text);font:14px/20px var(--ws-font-ui);white-space:nowrap;-webkit-font-smoothing:antialiased;overflow:hidden}
-.rc .mc{grid-column:1;grid-row:2;margin:0 8px 8px 0;border-radius:0 var(--ws-radius) var(--ws-radius) 0}
-.rc .mh{padding-left:12px}
-.tabs{grid-column:2;grid-row:1;display:flex;align-items:flex-end;gap:0;padding:0 8px 0 0}
-.tabs .tb{height:34px;display:flex;align-items:center;gap:5px;padding:0 7px;border-radius:var(--ws-radius) var(--ws-radius) 0 0;color:var(--ws-text-muted);font-size:13px}
-.tabs .tb.on{background:var(--ws-card);color:var(--ws-text);font-weight:600}
-.pp{grid-column:2;grid-row:2;margin:0 8px 8px 0;background:var(--ws-card);border-radius:0 var(--ws-radius) var(--ws-radius) var(--ws-radius);padding:14px 16px;white-space:normal;font-size:13px;line-height:20px;overflow:hidden}
-.dc{position:absolute;right:12px;top:4px;width:256px;box-sizing:border-box;background:var(--ws-card);border-radius:var(--ws-radius);box-shadow:0 0 0 1px var(--ws-border),var(--ws-shadow);padding:6px 14px 10px;font-size:13px;line-height:20px;z-index:2}
-.dc h4{margin:10px 0 2px;font-size:12px;line-height:18px;font-weight:600;color:var(--ws-text-muted)}
-.kv{display:flex;align-items:center;gap:8px;min-height:24px}
-.kv>span:first-child{color:var(--ws-text-faint);flex:none}
-.kv .v{margin-left:auto;display:flex;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:var(--ws-radius);box-shadow:inset 0 0 0 1px var(--ws-border-strong);color:var(--ws-text);font-size:13px;font-weight:500;flex:none;white-space:nowrap}
-.btn.pri{background:var(--ws-accent);color:var(--ws-on-accent);box-shadow:none}
-.btns{display:flex;gap:6px;flex-wrap:wrap}
-.file{display:flex;align-items:center;gap:8px;height:26px;color:var(--ws-text-muted)}
-/* a card on its own: Inbox, start page, Source page */
+.btns{display:flex;gap:6px;flex-wrap:wrap}/* a card on its own: Inbox and Source page */
 .pg{position:relative;width:640px;height:var(--h,auto);box-sizing:border-box;border-radius:14px;background:var(--ws-card);color:var(--ws-text);font:14px/20px var(--ws-font-ui);-webkit-font-smoothing:antialiased;overflow:hidden}
 .pg .hd{display:flex;align-items:baseline;gap:10px;padding:16px 24px 10px;border-bottom:1px solid var(--ws-border)}
 .pg .hd b{font-size:16px}.pg .hd span{font-size:13px;color:var(--ws-text-muted)}
@@ -109,17 +57,6 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 .item .tx .w{font-size:12.5px;color:var(--ws-text-muted)}
 .item .btns{flex-wrap:nowrap;margin-top:0}
 .start{height:var(--h);background:var(--ws-card)}
-.start .q1{position:absolute;left:0;right:0;top:92px;text-align:center;font-size:20px;line-height:28px;font-weight:600}
-.start .pj{position:absolute;left:50%;top:132px;transform:translateX(-50%)}
-.comp{position:absolute;left:32px;right:32px;bottom:60px;height:96px;padding:12px 14px;box-sizing:border-box;border-radius:var(--ws-radius);background:var(--ws-glass);-webkit-backdrop-filter:blur(var(--ws-glass-blur));backdrop-filter:blur(var(--ws-glass-blur));box-shadow:inset 0 0 0 1px var(--ws-glass-rim),inset 0 1px 0 var(--ws-glass-spec),var(--ws-shadow);font-size:14px;color:var(--ws-text-faint)}
-.comp .row{position:absolute;left:10px;right:10px;bottom:8px;display:flex;align-items:center;gap:6px}
-.comp .send{margin-left:auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ws-text);color:var(--ws-card)}
-.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--ws-radius);box-shadow:inset 0 0 0 1px var(--ws-border-strong);color:var(--ws-text);font-size:13px}
-.strip{position:absolute;left:32px;right:32px;bottom:20px;display:flex;gap:2px}
-.strip .bt{padding:0 8px}
-.strip .bt.on{background:var(--ws-hover-card);color:var(--ws-text)}
-.ccbg{position:relative;width:640px;height:var(--h,360px);border-radius:14px;background:var(--ws-card);overflow:hidden;font:14px/20px var(--ws-font-ui)}
-.ccbg .glass{left:20px;right:20px;top:20px}
 .src .crumb{display:flex;align-items:center;gap:4px;height:44px;padding:0 24px;font-size:13px;color:var(--ws-text-muted)}
 .src .crumb b{color:var(--ws-text);font-weight:500}
 .src h1{margin:6px 40px 0;font:var(--ws-fw-bold) 30px/36px var(--ws-font-heading)}
@@ -132,10 +69,9 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 .tbl td{padding:7px 8px;border-bottom:1px solid var(--ws-border);white-space:nowrap}
 .tbl td.num{font-variant-numeric:tabular-nums;color:var(--ws-text-muted)}
 .later{display:inline-block;font-size:12px;font-weight:600;color:var(--ws-text-muted);background:var(--ws-subtle);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
-.decided li{margin:0 0 6px}
-</style></head>
+.decided li{margin:0 0 6px}</style></head>
 <body class="theme-light chrome">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="inbox" viewBox="0 0 24 24"><path class="bd" d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path class="kn" d="M4 13.5h3.6c.6 0 1 .4 1.3.9a3.4 3.4 0 0 0 6.2 0c.3-.5.7-.9 1.3-.9H20"/></symbol><symbol id="page" viewBox="0 0 24 24"><path class="bd" d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="kn" d="M13.5 3.8V7.6c0 .8.6 1.4 1.4 1.4h3.7M8.6 13h6.6M8.6 16.4h4.2"/></symbol><symbol id="chats" viewBox="0 0 24 24"><path class="bd" d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path class="kn" d="M8.8 11h.01M12 11h.01M15.2 11h.01" stroke-width="2.3"/></symbol><symbol id="settings" viewBox="0 0 24 24"><path class="bdo" d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><path d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><circle class="bd kf" cx="12" cy="12" r="3.3"/><circle cx="12" cy="12" r="3.3"/></symbol><symbol id="capabilities" viewBox="0 0 24 24"><path class="bd" d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path class="bd" d="M10.6 9.3H14v10.5a1.7 1.7 0 0 1-3.4 0Z"/><path d="M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.8v12.4M5.8 12h12.4"/></symbol><symbol id="chevd" viewBox="0 0 24 24"><path d="M7.5 10c1.9 2 3.2 3.4 4.5 3.4S14.6 12 16.5 10"/></symbol><symbol id="chevr" viewBox="0 0 24 24"><path d="M10 7.5c2 1.9 3.4 3.2 3.4 4.5S12 14.6 10 16.5"/></symbol><symbol id="more" viewBox="0 0 24 24"><path d="M6.5 12h.01M12 12h.01M17.5 12h.01" stroke-width="2.6"/></symbol><symbol id="sidebar" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3.2"/><rect x="4" y="5" width="16" height="14" rx="3.2"/><path d="M10 5.5v13"/></symbol><symbol id="code" viewBox="0 0 24 24"><path d="M8.6 7c-2.1 2-3.6 3.6-3.6 5s1.5 3 3.6 5M15.4 7c2.1 2 3.6 3.6 3.6 5s-1.5 3-3.6 5"/><path d="M13.3 5.8 10.7 18.2"/></symbol><symbol id="send" viewBox="0 0 24 24"><path d="M12 18.5V6.2M7 10.6c2-1.9 3.4-4.4 5-4.4s3 2.5 5 4.4"/></symbol><symbol id="attach" viewBox="0 0 24 24"><path d="M17.8 11.6 12 17.4a4.1 4.1 0 0 1-5.8-5.8l6.4-6.4a2.8 2.8 0 0 1 4 4l-6.3 6.3a1.4 1.4 0 0 1-2-2l5.6-5.6"/></symbol><symbol id="keep" viewBox="0 0 24 24"><path d="M5.5 12.6c1.5 1.1 2.7 2.4 3.8 4 2.3-4.4 5.2-7.6 9.2-10.2"/></symbol><symbol id="history" viewBox="0 0 24 24"><path class="bd" d="M12 4.5a7.5 7.5 0 1 1-7.1 9.9"/><path d="M4.6 9.2A7.5 7.5 0 1 1 4.9 14.4"/><path d="M4.4 5.6c0 1.4.1 2.5.2 3.6 1.1.1 2.2.1 3.6.1"/><path d="M12 8.2V12c1 .8 2 1.4 3 2"/></symbol><symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="5.8" r="2.1"/><circle cx="7" cy="18.2" r="2.1"/><circle cx="17" cy="7.8" r="2.1"/><path d="M7 7.9v8.2M17 9.9c0 3.6-3.2 4.3-6.2 5-1.8.4-3.3 1-3.8 1.4"/></symbol><symbol id="pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 15.9V10c0-2-1-3.4-3.2-3.4H11"/><path d="M13 4.4c-.9.9-1.9 1.6-1.9 2.2s1 1.3 1.9 2.2"/></symbol><symbol id="issue" viewBox="0 0 24 24"><circle class="bd" cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="7.5"/><circle class="kf" cx="12" cy="12" r="1.7"/></symbol><symbol id="term" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="5" width="17" height="14" rx="3"/><rect x="3.5" y="5" width="17" height="14" rx="3"/><path class="kn" d="M7.5 10c1 .8 2 1.5 2 2s-1 1.2-2 2M12 14.5h4"/></symbol><symbol id="diff" viewBox="0 0 24 24"><path d="M8 4.5v7M4.5 8h7M12.5 17.5h7"/><path d="M17.5 4.5 7 19.5" opacity=".45"/></symbol><symbol id="files" viewBox="0 0 24 24"><path class="bd" d="M3.5 7.2c0-1.2.9-2.2 2.2-2.2h3.4l2 2h7.2c1.2 0 2.2 1 2.2 2.2v7.6c0 1.2-1 2.2-2.2 2.2H5.7c-1.3 0-2.2-1-2.2-2.2Z"/><path d="M3.5 7.2c0-1.2.9-2.2 2.2-2.2h3.4l2 2h7.2c1.2 0 2.2 1 2.2 2.2v7.6c0 1.2-1 2.2-2.2 2.2H5.7c-1.3 0-2.2-1-2.2-2.2Z"/></symbol><symbol id="server" viewBox="0 0 24 24"><rect class="bd" x="4" y="4.5" width="16" height="6.5" rx="2.2"/><rect x="4" y="4.5" width="16" height="6.5" rx="2.2"/><rect class="bd" x="4" y="13" width="16" height="6.5" rx="2.2"/><rect x="4" y="13" width="16" height="6.5" rx="2.2"/><path class="kn" d="M7.5 7.75h.01M7.5 16.25h.01" stroke-width="2.3"/></symbol><symbol id="repo" viewBox="0 0 24 24"><path class="bd" d="M6 6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6c-.9 0-1.6.7-1.6 1.6Z"/><path d="M6 19.1V6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6A1.6 1.6 0 0 0 6 19.1c0 .9.7 1.6 1.6 1.6h9.9"/></symbol><symbol id="workflow" viewBox="0 0 24 24"><rect class="bd" x="3.5" y="4" width="6" height="5" rx="1.6"/><rect x="3.5" y="4" width="6" height="5" rx="1.6"/><rect x="14.5" y="10" width="6" height="5" rx="1.6"/><rect x="3.5" y="15" width="6" height="5" rx="1.6"/><path d="M9.5 6.5c3 0 2.5 6 5 6M9.5 17.5c3 0 2.5-5 5-5"/></symbol><symbol id="usage" viewBox="0 0 24 24"><path d="M5 19.5h14M7.5 16v-4M12 16V7M16.5 16v-6"/></symbol><symbol id="zap" viewBox="0 0 24 24"><path class="bd" d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/><path d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/></symbol><symbol id="sliders" viewBox="0 0 24 24"><path d="M5 7h8M17 7h2M5 17h2M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="laptop" viewBox="0 0 24 24"><rect class="bd" x="5" y="5.5" width="14" height="10" rx="2"/><rect x="5" y="5.5" width="14" height="10" rx="2"/><path d="M3 18.5h18"/></symbol><symbol id="prdraft" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8"/><path d="M17.5 7v.01M17.5 11v.01" stroke-width="2.3"/></symbol><symbol id="table" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3"/><rect x="4" y="5" width="16" height="14" rx="3"/><path class="kn" d="M4.5 10h15M10 10v8.5"/></symbol><symbol id="globe" viewBox="0 0 24 24"><circle class="bd" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="8"/><path d="M4.5 12h15M12 4c2.2 2.3 3.2 5 3.2 8s-1 5.7-3.2 8c-2.2-2.3-3.2-5-3.2-8s1-5.7 3.2-8Z"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol><symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5 19.5 19.5"/></symbol><symbol id="commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M3.5 12h5.3M15.2 12h5.3"/></symbol><symbol id="push" viewBox="0 0 24 24"><path d="M12 18.5V7M7.5 11c1.8-1.7 3-4 4.5-4s2.7 2.3 4.5 4M6 4.5h12"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="inbox" viewBox="0 0 24 24"><path class="bd" d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path d="M4 13.5 6.3 6.8A2.6 2.6 0 0 1 8.8 5h6.4a2.6 2.6 0 0 1 2.5 1.8L20 13.5V17a2.6 2.6 0 0 1-2.6 2.5H6.6A2.6 2.6 0 0 1 4 17Z"/><path class="kn" d="M4 13.5h3.6c.6 0 1 .4 1.3.9a3.4 3.4 0 0 0 6.2 0c.3-.5.7-.9 1.3-.9H20"/></symbol><symbol id="page" viewBox="0 0 24 24"><path class="bd" d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="kn" d="M13.5 3.8V7.6c0 .8.6 1.4 1.4 1.4h3.7M8.6 13h6.6M8.6 16.4h4.2"/></symbol><symbol id="chats" viewBox="0 0 24 24"><path class="bd" d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path class="kn" d="M8.8 11h.01M12 11h.01M15.2 11h.01" stroke-width="2.3"/></symbol><symbol id="settings" viewBox="0 0 24 24"><path class="bdo" d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><path d="M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.4 5L16 5.7L17.4 4.9Q18.2 4.4 18.9 5.1L19.9 6.1Q20.6 6.8 20.1 7.6L19.3 9L20 10.6L21.5 11Q22.5 11 22.5 12V14Q22.5 15 21.5 15L20 15.4L19.3 17L20.1 18.4Q20.6 19.2 19.9 19.9L18.9 20.9Q18.2 21.6 17.4 21.1L16 20.3L14.4 21L14 22.5Q14 23.5 13 23.5H11Q10 23.5 10 22.5L9.6 21L8 20.3L6.6 21.1Q5.8 21.6 5.1 20.9L4.1 19.9Q3.4 19.2 3.9 18.4L4.7 17L4 15.4L2.5 15Q1.5 15 1.5 14V12Q1.5 11 2.5 11L4 10.6L4.7 9L3.9 7.6Q3.4 6.8 4.1 6.1L5.1 5.1Q5.8 4.4 6.6 4.9L8 5.7L9.6 5Z" transform="translate(1.2 .3) scale(.9)"/><circle class="bd kf" cx="12" cy="12" r="3.3"/><circle cx="12" cy="12" r="3.3"/></symbol><symbol id="capabilities" viewBox="0 0 24 24"><path class="bd" d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path class="bd" d="M10.6 9.3H14v10.5a1.7 1.7 0 0 1-3.4 0Z"/><path d="M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.8v12.4M5.8 12h12.4"/></symbol><symbol id="chevd" viewBox="0 0 24 24"><path d="M7.5 10c1.9 2 3.2 3.4 4.5 3.4S14.6 12 16.5 10"/></symbol><symbol id="chevr" viewBox="0 0 24 24"><path d="M10 7.5c2 1.9 3.4 3.2 3.4 4.5S12 14.6 10 16.5"/></symbol><symbol id="sidebar" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3.2"/><rect x="4" y="5" width="16" height="14" rx="3.2"/><path d="M10 5.5v13"/></symbol><symbol id="history" viewBox="0 0 24 24"><path class="bd" d="M12 4.5a7.5 7.5 0 1 1-7.1 9.9"/><path d="M4.6 9.2A7.5 7.5 0 1 1 4.9 14.4"/><path d="M4.4 5.6c0 1.4.1 2.5.2 3.6 1.1.1 2.2.1 3.6.1"/><path d="M12 8.2V12c1 .8 2 1.4 3 2"/></symbol><symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="5.8" r="2.1"/><circle cx="7" cy="18.2" r="2.1"/><circle cx="17" cy="7.8" r="2.1"/><path d="M7 7.9v8.2M17 9.9c0 3.6-3.2 4.3-6.2 5-1.8.4-3.3 1-3.8 1.4"/></symbol><symbol id="pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 15.9V10c0-2-1-3.4-3.2-3.4H11"/><path d="M13 4.4c-.9.9-1.9 1.6-1.9 2.2s1 1.3 1.9 2.2"/></symbol><symbol id="issue" viewBox="0 0 24 24"><circle class="bd" cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="7.5"/><circle class="kf" cx="12" cy="12" r="1.7"/></symbol><symbol id="repo" viewBox="0 0 24 24"><path class="bd" d="M6 6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6c-.9 0-1.6.7-1.6 1.6Z"/><path d="M6 19.1V6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6A1.6 1.6 0 0 0 6 19.1c0 .9.7 1.6 1.6 1.6h9.9"/></symbol><symbol id="usage" viewBox="0 0 24 24"><path d="M5 19.5h14M7.5 16v-4M12 16V7M16.5 16v-6"/></symbol><symbol id="zap" viewBox="0 0 24 24"><path class="bd" d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/><path d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/></symbol><symbol id="table" viewBox="0 0 24 24"><rect class="bd" x="4" y="5" width="16" height="14" rx="3"/><rect x="4" y="5" width="16" height="14" rx="3"/><path class="kn" d="M4.5 10h15M10 10v8.5"/></symbol></svg>
 <div class="page">
   <div class="toolbar">
     <div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
@@ -144,74 +80,36 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 
   <section>
     <h1>Liquid: Git where it applies</h1>
-    <p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: T3 Code's thread list stays as it is (ADR-0350), and everything that needs Git shows only on threads whose folder is a Git repository. A thread shows its branch and open pull request; review requests and issues assigned to the person arrive in the Inbox; a thread starts from an issue on the start page. Until GitHub repositories become Workspace Sources, the sidebar's Pull requests, Issues and Workflows rows stay, shown only while a Git project exists, and ⌘K reaches them too. Drawn at real size (rail 68 px, sidebar 228 px; each window cropped at 640 px) in the approved <a href="liquid-look.html">Liquid look</a>; Git glyphs are drafts in the Tumbled style. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
+    <p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: review requests and issues assigned to the person arrive in the Inbox, and until GitHub repositories become Workspace Sources, the sidebar's Pull requests, Issues and Workflows rows stay, shown only while a Git project exists. Sections 1 and 2 are built; their rules live in the <a href="../guidelines.md#patterns">design guidelines</a>. Drawn at real size (rail 68 px, sidebar 228 px; each window cropped at 640 px) in the approved <a href="liquid-look.html">Liquid look</a>; Git glyphs are drafts in the Tumbled style. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
   </section>
 
   <section>
     <h3 class="sec">The rule, element by element</h3>
-    <p class="sub">A <b>Git thread</b> is a thread whose folder T3 reports as a Git repository. A <b>Git project</b> is such a folder among the projects of the agent hosts Liquid knows.</p>
+    <p class="sub">“Git thread” and “Git project” are defined in the <a href="../../../GLOSSARY.md">glossary</a>.</p>
     <div class="wrapx"><table class="maps">
       <tr><th>Element</th><th>Where</th><th>Shown when</th></tr>
-      <tr><td>Branch and open pull request</td><td>Thread card, its hover card</td><td>Git thread</td></tr>
-      <tr><td>Worktree line, Branch and pull request, Git actions, Repositories, Changes</td><td>Thread details card</td><td>Git thread</td></tr>
-      <tr><td>Diff and Pull request tabs</td><td>Right panel</td><td>Git thread</td></tr>
-      <tr><td>Copy › Branch, “Delete the worktree too?”</td><td>Thread menu</td><td>Git thread with a branch or worktree (as today)</td></tr>
-      <tr><td>Current checkout / New worktree, Select ref, From issue</td><td>Start page</td><td>The chosen project is a Git project; From issue also needs its issue tracker</td></tr>
       <tr><td>Review requested, Assigned to you</td><td>Inbox</td><td>A Git project's remote names the person</td></tr>
       <tr><td>Pull requests, Issues, Workflows rows and their ⌘K actions</td><td>Sidebar foot, Command Center</td><td>A Git project exists (interim, until GitHub Sources)</td></tr>
-      <tr><td>Browser, Terminal, Files tabs; Environment, Open in editor, Project scripts, Servers, Agent, Automations, Statistics; Usage, Automations, History rows</td><td>Everywhere</td><td>Always: they do not need Git</td></tr>
     </table></div>
   </section>
 
   <section>
-    <h2>1 · A planner without Git: nothing Git anywhere</h2>
-    <p class="sub">No Git project on any agent host. The sidebar foot has Usage, Automations and History only; cards show project, state word, title and agent host; the header reads Project › Thread as always.</p>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Sidebar and Chat <span>· cropped at 640 px</span></div><div id="f-plan"></div></div></div></div>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Thread details card (⌘⇧B) and right panel <span>· the same window's right edge</span></div><div id="f-plan-r"></div></div></div></div>
-    <p class="cap2">The details card has no worktree line and no Branch and pull request, Git actions, Repositories or Changes blocks; the right panel has Browser, Terminal and Files, without Diff and Pull request. Initialize Git, which the Repositories block offered, is in the header's thread menu and in ⌘K.</p>
-  </section>
-
-  <section>
-    <h2>2 · A developer: T3's list, Git on the cards</h2>
-    <p class="sub">The same one list in T3's order; a Git thread's card adds its branch after the agent host and its open pull request after the title. The foot gains Pull requests, Issues and Workflows in T3's utility-menu order while a Git project exists.</p>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Sidebar, hover card on “Add CSV export” <span>· cropped at 640 px</span></div><div id="f-dev"></div></div></div></div>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Thread details card and the Pull request tab <span>· “Fix login timeout”</span></div><div id="f-dev-r"></div></div></div></div>
-    <p class="cap2">Badge: the pull request glyph and number, success colour while open, the draft glyph and faint text for a draft; merged and closed pull requests show no badge, the hover card names them. A thread that becomes a Git thread mid-turn (the agent runs <code>git init</code>) gains its Git elements as soon as T3 reports it: the branch joins the existing bottom line and the new tabs follow Files, so nothing already shown moves.</p>
-  </section>
-
-  <section>
-    <h2>3 · Inbox: a review request and an assigned issue</h2>
+    <h2>1 · Inbox: a review request and an assigned issue</h2>
     <p class="sub">Both arrive beside approvals and mentions in the Inbox's Waiting view (<a href="liquid-app-concept.html">app concept</a>, ADR-0241). They have no due date, so they sort under No date.</p>
     <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Inbox › Waiting <span>· Snooze and Settle, as on every Inbox item, are left out for width</span></div><div id="f-inbox"></div></div></div></div>
     <div class="wrapx" style="margin-top:12px"><table class="maps">
       <tr><th>Click</th><th>Review requested</th><th>Assigned to you</th></tr>
       <tr><td>The item</td><td colspan="2">Same as Open</td></tr>
       <tr><td>Open</td><td>The pull request on the Pull requests page, over the current view</td><td>The issue on the Issues page, over the current view</td></tr>
-      <tr><td>Second button</td><td><b>Checkout…</b>: T3's checkout dialog; the pull request's branch opens in a new thread</td><td><b>Start thread</b>: the start page of the issue's project with From issue set to it (section 4)</td></tr>
+      <tr><td>Second button</td><td><b>Checkout…</b>: T3's checkout dialog; the pull request's branch opens in a new thread</td><td><b>Start thread</b>: the start page of the issue's project with From issue set to it (see the <a href="../guidelines.md#patterns">design guidelines</a>)</td></tr>
       <tr><td>A thread exists</td><td colspan="2">The second button reads <b>Open thread</b> when a thread is already on the pull request's branch or linked to the issue</td></tr>
       <tr><td>Settles itself</td><td>Once you reviewed, the request was withdrawn, or the pull request closed</td><td>Once the issue is closed or no longer assigned to you</td></tr>
     </table></div>
   </section>
 
   <section>
-    <h2>4 · Start page: From issue</h2>
-    <p class="sub">After Select ref in the strip under the composer, only for a Git project with an issue tracker. The picker lists issues assigned to you first, then open ones, and searches as you type.</p>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Picking an issue</div><div id="f-start"></div></div></div></div>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">After the pick</div><div id="f-start2"></div></div></div></div>
-    <p class="cap2">Picking #97 switches the strip to New worktree from the default branch, names the branch as GitHub's “Create a branch” does (<span class="br">97-csv-export-breaks-on-commas</span>), puts the issue into the composer as a chip and links it to the thread. Send works with the chip alone; the agent receives the issue's title, text and link, and the thread takes the issue's title.</p>
-  </section>
-
-  <section>
-    <h2>5 · Command Center: “&gt; Pull requests”</h2>
-    <p class="sub">“&gt;” lists actions (<a href="liquid-look.html">look</a>: “Search or ask Tide. / blocks, &gt; actions, @ people and agents”). Pull requests, Issues and Workflows are actions under Do while a Git project exists, the same rule as the foot rows.</p>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Developer <span>· typing “&gt; pu”</span></div><div id="f-cc"></div></div></div></div>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Planner <span>· same text, no Git project</span></div><div id="f-cc2"></div></div></div></div>
-    <p class="cap2">Enter on Pull requests opens the Pull requests page over the current view, as the foot row does; Issues and Workflows likewise. “Pull request of this thread” opens the right panel's Pull request tab and is listed only while the open thread has one; “Checkout pull request…” opens T3's checkout dialog.</p>
-  </section>
-
-  <section>
-    <h2>6 · Once GitHub Sources exist <span class="later">later, separate slice</span></h2>
-    <p class="sub">A GitHub repository becomes a Workspace Source; its pull requests, issues and branches are Tables. The foot rows and their ⌘K actions go; the Inbox, the cards, the start page and the right panel stay as in sections 2–4, and Open in the Inbox opens the row in the Source. The Source's place in the sidebar, its columns and how it is added are that slice's to decide.</p>
+    <h2>2 · Once GitHub Sources exist <span class="later">later, separate slice</span></h2>
+    <p class="sub">A GitHub repository becomes a Workspace Source; its pull requests, issues and branches are Tables. The foot rows and their ⌘K actions go; the Inbox, the cards, the start page and the right panel stay as built, and Open in the Inbox opens the row in the Source. The Source's place in the sidebar, its columns and how it is added are that slice's to decide.</p>
     <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Pages, a repository Source open</div><div id="f-src"></div></div></div></div>
     <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">The Source page <span>· Pull requests Table</span></div><div id="f-src2"></div></div></div></div>
     <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Chats sidebar foot <span>· the three rows are gone</span></div><div id="f-foot"></div></div></div></div>
@@ -220,33 +118,19 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
   <section>
     <h3 class="sec">Details decided in this mockup</h3>
     <ol class="qs decided">
-      <li><b>Terminal, Project scripts, Servers and Open in editor stay on every thread</b>: they do not need Git. The earlier draft also hid Terminal for planners.</li>
-      <li><b>Initialize Git</b> leaves the details card with the Repositories block and moves to the header's thread menu and ⌘K, on threads that are not yet Git threads.</li>
-      <li><b>Card:</b> the branch follows the agent host on the bottom line (“This Mac · <span class="br">fix/login-timeout</span>”); the pull request badge (glyph and number) ends the title line, only for an open or draft pull request. The hover card adds “Pull request #212 · Open · Checks passing”, or Draft, Merged or Closed.</li>
-      <li><b>“A Git project exists”</b> counts the last known projects of every linked agent host, so the foot rows do not flicker while a host is offline.</li>
       <li><b>Inbox wording:</b> “Review requested: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; asked you”, and “Assigned to you: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; assigned you”; both under No date.</li>
-      <li><b>Inbox clicks:</b> the item and Open show the pull request or issue on its page; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in section 3's table.</li>
+      <li><b>Inbox clicks:</b> the item and Open show the pull request or issue on its page; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in the Inbox table above.</li>
       <li><b>Inbox source:</b> review requests and assigned issues are T3's lists with Involvement “Reviewing” and “Assigned to me”, deduplicated when two hosts hold the same repository; Meta-Harness must pass them.</li>
-      <li><b>From issue</b> sits after Select ref in the start strip; a pick sets New worktree from the default branch, a GitHub-style branch name, the issue as a composer chip, the link and the thread title; Send works with the chip alone.</li>
-      <li><b>Command Center:</b> Pull requests, Issues and Workflows are “Do” actions labelled Action and open their pages over the current view; “Pull request of this thread” and “Checkout pull request…” join them; without a Git project “&gt; pu” reads “No results”.</li>
-      <li><b>Mid-turn Git:</b> a thread that becomes a Git thread shows its Git elements as soon as T3 reports it; new elements only append.</li>
     </ol>
   </section>
 </div>
 <script>
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${n}"/></svg>`;
-const ORB=s=>`<span class="orb" style="--s:${s}px" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12c3 0 3.5-7 6.5-7s3.5 14 6.5 14 3.5-7 7-7"/><path class="f" d="M2 12c3 0 3.5 7 6.5 7s3.5-14 6.5-14 3.5 7 7 7"/></svg></span>`;
 const NECK=h=>`<svg class="neck" width="84" height="${h+28}" aria-hidden="true"><path d="M0 14C19 14 19 22 40 22H51C69 22 84 19 84 0V${h+28}C84 ${h+9} 69 ${h+6} 51 ${h+6}H40C19 ${h+6} 19 ${h+14} 0 ${h+14}Z"/></svg>`;
-const BR=b=>`<span class="br">${b}</span>`;
 const sh=(t,plus=1)=>`<div class="sh"><span>${t}</span>${plus?`<span class="pl">${I('plus','i14')}</span>`:''}</div>`;
-const crow=(av,name)=>`<div class="rw">${av}<span>${name}</span></div>`;
 const nrow=(ic,label,n='',cls='')=>`<div class="rw ${cls}">${I(ic)}<span>${label}</span>${n!==''?`<span class="n">${n}</span>`:''}${cls.includes('on')?NECK(28):''}</div>`;
 const shelf=(label,n)=>`<div class="rw" style="height:28px;font-size:13px">${I('chevr','i14')}<span>${label}</span><span class="n">${n}</span></div>`;
-const PB=(n,draft=0)=>`<span class="pb ${draft?'draft':'open'}" title="${draft?'Draft pull request':'Open pull request'} #${n}">${I(draft?'prdraft':'pr','i12')}${n}</span>`;
-const card=({p,s='',sc='',t,host='This Mac',b='',pr='',cls=''})=>`<div class="tc ${cls}"><div class="l1"><span>${p}</span><span class="sw2 ${sc}">${s}</span></div><div class="l2"><span class="t">${t}</span>${pr}</div><div class="l3">${I(host=='This Mac'?'laptop':'server','i12')}<span class="h">${host}</span>${b?`<span>·</span><span class="b">${BR(b)}</span>`:''}</div>${cls.includes('on')?NECK(64):''}</div>`;
-const chats=`${sh('Chats')}${crow(ORB(18),'Tide')}${crow('<span class="av">MC</span>','Mia Chen')}${crow('<span class="av ag">S</span>','Hiring Scout')}`;
 const FOOT=`<div class="ft">${nrow('usage','Usage')}${nrow('zap','Automations')}${nrow('history','History')}</div>`;
-const FOOTDEV=`<div class="ft">${nrow('pr','Pull requests')}${nrow('issue','Issues')}${nrow('usage','Usage')}${nrow('workflow','Workflows')}${nrow('zap','Automations')}${nrow('history','History')}</div>`;
 const rail=sel=>`<nav class="rl"><span class="logo">L</span>
  <div class="ri${sel=='inbox'?' on':''}"><span class="ib">${I('inbox')}</span>Inbox</div>
  <div class="ri${sel=='pages'?' on':''}"><span class="ib">${I('page')}</span>Pages</div>
@@ -258,43 +142,7 @@ const rail=sel=>`<nav class="rl"><span class="logo">L</span>
 const win=({h=640,sel='chats',side,main='',over=''})=>`<div class="lw" style="--h:${h}px"><div class="lights"><i></i><i></i><i></i></div>
  <div class="cc">Search, run or ask<span>⌘K</span></div><span class="bt ic tog">${I('sidebar')}</span>
  ${rail(sel)}<aside class="sd">${side}</aside><div class="mc">${main}</div>${over}</div>`;
-const head=(p,t,on=0)=>`<div class="mh"><span>${p}</span>${I('chevr','i14')}<b>${t}</b>${I('chevd','i14')}<span class="end"><span class="bt ic${on?' on':''}" title="Toggle thread details">${I('sliders')}</span></span></div>`;
-/* 1 · planner */
-const planSide=`${chats}${sh('Threads')}
-${card({p:'Event 2027',s:'Working 2m',sc:'ac',t:'Compare venue offers',cls:'on'})}
-${card({p:'No project',s:'Awaiting Input',sc:'wn',t:'Draft the Q1 newsletter'})}
-${card({p:'Hiring',s:'20 min',t:'Summarise interview notes'})}
-${card({p:'Event 2027',s:'3 h',t:'Book the team offsite'})}
-${shelf('Settled',4)}${FOOT}`;
-const planChat=`${head('Event 2027','Compare venue offers')}<div class="msgs"><div class="you">Compare the three venue offers in the folder by price, capacity and dates.</div><div>All three fit 120 people. Harbour Hall is the cheapest at 9,800 €, but only free in May…</div></div>`;
-const dcBlk=(h,rows)=>`<h4>${h}</h4>${rows.map(([k,v])=>`<div class="kv"><span>${k}</span><span class="v">${v}</span></div>`).join('')}`;
-const dcPlan=`<div class="dc">${dcBlk('Environment',[['Host',I('laptop','i12')+'This Mac'],['Folder','~/Documents/Event 2027']])}
-${dcBlk('Agent',[['Name','Not named yet'],['Permissions','Supervised']])}
-${dcBlk('Statistics',[['Turns','12'],['Tokens','48 k']])}</div>`;
-const files=`<div class="file">${I('chevd','i12')}${I('files','i14')}Event 2027</div><div class="file" style="padding-left:20px">${I('page','i14')}harbour-hall.pdf</div><div class="file" style="padding-left:20px">${I('page','i14')}north-loft.pdf</div><div class="file" style="padding-left:20px">${I('page','i14')}the-mill.pdf</div><div class="file" style="padding-left:20px">${I('page','i14')}comparison.md</div>`;
-const rcrop=({h=520,pw=296,main,tabs,panel})=>`<div class="rc" style="--h:${h}px;--pw:${pw}px"><div></div><div class="tabs">${tabs}</div><div class="mc">${main}</div><div class="pp">${panel}</div></div>`;
-const TAB=(ic,l,on=0)=>`<span class="tb${on?' on':''}">${I(ic,'i14')}${l}</span>`;
-/* 2 · developer */
-const devSide=`${chats}${sh('Threads')}
-${card({p:'watershed',s:'Working 2m',sc:'ac',t:'Fix login timeout',b:'fix/login-timeout',pr:PB(212),cls:'on'})}
-${card({p:'watershed',s:'Awaiting Input',sc:'wn',t:'Add CSV export',b:'feat/csv-export',pr:PB(215,1),cls:'hv'})}
-${card({p:'No project',s:'1 h',t:'Plan the March release notes'})}
-${card({p:'website',s:'3 h',t:'Update pricing page',host:'build-box',b:'pricing-2027',pr:PB(48)})}
-${card({p:'watershed',s:'Completed',sc:'ok',t:'Why is the nightly slow?',b:'main'})}
-${shelf('Settled',8)}${FOOTDEV}`;
-const hover=`<div class="glass tip" style="left:300px;top:${44+6+4*32+18+64+48}px"><b>Add CSV export</b><div>watershed</div><div>This Mac</div><div>${BR('feat/csv-export')}</div><div>${BR('~/.t3/worktrees/watershed/csv-export')}</div><div>Pull request #215 · Draft · Checks running</div></div>`;
-const devChat=`${head('watershed','Fix login timeout')}<div class="msgs"><div class="you">Sessions time out after 5 minutes on the login page. Find out why and fix it.</div><div>The token refresh used the wrong clock. I changed it and added a test…</div></div>`;
-const dcDev=`<div class="dc" style="width:244px">${dcBlk('Environment',[['Host',I('laptop','i12')+'This Mac'],['Worktree',BR('…/fix-login')]])}
-${dcBlk('Branch and pull request',[['Branch',BR('fix/login-timeout')],['Pull request',`<span class="ok" style="display:inline-flex;gap:3px;align-items:center">${I('pr','i12')}#212</span> Open`]])}
-<h4>Git actions</h4><div class="btns"><span class="btn">${I('commit','i14')}Commit</span><span class="btn">${I('push','i14')}Push</span></div>
-${dcBlk('Changes',[['3 files',`<span class="ok">+42</span> <span style="color:var(--ws-danger)">−7</span>`]])}</div>`;
-const prTab=`<div style="font-weight:600;font-size:14px">#212 Fix login timeout</div><div style="color:var(--ws-accent);margin:2px 0 10px">Open in browser</div>
-<div class="kv"><span>State</span><span class="v"><span class="ok" style="display:inline-flex;gap:3px;align-items:center">${I('pr','i12')}Open</span></span></div>
-<div class="kv"><span>Branch</span><span class="v">${BR('main ← fix/login-timeout')}</span></div>
-<div class="kv"><span>Changes</span><span class="v">3 changed files <span class="ok">+42</span> <span style="color:var(--ws-danger)">−7</span></span></div>
-<div class="kv"><span>Checks</span><span class="v ok">${I('keep','i12')}Passing</span></div>
-<div style="margin-top:14px"><span class="btn pri">Squash and merge</span></div>`;
-/* 3 · inbox */
+/* 1 · Inbox */
 const item=(ic,t,w,btns)=>`<div class="item"><span class="ic">${ic}</span><div class="tx"><b>${t}</b><div class="w">${w}</div></div><div class="btns">${btns}</div></div>`;
 const inbox=`<div class="pg"><div class="hd"><b>Waiting</b><span>by when it is due; what blocks an agent first</span></div>
 <div class="grp">An agent waits</div>
@@ -304,22 +152,7 @@ ${item(I('pr','i14'),'Review requested: Rate limit headers','watershed #218 · J
 ${item(I('issue','i14'),'Assigned to you: CSV export breaks on commas','watershed #97 · Mia Chen assigned you · yesterday','<span class="btn">Open</span><span class="btn">Start thread</span>')}
 ${item('<span class="av" style="width:28px;height:28px">MC</span>','Mia Chen mentioned you','Roadmap 2027 · 10:42','')}
 <div style="height:8px"></div></div>`;
-/* 4 · start page */
-const startStrip=(issue)=>`<div class="strip"><span class="bt">${I('laptop','i14')}This Mac ${I('chevd','i14')}</span><span class="bt">${I('branch','i14')}New worktree ${I('chevd','i14')}</span><span class="bt">From ${BR('main')} ${I('chevd','i14')}</span>${issue?`<span class="bt on">${I('issue','i14')}#97 ${I('x','i12')}</span>`:`<span class="bt on">${I('issue','i14')}From issue ${I('chevd','i14')}</span>`}</div>`;
-const start=`<div class="pg start" style="--h:440px"><div class="q1">What should we build in watershed?</div><span class="pj chip">${I('repo','i14')}watershed ${I('chevd','i14')}</span>
-<div class="comp">Ask anything, @ for files, / for commands<div class="row"><span class="chip">Default model ${I('chevd','i12')}</span><span class="send">${I('send','i14')}</span></div></div>
-${startStrip(0)}
-<div class="glass" style="left:248px;width:340px;bottom:56px"><div class="q" style="font-size:13px">${I('search','i14')}<span class="ph">Search issues</span></div>
-<div class="lb">Assigned to you</div><div class="it hl">${I('issue','i14')}#97 CSV export breaks on commas</div><div class="it">${I('issue','i14')}#88 Dark mode flickers on start</div>
-<div class="lb">Open</div><div class="it">${I('issue','i14')}#71 Retry failed uploads</div><div class="it">${I('issue','i14')}#64 Session list is slow</div></div></div>`;
-const start2=`<div class="pg start" style="--h:200px"><div class="comp" style="bottom:60px;height:104px;top:auto"><span class="chip" style="color:var(--ws-text)">${I('issue','i14')}#97 CSV export breaks on commas ${I('x','i12')}</span><div style="margin-top:6px">Ask anything, @ for files, / for commands</div><div class="row"><span class="chip">Default model ${I('chevd','i12')}</span><span class="send">${I('send','i14')}</span></div></div>
-<div class="strip"><span class="bt">${I('laptop','i14')}This Mac ${I('chevd','i14')}</span><span class="bt">${I('branch','i14')}New worktree ${I('chevd','i14')}</span><span class="bt">From ${BR('main')} ${I('chevd','i14')}</span><span class="bt on">${I('issue','i14')}#97 ${I('x','i12')}</span></div></div>`;
-/* 5 · command center */
-const cc=`<div class="ccbg" style="--h:196px"><div class="glass"><div class="q"><span>&gt; pu<span style="display:inline-block;width:1px;height:18px;margin-left:1px;vertical-align:-3px;background:var(--ws-text)"></span></span></div>
-<div class="lb">Do</div><div class="it hl">${I('pr','i14')}Pull requests<span class="r">Action</span></div><div class="it">${I('pr','i14')}Pull request of this thread<span class="r">Action</span></div><div class="it">${I('pr','i14')}Checkout pull request…<span class="r">Action</span></div></div></div>`;
-const cc2=`<div class="ccbg" style="--h:118px"><div class="glass"><div class="q"><span>&gt; pu<span style="display:inline-block;width:1px;height:18px;margin-left:1px;vertical-align:-3px;background:var(--ws-text)"></span></span></div>
-<div class="it" style="color:var(--ws-text-muted)">No results</div></div></div>`;
-/* 6 · later */
+/* 2 · GitHub Sources */
 const srcSide=`<div class="sw"><span class="sq">S</span>Studio North${I('chevd','i14')}</div>${sh('Pages')}${nrow('page','Q1 budget')}${nrow('page','Roadmap 2027')}${nrow('page','Field notes')}${sh('Tables')}${nrow('table','Milestones')}${nrow('table','Budget 2027')}${sh('Sources')}${nrow('repo','watershed','','on')}${nrow('repo','website')}`;
 const srcMain=`<div class="src"><div class="crumb">Studio North ${I('chevr','i14')}<b>watershed</b></div><h1>watershed</h1><div class="meta">GitHub repository · through This Mac</div><div class="seg2"><span class="on">${I('pr','i14')}Pull requests</span><span>${I('issue','i14')}Issues</span></div></div>`;
 const srcPage=`<div class="pg src"><div class="crumb">Studio North ${I('chevr','i14')}<b>watershed</b></div><h1>watershed</h1><div class="meta">GitHub repository · through This Mac · 3 open pull requests</div>
@@ -330,13 +163,7 @@ const srcPage=`<div class="pg src"><div class="crumb">Studio North ${I('chevr','
 <tr><td>Add CSV export</td><td class="num">215</td><td>You</td><td style="color:var(--ws-text-faint)">Draft</td><td>Running</td><td style="color:var(--ws-accent)">Add CSV export</td></tr></table></div>`;
 const footLater=`<div class="lw" style="--h:150px;grid-template-rows:0 1fr"><div class="rl" style="padding-top:10px"><span class="sp"></span><div class="ri"><span class="ib">${I('capabilities')}</span></div><div class="ri"><span class="ib">${I('settings')}</span></div></div><aside class="sd" style="padding-top:8px">${shelf('Settled',8)}${FOOT}</aside><div class="mc" style="grid-row:1/3"></div></div>`;
 const put=(id,html)=>{document.getElementById(id).innerHTML=html};
-put('f-plan',win({h:690,side:planSide,main:planChat}));
-put('f-plan-r',rcrop({h:380,main:head('Event 2027','Compare venue offers',1)+'<div class="msgs" style="opacity:.5"><div class="you">Compare the three venue offers…</div></div>'+dcPlan.replace('class="dc"','class="dc" style="top:48px"'),tabs:TAB('globe','Browser')+TAB('term','Terminal')+TAB('files','Files',1),panel:files}));
-put('f-dev',win({h:770,side:devSide,main:devChat,over:hover}));
-put('f-dev-r',rcrop({h:420,pw:404,main:head('watershed','Fix login timeout',1)+dcDev.replace('class="dc"','class="dc" style="top:48px;right:4px;width:220px;padding-inline:12px"'),tabs:TAB('globe','Browser')+TAB('term','Terminal')+TAB('files','Files')+TAB('diff','Diff')+TAB('pr','Pull request',1),panel:prTab}));
 put('f-inbox',inbox);
-put('f-start',start);put('f-start2',start2);
-put('f-cc',cc);put('f-cc2',cc2);
 put('f-src',win({h:520,sel:'pages',side:srcSide,main:srcMain}));
 put('f-src2',srcPage);put('f-foot',footLater);
 let mode='system',fit=true;const mq=matchMedia('(prefers-color-scheme: dark)');
