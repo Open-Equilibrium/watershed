@@ -281,6 +281,44 @@ void main() {
     },
   );
 
+  testWidgets('@ lists only agents and agent threads, and ⏎ opens the '
+      'agent thread with no draft', (tester) async {
+    final (kit, _, host) = await show(tester);
+    Future<void> retype(String typed) async {
+      await tester.enterText(
+        find.descendant(of: bar(), matching: find.byType(TextField)),
+        typed,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    await ask(tester, kit, '@');
+    expect(inBar('Tide'), findsOneWidget);
+    expect(inBar('Muse'), findsOneWidget);
+    expect(inBar('Plan'), findsOneWidget);
+    expect(inBar('Recent'), findsNothing);
+    expect(inBar('Settings'), findsNothing);
+
+    await retype('@hab');
+    expect(inBar('Habits'), findsNothing);
+
+    await retype('@pl');
+    expect(inBar('Plan'), findsOneWidget);
+    expect(inBar('Muse'), findsNothing);
+
+    await retype('@mu');
+    expect(inBar('Muse'), findsOneWidget);
+    expect(inBar('Tide'), findsNothing);
+    expect(inBar('Plan'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(bar(), findsNothing);
+    expect(host.calls.last, 'open thread-muse');
+    expect(composerText(tester), isEmpty);
+  });
+
   testWidgets('a Page link in a sent message shows as the Page and opens it', (
     tester,
   ) async {

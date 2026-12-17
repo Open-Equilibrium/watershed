@@ -44,6 +44,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the empty query teaches the prefixes', (tester) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await open(tester);
+    const hint = 'Search or ask Tide. / blocks, > actions, @ people and agents';
+    expect(
+      find.descendant(of: bar(), matching: find.text(hint, findRichText: true)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Escape or a click outside closes it and gives the focus back', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 2));
+    await open(tester);
+    expect(editorOf(tester, 0).focus.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+
+    await open(tester);
+    await tester.tapAt(const Offset(20, 880));
+    await tester.pumpAndSettle();
+    expect(bar(), findsNothing);
+    expect(find.byKey(const Key('settings')), findsNothing);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
   testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
     tester,
   ) async {
