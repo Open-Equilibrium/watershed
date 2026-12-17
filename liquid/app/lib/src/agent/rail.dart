@@ -147,7 +147,7 @@ class _RailButton extends StatelessWidget {
     final ws = context.ws;
     return FocusRing(
       shown: focused,
-      radius: 15,
+      shape: const StadiumBorder(),
       child: Container(
         width: 42,
         height: 30,
@@ -217,7 +217,7 @@ class SidebarToggle extends StatelessWidget {
       onPressed: onToggle,
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
-        radius: _size / 2,
+        shape: const CircleBorder(),
         child: Container(
           width: _size,
           height: _size,

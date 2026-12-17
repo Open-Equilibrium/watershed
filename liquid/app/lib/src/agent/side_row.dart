@@ -63,7 +63,7 @@ class HeadingButton extends StatelessWidget {
         opacity: shown || focused ? 1 : 0,
         child: FocusRing(
           shown: focused,
-          radius: _size / 2,
+          shape: const CircleBorder(),
           child: Container(
             width: _size,
             height: _size,

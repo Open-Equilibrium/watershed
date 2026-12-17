@@ -187,22 +187,25 @@ class _PressableState extends State<_Pressable> {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onHover: (hovered) => setState(() => _hovered = hovered),
         onFocusChange: (focused) => setState(() => _focused = focused),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: widget.shape,
-            color: widget.fill ?? (enabled && _hovered ? ws.hoverCard : null),
-            shadows: _focused ? focusRing(ws) : null,
+        child: FocusRing(
+          shown: _focused,
+          shape: widget.shape,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: widget.shape,
+              color: widget.fill ?? (enabled && _hovered ? ws.hoverCard : null),
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     );
   }
 }
 
-List<BoxShadow> focusRing(WsPalette ws, {Color? gap}) => [
+List<BoxShadow> focusRing(WsPalette ws) => [
   BoxShadow(color: ws.focus, spreadRadius: 2 * WsMetrics.focusWidth),
-  BoxShadow(color: gap ?? ws.card, spreadRadius: WsMetrics.focusWidth),
+  BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
 ];
 
 class ChromeButton extends StatefulWidget {
@@ -270,27 +273,43 @@ class FocusRing extends StatelessWidget {
   const FocusRing({
     super.key,
     required this.shown,
-    required this.radius,
+    required this.shape,
     required this.child,
   });
 
   final bool shown;
-  final double radius;
+  final ShapeBorder shape;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        shadows: shown ? focusRing(ws, gap: ws.chrome) : null,
-      ),
-      child: child,
+  Widget build(BuildContext context) => CustomPaint(
+    painter: shown ? _FocusRingPainter(shape, context.ws.focus) : null,
+    child: child,
+  );
+}
+
+class _FocusRingPainter extends CustomPainter {
+  const _FocusRingPainter(this.shape, this.color);
+
+  final ShapeBorder shape;
+  final Color color;
+
+  static const _centre = WsMetrics.focusWidth * 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      shape.getOuterPath((Offset.zero & size).inflate(_centre)),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = WsMetrics.focusWidth,
     );
   }
+
+  @override
+  bool shouldRepaint(_FocusRingPainter old) =>
+      old.shape != shape || old.color != color;
 }
 
 class BadgedAction extends StatelessWidget {

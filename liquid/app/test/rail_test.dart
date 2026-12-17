@@ -8,9 +8,11 @@ import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -197,5 +199,21 @@ void main() {
     expect(find.text('Tables'), findsOneWidget);
     expect(disk.saves.length, saves);
     expect(disk.saves.last, {'rail': 'messages', 'sidebar': true});
+  });
+
+  testWidgets('a keyboard-focused selected rail item keeps its pool under the '
+      'icon and rings the icon from outside', (tester) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    await tabTo(tester, find.byType(Rail));
+    final ring = find
+        .descendant(of: find.byType(Rail), matching: find.byType(FocusRing))
+        .first;
+    final pool = find.ancestor(of: ring, matching: find.byType(CustomPaint));
+    expect(
+      tester.renderObject(pool.first),
+      paints
+        ..circle()
+        ..path(style: PaintingStyle.stroke, color: WsPalette.light.focus),
+    );
   });
 }

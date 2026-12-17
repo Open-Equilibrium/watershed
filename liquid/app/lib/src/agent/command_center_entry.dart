@@ -24,7 +24,9 @@ class CommandCenterEntry extends StatelessWidget {
       onPressed: onPressed,
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
-        radius: WsMetrics.radius,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        ),
         child: Container(
           width: WsMetrics.widthCommandEntry,
           height: WsMetrics.heightCommandEntry,
