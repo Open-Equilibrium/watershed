@@ -132,7 +132,6 @@ class Sidebar extends StatelessWidget {
     this.onWorkflows,
     this.onAutomations,
     this.onHistory,
-    this.onSearch,
     this.onNewSession,
     this.onNewBuiltInThread,
     this.onShowSession,
@@ -157,8 +156,6 @@ class Sidebar extends StatelessWidget {
   final VoidCallback? onAutomations;
 
   final VoidCallback? onHistory;
-
-  final VoidCallback? onSearch;
 
   final VoidCallback? onNewSession;
 
@@ -189,42 +186,6 @@ class Sidebar extends StatelessWidget {
               workspaces: workspaces,
             ),
           const SizedBox(height: WsMetrics.space3),
-          if (onSearch case final search?)
-            InkWell(
-              key: const Key('sidebar search'),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              onTap: search,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                  vertical: WsMetrics.space2,
-                ),
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.search, size: 14, color: ws.textFaint),
-                    const SizedBox(width: WsMetrics.space2),
-                    Expanded(
-                      child: Text(
-                        'Search or run a command',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.textMuted,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      Keymap.of(context).label(Command.commandCenter),
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           Expanded(
             child: Material(
               type: MaterialType.transparency,

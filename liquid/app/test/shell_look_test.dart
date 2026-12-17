@@ -71,4 +71,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, ['drag', 'doubleClick']);
   });
+
+  testWidgets('the entry in the top row opens the Command Center and shows '
+      'its key', (tester) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    final entry = find.bySemanticsLabel('Search, run or ask');
+    expect(
+      tester.getRect(entry),
+      const Rect.fromLTWH(
+        76,
+        WsMetrics.space3,
+        WsMetrics.widthCommandEntry,
+        WsMetrics.heightCommandEntry,
+      ),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('command center entry')),
+        matching: find.text('⌘K'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Search or run a command'), findsNothing);
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('command center')), findsOneWidget);
+  });
 }

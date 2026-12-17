@@ -45,10 +45,8 @@ class _ChromeButtonState extends State<ChromeButton> {
       child: ExcludeSemantics(
         child: FocusableActionDetector(
           mouseCursor: widget.cursor,
-          onShowHoverHighlight: (hovered) =>
-              setState(() => _hovered = hovered),
-          onShowFocusHighlight: (focused) =>
-              setState(() => _focused = focused),
+          onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
           actions: {
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) => widget.onPressed(),

@@ -74,6 +74,7 @@ import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
+import 'command_center_entry.dart';
 import 'handoff_dialog.dart';
 import 'project_picker.dart';
 import 'rail.dart';
@@ -895,6 +896,14 @@ class _AgentShellState extends State<AgentShell> {
                             height: WsMetrics.rowHeader,
                             child: _TitleBar(),
                           ),
+                          if (widget.workspace != null)
+                            PositionedDirectional(
+                              start: railWidth + WsMetrics.space3,
+                              top: WsMetrics.space3,
+                              child: CommandCenterEntry(
+                                onPressed: _showCommandCenter,
+                              ),
+                            ),
                           PositionedDirectional(
                             start: _toggleStart,
                             top: WsMetrics.space3,
@@ -935,7 +944,6 @@ class _AgentShellState extends State<AgentShell> {
     onHistory: widget.workspace == null
         ? null
         : () => widget.workspace!.history.value = (block: null, name: ''),
-    onSearch: widget.workspace == null ? null : _showCommandCenter,
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,

@@ -204,7 +204,7 @@ void main() {
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'a hold shows the shortcuts instead');
-    await tester.tap(find.text('Search or run a command'));
+    await tester.tap(find.text('Search, run or ask'));
     await tester.pumpAndSettle();
     expect(bar(), findsOneWidget);
     await type(tester, '/table');
