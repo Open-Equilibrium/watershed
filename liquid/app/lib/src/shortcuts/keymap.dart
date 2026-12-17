@@ -318,8 +318,8 @@ enum Command {
     Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
   ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
-  powerBar(
-    'PowerBar',
+  commandCenter(
+    'Command Center',
     Area.app,
     Keys(LogicalKeyboardKey.keyK, meta: true),
     liquid: true,

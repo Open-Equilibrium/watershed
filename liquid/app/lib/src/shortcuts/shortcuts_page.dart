@@ -46,7 +46,7 @@ const List<_Group> _left = [
       _Entry(Command.newBuiltInThread),
       _Entry(Command.newPage),
       _Entry(Command.settings),
-      _Entry(Command.powerBar),
+      _Entry(Command.commandCenter),
       _Entry(Command.diff),
       _Entry(Command.terminal),
       _Entry(Command.usage),

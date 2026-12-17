@@ -57,8 +57,8 @@ typedef AskAgent = ({
   Future<void> Function(String draft) ask,
 });
 
-class PowerBar extends StatefulWidget {
-  const PowerBar({
+class CommandCenter extends StatefulWidget {
+  const CommandCenter({
     super.key,
     required this.state,
     required this.onClose,
@@ -78,15 +78,15 @@ class PowerBar extends StatefulWidget {
   final List<PowerThread> Function() threads;
 
   @override
-  State<PowerBar> createState() => _PowerBarState();
+  State<CommandCenter> createState() => _CommandCenterState();
 }
 
 bool _searchable(String typed) =>
     typed.trim().isNotEmpty && !typed.startsWith('/') && !typed.startsWith('>');
 
-class _PowerBarState extends State<PowerBar> {
+class _CommandCenterState extends State<CommandCenter> {
   final _text = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'PowerBar');
+  final _focus = FocusNode(debugLabel: 'Command Center');
   (String, List<BridgeHit>) _hits = ('', const []);
   int _chosen = 0;
   Timer? _settle;
@@ -655,7 +655,7 @@ class _PowerBarState extends State<PowerBar> {
         child: Focus(
           onKeyEvent: (node, event) => _key(node, event, items),
           child: FloatingPanel(
-            key: const Key('power bar'),
+            key: const Key('command center'),
             width: _width,
             constraints: const BoxConstraints(maxHeight: 520),
             child: Material(

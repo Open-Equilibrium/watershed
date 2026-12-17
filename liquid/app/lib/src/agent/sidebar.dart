@@ -235,7 +235,7 @@ class Sidebar extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      Keymap.of(context).label(Command.powerBar),
+                      Keymap.of(context).label(Command.commandCenter),
                       style: TextStyle(
                         fontSize: WsMetrics.fsSmall,
                         color: ws.textFaint,

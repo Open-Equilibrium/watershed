@@ -161,8 +161,8 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Rail** — The column left of the sidebar that switches between Inbox, Pages and Chats (ADR-0241).
 - **Liquid Serif** — The bold serif of Liquid's Page titles and section headings: a renamed Latin, Greek and Cyrillic subset of Gentium Book ([notice](THIRD_PARTY_NOTICES.md#liquid-serif)); other scripts use the platform's serif.
 - **Page template** — A reusable starting composition of Blocks, Views, Connections and Automations for one use case, saved from Arrange mode; it creates an ordinary Page, asking by default for the Chats it shows (ADR-0241).
-- **PowerBar** — Liquid's command and creation surface for finding Workspace objects and agent threads, adding Blocks and invoking permitted actions. Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` is kept for people (ADR-0236).
-- **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The PowerBar's `/` lists the same.
+- **Command Center** — The ⌘K popup to search, open, run actions and ask Tide. Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` is kept for people (ADR-0236). Formerly PowerBar.
+- **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The Command Center's `/` lists the same.
 - **Liquid key** — Caps Lock when the user opts in: a tap opens Liquid from any app, holding it in Liquid reveals shortcuts and ⇪ plus a key runs a Liquid command.
 - **Shortcut profile** — Liquid's set of shortcuts: Liquid key, Standard (⌘ only) or Custom.
 - **Reveal key** — The key whose hold shows contextual shortcut hints: the Liquid key while it is on, ⌘ otherwise.

@@ -13,7 +13,7 @@ import 'fake_backend.dart';
 import 'page_kit.dart';
 
 void main() {
-  Finder bar() => find.byKey(const Key('power bar'));
+  Finder bar() => find.byKey(const Key('command center'));
 
   Finder inBar(String text) =>
       find.descendant(of: bar(), matching: find.text(text));
@@ -126,7 +126,7 @@ void main() {
 
   testWidgets(
     'an Ask that opens an agent thread focuses its composer after the '
-    'Power Bar closes',
+    'Command Center closes',
     (tester) async {
       final (kit, _, _) = await show(tester);
       await ask(tester, kit, '>ask mu');
@@ -144,30 +144,33 @@ void main() {
     },
   );
 
-  testWidgets('a Power Bar question to an agent keeps the draft that agent has '
-      'and the Page link', (tester) async {
-    final (kit, session, _) = await show(tester);
-    await session.openThread('thread-muse', root: acmeRoot);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('composer')),
-      'Draft for Muse.',
-    );
-    await tester.pumpAndSettle();
-    await session.openThread('thread-1', root: acmeRoot);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
-    await tester.pumpAndSettle();
+  testWidgets(
+    'a Command Center question to an agent keeps the draft that agent has '
+    'and the Page link',
+    (tester) async {
+      final (kit, session, _) = await show(tester);
+      await session.openThread('thread-muse', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('composer')),
+        'Draft for Muse.',
+      );
+      await tester.pumpAndSettle();
+      await session.openThread('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
+      await tester.pumpAndSettle();
 
-    await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
 
-    expect(
-      composerText(tester),
-      '[Habits](liquid://page/p1) \n\nDraft for Muse.',
-    );
-  });
+      expect(
+        composerText(tester),
+        '[Habits](liquid://page/p1) \n\nDraft for Muse.',
+      );
+    },
+  );
 
   testWidgets('agents that share a display name are told apart by their '
       'slugs', (tester) async {
@@ -222,52 +225,61 @@ void main() {
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
   });
 
-  testWidgets('a Power Bar question whose agent thread does not open closes '
-      'the bar and reports the error', (tester) async {
-    final (kit, session, host) = await show(tester);
-    host.openError = 'the host is busy';
-    await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'a Command Center question whose agent thread does not open closes '
+    'the bar and reports the error',
+    (tester) async {
+      final (kit, session, host) = await show(tester);
+      host.openError = 'the host is busy';
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
 
-    expect(bar(), findsNothing);
-    expect(session.open.value.thread, 'thread-muse');
-    expect(session.notice.value?.text, contains('the host is busy'));
-  });
+      expect(bar(), findsNothing);
+      expect(session.open.value.thread, 'thread-muse');
+      expect(session.notice.value?.text, contains('the host is busy'));
+    },
+  );
 
-  testWidgets('a Power Bar question whose agent host is lost closes the bar '
-      'and reports the error', (tester) async {
-    final (kit, session, host) = await show(tester);
-    session.failHost(null, 'the host is offline');
-    await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'a Command Center question whose agent host is lost closes the bar '
+    'and reports the error',
+    (tester) async {
+      final (kit, session, host) = await show(tester);
+      session.failHost(null, 'the host is offline');
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
 
-    expect(bar(), findsNothing);
-    expect(session.open.value.thread, 'thread-1');
-    expect(
-      session.notice.value?.text,
-      'Could not open the thread: Bad state: the host is offline',
-    );
-    expect(host.calls, isNot(contains('open thread-muse')));
-  });
+      expect(bar(), findsNothing);
+      expect(session.open.value.thread, 'thread-1');
+      expect(
+        session.notice.value?.text,
+        'Could not open the thread: Bad state: the host is offline',
+      );
+      expect(host.calls, isNot(contains('open thread-muse')));
+    },
+  );
 
-  testWidgets('a Power Bar question does not show when the same thread opens '
-      'on another environment', (tester) async {
-    final (kit, session, host) = await show(tester);
-    host.openError = 'the host is busy';
-    await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'a Command Center question does not show when the same thread opens '
+    'on another environment',
+    (tester) async {
+      final (kit, session, host) = await show(tester);
+      host.openError = 'the host is busy';
+      await ask(tester, kit, '>ask mu');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
 
-    host
-      ..openError = null
-      ..environment = 'env-other';
-    await session.addHost(null, host);
-    await session.openThread('thread-muse', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expect(session.composerDrafts.composer.text, isEmpty);
-  });
+      host
+        ..openError = null
+        ..environment = 'env-other';
+      await session.addHost(null, host);
+      await session.openThread('thread-muse', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(session.composerDrafts.composer.text, isEmpty);
+    },
+  );
 
   testWidgets('a Page link in a sent message shows as the Page and opens it', (
     tester,

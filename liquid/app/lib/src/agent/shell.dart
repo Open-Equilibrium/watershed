@@ -64,7 +64,7 @@ import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/page_history.dart';
 import '../workspace/workspace_general.dart';
-import '../workspace/power_bar.dart';
+import '../workspace/command_center.dart';
 import '../workspace/roles.dart';
 import '../workspace/page_view.dart';
 import '../workspace/app_page.dart';
@@ -210,7 +210,7 @@ class _AgentShellState extends State<AgentShell> {
     HardwareKeyboard.instance.addHandler(_keyDown);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
     for (final other in [
-      _powerBar,
+      _commandCenter,
       _automations,
       _filePicker,
       _projectSearch,
@@ -274,7 +274,7 @@ class _AgentShellState extends State<AgentShell> {
 
   void _overlaid() {
     final shown = [
-      _powerBar.value,
+      _commandCenter.value,
       widget.workspace?.history.value != null,
       _automations.value,
       widget.workspace?.pageHistory.value != null,
@@ -296,7 +296,7 @@ class _AgentShellState extends State<AgentShell> {
   void _requestChanged() {
     if (widget.state!.thread.request.value != null) {
       _showSession();
-      _powerBar.value = false;
+      _commandCenter.value = false;
       _automations.value = false;
       widget.workspace?.history.value = null;
       widget.workspace?.pageHistory.value = null;
@@ -360,7 +360,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
     widget.workspace?.askLiquid = null;
-    _powerBar.dispose();
+    _commandCenter.dispose();
     _automations.dispose();
     _filePicker.dispose();
     _projectSearch.dispose();
@@ -766,25 +766,25 @@ class _AgentShellState extends State<AgentShell> {
     },
     if (widget.workspace != null) ...{
       Command.newPage: _newPage,
-      Command.powerBar: _togglePowerBar,
+      Command.commandCenter: _toggleCommandCenter,
     },
     Command.settings: _toggleSettings,
   };
 
-  final _powerBar = ValueNotifier(false);
+  final _commandCenter = ValueNotifier(false);
 
   final _automations = ValueNotifier(false);
 
-  void _togglePowerBar() {
-    if (_powerBar.value) {
-      _powerBar.value = false;
+  void _toggleCommandCenter() {
+    if (_commandCenter.value) {
+      _commandCenter.value = false;
     } else {
-      _showPowerBar();
+      _showCommandCenter();
     }
   }
 
-  void _showPowerBar() {
-    _powerBar.value = true;
+  void _showCommandCenter() {
+    _commandCenter.value = true;
   }
 
   void _showAutomations() {
@@ -805,7 +805,7 @@ class _AgentShellState extends State<AgentShell> {
     } else if (event is KeyUpEvent && (_liquidAlone?.isActive ?? false)) {
       _liquidAlone?.cancel();
       if (ModalRoute.of(context)?.isCurrent ?? true) {
-        _togglePowerBar();
+        _toggleCommandCenter();
       }
     }
     return false;
@@ -865,7 +865,7 @@ class _AgentShellState extends State<AgentShell> {
                 skipTraversal: true,
                 child: _withSettings(
                   host,
-                  _withPowerBar(
+                  _withCommandCenter(
                     Material(
                       color: ws.card,
                       child: Row(
@@ -901,7 +901,7 @@ class _AgentShellState extends State<AgentShell> {
                                   ),
                             onSearch: widget.workspace == null
                                 ? null
-                                : _showPowerBar,
+                                : _showCommandCenter,
                             onNewSession: _newSession,
                             onNewBuiltInThread: _newBuiltInThread,
                             onShowSession: _showSession,
@@ -1108,12 +1108,12 @@ class _AgentShellState extends State<AgentShell> {
     ),
   );
 
-  Widget _withPowerBar(Widget child) {
+  Widget _withCommandCenter(Widget child) {
     final workspace = widget.workspace;
     if (workspace == null) return child;
     return ListenableBuilder(
       listenable: Listenable.merge([
-        _powerBar,
+        _commandCenter,
         _automations,
         workspace.history,
         workspace.pageHistory,
@@ -1158,12 +1158,12 @@ class _AgentShellState extends State<AgentShell> {
                 },
               ),
             ),
-          if (_powerBar.value)
+          if (_commandCenter.value)
             Positioned.fill(
-              child: PowerBar(
+              child: CommandCenter(
                 state: workspace,
                 onClose: () {
-                  _powerBar.value = false;
+                  _commandCenter.value = false;
                   _focus.requestFocus();
                 },
                 onNewPage: _newPage,

@@ -65,7 +65,7 @@ flowchart TD
 
 ### Storage
 
-15. The local replica is SQLite in write-ahead-log mode, encrypted with SQLCipher, with FTS5 for PowerBar search (ADR-0237). Its key lives in the operating system's keystore (who may read it: [SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0254); attachments are kept in that encrypted database too, in parts of at most 1 MiB, named by the SHA-256 of their file's bytes, each part its own commit (ADR-0305). Commits synchronize fully, on Apple systems with F_FULLFSYNC, so an acknowledged change survives a power loss. SQL stays inside `liquid-storage` behind typed reads and writes, so no other crate depends on the engine and replacing it touches only that crate and a one-time migration.
+15. The local replica is SQLite in write-ahead-log mode, encrypted with SQLCipher, with FTS5 for Command Center search (ADR-0237). Its key lives in the operating system's keystore (who may read it: [SECURITY.md](../../SECURITY.md#liquid-workspace-access--external-agent-edits), ADR-0254); attachments are kept in that encrypted database too, in parts of at most 1 MiB, named by the SHA-256 of their file's bytes, each part its own commit (ADR-0305). Commits synchronize fully, on Apple systems with F_FULLFSYNC, so an acknowledged change survives a power loss. SQL stays inside `liquid-storage` behind typed reads and writes, so no other crate depends on the engine and replacing it touches only that crate and a one-time migration.
 
 ### App code
 

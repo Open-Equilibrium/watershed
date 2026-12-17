@@ -17,7 +17,7 @@ import 'page_kit.dart';
 void main() {
   final kit = PageKit();
 
-  Finder bar() => find.byKey(const Key('power bar'));
+  Finder bar() => find.byKey(const Key('command center'));
 
   Finder inBar(String text) =>
       find.descendant(of: bar(), matching: find.text(text));
@@ -65,23 +65,26 @@ void main() {
     expect(host.calls, contains('open one'));
   });
 
-  testWidgets('a thread found in the PowerBar shows the Chat over an open '
-      'Page', (tester) async {
-    final host = FakeAgentHost()
-      ..threadList = [threadOf('one', title: 'Fix login')];
-    final state = SessionState(host);
-    await state.loadStart();
-    final workspace = WorkspaceState(FakeWorkspace());
-    addTearDown(workspace.dispose);
-    workspace.open.value = await workspace.start(show: true);
-    await pumpApp(tester, AgentShell(state: state, workspace: workspace));
-    expect(workspace.open.value, isNotNull);
-    await open(tester);
-    await type(tester, 'login');
-    await enter(tester);
-    expect(bar(), findsNothing);
-    expect(workspace.open.value, isNull);
-  });
+  testWidgets(
+    'a thread found in the Command Center shows the Chat over an open '
+    'Page',
+    (tester) async {
+      final host = FakeAgentHost()
+        ..threadList = [threadOf('one', title: 'Fix login')];
+      final state = SessionState(host);
+      await state.loadStart();
+      final workspace = WorkspaceState(FakeWorkspace());
+      addTearDown(workspace.dispose);
+      workspace.open.value = await workspace.start(show: true);
+      await pumpApp(tester, AgentShell(state: state, workspace: workspace));
+      expect(workspace.open.value, isNotNull);
+      await open(tester);
+      await type(tester, 'login');
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(workspace.open.value, isNull);
+    },
+  );
 
   Future<void> releaseReads(WidgetTester tester) async {
     for (var round = 0; round < 4; round++) {
@@ -160,22 +163,23 @@ void main() {
     );
   });
 
-  testWidgets('/app in the PowerBar opens the App picker, and ⏎ adds the App', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const AppPart('Fitness overview'),
-    ]);
-    await open(tester);
-    await type(tester, '/app');
-    await enter(tester);
-    expect(bar(), findsNothing);
-    expect(find.byKey(const Key('app picker')), findsOneWidget);
-    await enter(tester);
-    final added = kit.applied(BridgeMutationKind.addAppView).single;
-    expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
-  });
+  testWidgets(
+    '/app in the Command Center opens the App picker, and ⏎ adds the App',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        const AppPart('Fitness overview'),
+      ]);
+      await open(tester);
+      await type(tester, '/app');
+      await enter(tester);
+      expect(bar(), findsNothing);
+      expect(find.byKey(const Key('app picker')), findsOneWidget);
+      await enter(tester);
+      final added = kit.applied(BridgeMutationKind.addAppView).single;
+      expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
+    },
+  );
 
   testWidgets('a tap of the Liquid key opens it, and the sidebar does too', (
     tester,
