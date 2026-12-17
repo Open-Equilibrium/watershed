@@ -27,6 +27,13 @@ const window = 500;
 
 typedef Reveal = ({String page, String block, bool caret});
 
+typedef NoticeSink = void Function(
+  NoticeLevel level,
+  String text, {
+  VoidCallback? undo,
+  VoidCallback? open,
+});
+
 typedef HistoryShown = ({String? block, String name});
 
 String newId() {
@@ -528,32 +535,12 @@ class WorkspaceState {
     );
   }
 
-  void Function(
-    NoticeLevel level,
-    String text, {
-    VoidCallback? undo,
-    VoidCallback? open,
-  })?
-  _sink;
+  NoticeSink? _sink;
   final _queued = <(NoticeLevel, String)>[];
 
-  void Function(
-    NoticeLevel level,
-    String text, {
-    VoidCallback? undo,
-    VoidCallback? open,
-  })?
-  get notify => _sink;
+  NoticeSink? get notify => _sink;
 
-  set notify(
-    void Function(
-      NoticeLevel level,
-      String text, {
-      VoidCallback? undo,
-      VoidCallback? open,
-    })?
-    sink,
-  ) {
+  set notify(NoticeSink? sink) {
     _sink = sink;
     if (sink == null) return;
     for (final (level, text) in _queued) {
