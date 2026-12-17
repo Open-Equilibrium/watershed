@@ -1295,7 +1295,7 @@ class _ThreadCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: WsMetrics.space1,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: WsMetrics.iconSm, color: color),
           Text(
             '$number',
             style: TextStyle(color: color, fontSize: WsMetrics.fsSmall),
