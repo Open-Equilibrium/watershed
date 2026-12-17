@@ -37,6 +37,13 @@ impl Host {
         project.threads().await?;
         Ok(project)
     }
+
+    pub fn git(&self, root: &Path) -> Result<Git, String> {
+        Ok(Git {
+            host: self.clone(),
+            checkout: Checkout::Project(text_path(root)?),
+        })
+    }
 }
 
 fn started_as(requested: Option<&str>, id: String) -> Result<String, String> {

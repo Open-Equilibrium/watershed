@@ -1036,10 +1036,19 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     let plain = fixture.0.join("plain");
     std::fs::create_dir(&plain).expect("folder");
-    let plain = project_at(&host, &plain);
-    assert!(!plain.git().status().expect("status").repository);
-    plain.git().init().expect("initialized");
-    assert!(plain.git().status().expect("status").repository);
+    let root = plain.to_string_lossy().into_owned();
+    let plain = host.git(root.clone()).expect("the folder's Git");
+    assert!(!plain.status().expect("status").repository);
+    plain.init().expect("initialized");
+    assert!(plain.status().expect("status").repository);
+    assert!(
+        !host
+            .host_projects()
+            .expect("projects")
+            .iter()
+            .any(|project| project.root == root),
+        "reading a folder's Git adds no T3 project"
+    );
     stop(service);
 }
 

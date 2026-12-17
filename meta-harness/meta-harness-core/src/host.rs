@@ -63,6 +63,10 @@ impl Host {
             .map(|_| ())
     }
 
+    pub fn git(&self, root: &str) -> crate::Git {
+        crate::Git::new(self.client.clone(), root.to_owned(), None)
+    }
+
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
         let snapshot = self

@@ -559,7 +559,7 @@ impl Session {
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
         Ok(match checkout {
-            Checkout::Project(root) => self.project(root).await?.git(),
+            Checkout::Project(root) => self.host().git(root),
             Checkout::Thread { root, id } => self.thread(root, id).await?.git(),
         })
     }

@@ -588,6 +588,10 @@ impl AgentHost {
             .collect())
     }
 
+    pub fn git(&self, root: String) -> Result<GitCheckout, String> {
+        Ok(GitCheckout::new(self.host.git(Path::new(&root))?))
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {

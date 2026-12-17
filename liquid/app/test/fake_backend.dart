@@ -402,6 +402,9 @@ class FakeAgentHost with CallHooks implements HostBackend {
   GitBackend git(String root) => projectGits[root] ?? gitBackend;
 
   @override
+  GitBackend listedGit(String root) => git(root);
+
+  @override
   Future<List<BridgeProvider>> providers() async {
     await hook('providers');
     return providerList;

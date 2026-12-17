@@ -78,6 +78,7 @@ abstract interface class HostBackend {
   Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference);
 
   GitBackend git(String root);
+  GitBackend listedGit(String root);
   Future<List<BridgeProvider>> providers();
   Future<List<String>> editors();
   Future<List<BridgeProviderStatus>> providerStatuses();
@@ -733,6 +734,8 @@ class RustHostBackend implements HostBackend {
   @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));
+  @override
+  GitBackend listedGit(String root) => RustGitBackend(_host.git(root: root));
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
   @override

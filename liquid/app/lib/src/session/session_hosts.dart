@@ -194,10 +194,10 @@ extension SessionHosts on SessionState {
         gitProjects.value[address] ?? await _readGitProjects(address, host);
     if (roots.isEmpty) return null;
     return (
-      git: host.git(roots.first),
+      git: host.listedGit(roots.first),
       project: null,
       projects: roots,
-      checkout: host.git,
+      checkout: host.listedGit,
     );
   }
 
