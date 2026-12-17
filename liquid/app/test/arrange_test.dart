@@ -77,7 +77,7 @@ void main() {
         ]);
         if (arranged) await arrange(tester);
         final page = tester.getCenter(find.byType(CustomScrollView).last);
-        for (var step = 0; step < 8; step++) {
+        for (var step = 0; step < 16; step++) {
           await tester.sendEventToBinding(
             PointerScrollEvent(
               position: page,
