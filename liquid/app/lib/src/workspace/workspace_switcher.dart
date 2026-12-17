@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../agent/side_row.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspaces.dart';
@@ -32,6 +33,7 @@ const workspaceIcons = [
 
 const _pill = 100.0;
 const _cell = 30.0;
+const _overlap = 4.0;
 
 const unnamedWorkspace = 'Workspace';
 
@@ -52,40 +54,21 @@ class WorkspaceIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (icon.isNotEmpty) {
-      return SizedBox(
-        width: 22,
-        height: 22,
-        child: Center(
-          child: Text(
-            icon,
-            style: const TextStyle(fontSize: WsMetrics.fsUi, height: 1),
-          ),
-        ),
-      );
-    }
-    final colors = [
-      (ws.accent, ws.onAccent),
-      (ws.data1, ws.onData),
-      (ws.data2, ws.onData),
-      (ws.data3, ws.onData),
-    ];
-    final (background, foreground) =
-        colors[dir.codeUnits.fold(0, (sum, unit) => sum + unit) %
-            colors.length];
     return Container(
       width: 22,
       height: 22,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: background,
+        color: ws.raised,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: Border.all(color: ws.border),
       ),
       child: Text(
-        _shown(name).characters.first.toUpperCase(),
+        icon.isNotEmpty ? icon : _shown(name).characters.first.toUpperCase(),
         style: TextStyle(
-          color: foreground,
+          color: ws.text,
           fontSize: WsMetrics.fsSmall,
+          height: 1,
           fontWeight: WsMetrics.fwSemibold,
         ),
       ),
@@ -136,55 +119,60 @@ class WorkspaceSwitcher extends StatelessWidget {
                 : others.take(room).toList();
             final hidden = others.skip(shown.length).toList();
             return SizedBox(
-              height: WsMetrics.rowSide,
-              child: Row(
-                children: [
-                  for (final (index, entry) in entries.indexed)
-                    if (index == at)
-                      Expanded(
-                        child: _Current(
-                          state: state,
-                          dir: current.dir,
-                          named: named,
-                          alone: entries.length == 1,
-                          workspaces: workspaces,
-                        ),
-                      )
-                    else if (shown.any((item) => item.$1 == index))
-                      Tooltip(
-                        message: _shown(entry.name),
-                        child: InkWell(
-                          key: Key('workspace $index'),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                          onTap: () => unawaited(workspaces?.switchTo(index)),
-                          child: SizedBox(
-                            width: _cell,
-                            height: 28,
-                            child: Center(
-                              child: WorkspaceIcon(
-                                dir: entry.dir,
-                                name: entry.name,
-                                icon: entry.icon,
+              height: WsMetrics.rowSide - _overlap,
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                maxHeight: WsMetrics.rowSide,
+                child: Row(
+                  children: [
+                    for (final (index, entry) in entries.indexed)
+                      if (index == at)
+                        Expanded(
+                          child: _Current(
+                            state: state,
+                            dir: current.dir,
+                            named: named,
+                            workspaces: workspaces,
+                          ),
+                        )
+                      else if (shown.any((item) => item.$1 == index))
+                        Tooltip(
+                          message: _shown(entry.name),
+                          child: InkWell(
+                            key: Key('workspace $index'),
+                            borderRadius: BorderRadius.circular(
+                              WsMetrics.radius,
+                            ),
+                            onTap: () => unawaited(workspaces?.switchTo(index)),
+                            child: SizedBox(
+                              width: _cell,
+                              height: 28,
+                              child: Center(
+                                child: WorkspaceIcon(
+                                  dir: entry.dir,
+                                  name: entry.name,
+                                  icon: entry.icon,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  if (hidden.isNotEmpty)
-                    _More(hidden: hidden, workspaces: workspaces!)
-                  else if (workspaces != null)
-                    SizedBox(
-                      width: _cell,
-                      child: Center(
-                        child: LiquidIconButton(
-                          key: const Key('new workspace'),
-                          icon: LucideIcons.plus,
-                          tooltip: 'New Workspace',
-                          onPressed: () => unawaited(workspaces.create()),
+                    if (hidden.isNotEmpty)
+                      _More(hidden: hidden, workspaces: workspaces!)
+                    else if (workspaces != null)
+                      SizedBox(
+                        width: _cell,
+                        child: Center(
+                          child: LiquidIconButton(
+                            key: const Key('new workspace'),
+                            icon: LucideIcons.plus,
+                            tooltip: 'New Workspace',
+                            onPressed: () => unawaited(workspaces.create()),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -199,11 +187,9 @@ class _Current extends StatefulWidget {
     required this.state,
     required this.dir,
     required this.named,
-    required this.alone,
     required this.workspaces,
   });
 
-  final bool alone;
   final Workspaces? workspaces;
 
   final WorkspaceState? state;
@@ -338,36 +324,42 @@ class _CurrentState extends State<_Current> {
       ),
       child: InkWell(
         key: const Key('current workspace'),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        customBorder: sideRowShape,
         onTap: widget.state == null
             ? null
             : () => _menu.isShowing ? _close() : _open(),
         child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-          decoration: BoxDecoration(
-            color: widget.alone ? null : ws.selected,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+          height: WsMetrics.rowSide,
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            WsMetrics.space3,
+            0,
+            WsMetrics.space2,
+            0,
           ),
           child: Row(
-            spacing: WsMetrics.space2,
+            spacing: WsMetrics.space3,
             children: [
               WorkspaceIcon(
                 dir: widget.dir,
                 name: named.name,
                 icon: named.icon,
               ),
-              Expanded(
+              Flexible(
                 child: Text(
                   _shown(named.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: WsMetrics.fsSide,
-                    fontWeight: WsMetrics.fwMedium,
+                    fontWeight: WsMetrics.fwSemibold,
                     color: ws.text,
                   ),
                 ),
+              ),
+              Icon(
+                LucideIcons.chevronDown,
+                size: WsMetrics.iconSm,
+                color: ws.textMuted,
               ),
             ],
           ),
