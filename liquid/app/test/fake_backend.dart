@@ -137,7 +137,9 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -148,7 +150,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     startRoots.add(root);
     startThreads.add(thread);
     calls.add(
-      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
+      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);

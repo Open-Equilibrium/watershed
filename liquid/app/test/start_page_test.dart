@@ -213,6 +213,52 @@ void main() {
     expectOne(find.text('From develop'));
   });
 
+  testWidgets('a thread started from an issue gets its branch, title, text '
+      'and link', (tester) async {
+    await show(
+      tester,
+      issues: {
+        'assigned': tracked([csvExport]),
+      },
+    );
+    project.gitBackend.refList.add(
+      refOf('origin/97-csv-export-breaks-on-commas', remote: 'origin'),
+    );
+    await pickCsvExport(tester);
+    await tap(tester, find.byTooltip('Submit message'));
+
+    expect(project.calls, [
+      'start Issue #97: CSV export breaks on commas\n'
+          'https://github.com/owner/repo/issues/97\n\n'
+          'Commas inside a cell split it. claude-opus-5-5 base=main '
+          'worktree=null fullAccess branch=97-csv-export-breaks-on-commas-2 '
+          'title=CSV export breaks on commas',
+      'link ${project.startThreads.single} 97 #97 CSV export breaks on commas',
+    ]);
+    expectNone(find.text('#97 CSV export breaks on commas'));
+  });
+
+  testWidgets('a message typed with an issue follows the issue text', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      issues: {
+        'assigned': tracked([csvExport]),
+      },
+    );
+    await pickCsvExport(tester);
+    await sendFirst(tester, 'Quote the cells');
+    expect(
+      project.calls.first,
+      startsWith(
+        'start Issue #97: CSV export breaks on commas\n'
+        'https://github.com/owner/repo/issues/97\n\n'
+        'Commas inside a cell split it.\n\nQuote the cells claude-opus-5-5',
+      ),
+    );
+  });
+
   testWidgets('From issue needs the project\'s issue tracker', (tester) async {
     await show(
       tester,

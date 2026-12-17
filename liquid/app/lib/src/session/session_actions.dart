@@ -334,6 +334,7 @@ extension ThreadActions on ThreadSession {
       final mode = permissions.value;
       final fromBase = project && newWorktree.value ? base.value : null;
       final inWorktree = project && !newWorktree.value ? worktree.value : null;
+      final picked = issue.value;
       var resumed = false;
       starting.value = true;
       try {
@@ -354,10 +355,12 @@ extension ThreadActions on ThreadSession {
             startAttempted = true;
             next = await host.start(
               root!,
-              text,
+              picked == null ? text : _issuePrompt(picked.detail, text),
               chosen,
               thread: key.thread,
+              title: picked?.detail.summary.title,
               base: fromBase,
+              branch: fromBase == null ? null : picked?.branch,
               worktree: inWorktree,
               permissions: mode,
               builtIn: builtIn,
@@ -380,6 +383,10 @@ extension ThreadActions on ThreadSession {
           rethrow;
         }
         _state.markStarted(this);
+        if (picked != null) {
+          issue.value = null;
+          unawaited(_linkIssue(host, root!, picked.detail.summary));
+        }
         unawaited(_state.loadStart());
         final attached = await attach(next, host);
         if (resumed && attached) {
@@ -429,6 +436,25 @@ extension ThreadActions on ThreadSession {
     newWorktree.value = true;
     base.value =
         refs.refs.where((ref) => ref.default_).firstOrNull?.name ?? base.value;
+  }
+
+  Future<void> _linkIssue(
+    HostBackend host,
+    String root,
+    BridgeIssueSummary picked,
+  ) async {
+    try {
+      await host.linkIssue(
+        root,
+        key.thread,
+        picked.reference,
+        url: picked.url,
+        displayKey: picked.displayKey,
+        title: picked.title,
+      );
+    } on Object catch (error) {
+      _state.notify(NoticeLevel.error, 'Could not link the issue: $error');
+    }
   }
 
   void dropIssue() {
@@ -655,3 +681,10 @@ extension ThreadActions on ThreadSession {
   Future<void> stopSubagent(String id) =>
       _state._act(() => _session!.stopSubagent(id), 'stop subagent');
 }
+
+String _issuePrompt(BridgeIssueDetail issue, String text) => [
+  'Issue ${issue.summary.displayKey}: ${issue.summary.title}\n'
+      '${issue.summary.url}',
+  if (issue.body.isNotEmpty) issue.body,
+  if (text.isNotEmpty) text,
+].join('\n\n');

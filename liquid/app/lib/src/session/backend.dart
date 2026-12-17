@@ -33,7 +33,9 @@ abstract interface class HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -592,7 +594,9 @@ class RustHostBackend implements HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -617,8 +621,10 @@ class RustHostBackend implements HostBackend {
           : project.start(
               thread: thread,
               text: text,
+              title: title,
               model: model,
               base: base,
+              branch: branch,
               worktree: worktree,
               permissions: permissions,
               attachments: attachments,
