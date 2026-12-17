@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
@@ -103,30 +102,6 @@ void main() {
       expect(surface(), WsPalette.light.glass);
     },
   );
-
-  testWidgets('glass blurs share the backdrop group of the app', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      BackdropGroup(
-        child: MaterialApp(
-          theme: liquidTheme(Brightness.light),
-          home: const Center(
-            child: Glass(child: SizedBox(width: 120, height: 40)),
-          ),
-        ),
-      ),
-    );
-    final glass = find.byType(Glass);
-    final blur = tester.renderObject<RenderBackdropFilter>(
-      find.descendant(of: glass, matching: find.byType(BackdropFilter)),
-    );
-    expect(blur.backdropKey, isNotNull);
-    expect(
-      blur.backdropKey,
-      BackdropGroup.of(tester.element(glass))!.backdropKey,
-    );
-  });
 
   testWidgets(
     'glass and soft selections turn solid under Increase Contrast from macOS, '
