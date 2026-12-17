@@ -96,6 +96,26 @@ void main() {
     expect(host.calls, contains('open one'));
   });
 
+  testWidgets('↓ moves to the next result, and ⏎ takes the highlighted one', (
+    tester,
+  ) async {
+    final host = FakeAgentHost()
+      ..threadList = [
+        threadOf('one', title: 'Fix login'),
+        threadOf('two', title: 'Login page'),
+      ];
+    final state = SessionState(host);
+    await state.loadStart();
+    await kit.show(tester, const [], session: state);
+    await open(tester);
+    await type(tester, 'log');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await enter(tester);
+    expect(host.calls, contains('open two'));
+    expect(host.calls, isNot(contains('open one')));
+  });
+
   testWidgets(
     'a thread found in the Command Center shows the Chat over an open '
     'Page',
