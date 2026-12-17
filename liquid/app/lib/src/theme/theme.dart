@@ -51,7 +51,23 @@ ThemeData liquidTheme(Brightness brightness) {
     focusColor: palette.hover,
     highlightColor: palette.hover,
     splashFactory: NoSplash.splashFactory,
-    tooltipTheme: TooltipThemeData(waitDuration: WsMetrics.tooltipWait),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: WsMetrics.tooltipWait,
+      constraints: const BoxConstraints(minHeight: WsMetrics.sizeButton),
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      decoration: BoxDecoration(
+        color: palette.glassOpaque,
+        border: Border.all(color: palette.glassRim),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        boxShadow: palette.shadow,
+      ),
+      textStyle: style(
+        WsMetrics.fsSmall,
+        WsMetrics.lhSmallDense,
+        WsMetrics.fwRegular,
+        palette.text,
+      ),
+    ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(WsMetrics.radius),

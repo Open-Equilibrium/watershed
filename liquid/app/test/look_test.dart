@@ -113,4 +113,33 @@ void main() {
       expect(surface(), WsPalette.light.glass);
     },
   );
+
+  testWidgets('a tooltip is a 28 px glass tip with 12/16 text', (tester) async {
+    final tip = GlobalKey<TooltipState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Center(
+          child: Tooltip(
+            key: tip,
+            message: 'Settings',
+            child: const SizedBox.square(dimension: 28),
+          ),
+        ),
+      ),
+    );
+    tip.currentState!.ensureTooltipVisible();
+    await tester.pumpAndSettle();
+    final label = find.text('Settings');
+    final box = find.ancestor(of: label, matching: find.byType(Container));
+    final face =
+        tester.widget<Container>(box.first).decoration! as BoxDecoration;
+    expect(face.color, WsPalette.light.glassOpaque);
+    expect(face.border, Border.all(color: WsPalette.light.glassRim));
+    expect(tester.getSize(box.first).height, WsMetrics.sizeButton);
+    final style = tester.widget<Text>(label).style!;
+    expect(style.fontSize, WsMetrics.fsSmall);
+    expect(style.height! * style.fontSize!, WsMetrics.lhSmallDense);
+    expect(style.color, WsPalette.light.text);
+  });
 }
