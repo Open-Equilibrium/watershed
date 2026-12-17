@@ -187,3 +187,30 @@ fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
         "url": "u", "source": "manual", "linkedAt": "2026-12-01T10:00:00.000Z", "snapshot": null}]);
     assert_eq!(thread("feature", unsynced), None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn git_projects_are_the_projects_with_a_remote_read_without_waiting_for_the_others() {
+    let fake = super::fake_t3::Fake::start(|tag, _, id| match tag {
+        "orchestration.subscribeShell" => vec![super::fake_t3::chunk(
+            id,
+            vec![serde_json::json!({"snapshot": {"projects": [
+                {"id": "p-1", "title": "api", "workspaceRoot": "/api", "deletedAt": null,
+                    "repositoryIdentity": {"locator": {"remoteUrl": "git@github.com:o/api.git"}}},
+                {"id": "p-2", "title": "notes", "workspaceRoot": "/notes", "deletedAt": null},
+            ]}})],
+        )],
+        other => panic!("the Git projects asked T3 for {other}"),
+    })
+    .await;
+    let projects = crate::host::projects::git_projects(&fake.client().await)
+        .await
+        .unwrap();
+    assert_eq!(
+        projects
+            .iter()
+            .map(|project| project.root.as_str())
+            .collect::<Vec<_>>(),
+        ["/api"]
+    );
+    assert_eq!(fake.payloads("orchestration.subscribeShell").len(), 1);
+}

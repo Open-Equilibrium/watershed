@@ -170,6 +170,7 @@ pub(crate) enum HostCall {
         instance: String,
     },
     Projects,
+    GitProjects,
     Threads,
     CloneProject {
         remote_url: String,

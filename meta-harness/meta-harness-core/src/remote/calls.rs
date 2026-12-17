@@ -47,6 +47,10 @@ impl Host {
         self.call(Call::Host(HostCall::Projects)).await
     }
 
+    pub async fn git_projects(&self) -> Result<Vec<HostProject>, String> {
+        self.call(Call::Host(HostCall::GitProjects)).await
+    }
+
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {
         self.call(Call::Host(HostCall::AddProject {
             root: root.to_owned(),

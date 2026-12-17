@@ -117,9 +117,8 @@ impl AgentHost {
     }
 
     pub fn git_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
-        Ok(run(self.host.projects())?
+        Ok(run(self.host.git_projects())?
             .into_iter()
-            .filter(|project| project.remote_url.is_some())
             .map(host_project)
             .collect())
     }
