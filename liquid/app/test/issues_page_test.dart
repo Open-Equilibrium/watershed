@@ -140,12 +140,12 @@ void main() {
     Completer<void>? gate,
     void Function(SessionState state)? onState,
     bool repository = true,
+    String? root = acmeRoot,
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
       ..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
+    final state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(root);
     addTearDown(state.dispose);
     onState?.call(state);
     await pumpApp(
@@ -173,6 +173,31 @@ void main() {
 
     final outside = await pumpPage(tester, repository: false);
     expect(outside.issueProjects, [null]);
+  });
+
+  testWidgets('an issue opened on the start page without a project is read, '
+      'commented on and shows its linked threads', (tester) async {
+    final git = await pumpPage(
+      tester,
+      root: null,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueThreadList = [
+        const BridgeIssueThread(
+          id: 'thread-1',
+          projectId: 'project-1',
+          title: 'Fix the crash',
+          archived: false,
+          settled: false,
+        ),
+      ];
+    await tap(tester, find.text('Crash on start'));
+    expect(git.calls, contains('issue 7 threads'));
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment On it.'));
   });
 
   testWidgets('the list asks T3 across the host\'s projects and narrows it '

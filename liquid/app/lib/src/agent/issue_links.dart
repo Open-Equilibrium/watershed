@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -15,10 +16,12 @@ class IssueThreadLinks extends StatefulWidget {
   const IssueThreadLinks({
     super.key,
     required this.state,
+    required this.git,
     required this.detail,
   });
 
   final SessionState state;
+  final GitBackend git;
   final BridgeIssueDetail detail;
 
   @override
@@ -32,7 +35,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
   SessionState get _state => widget.state;
   BridgeIssueSummary get _issue => widget.detail.summary;
 
-  Future<List<BridgeIssueThread>?> _read() => _state.thread.git.value.backend
+  Future<List<BridgeIssueThread>?> _read() => widget.git
       .issueThreads(_issue.reference)
       .then<List<BridgeIssueThread>?>(
         (threads) => threads,

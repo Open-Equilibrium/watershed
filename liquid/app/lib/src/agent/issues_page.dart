@@ -388,6 +388,7 @@ class _IssuesPageState extends State<IssuesPage> {
                       final detail? => IssueThreadLinks(
                         key: ValueKey(detail.summary.reference),
                         state: widget.state,
+                        git: _git,
                         detail: detail,
                       ),
                       null => const SizedBox.shrink(),
@@ -820,6 +821,7 @@ class _IssuesPageState extends State<IssuesPage> {
         return IssueDetailView(
           key: ValueKey(detail.summary.reference),
           state: widget.state,
+          git: _git,
           detail: detail,
           reads: _reads,
           onChanged: _changed,
