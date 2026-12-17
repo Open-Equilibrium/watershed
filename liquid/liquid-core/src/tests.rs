@@ -2537,6 +2537,26 @@ fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
 }
 
 #[test]
+fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Page(page.clone()));
+    let mut workspace = Workspace::open(store).unwrap();
+    let copy = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
+    let duplicate = Mutation::DuplicatePage {
+        page,
+        template: false,
+        id: Some(copy.clone()),
+    };
+    assert!(apply(&mut workspace, duplicate).is_err());
+    assert!(matches!(
+        workspace.views(&copy, 0, 10),
+        Err(Error::NotFound)
+    ));
+}
+
+#[test]
 fn breaking_a_section_under_a_given_id_makes_that_view() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);

@@ -126,7 +126,10 @@ impl<S: Store> Workspace<S> {
         );
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
         written.touched.push(Document::Page(id.clone()));
-        self.copy_views(from, &id, None, &mut written)?;
+        if let Err(error) = self.copy_views(from, &id, None, &mut written) {
+            self.docs.remove(&Document::Page(id.clone()));
+            return Err(error);
+        }
         written.created = Some(Created::Page(id));
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
