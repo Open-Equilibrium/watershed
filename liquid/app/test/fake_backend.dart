@@ -151,6 +151,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);
+    await hook('start');
     final gate = hold;
     final next = session;
     if (openError case final error?) throw error;

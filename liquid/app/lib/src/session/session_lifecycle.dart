@@ -50,12 +50,7 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start?.address ?? source.startAddress;
-    final unsent = _unsentDraft(
-      address,
-      root,
-      agent: agent,
-      builtIn: builtIn,
-    );
+    final unsent = _unsentDraft(address, root, agent: agent, builtIn: builtIn);
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -143,7 +138,10 @@ extension SessionLifecycle on SessionState {
     if (!identical(thread, next) && (!thread.draft || thread.starting.value)) {
       thread.leave();
     }
-    if (next.draft) _lastDraft = next;
+    if (next.draft) {
+      next._left = false;
+      _lastDraft = next;
+    }
     _current = next;
     open.value = next.key;
     current.value = next;

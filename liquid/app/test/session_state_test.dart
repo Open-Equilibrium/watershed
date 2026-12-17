@@ -365,6 +365,28 @@ void main() {
       },
     );
 
+    test('a draft left while its start fails starts and opens when New '
+        'thread returns to it', () async {
+      await state.loadStart();
+      state.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      final id = state.open.value.thread;
+      final starting = Completer<void>();
+      project.gates['start'] = starting;
+      project.failures['start'] = StateError('the host is busy');
+      final first = state.thread.send('Plan the release.');
+      await pumpEventQueue();
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+      starting.complete();
+      expect(await first, isFalse);
+
+      state.newSession(start: (address: null, root: acmeRoot));
+      expect(state.open.value.thread, id);
+      expect(await state.thread.send('Plan the release.'), isTrue);
+      expect(state.thread.session?.id, id);
+    });
+
     test('New chat after a Liquid AI start fails opens a fresh draft', () async {
       await state.loadStart();
       state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
