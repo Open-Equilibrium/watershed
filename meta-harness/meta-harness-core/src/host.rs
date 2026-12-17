@@ -34,7 +34,7 @@ pub struct AcpAgent {
 
 pub struct Host {
     server: tokio::sync::Mutex<Server>,
-    client: Client,
+    pub(crate) client: Client,
     origin: String,
 }
 
@@ -107,10 +107,6 @@ impl Host {
 
     pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
         listed_threads(&self.client).await
-    }
-
-    pub(crate) async fn pick_thread_id(&self, requested: Option<&str>) -> Result<String, String> {
-        pick_thread_id(&self.client, requested).await
     }
 
     pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {

@@ -88,7 +88,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         }
         AgentsCall::Create(new) => {
             configured(shared, &new.model).await?;
-            let thread = shared.host.pick_thread_id(new.thread.as_deref()).await?;
+            let thread =
+                crate::host::pick_thread_id(&shared.host.client, new.thread.as_deref()).await?;
             let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             if let Err(error) = current(shared, &agent).await {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
