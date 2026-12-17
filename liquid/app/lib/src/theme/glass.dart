@@ -14,7 +14,7 @@ final increaseContrast = ValueNotifier(false);
 
 const _accessibility = MethodChannel('liquid/accessibility');
 
-Future<void> watchReduceTransparency() async {
+Future<void> watchAccessibility() async {
   _accessibility.setMethodCallHandler((call) async {
     switch (call.method) {
       case 'reduceTransparency':

@@ -72,7 +72,7 @@ void main() {
         reduceTransparency.value = false;
         increaseContrast.value = false;
       });
-      await watchReduceTransparency();
+      await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(
           theme: liquidTheme(Brightness.light),
@@ -143,7 +143,7 @@ void main() {
         reduceTransparency.value = false;
         increaseContrast.value = false;
       });
-      await watchReduceTransparency();
+      await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(
           theme: liquidTheme(Brightness.light),

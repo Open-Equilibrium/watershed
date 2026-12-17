@@ -33,7 +33,7 @@ import 'src/theme/glass.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   logKeysIfAsked(Platform.environment);
-  unawaited(watchReduceTransparency());
+  unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
     externalLibrary: ExternalLibrary.open(
