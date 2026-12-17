@@ -1716,7 +1716,6 @@ class FakeGit with CallHooks implements GitBackend {
         if (query.host case final host?) 'host=$host',
         if (query.cursors.isNotEmpty)
           'cursors=${query.cursors.map((c) => c.cursor).join(',')}',
-        if (query.project case final project?) 'project=$project',
       ].whereType<String>().join(' '),
     );
     if (query.cursors.isNotEmpty) await hook('issuesMore');

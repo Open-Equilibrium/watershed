@@ -158,15 +158,16 @@ void main() {
     await tester.enterText(find.byKey(const Key('issue search')), 'retry');
     await tester.pump(const Duration(milliseconds: 100));
     expect(project.gitBackend.calls, [
-      'issues open assigned project=$acmeRoot',
-      'issues open all project=$acmeRoot',
+      'issues open assigned',
+      'issues open all',
     ]);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(project.gitBackend.calls.skip(2), [
-      'issues open assigned retry project=$acmeRoot',
-      'issues open all retry project=$acmeRoot',
+      'issues open assigned retry',
+      'issues open all retry',
     ]);
+    expect(project.gitBackend.issueProjects, List.filled(4, acmeRoot));
   });
 
   Future<void> pickCsvExport(WidgetTester tester) async {
