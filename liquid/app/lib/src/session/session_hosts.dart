@@ -11,7 +11,7 @@ class GitPages {
   GitPages(this._state);
 
   final SessionState _state;
-  final _opened = <(String?, String), GitBackend>{};
+  final _opened = <(String?, String), (HostBackend, GitBackend)>{};
   var _fresh = true;
 
   Future<GitScope?> scope() {
@@ -25,11 +25,18 @@ class GitPages {
     final at = root ?? scope.projects.first;
     final host = _state._agents[scope.address];
     if (host == null) return const NoCheckout();
-    return _opened[(scope.address, at)] ??= host.listedGit(at);
+    final key = (scope.address, at);
+    if (_opened[key] case (final from, final git) when identical(from, host)) {
+      return git;
+    }
+    _opened[key]?.$2.close();
+    final git = host.listedGit(at);
+    _opened[key] = (host, git);
+    return git;
   }
 
   void close() {
-    for (final git in _opened.values) {
+    for (final (_, git) in _opened.values) {
       git.close();
     }
     _opened.clear();

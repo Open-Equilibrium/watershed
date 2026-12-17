@@ -342,6 +342,25 @@ void main() {
     expectNone(find.text('No projects in this workspace'));
   });
 
+  testWidgets('after the host reconnects the page reads its pull requests '
+      'through the new connection', (tester) async {
+    await pumpPage(
+      tester,
+      repository: false,
+      listed: [summaryOf(number: 1, title: 'Before')],
+    );
+    expectOne(find.text('Before'));
+    final fresh = FakeGit(status: gitStatusOf(repository: false))
+      ..listed = [summaryOf(number: 2, title: 'After')];
+    await state.addHost(
+      null,
+      FakeAgentHost(git: fresh)..gitProjectList = const [acmeGitProject],
+    );
+    await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
+    await tester.pumpAndSettle();
+    expectOne(find.text('After'));
+  });
+
   testWidgets('a failed read of the host’s Git projects keeps the host '
       'connected and the page readable', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
