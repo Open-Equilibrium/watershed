@@ -65,13 +65,13 @@ class _Button extends StatelessWidget {
     required this.label,
     required this.onPressed,
     required this.foreground,
-    required this.background,
-    this.outline,
+    this.background,
     this.icon,
     this.shortcut,
     this.focusNode,
     this.semanticsLabel,
     this.disabledReason,
+    this.weight = WsMetrics.fwMedium,
   }) : assert(
          onPressed != null || disabledReason != null,
          'A disabled button says why',
@@ -84,8 +84,8 @@ class _Button extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final Color foreground;
-  final Color background;
-  final Color? outline;
+  final Color? background;
+  final FontWeight weight;
 
   final IconData? icon;
 
@@ -95,52 +95,50 @@ class _Button extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = onPressed != null;
+    final color = enabled ? foreground : ws.textDisabled;
     final button = Semantics(
       button: true,
-      enabled: onPressed != null,
+      enabled: enabled,
       label: semanticsLabel,
-      child: Material(
-        color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          side: outline == null ? BorderSide.none : BorderSide(color: outline!),
-        ),
-        child: InkWell(
-          onTap: onPressed,
-          focusNode: focusNode,
-          canRequestFocus: focusNode != null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon case final icon?) ...[
-                  Icon(icon, size: 16, color: foreground),
-                  const SizedBox(width: WsMetrics.space2),
-                ],
-                Flexible(
-                  child: ExcludeSemantics(
-                    excluding: semanticsLabel != null,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _buttonLabel.copyWith(color: foreground),
+      child: _Pressable(
+        onTap: onPressed,
+        focusNode: focusNode,
+        canRequestFocus: focusNode != null,
+        shape: const StadiumBorder(),
+        fill: background == null || enabled ? background : ws.hoverCard,
+        child: Container(
+          height: WsMetrics.sizeButton,
+          padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon case final icon?) ...[
+                Icon(icon, size: WsMetrics.iconMd, color: color),
+                const SizedBox(width: WsMetrics.space2),
+              ],
+              Flexible(
+                child: ExcludeSemantics(
+                  excluding: semanticsLabel != null,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _buttonLabel.copyWith(
+                      color: color,
+                      fontWeight: weight,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
-    if (onPressed == null) {
-      return DisabledAction(reason: disabledReason!, child: button);
-    }
+    if (!enabled) return Tooltip(message: disabledReason!, child: button);
     final hint = shortcut;
     if (hint == null || hint.isEmpty || !ShortcutReveal.shown(context)) {
       return button;
@@ -148,6 +146,63 @@ class _Button extends StatelessWidget {
     return BadgedAction(hint: hint, child: button);
   }
 }
+
+class _Pressable extends StatefulWidget {
+  const _Pressable({
+    required this.onTap,
+    required this.shape,
+    required this.child,
+    this.fill,
+    this.focusNode,
+    this.canRequestFocus = true,
+  });
+
+  final VoidCallback? onTap;
+  final ShapeBorder shape;
+  final Color? fill;
+  final FocusNode? focusNode;
+  final bool canRequestFocus;
+  final Widget child;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  var _hovered = false;
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = widget.onTap != null;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: widget.onTap,
+        focusNode: widget.focusNode,
+        canRequestFocus: widget.canRequestFocus,
+        customBorder: widget.shape,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onHover: (hovered) => setState(() => _hovered = hovered),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: widget.shape,
+            color: widget.fill ?? (enabled && _hovered ? ws.hoverCard : null),
+            shadows: _focused ? focusRing(ws) : null,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+List<BoxShadow> focusRing(WsPalette ws, {Color? gap}) => [
+  BoxShadow(color: ws.focus, spreadRadius: 2 * WsMetrics.focusWidth),
+  BoxShadow(color: gap ?? ws.card, spreadRadius: WsMetrics.focusWidth),
+];
 
 class BadgedAction extends StatelessWidget {
   const BadgedAction({super.key, required this.hint, required this.child});
@@ -184,11 +239,8 @@ class DisabledAction extends StatelessWidget {
   );
 }
 
-const _buttonLabel = TextStyle(
-  fontWeight: WsMetrics.fwMedium,
-  fontSize: WsMetrics.fsCompact,
-);
-const _buttonPadding = WsMetrics.space4;
+const _buttonLabel = TextStyle(fontSize: WsMetrics.fsCompact);
+const _buttonPadding = 10.0;
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
@@ -214,8 +266,9 @@ class PrimaryButton extends StatelessWidget {
     onPressed: onPressed,
     focusNode: focusNode,
     disabledReason: disabledReason,
-    foreground: context.ws.onAccent,
-    background: context.ws.accent,
+    foreground: context.ws.onKey,
+    background: context.ws.key,
+    weight: WsMetrics.fwSemibold,
   );
 }
 
@@ -562,9 +615,7 @@ class SecondaryButton extends StatelessWidget {
     focusNode: focusNode,
     semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
-    foreground: color ?? context.ws.text,
-    background: context.ws.card,
-    outline: context.ws.borderStrong,
+    foreground: color ?? context.ws.textMuted,
   );
 }
 
@@ -596,8 +647,7 @@ class GhostButton extends StatelessWidget {
       onPressed: onPressed,
       focusNode: focusNode,
       foreground: on ? ws.accent : ws.textMuted,
-      background: on ? ws.accentSubtle : Colors.transparent,
-      outline: on ? ws.accent.withValues(alpha: 0.4) : null,
+      background: on ? ws.accentSubtle : null,
     );
   }
 }
@@ -636,7 +686,7 @@ class FloatingPanel extends StatelessWidget {
   }
 }
 
-class LiquidIconButton extends StatefulWidget {
+class LiquidIconButton extends StatelessWidget {
   const LiquidIconButton({
     super.key,
     required this.icon,
@@ -664,72 +714,53 @@ class LiquidIconButton extends StatefulWidget {
   final FocusNode? focusNode;
 
   @override
-  State<LiquidIconButton> createState() => _LiquidIconButtonState();
-}
-
-class _LiquidIconButtonState extends State<LiquidIconButton> {
-  var _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final enabled = widget.onPressed != null;
-    final on = widget.on;
+    final enabled = onPressed != null;
+
     final glyph = Icon(
-      widget.icon,
+      icon,
       size: WsMetrics.iconMd,
-      color: on ? ws.accent : ws.textMuted,
+      color: !enabled
+          ? ws.textDisabled
+          : on
+          ? ws.accent
+          : ws.textMuted,
     );
     final button = Semantics(
       button: true,
       enabled: enabled,
       selected: on,
-      label: widget.semanticsLabel ?? widget.tooltip,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: widget.onPressed,
-          focusNode: widget.focusNode,
-          onFocusChange: (focused) => setState(() => _focused = focused),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          child: Container(
-            width: WsMetrics.rowMenu,
-            height: WsMetrics.rowMenu,
+      label: semanticsLabel ?? tooltip,
+      child: _Pressable(
+        onTap: onPressed,
+        focusNode: focusNode,
+        shape: const CircleBorder(),
+        fill: on && enabled ? ws.accentSubtle : null,
+        child: SizedBox.square(
+          dimension: WsMetrics.sizeButton,
+          child: Stack(
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? ws.accentSubtle : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: _focused
-                  ? Border.all(color: ws.focus, width: WsMetrics.focusWidth)
-                  : null,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                widget.spinning ? _Spin(child: glyph) : glyph,
-                if (widget.caption case final caption?)
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: Text(
-                      caption,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCaption,
-                        color: ws.textFaint,
-                      ),
+            children: [
+              spinning ? _Spin(child: glyph) : glyph,
+              if (caption case final caption?)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Text(
+                    caption,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsCaption,
+                      color: ws.textFaint,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
     );
-    final tip = Tooltip(
-      message: enabled ? widget.tooltip : widget.disabledReason!,
-      child: button,
-    );
-    return enabled ? tip : Opacity(opacity: 0.45, child: tip);
+    return Tooltip(message: enabled ? tooltip : disabledReason!, child: button);
   }
 }
 

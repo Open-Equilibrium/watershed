@@ -68,6 +68,7 @@ abstract final class WsMetrics {
   static const double iconMd = 16;
   static const double iconSm = 14;
   static const double focusWidth = 2;
+  static const double sizeButton = 28;
   static const double rowNav = 28;
   static const double rowSide = 32;
   static const double rowMenu = 32;
