@@ -330,7 +330,7 @@ class _AgentShellState extends State<AgentShell> {
   void _threadChanged() {
     final before = _bound?.key;
     _bindThread();
-    if (_bound?.key != before) _selectSection(RailItem.messages);
+    if (_bound?.key != before) _follow(RailItem.messages);
   }
 
   void _addToChat(String mention) {
@@ -419,7 +419,7 @@ class _AgentShellState extends State<AgentShell> {
   void _pageOpened() {
     if (widget.workspace?.open.value == null) return;
     _settings.value = null;
-    _selectSection(RailItem.library);
+    _follow(RailItem.library);
   }
 
   String _hostName(String? address) =>
@@ -434,7 +434,7 @@ class _AgentShellState extends State<AgentShell> {
     _settings.value = null;
     _page.value = null;
     widget.workspace?.open.value = null;
-    _selectSection(RailItem.messages);
+    _follow(RailItem.messages);
   }
 
   final _page = ValueNotifier<AgentPage?>(null);
@@ -442,7 +442,7 @@ class _AgentShellState extends State<AgentShell> {
   void _showPage(AgentPage page) {
     _settings.value = null;
     _page.value = page;
-    _selectSection(RailItem.messages);
+    _follow(RailItem.messages);
   }
 
   void _closePage() {
@@ -800,14 +800,28 @@ class _AgentShellState extends State<AgentShell> {
     if (widget.state != null) RailItem.messages,
   ];
 
-  late var _section = _railItems.contains(_layout.value.rail)
+  late var _rail = _railItems.contains(_layout.value.rail)
       ? _layout.value.rail
       : _railItems.firstOrNull ?? RailItem.messages;
 
-  void _selectSection(RailItem item) {
+  late var _section = _rail;
+
+  void _pickSection(RailItem item) {
+    if (!_railItems.contains(item) ||
+        (item == _rail && item == _section && _sidebarShown)) {
+      return;
+    }
+    setState(() {
+      _rail = item;
+      _section = item;
+      _sidebarShown = true;
+    });
+    _saveLayout();
+  }
+
+  void _follow(RailItem item) {
     if (item == _section || !_railItems.contains(item)) return;
     setState(() => _section = item);
-    _saveLayout();
   }
 
   void _toggleSidebar() {
@@ -816,7 +830,7 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _saveLayout() => unawaited(
-    _layout.change(LayoutSettings(rail: _section, sidebar: _sidebarShown)),
+    _layout.change(LayoutSettings(rail: _rail, sidebar: _sidebarShown)),
   );
 
   final _commandCenter = ValueNotifier(false);
@@ -931,7 +945,7 @@ class _AgentShellState extends State<AgentShell> {
                                       child: Rail(
                                         items: _railItems,
                                         selected: _section,
-                                        onSelect: _selectSection,
+                                        onSelect: _pickSection,
                                         onSettings: _toggleSettings,
                                       ),
                                     ),

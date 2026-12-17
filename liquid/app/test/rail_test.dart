@@ -11,10 +11,23 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
+
+class _Disk extends SettingsFile {
+  _Disk() : super(File('unused'));
+
+  final saves = <Map<String, Object?>>[];
+
+  @override
+  Future<Map<String, Object?>?> load() async => saves.lastOrNull;
+
+  @override
+  Future<void> save(Map<String, Object?> next) async => saves.add(next);
+}
 
 Future<List<String>> _tabRegions(WidgetTester tester) async {
   final regions = {
@@ -42,18 +55,6 @@ Future<List<String>> _tabRegions(WidgetTester tester) async {
     if (region != null && visited.lastOrNull != region) visited.add(region);
   }
   return visited;
-}
-
-class _Disk extends SettingsFile {
-  _Disk() : super(File('unused'));
-
-  Map<String, Object?>? json;
-
-  @override
-  Future<Map<String, Object?>?> load() async => json;
-
-  @override
-  Future<void> save(Map<String, Object?> next) async => json = next;
 }
 
 void main() {
@@ -152,4 +153,49 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('a rail click shows a hidden sidebar and selects its section', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    await tester.tap(find.byTooltip('Hide sidebar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tables'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Hide sidebar'), findsOneWidget);
+    expect(find.text('Threads'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide sidebar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Library'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Hide sidebar'), findsOneWidget);
+    expect(find.text('Tables'), findsOneWidget);
+  });
+
+  testWidgets('a section the rail follows to shows but is not saved', (
+    tester,
+  ) async {
+    final disk = _Disk();
+    final layout = await LayoutSettingsController.load(disk);
+    await kit.show(tester, const [TextPart('Hello')], layout: layout);
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
+    final saves = disk.saves.length;
+
+    final area = kit.workspace.open.value!.area;
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    kit.workspace.open.value = OpenPage(area, kit.page);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Library')),
+      isSemantics(isSelected: true),
+    );
+    expect(find.text('Tables'), findsOneWidget);
+    expect(disk.saves.length, saves);
+    expect(disk.saves.last, {'rail': 'messages', 'sidebar': true});
+  });
 }
