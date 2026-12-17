@@ -334,6 +334,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
         review: None,
         checks: Some("failing".to_owned()),
         query: Some("add".to_owned()),
+        projects: Vec::new(),
     };
     assert_eq!(
         git.pull_requests(&query).await.unwrap(),
@@ -351,12 +352,23 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             review_decision: Some("approved".to_owned()),
         }]
     );
+    let across = PullRequestQuery {
+        projects: vec![CWD.to_owned()],
+        ..PullRequestQuery::default()
+    };
+    git.pull_requests(&across).await.unwrap();
     assert_eq!(
         fake.payloads("pullRequests.list"),
-        vec![json!({
-            "projectId": "project-1", "state": "open", "involvement": "all", "limit": 50,
-            "filters": {"draft": "hide", "checks": "failing"}, "query": "add",
-        })]
+        vec![
+            json!({
+                "projectId": "project-1", "state": "open", "involvement": "all", "limit": 50,
+                "filters": {"draft": "hide", "checks": "failing"}, "query": "add",
+            }),
+            json!({
+                "projectIds": ["project-1"], "state": "", "involvement": "", "limit": 50,
+                "filters": {},
+            }),
+        ]
     );
 }
 

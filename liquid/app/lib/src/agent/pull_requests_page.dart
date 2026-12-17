@@ -63,6 +63,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
           review: _choice(_review),
           checks: _choice(_checks),
           query: _query.isEmpty ? null : _query,
+          projects: const [],
         ),
       )
       .then<List<BridgePullRequestSummary>?>(

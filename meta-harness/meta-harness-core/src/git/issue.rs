@@ -22,6 +22,8 @@ pub struct IssueQuery {
     pub host: Option<String>,
     #[serde(default)]
     pub cursors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -421,7 +423,14 @@ pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
 
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
-        let result = self.client.call("issues.list", payload(query)).await?;
+        let mut payload = payload(query);
+        if let Some(root) = &query.project {
+            payload["projectId"] = self
+                .project_ids(std::slice::from_ref(root))
+                .await?
+                .remove(0);
+        }
+        let result = self.client.call("issues.list", payload).await?;
         if !query.cursors.is_empty() {
             return Ok(listing_of(&result, Vec::new()));
         }

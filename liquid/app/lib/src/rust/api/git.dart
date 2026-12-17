@@ -973,6 +973,7 @@ class BridgeIssueQuery {
   final List<String> hiddenProjects;
   final String? host;
   final List<BridgeIssueCursor> cursors;
+  final String? project;
 
   const BridgeIssueQuery({
     required this.state,
@@ -984,6 +985,7 @@ class BridgeIssueQuery {
     required this.hiddenProjects,
     this.host,
     required this.cursors,
+    this.project,
   });
 
   @override
@@ -996,7 +998,8 @@ class BridgeIssueQuery {
       sort.hashCode ^
       hiddenProjects.hashCode ^
       host.hashCode ^
-      cursors.hashCode;
+      cursors.hashCode ^
+      project.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1011,7 +1014,8 @@ class BridgeIssueQuery {
           sort == other.sort &&
           hiddenProjects == other.hiddenProjects &&
           host == other.host &&
-          cursors == other.cursors;
+          cursors == other.cursors &&
+          project == other.project;
 }
 
 class BridgeIssueReaction {
@@ -1523,6 +1527,7 @@ class BridgePullRequestFilter {
   final String? review;
   final String? checks;
   final String? query;
+  final List<String> projects;
 
   const BridgePullRequestFilter({
     required this.state,
@@ -1531,6 +1536,7 @@ class BridgePullRequestFilter {
     this.review,
     this.checks,
     this.query,
+    required this.projects,
   });
 
   @override
@@ -1540,7 +1546,8 @@ class BridgePullRequestFilter {
       draft.hashCode ^
       review.hashCode ^
       checks.hashCode ^
-      query.hashCode;
+      query.hashCode ^
+      projects.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1552,7 +1559,8 @@ class BridgePullRequestFilter {
           draft == other.draft &&
           review == other.review &&
           checks == other.checks &&
-          query == other.query;
+          query == other.query &&
+          projects == other.projects;
 }
 
 class BridgePullRequestSummary {

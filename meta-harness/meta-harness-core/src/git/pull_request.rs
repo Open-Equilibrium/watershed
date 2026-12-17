@@ -354,6 +354,8 @@ pub struct PullRequestQuery {
     pub review: Option<String>,
     pub checks: Option<String>,
     pub query: Option<String>,
+    #[serde(default)]
+    pub projects: Vec<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -428,7 +430,11 @@ impl Git {
         &self,
         query: &PullRequestQuery,
     ) -> Result<Vec<PullRequestSummary>, String> {
-        let (project_id, _) = self.pull_request_project().await?;
+        let scope = if query.projects.is_empty() {
+            json!({"projectId": self.pull_request_project().await?.0})
+        } else {
+            json!({"projectIds": self.project_ids(&query.projects).await?})
+        };
         let mut filters = serde_json::Map::new();
         for (name, value) in [
             ("draft", &query.draft),
@@ -439,13 +445,11 @@ impl Git {
                 filters.insert(name.to_owned(), json!(value));
             }
         }
-        let mut payload = json!({
-            "projectId": project_id,
-            "state": query.state,
-            "involvement": query.involvement,
-            "limit": 50,
-            "filters": filters,
-        });
+        let mut payload = scope;
+        payload["state"] = json!(query.state);
+        payload["involvement"] = json!(query.involvement);
+        payload["limit"] = json!(50);
+        payload["filters"] = json!(filters);
         if let Some(search) = query
             .query
             .as_deref()
@@ -718,6 +722,19 @@ impl Git {
         Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
     }
 
+    pub(crate) async fn project_ids(&self, roots: &[String]) -> Result<Vec<Value>, String> {
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let projects = shell["snapshot"]["projects"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        roots
+            .iter()
+            .map(|root| {
+                project_at(projects, root).ok_or_else(|| format!("T3 has no project at {root}."))
+            })
+            .collect()
+    }
+
     pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
         let first = self
             .client
@@ -736,10 +753,7 @@ impl Git {
                 .iter()
                 .find(|t| t["id"] == thread.as_str())
                 .map(|t| t["projectId"].clone()),
-            None => projects
-                .iter()
-                .find(|p| p["workspaceRoot"] == self.cwd.as_str() && p["deletedAt"].is_null())
-                .map(|p| p["id"].clone()),
+            None => project_at(projects, &self.cwd),
         }
         .ok_or("T3 has no project for this checkout")?;
         let identity = projects
@@ -758,6 +772,13 @@ impl Git {
             .ok_or("T3 knows no repository for this checkout's project")?;
         Ok((project_id, repository))
     }
+}
+
+fn project_at(projects: &[Value], root: &str) -> Option<Value> {
+    projects
+        .iter()
+        .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
+        .map(|p| p["id"].clone())
 }
 
 impl PullRequestDetail {

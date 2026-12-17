@@ -22,6 +22,7 @@ async fn the_issue_list_reaches_the_pinned_t3_and_holds_with_or_without_a_github
             hidden_projects: Vec::new(),
             host: Some("github.com".to_owned()),
             cursors: Default::default(),
+            project: Some(repo.to_string_lossy().into_owned()),
         })
         .await;
     let project_id = match listed {

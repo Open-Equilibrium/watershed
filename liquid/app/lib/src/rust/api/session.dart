@@ -136,6 +136,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeModelFavorite>> favorites();
 
+  Future<List<BridgeHostProject>> gitProjects();
+
   Future<List<BridgeHostProject>> hostProjects();
 
   Future<BridgeHostSettings> hostSettings();

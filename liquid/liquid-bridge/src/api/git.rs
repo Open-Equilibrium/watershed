@@ -166,6 +166,7 @@ pub struct BridgeIssueQuery {
     pub hidden_projects: Vec<String>,
     pub host: Option<String>,
     pub cursors: Vec<BridgeIssueCursor>,
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,6 +340,7 @@ pub struct BridgePullRequestFilter {
     pub review: Option<String>,
     pub checks: Option<String>,
     pub query: Option<String>,
+    pub projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -858,6 +860,7 @@ impl GitCheckout {
             review: filter.review,
             checks: filter.checks,
             query: filter.query,
+            projects: filter.projects,
         }))?;
         Ok(listed
             .into_iter()
@@ -880,6 +883,7 @@ impl GitCheckout {
                 .into_iter()
                 .map(|page| (page.key, page.cursor))
                 .collect(),
+            project: query.project,
         }))?;
         Ok(BridgeIssueListing {
             issues: listed.issues.into_iter().map(issue_summary).collect(),

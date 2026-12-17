@@ -1337,6 +1337,27 @@ fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() 
             .iter()
             .any(|project| project.root == repo)
     );
+    assert!(
+        host.git_projects().expect("Git projects").is_empty(),
+        "a folder without a remote is no Git project"
+    );
+    let hosted = fixture.0.join("hosted");
+    std::fs::create_dir(&hosted).expect("folder");
+    git(&hosted, &["init", "-q", "-b", "main"]);
+    git(
+        &hosted,
+        &["remote", "add", "origin", "git@github.com:owner/hosted.git"],
+    );
+    let hosted = hosted.to_string_lossy().into_owned();
+    host.add_host_project(hosted.clone())
+        .expect("the hosted project is added");
+    let roots: Vec<String> = host
+        .git_projects()
+        .expect("Git projects")
+        .into_iter()
+        .map(|project| project.root)
+        .collect();
+    assert_eq!(roots, [hosted]);
 
     fixture.push_to_origin();
     let clone = fixture.0.join("clone");
