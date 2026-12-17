@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/action_area.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/issues_page.dart';
@@ -1416,6 +1417,61 @@ void main() {
     await tap(tester, find.byKey(const Key('right panel tab Pull request')));
     expectOne(find.byType(PullRequestTab));
     expectOne(find.text('Add a feature'));
+  });
+
+  testWidgets('outside Git the right panel has no Diff or Pull request tab, '
+      'the panel shortcut opens Files, and the Diff shortcut does nothing', (
+    tester,
+  ) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expectOne(find.byType(FilesPanel));
+    expectNone(find.byKey(const Key('right panel tab Diff')));
+    expectNone(find.byKey(const Key('right panel tab Pull request')));
+    await chord(tester, LogicalKeyboardKey.keyD);
+    expectNone(find.byType(DiffPanel));
+  });
+
+  testWidgets('a Diff tab open when the thread leaves Git shows Files', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyD);
+    expectOne(find.byType(DiffPanel));
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectNone(find.byType(DiffPanel));
+    expectOne(find.byType(FilesPanel));
+  });
+
+  testWidgets('a thread that becomes a Git thread adds Diff and Pull request '
+      'after Files, and the tabs already shown do not move', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    const before = ['Browser', 'Terminal', 'Files'];
+    final left = [
+      for (final label in before)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ];
+
+    project.session.gitBackend.change(gitStatusOf());
+    await tester.pumpAndSettle();
+    expect([
+      for (final label in before)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ], left);
+    final files = tester.getTopLeft(find.byKey(const Key('right panel tab Files')));
+    final diff = tester.getTopLeft(find.byKey(const Key('right panel tab Diff')));
+    final pull = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Pull request')),
+    );
+    expect(diff.dx, greaterThan(files.dx));
+    expect(pull.dx, greaterThan(diff.dx));
+    expectOne(find.byType(FilesPanel));
   });
 
   testWidgets('opening a side page closes the one shown before it, and Close '

@@ -36,6 +36,7 @@ import 'browser_tab.dart';
 import 'server_browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
+import 'git_actions.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
 import 'session_menus.dart';
@@ -578,21 +579,39 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(tabs.close(tab, failure: serverMoveFailed));
   }
 
-  Widget _rightPanel(RightTab tab, Widget Function(RightTab tab) child) {
+  Widget _rightPanel(
+    SessionState state,
+    RightTab tab,
+    Widget Function(RightTab tab) child,
+  ) {
     final tabs = _threadServerTabs();
-    return ListenableBuilder(
-      listenable: Listenable.merge([?tabs, _serverTab]),
-      builder: (context, _) => RightPanel(
-        tab: tab,
-        onTab: _selectRight,
-        servers: [
-          for (final server in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
-            (id: server.tab, title: serverTabTitle(server)),
-        ],
-        server: _serverTab.value,
-        onServer: _selectServer,
-        onCloseServer: (id) => unawaited(tabs?.close(id)),
-        child: child(tab),
+    return ValueListenableBuilder<GitState>(
+      valueListenable: state.thread.git,
+      builder: (context, git, _) => ListenableBuilder(
+        listenable: Listenable.merge([
+          ?tabs,
+          _serverTab,
+          git.status,
+          git.problem,
+        ]),
+        builder: (context, _) {
+          final gitThread = isGitThread(git);
+          final shown = gitThread || !tab.needsGit ? tab : RightTab.files;
+          return RightPanel(
+            tab: shown,
+            git: gitThread,
+            onTab: _selectRight,
+            servers: [
+              for (final server
+                  in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
+                (id: server.tab, title: serverTabTitle(server)),
+            ],
+            server: _serverTab.value,
+            onServer: _selectServer,
+            onCloseServer: (id) => unawaited(tabs?.close(id)),
+            child: child(shown),
+          );
+        },
       ),
     );
   }
@@ -760,7 +779,9 @@ class _AgentShellState extends State<AgentShell> {
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
-      Command.diff: () => _toggleRight(RightTab.diff),
+      Command.diff: () {
+        if (isGitThread(state.thread.git.value)) _toggleRight(RightTab.diff);
+      },
       Command.browser: () => _toggleRight(RightTab.browser),
       Command.terminal: () => _toggleRight(RightTab.terminal),
       Command.usage: () => _showPage(AgentPage.usage),
@@ -769,7 +790,9 @@ class _AgentShellState extends State<AgentShell> {
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
-      Command.rightPanel: () => _toggleRight(RightTab.diff),
+      Command.rightPanel: () => _toggleRight(
+        isGitThread(state.thread.git.value) ? RightTab.diff : RightTab.files,
+      ),
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
         _showSession();
@@ -1073,12 +1096,21 @@ class _AgentShellState extends State<AgentShell> {
             ),
           ),
           if (widget.state case final state?)
-            ListenableBuilder(
-              listenable: _rightTab,
-              builder: (context, _) => StatusBar(
-                key: ObjectKey(state.thread),
-                state: state,
-                keys: _rightTab.value == RightTab.diff ? diffKeys() : '',
+            ValueListenableBuilder<GitState>(
+              valueListenable: state.thread.git,
+              builder: (context, git, _) => ListenableBuilder(
+                listenable: Listenable.merge([
+                  _rightTab,
+                  git.status,
+                  git.problem,
+                ]),
+                builder: (context, _) => StatusBar(
+                  key: ObjectKey(state.thread),
+                  state: state,
+                  keys: _rightTab.value == RightTab.diff && isGitThread(git)
+                      ? diffKeys()
+                      : '',
+                ),
               ),
             ),
         ],
@@ -1368,6 +1400,7 @@ class _AgentShellState extends State<AgentShell> {
                       diff: tab == null
                           ? null
                           : _rightPanel(
+                              state,
                               tab,
                               (tab) => switch (tab) {
                                 RightTab.diff => DiffPanel(
