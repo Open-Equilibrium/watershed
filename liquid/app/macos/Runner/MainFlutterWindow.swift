@@ -42,7 +42,7 @@ class MainFlutterWindow: NSWindow {
       }
       browserCall(call, registry: registry, result: result)
     }
-    watchReduceTransparency(
+    watchAccessibility(
       FlutterMethodChannel(
         name: "liquid/accessibility",
         binaryMessenger: flutterViewController.engine.binaryMessenger))
@@ -98,7 +98,7 @@ class MainFlutterWindow: NSWindow {
 
 private let topRowHeight: CGFloat = 44
 
-private func watchReduceTransparency(_ channel: FlutterMethodChannel) {
+private func watchAccessibility(_ channel: FlutterMethodChannel) {
   let workspace = NSWorkspace.shared
   channel.setMethodCallHandler { call, result in
     switch call.method {
