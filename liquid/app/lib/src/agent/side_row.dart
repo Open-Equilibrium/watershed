@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'rail.dart';
 
 const double sideInset = 10;
 

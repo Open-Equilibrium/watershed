@@ -205,6 +205,94 @@ List<BoxShadow> focusRing(WsPalette ws, {Color? gap}) => [
   BoxShadow(color: gap ?? ws.card, spreadRadius: WsMetrics.focusWidth),
 ];
 
+class ChromeButton extends StatefulWidget {
+  const ChromeButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required this.builder,
+    this.tooltip,
+    this.selected,
+    this.expanded,
+    this.cursor = SystemMouseCursors.click,
+  });
+
+  final String label;
+  final String? tooltip;
+  final VoidCallback onPressed;
+  final bool? selected;
+  final bool? expanded;
+  final MouseCursor cursor;
+  final Widget Function(BuildContext context, bool hovered, bool focused)
+  builder;
+
+  @override
+  State<ChromeButton> createState() => _ChromeButtonState();
+}
+
+class _ChromeButtonState extends State<ChromeButton> {
+  var _hovered = false;
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Semantics(
+      button: true,
+      selected: widget.selected,
+      expanded: widget.expanded,
+      label: widget.label,
+      child: ExcludeSemantics(
+        child: FocusableActionDetector(
+          mouseCursor: widget.cursor,
+          onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => widget.onPressed(),
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: widget.builder(context, _hovered, _focused),
+          ),
+        ),
+      ),
+    );
+    return switch (widget.tooltip) {
+      final tip? => Tooltip(message: tip, child: button),
+      null => button,
+    };
+  }
+}
+
+class FocusRing extends StatelessWidget {
+  const FocusRing({
+    super.key,
+    required this.shown,
+    required this.radius,
+    required this.child,
+  });
+
+  final bool shown;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        shadows: shown ? focusRing(ws, gap: ws.chrome) : null,
+      ),
+      child: child,
+    );
+  }
+}
+
 class BadgedAction extends StatelessWidget {
   const BadgedAction({super.key, required this.hint, required this.child});
 

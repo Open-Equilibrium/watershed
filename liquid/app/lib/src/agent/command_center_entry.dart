@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'rail.dart';
 
 class CommandCenterEntry extends StatelessWidget {
   const CommandCenterEntry({super.key, required this.onPressed});
