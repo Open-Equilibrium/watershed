@@ -96,6 +96,8 @@ class _TablePageState extends State<TablePage> {
   Future<void> _readShown() async {
     final read = ++_reads;
     try {
+      await widget.state.pageWork(widget.table)?.catchError((_) {});
+      if (!mounted) return;
       final answer = await widget.state.read(
         query(BridgeQueryKind.tableViews, block: widget.table),
       );

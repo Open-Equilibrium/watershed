@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -120,6 +121,22 @@ void main() {
     final made = kit.fake.tables.single;
     expect(made.area, kit.workspace.areas.value.single.id);
     expect(kit.workspace.open.value?.table, made.id);
+  });
+
+  testWidgets('a new Table shows no read banner while its creation is pending', (
+    tester,
+  ) async {
+    await kit.show(tester, []);
+    final gate = kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.createTable};
+    await tester.tap(find.byTooltip('New Table'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TablePage), findsOneWidget);
+    expect(find.textContaining('could not read the Workspace'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('could not read the Workspace'), findsNothing);
+    expect(kit.fake.tables, hasLength(1));
   });
 
   test('folded sections are kept on this device', () async {

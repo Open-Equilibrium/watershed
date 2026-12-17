@@ -254,6 +254,9 @@ extension _FakeQueries on FakeWorkspace {
         automations: window(automations),
       ),
       BridgeQueryKind.tableViews => () {
+        if (!tables.any((table) => table.id == query.block)) {
+          throw 'not found';
+        }
         final shown = shownIn(query.block!);
         return answer(count: shown.length, shown: window(shown));
       }(),
