@@ -365,7 +365,7 @@ void main() {
       'connected and the page readable', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
     final host = FakeAgentHost(git: git)
-      ..failures['gitProjects'] = StateError('offline');
+      ..gitProjectsError = StateError('offline');
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await pumpApp(
@@ -375,7 +375,28 @@ void main() {
       ),
     );
     expectNone(find.text("Can’t reach This Mac"));
-    expectOne(find.text('No pull requests yet.'));
+    expectNone(find.text('No projects in this workspace'));
+    expectOne(find.text('Could not list pull requests.'));
+  });
+
+  testWidgets('a failed read of the host’s Git projects lists the projects it '
+      'remembered', (tester) async {
+    final git = FakeGit(status: gitStatusOf(repository: false));
+    final host = FakeAgentHost(git: git);
+    state = SessionState(host)..chooseStartRoot(acmeRoot);
+    addTearDown(state.dispose);
+    await state.loadStart();
+    host.gitProjectsError = StateError('offline');
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: PullRequestsPage(state: state, onClose: () {}),
+      ),
+    );
+    expect(git.pullRequestProjects, [
+      [acmeRoot],
+    ]);
+    expectNone(find.text('Could not list pull requests.'));
   });
 
   testWidgets('a project T3 could not list is named above the pull requests '

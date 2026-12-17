@@ -105,7 +105,12 @@ extension SessionHosts on SessionState {
     unawaited(readSnoozePresets());
     final listing = ++_listings;
     for (final address in _agents.connected) {
-      unawaited(_readGitProjects(address, _agents[address]!));
+      unawaited(
+        _readGitProjects(
+          address,
+          _agents[address]!,
+        ).onError((_, _) => const []),
+      );
     }
     final lists = await Future.wait([
       for (final address in _agents.connected) _listSessions(address),
@@ -207,7 +212,9 @@ extension SessionHosts on SessionState {
     try {
       roots = [for (final project in await host.gitProjects()) project.root];
     } on Object {
-      return _gitProjects[address] ?? const [];
+      final known = _gitProjects[address];
+      if (known == null) rethrow;
+      return known;
     }
     if (!current()) return roots;
     _gitProjects[address] = roots;

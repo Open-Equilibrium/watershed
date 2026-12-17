@@ -146,12 +146,15 @@ void main() {
     bool repository = true,
     String? root = acmeRoot,
     List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    Object? gitProjectsError,
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
       ..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
     final state = SessionState(
-      FakeAgentHost(git: git)..gitProjectList = gitProjects,
+      FakeAgentHost(git: git)
+        ..gitProjectList = gitProjects
+        ..gitProjectsError = gitProjectsError,
     )..chooseStartRoot(root);
     addTearDown(state.dispose);
     onState?.call(state);
@@ -268,6 +271,17 @@ void main() {
       find.text('Add a project whose remote is on a supported tracker.'),
     );
     expectNone(find.text('No issues under these filters.'));
+  });
+
+  testWidgets('a failed read of the host’s Git projects says the issues could '
+      'not be listed, not that no trackers are set up', (tester) async {
+    await pumpPage(
+      tester,
+      repository: false,
+      gitProjectsError: StateError('offline'),
+    );
+    expectOne(find.text('Could not list issues.'));
+    expectNone(find.text('No trackers to read'));
   });
 
   testWidgets('a host that goes offline is named with its problem once the '

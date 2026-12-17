@@ -104,6 +104,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
   List<BridgeHostProject> gitProjectList = [acmeGitProject];
+  Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
   Object? handoffStartError;
@@ -226,6 +227,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<List<BridgeHostProject>> gitProjects() async {
     await hook('gitProjects');
+    if (gitProjectsError case final error?) throw error;
     return gitProjectList;
   }
 
