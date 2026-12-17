@@ -174,10 +174,6 @@ class Sidebar extends StatelessWidget {
     final ws = context.ws;
     return Container(
       width: WsMetrics.widthSide,
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        border: Border(right: BorderSide(color: ws.border)),
-      ),
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space3,
         WsMetrics.space5,

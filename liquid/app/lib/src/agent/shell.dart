@@ -867,164 +867,13 @@ class _AgentShellState extends State<AgentShell> {
                   host,
                   _withCommandCenter(
                     Material(
-                      color: ws.card,
+                      key: const Key('window'),
+                      color: ws.chrome,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Sidebar(
-                            state: widget.state,
-                            workspace: widget.workspace,
-                            workspaceProblem: widget.workspaceProblem,
-                            workspaces: widget.workspaces,
-                            agentProblem: widget.agentProblem,
-                            onSettings: _toggleSettings,
-                            onPullRequests: widget.state == null
-                                ? null
-                                : () => _showPage(AgentPage.pullRequests),
-                            onIssues: widget.state == null
-                                ? null
-                                : () => _showPage(AgentPage.issues),
-                            onUsage: widget.state == null
-                                ? null
-                                : () => _showPage(AgentPage.usage),
-                            onWorkflows: widget.state == null
-                                ? null
-                                : () => _showPage(AgentPage.workflows),
-                            onAutomations: widget.workspace == null
-                                ? null
-                                : _showAutomations,
-                            onHistory: widget.workspace == null
-                                ? null
-                                : () => widget.workspace!.history.value = (
-                                    block: null,
-                                    name: '',
-                                  ),
-                            onSearch: widget.workspace == null
-                                ? null
-                                : _showCommandCenter,
-                            onNewSession: _newSession,
-                            onNewBuiltInThread: _newBuiltInThread,
-                            onShowSession: _showSession,
-                            onMove: widget.state == null
-                                ? null
-                                : (listed) => unawaited(
-                                    handoffSession(
-                                      context,
-                                      widget.state!,
-                                      listed,
-                                      nameOf: _hostName,
-                                    ),
-                                  ),
-                          ),
-                          Expanded(
-                            child: switch (widget.workspaces?.missing) {
-                              final missing? => MissingWorkspace(
-                                path: missing,
-                                onChoose: () => unawaited(
-                                  widget.workspaces!.chooseMissingFile(),
-                                ),
-                                onStartNew: () =>
-                                    unawaited(widget.workspaces!.create()),
-                              ),
-                              null => ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  ?widget.workspace?.open,
-                                  ?widget.state?.agents.list,
-                                  ?widget.state?.current,
-                                ]),
-                                builder: (context, agent) {
-                                  final open = widget.workspace?.open.value;
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Expanded(
-                                        child: IndexedStack(
-                                          index: open == null ? 0 : 1,
-                                          sizing: StackFit.expand,
-                                          children: [
-                                            agent ?? const SizedBox.shrink(),
-                                            if (open?.table case final table?)
-                                              TablePage(
-                                                key: ValueKey((
-                                                  table,
-                                                  open?.row,
-                                                )),
-                                                state: widget.workspace!,
-                                                table: table,
-                                                row: open?.row,
-                                                rowReveal: open?.rowReveal,
-                                              )
-                                            else if (open?.app case final app?)
-                                              AppPage(
-                                                key: ValueKey((
-                                                  open!.page,
-                                                  app,
-                                                  open.review,
-                                                )),
-                                                state: widget.workspace!,
-                                                agents:
-                                                    widget
-                                                        .state
-                                                        ?.agents
-                                                        .list
-                                                        .value ??
-                                                    const [],
-                                                page: open.page,
-                                                block: app,
-                                                title: open.title,
-                                                review: open.review,
-                                              )
-                                            else if (open?.source
-                                                case final source?)
-                                              SourcePage(
-                                                key: ValueKey((
-                                                  source,
-                                                  open!.inside,
-                                                )),
-                                                state: widget.workspace!,
-                                                open: open,
-                                              )
-                                            else if (open != null)
-                                              WorkspacePage(
-                                                key: ValueKey(open.page),
-                                                state: widget.workspace!,
-                                                open: open,
-                                                agents:
-                                                    widget
-                                                        .state
-                                                        ?.agents
-                                                        .list
-                                                        .value ??
-                                                    const [],
-                                              )
-                                            else
-                                              const SizedBox.shrink(),
-                                          ],
-                                        ),
-                                      ),
-                                      if (widget.state case final state?)
-                                        ListenableBuilder(
-                                          listenable: _rightTab,
-                                          builder: (context, _) => StatusBar(
-                                            key: ObjectKey(state.thread),
-                                            state: state,
-                                            keys:
-                                                _rightTab.value == RightTab.diff
-                                                ? diffKeys()
-                                                : '',
-                                          ),
-                                        ),
-                                    ],
-                                  );
-                                },
-                                child: switch (widget.state) {
-                                  final state? => _agentSurface(context, state),
-                                  null => null,
-                                },
-                              ),
-                            },
-                          ),
+                          _sidebar(),
+                          Expanded(child: _content()),
                         ],
                       ),
                     ),
@@ -1035,6 +884,137 @@ class _AgentShellState extends State<AgentShell> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _sidebar() => Sidebar(
+    state: widget.state,
+    workspace: widget.workspace,
+    workspaceProblem: widget.workspaceProblem,
+    workspaces: widget.workspaces,
+    agentProblem: widget.agentProblem,
+    onSettings: _toggleSettings,
+    onPullRequests: widget.state == null
+        ? null
+        : () => _showPage(AgentPage.pullRequests),
+    onIssues: widget.state == null ? null : () => _showPage(AgentPage.issues),
+    onUsage: widget.state == null ? null : () => _showPage(AgentPage.usage),
+    onWorkflows: widget.state == null
+        ? null
+        : () => _showPage(AgentPage.workflows),
+    onAutomations: widget.workspace == null ? null : _showAutomations,
+    onHistory: widget.workspace == null
+        ? null
+        : () => widget.workspace!.history.value = (block: null, name: ''),
+    onSearch: widget.workspace == null ? null : _showCommandCenter,
+    onNewSession: _newSession,
+    onNewBuiltInThread: _newBuiltInThread,
+    onShowSession: _showSession,
+    onMove: widget.state == null
+        ? null
+        : (listed) => unawaited(
+            handoffSession(context, widget.state!, listed, nameOf: _hostName),
+          ),
+  );
+
+  Widget _content() => switch (widget.workspaces?.missing) {
+    final missing? => _inCard(
+      MissingWorkspace(
+        path: missing,
+        onChoose: () => unawaited(widget.workspaces!.chooseMissingFile()),
+        onStartNew: () => unawaited(widget.workspaces!.create()),
+      ),
+    ),
+    null => ListenableBuilder(
+      listenable: Listenable.merge([
+        ?widget.workspace?.open,
+        ?widget.state?.agents.list,
+        ?widget.state?.current,
+      ]),
+      builder: (context, agent) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _inCard(
+              _surface(agent),
+              bottom: widget.state == null ? WsMetrics.space3 : 0,
+            ),
+          ),
+          if (widget.state case final state?)
+            ListenableBuilder(
+              listenable: _rightTab,
+              builder: (context, _) => StatusBar(
+                key: ObjectKey(state.thread),
+                state: state,
+                keys: _rightTab.value == RightTab.diff ? diffKeys() : '',
+              ),
+            ),
+        ],
+      ),
+      child: switch (widget.state) {
+        final state? => _agentSurface(context, state),
+        null => null,
+      },
+    ),
+  };
+
+  Widget _inCard(Widget child, {double bottom = WsMetrics.space3}) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      WsMetrics.space3,
+      WsMetrics.rowHeader,
+      WsMetrics.space3,
+      bottom,
+    ),
+    child: Material(
+      key: const Key('content card'),
+      color: context.ws.card,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      child: child,
+    ),
+  );
+
+  Widget _surface(Widget? agent) {
+    final open = widget.workspace?.open.value;
+    return IndexedStack(
+      index: open == null ? 0 : 1,
+      sizing: StackFit.expand,
+      children: [
+        agent ?? const SizedBox.shrink(),
+        if (open?.table case final table?)
+          TablePage(
+            key: ValueKey((table, open?.row)),
+            state: widget.workspace!,
+            table: table,
+            row: open?.row,
+            rowReveal: open?.rowReveal,
+          )
+        else if (open?.app case final app?)
+          AppPage(
+            key: ValueKey((open!.page, app, open.review)),
+            state: widget.workspace!,
+            agents: widget.state?.agents.list.value ?? const [],
+            page: open.page,
+            block: app,
+            title: open.title,
+            review: open.review,
+          )
+        else if (open?.source case final source?)
+          SourcePage(
+            key: ValueKey((source, open!.inside)),
+            state: widget.workspace!,
+            open: open,
+          )
+        else if (open != null)
+          WorkspacePage(
+            key: ValueKey(open.page),
+            state: widget.workspace!,
+            open: open,
+            agents: widget.state?.agents.list.value ?? const [],
+          )
+        else
+          const SizedBox.shrink(),
+      ],
     );
   }
 

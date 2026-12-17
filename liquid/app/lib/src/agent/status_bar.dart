@@ -78,9 +78,6 @@ class _StatusBarState extends State<StatusBar> {
     return Container(
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space5),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: ws.border)),
-      ),
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.thread.status,
