@@ -38,6 +38,7 @@ class _IssueMenuState extends State<IssueMenu> {
   var _tracked = false;
   List<BridgeIssueSummary> _assigned = const [];
   List<BridgeIssueSummary>? _open;
+  var _failed = false;
 
   @override
   void initState() {
@@ -87,15 +88,20 @@ class _IssueMenuState extends State<IssueMenu> {
         if (assigned) backend.issues(_query('assigned', text)),
         backend.issues(_query('all', text)),
       ]);
-    } on Object catch (error) {
+    } on Object {
       if (!mounted || read != _reads) return;
-      widget.state.notify(NoticeLevel.error, 'Could not list issues. $error');
+      setState(() {
+        _assigned = const [];
+        _open = const [];
+        _failed = true;
+      });
       return;
     }
     if (!mounted || read != _reads) return;
     setState(() {
       if (assigned) _assigned = listed.first.issues;
       _open = listed.last.issues;
+      _failed = false;
     });
   }
 
@@ -247,7 +253,9 @@ class _IssueMenuState extends State<IssueMenu> {
             Padding(
               padding: const EdgeInsets.all(WsMetrics.space2),
               child: Text(
-                _search.text.trim().isEmpty ? 'No open issues' : 'No results',
+                _failed
+                    ? 'Couldn’t search the host'
+                    : 'No matching issues or change requests',
                 style: faint,
               ),
             ),
@@ -274,7 +282,7 @@ class StartIssueChip extends StatelessWidget {
               label: (picked) =>
                   '${picked.detail.summary.displayKey} '
                   '${picked.detail.summary.title}',
-              removeTooltip: 'Remove the issue',
+              removeTooltip: 'Remove ${picked.detail.summary.displayKey}',
               maxWidth: double.infinity,
               onRemove: (_) => thread.dropIssue(),
             ),

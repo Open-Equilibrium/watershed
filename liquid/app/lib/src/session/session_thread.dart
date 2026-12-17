@@ -22,6 +22,7 @@ class ThreadSession {
   ThreadKey key;
   bool draft;
   bool startAttempted = false;
+  int _issuePicks = 0;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
