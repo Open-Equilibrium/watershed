@@ -731,7 +731,7 @@ class _CommandCenterState extends State<CommandCenter> {
             child: Padding(
               padding: const EdgeInsets.only(top: _top),
               child: Focus(
-                onKeyEvent: (_, event) => _picker(items).key(event),
+                onKeyEvent: (_, event) => choices.key(event),
                 child: FloatingPanel(
                   key: const Key('command center'),
                   width: _width,
@@ -743,10 +743,7 @@ class _CommandCenterState extends State<CommandCenter> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          padding: const EdgeInsets.fromLTRB(
-                            WsMetrics.space2 + menuInset,
-                            WsMetrics.space2 + menuInset,
-                            WsMetrics.space2 + menuInset,
+                          padding: const EdgeInsets.all(
                             WsMetrics.space2 + menuInset,
                           ),
                           decoration: BoxDecoration(
