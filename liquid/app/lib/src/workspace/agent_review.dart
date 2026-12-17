@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderStack;
 import '../controls.dart';
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
+import '../theme/glass.dart' show GlassRim;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -550,6 +551,7 @@ class ReviewBar extends StatelessWidget {
       );
       return FloatingPanel(
         key: const Key('review bar'),
+        rim: GlassRim.tide,
         padding: const EdgeInsetsDirectional.fromSTEB(
           WsMetrics.space4,
           WsMetrics.space2,
