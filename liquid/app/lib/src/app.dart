@@ -97,8 +97,9 @@ class _LiquidAppState extends State<LiquidApp> {
                   ?.where((locale) => _languages.contains(locale.languageCode))
                   .firstOrNull ??
               const Locale('en'),
-          builder: (context, child) =>
-              UiScale(scale: chosen.textSize.scale, child: child!),
+          builder: (context, child) => BackdropGroup(
+            child: UiScale(scale: chosen.textSize.scale, child: child!),
+          ),
           home: ListenableBuilder(
             listenable: widget.workspaces ?? const _Still(),
             builder: (context, _) => widget.workspaces?.switching ?? false

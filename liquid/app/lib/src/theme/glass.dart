@@ -78,7 +78,7 @@ class Glass extends StatelessWidget {
           borderRadius: radius,
           child: opaque
               ? pane
-              : BackdropFilter(
+              : BackdropFilter.grouped(
                   filter: ui.ImageFilter.compose(
                     outer: _saturate(ws.glassSaturation),
                     inner: ui.ImageFilter.blur(
