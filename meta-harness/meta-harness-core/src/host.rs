@@ -409,7 +409,7 @@ pub struct HostThread {
 
 const NO_ROOM: &str = "There is no room to place this thread there.";
 
-fn thread_summary(t: &Value) -> ThreadSummary {
+pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
     ThreadSummary {
         id: text(&t["id"]),
         title: text(&t["title"]),
@@ -422,6 +422,7 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         state: thread_state::of(t),
         placement: thread_placement::of(t),
         regenerating_title: !t["titleRegeneration"].is_null(),
+        pull_request: crate::git::pull_request::of_thread(t),
     }
 }
 
@@ -496,6 +497,8 @@ pub struct ThreadSummary {
     pub placement: Placement,
     #[serde(default)]
     pub regenerating_title: bool,
+    #[serde(default)]
+    pub pull_request: Option<crate::ThreadPullRequest>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

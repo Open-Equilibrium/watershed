@@ -269,6 +269,30 @@ pub struct BridgeThreadSummary {
     pub state: Option<BridgeThreadState>,
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
+    pub pull_request: Option<BridgeThreadPullRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadPullRequest {
+    pub number: i64,
+    pub state: BridgePullRequestState,
+    pub checks: BridgeChecksState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgePullRequestState {
+    Open,
+    Draft,
+    Merged,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeChecksState {
+    Passing,
+    Failing,
+    Running,
+    None,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

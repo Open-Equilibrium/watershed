@@ -15596,6 +15596,20 @@ impl SseDecode for crate::api::git::BridgeCheckedOut {
     }
 }
 
+impl SseDecode for crate::api::session::BridgeChecksState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgeChecksState::Passing,
+            1 => crate::api::session::BridgeChecksState::Failing,
+            2 => crate::api::session::BridgeChecksState::Running,
+            3 => crate::api::session::BridgeChecksState::None,
+            _ => unreachable!("Invalid variant for BridgeChecksState: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::source::BridgeColumn {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -18528,6 +18542,20 @@ impl SseDecode for crate::api::git::BridgePullRequestFilter {
     }
 }
 
+impl SseDecode for crate::api::session::BridgePullRequestState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::session::BridgePullRequestState::Open,
+            1 => crate::api::session::BridgePullRequestState::Draft,
+            2 => crate::api::session::BridgePullRequestState::Merged,
+            3 => crate::api::session::BridgePullRequestState::Closed,
+            _ => unreachable!("Invalid variant for BridgePullRequestState: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::git::BridgePullRequestSummary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -19847,6 +19875,20 @@ impl SseDecode for crate::api::session::BridgeThreadPlacement {
     }
 }
 
+impl SseDecode for crate::api::session::BridgeThreadPullRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_number = <i64>::sse_decode(deserializer);
+        let mut var_state = <crate::api::session::BridgePullRequestState>::sse_decode(deserializer);
+        let mut var_checks = <crate::api::session::BridgeChecksState>::sse_decode(deserializer);
+        return crate::api::session::BridgeThreadPullRequest {
+            number: var_number,
+            state: var_state,
+            checks: var_checks,
+        };
+    }
+}
+
 impl SseDecode for crate::api::session::BridgeThreadState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -19880,6 +19922,8 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
         let mut var_placement =
             <crate::api::session::BridgeThreadPlacement>::sse_decode(deserializer);
         let mut var_regeneratingTitle = <bool>::sse_decode(deserializer);
+        let mut var_pullRequest =
+            <Option<crate::api::session::BridgeThreadPullRequest>>::sse_decode(deserializer);
         return crate::api::session::BridgeThreadSummary {
             id: var_id,
             title: var_title,
@@ -19892,6 +19936,7 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
             state: var_state,
             placement: var_placement,
             regenerating_title: var_regeneratingTitle,
+            pull_request: var_pullRequest,
         };
     }
 }
@@ -23141,6 +23186,19 @@ impl SseDecode for Option<crate::api::role::BridgeTemplate> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::BridgeThreadPullRequest> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeThreadPullRequest>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::session::BridgeThreadState> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -26102,6 +26160,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgeCheckedOut>
     for crate::api::git::BridgeCheckedOut
 {
     fn into_into_dart(self) -> crate::api::git::BridgeCheckedOut {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeChecksState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Passing => 0.into_dart(),
+            Self::Failing => 1.into_dart(),
+            Self::Running => 2.into_dart(),
+            Self::None => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeChecksState
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeChecksState>
+    for crate::api::session::BridgeChecksState
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeChecksState {
         self
     }
 }
@@ -29875,6 +29956,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgePullRequestFilter>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgePullRequestState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Open => 0.into_dart(),
+            Self::Draft => 1.into_dart(),
+            Self::Merged => 2.into_dart(),
+            Self::Closed => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgePullRequestState
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePullRequestState>
+    for crate::api::session::BridgePullRequestState
+{
+    fn into_into_dart(self) -> crate::api::session::BridgePullRequestState {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestSummary {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -31674,6 +31778,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeThreadPlacemen
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadPullRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.number.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.checks.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BridgeThreadPullRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeThreadPullRequest>
+    for crate::api::session::BridgeThreadPullRequest
+{
+    fn into_into_dart(self) -> crate::api::session::BridgeThreadPullRequest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadState {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -31714,6 +31840,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadSummary 
             self.state.into_into_dart().into_dart(),
             self.placement.into_into_dart().into_dart(),
             self.regenerating_title.into_into_dart().into_dart(),
+            self.pull_request.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -33559,6 +33686,24 @@ impl SseEncode for crate::api::git::BridgeCheckedOut {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.branch, serializer);
         <Option<String>>::sse_encode(self.worktree, serializer);
+    }
+}
+
+impl SseEncode for crate::api::session::BridgeChecksState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgeChecksState::Passing => 0,
+                crate::api::session::BridgeChecksState::Failing => 1,
+                crate::api::session::BridgeChecksState::Running => 2,
+                crate::api::session::BridgeChecksState::None => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -35723,6 +35868,24 @@ impl SseEncode for crate::api::git::BridgePullRequestFilter {
     }
 }
 
+impl SseEncode for crate::api::session::BridgePullRequestState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::session::BridgePullRequestState::Open => 0,
+                crate::api::session::BridgePullRequestState::Draft => 1,
+                crate::api::session::BridgePullRequestState::Merged => 2,
+                crate::api::session::BridgePullRequestState::Closed => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::git::BridgePullRequestSummary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -36747,6 +36910,15 @@ impl SseEncode for crate::api::session::BridgeThreadPlacement {
     }
 }
 
+impl SseEncode for crate::api::session::BridgeThreadPullRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.number, serializer);
+        <crate::api::session::BridgePullRequestState>::sse_encode(self.state, serializer);
+        <crate::api::session::BridgeChecksState>::sse_encode(self.checks, serializer);
+    }
+}
+
 impl SseEncode for crate::api::session::BridgeThreadState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -36782,6 +36954,10 @@ impl SseEncode for crate::api::session::BridgeThreadSummary {
         <Option<crate::api::session::BridgeThreadState>>::sse_encode(self.state, serializer);
         <crate::api::session::BridgeThreadPlacement>::sse_encode(self.placement, serializer);
         <bool>::sse_encode(self.regenerating_title, serializer);
+        <Option<crate::api::session::BridgeThreadPullRequest>>::sse_encode(
+            self.pull_request,
+            serializer,
+        );
     }
 }
 
@@ -39185,6 +39361,16 @@ impl SseEncode for Option<crate::api::role::BridgeTemplate> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::role::BridgeTemplate>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::session::BridgeThreadPullRequest> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeThreadPullRequest>::sse_encode(value, serializer);
         }
     }
 }

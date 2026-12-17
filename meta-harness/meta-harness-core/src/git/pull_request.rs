@@ -371,6 +371,58 @@ pub struct PullRequestSummary {
     pub review_decision: Option<String>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PullRequestState {
+    Open,
+    Draft,
+    Merged,
+    Closed,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksState {
+    Passing,
+    Failing,
+    Running,
+    None,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadPullRequest {
+    pub number: u64,
+    pub state: PullRequestState,
+    pub checks: ChecksState,
+}
+
+pub(crate) fn of_thread(thread: &Value) -> Option<ThreadPullRequest> {
+    let branch = thread["branch"].as_str()?;
+    let linked = thread["pullRequests"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|pull| pull["source"] != "stack-dismissed")
+        .filter(|pull| pull["snapshot"]["headBranch"] == branch)
+        .max_by_key(|pull| crate::t3::millis(&pull["linkedAt"]))?;
+    let snapshot = &linked["snapshot"];
+    Some(ThreadPullRequest {
+        number: linked["number"].as_u64()?,
+        state: match snapshot["state"].as_str() {
+            Some("merged") => PullRequestState::Merged,
+            Some("closed") => PullRequestState::Closed,
+            _ if snapshot["isDraft"] == true => PullRequestState::Draft,
+            _ => PullRequestState::Open,
+        },
+        checks: match snapshot["checksState"].as_str() {
+            Some("passing") => ChecksState::Passing,
+            Some("failing") => ChecksState::Failing,
+            Some("pending") => ChecksState::Running,
+            _ => ChecksState::None,
+        },
+    })
+}
+
 impl Git {
     pub async fn pull_requests(
         &self,

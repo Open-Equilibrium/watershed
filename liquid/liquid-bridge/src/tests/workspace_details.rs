@@ -1,11 +1,15 @@
 use meta_harness_core::{
-    ChatItem, Group, HostResources, ItemDetail, ItemId, ItemKind, Lineage, LineageRow, Placement,
-    ProjectScript, Relation, Repository, ThreadChange, ThreadState, ThreadSummary, TurnId,
+    ChatItem, ChecksState, Group, HostResources, ItemDetail, ItemId, ItemKind, Lineage, LineageRow,
+    Placement, ProjectScript, PullRequestState, Relation, Repository, ThreadChange,
+    ThreadPullRequest, ThreadState, ThreadSummary, TurnId,
 };
 
 use crate::api::details::{BridgeLineageGroup, BridgeLineageRelation};
 use crate::api::events::{BridgeChangeStatus, BridgeItemKind};
-use crate::api::session::{BridgeThreadChange, BridgeThreadState};
+use crate::api::session::{
+    BridgeChecksState, BridgePullRequestState, BridgeThreadChange, BridgeThreadPullRequest,
+    BridgeThreadState,
+};
 use crate::convert;
 
 #[test]
@@ -178,6 +182,54 @@ new file mode 100644
 
 #[test]
 fn every_thread_state_and_transcript_kind_keeps_its_own_name_across_the_bridge() {
+    let summary = |state, pull_request| {
+        convert::thread_summary(ThreadSummary {
+            id: "t".to_owned(),
+            title: "Title".to_owned(),
+            updated_ms: None,
+            branch: None,
+            worktree: None,
+            running: false,
+            archived: false,
+            visited_ms: None,
+            state,
+            placement: Placement::default(),
+            regenerating_title: false,
+            pull_request,
+        })
+    };
+    for ((state, checks), expected) in [
+        (
+            (PullRequestState::Open, ChecksState::Passing),
+            (BridgePullRequestState::Open, BridgeChecksState::Passing),
+        ),
+        (
+            (PullRequestState::Draft, ChecksState::Failing),
+            (BridgePullRequestState::Draft, BridgeChecksState::Failing),
+        ),
+        (
+            (PullRequestState::Merged, ChecksState::Running),
+            (BridgePullRequestState::Merged, BridgeChecksState::Running),
+        ),
+        (
+            (PullRequestState::Closed, ChecksState::None),
+            (BridgePullRequestState::Closed, BridgeChecksState::None),
+        ),
+    ] {
+        let pull_request = ThreadPullRequest {
+            number: 9,
+            state,
+            checks,
+        };
+        assert_eq!(
+            summary(None, Some(pull_request)).pull_request,
+            Some(BridgeThreadPullRequest {
+                number: 9,
+                state: expected.0,
+                checks: expected.1,
+            })
+        );
+    }
     for (state, expected) in [
         (
             ThreadState::PendingApproval,
@@ -190,20 +242,7 @@ fn every_thread_state_and_transcript_kind_keeps_its_own_name_across_the_bridge()
         (ThreadState::Failed, BridgeThreadState::Failed),
         (ThreadState::Completed, BridgeThreadState::Completed),
     ] {
-        let summary = convert::thread_summary(ThreadSummary {
-            id: "t".to_owned(),
-            title: "Title".to_owned(),
-            updated_ms: None,
-            branch: None,
-            worktree: None,
-            running: false,
-            archived: false,
-            visited_ms: None,
-            state: Some(state),
-            placement: Placement::default(),
-            regenerating_title: false,
-        });
-        assert_eq!(summary.state, Some(expected));
+        assert_eq!(summary(Some(state), None).state, Some(expected));
     }
     for (kind, expected) in [
         (ItemKind::UserMessage, BridgeItemKind::UserMessage),

@@ -23,7 +23,7 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `outgoing_of`, `pump`, `range_diff`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -531,6 +531,8 @@ class BridgeCatalog {
           skills == other.skills;
 }
 
+enum BridgeChecksState { passing, failing, running, none }
+
 class BridgeHostThread {
   final String root;
   final BridgeThreadSummary thread;
@@ -861,6 +863,8 @@ class BridgeProviderStatus {
 
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }
 
+enum BridgePullRequestState { open, draft, merged, closed }
+
 class BridgeQuestionAnswer {
   final String question;
   final List<String> values;
@@ -1105,6 +1109,30 @@ class BridgeThreadPlacement {
           activeOrderKey == other.activeOrderKey;
 }
 
+class BridgeThreadPullRequest {
+  final PlatformInt64 number;
+  final BridgePullRequestState state;
+  final BridgeChecksState checks;
+
+  const BridgeThreadPullRequest({
+    required this.number,
+    required this.state,
+    required this.checks,
+  });
+
+  @override
+  int get hashCode => number.hashCode ^ state.hashCode ^ checks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadPullRequest &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          state == other.state &&
+          checks == other.checks;
+}
+
 enum BridgeThreadState {
   pendingApproval,
   awaitingInput,
@@ -1127,6 +1155,7 @@ class BridgeThreadSummary {
   final BridgeThreadState? state;
   final BridgeThreadPlacement placement;
   final bool regeneratingTitle;
+  final BridgeThreadPullRequest? pullRequest;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1140,6 +1169,7 @@ class BridgeThreadSummary {
     this.state,
     required this.placement,
     required this.regeneratingTitle,
+    this.pullRequest,
   });
 
   @override
@@ -1154,7 +1184,8 @@ class BridgeThreadSummary {
       visitedMs.hashCode ^
       state.hashCode ^
       placement.hashCode ^
-      regeneratingTitle.hashCode;
+      regeneratingTitle.hashCode ^
+      pullRequest.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1171,5 +1202,6 @@ class BridgeThreadSummary {
           visitedMs == other.visitedMs &&
           state == other.state &&
           placement == other.placement &&
-          regeneratingTitle == other.regeneratingTitle;
+          regeneratingTitle == other.regeneratingTitle &&
+          pullRequest == other.pullRequest;
 }

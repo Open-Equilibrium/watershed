@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use super::{Dir, put, read};
-use crate::AcpAgent;
-use crate::host::{Catalog, ProviderSkill, SlashCommand, catalog_of, write_settings};
+use crate::host::{
+    Catalog, ProviderSkill, SlashCommand, catalog_of, thread_summary, write_settings,
+};
+use crate::{AcpAgent, ChecksState, PullRequestState, ThreadPullRequest};
 
 fn home() -> Dir {
     let home = Dir::new();
@@ -90,4 +92,98 @@ fn a_provider_offers_the_commands_and_enabled_skills_of_the_folder_it_is_asked_a
         catalog_of(&config, "/work/app", "otherAgent"),
         Catalog::default()
     );
+}
+
+fn linked(
+    number: u64,
+    head: &str,
+    linked_at: &str,
+    source: &str,
+    snapshot: serde_json::Value,
+) -> serde_json::Value {
+    let mut snapshot = snapshot;
+    snapshot["headBranch"] = serde_json::json!(head);
+    serde_json::json!({"host": "github.com", "repository": "owner/repo", "number": number,
+        "url": format!("https://github.com/owner/repo/pull/{number}"), "source": source,
+        "linkedAt": linked_at, "snapshot": snapshot})
+}
+
+#[test]
+fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
+    let open = serde_json::json!({"state": "open", "isDraft": false, "checksState": "passing"});
+    let draft = serde_json::json!({"state": "open", "isDraft": true, "checksState": "pending"});
+    let thread = |branch: &str, pulls: serde_json::Value| {
+        thread_summary(
+            &serde_json::json!({"id": "thread-1", "title": "Fix it", "branch": branch,
+            "pullRequests": pulls}),
+        )
+        .pull_request
+    };
+    let pulls = serde_json::json!([
+        linked(
+            7,
+            "feature",
+            "2026-12-01T10:00:00.000Z",
+            "manual",
+            open.clone()
+        ),
+        linked(9, "feature", "2026-12-05T10:00:00.000Z", "agent", draft),
+        linked(
+            11,
+            "other",
+            "2026-12-10T10:00:00.000Z",
+            "created",
+            open.clone()
+        ),
+        linked(
+            12,
+            "feature",
+            "2026-12-20T10:00:00.000Z",
+            "stack-dismissed",
+            open.clone()
+        ),
+    ]);
+    assert_eq!(
+        thread("feature", pulls.clone()),
+        Some(ThreadPullRequest {
+            number: 9,
+            state: PullRequestState::Draft,
+            checks: ChecksState::Running,
+        })
+    );
+    assert_eq!(thread("main", pulls), None);
+    for (state, draft, checks, expected) in [
+        (
+            "merged",
+            true,
+            serde_json::json!("failing"),
+            (PullRequestState::Merged, ChecksState::Failing),
+        ),
+        (
+            "closed",
+            false,
+            serde_json::Value::Null,
+            (PullRequestState::Closed, ChecksState::None),
+        ),
+        (
+            "open",
+            false,
+            serde_json::json!("passing"),
+            (PullRequestState::Open, ChecksState::Passing),
+        ),
+    ] {
+        let snapshot = serde_json::json!({"state": state, "isDraft": draft, "checksState": checks});
+        let pulls = serde_json::json!([linked(
+            3,
+            "feature",
+            "2026-12-01T10:00:00.000Z",
+            "manual",
+            snapshot
+        )]);
+        let found = thread("feature", pulls).expect("the branch's pull request");
+        assert_eq!((found.state, found.checks), expected, "{state}");
+    }
+    let unsynced = serde_json::json!([{"host": "github.com", "repository": "owner/repo", "number": 4,
+        "url": "u", "source": "manual", "linkedAt": "2026-12-01T10:00:00.000Z", "snapshot": null}]);
+    assert_eq!(thread("feature", unsynced), None);
 }

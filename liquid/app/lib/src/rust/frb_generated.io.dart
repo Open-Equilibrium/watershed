@@ -433,6 +433,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
 
   @protected
+  BridgeThreadPullRequest dco_decode_box_autoadd_bridge_thread_pull_request(
+    dynamic raw,
+  );
+
+  @protected
   BridgeThreadState dco_decode_box_autoadd_bridge_thread_state(dynamic raw);
 
   @protected
@@ -630,6 +635,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCheckedOut dco_decode_bridge_checked_out(dynamic raw);
+
+  @protected
+  BridgeChecksState dco_decode_bridge_checks_state(dynamic raw);
 
   @protected
   BridgeColumn dco_decode_bridge_column(dynamic raw);
@@ -1083,6 +1091,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePullRequestFilter dco_decode_bridge_pull_request_filter(dynamic raw);
 
   @protected
+  BridgePullRequestState dco_decode_bridge_pull_request_state(dynamic raw);
+
+  @protected
   BridgePullRequestSummary dco_decode_bridge_pull_request_summary(dynamic raw);
 
   @protected
@@ -1307,6 +1318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeThreadPlacement dco_decode_bridge_thread_placement(dynamic raw);
+
+  @protected
+  BridgeThreadPullRequest dco_decode_bridge_thread_pull_request(dynamic raw);
 
   @protected
   BridgeThreadState dco_decode_bridge_thread_state(dynamic raw);
@@ -2071,6 +2085,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTemplate? dco_decode_opt_box_autoadd_bridge_template(dynamic raw);
 
   @protected
+  BridgeThreadPullRequest?
+  dco_decode_opt_box_autoadd_bridge_thread_pull_request(dynamic raw);
+
+  @protected
   BridgeThreadState? dco_decode_opt_box_autoadd_bridge_thread_state(
     dynamic raw,
   );
@@ -2599,6 +2617,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeThreadPullRequest sse_decode_box_autoadd_bridge_thread_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeThreadState sse_decode_box_autoadd_bridge_thread_state(
     SseDeserializer deserializer,
   );
@@ -2838,6 +2861,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCheckedOut sse_decode_bridge_checked_out(SseDeserializer deserializer);
+
+  @protected
+  BridgeChecksState sse_decode_bridge_checks_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeColumn sse_decode_bridge_column(SseDeserializer deserializer);
@@ -3415,6 +3443,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgePullRequestState sse_decode_bridge_pull_request_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgePullRequestSummary sse_decode_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
@@ -3689,6 +3722,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeThreadPlacement sse_decode_bridge_thread_placement(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeThreadPullRequest sse_decode_bridge_thread_pull_request(
     SseDeserializer deserializer,
   );
 
@@ -4771,6 +4809,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeThreadPullRequest?
+  sse_decode_opt_box_autoadd_bridge_thread_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeThreadState? sse_decode_opt_box_autoadd_bridge_thread_state(
     SseDeserializer deserializer,
   );
@@ -5415,6 +5459,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_thread_pull_request(
+    BridgeThreadPullRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_thread_state(
     BridgeThreadState self,
     SseSerializer serializer,
@@ -5744,6 +5794,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_checked_out(
     BridgeCheckedOut self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_checks_state(
+    BridgeChecksState self,
     SseSerializer serializer,
   );
 
@@ -6531,6 +6587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_pull_request_state(
+    BridgePullRequestState self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_pull_request_summary(
     BridgePullRequestSummary self,
     SseSerializer serializer,
@@ -6917,6 +6979,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_thread_placement(
     BridgeThreadPlacement self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_thread_pull_request(
+    BridgeThreadPullRequest self,
     SseSerializer serializer,
   );
 
@@ -8285,6 +8353,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_template(
     BridgeTemplate? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_thread_pull_request(
+    BridgeThreadPullRequest? self,
     SseSerializer serializer,
   );
 
