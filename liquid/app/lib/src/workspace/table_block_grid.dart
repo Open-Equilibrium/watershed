@@ -619,16 +619,7 @@ extension _TableBlockGrid on _TableBlockState {
                               color: ws.accent.withValues(alpha: 0.06),
                               border: Border.all(color: ws.accent, width: 2),
                             )
-                          : _cells.mark(context, rowIndex, index) ??
-                                (row == null || index >= fields.length
-                                    ? null
-                                    : reviewCellMark(
-                                        context,
-                                        _block,
-                                        row.id,
-                                        fields[index].id,
-                                        index,
-                                      )),
+                          : _cells.mark(context, rowIndex, index),
                       picking: (index) =>
                           _cells.picking &&
                           _cells.selected == (rowIndex, index),
@@ -657,30 +648,27 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           );
                         }
-                        final shownCell = Align(
+                        return Align(
                           alignment: switch (field.kind) {
                             BridgeFieldKind.number ||
                             BridgeFieldKind.formula => Alignment.centerRight,
                             BridgeFieldKind.checkbox => Alignment.center,
                             _ => Alignment.centerLeft,
                           },
-                          child: content(
-                            field,
-                            cells[field.id],
-                            row == null
-                                ? const []
-                                : _cells.uploadsOf(row.id, field.id),
-                          ),
+                          child: row == null
+                              ? content(field, cells[field.id], const [])
+                              : reviewedCell(
+                                  context,
+                                  _block,
+                                  row.id,
+                                  field.id,
+                                  content(
+                                    field,
+                                    cells[field.id],
+                                    _cells.uploadsOf(row.id, field.id),
+                                  ),
+                                ),
                         );
-                        return row == null
-                            ? shownCell
-                            : reviewedCell(
-                                context,
-                                _block,
-                                row.id,
-                                field.id,
-                                shownCell,
-                              );
                       },
                     ),
                   );

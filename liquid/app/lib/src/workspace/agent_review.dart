@@ -119,6 +119,17 @@ class PageReview extends ChangeNotifier {
 
   bool isShown(BridgeReviewMark mark) => shown?.action == mark.action;
 
+  List<int> numbersAt(String block) {
+    final steps = this.steps;
+    return {
+      for (final mark in marks.marks)
+        if (mark.block == block)
+          if (steps.indexWhere((step) => step.action == mark.action)
+              case final index when index >= 0)
+            index + 1,
+    }.toList()..sort();
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -138,33 +149,6 @@ class ReviewScope extends InheritedNotifier<PageReview> {
       context.dependOnInheritedWidgetOfExactType<ReviewScope>()?.notifier;
 }
 
-BoxDecoration? reviewCellMark(
-  BuildContext context,
-  String table,
-  String row,
-  String field,
-  int index,
-) {
-  final review = ReviewScope.of(context);
-  if (review == null) return null;
-  final ws = context.ws;
-  if (review.cell(table, row, field) case final mark?) {
-    return BoxDecoration(
-      color: ws.accent.withValues(alpha: review.isShown(mark) ? 0.16 : 0.1),
-      border: Border(bottom: BorderSide(color: ws.accent, width: 2)),
-    );
-  }
-  if (review.row(table, row) case final mark?) {
-    return BoxDecoration(
-      color: ws.accent.withValues(alpha: review.isShown(mark) ? 0.12 : 0.07),
-      border: index == 0
-          ? Border(left: BorderSide(color: ws.accent, width: 3))
-          : null,
-    );
-  }
-  return null;
-}
-
 Widget reviewedCell(
   BuildContext context,
   String table,
@@ -178,10 +162,20 @@ Widget reviewedCell(
   final added = cell == null ? review.row(table, row) : null;
   final mark = cell ?? added;
   if (mark == null) return child;
+  final ws = context.ws;
   return Tooltip(
     key: ValueKey('review cell $row $field'),
     message: review.describe(mark, cell != null ? 'Changed' : 'Added'),
-    child: child,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: ws.tideUnder,
+        border: Border(bottom: BorderSide(color: ws.tide, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        child: child,
+      ),
+    ),
   );
 }
 
@@ -198,23 +192,28 @@ class ReviewRemoved extends StatelessWidget {
     final ws = context.ws;
     final by = {for (final mark in removed) review.byOf(mark.action)};
     final count = removed.length;
-    return Tooltip(
-      message: [for (final mark in removed) review.describe(mark, 'Removed')]
-          .join('\n'),
-      child: Container(
-        key: ValueKey('review removed $table'),
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space3,
-          vertical: WsMetrics.space2,
-        ),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          border: Border(left: BorderSide(color: ws.accent, width: 3)),
-        ),
-        child: Text(
-          '$count ${count == 1 ? 'row' : 'rows'} removed by '
-          '${by.length == 1 ? by.single : 'agents'}',
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Tooltip(
+        message: [for (final mark in removed) review.describe(mark, 'Removed')]
+            .join('\n'),
+        child: Container(
+          key: ValueKey('review removed $table'),
+          margin: const EdgeInsets.only(top: WsMetrics.space2),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: ws.recess,
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            border: Border.all(color: ws.border),
+          ),
+          child: Text(
+            '$count ${count == 1 ? 'row' : 'rows'} removed by '
+            '${by.length == 1 ? by.single : 'agents'}',
+            style: TextStyle(
+              fontSize: WsMetrics.fsCompact,
+              color: ws.textMuted,
+            ),
+          ),
         ),
       ),
     );
@@ -230,25 +229,55 @@ class ReviewMarked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final review = ReviewScope.of(context);
-    final mark = review?.block(block);
-    if (review == null || mark == null) return child;
+    if (review == null) return child;
+    final numbers = review.numbersAt(block);
+    final mark = review.block(block);
     final ws = context.ws;
-    return Tooltip(
-      key: ValueKey('review mark $block'),
-      message: review.describe(mark, 'Changed'),
-      child: Container(
-        padding: const EdgeInsets.only(left: WsMetrics.space2),
-        decoration: BoxDecoration(
-          color: review.isShown(mark)
-              ? ws.accent.withValues(alpha: 0.06)
-              : null,
-          border: Border(left: BorderSide(color: ws.accent, width: 3)),
-        ),
-        child: child,
-      ),
+    final current = review.current + 1;
+    final shown = Column(
+      children: [
+        for (final number in numbers)
+          SizedBox(
+            key: ValueKey('review number $number'),
+            width: 20,
+            child: Text(
+              '$number',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: WsMetrics.fsCompact,
+                height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+                fontWeight: number == current
+                    ? FontWeight.w800
+                    : WsMetrics.fwSemibold,
+                color: ws.tide,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+      ],
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        if (numbers.isNotEmpty)
+          PositionedDirectional(
+            start: -_numberGutter,
+            top: 2,
+            child: mark == null
+                ? shown
+                : Tooltip(
+                    key: ValueKey('review mark $block'),
+                    message: review.describe(mark, 'Changed'),
+                    child: shown,
+                  ),
+          ),
+      ],
     );
   }
 }
+
+const double _numberGutter = 30;
 
 class ReviewBanner extends StatelessWidget {
   const ReviewBanner({super.key, required this.review});
@@ -264,19 +293,33 @@ class ReviewBanner extends StatelessWidget {
       final ws = context.ws;
       return Container(
         key: const Key('review banner'),
-        color: ws.accentSubtle,
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space6,
-          vertical: WsMetrics.space2,
+        color: ws.tideUnder,
+        padding: const EdgeInsetsDirectional.only(
+          start: WsMetrics.space6,
+          end: 10,
+          top: WsMetrics.space2,
+          bottom: WsMetrics.space2,
         ),
         child: Row(
           spacing: WsMetrics.space2,
           children: [
             Expanded(
-              child: Text(
-                '${review.nameOf(created.actor)} created this Page · '
-                '${whenOf(created.at)}',
-                style: TextStyle(color: ws.accent),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: review.nameOf(created.actor),
+                      style: TextStyle(
+                        color: ws.tide,
+                        fontWeight: WsMetrics.fwSemibold,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' created this Page · ${whenOf(created.at)}',
+                    ),
+                  ],
+                ),
+                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
               ),
             ),
             SecondaryButton(

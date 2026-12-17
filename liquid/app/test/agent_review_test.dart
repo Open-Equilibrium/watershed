@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'history_test.dart' show entry, inHistory, you;
 import 'page_kit.dart';
@@ -94,6 +95,54 @@ void main() {
     expect(kit.fake.kept.last, ['a2']);
     expect(find.byKey(const Key('review bar')), findsNothing);
     expect(find.byKey(const Key('review cell r1 amount')), findsNothing);
+  });
+
+  testWidgets('each change shows its number beside it in violet, the current '
+      'one bold', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+    final text = kit.fake.views[kit.page]![0].block;
+    final table = kit.fake.views[kit.page]![1].block;
+    kit.fake.pending.addAll([
+      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
+      pendingOf(kit, 'a1', 'Added a Text Block'),
+    ]);
+    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+      created: null,
+      marks: [
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.block,
+          action: 'a1',
+          block: text,
+        ),
+        BridgeReviewMark(
+          kind: BridgeReviewMarkKind.cell,
+          action: 'a2',
+          block: table,
+          row: 'r1',
+          field: 'amount',
+        ),
+      ],
+    );
+    await announce(tester, kit);
+
+    Text number(int n) => tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(ValueKey('review number $n')),
+        matching: find.text('$n'),
+      ),
+    );
+    final violet = Theme.of(
+      tester.element(find.byKey(const ValueKey('review number 1'))),
+    ).extension<WsTheme>()!.palette.tide;
+    expect(number(1).style?.color, violet);
+    expect(number(1).style?.fontWeight, FontWeight.w800);
+    expect(number(2).style?.fontWeight, FontWeight.w600);
+
+    await tester.tap(find.byKey(const Key('review next')));
+    await tester.pumpAndSettle();
+    expect(number(1).style?.fontWeight, FontWeight.w600);
+    expect(number(2).style?.fontWeight, FontWeight.w800);
   });
 
   testWidgets('Revert on the review bar reverts the shown change, and a '

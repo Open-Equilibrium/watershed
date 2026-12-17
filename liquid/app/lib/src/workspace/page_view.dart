@@ -368,7 +368,14 @@ class _WorkspacePageState extends State<WorkspacePage> {
         child: _slot(
           view,
           index,
-          MediaDropZone(views: _views, view: view, index: index, child: block),
+          MediaDropZone(
+            views: _views,
+            view: view,
+            index: index,
+            child: widget.version
+                ? block
+                : ReviewMarked(block: view.block, child: block),
+          ),
           flow: flow,
         ),
       ),
@@ -473,7 +480,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget _marked(BridgeView view, Widget child) {
     final marks = widget.marks;
-    if (!widget.version) return ReviewMarked(block: view.block, child: child);
+    if (!widget.version) return child;
     if (marks == null) return child;
     final ws = context.ws;
     final returning = marks.returning.contains(view.block);
