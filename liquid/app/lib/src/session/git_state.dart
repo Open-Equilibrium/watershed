@@ -62,19 +62,20 @@ class _PullRequestDetail extends ValueNotifier<BridgePullRequestDetail?> {
 }
 
 Future<bool> inGitRepository(GitState git) async {
-  if (git.status.value == null && git.problem.value == null) {
-    final known = Completer<void>();
-    void heard() {
-      if (!known.isCompleted) known.complete();
-    }
-
-    final changes = Listenable.merge([git.status, git.problem])
-      ..addListener(heard);
-    await known.future;
-    changes.removeListener(heard);
+  if (git.status.value != null || git.problem.value != null) {
+    return git.gitThread;
   }
-  return git.problem.value == null && (git.status.value?.repository ?? false);
+  try {
+    return (await git.backend.status()).repository;
+  } on Object {
+    return false;
+  }
 }
+
+Future<String?> defaultRef(GitBackend git) async => (await git.refs(
+  '',
+  limit: 200,
+)).refs.where((ref) => ref.default_).firstOrNull?.name;
 
 class GitState {
   GitState(this._git, {required this.onError}) {
@@ -155,6 +156,9 @@ class GitState {
   }
 
   bool get busy => running.value != null;
+
+  bool get gitThread =>
+      problem.value == null && (status.value?.repository ?? false);
 
   GitBackend get backend => _git;
 

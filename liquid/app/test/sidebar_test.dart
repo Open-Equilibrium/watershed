@@ -106,6 +106,11 @@ void main() {
     await state.removeHost('build-box');
     await tester.pumpAndSettle();
     _expectGitRows(false);
+
+    host.gitProjectList = [acmeGitProject];
+    await state.loadStart();
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
   });
 
   testWidgets('an agent host\'s Git projects are remembered on this device, '

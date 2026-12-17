@@ -83,6 +83,7 @@ class PullRequestView extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    this.project,
     required this.pr,
     required this.detail,
     this.onRefresh,
@@ -91,6 +92,7 @@ class PullRequestView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? project;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
   final Future<void> Function()? onRefresh;
@@ -365,6 +367,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                     PullRequestMoreMenu(
                       state: widget.state,
                       git: widget.git,
+                      project: widget.project,
                       detail: detail,
                       refresh: _refresh,
                       threads: _threads,
@@ -454,6 +457,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                     builder: (read) => PullRequestCode(
                       state: widget.state,
                       git: widget.git,
+                      project: widget.project,
                       number: pr.number,
                       url: pr.url,
                       detail: detail,

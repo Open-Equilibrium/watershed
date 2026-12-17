@@ -38,43 +38,40 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   String _checks = 'all';
   String _query = '';
   Timer? _search;
+  late final _pages = widget.state.gitPages();
   late Future<List<BridgePullRequestSummary>?> _listing = _read();
-  GitPages? _scope;
+  GitScope? _scope;
   BridgeBranchPullRequest? _open;
+  String? _openProject;
   late GitBackend _openGit;
   Future<BridgePullRequestDetail?>? _detail;
 
   @override
   void dispose() {
     _search?.cancel();
+    _pages.close();
     super.dispose();
   }
 
   String? _choice(String value) => value == 'all' ? null : value;
 
   Future<List<BridgePullRequestSummary>?> _read() async {
-    final filter = (
-      state: _state,
-      involvement: _involvement,
-      draft: _choice(_draft),
-      review: _choice(_review),
-      checks: _choice(_checks),
-      query: _query.isEmpty ? null : _query,
-    );
-    final scope = _scope = await widget.state.gitPages();
-    if (scope == null) return const [];
+    final scope = _scope = await _pages.scope();
+    if (scope == null || !mounted) return const [];
     try {
-      return await scope.git.pullRequests(
-        BridgePullRequestFilter(
-          state: filter.state,
-          involvement: filter.involvement,
-          draft: filter.draft,
-          review: filter.review,
-          checks: filter.checks,
-          query: filter.query,
-          projects: scope.projects,
-        ),
-      );
+      return await _pages
+          .checkout(scope)
+          .pullRequests(
+            BridgePullRequestFilter(
+              state: _state,
+              involvement: _involvement,
+              draft: _choice(_draft),
+              review: _choice(_review),
+              checks: _choice(_checks),
+              query: _query.isEmpty ? null : _query,
+              projects: scope.projects,
+            ),
+          );
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,
@@ -93,11 +90,17 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   void _openPullRequest(BridgePullRequestSummary summary) {
     final scope = _scope;
     if (scope == null) return;
+    final project = summary.project ?? scope.project;
+    if (project == null) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'T3 no longer knows the project of pull request #${summary.number}.',
+      );
+      return;
+    }
     setState(() {
-      _openGit = switch (summary.project) {
-        final root? => scope.checkout(root),
-        null => scope.git,
-      };
+      _openProject = project;
+      _openGit = _pages.checkout(scope, project);
       _open = BridgeBranchPullRequest(
         number: summary.number,
         title: summary.title,
@@ -123,9 +126,14 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
         },
       );
 
-  Future<void> _refreshDetail(int number) async {
+  Future<void> _refreshDetail(String project, int number) async {
     final read = _readDetail(number);
-    if (await read == null || !mounted || _open?.number != number) return;
+    if (await read == null ||
+        !mounted ||
+        _open?.number != number ||
+        _openProject != project) {
+      return;
+    }
     setState(() {
       _detail = read;
     });
@@ -317,12 +325,14 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
               snapshot.data == null) {
             return const _Notice('Could not read this pull request.');
           }
+          final project = _openProject!;
           return PullRequestView(
             state: widget.state,
             git: _openGit,
+            project: project,
             pr: pr,
             detail: snapshot.data,
-            onRefresh: () => _refreshDetail(pr.number),
+            onRefresh: () => _refreshDetail(project, pr.number),
             diffSettings: widget.diffSettings,
           );
         },

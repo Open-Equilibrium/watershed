@@ -131,7 +131,8 @@ class SessionState {
 
   final GitHosts gitHosts;
 
-  final gitProjects = ValueNotifier<Map<String?, List<String>>>(const {});
+  final _gitProjects = <String?, List<String>>{};
+  final _gitProjectReads = <String?, int>{};
 
   final _drafts = <ThreadSession>[];
 

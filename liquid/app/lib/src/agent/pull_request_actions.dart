@@ -196,6 +196,7 @@ class PullRequestMoreMenu extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    this.project,
     required this.detail,
     required this.refresh,
     this.threads = const [],
@@ -206,6 +207,7 @@ class PullRequestMoreMenu extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? project;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
   final List<BridgeReviewThread> threads;
@@ -358,7 +360,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
           ),
         ),
         MenuRow(
-          label: inThread
+          label: fixesHere(widget.state, widget.project)
               ? 'Fix findings in this thread'
               : 'Fix findings in a thread',
           icon: LucideIcons.wrench,
@@ -376,6 +378,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
                         widget.timeline,
                         inThisThread: inThisThread,
                       ),
+                      project: widget.project,
                     ),
                   ),
                 )

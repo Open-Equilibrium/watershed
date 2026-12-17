@@ -260,18 +260,26 @@ ComposerFill fixFindings(
   );
 }
 
+bool fixesHere(SessionState state, String? project) =>
+    !state.thread.draft && (project == null || project == state.thread.root);
+
 Future<void> fillOrCheckOut(
   SessionState state,
   GitBackend git,
   String url,
-  ComposerFill Function(bool inThisThread) build,
-) async {
-  if (!state.thread.draft) {
+  ComposerFill Function(bool inThisThread) build, {
+  String? project,
+}) async {
+  if (fixesHere(state, project)) {
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
   }
-  state.newSession();
+  state.newSession(
+    start: project == null || project == state.composerRoot
+        ? null
+        : (address: state.viewAddress, root: project),
+  );
   final draft = state.thread;
   try {
     final checked = await git.pullRequestWorktree(url);

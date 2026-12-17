@@ -17,6 +17,9 @@ extension SessionActions on SessionState {
   String? get composerAddress =>
       thread.draft ? thread.startAddress : thread.address;
 
+  String? get composerRoot =>
+      thread.draft ? thread.startRoot.value : thread.root;
+
   void annotate(
     BridgePreviewAnnotation annotation, {
     required bool send,

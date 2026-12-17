@@ -22,6 +22,7 @@ class PullRequestThreadView extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    this.project,
     required this.number,
     required this.url,
     required this.thread,
@@ -31,6 +32,7 @@ class PullRequestThreadView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? project;
   final int number;
   final String url;
   final BridgeReviewThread thread;
@@ -110,6 +112,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         comments,
         inThisThread: inThisThread,
       ),
+      project: widget.project,
     );
     if (mounted) setState(() => _preparing = false);
   }
@@ -260,9 +263,9 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                           icon: LucideIcons.wrench,
                           label: _preparing
                               ? 'Preparing...'
-                              : (widget.state.thread.draft
-                                    ? 'Fix in a thread'
-                                    : 'Fix'),
+                              : (fixesHere(widget.state, widget.project)
+                                    ? 'Fix'
+                                    : 'Fix in a thread'),
                           onPressed: () => unawaited(_fix(detail)),
                         ),
                       ),

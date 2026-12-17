@@ -88,6 +88,7 @@ class PullRequestCode extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    this.project,
     required this.number,
     required this.url,
     required this.detail,
@@ -106,6 +107,7 @@ class PullRequestCode extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? project;
   final int number;
   final String url;
   final BridgePullRequestDetail? detail;
@@ -452,6 +454,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         key: ValueKey(thread.id),
         state: widget.state,
         git: widget.git,
+        project: widget.project,
         number: widget.number,
         url: widget.url,
         thread: thread,

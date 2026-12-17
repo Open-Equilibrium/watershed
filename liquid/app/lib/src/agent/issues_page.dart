@@ -88,6 +88,7 @@ class _IssuesPageState extends State<IssuesPage> {
     _choices.dispose();
     _search?.cancel();
     _searchText.dispose();
+    _pages.close();
     super.dispose();
   }
 
@@ -96,9 +97,13 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   var _listReads = 0;
-  GitPages? _scope;
+  late final _pages = widget.state.gitPages();
+  GitScope? _scope;
 
-  GitBackend get _git => _scope?.git ?? widget.state.thread.git.value.backend;
+  GitBackend get _git => switch (_scope) {
+    final scope? => _pages.checkout(scope),
+    null => const NoCheckout(),
+  };
 
   Future<BridgeIssueListing?> _read({bool deep = false}) {
     final read = ++_listReads;
@@ -106,13 +111,16 @@ class _IssuesPageState extends State<IssuesPage> {
     if (!deep) _depth.clear();
     final depth = {..._depth};
     final filters = _filters;
-    return widget.state
-        .gitPages()
+    return _pages
+        .scope()
         .then<BridgeIssueListing>((scope) async {
+          if (read != _listReads || !mounted) return _noListing;
           _scope = scope;
           return scope == null
               ? _noListing
-              : scope.git.issues(filters.bridgeQuery(project: scope.project));
+              : _pages
+                    .checkout(scope)
+                    .issues(filters.bridgeQuery(project: scope.project));
         })
         .then<BridgeIssueListing?>(
           (listed) async {

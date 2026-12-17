@@ -1,11 +1,40 @@
 part of 'session_state.dart';
 
-typedef GitPages = ({
-  GitBackend git,
+typedef GitScope = ({
+  String? address,
   String? project,
   List<String> projects,
-  GitBackend Function(String root) checkout,
+  GitBackend? own,
 });
+
+class GitPages {
+  GitPages(this._state);
+
+  final SessionState _state;
+  final _opened = <(String?, String), GitBackend>{};
+  var _fresh = true;
+
+  Future<GitScope?> scope() {
+    final fresh = _fresh;
+    _fresh = false;
+    return _state._gitScope(fresh: fresh);
+  }
+
+  GitBackend checkout(GitScope scope, [String? root]) {
+    if (scope.own case final own?) return own;
+    final at = root ?? scope.projects.first;
+    final host = _state._agents[scope.address];
+    if (host == null) return const NoCheckout();
+    return _opened[(scope.address, at)] ??= host.listedGit(at);
+  }
+
+  void close() {
+    for (final git in _opened.values) {
+      git.close();
+    }
+    _opened.clear();
+  }
+}
 
 extension SessionHosts on SessionState {
   OwnConnection _ownConnection(String? address) =>
@@ -40,8 +69,10 @@ extension SessionHosts on SessionState {
 
   bool answers(String? address) => _agents.answers(address);
 
-  HostBackend? get _viewProject =>
-      _agents[thread.draft ? thread.startHostAddress : thread.address];
+  String? get viewAddress =>
+      thread.draft ? thread.startHostAddress : thread.address;
+
+  HostBackend? get _viewProject => _agents[viewAddress];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -66,6 +97,9 @@ extension SessionHosts on SessionState {
   Future<void> loadStart() async {
     unawaited(readSnoozePresets());
     final listing = ++_listings;
+    for (final address in _agents.connected) {
+      unawaited(_readGitProjects(address, _agents[address]!));
+    }
     final lists = await Future.wait([
       for (final address in _agents.connected) _listSessions(address),
     ]);
@@ -90,17 +124,12 @@ extension SessionHosts on SessionState {
         draft.favorites.value = starred;
         draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
       }
-      final start = _agents[draft.startHostAddress];
-      final root = draft.startRoot.value;
-      if (draft.base.value == null && start != null && root != null) {
-        final git = start.git(root);
-        if ((await git.status()).repository) {
-          final refs = await git.refs('', limit: 200);
-          draft.base.value = refs.refs
-              .where((r) => r.default_)
-              .firstOrNull
-              ?.name;
-        }
+      final git = draft.git.value;
+      if (draft.draft &&
+          draft.base.value == null &&
+          draft.startRoot.value != null &&
+          await inGitRepository(git)) {
+        draft.base.value = await defaultRef(git.backend);
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');
@@ -147,7 +176,6 @@ extension SessionHosts on SessionState {
     }
     _agents.put(address, host, machine, environment);
     _setProblem(address, null);
-    unawaited(_readGitProjects(address, host));
     _checkoutIfIdle(address);
     final current = thread;
     if (current._lost &&
@@ -164,41 +192,45 @@ extension SessionHosts on SessionState {
     String? address,
     HostBackend host,
   ) async {
+    final read = _gitProjectReads[address] =
+        (_gitProjectReads[address] ?? 0) + 1;
     final List<String> roots;
     try {
       roots = [for (final project in await host.gitProjects()) project.root];
     } on Object {
-      return const [];
+      return _gitProjects[address] ?? const [];
     }
-    if (!identical(_agents[address], host)) return roots;
-    gitProjects.value = {...gitProjects.value, address: roots};
+    if (!identical(_agents[address], host) ||
+        read != _gitProjectReads[address]) {
+      return roots;
+    }
+    _gitProjects[address] = roots;
     await gitHosts.mark(address, roots.isNotEmpty);
     return roots;
   }
 
-  Future<GitPages?> gitPages() async {
+  GitPages gitPages() => GitPages(this);
+
+  Future<GitScope?> _gitScope({required bool fresh}) async {
     final git = thread.git.value;
-    final root = thread.draft ? thread.startRoot.value : thread.root;
+    final root = composerRoot;
+    final address = viewAddress;
     if (root != null && await inGitRepository(git)) {
       return (
-        git: git.backend,
+        address: address,
         project: root,
         projects: const <String>[],
-        checkout: (_) => git.backend,
+        own: git.backend,
       );
     }
-    final address = thread.draft ? thread.startHostAddress : thread.address;
     final host = _agents[address];
     if (host == null) return null;
-    final roots =
-        gitProjects.value[address] ?? await _readGitProjects(address, host);
+    final known = _gitProjects[address];
+    final roots = fresh || known == null
+        ? await _readGitProjects(address, host)
+        : known;
     if (roots.isEmpty) return null;
-    return (
-      git: host.listedGit(roots.first),
-      project: null,
-      projects: roots,
-      checkout: host.listedGit,
-    );
+    return (address: address, project: null, projects: roots, own: null);
   }
 
   void failHost(String? address, String problem) {
@@ -216,7 +248,7 @@ extension SessionHosts on SessionState {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
     _setProblem(address, null);
-    gitProjects.value = {...gitProjects.value}..remove(address);
+    _gitProjects.remove(address);
     unawaited(gitHosts.mark(address, false));
     _checkoutIfIdle(address);
     await loadStart();
