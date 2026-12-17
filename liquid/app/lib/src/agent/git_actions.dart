@@ -27,9 +27,7 @@ class GitActionsControl extends StatelessWidget {
         if (git.running.value case final running?) {
           return _Progress(running: running);
         }
-        if (!(git.status.value?.repository ?? false)) {
-          return const SizedBox.shrink();
-        }
+        if (!isGitThread(git)) return const SizedBox.shrink();
         if (git.result.value case final result?) {
           return _Result(result: result);
         }
