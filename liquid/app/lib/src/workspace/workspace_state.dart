@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
@@ -36,13 +36,7 @@ typedef NoticeSink = void Function(
 
 typedef HistoryShown = ({String? block, String name});
 
-String newId() {
-  final random = Random.secure();
-  return List.generate(
-    16,
-    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
-}
+String newId() => randomHex(16);
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {

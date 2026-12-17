@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
+import '../random_hex.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/agents.dart';
@@ -50,8 +50,7 @@ typedef ThreadKey = ({String? environment, String thread});
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
 
-String _newThreadId() =>
-    'thread-${List.generate(12, (_) => Random.secure().nextInt(256)).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
+String _newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
 class Notice {
