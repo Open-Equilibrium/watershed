@@ -1389,6 +1389,26 @@ void main() {
     expect(project.session.gitBackend.calls, isNot(contains('init')));
   });
 
+  testWidgets('Initialize Git in the thread menu is disabled with Initializing… '
+      'while Git initializes', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    final init = Completer<void>();
+    project.session.gitBackend.gates['init'] = init;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thread menu'));
+    await tester.pump();
+    await tester.tap(find.text('Initialize Git'));
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Thread menu'));
+    await tester.pump();
+    expectOne(find.byTooltip('Initializing…'));
+
+    init.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'a thread in no project, or in a folder that is a Git repository, '
     'offers no Initialize Git',

@@ -125,17 +125,12 @@ class _ThreadMenu extends StatelessWidget {
   final SessionState state;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.thread.git,
-    builder: (context, git, _) => ListenableBuilder(
-      listenable: Listenable.merge([
-        git.status,
-        git.problem,
-        state.thread.status,
-      ]),
+  Widget build(BuildContext context) => GitStatusBuilder(
+    state: state,
+    builder: (git) => ListenableBuilder(
+      listenable: Listenable.merge([git.running, state.thread.status]),
       builder: (context, _) {
-        final initialize = offersGitInit(state, git);
-        final running = state.thread.status.value != RunStatus.idle;
+        final initialize = gitInitOffer(state, git);
         return MenuButton<VoidCallback>(
           icon: LucideIcons.chevronDown,
           tooltip: 'Thread menu',
@@ -154,16 +149,14 @@ class _ThreadMenu extends StatelessWidget {
                 ),
               ),
             ),
-            if (initialize)
+            if (initialize.offered)
               MenuRow(
                 label: 'Initialize Git',
                 icon: LucideIcons.gitBranchPlus,
-                onTap: running
-                    ? null
-                    : () => choose(() => unawaited(git.initialize())),
-                disabledReason: running
-                    ? 'Stop the current turn to initialize Git.'
+                onTap: initialize.blocked == null
+                    ? () => choose(() => unawaited(git.initialize()))
                     : null,
+                disabledReason: initialize.blocked,
               ),
           ],
           onSelected: (action) => action(),

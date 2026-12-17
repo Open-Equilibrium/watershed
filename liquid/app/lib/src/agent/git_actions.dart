@@ -302,16 +302,49 @@ List<_Entry> _menu(
 bool isGitThread(GitState git) =>
     git.problem.value == null && (git.status.value?.repository ?? false);
 
-bool offersGitInit(SessionState state, GitState git) {
+class GitStatusBuilder extends StatelessWidget {
+  const GitStatusBuilder({
+    super.key,
+    required this.state,
+    required this.builder,
+  });
+
+  final SessionState state;
+  final Widget Function(GitState git) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
+    valueListenable: state.thread.git,
+    builder: (context, git, _) => ListenableBuilder(
+      listenable: Listenable.merge([git.status, git.problem]),
+      builder: (context, _) => builder(git),
+    ),
+  );
+}
+
+({bool offered, String? blocked}) gitInitOffer(
+  SessionState state,
+  GitState git,
+) {
   final root = state.thread.session == null
       ? state.startRoot.value
       : state.thread.root;
   final status = git.status.value;
-  return root != null &&
+  final offered =
+      root != null &&
       !state.isNoProjectRoot(root) &&
       git.problem.value == null &&
       status != null &&
       !status.repository;
+  final String? blocked;
+  if (git.running.value != null) {
+    blocked = 'Initializing…';
+  } else if (state.thread.status.value != RunStatus.idle) {
+    blocked = 'Stop the current turn to initialize Git.';
+  } else {
+    blocked = null;
+  }
+  return (offered: offered, blocked: blocked);
 }
 
 List<String> _notices(BridgeGitStatus status) => [

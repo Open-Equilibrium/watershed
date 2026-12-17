@@ -153,7 +153,9 @@ class _SessionCardState extends State<SessionCard> {
         shown.shows(CardItem.branch) &&
         (repository || (problem != null && listed?.thread.branch != null));
     final hasPull = shown.shows(CardItem.branch) && repository;
-    final hasGit = shown.shows(CardItem.gitActions) && repository;
+    final hasGit =
+        shown.shows(CardItem.gitActions) &&
+        (repository || git.running.value != null);
     final hasChanges = shown.shows(CardItem.changes) && repository;
     final servers = shown.shows(CardItem.servers)
         ? state.thread.servers.value

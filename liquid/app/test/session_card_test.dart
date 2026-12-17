@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +38,26 @@ void main() {
     expectNone(find.byKey(const Key('changes-row')));
     expectNone(find.text('Repositories'));
     expectNone(find.text('Initialize Git'));
+  });
+
+  testWidgets('the details card shows Initializing… while Git initializes in '
+      'a folder that is not a repository', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    final init = Completer<void>();
+    final git = FakeGit(status: gitStatusOf(repository: false))
+      ..gates['init'] = init;
+    final state = await pumpCard(
+      tester,
+      session: FakeSession()..gitBackend = git,
+      height: 1200,
+    );
+    unawaited(state.thread.git.value.initialize());
+    await tester.pump();
+    expectOne(find.text('Initializing…'));
+
+    init.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Initializing…'));
   });
 
   testWidgets('a host error keeps Git unavailable only for a thread with a '

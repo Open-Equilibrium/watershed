@@ -316,12 +316,12 @@ class _ChatViewState extends State<ChatView> {
                                     switch (item.marker) {
                                       final text? => MoveMarker(text),
                                       null => switch (item.turnEnd) {
-                                        final turn? => _InGit(
+                                        final turn? => GitStatusBuilder(
                                           state: state,
                                           builder: (git) => TurnChanges(
                                             turn: turn,
                                             onOpenDiff:
-                                                !git ||
+                                                !isGitThread(git) ||
                                                     widget.onOpenDiff == null
                                                 ? null
                                                 : () => widget.onOpenDiff!(
@@ -676,22 +676,6 @@ class _WorkGroupState extends State<WorkGroup> {
       },
     );
   }
-}
-
-class _InGit extends StatelessWidget {
-  const _InGit({required this.state, required this.builder});
-
-  final SessionState state;
-  final Widget Function(bool git) builder;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.thread.git,
-    builder: (context, git, _) => ListenableBuilder(
-      listenable: Listenable.merge([git.status, git.problem]),
-      builder: (context, _) => builder(isGitThread(git)),
-    ),
-  );
 }
 
 class TurnChanges extends StatelessWidget {

@@ -112,29 +112,26 @@ class StartStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([state.agents.composing, state.startRoot]),
-    builder: (context, _) => ValueListenableBuilder<GitState>(
-      valueListenable: state.thread.git,
-      builder: (context, git, _) => ListenableBuilder(
-        listenable: Listenable.merge([git.status, git.problem]),
-        builder: (context, _) => Wrap(
-          spacing: WsMetrics.space2,
-          runSpacing: WsMetrics.space2,
-          children: [
-            RunOnMenu(state: state),
-            if (!state.agents.composing.value &&
-                state.startRoot.value != null &&
-                isGitThread(git)) ...[
-              WorkspaceMenu(state: state),
-              if (!state.thread.builtIn)
-                IssueMenu(
-                  key: ObjectKey(git),
-                  state: state,
-                  git: git,
-                  root: state.startRoot.value!,
-                ),
-            ],
+    builder: (context, _) => GitStatusBuilder(
+      state: state,
+      builder: (git) => Wrap(
+        spacing: WsMetrics.space2,
+        runSpacing: WsMetrics.space2,
+        children: [
+          RunOnMenu(state: state),
+          if (!state.agents.composing.value &&
+              state.startRoot.value != null &&
+              isGitThread(git)) ...[
+            WorkspaceMenu(state: state),
+            if (!state.thread.builtIn)
+              IssueMenu(
+                key: ObjectKey(git),
+                state: state,
+                git: git,
+                root: state.startRoot.value!,
+              ),
           ],
-        ),
+        ],
       ),
     ),
   );

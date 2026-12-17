@@ -586,15 +586,10 @@ class _AgentShellState extends State<AgentShell> {
     Widget Function(RightTab tab) child,
   ) {
     final tabs = _threadServerTabs();
-    return ValueListenableBuilder<GitState>(
-      valueListenable: state.thread.git,
-      builder: (context, git, _) => ListenableBuilder(
-        listenable: Listenable.merge([
-          ?tabs,
-          _serverTab,
-          git.status,
-          git.problem,
-        ]),
+    return GitStatusBuilder(
+      state: state,
+      builder: (git) => ListenableBuilder(
+        listenable: Listenable.merge([?tabs, _serverTab]),
         builder: (context, _) {
           final gitThread = isGitThread(git);
           final shown = shownRightTab(tab, git: gitThread);
@@ -1108,14 +1103,10 @@ class _AgentShellState extends State<AgentShell> {
             ),
           ),
           if (widget.state case final state?)
-            ValueListenableBuilder<GitState>(
-              valueListenable: state.thread.git,
-              builder: (context, git, _) => ListenableBuilder(
-                listenable: Listenable.merge([
-                  _rightTab,
-                  git.status,
-                  git.problem,
-                ]),
+            GitStatusBuilder(
+              state: state,
+              builder: (git) => ListenableBuilder(
+                listenable: _rightTab,
                 builder: (context, _) => StatusBar(
                   key: ObjectKey(state.thread),
                   state: state,
@@ -1373,6 +1364,7 @@ class _AgentShellState extends State<AgentShell> {
     final git = state.thread.git.value;
     final status = git.status.value;
     final gitThread = isGitThread(git);
+    final initialize = gitInitOffer(state, git);
     CommandAction page(IconData icon, String label, AgentPage page) => (
       icon: icon,
       label: label,
@@ -1403,13 +1395,11 @@ class _AgentShellState extends State<AgentShell> {
           disabled: null,
           run: () => showCheckoutPullRequestDialog(context, state, status),
         ),
-      if (offersGitInit(state, git))
+      if (initialize.offered)
         (
           icon: LucideIcons.gitBranchPlus,
           label: 'Initialize Git',
-          disabled: state.thread.status.value == RunStatus.idle
-              ? null
-              : 'Stop the current turn to initialize Git.',
+          disabled: initialize.blocked,
           run: git.initialize,
         ),
     ];

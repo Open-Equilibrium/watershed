@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,6 +124,31 @@ void main() {
     await actions(tester, 'git');
     await tap(tester, inBar('Initialize Git'));
     expect(host.session.gitBackend.calls, contains('init'));
+  });
+
+  testWidgets('Initialize Git is disabled with Initializing… while Git '
+      'initializes', (tester) async {
+    final (state, host) = await show(
+      tester,
+      status: gitStatusOf(repository: false),
+    );
+    final init = Completer<void>();
+    host.session.gitBackend.gates['init'] = init;
+    unawaited(state.thread.git.value.initialize());
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(of: bar(), matching: find.byType(TextField)),
+      '>git',
+    );
+    await tester.pump();
+    expectOne(find.byTooltip('Initializing…'));
+
+    init.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a Git thread offers no Initialize Git', (tester) async {
