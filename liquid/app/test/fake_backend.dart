@@ -103,6 +103,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Object? cloneError;
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
+  List<BridgeHostProject> gitProjectList = [acmeGitProject];
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
   Object? handoffStartError;
@@ -218,6 +219,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('hostProjects');
     if (hostProjectsError case final error?) throw error;
     return projectList;
+  }
+
+  @override
+  Future<List<BridgeHostProject>> gitProjects() async {
+    await hook('gitProjects');
+    return gitProjectList;
   }
 
   @override
@@ -1893,6 +1900,12 @@ class FakeConfigurationChanges implements ConfigurationChanges {
   @override
   final List<BridgeConfigChange> changes;
 }
+
+const acmeGitProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: 'git@github.com:acme/api.git',
+);
 
 BridgeThreadSummary threadOf(
   String id, {

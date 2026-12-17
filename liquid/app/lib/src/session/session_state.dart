@@ -27,6 +27,7 @@ import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
+import 'git_hosts.dart';
 import 'git_state.dart';
 import 'review_drafts.dart';
 
@@ -91,8 +92,10 @@ class SessionState {
     this.folders,
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
+    GitHosts? gitHosts,
   }) : projects = projects ?? ProjectList(),
-       reviewDrafts = reviewDrafts ?? ReviewDrafts() {
+       reviewDrafts = reviewDrafts ?? ReviewDrafts(),
+       gitHosts = gitHosts ?? GitHosts() {
     _current = _newDraft(address: startsOn, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
@@ -124,6 +127,10 @@ class SessionState {
   final ThreadFolders? folders;
 
   final ChatSettingsController? chatSettings;
+
+  final GitHosts gitHosts;
+
+  final gitProjects = ValueNotifier<Map<String?, List<String>>>(const {});
 
   final _drafts = <ThreadSession>[];
 

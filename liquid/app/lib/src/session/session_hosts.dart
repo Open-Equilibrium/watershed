@@ -134,6 +134,7 @@ extension SessionHosts on SessionState {
     }
     _agents.put(address, host, machine, environment);
     _setProblem(address, null);
+    unawaited(_readGitProjects(address, host));
     _checkoutIfIdle(address);
     final current = thread;
     if (current._lost &&
@@ -144,6 +145,18 @@ extension SessionHosts on SessionState {
       );
     }
     await loadStart();
+  }
+
+  Future<void> _readGitProjects(String? address, HostBackend host) async {
+    final List<String> roots;
+    try {
+      roots = [for (final project in await host.gitProjects()) project.root];
+    } on Object {
+      return;
+    }
+    if (!identical(_agents[address], host)) return;
+    gitProjects.value = {...gitProjects.value, address: roots};
+    await gitHosts.mark(address, roots.isNotEmpty);
   }
 
   void failHost(String? address, String problem) {
@@ -161,6 +174,8 @@ extension SessionHosts on SessionState {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
     _setProblem(address, null);
+    gitProjects.value = {...gitProjects.value}..remove(address);
+    unawaited(gitHosts.mark(address, false));
     _checkoutIfIdle(address);
     await loadStart();
   }

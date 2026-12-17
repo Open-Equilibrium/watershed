@@ -342,20 +342,30 @@ class Sidebar extends StatelessWidget {
         ),
       ],
       [
-        if (onPullRequests case final onPullRequests?)
-          _FootRow(
-            key: const Key('sidebar pull requests'),
-            icon: LucideIcons.gitPullRequest,
-            label: 'Pull requests',
-            onTap: onPullRequests,
+        ValueListenableBuilder(
+          valueListenable: state.gitHosts,
+          builder: (context, _, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.gitHosts.any) ...[
+                if (onPullRequests case final onPullRequests?)
+                  _FootRow(
+                    key: const Key('sidebar pull requests'),
+                    icon: LucideIcons.gitPullRequest,
+                    label: 'Pull requests',
+                    onTap: onPullRequests,
+                  ),
+                if (onIssues case final onIssues?)
+                  _FootRow(
+                    key: const Key('sidebar issues'),
+                    icon: LucideIcons.circleDot,
+                    label: 'Issues',
+                    onTap: onIssues,
+                  ),
+              ],
+            ],
           ),
-        if (onIssues case final onIssues?)
-          _FootRow(
-            key: const Key('sidebar issues'),
-            icon: LucideIcons.circleDot,
-            label: 'Issues',
-            onTap: onIssues,
-          ),
+        ),
         if (onUsage case final onUsage?)
           _FootRow(
             key: const Key('sidebar usage'),

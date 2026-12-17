@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -10,7 +11,9 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/session/git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
@@ -58,7 +61,75 @@ Future<void> chord(
   await tester.pumpAndSettle();
 }
 
+class _Disk extends SettingsFile {
+  _Disk([this.saved]) : super(File('unused'));
+
+  Map<String, Object?>? saved;
+
+  @override
+  Future<Map<String, Object?>?> load() async => saved;
+
+  @override
+  Future<void> save(Map<String, Object?> next) async => saved = next;
+}
+
+const _gitRows = [Key('sidebar pull requests'), Key('sidebar issues')];
+const _alwaysRows = [Key('sidebar usage'), Key('sidebar workflows')];
+
+void _expectGitRows(bool shown) {
+  for (final row in _gitRows) {
+    expect(find.byKey(row), shown ? findsOneWidget : findsNothing);
+  }
+  for (final row in _alwaysRows) {
+    expectOne(find.byKey(row));
+  }
+}
+
 void main() {
+  testWidgets('the Pull requests and Issues rows show only while an agent '
+      'host has a Git project; Usage and Workflows always', (tester) async {
+    final host = FakeAgentHost()..gitProjectList = [];
+    final state = SessionState(host);
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+
+    final git = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    await state.addHost('build-box', git);
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
+
+    await state.removeHost('build-box');
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+  });
+
+  testWidgets('an agent host\'s Git projects are remembered on this device, '
+      'so an offline host still counts until it reconnects without one', (
+    tester,
+  ) async {
+    final disk = _Disk({
+      'hosts': ['build-box'],
+    });
+    final state = SessionState(null, gitHosts: await GitHosts.load(disk));
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
+
+    await state.addHost('build-box', FakeAgentHost()..gitProjectList = []);
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+    expect(disk.saved, {'hosts': <String>[]});
+  });
+
   testWidgets('Pin thread in a thread’s menu moves the thread to the top of '
       'the list', (tester) async {
     final host = await showThreads(tester, [
