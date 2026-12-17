@@ -401,6 +401,20 @@ void main() {
     expect(composerText(tester), '> Done.\n\n');
   });
 
+  testWidgets('a turn outside Git shows its changes without Open diff', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login', files: 2, added: 5, removed: 1)],
+    );
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 changed files'));
+    expectNone(find.text('Open diff'));
+  });
+
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
       'response opens the fork at once under the id Liquid gives it', (
     tester,

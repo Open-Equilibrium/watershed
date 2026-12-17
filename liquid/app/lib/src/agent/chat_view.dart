@@ -23,6 +23,7 @@ import 'agent_cards.dart';
 import 'app_embed.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
+import 'git_actions.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -315,18 +316,23 @@ class _ChatViewState extends State<ChatView> {
                                     switch (item.marker) {
                                       final text? => MoveMarker(text),
                                       null => switch (item.turnEnd) {
-                                        final turn? => TurnChanges(
-                                          turn: turn,
-                                          onOpenDiff: widget.onOpenDiff == null
-                                              ? null
-                                              : () => widget.onOpenDiff!(
-                                                  turn.number,
-                                                ),
-                                          onRevert: () => unawaited(
-                                            confirmRevert(
-                                              context,
-                                              state,
-                                              turn.number,
+                                        final turn? => _InGit(
+                                          state: state,
+                                          builder: (git) => TurnChanges(
+                                            turn: turn,
+                                            onOpenDiff:
+                                                !git ||
+                                                    widget.onOpenDiff == null
+                                                ? null
+                                                : () => widget.onOpenDiff!(
+                                                    turn.number,
+                                                  ),
+                                            onRevert: () => unawaited(
+                                              confirmRevert(
+                                                context,
+                                                state,
+                                                turn.number,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -670,6 +676,22 @@ class _WorkGroupState extends State<WorkGroup> {
       },
     );
   }
+}
+
+class _InGit extends StatelessWidget {
+  const _InGit({required this.state, required this.builder});
+
+  final SessionState state;
+  final Widget Function(bool git) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
+    valueListenable: state.thread.git,
+    builder: (context, git, _) => ListenableBuilder(
+      listenable: Listenable.merge([git.status, git.problem]),
+      builder: (context, _) => builder(isGitThread(git)),
+    ),
+  );
 }
 
 class TurnChanges extends StatelessWidget {
