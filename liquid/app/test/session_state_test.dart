@@ -487,6 +487,17 @@ void main() {
       expect(state.open.value.thread, 'thread-2');
     });
 
+    test('a fork of a thread with no session reports the failure', () async {
+      await state.loadStart();
+
+      await state.thread.fork(1);
+
+      expect(
+        state.notice.value?.text,
+        contains('Failed to fork this response'),
+      );
+    });
+
     test(
       'a new thread without a project needs a folder store to start',
       () async {

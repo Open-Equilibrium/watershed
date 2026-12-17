@@ -472,7 +472,13 @@ extension ThreadActions on ThreadSession {
 
   Future<void> fork(int turn) async {
     final source = _session;
-    if (source == null || root == null) return;
+    if (source == null || root == null) {
+      _state.notify(
+        NoticeLevel.error,
+        'Failed to fork this response. The thread has no session or folder.',
+      );
+      return;
+    }
     final id = _newThreadId();
     final forking = source.fork(turn, id);
     final forked = _state._select(
