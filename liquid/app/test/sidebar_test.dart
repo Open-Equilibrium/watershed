@@ -132,6 +132,24 @@ void main() {
     expect(host.calls, ['archive old false']);
   });
 
+  testWidgets('Copy › Branch is offered only for a thread on a branch', (
+    tester,
+  ) async {
+    await showThreads(tester, [
+      threadOf('one', title: 'Fix login', branch: 'fix/login'),
+      threadOf('two', title: 'Add tests'),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Copy'));
+    expectOne(find.text('Branch'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await openMenu(tester, 'Add tests');
+    await tap(tester, find.text('Copy'));
+    expectOne(find.text('Path'));
+    expectNone(find.text('Branch'));
+  });
+
   testWidgets('Regenerate title asks T3 for a new title and reads '
       'Regenerating… while T3 writes it', (tester) async {
     final host = await showThreads(tester, [
