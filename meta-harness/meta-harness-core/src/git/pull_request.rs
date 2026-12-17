@@ -488,7 +488,15 @@ impl Git {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|error| text(&error["message"]))
+                .map(|error| {
+                    let title = text(&error["projectTitle"]);
+                    let message = text(&error["message"]);
+                    if title.is_empty() {
+                        message
+                    } else {
+                        format!("{title}: {message}")
+                    }
+                })
                 .collect(),
         })
     }

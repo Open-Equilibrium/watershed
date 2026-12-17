@@ -424,7 +424,7 @@ async fn a_project_that_fails_is_named_beside_the_pull_requests_of_the_others() 
             .collect::<Vec<_>>(),
         vec![42]
     );
-    assert_eq!(listed.problems, vec!["No token.".to_owned()]);
+    assert_eq!(listed.problems, vec!["other: No token.".to_owned()]);
 }
 
 #[test]
