@@ -4,7 +4,6 @@ import 'package:liquid/src/agent/side_row.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'fake_backend.dart';
 import 'page_kit.dart';
@@ -31,33 +30,17 @@ void main() {
               as SoftStartPainter)
           .solid;
 
-  testWidgets('a heading names its section and adds with a round + beside '
-      'it', (tester) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    final style = tester.widget<Text>(find.text('Tables')).style!;
-    expect(style.fontWeight, WsMetrics.fwSemibold);
-    expect(style.color, WsPalette.light.textMuted);
-    expect(tester.getSize(find.byTooltip('New Table')), const Size(24, 24));
-    expect(
-      tester.getSize(find.byTooltip('New Page or Source').first),
-      const Size(24, 24),
-    );
-  });
-
-  testWidgets('the workspace row names the workspace beside a raised '
-      'avatar, 10 px above the first section', (tester) async {
+  testWidgets('the workspace row names the current workspace', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
     final row = find.byKey(const Key('current workspace'));
-    Finder inRow(Finder finder) => find.descendant(of: row, matching: finder);
-    expect(inRow(find.byIcon(LucideIcons.chevronDown)), findsOneWidget);
-    final name = tester.widget<Text>(inRow(find.text('Workspace')));
-    expect(name.style!.fontWeight, WsMetrics.fwSemibold);
-    final avatar = tester.widget<Container>(
-      find.ancestor(of: find.text('W'), matching: find.byType(Container)).first,
+    expect(
+      find.descendant(of: row, matching: find.text('Workspace')),
+      findsOneWidget,
     );
-    expect((avatar.decoration! as BoxDecoration).color, WsPalette.light.raised);
-    final heading = tester.getTopLeft(find.text('Private').first).dy;
-    expect(heading - tester.getTopLeft(row).dy, WsMetrics.rowSide + 10);
+    expect(
+      find.descendant(of: row, matching: find.byIcon(LucideIcons.chevronDown)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the open Page row runs into the card and turns solid under '

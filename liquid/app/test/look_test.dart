@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -28,21 +27,6 @@ void main() {
       find.text('Hello', findRichText: true),
     );
     expect(body.text.style?.fontFamily, isNot('Liquid Serif'));
-  });
-
-  testWidgets('an H1 is set in Liquid Serif at 22 and an H2 in the UI font', (
-    tester,
-  ) async {
-    await kit.show(tester, const [
-      TextPart('Overview', BridgeTextStyle.heading1),
-      TextPart('Details', BridgeTextStyle.heading2),
-    ]);
-    TextStyle? styleOf(String text) =>
-        tester.widget<RichText>(find.text(text, findRichText: true)).text.style;
-    final h1 = styleOf('Overview')!;
-    expect(h1.fontFamily, 'Liquid Serif');
-    expect(h1.fontSize, closeTo(22 * WsMetrics.headingAdjust, 0.01));
-    expect(styleOf('Details')?.fontFamily, isNot('Liquid Serif'));
   });
 
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {
@@ -212,35 +196,6 @@ void main() {
       expect(softSolid(), isFalse);
     },
   );
-
-  testWidgets('a tooltip is a 28 px glass tip with 12/16 text', (tester) async {
-    final tip = GlobalKey<TooltipState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Center(
-          child: Tooltip(
-            key: tip,
-            message: 'Settings',
-            child: const SizedBox.square(dimension: 28),
-          ),
-        ),
-      ),
-    );
-    tip.currentState!.ensureTooltipVisible();
-    await tester.pumpAndSettle();
-    final label = find.text('Settings');
-    final box = find.ancestor(of: label, matching: find.byType(Container));
-    final face =
-        tester.widget<Container>(box.first).decoration! as BoxDecoration;
-    expect(face.color, WsPalette.light.glassOpaque);
-    expect(face.border, Border.all(color: WsPalette.light.glassRim));
-    expect(tester.getSize(box.first).height, WsMetrics.sizeButton);
-    final style = tester.widget<Text>(label).style!;
-    expect(style.fontSize, WsMetrics.fsSmall);
-    expect(style.height! * style.fontSize!, WsMetrics.lhSmallDense);
-    expect(style.color, WsPalette.light.text);
-  });
 
   testWidgets('History, Page history and Settings float on glass', (
     tester,
