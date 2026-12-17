@@ -469,6 +469,24 @@ void main() {
       expect(session.gitBackend.closed, isTrue);
     });
 
+    test('a fork that finishes after its thread is left is not '
+        'opened', () async {
+      await open();
+      final forking = Completer<void>();
+      session.gates['fork'] = forking;
+      final fork = state.thread.fork(1);
+      await pumpEventQueue();
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+
+      forking.complete();
+      await fork;
+      await pumpEventQueue();
+
+      expect(project.calls, isNot(contains('open ${session.forks.single}')));
+      expect(state.open.value.thread, 'thread-2');
+    });
+
     test(
       'a new thread without a project needs a folder store to start',
       () async {

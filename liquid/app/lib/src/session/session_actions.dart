@@ -488,7 +488,7 @@ extension ThreadActions on ThreadSession {
       _state.notify(NoticeLevel.error, 'Failed to fork this response. $error');
       return;
     }
-    await _state._load(forked);
+    if (!forked._left) await _state._load(forked);
     unawaited(_state.loadStart());
   }
 
