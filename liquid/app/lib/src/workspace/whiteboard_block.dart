@@ -457,6 +457,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   void initState() {
     super.initState();
     _board.addListener(_followPages);
+    _board.addListener(_closeIfRemoved);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -466,9 +467,16 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
     if (_board.paged) followPages(_board, _size());
   }
 
+  void _closeIfRemoved() {
+    if (_board.removed && widget.views.fullBoard.value?.id == widget.view.id) {
+      widget.views.fullBoard.value = null;
+    }
+  }
+
   @override
   void dispose() {
     _board.removeListener(_followPages);
+    _board.removeListener(_closeIfRemoved);
     widget.views.releaseBoard(widget.view);
     _focus.dispose();
     super.dispose();
