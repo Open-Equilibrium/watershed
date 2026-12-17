@@ -676,7 +676,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
                       ),
                     ),
                     if (!widget.version)
-                      PageEdited(views: _views, agents: widget.agents),
+                      PageEdited(
+                        views: _views,
+                        area: widget.open.area,
+                        agents: widget.agents,
+                      ),
                   ],
                 ),
               ),

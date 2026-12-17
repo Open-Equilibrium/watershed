@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'agent_review_test.dart' show announce, liquidAi;
 import 'history_test.dart' show entry;
@@ -40,6 +41,7 @@ void main() {
       ),
     );
     await announce(tester, kit);
+    await tester.pump(const Duration(seconds: 1));
 
     expect(
       find.text('Edited 09:05 by Tide', findRichText: true),
@@ -51,7 +53,58 @@ void main() {
 
     kit.fake.entries.insert(0, entry('e2', 'Edited text', page: kit.page));
     await announce(tester, kit);
+    await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('by you', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a Table cell write, a Block change and a rename each update the '
+      'Edited line once the writes settle', (tester) async {
+    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+    final area = kit.workspace.areaOfPage(kit.page)!;
+
+    kit.fake.entries.insert(
+      0,
+      entry('e2', 'Changed a cell', page: kit.page, actor: liquidAi(kit)),
+    );
+    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.tables));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
+
+    kit.fake.entries.insert(0, entry('e3', 'Added a Block', page: kit.page));
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('by you', findRichText: true), findsOneWidget);
+
+    kit.fake.entries.insert(
+      0,
+      entry('e4', 'Renamed', page: kit.page, actor: liquidAi(kit)),
+    );
+    kit.fake.announce(
+      BridgeResource(
+        kind: BridgeResourceKind.pages,
+        area: area,
+        page: kit.page,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a burst of writes to the Page reads its history once, after the '
+      'burst settles', (tester) async {
+    await kit.show(tester, const [TextPart('Groceries')]);
+    final before = kit.fake.historyAsked.length;
+    for (var write = 0; write < 5; write++) {
+      kit.fake.announce(
+        BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(kit.fake.historyAsked.length, before);
+    await tester.pump(const Duration(seconds: 1));
+    expect(kit.fake.historyAsked.length, before + 1);
   });
 
   testWidgets('the Add icon button lays over the title row instead of adding '
