@@ -397,8 +397,71 @@ void main() {
     await gesture.moveTo(tester.getCenter(find.text('Ship it')));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
-    expectOne(find.textContaining('feature/ship', findRichText: true));
+    expectOne(find.textContaining('\nfeature/ship', findRichText: true));
     expectOne(find.textContaining('/work/wt/ship', findRichText: true));
+  });
+
+  testWidgets('a Git thread\'s card shows its branch after the agent host and '
+      'an open or draft pull request after the title; the hover card names '
+      'any pull request', (tester) async {
+    await showThreads(tester, [
+      threadOf(
+        'open',
+        title: 'Fix login timeout',
+        branch: 'fix/login-timeout',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 212,
+          state: BridgePullRequestState.open,
+          checks: BridgeChecksState.passing,
+        ),
+      ),
+      threadOf(
+        'draft',
+        title: 'Add CSV export',
+        branch: 'feat/csv-export',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 215,
+          state: BridgePullRequestState.draft,
+          checks: BridgeChecksState.running,
+        ),
+      ),
+      threadOf(
+        'merged',
+        title: 'Why is the nightly slow',
+        branch: 'perf/nightly',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 48,
+          state: BridgePullRequestState.merged,
+          checks: BridgeChecksState.none,
+        ),
+      ),
+      threadOf('plain', title: 'Plan the release notes'),
+    ]);
+    Finder on(String id, Finder found) =>
+        find.descendant(of: find.byKey(Key('session-$id')), matching: found);
+
+    expectOne(on('open', find.text('fix/login-timeout')));
+    expectOne(on('open', find.text('212')));
+    expectOne(on('draft', find.text('215')));
+    expectOne(on('merged', find.text('perf/nightly')));
+    expectNone(on('merged', find.text('48')));
+    expectNone(on('plain', find.text('·')));
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    for (final (title, line) in [
+      ('Fix login timeout', 'Pull request #212 · Open · Checks passing'),
+      ('Add CSV export', 'Pull request #215 · Draft · Checks running'),
+      ('Why is the nightly slow', 'Pull request #48 · Merged'),
+    ]) {
+      await gesture.moveTo(tester.getCenter(find.text(title)));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining(line, findRichText: true));
+      await gesture.moveTo(Offset.zero);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+    }
   });
 
   testWidgets(

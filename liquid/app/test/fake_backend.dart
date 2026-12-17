@@ -1906,8 +1906,10 @@ BridgeThreadSummary threadOf(
   BridgeThreadPlacement? placement,
   bool regeneratingTitle = false,
   String? branch,
+  BridgeThreadPullRequest? pullRequest,
 }) => BridgeThreadSummary(
   id: id,
+  pullRequest: pullRequest,
   title: title ?? id,
   branch: branch,
   regeneratingTitle: regeneratingTitle,
