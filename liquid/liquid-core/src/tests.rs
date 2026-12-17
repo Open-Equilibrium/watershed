@@ -2516,6 +2516,27 @@ fn a_create_under_an_id_that_exists_fails_and_changes_nothing() {
 }
 
 #[test]
+fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo\nthree");
+    let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
+    let split = |at| Mutation::BreakSection {
+        page: page.clone(),
+        view: view.clone(),
+        at,
+        id: Some(id.clone()),
+    };
+    created(&mut workspace, split(8));
+    let before = workspace.views(&page, 0, 10).unwrap();
+    assert!(matches!(
+        apply(&mut workspace, split(4)),
+        Err(Error::Refused(_))
+    ));
+    assert_eq!(workspace.views(&page, 0, 10).unwrap(), before);
+}
+
+#[test]
 fn breaking_a_section_under_a_given_id_makes_that_view() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
