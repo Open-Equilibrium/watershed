@@ -1,13 +1,29 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
+
+class _Disk extends SettingsFile {
+  _Disk() : super(File('unused'));
+
+  Map<String, Object?>? json;
+
+  @override
+  Future<Map<String, Object?>?> load() async => json;
+
+  @override
+  Future<void> save(Map<String, Object?> next) async => json = next;
+}
 
 void main() {
   final kit = PageKit(statusBar: true);
@@ -57,6 +73,26 @@ void main() {
     expect(find.byKey(const Key('sidebar usage')), findsOneWidget);
     expect(find.text('Tables'), findsNothing);
     expect(find.byKey(const Key('sidebar history')), findsNothing);
+  });
+
+  testWidgets('the rail choice and a hidden sidebar are restored on the next '
+      'start', (tester) async {
+    final disk = _Disk();
+    final before = await LayoutSettingsController.load(disk);
+    await kit.show(tester, const [TextPart('Hello')], layout: before);
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Hide sidebar'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final after = await LayoutSettingsController.load(disk);
+    await kit.show(tester, const [TextPart('Hello')], layout: after);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
+    expect(find.byTooltip('Show sidebar'), findsOneWidget);
   });
 
   testWidgets('without a Workspace the rail shows Messages alone', (

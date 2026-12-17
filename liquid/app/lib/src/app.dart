@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'agent/chat_settings.dart';
+import 'agent/layout_settings.dart';
 import 'agent/session_card_settings.dart';
 import 'agent/shell.dart';
 import 'agent_hosts/agent_hosts.dart';
@@ -29,6 +30,7 @@ class LiquidApp extends StatefulWidget {
     this.diffSettings,
     this.chatSettings,
     this.cardSettings,
+    this.layout,
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
@@ -49,6 +51,7 @@ class LiquidApp extends StatefulWidget {
 
   final ChatSettingsController? chatSettings;
   final SessionCardSettingsController? cardSettings;
+  final LayoutSettingsController? layout;
   final List<SavedSettings<Object?>> otherSettings;
 
   final AppearanceController? appearance;
@@ -112,6 +115,7 @@ class _LiquidAppState extends State<LiquidApp> {
                     diffSettings: widget.diffSettings,
                     chatSettings: widget.chatSettings,
                     cardSettings: widget.cardSettings,
+                    layout: widget.layout,
                     otherSettings: widget.otherSettings,
                     appearance: appearance,
                     agentHosts: widget.agentHosts,

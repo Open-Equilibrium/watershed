@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
 
 import 'src/agent/issue_views.dart';
+import 'src/agent/layout_settings.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
@@ -126,6 +127,9 @@ Future<void> main() async {
       ),
       cardSettings: await SessionCardSettingsController.load(
         SettingsFile(File('$settings/session_card.json')),
+      ),
+      layout: await LayoutSettingsController.load(
+        SettingsFile(File('$settings/layout.json')),
       ),
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),

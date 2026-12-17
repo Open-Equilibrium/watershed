@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
@@ -220,6 +221,7 @@ class PageKit {
     bool settle = true,
     bool pdfRenderer = false,
     Map<String, String> device = const {},
+    LayoutSettingsController? layout,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     if (!pdfRenderer) {
@@ -254,6 +256,7 @@ class PageKit {
                 state: session ?? (statusBar ? SessionState(null) : null),
                 workspace: workspace,
                 shortcuts: shortcuts,
+                layout: layout,
               ),
             ),
     );

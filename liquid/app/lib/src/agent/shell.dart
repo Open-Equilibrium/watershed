@@ -20,6 +20,7 @@ import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
+import 'layout_settings.dart';
 import '../diff/diff_view.dart';
 import '../diff/turn_scope.dart';
 import '../rust/api/browser.dart';
@@ -98,6 +99,7 @@ class AgentShell extends StatefulWidget {
     this.diffSettings,
     this.chatSettings,
     this.cardSettings,
+    this.layout,
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
@@ -125,6 +127,8 @@ class AgentShell extends StatefulWidget {
   final ChatSettingsController? chatSettings;
 
   final SessionCardSettingsController? cardSettings;
+
+  final LayoutSettingsController? layout;
 
   final List<SavedSettings<Object?>> otherSettings;
 
@@ -174,12 +178,14 @@ class _AgentShellState extends State<AgentShell> {
   late final _chatSettings = widget.chatSettings ?? ChatSettingsController();
   late final _cardSettings =
       widget.cardSettings ?? SessionCardSettingsController();
+  late final _layout = widget.layout ?? LayoutSettingsController();
 
   late final _saved = <SavedSettings<Object?>?>[
     _shortcuts,
     _diffSettings,
     _chatSettings,
     _cardSettings,
+    _layout,
     widget.appearance,
     ...widget.otherSettings,
   ];
@@ -400,6 +406,7 @@ class _AgentShellState extends State<AgentShell> {
     _diffSettings.removeListener(_hideWhitespace);
     if (widget.diffSettings == null) _diffSettings.dispose();
     if (widget.cardSettings == null) _cardSettings.dispose();
+    if (widget.layout == null) _layout.dispose();
     super.dispose();
   }
 
@@ -776,16 +783,31 @@ class _AgentShellState extends State<AgentShell> {
     Command.toggleSidebar: _toggleSidebar,
   };
 
-  var _sidebarShown = true;
+  late var _sidebarShown = _layout.value.sidebar;
 
   late final _railItems = [
     if (widget.workspace != null) RailItem.library,
     if (widget.state != null) RailItem.messages,
   ];
 
-  late var _section = _railItems.firstOrNull ?? RailItem.messages;
+  late var _section = _railItems.contains(_layout.value.rail)
+      ? _layout.value.rail
+      : _railItems.firstOrNull ?? RailItem.messages;
 
-  void _toggleSidebar() => setState(() => _sidebarShown = !_sidebarShown);
+  void _selectSection(RailItem item) {
+    if (item == _section || !_railItems.contains(item)) return;
+    setState(() => _section = item);
+    _saveLayout();
+  }
+
+  void _toggleSidebar() {
+    setState(() => _sidebarShown = !_sidebarShown);
+    _saveLayout();
+  }
+
+  void _saveLayout() => unawaited(
+    _layout.change(LayoutSettings(rail: _section, sidebar: _sidebarShown)),
+  );
 
   final _commandCenter = ValueNotifier(false);
 
@@ -894,8 +916,7 @@ class _AgentShellState extends State<AgentShell> {
                                 Rail(
                                   items: _railItems,
                                   selected: _section,
-                                  onSelect: (item) =>
-                                      setState(() => _section = item),
+                                  onSelect: _selectSection,
                                   onSettings: _toggleSettings,
                                 ),
                                 if (_sidebarShown) _sidebar(),
