@@ -350,20 +350,22 @@ void main() {
       expect(state.thread.session, isNotNull);
     });
 
-    test(
-      'a new thread whose start fails removes the empty folder it created',
-      () async {
-        final threads = Directory.systemTemp.createTempSync('liquid-threads-');
-        addTearDown(() => threads.deleteSync(recursive: true));
-        state = SessionState(project, folders: ThreadFolders(threads.path));
-        await state.loadStart();
-        project.openError = StateError('the host is busy');
+    test('a new thread whose start fails removes the empty folder it created, '
+        'and its retry starts in a new folder', () async {
+      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+      addTearDown(() => threads.deleteSync(recursive: true));
+      state = SessionState(project, folders: ThreadFolders(threads.path));
+      await state.loadStart();
+      project.openError = StateError('the host is busy');
 
-        expect(await state.thread.send('Plan the release.'), isFalse);
-        expect(state.notice.value?.text, contains('the host is busy'));
-        expect(threads.listSync(), isEmpty);
-      },
-    );
+      expect(await state.thread.send('Plan the release.'), isFalse);
+      expect(state.notice.value?.text, contains('the host is busy'));
+      expect(threads.listSync(), isEmpty);
+      project.openError = null;
+
+      expect(await state.thread.send('Plan the release.'), isTrue);
+      expect(Directory(project.startRoots.last).existsSync(), isTrue);
+    });
 
     test('a draft left while its start fails starts and opens when New '
         'thread returns to it', () async {

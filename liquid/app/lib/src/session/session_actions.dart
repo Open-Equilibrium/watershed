@@ -327,7 +327,7 @@ extension ThreadActions on ThreadSession {
       final mode = permissions.value;
       final fromBase = project && newWorktree.value ? base.value : null;
       final inWorktree = project && !newWorktree.value ? worktree.value : null;
-      if (!startAttempted) {
+      if (root == null) {
         final target = await _state.newTarget(this);
         locate(target.address, target.root);
       }
@@ -365,7 +365,10 @@ extension ThreadActions on ThreadSession {
             );
           }
         } on Object {
-          if (!project) await _state.discardFolder(root!);
+          if (!project && !await _recorded()) {
+            await _state.discardFolder(root!);
+            root = null;
+          }
           rethrow;
         }
         _state.markStarted(this);
@@ -390,6 +393,14 @@ extension ThreadActions on ThreadSession {
 
   Future<bool> _startedOn(HostBackend host) async =>
       (await host.threads()).any((listed) => listed.thread.id == key.thread);
+
+  Future<bool> _recorded() async {
+    try {
+      return await _startedOn(_state._connected(address));
+    } on Object {
+      return true;
+    }
+  }
 
   Future<void> setBranch(String branch, {String? worktree}) async {
     final session = _session;
