@@ -24,34 +24,18 @@ class GitActionsControl extends StatelessWidget {
     builder: (context, git, _) => ListenableBuilder(
       listenable: Listenable.merge([git.status, git.running, git.result]),
       builder: (context, _) {
-        final status = git.status.value;
         if (git.running.value case final running?) {
           return _Progress(running: running);
         }
-        if (status != null) {
-          if (!status.repository) return _InitializeRow(git: git);
-          if (git.result.value case final result?) {
-            return _Result(result: result);
-          }
+        if (!(git.status.value?.repository ?? false)) {
+          return const SizedBox.shrink();
+        }
+        if (git.result.value case final result?) {
+          return _Result(result: result);
         }
         return _SplitRow(state: state, git: git);
       },
     ),
-  );
-}
-
-class _InitializeRow extends StatelessWidget {
-  const _InitializeRow({required this.git});
-
-  final GitState git;
-
-  @override
-  Widget build(BuildContext context) => CardRow(
-    onTap: () => unawaited(git.initialize()),
-    children: [
-      Icon(LucideIcons.gitBranchPlus, size: 16, color: context.ws.textFaint),
-      const Text('Initialize Git'),
-    ],
   );
 }
 
