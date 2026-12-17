@@ -42,10 +42,9 @@ class _PageEditedState extends State<PageEdited> {
     super.initState();
     final state = widget.views.state;
     state.reviews.addListener(_changed);
-    state.tables.addListener(_changed);
     final page = widget.views.page;
     _subscriptions
-      ..add(widget.views.settled.listen((_) => _changed()))
+      ..add(widget.views.written.listen((_) => _changed()))
       ..add(
         follow(
           state.workspace,
@@ -70,7 +69,6 @@ class _PageEditedState extends State<PageEdited> {
   void dispose() {
     final state = widget.views.state;
     state.reviews.removeListener(_changed);
-    state.tables.removeListener(_changed);
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

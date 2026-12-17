@@ -558,11 +558,14 @@ class PageViews extends ChangeNotifier {
   final _pending = <String, int>{};
   final _sent = <String, int>{};
   final _settled = StreamController<String>.broadcast();
+  final _written = StreamController<void>.broadcast();
 
   int pending(String block) => _pending[block] ?? 0;
   int sent(String block) => _sent[block] ?? 0;
 
   Stream<String> get settled => _settled.stream;
+
+  Stream<void> get written => _written.stream;
 
   void reread(String block) {
     if (!_disposed) _settled.add(block);
@@ -653,6 +656,7 @@ class PageViews extends ChangeNotifier {
         final left = _pending[block] = pending(block) - 1;
         if (left == 0 && !_disposed) _settled.add(block);
       }
+      if (!_disposed) _written.add(null);
     }
   }
 
@@ -740,6 +744,7 @@ class PageViews extends ChangeNotifier {
     focusBoard.dispose();
     ready.dispose();
     unawaited(_settled.close());
+    unawaited(_written.close());
     super.dispose();
   }
 }

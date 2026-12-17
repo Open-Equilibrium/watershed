@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -57,18 +58,26 @@ void main() {
     expect(find.textContaining('by you', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('a Table cell write, a Block change and a rename each update the '
-      'Edited line once the writes settle', (tester) async {
+  testWidgets('a Table cell edit updates the Edited line once the write '
+      'settles', (tester) async {
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    final area = kit.workspace.areaOfPage(kit.page)!;
-
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('Edited'), findsNothing);
     kit.fake.entries.insert(
       0,
-      entry('e2', 'Changed a cell', page: kit.page, actor: liquidAi(kit)),
+      entry('e2', 'Ticked a box', page: kit.page, actor: liquidAi(kit)),
     );
-    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.tables));
+    await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r2 paid'))));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.space);
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a Block change and a rename each update the Edited line once '
+      'the writes settle', (tester) async {
+    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+    final area = kit.workspace.areaOfPage(kit.page)!;
 
     kit.fake.entries.insert(0, entry('e3', 'Added a Block', page: kit.page));
     kit.fake.announce(
