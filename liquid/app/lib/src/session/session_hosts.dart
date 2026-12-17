@@ -215,6 +215,7 @@ extension SessionHosts on SessionState {
     draft.startAddress = address;
     draft.worktree.value = null;
     draft.base.value = null;
+    draft.issue.value = null;
     if (thread.draft) {
       thread.model.value = null;
       _showStartCheckout();

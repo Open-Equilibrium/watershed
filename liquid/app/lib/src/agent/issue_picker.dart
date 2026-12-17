@@ -123,29 +123,49 @@ class _IssueMenuState extends State<IssueMenu> {
 
   void _pick(BridgeIssueSummary issue) {
     _hide();
+    unawaited(widget.state.thread.pickIssue(issue));
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_tracked) return const SizedBox.shrink();
-    return AnchoredMenu(
-      controller: _menu,
-      width: _width,
-      height: _height,
-      onTapOutside: (_) => _hide(),
-      menu: _panel,
-      child: InkWell(
-        key: const Key('from issue'),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        onTap: () => _menu.isShowing ? _hide() : _show(),
-        child: const StartChip(
-          icon: LucideIcons.circleDot,
-          label: 'From issue',
-          menu: true,
-        ),
-      ),
+    final thread = widget.state.thread;
+    return ValueListenableBuilder(
+      valueListenable: thread.issue,
+      builder: (context, picked, _) => picked == null
+          ? _picker()
+          : Tooltip(
+              message: 'Remove ${picked.detail.summary.displayKey}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                onTap: thread.dropIssue,
+                child: StartChip(
+                  icon: LucideIcons.circleDot,
+                  label: picked.detail.summary.displayKey,
+                  trailing: LucideIcons.x,
+                ),
+              ),
+            ),
     );
   }
+
+  Widget _picker() => AnchoredMenu(
+    controller: _menu,
+    width: _width,
+    height: _height,
+    onTapOutside: (_) => _hide(),
+    menu: _panel,
+    child: InkWell(
+      key: const Key('from issue'),
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      onTap: () => _menu.isShowing ? _hide() : _show(),
+      child: const StartChip(
+        icon: LucideIcons.circleDot,
+        label: 'From issue',
+        menu: true,
+      ),
+    ),
+  );
 
   Widget _panel(BuildContext context) {
     final ws = context.ws;
@@ -235,4 +255,29 @@ class _IssueMenuState extends State<IssueMenu> {
       ),
     );
   }
+}
+
+class StartIssueChip extends StatelessWidget {
+  const StartIssueChip({super.key, required this.thread});
+
+  final ThreadSession thread;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: thread.issue,
+    builder: (context, picked, _) => picked == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            child: ChipRow(
+              items: [picked],
+              label: (picked) =>
+                  '${picked.detail.summary.displayKey} '
+                  '${picked.detail.summary.title}',
+              removeTooltip: 'Remove the issue',
+              maxWidth: double.infinity,
+              onRemove: (_) => thread.dropIssue(),
+            ),
+          ),
+  );
 }

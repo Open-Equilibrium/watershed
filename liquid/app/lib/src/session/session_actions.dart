@@ -7,6 +7,12 @@ const _mentionsTakeNoReviews =
 const _mentionsTakeNoAnnotations =
     'Browser annotations do not go to another agent yet. Remove them to send.';
 
+typedef StartIssue = ({
+  BridgeIssueDetail detail,
+  String branch,
+  ({bool newWorktree, String? base}) before,
+});
+
 extension SessionActions on SessionState {
   String? get composerAddress =>
       thread.draft ? thread.startAddress : thread.address;
@@ -102,6 +108,7 @@ extension SessionActions on SessionState {
     }
     draft.base.value = null;
     draft.worktree.value = null;
+    draft.issue.value = null;
     draft.permissions.value = defaultPermissionsFor(root);
     if (draft.draft) {
       _rekeyDraft(draft, draft.startHostAddress);
@@ -390,6 +397,46 @@ extension ThreadActions on ThreadSession {
       _state.notify(NoticeLevel.error, 'Could not send the message: $error');
       return false;
     }
+  }
+
+  Future<void> pickIssue(BridgeIssueSummary picked) async {
+    final root = startRoot.value;
+    if (!draft || root == null) return;
+    final git = this.git.value.backend;
+    final BridgeRefs refs;
+    final BridgeIssueDetail detail;
+    try {
+      refs = await git.refs('', limit: 200);
+      detail = await git.issue(picked.reference);
+    } on Object catch (error) {
+      _state.notify(NoticeLevel.error, 'Could not read the issue: $error');
+      return;
+    }
+    if (!draft || startRoot.value != root) return;
+    final names = {
+      for (final ref in refs.refs)
+        ref.remote == null
+            ? ref.name
+            : ref.name.substring(ref.name.indexOf('/') + 1),
+    };
+    issue.value = (
+      detail: detail,
+      branch: issueBranch(picked.displayKey, picked.title, names),
+      before:
+          issue.value?.before ??
+          (newWorktree: newWorktree.value, base: base.value),
+    );
+    newWorktree.value = true;
+    base.value =
+        refs.refs.where((ref) => ref.default_).firstOrNull?.name ?? base.value;
+  }
+
+  void dropIssue() {
+    final picked = issue.value;
+    if (picked == null) return;
+    issue.value = null;
+    newWorktree.value = picked.before.newWorktree;
+    base.value = picked.before.base;
   }
 
   Future<bool> _startedOn(HostBackend host) async =>

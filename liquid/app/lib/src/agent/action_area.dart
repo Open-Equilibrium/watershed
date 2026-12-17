@@ -30,6 +30,7 @@ import '../workspace/paste.dart';
 import 'attachment_strip.dart';
 import 'composer_attachments.dart';
 import 'files_panel.dart';
+import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'handoff_notice.dart';
 import 'handoff_dialog.dart';
@@ -591,14 +592,16 @@ class _ComposerState extends State<Composer> {
     final files = _attachments.ready;
     final reviews = widget.state.thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
+    final issued = widget.state.thread.issue.value != null;
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
-            annotations.isEmpty) ||
+            annotations.isEmpty &&
+            !issued) ||
         !_attachmentsCanSend()) {
       return;
     }
-    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final text = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
     final from = _attachments;
     final taken = drafts.takeSent();
     final target = _editing;
@@ -762,6 +765,7 @@ class _ComposerState extends State<Composer> {
               state.annotations,
               state.thread.starting,
               state.thread.openFailed,
+              state.thread.issue,
               controller,
               _attachments,
             ]),
@@ -793,7 +797,8 @@ class _ComposerState extends State<Composer> {
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||
                       state.thread.diff.comments.value.isNotEmpty ||
-                      state.annotations.value.isNotEmpty) &&
+                      state.annotations.value.isNotEmpty ||
+                      state.thread.issue.value != null) &&
                   _attachments.canSend &&
                   !attaching;
               final blocked = _attachments.uploading
@@ -839,6 +844,7 @@ class _ComposerState extends State<Composer> {
                             child: SingleChildScrollView(
                               child: Column(
                                 children: [
+                                  StartIssueChip(thread: state.thread),
                                   ValueListenableBuilder(
                                     valueListenable: state.thread.diff.comments,
                                     builder: (context, comments, _) =>

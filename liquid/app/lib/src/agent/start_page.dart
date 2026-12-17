@@ -485,11 +485,13 @@ class StartChip extends StatelessWidget {
     required this.icon,
     required this.label,
     this.menu = false,
+    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final bool menu;
+  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -517,9 +519,10 @@ class StartChip extends StatelessWidget {
               ),
             ),
           ),
-          if (menu) ...[
+          if (trailing ?? (menu ? LucideIcons.chevronDown : null)
+              case final end?) ...[
             const SizedBox(width: WsMetrics.space1),
-            Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
+            Icon(end, size: 13, color: ws.textFaint),
           ],
         ],
       ),

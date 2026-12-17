@@ -7,7 +7,7 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart'
     show PermissionsMenu, RunOnMenu;
-import 'package:liquid/src/controls.dart' show InputCard;
+import 'package:liquid/src/controls.dart' show InputCard, SendButton;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -19,7 +19,7 @@ import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show issueOf;
+import 'issues_page_test.dart' show detailOf, issueOf;
 
 BridgeIssueListing tracked(
   List<BridgeIssueSummary> issues, {
@@ -167,6 +167,50 @@ void main() {
       'issues open assigned retry project=$acmeRoot',
       'issues open all retry project=$acmeRoot',
     ]);
+  });
+
+  Future<void> pickCsvExport(WidgetTester tester) async {
+    project.gitBackend.issueDetails['97'] = detailOf(
+      summary: csvExport,
+      body: 'Commas inside a cell split it.',
+    );
+    await tap(tester, find.text('From issue'));
+    await tap(tester, find.text('#97 CSV export breaks on commas'));
+  }
+
+  testWidgets('picking an issue starts a new worktree from the default branch '
+      'with the issue in the composer; removing it restores the strip', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      issues: {
+        'assigned': tracked([csvExport]),
+      },
+    );
+    await tap(tester, find.text('From main'));
+    await tap(tester, find.text('develop'));
+    await tap(tester, find.text('New worktree'));
+    await tap(tester, find.text('Current checkout'));
+
+    await pickCsvExport(tester);
+    expectOne(find.text('New worktree'));
+    expectOne(find.text('From main'));
+    expectOne(find.text('#97'));
+    expectOne(find.text('#97 CSV export breaks on commas'));
+    expectNone(find.text('From issue'));
+    expect(
+      tester.widget<SendButton>(find.byType(SendButton)).onPressed,
+      isNotNull,
+    );
+
+    await tap(tester, find.byTooltip('Remove the issue'));
+    expectOne(find.text('Current checkout'));
+    expectNone(find.text('#97 CSV export breaks on commas'));
+    expectOne(find.text('From issue'));
+    await tap(tester, find.text('Current checkout'));
+    await tap(tester, find.text('New worktree'));
+    expectOne(find.text('From develop'));
   });
 
   testWidgets('From issue needs the project\'s issue tracker', (tester) async {

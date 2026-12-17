@@ -62,6 +62,7 @@ class ThreadSession {
   final base = ValueNotifier<String?>(null);
   final worktree = ValueNotifier<String?>(null);
   final newWorktree = ValueNotifier(true);
+  final issue = ValueNotifier<StartIssue?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);
