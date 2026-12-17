@@ -72,6 +72,7 @@ fn main() {
                 permissions: Permissions::FullAccess,
                 message_id: None,
                 thread: None,
+                title: None,
                 outgoing: Default::default(),
             }))
             .expect("thread starts");

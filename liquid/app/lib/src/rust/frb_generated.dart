@@ -461,8 +461,10 @@ abstract class RustLibApi extends BaseApi {
     required AgentProject that,
     required String thread,
     required String text,
+    String? title,
     required BridgeModelChoice model,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
@@ -4158,8 +4160,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required AgentProject that,
     required String thread,
     required String text,
+    String? title,
     required BridgeModelChoice model,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
@@ -4176,8 +4180,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(thread, serializer);
           sse_encode_String(text, serializer);
+          sse_encode_opt_String(title, serializer);
           sse_encode_box_autoadd_bridge_model_choice(model, serializer);
           sse_encode_opt_String(base, serializer);
+          sse_encode_opt_String(branch, serializer);
           sse_encode_opt_String(worktree, serializer);
           sse_encode_bridge_permissions(permissions, serializer);
           sse_encode_list_bridge_attachment(attachments, serializer);
@@ -4203,8 +4209,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           that,
           thread,
           text,
+          title,
           model,
           base,
+          branch,
           worktree,
           permissions,
           attachments,
@@ -4223,8 +4231,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "that",
           "thread",
           "text",
+          "title",
           "model",
           "base",
+          "branch",
           "worktree",
           "permissions",
           "attachments",
@@ -35336,8 +35346,10 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
   Future<AgentSession> start({
     required String thread,
     required String text,
+    String? title,
     required BridgeModelChoice model,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,
@@ -35347,8 +35359,10 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     that: this,
     thread: thread,
     text: text,
+    title: title,
     model: model,
     base: base,
+    branch: branch,
     worktree: worktree,
     permissions: permissions,
     attachments: attachments,

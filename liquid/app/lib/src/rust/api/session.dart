@@ -240,8 +240,10 @@ abstract class AgentProject implements RustOpaqueInterface {
   Future<AgentSession> start({
     required String thread,
     required String text,
+    String? title,
     required BridgeModelChoice model,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     required List<BridgeAttachment> attachments,

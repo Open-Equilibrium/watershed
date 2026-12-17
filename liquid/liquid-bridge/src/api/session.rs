@@ -627,8 +627,10 @@ impl AgentProject {
         &self,
         thread: String,
         text: String,
+        title: Option<String>,
         model: BridgeModelChoice,
         base: Option<String>,
+        branch: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
         attachments: Vec<BridgeAttachment>,
@@ -639,13 +641,14 @@ impl AgentProject {
             text,
             model: convert::to_model_choice(model)?,
             workspace: match (base, worktree) {
-                (Some(base), _) => Workspace::NewWorktree { base },
+                (Some(base), _) => Workspace::NewWorktree { base, branch },
                 (None, Some(path)) => Workspace::Worktree { path: path.into() },
                 (None, None) => Workspace::Checkout,
             },
             permissions: permissions_of(permissions),
             message_id: None,
             thread: Some(thread),
+            title,
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -696,8 +699,10 @@ impl AgentProject {
         self.start(
             thread.clone(),
             text,
+            None,
             model,
             base,
+            None,
             worktree,
             permissions,
             attachments,

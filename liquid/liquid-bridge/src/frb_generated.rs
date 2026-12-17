@@ -3589,8 +3589,10 @@ fn wire__crate__api__session__AgentProject_start_impl(
             >>::sse_decode(&mut deserializer);
             let api_thread = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_title = <Option<String>>::sse_decode(&mut deserializer);
             let api_model = <crate::api::session::BridgeModelChoice>::sse_decode(&mut deserializer);
             let api_base = <Option<String>>::sse_decode(&mut deserializer);
+            let api_branch = <Option<String>>::sse_decode(&mut deserializer);
             let api_worktree = <Option<String>>::sse_decode(&mut deserializer);
             let api_permissions =
                 <crate::api::session::BridgePermissions>::sse_decode(&mut deserializer);
@@ -3621,8 +3623,10 @@ fn wire__crate__api__session__AgentProject_start_impl(
                         &*api_that_guard,
                         api_thread,
                         api_text,
+                        api_title,
                         api_model,
                         api_base,
+                        api_branch,
                         api_worktree,
                         api_permissions,
                         api_attachments,

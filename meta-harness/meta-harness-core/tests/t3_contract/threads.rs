@@ -295,14 +295,29 @@ async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_starts_under_the_id_it_is_given_and_a_taken_or_malformed_id_is_refused() {
+async fn a_thread_starts_under_the_id_branch_and_title_it_is_given_and_a_taken_id_is_refused() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let id = "thread-0123456789abcdef01234567";
-    let mut given = start("given", worktree(), Permissions::FullAccess);
+    let mut given = start(
+        "Issue #97: Crash on start\nhttps://example.invalid/97\n\nIt crashes.",
+        Workspace::NewWorktree {
+            base: "main".to_owned(),
+            branch: Some("97-crash-on-start".to_owned()),
+        },
+        Permissions::FullAccess,
+    );
     given.thread = Some(id.to_owned());
-    assert_eq!(project.start(given.clone()).await.unwrap().id(), id);
+    given.title = Some("Crash on start".to_owned());
+    let thread = project.start(given.clone()).await.unwrap();
+    assert_eq!(thread.id(), id);
+    wait(&thread, completed(1)).await;
+    let summary = listed(&project, id).await;
+    assert_eq!(
+        (summary.title.as_str(), summary.branch.as_deref()),
+        ("Crash on start", Some("97-crash-on-start"))
+    );
     assert_refused(project.start(given).await, "already exists");
     let mut malformed = start("malformed", worktree(), Permissions::FullAccess);
     malformed.thread = Some("thread-0123456789ABCDEF01234567".to_owned());
