@@ -49,16 +49,19 @@
   --ws-icon-sm: 14px;
   --ws-focus-width: 2px;
   --ws-row-nav: 28px;
-  --ws-row-side: 28px;
-  --ws-row-menu: 28px;
+  --ws-row-side: 32px;
+  --ws-row-menu: 32px;
   --ws-width-side: 240px;
   --ws-width-reading: 708px;
   --ws-width-version: 80px;
   --ws-width-time: 140px;
   --ws-width-author: 192px;
   --ws-width-connection: 120px;
-  --ws-row-header: 45px;
+  --ws-width-command-entry: 178px;
+  --ws-height-command-entry: 28px;
+  --ws-row-header: 44px;
   --ws-row-table: 34px;
+  --ws-review-margin: 56px;
   --ws-motion-fast: 120ms;
   --ws-motion-panel: 200ms;
   --ws-tooltip-wait: 600ms;
@@ -135,6 +138,12 @@
   --ws-rim-tide: rgba(90, 53, 196, 0.4);
   --ws-rim-person: rgba(6, 92, 106, 0.4);
   --ws-pool: rgba(254, 250, 240, 0.75);
+  --ws-glass-highlight: rgba(20, 24, 32, 0.06);
+  --ws-glass-highlight-rim: rgba(20, 24, 32, 0.12);
+  --ws-rim-chip: rgba(20, 24, 32, 0.18);
+  --ws-text-placeholder: #2a2e34;
+  --ws-text-disabled: #a3a7ad;
+  --ws-icon-knock: #f9f5eb;
 }
 
 .theme-dark {
@@ -206,4 +215,10 @@
   --ws-rim-tide: rgba(182, 161, 251, 0.46);
   --ws-rim-person: rgba(103, 213, 234, 0.46);
   --ws-pool: rgba(255, 255, 255, 0.05);
+  --ws-glass-highlight: rgba(255, 255, 255, 0.08);
+  --ws-glass-highlight-rim: rgba(255, 255, 255, 0.14);
+  --ws-rim-chip: rgba(255, 255, 255, 0.2);
+  --ws-text-placeholder: #d3d6db;
+  --ws-text-disabled: #5d636c;
+  --ws-icon-knock: #1a1c1f;
 }

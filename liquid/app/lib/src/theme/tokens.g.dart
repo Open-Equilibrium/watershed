@@ -69,16 +69,19 @@ abstract final class WsMetrics {
   static const double iconSm = 14;
   static const double focusWidth = 2;
   static const double rowNav = 28;
-  static const double rowSide = 28;
-  static const double rowMenu = 28;
+  static const double rowSide = 32;
+  static const double rowMenu = 32;
   static const double widthSide = 240;
   static const double widthReading = 708;
   static const double widthVersion = 80;
   static const double widthTime = 140;
   static const double widthAuthor = 192;
   static const double widthConnection = 120;
-  static const double rowHeader = 45;
+  static const double widthCommandEntry = 178;
+  static const double heightCommandEntry = 28;
+  static const double rowHeader = 44;
   static const double rowTable = 34;
+  static const double reviewMargin = 56;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motionPanel = Duration(milliseconds: 200);
   static const Duration tooltipWait = Duration(milliseconds: 600);
@@ -157,6 +160,12 @@ final class WsPalette {
     required this.rimTide,
     required this.rimPerson,
     required this.pool,
+    required this.glassHighlight,
+    required this.glassHighlightRim,
+    required this.rimChip,
+    required this.textPlaceholder,
+    required this.textDisabled,
+    required this.iconKnock,
   });
 
   final Color chrome;
@@ -227,6 +236,12 @@ final class WsPalette {
   final Color rimTide;
   final Color rimPerson;
   final Color pool;
+  final Color glassHighlight;
+  final Color glassHighlightRim;
+  final Color rimChip;
+  final Color textPlaceholder;
+  final Color textDisabled;
+  final Color iconKnock;
 
   static const light = WsPalette(
     chrome: Color(0xFFEAE5DA),
@@ -310,6 +325,12 @@ final class WsPalette {
     rimTide: Color(0x665A35C4),
     rimPerson: Color(0x66065C6A),
     pool: Color(0xBFFEFAF0),
+    glassHighlight: Color(0x0F141820),
+    glassHighlightRim: Color(0x1F141820),
+    rimChip: Color(0x2E141820),
+    textPlaceholder: Color(0xFF2A2E34),
+    textDisabled: Color(0xFFA3A7AD),
+    iconKnock: Color(0xFFF9F5EB),
   );
 
   static const dark = WsPalette(
@@ -388,5 +409,11 @@ final class WsPalette {
     rimTide: Color(0x75B6A1FB),
     rimPerson: Color(0x7567D5EA),
     pool: Color(0x0DFFFFFF),
+    glassHighlight: Color(0x14FFFFFF),
+    glassHighlightRim: Color(0x24FFFFFF),
+    rimChip: Color(0x33FFFFFF),
+    textPlaceholder: Color(0xFFD3D6DB),
+    textDisabled: Color(0xFF5D636C),
+    iconKnock: Color(0xFF1A1C1F),
   );
 }
