@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_actions.dart';
 import 'input_lane.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
@@ -110,14 +111,22 @@ class StartStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([state.agents.composing, state.startRoot]),
-    builder: (context, _) => Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
-      children: [
-        RunOnMenu(state: state),
-        if (!state.agents.composing.value && state.startRoot.value != null)
-          WorkspaceMenu(state: state),
-      ],
+    builder: (context, _) => ValueListenableBuilder<GitState>(
+      valueListenable: state.thread.git,
+      builder: (context, git, _) => ListenableBuilder(
+        listenable: Listenable.merge([git.status, git.problem]),
+        builder: (context, _) => Wrap(
+          spacing: WsMetrics.space2,
+          runSpacing: WsMetrics.space2,
+          children: [
+            RunOnMenu(state: state),
+            if (!state.agents.composing.value &&
+                state.startRoot.value != null &&
+                isGitThread(git))
+              WorkspaceMenu(state: state),
+          ],
+        ),
+      ),
     ),
   );
 }

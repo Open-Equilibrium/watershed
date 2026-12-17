@@ -45,6 +45,7 @@ void main() {
     Size size = const Size(1600, 900),
     DiffSettingsController? diff,
     ChatSettingsController? chat,
+    bool repository = true,
   }) async {
     chat ??= ChatSettingsController();
     await tester.binding.setSurfaceSize(size);
@@ -60,6 +61,7 @@ void main() {
             ),
           ]
       ..threadList = threads
+      ..gitBackend.current = gitStatusOf(repository: repository)
       ..gitBackend.refList.add(refOf('develop'));
     state = SessionState(project, chatSettings: chat)
       ..chooseStartRoot(acmeRoot);
@@ -90,6 +92,16 @@ void main() {
       project.calls.single,
       'start Fix login claude-opus-5-5 base=develop worktree=null fullAccess',
     );
+  });
+
+  testWidgets('a project outside Git offers no workspace or ref choice', (
+    tester,
+  ) async {
+    await show(tester, repository: false);
+    expectOne(find.byType(RunOnMenu));
+    expectNone(find.text('New worktree'));
+    expectNone(find.text('From main'));
+    expectNone(find.text('Current checkout'));
   });
 
   testWidgets('the model picker footer picks the permission mode, and a mode '
