@@ -301,7 +301,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
           if (_scope == null) {
             return GitScopeNotice.unscoped(
               widget.state,
-              title: 'No projects in this workspace',
+              title: 'No Git projects in this workspace',
               detail:
                   'Add a project, and the pull requests from its repository '
                   'appear here.',

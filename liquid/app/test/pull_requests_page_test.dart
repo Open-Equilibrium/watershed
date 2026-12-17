@@ -322,7 +322,7 @@ void main() {
   testWidgets('a workspace without a Git project says so instead of an empty '
       'list', (tester) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
-    expectOne(find.text('No projects in this workspace'));
+    expectOne(find.text('No Git projects in this workspace'));
     expectOne(
       find.text(
         'Add a project, and the pull requests from its repository appear here.',
@@ -339,7 +339,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text("Can’t reach This Mac"));
     expectOne(find.text(_problem));
-    expectNone(find.text('No projects in this workspace'));
+    expectNone(find.text('No Git projects in this workspace'));
   });
 
   testWidgets('after the host reconnects the page reads its pull requests '
@@ -375,7 +375,7 @@ void main() {
       ),
     );
     expectNone(find.text("Can’t reach This Mac"));
-    expectNone(find.text('No projects in this workspace'));
+    expectNone(find.text('No Git projects in this workspace'));
     expectOne(find.text('Could not list pull requests.'));
   });
 
