@@ -22,6 +22,7 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   bool newAgent = false;
+  bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
   String? address;

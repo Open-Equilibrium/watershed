@@ -116,7 +116,7 @@ void main() {
       await chooseNewThread(tester, 'New thread with Liquid AI');
       await tester.tap(find.byKey(Key('project $acmeRoot')));
       await tester.pumpAndSettle();
-      expect(state.nextBuiltIn.value, isTrue);
+      expect(state.thread.builtIn, isTrue);
       await state.thread.send('Plan the trip');
 
       expect(host.calls.last, endsWith(' built-in'));

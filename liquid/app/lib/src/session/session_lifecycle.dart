@@ -41,7 +41,6 @@ extension SessionLifecycle on SessionState {
     ({String? address, String? root})? start,
   }) {
     agents.composing.value = false;
-    nextBuiltIn.value = builtIn;
     final previous = thread;
     final source = _startDraft;
     final chosen = start?.root;
@@ -51,7 +50,12 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start?.address ?? source.startAddress;
-    final unsent = _unsentDraft(address, root, agent: agent);
+    final unsent = _unsentDraft(
+      address,
+      root,
+      agent: agent,
+      builtIn: builtIn,
+    );
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -64,6 +68,7 @@ extension SessionLifecycle on SessionState {
         base: start == null ? source.base.value : null,
         newWorktree: source.newWorktree.value,
       );
+      next.builtIn = builtIn;
       _adopt(next);
       next.permissions.value = left || start != null
           ? defaultPermissionsFor(root)
@@ -85,10 +90,12 @@ extension SessionLifecycle on SessionState {
     String? address,
     String? root, {
     required bool agent,
+    required bool builtIn,
   }) {
     for (final draft in _drafts) {
       if (!draft.starting.value &&
           (agent || !draft.newAgent) &&
+          draft.builtIn == builtIn &&
           draft.hasStart(address, root)) {
         return draft;
       }

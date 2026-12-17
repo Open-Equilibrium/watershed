@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project no project')));
     await tester.pumpAndSettle();
 
-    expect(session.nextBuiltIn.value, isTrue);
+    expect(session.thread.builtIn, isTrue);
     expect(session.thread.session, isNull);
     expect(composerText(tester), '[Habits](liquid://page/p1) what is overdue');
   });
@@ -299,7 +299,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project no project')));
     await tester.pumpAndSettle();
 
-    expect(session.nextBuiltIn.value, isTrue);
+    expect(session.thread.builtIn, isTrue);
     expect(
       composerText(tester),
       '[Habits](liquid://page/p1) Build an App here: ',
@@ -342,7 +342,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(session.nextBuiltIn.value, isFalse);
+    expect(session.thread.builtIn, isFalse);
     expect(
       kit.applied(BridgeMutationKind.addAppView).single.block,
       'app-notes',

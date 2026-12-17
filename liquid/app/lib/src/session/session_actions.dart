@@ -353,7 +353,7 @@ extension ThreadActions on ThreadSession {
               base: fromBase,
               worktree: inWorktree,
               permissions: mode,
-              builtIn: _state.nextBuiltIn.value,
+              builtIn: builtIn,
               attachments: await _state._withShots(
                 attachments,
                 previewAnnotations,
@@ -369,7 +369,6 @@ extension ThreadActions on ThreadSession {
           rethrow;
         }
         _state.markStarted(this);
-        _state.nextBuiltIn.value = false;
         unawaited(_state.loadStart());
         final attached = await attach(next, host);
         if (resumed && attached) {

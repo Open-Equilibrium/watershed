@@ -217,7 +217,6 @@ class SessionState {
 
   final hideWhitespace = ValueNotifier(false);
 
-  final nextBuiltIn = ValueNotifier(false);
   final notice = ValueNotifier<Notice?>(null);
   final notices = ValueNotifier<List<Notice>>(const []);
 

@@ -365,6 +365,20 @@ void main() {
       },
     );
 
+    test('New chat after a Liquid AI start fails opens a fresh draft', () async {
+      await state.loadStart();
+      state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
+      await pumpEventQueue();
+      final asked = state.open.value.thread;
+      project.openError = StateError('the host is busy');
+      expect(await state.thread.send('Summarize the feeds.'), isFalse);
+      project.openError = null;
+
+      state.newSession(start: (address: null, root: acmeRoot));
+
+      expect(state.open.value.thread, isNot(asked));
+    });
+
     test(
       'a new thread without a project needs a folder store to start',
       () async {
