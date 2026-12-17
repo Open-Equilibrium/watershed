@@ -142,4 +142,25 @@ void main() {
     expect(style.height! * style.fontSize!, WsMetrics.lhSmallDense);
     expect(style.color, WsPalette.light.text);
   });
+
+  testWidgets('History, Page history and Settings float on glass', (
+    tester,
+  ) async {
+    Finder glassIn(String key) =>
+        find.descendant(of: find.byKey(Key(key)), matching: find.byType(Glass));
+    await kit.show(tester, const [TextPart('Hello')]);
+    kit.workspace.history.value = (block: null, name: '');
+    await tester.pumpAndSettle();
+    expect(glassIn('history'), findsOneWidget);
+    kit.workspace.history.value = null;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Page history'));
+    await tester.pumpAndSettle();
+    expect(glassIn('page history'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(glassIn('settings'), findsOneWidget);
+  });
 }

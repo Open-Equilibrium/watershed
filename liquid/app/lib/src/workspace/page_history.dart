@@ -189,16 +189,10 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       onClose: widget.onClose,
       child: Focus(
         focusNode: _root,
-        child: Container(
+        child: FloatingPanel(
           key: const Key('page history'),
           width: 1080,
-          height: 680,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            boxShadow: ws.shadow,
-          ),
+          constraints: const BoxConstraints.tightFor(height: 680),
           child: Material(
             type: MaterialType.transparency,
             child: Column(

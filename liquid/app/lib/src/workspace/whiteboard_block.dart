@@ -415,14 +415,9 @@ class PageCounter extends StatelessWidget {
       builder: (context, _) {
         final middle = board.toBoard(size().center(Offset.zero));
         final page = board.pages?.pageNear(middle) ?? 0;
-        return Container(
+        return FloatingPanel(
           key: const Key('page counter'),
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            boxShadow: ws.shadow,
-          ),
           child: Text(
             '${page + 1} / ${board.sheets.length}',
             style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),

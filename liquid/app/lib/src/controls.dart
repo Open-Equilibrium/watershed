@@ -392,14 +392,13 @@ class ActionDialog extends StatelessWidget {
         autofocus: true,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
-          backgroundColor: context.ws.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
-          child: ConstrainedBox(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: FloatingPanel(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space5),
+            padding: const EdgeInsets.all(WsMetrics.space5),
+            child: Material(
+              type: MaterialType.transparency,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

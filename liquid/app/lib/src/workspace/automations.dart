@@ -130,20 +130,14 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return LargeDialog(
       onClose: widget.onClose,
       child: Focus(
         focusNode: _root,
-        child: Container(
+        child: FloatingPanel(
           key: const Key('automations'),
           width: automationsWidth,
           constraints: const BoxConstraints(maxHeight: 640),
-          decoration: BoxDecoration(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            boxShadow: ws.shadow,
-          ),
           child: Material(
             type: MaterialType.transparency,
             child: switch (_open) {

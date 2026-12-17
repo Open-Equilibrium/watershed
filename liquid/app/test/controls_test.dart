@@ -165,6 +165,10 @@ void main() {
         ),
       );
       await tap(tester, find.text('Open'));
+      expect(
+        find.ancestor(of: find.text('Merge?'), matching: find.byType(Glass)),
+        findsOneWidget,
+      );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump(revealDelay);
       expectOne(find.text('⏎'));

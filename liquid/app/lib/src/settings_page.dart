@@ -386,7 +386,6 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return Stack(
       children: [
         Positioned.fill(
@@ -396,16 +395,10 @@ class SettingsDialog extends StatelessWidget {
           ),
         ),
         Center(
-          child: Container(
+          child: FloatingPanel(
             key: const Key('settings'),
             width: 1060,
-            height: 640,
-            decoration: BoxDecoration(
-              color: ws.surface,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              boxShadow: ws.shadow,
-            ),
-            clipBehavior: Clip.antiAlias,
+            constraints: const BoxConstraints.tightFor(height: 640),
             child: Material(
               type: MaterialType.transparency,
               child: Column(
