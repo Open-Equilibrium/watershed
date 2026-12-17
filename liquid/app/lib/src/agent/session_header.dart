@@ -12,6 +12,7 @@ import '../shortcuts/shortcut_reveal.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_actions.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'sidebar.dart';
@@ -133,14 +134,7 @@ class _ThreadMenu extends StatelessWidget {
         state.thread.status,
       ]),
       builder: (context, _) {
-        final root = _folder(state);
-        final status = git.status.value;
-        final initialize =
-            root != null &&
-            !state.isNoProjectRoot(root) &&
-            git.problem.value == null &&
-            status != null &&
-            !status.repository;
+        final initialize = offersGitInit(state, git);
         final running = state.thread.status.value != RunStatus.idle;
         return MenuButton<VoidCallback>(
           icon: LucideIcons.chevronDown,

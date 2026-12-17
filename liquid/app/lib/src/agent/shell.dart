@@ -76,6 +76,7 @@ import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
+import 'checkout_pull_request.dart';
 import 'command_center_entry.dart';
 import 'handoff_dialog.dart';
 import 'project_picker.dart';
@@ -1324,6 +1325,7 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
+                actions: _doActions,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
@@ -1363,6 +1365,54 @@ class _AgentShellState extends State<AgentShell> {
         ],
       ),
     );
+  }
+
+  List<CommandAction> _doActions() {
+    final state = widget.state;
+    if (state == null) return const [];
+    final git = state.thread.git.value;
+    final status = git.status.value;
+    final gitThread = isGitThread(git);
+    CommandAction page(IconData icon, String label, AgentPage page) => (
+      icon: icon,
+      label: label,
+      disabled: null,
+      run: () async => _showPage(page),
+    );
+    return [
+      if (state.gitHosts.any) ...[
+        page(
+          LucideIcons.gitPullRequest,
+          'Pull requests',
+          AgentPage.pullRequests,
+        ),
+        page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
+      ],
+      page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+      if (gitThread && !state.thread.draft && status?.pullRequest != null)
+        (
+          icon: LucideIcons.gitPullRequest,
+          label: 'Pull request of this thread',
+          disabled: null,
+          run: () async => _openPullRequest(),
+        ),
+      if (gitThread && status != null)
+        (
+          icon: LucideIcons.gitPullRequestArrow,
+          label: 'Checkout pull request…',
+          disabled: null,
+          run: () => showCheckoutPullRequestDialog(context, state, status),
+        ),
+      if (offersGitInit(state, git))
+        (
+          icon: LucideIcons.gitBranchPlus,
+          label: 'Initialize Git',
+          disabled: state.thread.status.value == RunStatus.idle
+              ? null
+              : 'Stop the current turn to initialize Git.',
+          run: git.initialize,
+        ),
+    ];
   }
 
   Widget _agentSurface(BuildContext context, SessionState state) {

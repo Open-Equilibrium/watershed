@@ -302,6 +302,18 @@ List<_Entry> _menu(
 bool isGitThread(GitState git) =>
     git.problem.value == null && (git.status.value?.repository ?? false);
 
+bool offersGitInit(SessionState state, GitState git) {
+  final root = state.thread.session == null
+      ? state.startRoot.value
+      : state.thread.root;
+  final status = git.status.value;
+  return root != null &&
+      !state.isNoProjectRoot(root) &&
+      git.problem.value == null &&
+      status != null &&
+      !status.repository;
+}
+
 List<String> _notices(BridgeGitStatus status) => [
   if (status.branch == null)
     'Detached HEAD: create and check out a branch to enable push and '
