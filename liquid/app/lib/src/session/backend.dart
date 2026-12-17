@@ -213,6 +213,7 @@ abstract interface class SessionBackend {
   Future<BridgeStatistics> statistics();
   Future<BridgeContext?> context();
   Future<BridgeModelChoice?> model();
+  Future<BridgePermissions?> permissions();
   Future<void> setModel(BridgeModelChoice model);
   Future<void> setPermissions(BridgePermissions permissions);
   Future<void> sendQueuedNow(int turn);
@@ -892,6 +893,8 @@ class RustSessionBackend implements SessionBackend {
   Future<BridgeContext?> context() => _session.context();
   @override
   Future<BridgeModelChoice?> model() => _session.model();
+  @override
+  Future<BridgePermissions?> permissions() => _session.permissions();
   @override
   Future<void> setModel(BridgeModelChoice model) =>
       _session.setModel(model: model);

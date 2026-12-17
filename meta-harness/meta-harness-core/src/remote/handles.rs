@@ -230,6 +230,7 @@ reads! {
     statistics: Statistics -> Statistics;
     context: Context -> Option<Context>;
     model: Model -> Option<ModelChoice>;
+    permissions: Permissions -> Option<Permissions>;
     record: Record -> Value;
     stop: Stop -> ();
     usage_limits: UsageLimits -> Option<UsageLimits>;

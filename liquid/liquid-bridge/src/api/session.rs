@@ -13,7 +13,7 @@ use meta_harness_core::{
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
-use crate::api::agents::permissions_of;
+use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
@@ -1142,6 +1142,10 @@ impl AgentSession {
 
     pub fn model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.thread.model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn permissions(&self) -> Result<Option<BridgePermissions>, String> {
+        Ok(run(self.thread.permissions())?.map(bridge_permissions))
     }
 
     pub fn set_model(&self, model: BridgeModelChoice) -> Result<(), String> {

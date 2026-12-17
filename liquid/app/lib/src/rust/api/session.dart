@@ -402,6 +402,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required bool reveal,
   });
 
+  Future<BridgePermissions?> permissions();
+
   Future<void> previewClose();
 
   Future<void> previewOpen({required PlatformInt64 port});

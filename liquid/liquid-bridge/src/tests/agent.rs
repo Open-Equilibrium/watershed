@@ -887,13 +887,23 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
         .decision;
     asked.respond(request.id, decision).expect("answered");
     asked.set_model(scripted()).expect("model set");
+    assert_eq!(
+        asked.permissions().expect("the permissions"),
+        Some(BridgePermissions::Supervised)
+    );
     for permissions in [
         BridgePermissions::AutoAcceptEdits,
         BridgePermissions::Auto,
-        BridgePermissions::Supervised,
+        BridgePermissions::FullAccess,
     ] {
         asked.set_permissions(permissions).expect("permissions set");
+        until(|| asked.permissions().expect("the permissions") == Some(permissions));
     }
+    let reopened = project.open(asked.id()).expect("reopened");
+    assert_eq!(
+        reopened.permissions().expect("the permissions"),
+        Some(BridgePermissions::FullAccess)
+    );
     stop(service);
 }
 

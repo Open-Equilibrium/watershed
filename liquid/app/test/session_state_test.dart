@@ -419,6 +419,13 @@ void main() {
       expect(state.open.value.thread, isNot(asked));
     });
 
+    test('a reopened thread shows the permissions it runs with', () async {
+      session.mode = BridgePermissions.fullAccess;
+      await open();
+
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+    });
+
     test('leaving a thread stops following its checkout', () async {
       await open();
       project.sessions['thread-2'] = FakeSession(id: 'thread-2');

@@ -968,6 +968,7 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::Statistics => to(thread.statistics()),
         ThreadCall::Context => to(thread.context()),
         ThreadCall::Model => to(thread.model()),
+        ThreadCall::Permissions => to(thread.permissions()),
         ThreadCall::Record => to(thread.record()),
         ThreadCall::Send {
             text,

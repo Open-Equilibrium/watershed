@@ -5,6 +5,7 @@ typedef _Opened = ({
   String title,
   bool builtIn,
   BridgeModelChoice? chosen,
+  BridgePermissions? mode,
 });
 
 class ThreadSession {
@@ -128,6 +129,7 @@ class ThreadSession {
         title: await next.title(),
         builtIn: await next.builtIn(),
         chosen: await next.model(),
+        mode: await next.permissions(),
       );
     } on Object catch (error) {
       next.close();
@@ -139,6 +141,7 @@ class ThreadSession {
   bool _activate(SessionBackend next, _Opened opened, HostBackend host) {
     _session = next;
     _lost = false;
+    if (opened.mode case final mode?) permissions.value = mode;
     if (_state.agents.hostedOf(this) case final hosted?) {
       permissions.value = hosted.agent.permissions;
     }

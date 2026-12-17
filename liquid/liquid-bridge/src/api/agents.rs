@@ -206,12 +206,7 @@ fn agent(agent: Agent) -> BridgeAgent {
         icon: agent.icon,
         named: agent.named,
         model: convert::model_choice(&agent.model),
-        permissions: match agent.permissions {
-            Permissions::Supervised => BridgePermissions::Supervised,
-            Permissions::AutoAcceptEdits => BridgePermissions::AutoAcceptEdits,
-            Permissions::Auto => BridgePermissions::Auto,
-            Permissions::FullAccess => BridgePermissions::FullAccess,
-        },
+        permissions: bridge_permissions(agent.permissions),
         memory: agent.memory.display().to_string(),
         next_run_ms: agent.next_run_ms.and_then(|at| i64::try_from(at).ok()),
         id: agent.id,
@@ -255,6 +250,15 @@ fn mention(mention: Mention) -> BridgeMention {
         created_ms: i64::try_from(mention.created_ms).unwrap_or(i64::MAX),
         answered: mention.answered,
         answer: visible(&mention.answer),
+    }
+}
+
+pub(crate) fn bridge_permissions(permissions: Permissions) -> BridgePermissions {
+    match permissions {
+        Permissions::Supervised => BridgePermissions::Supervised,
+        Permissions::AutoAcceptEdits => BridgePermissions::AutoAcceptEdits,
+        Permissions::Auto => BridgePermissions::Auto,
+        Permissions::FullAccess => BridgePermissions::FullAccess,
     }
 }
 

@@ -969,6 +969,11 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeModelChoice?> model() async => chosen;
 
+  BridgePermissions? mode;
+
+  @override
+  Future<BridgePermissions?> permissions() async => mode;
+
   @override
   Future<void> setModel(BridgeModelChoice model) async {
     await hook('setModel');

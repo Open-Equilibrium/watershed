@@ -539,6 +539,12 @@ impl Thread {
         .await
     }
 
+    pub fn permissions(&self) -> Option<crate::Permissions> {
+        self.state().projection.thread["runtimeMode"]
+            .as_str()
+            .and_then(crate::Permissions::from_mode)
+    }
+
     pub fn model(&self) -> Option<crate::ModelChoice> {
         crate::ModelChoice::from_t3(&self.state().projection.thread["modelSelection"])
     }

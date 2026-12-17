@@ -258,6 +258,7 @@ pub(crate) enum ThreadCall {
     Statistics,
     Context,
     Model,
+    Permissions,
     Record,
     Send {
         text: String,
