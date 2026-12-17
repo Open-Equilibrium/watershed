@@ -917,47 +917,79 @@ class _AgentShellState extends State<AgentShell> {
                     Material(
                       key: const Key('window'),
                       color: ws.chrome,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Rail(
-                                  items: _railItems,
-                                  selected: _section,
-                                  onSelect: _selectSection,
-                                  onSettings: _toggleSettings,
-                                ),
-                                if (_sidebarShown) _sidebar(),
-                                Expanded(child: _content()),
-                              ],
-                            ),
-                          ),
-                          const Positioned(
-                            left: 0,
-                            top: 0,
-                            right: 0,
-                            height: WsMetrics.rowHeader,
-                            child: _TitleBar(),
-                          ),
-                          if (widget.workspace != null)
-                            PositionedDirectional(
-                              start: railWidth + WsMetrics.space3,
-                              top: WsMetrics.space3,
-                              child: CommandCenterEntry(
-                                onPressed: _showCommandCenter,
+                      child: FocusTraversalGroup(
+                        policy: OrderedTraversalPolicy(),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  FocusTraversalOrder(
+                                    order: const NumericFocusOrder(2),
+                                    child: FocusTraversalGroup(
+                                      child: Rail(
+                                        items: _railItems,
+                                        selected: _section,
+                                        onSelect: _selectSection,
+                                        onSettings: _toggleSettings,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_sidebarShown)
+                                    FocusTraversalOrder(
+                                      order: const NumericFocusOrder(3),
+                                      child: FocusTraversalGroup(
+                                        child: _sidebar(),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: FocusTraversalOrder(
+                                      order: const NumericFocusOrder(4),
+                                      child: FocusTraversalGroup(
+                                        child: _content(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          PositionedDirectional(
-                            start: _toggleStart,
-                            top: WsMetrics.space3,
-                            child: SidebarToggle(
-                              shown: _sidebarShown,
-                              onToggle: _toggleSidebar,
+                            Positioned.fill(
+                              child: FocusTraversalOrder(
+                                order: const NumericFocusOrder(1),
+                                child: FocusTraversalGroup(
+                                  child: Stack(
+                                    children: [
+                                      const Positioned(
+                                        left: 0,
+                                        top: 0,
+                                        right: 0,
+                                        height: WsMetrics.rowHeader,
+                                        child: _TitleBar(),
+                                      ),
+                                      if (widget.workspace != null)
+                                        PositionedDirectional(
+                                          start: railWidth + WsMetrics.space3,
+                                          top: WsMetrics.space3,
+                                          child: CommandCenterEntry(
+                                            onPressed: _showCommandCenter,
+                                          ),
+                                        ),
+                                      PositionedDirectional(
+                                        start: _toggleStart,
+                                        top: WsMetrics.space3,
+                                        child: SidebarToggle(
+                                          shown: _sidebarShown,
+                                          onToggle: _toggleSidebar,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
