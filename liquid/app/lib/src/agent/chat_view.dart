@@ -321,7 +321,7 @@ class _ChatViewState extends State<ChatView> {
                                           builder: (git) => TurnChanges(
                                             turn: turn,
                                             onOpenDiff:
-                                                !isGitThread(git) ||
+                                                !git.gitThread ||
                                                     widget.onOpenDiff == null
                                                 ? null
                                                 : () => widget.onOpenDiff!(

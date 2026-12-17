@@ -27,7 +27,7 @@ class GitActionsControl extends StatelessWidget {
         if (git.running.value case final running?) {
           return _Progress(running: running);
         }
-        if (!isGitThread(git)) return const SizedBox.shrink();
+        if (!git.gitThread) return const SizedBox.shrink();
         if (git.result.value case final result?) {
           return _Result(result: result);
         }
@@ -298,9 +298,6 @@ List<_Entry> _menu(
       ),
   ];
 }
-
-bool isGitThread(GitState git) =>
-    git.problem.value == null && (git.status.value?.repository ?? false);
 
 class GitStatusBuilder extends StatelessWidget {
   const GitStatusBuilder({

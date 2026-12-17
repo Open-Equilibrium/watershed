@@ -591,7 +591,7 @@ class _AgentShellState extends State<AgentShell> {
       builder: (git) => ListenableBuilder(
         listenable: Listenable.merge([?tabs, _serverTab]),
         builder: (context, _) {
-          final gitThread = isGitThread(git);
+          final gitThread = git.gitThread;
           final shown = shownRightTab(tab, git: gitThread);
           return RightPanel(
             tab: shown,
@@ -681,7 +681,7 @@ class _AgentShellState extends State<AgentShell> {
         ? null
         : shownRightTab(
             tab,
-            git: state != null && isGitThread(state.thread.git.value),
+            git: state != null && state.thread.git.value.gitThread,
           );
   }
 
@@ -787,7 +787,7 @@ class _AgentShellState extends State<AgentShell> {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (isGitThread(state.thread.git.value)) _toggleRight(RightTab.diff);
+        if (state.thread.git.value.gitThread) _toggleRight(RightTab.diff);
       },
       Command.browser: () => _toggleRight(RightTab.browser),
       Command.terminal: () => _toggleRight(RightTab.terminal),
@@ -798,7 +798,7 @@ class _AgentShellState extends State<AgentShell> {
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
       Command.rightPanel: () => _toggleRight(
-        isGitThread(state.thread.git.value) ? RightTab.diff : RightTab.files,
+        state.thread.git.value.gitThread ? RightTab.diff : RightTab.files,
       ),
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
@@ -1110,7 +1110,7 @@ class _AgentShellState extends State<AgentShell> {
                 builder: (context, _) => StatusBar(
                   key: ObjectKey(state.thread),
                   state: state,
-                  keys: _rightTab.value == RightTab.diff && isGitThread(git)
+                  keys: _rightTab.value == RightTab.diff && git.gitThread
                       ? diffKeys()
                       : '',
                 ),
@@ -1363,7 +1363,7 @@ class _AgentShellState extends State<AgentShell> {
     if (state == null) return const [];
     final git = state.thread.git.value;
     final status = git.status.value;
-    final gitThread = isGitThread(git);
+    final gitThread = git.gitThread;
     final initialize = gitInitOffer(state, git);
     CommandAction page(IconData icon, String label, AgentPage page) => (
       icon: icon,

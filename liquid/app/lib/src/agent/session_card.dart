@@ -139,7 +139,7 @@ class _SessionCardState extends State<SessionCard> {
     final shown = widget.settings.value;
     final git = state.thread.git.value;
     final problem = git.problem.value;
-    final repository = isGitThread(git);
+    final repository = git.gitThread;
     final listed = state.recent.value
         .where((entry) => entry.thread.id == state.thread.session?.id)
         .firstOrNull;

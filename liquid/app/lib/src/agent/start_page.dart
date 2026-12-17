@@ -121,7 +121,7 @@ class StartStrip extends StatelessWidget {
           RunOnMenu(state: state),
           if (!state.agents.composing.value &&
               state.startRoot.value != null &&
-              isGitThread(git)) ...[
+              git.gitThread) ...[
             WorkspaceMenu(state: state),
             if (!state.thread.builtIn)
               IssueMenu(
