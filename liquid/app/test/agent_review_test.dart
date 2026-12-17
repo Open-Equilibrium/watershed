@@ -30,6 +30,38 @@ Future<void> announce(WidgetTester tester, PageKit kit) async {
   await tester.pumpAndSettle();
 }
 
+Future<PageKit> _reviewedTwoViews(WidgetTester tester) async {
+  final kit = PageKit();
+  await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
+  final table = kit.fake.views[kit.page]![1];
+  kit.fake.views[kit.page]!.add(
+    BridgeView(
+      id: 'table-second-view',
+      block: table.block,
+      title: table.title,
+      kind: table.kind,
+      tabs: const [],
+    ),
+  );
+  kit.fake.announce(
+    BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
+  );
+  kit.fake.pending.add(pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'));
+  kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+    created: null,
+    marks: [
+      BridgeReviewMark(
+        kind: BridgeReviewMarkKind.row,
+        action: 'a2',
+        block: table.block,
+        row: 'r1',
+      ),
+    ],
+  );
+  await announce(tester, kit);
+  return kit;
+}
+
 void main() {
   testWidgets('an agent’s changes are marked on the Page, stepped through on '
       'the review bar and kept', (tester) async {
@@ -207,39 +239,26 @@ void main() {
 
   testWidgets('two Views of one Table with a reviewed row anchor the review '
       'popup once, under the row of the first View', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    final table = kit.fake.views[kit.page]![1];
-    kit.fake.views[kit.page]!.add(
-      BridgeView(
-        id: 'table-second-view',
-        block: table.block,
-        title: table.title,
-        kind: table.kind,
-        tabs: const [],
-      ),
-    );
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
-    );
-    kit.fake.pending.add(pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'));
-    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
-      created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.row,
-          action: 'a2',
-          block: table.block,
-          row: 'r1',
-        ),
-      ],
-    );
-    await announce(tester, kit);
-
+    await _reviewedTwoViews(tester);
     expect(tester.takeException(), isNull);
     expect(
       tester.getRect(find.byKey(const Key('review bar'))).top,
       tester.getRect(find.byKey(const ValueKey('row r1')).first).bottom,
+    );
+  });
+
+  testWidgets('deleting the View the review popup is anchored to moves it to '
+      'the other View of that Table', (tester) async {
+    final kit = await _reviewedTwoViews(tester);
+    kit.fake.views[kit.page]!.removeAt(1);
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('review bar'))).top,
+      tester.getRect(find.byKey(const ValueKey('row r1'))).bottom,
     );
   });
 

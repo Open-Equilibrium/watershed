@@ -235,7 +235,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (review == null) return;
     final action = review.shown?.action;
     if (action == null) return review.anchorAt(null);
-    if (action == _revealed && review.anchorView != null) return;
+    final anchor = review.anchorView;
+    if (action == _revealed &&
+        anchor != null &&
+        _views.indexOf(anchor) != null) {
+      return;
+    }
     final block = review.marks.marks
         .where((mark) => mark.action == action)
         .firstOrNull
