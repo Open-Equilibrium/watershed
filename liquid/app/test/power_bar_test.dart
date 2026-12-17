@@ -360,4 +360,30 @@ void main() {
       expect(find.byKey(const Key('cell editor')), findsNothing);
     },
   );
+
+  testWidgets('a text hit whose Page is gone reveals nothing', (tester) async {
+    await kit.show(tester, const [TextPart('Plans')]);
+    final area = kit.workspace.open.value!.area;
+    await kit.workspace.newPage(area, show: false);
+    await kit.workspace.readPages(area);
+    final other = kit.workspace
+        .pages(area)
+        .value
+        .firstWhere((page) => page.id != kit.page);
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addSection,
+        page: other.id,
+        text: 'Book the flat in Alfama',
+      ),
+    );
+    await open(tester);
+    await type(tester, 'alfa');
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.deletePage, page: other.id),
+    );
+    await kit.workspace.readPages(area);
+    await enter(tester);
+    expect(kit.workspace.reveal.value, isNull);
+  });
 }

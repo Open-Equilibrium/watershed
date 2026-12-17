@@ -541,8 +541,9 @@ class _PowerBarState extends State<PowerBar> {
               keys: null,
               run: () async {
                 if (hit.page case final page?) {
-                  _state.openPageById(page);
-                  _state.reveal.value = (page: page, block: hit.id, caret: true);
+                  _state.reveal.value = _state.openPageById(page)
+                      ? (page: page, block: hit.id, caret: true)
+                      : null;
                 }
               },
             ),
@@ -567,8 +568,9 @@ class _PowerBarState extends State<PowerBar> {
               keys: null,
               run: () async {
                 if (hit.page case final page?) {
-                  _state.openPageById(page);
-                  _state.reveal.value = (page: page, block: hit.id, caret: false);
+                  _state.reveal.value = _state.openPageById(page)
+                      ? (page: page, block: hit.id, caret: false)
+                      : null;
                 }
               },
             ),
