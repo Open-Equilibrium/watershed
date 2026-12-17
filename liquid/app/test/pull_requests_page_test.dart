@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_requests_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -37,10 +38,13 @@ void main() {
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     List<BridgePullRequestSummary> listed = const [],
+    bool repository = true,
+    List<BridgeHostProject> gitProjects = const [acmeGitProject],
   }) async {
-    final git = FakeGit()..listed = [...listed];
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
+    final git = FakeGit(status: gitStatusOf(repository: repository))
+      ..listed = [...listed];
+    final host = FakeAgentHost(git: git)..gitProjectList = gitProjects;
+    final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await pumpApp(
       tester,
@@ -79,6 +83,29 @@ void main() {
       expectOne(find.text('Refactor the parser'));
     },
   );
+
+  testWidgets('the page lists the open thread\'s project in a Git thread and '
+      'every Git project of its agent host otherwise', (tester) async {
+    final inGit = await pumpPage(tester);
+    expect(inGit.pullRequestProjects, [<String>[]]);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final outside = await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [
+        acmeGitProject,
+        BridgeHostProject(
+          root: '/work/site',
+          title: 'site',
+          remoteUrl: 'git@github.com:acme/site.git',
+        ),
+      ],
+    );
+    expect(outside.pullRequestProjects, [
+      [acmeRoot, '/work/site'],
+    ]);
+  });
 
   testWidgets(
     'a search narrows the list by the words typed, and a project without '

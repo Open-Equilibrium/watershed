@@ -103,21 +103,24 @@ class IssueFilters {
     host: host == null ? this.host : host(),
   );
 
-  BridgeIssueQuery bridgeQuery([Map<String, String> cursors = const {}]) =>
-      BridgeIssueQuery(
-        state: state,
-        involvement: involvement,
-        query: query.isEmpty ? null : query,
-        labels: labels,
-        assignee: assignee,
-        sort: sort == 'updated' ? null : sort,
-        hiddenProjects: hidden,
-        host: host,
-        cursors: [
-          for (final MapEntry(:key, :value) in cursors.entries)
-            BridgeIssueCursor(key: key, cursor: value),
-        ],
-      );
+  BridgeIssueQuery bridgeQuery({
+    Map<String, String> cursors = const {},
+    String? project,
+  }) => BridgeIssueQuery(
+    project: project,
+    state: state,
+    involvement: involvement,
+    query: query.isEmpty ? null : query,
+    labels: labels,
+    assignee: assignee,
+    sort: sort == 'updated' ? null : sort,
+    hiddenProjects: hidden,
+    host: host,
+    cursors: [
+      for (final MapEntry(:key, :value) in cursors.entries)
+        BridgeIssueCursor(key: key, cursor: value),
+    ],
+  );
 
   Map<String, Object?> toJson() => {
     'state': state,

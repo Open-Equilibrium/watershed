@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -35,6 +36,15 @@ const _providers = {
 };
 
 String _provider(String tracker) => _providers[tracker] ?? tracker;
+
+const _noListing = BridgeIssueListing(
+  issues: [],
+  problems: [],
+  projects: [],
+  scopes: [],
+  trackers: [],
+  nextCursors: [],
+);
 
 class IssuesPage extends StatefulWidget {
   const IssuesPage({super.key, required this.state, required this.onClose});
@@ -86,14 +96,24 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   var _listReads = 0;
+  GitPages? _scope;
+
+  GitBackend get _git => _scope?.git ?? widget.state.thread.git.value.backend;
 
   Future<BridgeIssueListing?> _read({bool deep = false}) {
     final read = ++_listReads;
     _loadingMore = null;
     if (!deep) _depth.clear();
     final depth = {..._depth};
-    return widget.state.thread.git.value.backend
-        .issues(_filters.bridgeQuery())
+    final filters = _filters;
+    return widget.state
+        .gitPages()
+        .then<BridgeIssueListing>((scope) async {
+          _scope = scope;
+          return scope == null
+              ? _noListing
+              : scope.git.issues(filters.bridgeQuery(project: scope.project));
+        })
         .then<BridgeIssueListing?>(
           (listed) async {
             if (read != _listReads) return listed;
@@ -126,7 +146,7 @@ class _IssuesPageState extends State<IssuesPage> {
   Future<void> _readChoices() async {
     final scopes = _last?.scopes ?? const <BridgeIssueScope>[];
     if (scopes.isEmpty) return;
-    final backend = widget.state.thread.git.value.backend;
+    final backend = _git;
     Object? failed;
     final answers = await Future.wait([
       for (final scope in scopes.take(_choiceScopes))
@@ -180,8 +200,8 @@ class _IssuesPageState extends State<IssuesPage> {
       });
     }
     try {
-      final page = await widget.state.thread.git.value.backend.issues(
-        _filters.bridgeQuery(asked),
+      final page = await _git.issues(
+        _filters.bridgeQuery(cursors: asked, project: _scope?.project),
       );
       if (reading != _listReads) return false;
       final known = {for (final issue in _issues) issue.url};
@@ -250,12 +270,7 @@ class _IssuesPageState extends State<IssuesPage> {
   var _reads = 0;
   var _detailReads = 0;
 
-  Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => widget
-      .state
-      .thread
-      .git
-      .value
-      .backend
+  Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => _git
       .issue(reference)
       .then<BridgeIssueDetail?>(
         (detail) => detail,

@@ -1581,10 +1581,14 @@ class FakeGit with CallHooks implements GitBackend {
 
   List<BridgePullRequestSummary> listed = [];
 
+  final pullRequestProjects = <List<String>>[];
+  final issueProjects = <String?>[];
+
   @override
   Future<List<BridgePullRequestSummary>> pullRequests(
     BridgePullRequestFilter filter,
   ) async {
+    pullRequestProjects.add(filter.projects);
     calls.add(
       [
         'list',
@@ -1694,6 +1698,7 @@ class FakeGit with CallHooks implements GitBackend {
 
   @override
   Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
+    issueProjects.add(query.project);
     calls.add(
       [
         'issues',

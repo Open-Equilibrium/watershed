@@ -1,5 +1,7 @@
 part of 'session_state.dart';
 
+typedef GitPages = ({GitBackend git, String? project, List<String> projects});
+
 extension SessionHosts on SessionState {
   OwnConnection _ownConnection(String? address) =>
       OwnConnection(connectTo, address);
@@ -147,16 +149,35 @@ extension SessionHosts on SessionState {
     await loadStart();
   }
 
-  Future<void> _readGitProjects(String? address, HostBackend host) async {
+  Future<List<String>> _readGitProjects(
+    String? address,
+    HostBackend host,
+  ) async {
     final List<String> roots;
     try {
       roots = [for (final project in await host.gitProjects()) project.root];
     } on Object {
-      return;
+      return const [];
     }
-    if (!identical(_agents[address], host)) return;
+    if (!identical(_agents[address], host)) return roots;
     gitProjects.value = {...gitProjects.value, address: roots};
     await gitHosts.mark(address, roots.isNotEmpty);
+    return roots;
+  }
+
+  Future<GitPages?> gitPages() async {
+    final git = thread.git.value;
+    final root = thread.draft ? thread.startRoot.value : thread.root;
+    if (root != null && await inGitRepository(git)) {
+      return (git: git.backend, project: root, projects: const <String>[]);
+    }
+    final address = thread.draft ? thread.startHostAddress : thread.address;
+    final host = _agents[address];
+    if (host == null) return null;
+    final roots =
+        gitProjects.value[address] ?? await _readGitProjects(address, host);
+    if (roots.isEmpty) return null;
+    return (git: host.git(roots.first), project: null, projects: roots);
   }
 
   void failHost(String? address, String problem) {

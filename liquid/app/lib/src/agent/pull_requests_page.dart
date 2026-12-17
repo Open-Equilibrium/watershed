@@ -49,33 +49,37 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
 
   String? _choice(String value) => value == 'all' ? null : value;
 
-  Future<List<BridgePullRequestSummary>?> _read() => widget
-      .state
-      .thread
-      .git
-      .value
-      .backend
-      .pullRequests(
+  Future<List<BridgePullRequestSummary>?> _read() async {
+    final filter = (
+      state: _state,
+      involvement: _involvement,
+      draft: _choice(_draft),
+      review: _choice(_review),
+      checks: _choice(_checks),
+      query: _query.isEmpty ? null : _query,
+    );
+    final scope = await widget.state.gitPages();
+    if (scope == null) return const [];
+    try {
+      return await scope.git.pullRequests(
         BridgePullRequestFilter(
-          state: _state,
-          involvement: _involvement,
-          draft: _choice(_draft),
-          review: _choice(_review),
-          checks: _choice(_checks),
-          query: _query.isEmpty ? null : _query,
-          projects: const [],
+          state: filter.state,
+          involvement: filter.involvement,
+          draft: filter.draft,
+          review: filter.review,
+          checks: filter.checks,
+          query: filter.query,
+          projects: scope.projects,
         ),
-      )
-      .then<List<BridgePullRequestSummary>?>(
-        (listed) => listed,
-        onError: (Object error) {
-          widget.state.notify(
-            NoticeLevel.error,
-            'Could not list pull requests. $error',
-          );
-          return null;
-        },
       );
+    } on Object catch (error) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'Could not list pull requests. $error',
+      );
+      return null;
+    }
+  }
 
   void _reload() {
     setState(() {

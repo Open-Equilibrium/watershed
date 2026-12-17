@@ -139,8 +139,10 @@ void main() {
     BridgeIssueListing? listing,
     Completer<void>? gate,
     void Function(SessionState state)? onState,
+    bool repository = true,
   }) async {
-    final git = FakeGit()..issueListing = listing ?? listingOf(const []);
+    final git = FakeGit(status: gitStatusOf(repository: repository))
+      ..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
@@ -162,6 +164,16 @@ void main() {
       await tap(tester, find.text(label).last);
     }
   }
+
+  testWidgets('the list asks for the open thread\'s project in a Git thread '
+      'and for all projects of its agent host otherwise', (tester) async {
+    final inGit = await pumpPage(tester);
+    expect(inGit.issueProjects, [acmeRoot]);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final outside = await pumpPage(tester, repository: false);
+    expect(outside.issueProjects, [null]);
+  });
 
   testWidgets('the list asks T3 across the host\'s projects and narrows it '
       'with T3\'s state, involvement, sort, label, assignee and project '
