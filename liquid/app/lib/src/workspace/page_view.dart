@@ -547,7 +547,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               title,
               PositionedDirectional(
                 end: 0,
-                top: (WsMetrics.lhTitle - 28) / 2,
+                top: (WsMetrics.lhTitle - WsMetrics.sizeButton) / 2,
                 child: PageIconButton(
                   state: widget.state,
                   page: widget.open.page,
@@ -741,7 +741,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                           builder: (context, _, child) => ColoredBox(
                             color: _views.inRange(view.id)
                                 ? ws.selected
-                                : const Color(0x00000000),
+                                : Colors.transparent,
                             child: child,
                           ),
                           child: _block(
@@ -908,7 +908,7 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                   child: Text('›', style: TextStyle(color: ws.textMuted)),
                 ),
-                PageIcon(state.iconOf(open.page), size: 14),
+                PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
                 const SizedBox(width: WsMetrics.space2),
                 Expanded(
                   child: Text(
@@ -1044,7 +1044,7 @@ class _Breadcrumb extends StatelessWidget {
                       children: [
                         Icon(
                           LucideIcons.layoutGrid,
-                          size: 14,
+                          size: WsMetrics.iconSm,
                           color: ws.textMuted,
                         ),
                         const SizedBox(width: WsMetrics.space2),

@@ -317,7 +317,7 @@ class ReviewMarked extends StatelessWidget {
                 fontSize: WsMetrics.fsCompact,
                 height: WsMetrics.lhCompact / WsMetrics.fsCompact,
                 fontWeight: number == current
-                    ? FontWeight.w800
+                    ? WsMetrics.fwBold
                     : WsMetrics.fwSemibold,
                 color: ws.tide,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -619,7 +619,7 @@ class ReviewBar extends StatelessWidget {
                           text: '${review.current + 1}',
                           style: TextStyle(
                             color: ws.tide,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: WsMetrics.fwBold,
                           ),
                         ),
                         TextSpan(text: ' of $count'),

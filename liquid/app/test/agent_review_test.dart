@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'history_test.dart' show entry, inHistory, you;
 import 'page_kit.dart';
@@ -136,13 +137,13 @@ void main() {
       tester.element(find.byKey(const ValueKey('review number 1'))),
     ).extension<WsTheme>()!.palette.tide;
     expect(number(1).style?.color, violet);
-    expect(number(1).style?.fontWeight, FontWeight.w800);
+    expect(number(1).style?.fontWeight, WsMetrics.fwBold);
     expect(number(2).style?.fontWeight, FontWeight.w600);
 
     await tester.tap(find.byKey(const Key('review next')));
     await tester.pumpAndSettle();
     expect(number(1).style?.fontWeight, FontWeight.w600);
-    expect(number(2).style?.fontWeight, FontWeight.w800);
+    expect(number(2).style?.fontWeight, WsMetrics.fwBold);
   });
 
   testWidgets('the review popup opens under the current change and waits at '
