@@ -88,8 +88,14 @@ extension SessionHosts on SessionState {
       final start = _agents[draft.startHostAddress];
       final root = draft.startRoot.value;
       if (draft.base.value == null && start != null && root != null) {
-        final refs = await start.git(root).refs('', limit: 200);
-        draft.base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
+        final git = start.git(root);
+        if ((await git.status()).repository) {
+          final refs = await git.refs('', limit: 200);
+          draft.base.value = refs.refs
+              .where((r) => r.default_)
+              .firstOrNull
+              ?.name;
+        }
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');

@@ -104,6 +104,17 @@ void main() {
     expectNone(find.text('Current checkout'));
   });
 
+  testWidgets('a project outside Git starts in its folder, not from a ref', (
+    tester,
+  ) async {
+    await show(tester, repository: false);
+    await sendFirst(tester, 'Fix login');
+    expect(
+      project.calls.single,
+      'start Fix login claude-opus-5-5 base=null worktree=null fullAccess',
+    );
+  });
+
   testWidgets('the model picker footer picks the permission mode, and a mode '
       'other than the default shows its chip in the row', (tester) async {
     await show(tester);
