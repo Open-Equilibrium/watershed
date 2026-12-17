@@ -362,6 +362,12 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
   ),
+  toggleSidebar(
+    'Sidebar',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyB, meta: true),
+    liquid: true,
+  ),
   rightPanel(
     'Right panel',
     Area.app,
@@ -486,6 +492,7 @@ const _menuCommands = {
   Command.terminal,
   Command.usage,
   Command.sessionDetails,
+  Command.toggleSidebar,
   Command.focusInput,
 };
 

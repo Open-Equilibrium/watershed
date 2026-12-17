@@ -51,6 +51,7 @@ const List<_Group> _left = [
       _Entry(Command.terminal),
       _Entry(Command.usage),
       _Entry(Command.sessionDetails),
+      _Entry(Command.toggleSidebar),
       _Entry(Command.rightPanel),
       _Entry(Command.focusInput),
       _Entry(Command.findInThread),

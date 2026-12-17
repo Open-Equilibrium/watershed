@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
@@ -21,5 +22,53 @@ void main() {
       tester.widget<Material>(find.byKey(const Key('window'))).color,
       WsPalette.light.chrome,
     );
+  });
+
+  testWidgets('the sidebar toggle and ⌘B hide and show the sidebar while '
+      'the toggle keeps its place', (tester) async {
+    await kit.show(tester, const [TextPart('Hello')]);
+    final card = find.byKey(const Key('content card'));
+    final shown = tester.getRect(card).left;
+    final toggle = tester.getRect(find.byTooltip('Hide sidebar'));
+    expect(find.text('Tables'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide sidebar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tables'), findsNothing);
+    expect(tester.getRect(find.byTooltip('Show sidebar')), toggle);
+    expect(tester.getRect(card).left, shown - WsMetrics.widthSide);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Tables'), findsOneWidget);
+    expect(tester.getRect(find.byTooltip('Hide sidebar')), toggle);
+  });
+
+  testWidgets('the top row moves the window and a double click zooms it', (
+    tester,
+  ) async {
+    const channel = MethodChannel('liquid/window');
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await kit.show(tester, const [TextPart('Hello')]);
+    final row = Offset(900, WsMetrics.rowHeader / 2);
+
+    await tester.dragFrom(row, const Offset(120, 40));
+    await tester.pumpAndSettle();
+    expect(calls, ['drag']);
+
+    await tester.tapAt(row);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(row);
+    await tester.pumpAndSettle();
+    expect(calls, ['drag', 'doubleClick']);
   });
 }

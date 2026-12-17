@@ -76,6 +76,7 @@ import 'action_area.dart';
 import 'chat_view.dart';
 import 'handoff_dialog.dart';
 import 'project_picker.dart';
+import 'rail.dart';
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
 import 'archive_pane.dart';
@@ -139,6 +140,8 @@ class AgentShell extends StatefulWidget {
   @override
   State<AgentShell> createState() => _AgentShellState();
 }
+
+const _toggleStart = 260.0;
 
 class _AgentShellState extends State<AgentShell> {
   final _composerFocus = FocusNode(debugLabel: 'composer');
@@ -769,7 +772,12 @@ class _AgentShellState extends State<AgentShell> {
       Command.commandCenter: _toggleCommandCenter,
     },
     Command.settings: _toggleSettings,
+    Command.toggleSidebar: _toggleSidebar,
   };
+
+  var _sidebarShown = true;
+
+  void _toggleSidebar() => setState(() => _sidebarShown = !_sidebarShown);
 
   final _commandCenter = ValueNotifier(false);
 
@@ -869,11 +877,32 @@ class _AgentShellState extends State<AgentShell> {
                     Material(
                       key: const Key('window'),
                       color: ws.chrome,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Stack(
                         children: [
-                          _sidebar(),
-                          Expanded(child: _content()),
+                          Positioned.fill(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_sidebarShown) _sidebar(),
+                                Expanded(child: _content()),
+                              ],
+                            ),
+                          ),
+                          const Positioned(
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            height: WsMetrics.rowHeader,
+                            child: _TitleBar(),
+                          ),
+                          PositionedDirectional(
+                            start: _toggleStart,
+                            top: WsMetrics.space3,
+                            child: SidebarToggle(
+                              shown: _sidebarShown,
+                              onToggle: _toggleSidebar,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1443,4 +1472,20 @@ class _AgentShellState extends State<AgentShell> {
       ],
     );
   }
+}
+
+class _TitleBar extends StatelessWidget {
+  const _TitleBar();
+
+  static const _window = MethodChannel('liquid/window');
+
+  void _call(String method) =>
+      unawaited(_window.invokeMethod<void>(method).catchError((Object _) {}));
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onPanStart: (_) => _call('drag'),
+    onDoubleTap: () => _call('doubleClick'),
+  );
 }

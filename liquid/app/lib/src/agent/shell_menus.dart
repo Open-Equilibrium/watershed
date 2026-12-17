@@ -54,6 +54,7 @@ class AppMenuBar extends StatelessWidget {
           menus: [
             PlatformMenuItemGroup(
               members: [
+                item(Command.toggleSidebar),
                 item(Command.diff),
                 item(Command.terminal),
                 item(Command.usage),

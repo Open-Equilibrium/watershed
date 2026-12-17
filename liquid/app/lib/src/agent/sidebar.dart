@@ -12,7 +12,6 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
-import '../theme/logo.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -176,7 +175,7 @@ class Sidebar extends StatelessWidget {
       width: WsMetrics.widthSide,
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space3,
-        WsMetrics.space5,
+        WsMetrics.rowHeader,
         WsMetrics.space3,
         WsMetrics.space4,
       ),
@@ -188,21 +187,6 @@ class Sidebar extends StatelessWidget {
               key: ValueKey((workspace, workspaces)),
               state: workspace,
               workspaces: workspaces,
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              child: Row(
-                children: [
-                  const LiquidMark(),
-                  const SizedBox(width: WsMetrics.space3),
-                  Text(
-                    'Liquid',
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-                  ),
-                ],
-              ),
             ),
           const SizedBox(height: WsMetrics.space3),
           if (onSearch case final search?)

@@ -14,6 +14,9 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
     self.contentMinSize = NSSize(width: 1050, height: 640)
+    self.titlebarAppearsTransparent = true
+    self.titleVisibility = .hidden
+    self.styleMask.insert(.fullSizeContentView)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     FlutterMethodChannel(
@@ -43,11 +46,57 @@ class MainFlutterWindow: NSWindow {
       FlutterMethodChannel(
         name: "liquid/accessibility",
         binaryMessenger: flutterViewController.engine.binaryMessenger))
+    FlutterMethodChannel(
+      name: "liquid/window", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler { [weak self] call, result in
+      self?.titleBarCall(call)
+      result(nil)
+    }
     logKeysIfAsked()
 
     super.awakeFromNib()
+    placeWindowButtons()
+    for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: self, queue: .main) {
+        [weak self] _ in self?.placeWindowButtons()
+      }
+    }
+  }
+
+  private func titleBarCall(_ call: FlutterMethodCall) {
+    switch call.method {
+    case "drag":
+      if let event = NSApp.currentEvent { performDrag(with: event) }
+    case "doubleClick":
+      switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+      case "Minimize": miniaturize(nil)
+      case "None": break
+      default: zoom(nil)
+      }
+    default: break
+    }
+  }
+
+  private func placeWindowButtons() {
+    guard let close = standardWindowButton(.closeButton), let bar = close.superview,
+      let container = bar.superview
+    else { return }
+    container.frame = NSRect(
+      x: 0, y: frame.height - topRowHeight, width: frame.width, height: topRowHeight)
+    bar.frame = container.bounds
+    for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+      .enumerated()
+    {
+      guard let button = standardWindowButton(kind) else { continue }
+      button.setFrameOrigin(
+        NSPoint(
+          x: 24 + CGFloat(index) * 20 - button.frame.width / 2,
+          y: (topRowHeight - button.frame.height) / 2))
+    }
   }
 }
+
+private let topRowHeight: CGFloat = 44
 
 private func watchReduceTransparency(_ channel: FlutterMethodChannel) {
   let workspace = NSWorkspace.shared
