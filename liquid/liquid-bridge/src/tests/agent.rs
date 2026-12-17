@@ -254,10 +254,10 @@ fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
-    let built_in = |folder: &Path| {
+    let built_in = |folder: &Path, thread: String| {
         project.start_built_in_in(
             folder,
-            fresh_thread(),
+            thread,
             "built".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -270,10 +270,13 @@ fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_
     };
     let blocked = fixture.0.join("blocked");
     std::fs::write(&blocked, "a file, not a folder").unwrap();
-    assert!(built_in(&blocked).is_err());
+    assert!(built_in(&blocked, fresh_thread()).is_err());
     assert!(host.threads().unwrap().is_empty());
     let folder = fixture.0.join("threads");
-    let built = built_in(&folder).expect("session starts");
+    let refused = "thread-not-hex".to_owned();
+    assert!(built_in(&folder, refused.clone()).is_err());
+    assert!(crate::threads::profile_of(&folder, &refused).is_none());
+    let built = built_in(&folder, fresh_thread()).expect("session starts");
     let given = "thread-0123456789abcdef01234567".to_owned();
     let ordinary = project
         .start(

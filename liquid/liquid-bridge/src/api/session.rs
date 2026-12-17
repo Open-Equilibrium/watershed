@@ -670,7 +670,7 @@ impl AgentProject {
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
-            thread,
+            thread.clone(),
             text,
             model,
             base,
@@ -680,6 +680,9 @@ impl AgentProject {
             review_comments,
             preview_annotations,
         )
+        .inspect_err(|_| {
+            let _ = threads::forget_thread(folder, &thread);
+        })
     }
 
     pub fn open(&self, id: String) -> Result<AgentSession, String> {
