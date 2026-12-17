@@ -1,6 +1,11 @@
 part of 'session_state.dart';
 
-typedef GitPages = ({GitBackend git, String? project, List<String> projects});
+typedef GitPages = ({
+  GitBackend git,
+  String? project,
+  List<String> projects,
+  GitBackend Function(String root) checkout,
+});
 
 extension SessionHosts on SessionState {
   OwnConnection _ownConnection(String? address) =>
@@ -175,7 +180,12 @@ extension SessionHosts on SessionState {
     final git = thread.git.value;
     final root = thread.draft ? thread.startRoot.value : thread.root;
     if (root != null && await inGitRepository(git)) {
-      return (git: git.backend, project: root, projects: const <String>[]);
+      return (
+        git: git.backend,
+        project: root,
+        projects: const <String>[],
+        checkout: (_) => git.backend,
+      );
     }
     final address = thread.draft ? thread.startHostAddress : thread.address;
     final host = _agents[address];
@@ -183,7 +193,12 @@ extension SessionHosts on SessionState {
     final roots =
         gitProjects.value[address] ?? await _readGitProjects(address, host);
     if (roots.isEmpty) return null;
-    return (git: host.git(roots.first), project: null, projects: roots);
+    return (
+      git: host.git(roots.first),
+      project: null,
+      projects: roots,
+      checkout: host.git,
+    );
   }
 
   void failHost(String? address, String problem) {

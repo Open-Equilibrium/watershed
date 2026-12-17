@@ -455,6 +455,7 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
         updated: "2026-11-16T10:00:00.000Z".to_owned(),
         checks_state: Some("failing".to_owned()),
         review_decision: None,
+        project: Some("/work/acme".to_owned()),
     });
     assert_eq!(
         summary,
@@ -470,6 +471,7 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
             updated: "2026-11-16T10:00:00.000Z".to_owned(),
             checks_state: Some("failing".to_owned()),
             review_decision: None,
+            project: Some("/work/acme".to_owned()),
         }
     );
 }

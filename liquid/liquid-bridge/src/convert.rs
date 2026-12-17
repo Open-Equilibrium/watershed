@@ -788,6 +788,7 @@ pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullReq
         updated: summary.updated,
         checks_state: summary.checks_state,
         review_decision: summary.review_decision,
+        project: summary.project,
     }
 }
 

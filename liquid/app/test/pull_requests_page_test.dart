@@ -16,6 +16,7 @@ BridgePullRequestSummary summaryOf({
   required int number,
   required String title,
   String state = 'open',
+  String? project,
 }) => BridgePullRequestSummary(
   number: number,
   title: title,
@@ -28,6 +29,14 @@ BridgePullRequestSummary summaryOf({
   updated: '2026-11-16T10:00:00.000Z',
   checksState: 'passing',
   reviewDecision: 'approved',
+  project: project,
+);
+
+const siteRoot = '/work/site';
+const siteGitProject = BridgeHostProject(
+  root: siteRoot,
+  title: 'site',
+  remoteUrl: 'git@github.com:acme/site.git',
 );
 
 void main() {
@@ -40,10 +49,13 @@ void main() {
     List<BridgePullRequestSummary> listed = const [],
     bool repository = true,
     List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    Map<String, FakeGit> projectGits = const {},
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
       ..listed = [...listed];
-    final host = FakeAgentHost(git: git)..gitProjectList = gitProjects;
+    final host = FakeAgentHost(git: git)
+      ..gitProjectList = gitProjects
+      ..projectGits.addAll(projectGits);
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await pumpApp(
@@ -93,18 +105,33 @@ void main() {
     final outside = await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [
-        acmeGitProject,
-        BridgeHostProject(
-          root: '/work/site',
-          title: 'site',
-          remoteUrl: 'git@github.com:acme/site.git',
-        ),
-      ],
+      gitProjects: const [acmeGitProject, siteGitProject],
     );
     expect(outside.pullRequestProjects, [
-      [acmeRoot, '/work/site'],
+      [acmeRoot, siteRoot],
     ]);
+  });
+
+  testWidgets('a pull request of another Git project opens with that '
+      'project while a thread outside Git is open', (tester) async {
+    final site = FakeGit()
+      ..detail = pullRequestDetailOf(number: 9, title: 'Fix the site header');
+    final open = await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [acmeGitProject, siteGitProject],
+      projectGits: {siteRoot: site},
+      listed: [summaryOf(number: 9, title: 'Site header', project: siteRoot)],
+    );
+    await tap(tester, find.text('Site header'));
+    expectOne(find.text('Fix the site header'));
+    await tester.enterText(
+      find.byKey(const Key('pull request composer')),
+      'Looks good',
+    );
+    await tap(tester, find.text('Send'));
+    expect(site.calls, contains('pr 9 comment Looks good'));
+    expect(open.calls, isNot(contains('pr 9 comment Looks good')));
   });
 
   testWidgets(

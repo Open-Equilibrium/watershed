@@ -15783,8 +15783,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePullRequestSummary dco_decode_bridge_pull_request_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgePullRequestSummary(
       number: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -15797,6 +15797,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       updated: dco_decode_String(arr[8]),
       checksState: dco_decode_opt_String(arr[9]),
       reviewDecision: dco_decode_opt_String(arr[10]),
+      project: dco_decode_opt_String(arr[11]),
     );
   }
 
@@ -22889,6 +22890,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_updated = sse_decode_String(deserializer);
     var var_checksState = sse_decode_opt_String(deserializer);
     var var_reviewDecision = sse_decode_opt_String(deserializer);
+    var var_project = sse_decode_opt_String(deserializer);
     return BridgePullRequestSummary(
       number: var_number,
       title: var_title,
@@ -22901,6 +22903,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       updated: var_updated,
       checksState: var_checksState,
       reviewDecision: var_reviewDecision,
+      project: var_project,
     );
   }
 
@@ -30977,6 +30980,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.updated, serializer);
     sse_encode_opt_String(self.checksState, serializer);
     sse_encode_opt_String(self.reviewDecision, serializer);
+    sse_encode_opt_String(self.project, serializer);
   }
 
   @protected

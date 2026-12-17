@@ -396,8 +396,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
     if (target != null) threadRoots[id] = target;
   }
 
+  final projectGits = <String, FakeGit>{};
+
   @override
-  GitBackend git(String root) => gitBackend;
+  GitBackend git(String root) => projectGits[root] ?? gitBackend;
 
   @override
   Future<List<BridgeProvider>> providers() async {

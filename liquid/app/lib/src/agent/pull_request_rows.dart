@@ -112,6 +112,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     setState(() => _busy = true);
     await runPullRequestActionFor(
       widget.state,
+      widget.git.backend,
       detail,
       action,
       mergeMethod: mergeMethod,

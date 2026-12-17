@@ -311,7 +311,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
     let entries = json!({
         "viewers": {}, "providers": [], "errors": [], "truncated": false, "nextCursors": {},
         "entries": [{
-            "number": 42, "title": "Add it", "url": URL, "state": "open", "isDraft": false,
+            "projectId": "project-1", "number": 42, "title": "Add it", "url": URL, "state": "open", "isDraft": false,
             "headBranch": "feature", "baseBranch": "main",
             "author": {"login": "octo", "name": null, "avatarUrl": null},
             "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": "failing",
@@ -350,6 +350,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             updated: "2026-11-16T10:00:00.000Z".to_owned(),
             checks_state: Some("failing".to_owned()),
             review_decision: Some("approved".to_owned()),
+            project: Some(CWD.to_owned()),
         }]
     );
     let across = PullRequestQuery {

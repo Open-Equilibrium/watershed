@@ -371,6 +371,8 @@ pub struct PullRequestSummary {
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -467,11 +469,15 @@ impl Git {
         ) {
             return Err(text(&error["message"]));
         }
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let projects = shell["snapshot"]["projects"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
         Ok(result["entries"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(summary)
+            .map(|entry| summary(entry, projects))
             .collect())
     }
 
@@ -975,7 +981,7 @@ fn abilities(pull: &Value, state: &str) -> PullRequestAbilities {
     }
 }
 
-fn summary(entry: &Value) -> PullRequestSummary {
+fn summary(entry: &Value, projects: &[Value]) -> PullRequestSummary {
     PullRequestSummary {
         number: entry["number"].as_u64().unwrap_or_default(),
         title: text(&entry["title"]),
@@ -988,6 +994,11 @@ fn summary(entry: &Value) -> PullRequestSummary {
         updated: text(&entry["updatedAt"]),
         checks_state: entry["checksState"].as_str().map(str::to_owned),
         review_decision: entry["reviewDecision"].as_str().map(str::to_owned),
+        project: projects
+            .iter()
+            .find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null())
+            .and_then(|p| p["workspaceRoot"].as_str())
+            .map(str::to_owned),
     }
 }
 

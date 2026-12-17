@@ -1575,6 +1575,7 @@ class BridgePullRequestSummary {
   final String updated;
   final String? checksState;
   final String? reviewDecision;
+  final String? project;
 
   const BridgePullRequestSummary({
     required this.number,
@@ -1588,6 +1589,7 @@ class BridgePullRequestSummary {
     required this.updated,
     this.checksState,
     this.reviewDecision,
+    this.project,
   });
 
   @override
@@ -1602,7 +1604,8 @@ class BridgePullRequestSummary {
       author.hashCode ^
       updated.hashCode ^
       checksState.hashCode ^
-      reviewDecision.hashCode;
+      reviewDecision.hashCode ^
+      project.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1619,7 +1622,8 @@ class BridgePullRequestSummary {
           author == other.author &&
           updated == other.updated &&
           checksState == other.checksState &&
-          reviewDecision == other.reviewDecision;
+          reviewDecision == other.reviewDecision &&
+          project == other.project;
 }
 
 class BridgeRef {

@@ -3,6 +3,7 @@ import 'dart:math';
 import '../highlight.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 
 typedef ComposerFill = ({String prompt, List<BridgeReviewComment> comments});
@@ -261,6 +262,7 @@ ComposerFill fixFindings(
 
 Future<void> fillOrCheckOut(
   SessionState state,
+  GitBackend git,
   String url,
   ComposerFill Function(bool inThisThread) build,
 ) async {
@@ -269,11 +271,10 @@ Future<void> fillOrCheckOut(
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
   }
-  final backend = state.thread.git.value.backend;
   state.newSession();
   final draft = state.thread;
   try {
-    final checked = await backend.pullRequestWorktree(url);
+    final checked = await git.pullRequestWorktree(url);
     state.draftFor(draft, checked);
     fillComposer(state, build(false), into: draft);
   } on Object catch (error) {

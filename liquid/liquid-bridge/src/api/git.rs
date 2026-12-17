@@ -356,6 +356,7 @@ pub struct BridgePullRequestSummary {
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

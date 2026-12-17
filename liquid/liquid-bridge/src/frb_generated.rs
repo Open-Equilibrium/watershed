@@ -18627,6 +18627,7 @@ impl SseDecode for crate::api::git::BridgePullRequestSummary {
         let mut var_updated = <String>::sse_decode(deserializer);
         let mut var_checksState = <Option<String>>::sse_decode(deserializer);
         let mut var_reviewDecision = <Option<String>>::sse_decode(deserializer);
+        let mut var_project = <Option<String>>::sse_decode(deserializer);
         return crate::api::git::BridgePullRequestSummary {
             number: var_number,
             title: var_title,
@@ -18639,6 +18640,7 @@ impl SseDecode for crate::api::git::BridgePullRequestSummary {
             updated: var_updated,
             checks_state: var_checksState,
             review_decision: var_reviewDecision,
+            project: var_project,
         };
     }
 }
@@ -30058,6 +30060,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgePullRequestSummary
             self.updated.into_into_dart().into_dart(),
             self.checks_state.into_into_dart().into_dart(),
             self.review_decision.into_into_dart().into_dart(),
+            self.project.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -35967,6 +35970,7 @@ impl SseEncode for crate::api::git::BridgePullRequestSummary {
         <String>::sse_encode(self.updated, serializer);
         <Option<String>>::sse_encode(self.checks_state, serializer);
         <Option<String>>::sse_encode(self.review_decision, serializer);
+        <Option<String>>::sse_encode(self.project, serializer);
     }
 }
 

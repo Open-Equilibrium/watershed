@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -38,7 +39,9 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   String _query = '';
   Timer? _search;
   late Future<List<BridgePullRequestSummary>?> _listing = _read();
+  GitPages? _scope;
   BridgeBranchPullRequest? _open;
+  late GitBackend _openGit;
   Future<BridgePullRequestDetail?>? _detail;
 
   @override
@@ -58,7 +61,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
       checks: _choice(_checks),
       query: _query.isEmpty ? null : _query,
     );
-    final scope = await widget.state.gitPages();
+    final scope = _scope = await widget.state.gitPages();
     if (scope == null) return const [];
     try {
       return await scope.git.pullRequests(
@@ -88,7 +91,13 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   }
 
   void _openPullRequest(BridgePullRequestSummary summary) {
+    final scope = _scope;
+    if (scope == null) return;
     setState(() {
+      _openGit = switch (summary.project) {
+        final root? => scope.checkout(root),
+        null => scope.git,
+      };
       _open = BridgeBranchPullRequest(
         number: summary.number,
         title: summary.title,
@@ -101,12 +110,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
     });
   }
 
-  Future<BridgePullRequestDetail?> _readDetail(int number) => widget
-      .state
-      .thread
-      .git
-      .value
-      .backend
+  Future<BridgePullRequestDetail?> _readDetail(int number) => _openGit
       .pullRequest(number)
       .then<BridgePullRequestDetail?>(
         (detail) => detail,
@@ -315,6 +319,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
           }
           return PullRequestView(
             state: widget.state,
+            git: _openGit,
             pr: pr,
             detail: snapshot.data,
             onRefresh: () => _refreshDetail(pr.number),

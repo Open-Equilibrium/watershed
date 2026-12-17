@@ -21,6 +21,7 @@ class PullRequestThreadView extends StatefulWidget {
   const PullRequestThreadView({
     super.key,
     required this.state,
+    required this.git,
     required this.number,
     required this.url,
     required this.thread,
@@ -29,6 +30,7 @@ class PullRequestThreadView extends StatefulWidget {
   });
 
   final SessionState state;
+  final GitBackend git;
   final int number;
   final String url;
   final BridgeReviewThread thread;
@@ -99,6 +101,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     setState(() => _preparing = true);
     await fillOrCheckOut(
       widget.state,
+      widget.git,
       widget.url,
       (inThisThread) => fixThread(
         detail,
@@ -141,7 +144,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     }, 'The comment could not be saved');
   }
 
-  GitBackend get _git => widget.state.thread.git.value.backend;
+  GitBackend get _git => widget.git;
 
   Future<void> _run(Future<void> Function() call, String failure) async {
     if (_busy) return;
