@@ -16,6 +16,7 @@ import 'page_kit.dart';
 
 void main() {
   final kit = PageKit();
+  final withRail = PageKit(statusBar: true);
 
   Finder bar() => find.byKey(const Key('command center'));
 
@@ -115,6 +116,50 @@ void main() {
       expect(workspace.open.value, isNull);
     },
   );
+
+  testWidgets('a thread opened from the Command Center selects Messages and '
+      'shows its row', (tester) async {
+    final host = FakeAgentHost()
+      ..threadList = [threadOf('one', title: 'Fix login')];
+    final state = SessionState(host);
+    await state.loadStart();
+    await withRail.show(tester, const [], session: state);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Library')),
+      isSemantics(isSelected: true),
+    );
+
+    await open(tester);
+    await type(tester, 'login');
+    await enter(tester);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
+    expect(find.byKey(const Key('session-one')).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a Page opened from the Command Center selects Library', (
+    tester,
+  ) async {
+    await withRail.show(tester, const [TextPart('Plan')]);
+    withRail.workspace.open.value = null;
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
+
+    await open(tester);
+    await type(tester, 'plan');
+    await enter(tester);
+    expect(withRail.workspace.open.value, isNotNull);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Library')),
+      isSemantics(isSelected: true),
+    );
+  });
 
   Future<void> releaseReads(WidgetTester tester) async {
     for (var round = 0; round < 4; round++) {

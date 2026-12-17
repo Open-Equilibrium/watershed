@@ -234,7 +234,7 @@ class _AgentShellState extends State<AgentShell> {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
-      state.current.addListener(_bindThread);
+      state.current.addListener(_threadChanged);
       _bindThread();
       state.composerDrafts
         ..createWith(
@@ -327,6 +327,12 @@ class _AgentShellState extends State<AgentShell> {
     _bound = thread;
   }
 
+  void _threadChanged() {
+    final before = _bound?.key;
+    _bindThread();
+    if (_bound?.key != before) _selectSection(RailItem.messages);
+  }
+
   void _addToChat(String mention) {
     final drafts = widget.state!.composerDrafts;
     final text = withMention(drafts.composer.text, mention);
@@ -377,7 +383,7 @@ class _AgentShellState extends State<AgentShell> {
     _files.dispose();
     widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
-    widget.state?.current.removeListener(_bindThread);
+    widget.state?.current.removeListener(_threadChanged);
     widget.state?.composerDrafts.removeListener(_composerChanged);
     widget.state?.mention.removeListener(_applyMention);
     _bound?.request.removeListener(_requestChanged);
@@ -411,7 +417,9 @@ class _AgentShellState extends State<AgentShell> {
   }
 
   void _pageOpened() {
-    if (widget.workspace?.open.value != null) _settings.value = null;
+    if (widget.workspace?.open.value == null) return;
+    _settings.value = null;
+    _selectSection(RailItem.library);
   }
 
   String _hostName(String? address) =>
@@ -426,6 +434,7 @@ class _AgentShellState extends State<AgentShell> {
     _settings.value = null;
     _page.value = null;
     widget.workspace?.open.value = null;
+    _selectSection(RailItem.messages);
   }
 
   final _page = ValueNotifier<AgentPage?>(null);
@@ -433,6 +442,7 @@ class _AgentShellState extends State<AgentShell> {
   void _showPage(AgentPage page) {
     _settings.value = null;
     _page.value = page;
+    _selectSection(RailItem.messages);
   }
 
   void _closePage() {
