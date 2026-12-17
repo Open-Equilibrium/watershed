@@ -114,4 +114,27 @@ void main() {
     expect(fake.applied.last.kind, BridgeMutationKind.createPage);
     expect(fake.applied.last.id, opened);
   });
+
+  test(
+    'a refused duplicate or template Page reports only its own error',
+    () async {
+      final (fake, state, page) = await startedPage();
+      await state.readPages(state.areas.value.single.id);
+      final sent = <(NoticeLevel, String)>[];
+      state.notify = (level, text, {undo, open}) => sent.add((level, text));
+      fake.refuseKinds = {
+        BridgeMutationKind.duplicatePage,
+        BridgeMutationKind.createPageFrom,
+      };
+      await state.duplicatePage(page);
+      await state.newPageFrom(state.areas.value.single.id, page);
+      expect(sent, [
+        (NoticeLevel.error, 'Liquid did not duplicate this Page: refused'),
+        (
+          NoticeLevel.error,
+          'Liquid did not make a Page from this template: refused',
+        ),
+      ]);
+    },
+  );
 }

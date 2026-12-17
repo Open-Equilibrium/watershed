@@ -898,8 +898,12 @@ class WorkspaceState {
     await made;
   }
 
-  Future<BridgeApplied> _created(String id, BridgeMutation change) {
-    final made = apply(change);
+  Future<BridgeApplied> _created(
+    String id,
+    BridgeMutation change, {
+    bool Function(Object error)? shouldReport,
+  }) {
+    final made = apply(change, shouldReport: shouldReport);
     trackPage(id, made.then<void>((_) {}));
     return made;
   }
@@ -925,6 +929,7 @@ class WorkspaceState {
         on: template,
         id: id,
       ),
+      shouldReport: (_) => false,
     );
     open.value = OpenPage(area, id);
     try {
@@ -953,6 +958,7 @@ class WorkspaceState {
         template: template,
         id: id,
       ),
+      shouldReport: (_) => false,
     );
     open.value = OpenPage(area, id);
     try {
