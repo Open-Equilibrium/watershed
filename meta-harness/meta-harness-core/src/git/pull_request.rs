@@ -476,7 +476,22 @@ impl Git {
         {
             payload["query"] = json!(search);
         }
-        let result = self.client.call("pullRequests.list", payload).await?;
+        let (result, unavailable) = match self.client.call("pullRequests.list", payload).await {
+            Ok(result) => (result, None),
+            Err(error) => {
+                let cause = serde_json::from_str::<Value>(&error).unwrap_or_default();
+                let unavailable = &cause[0]["error"];
+                if unavailable["_tag"] != "PullRequestUnavailableError"
+                    || !unavailable["listResult"].is_object()
+                {
+                    return Err(error);
+                }
+                (
+                    unavailable["listResult"].clone(),
+                    Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
+                )
+            }
+        };
         Ok(PullRequestListing {
             pull_requests: result["entries"]
                 .as_array()
@@ -484,19 +499,23 @@ impl Git {
                 .flatten()
                 .map(|entry| summary(entry, projects))
                 .collect(),
-            problems: result["errors"]
-                .as_array()
+            problems: unavailable
                 .into_iter()
-                .flatten()
-                .map(|error| {
-                    let title = text(&error["projectTitle"]);
-                    let message = text(&error["message"]);
-                    if title.is_empty() {
-                        message
-                    } else {
-                        format!("{title}: {message}")
-                    }
-                })
+                .chain(
+                    result["errors"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|error| {
+                            let title = text(&error["projectTitle"]);
+                            let message = text(&error["message"]);
+                            if title.is_empty() {
+                                message
+                            } else {
+                                format!("{title}: {message}")
+                            }
+                        }),
+                )
                 .collect(),
         })
     }

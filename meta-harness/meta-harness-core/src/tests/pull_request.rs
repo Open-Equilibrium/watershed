@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
-use super::fake_t3::{Fake, chunk, ok};
+use super::fake_t3::{Fake, chunk, fail, ok};
 use super::git::checkout_in;
 use crate::git::pull_request::{files_of, read_diff, timeline_of};
 use crate::git::{
@@ -425,6 +425,46 @@ async fn a_project_that_fails_is_named_beside_the_pull_requests_of_the_others() 
         vec![42]
     );
     assert_eq!(listed.problems, vec!["other: No token.".to_owned()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_without_a_github_credential_lists_why_beside_the_projects_t3_could_not_read() {
+    let requirement = "GitHub has no working credential for this host. Run `gh auth login`.";
+    let cause = json!([{"_tag": "Fail", "error": {
+        "_tag": "PullRequestUnavailableError", "reason": "cli-unauthenticated",
+        "provider": "github", "requirement": requirement,
+        "listResult": {
+            "viewers": {}, "providers": [], "truncated": false, "nextCursors": {}, "entries": [],
+            "errors": [{"projectId": "project-1", "projectTitle": "repo",
+                "message": "owner/repo could not be read."}],
+        },
+    }}]);
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![fail(id, cause.clone())],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: vec![CWD.to_owned()],
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    assert!(listed.pull_requests.is_empty());
+    assert_eq!(
+        listed.problems,
+        vec![
+            requirement.to_owned(),
+            "repo: owner/repo could not be read.".to_owned()
+        ]
+    );
 }
 
 #[test]
