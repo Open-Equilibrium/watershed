@@ -189,6 +189,7 @@ class Sidebar extends StatelessWidget {
           child: IndexedStack(
             index: section.index,
             sizing: StackFit.expand,
+            clipBehavior: Clip.none,
             children: [_library(context), _messages(context)],
           ),
         ),
@@ -200,9 +201,12 @@ class Sidebar extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Expanded(
-        child: Material(
-          type: MaterialType.transparency,
-          child: CustomScrollView(slivers: slivers),
+        child: ClipRect(
+          clipper: const SideReach(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: CustomScrollView(clipBehavior: Clip.none, slivers: slivers),
+          ),
         ),
       ),
       ...foot,
@@ -499,6 +503,7 @@ class _ThreadListState extends State<_ThreadList> {
     listenable: Listenable.merge([
       widget.state.recent,
       widget.state.thread.sessionTitle,
+      widget.state.thread.sessionBuiltIn,
       widget.state.thread.status,
       widget.state.thread.request,
       widget.state.agents.list,
@@ -1094,9 +1099,13 @@ class _ThreadCard extends StatelessWidget {
     return updated == null ? '' : formatAgo(updated, now);
   }
 
+  static Widget _soft(bool tide, Widget child) =>
+      tide ? SoftStart(child: child) : child;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final tide = selected && state.thread.sessionBuiltIn.value;
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
@@ -1129,89 +1138,97 @@ class _ThreadCard extends StatelessWidget {
               customBorder: sideRowShape,
               child: Ink(
                 decoration: ShapeDecoration(
-                  color: selected ? ws.hover : null,
+                  color: selected && !tide ? ws.hover : null,
                   shape: sideRowShape,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    sideInset,
-                    WsMetrics.space2,
-                    sideInset,
-                    WsMetrics.space2,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              project,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ws.textFaint,
-                                fontSize: WsMetrics.fsSmall,
-                              ),
-                            ),
-                          ),
-                          Flexible(
-                            child: Stack(
-                              alignment: Alignment.centerRight,
-                              children: [
-                                Opacity(
-                                  opacity: shown ? 0 : 1,
-                                  child: _Ticking(
-                                    active:
-                                        _stateWord(state, listed) ==
-                                        _StateWord.working,
-                                    builder: (context) {
-                                      final (text, color) = _label(context);
-                                      return Text(
-                                        text,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontSize: WsMetrics.fsSmall,
-                                        ),
-                                      );
-                                    },
-                                  ),
+                child: _soft(
+                  tide,
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      sideInset,
+                      WsMetrics.space2,
+                      tide ? SoftStart.endPadding : sideInset,
+                      WsMetrics.space2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                project,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ws.textFaint,
+                                  fontSize: WsMetrics.fsSmall,
                                 ),
-                                menu,
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        thread.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Row(
-                        children: [
-                          MachineIcon(
-                            listed.machine ?? 'server',
-                            name: state.hostNameOf(listed.address),
-                          ),
-                          const SizedBox(width: WsMetrics.space2),
-                          Expanded(
-                            child: Text(
-                              state.hostNameOf(listed.address),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ws.textFaint,
-                                fontSize: WsMetrics.fsSmall,
-                                height: WsMetrics.lhSmall / WsMetrics.fsSmall,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            Flexible(
+                              child: Stack(
+                                alignment: Alignment.centerRight,
+                                children: [
+                                  Opacity(
+                                    opacity: shown ? 0 : 1,
+                                    child: _Ticking(
+                                      active:
+                                          _stateWord(state, listed) ==
+                                          _StateWord.working,
+                                      builder: (context) {
+                                        final (text, color) = _label(context);
+                                        return Text(
+                                          text,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: color,
+                                            fontSize: WsMetrics.fsSmall,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  menu,
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          thread.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tide
+                              ? const TextStyle(
+                                  fontWeight: WsMetrics.fwSemibold,
+                                )
+                              : null,
+                        ),
+                        Row(
+                          children: [
+                            MachineIcon(
+                              listed.machine ?? 'server',
+                              name: state.hostNameOf(listed.address),
+                            ),
+                            const SizedBox(width: WsMetrics.space2),
+                            Expanded(
+                              child: Text(
+                                state.hostNameOf(listed.address),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ws.textFaint,
+                                  fontSize: WsMetrics.fsSmall,
+                                  height: WsMetrics.lhSmall / WsMetrics.fsSmall,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

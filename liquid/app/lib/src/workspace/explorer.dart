@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -208,7 +209,6 @@ class _Templates extends StatelessWidget {
         return const SliverToBoxAdapter(child: SizedBox.shrink());
       }
       final folded = state.folded.value.contains(_section);
-      final ws = context.ws;
       return SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
@@ -238,6 +238,7 @@ class _Templates extends StatelessWidget {
                     ),
                   ],
                   builder: (context, menu, _) => _RowShell(
+                    controls: WsMetrics.rowMenu,
                     selected: state.open.value?.page == template.id,
                     onOpen: () =>
                         state.open.value = OpenPage(area, template.id),
@@ -258,10 +259,9 @@ class _Templates extends StatelessWidget {
                           template.title.isEmpty ? untitled : template.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textMuted,
-                            fontSize: WsMetrics.fsSide,
-                            height: WsMetrics.lhSide / WsMetrics.fsSide,
+                          style: _rowText(
+                            context,
+                            selected: state.open.value?.page == template.id,
                           ),
                         ),
                       ),
@@ -286,33 +286,46 @@ class _RowShell extends StatelessWidget {
     required this.selected,
     required this.onOpen,
     this.depth = 0,
+    this.controls = 0,
     required this.children,
   });
 
   final bool selected;
   final VoidCallback onOpen;
   final int depth;
+  final double controls;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: InkWell(
-      onTap: onOpen,
-      customBorder: sideRowShape,
-      child: Ink(
-        height: WsMetrics.rowSide,
-        padding: EdgeInsetsDirectional.only(
-          start: sideInset + depth * 18,
-          end: sideInset,
-        ),
-        decoration: ShapeDecoration(
-          color: selected ? context.ws.selected : null,
-          shape: sideRowShape,
-        ),
-        child: Row(children: children),
+  Widget build(BuildContext context) {
+    final row = Container(
+      height: WsMetrics.rowSide,
+      padding: EdgeInsetsDirectional.only(
+        start: sideInset + depth * 18,
+        end: selected
+            ? math.max(sideInset, SoftStart.endPadding - controls)
+            : sideInset,
       ),
-    ),
+      child: Row(children: children),
+    );
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: onOpen,
+        customBorder: sideRowShape,
+        child: selected ? SoftStart(child: row) : row,
+      ),
+    );
+  }
+}
+
+TextStyle _rowText(BuildContext context, {required bool selected}) {
+  final ws = context.ws;
+  return TextStyle(
+    color: selected ? ws.text : ws.textMuted,
+    fontSize: WsMetrics.fsSide,
+    height: WsMetrics.lhSide / WsMetrics.fsSide,
+    fontWeight: selected ? WsMetrics.fwSemibold : null,
   );
 }
 
@@ -330,7 +343,6 @@ class _TableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return _RowShell(
       selected: selected,
       onOpen: onOpen,
@@ -348,11 +360,7 @@ class _TableRow extends StatelessWidget {
             table.name.isEmpty ? untitled : table.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? ws.text : ws.textMuted,
-              fontSize: WsMetrics.fsSide,
-              height: WsMetrics.lhSide / WsMetrics.fsSide,
-            ),
+            style: _rowText(context, selected: selected),
           ),
         ),
       ],
@@ -820,6 +828,7 @@ class _PageRow extends StatelessWidget {
     return Shortcuts(
       shortcuts: activateKeys,
       child: _RowShell(
+        controls: _AddInside.width + WsMetrics.rowMenu,
         selected: selected,
         onOpen: onOpen,
         depth: depth,
@@ -853,11 +862,7 @@ class _PageRow extends StatelessWidget {
               page.title.isEmpty ? untitled : page.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: selected ? ws.text : ws.textMuted,
-                fontSize: WsMetrics.fsSide,
-                height: WsMetrics.lhSide / WsMetrics.fsSide,
-              ),
+              style: _rowText(context, selected: selected),
             ),
           ),
           ValueListenableBuilder(
@@ -906,6 +911,8 @@ class _AddInside extends StatefulWidget {
 
   final bool shown;
   final VoidCallback onAdd;
+
+  static const width = WsMetrics.iconSm + 2 * WsMetrics.space1;
 
   @override
   State<_AddInside> createState() => _AddInsideState();
@@ -996,11 +1003,7 @@ class _SourceRow extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? ws.text : ws.textMuted,
-              fontSize: WsMetrics.fsSide,
-              height: WsMetrics.lhSide / WsMetrics.fsSide,
-            ),
+            style: _rowText(context, selected: selected),
           ),
         ),
       ],
