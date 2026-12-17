@@ -31,7 +31,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   final _chosen = <String, List<String>>{};
 
   final _typed = <String, String>{};
-  var _text = TextEditingController();
+  final _texts = <String, TextEditingController>{};
   final _card = FocusNode(debugLabel: 'question');
   Timer? _advance;
 
@@ -61,16 +61,21 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   @override
   void dispose() {
     _advance?.cancel();
-    _text.dispose();
+    for (final text in _texts.values) {
+      text.dispose();
+    }
     _card.dispose();
     super.dispose();
   }
 
+  TextEditingController _textOf(BridgeQuestion question) => _texts.putIfAbsent(
+    question.id,
+    () => TextEditingController(text: _typed[question.id]),
+  );
+
   void _go(int index) => setState(() {
     _advance?.cancel();
     _index = index;
-    final typed = TextEditingValue(text: _typed[_questions[index].id] ?? '');
-    if (writeText(_text, typed)) _text = adoptController(_text);
   });
 
   void _pick(BridgeQuestion question, String label) {
@@ -102,7 +107,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   void _send() {
     _advance?.cancel();
     decided(
-      () => widget.state.answer(widget.request, [
+      () => widget.state.thread.answer(widget.request, [
         for (final question in _questions)
           BridgeQuestionAnswer(
             question: question.id,
@@ -115,7 +120,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
 
   void _dismiss() {
     _advance?.cancel();
-    decided(() => widget.state.dismiss(widget.request));
+    decided(() => widget.state.thread.dismiss(widget.request));
   }
 
   @override
@@ -193,10 +198,10 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                         ),
                       if (question.custom)
                         composingField(
-                          _text,
+                          _textOf(question),
                           TextField(
                             key: const Key('answer'),
-                            controller: _text,
+                            controller: _textOf(question),
                             onEditingComplete: () {},
                             onChanged: (value) =>
                                 setState(() => _typed[question.id] = value),

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -28,19 +32,22 @@ void main() {
     await tap(tester, find.text('Delete View…'));
   }
 
-  testWidgets('the last View asks nothing when input came while the Table was '
-      'read', (tester) async {
+  testWidgets('Delete View… opens at once and asks about the last View when '
+      'the Table answers', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableDependents};
-    await deleteView(tester);
-    kit.workspace.personInput();
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tester.tap(find.text('Delete View…'));
+    await tester.pump();
+    expect(find.textContaining('Delete the View'), findsOneWidget);
+    expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
     kit.fake.deferredKinds = {};
     for (final release in [...kit.fake.deferred!]) {
       release.complete();
     }
     await tester.pumpAndSettle();
-    expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
+    expect(find.text('Delete the last View of “Expenses”?'), findsOneWidget);
   });
 
   List<BridgeView> viewsOf(String block) =>
@@ -82,6 +89,55 @@ void main() {
       );
     });
   }
+
+  testWidgets('Delete View… on a View that is not the last deletes only it '
+      'without a question', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = view().block;
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addTableView,
+        page: kit.page,
+        block: table,
+        text: 'Big costs',
+        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+      ),
+    );
+    await deleteView(tester);
+    expect(find.textContaining('Delete the View'), findsNothing);
+    expect(find.textContaining('last View'), findsNothing);
+    expect(viewsOf(table), hasLength(1));
+    expect(kit.fake.tables.map((table) => table.id), [table]);
+  });
+
+  testWidgets('dismissing Delete View… on a View that is not the last while it '
+      'loads keeps the View', (tester) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = view().block;
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addTableView,
+        page: kit.page,
+        block: table,
+        text: 'Big costs',
+        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+      ),
+    );
+    kit.fake.deferred = [];
+    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tester.tap(find.text('Delete View…'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    kit.fake.deferredKinds = {};
+    for (final release in [...kit.fake.deferred!]) {
+      release.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('view actions')), findsNWidgets(2));
+    expect(viewsOf(table), hasLength(2));
+  });
 
   testWidgets('the last View lists what deleting the Table too takes or '
       'changes', (tester) async {

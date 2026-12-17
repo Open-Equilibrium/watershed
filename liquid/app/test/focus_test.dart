@@ -30,7 +30,8 @@ void main() {
     sequence = 0;
     project = FakeAgentHost()..threadList = threads;
     final state = SessionState(project);
-    await state.open('thread-1', root: acmeRoot);
+    await tester.pump();
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
@@ -74,10 +75,10 @@ void main() {
   ) async {
     final workspace = WorkspaceState(FakeWorkspace());
     addTearDown(workspace.dispose);
-    await workspace.start(show: true);
+    workspace.open.value = await workspace.start(show: true);
     await show(tester, workspace: workspace);
     expect(workspace.open.value, isNotNull);
-    workspace.history.value = (block: null, name: '', request: null);
+    workspace.history.value = (block: null, name: '');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('history')), findsOneWidget);
 
@@ -85,18 +86,5 @@ void main() {
     expect(workspace.open.value, isNull);
     expect(workspace.history.value, isNull);
     expect(find.byKey(const Key('history')), findsNothing);
-  });
-
-  testWidgets('a repeated key counts as person input, so a pending focus goes '
-      'stale', (tester) async {
-    final workspace = WorkspaceState(FakeWorkspace());
-    addTearDown(workspace.dispose);
-    await workspace.start(show: true);
-    await show(tester, workspace: workspace);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
-    final request = workspace.beginNavigation();
-    expect(requestIsCurrent(request), isTrue);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyA);
-    expect(requestIsCurrent(request), isFalse);
   });
 }

@@ -73,6 +73,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeModelChoice model,
     required BridgePermissions permissions,
     required String request,
+    String? thread,
   });
 
   Future<void> agentUndo({required String name, required PlatformInt64 change});
@@ -235,6 +236,7 @@ abstract class AgentProject implements RustOpaqueInterface {
   });
 
   Future<AgentSession> start({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -246,6 +248,7 @@ abstract class AgentProject implements RustOpaqueInterface {
   });
 
   Future<AgentSession> startBuiltIn({
+    required String thread,
     required String text,
     required BridgeModelChoice model,
     String? base,
@@ -357,7 +360,7 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> filesWrite({required String path, required String contents});
 
-  Future<String> fork({required PlatformInt64 turn});
+  Future<void> fork({required PlatformInt64 turn, required String thread});
 
   Future<GitCheckout> git();
 
@@ -398,6 +401,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required String editor,
     required bool reveal,
   });
+
+  Future<BridgePermissions?> permissions();
 
   Future<void> previewClose();
 

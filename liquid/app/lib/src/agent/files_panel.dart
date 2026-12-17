@@ -166,6 +166,7 @@ class _FilesPanelState extends State<FilesPanel> {
   final _written = <String, String>{};
   late SessionBackend _readFrom = widget.session;
   VoidCallback? _flushEditor;
+  int _diskVersion = 0;
   int? _pendingLine;
   final _picked = <String>{};
   String? _anchor;
@@ -275,6 +276,34 @@ class _FilesPanelState extends State<FilesPanel> {
       _pdf = _isPdf(path);
       _notebook = _isNotebook(path);
     });
+  }
+
+  void _showDisk(SessionBackend from, BridgeFileContents file, String disk) {
+    if (!mounted || widget.files.path != file.path) return;
+    _unsaved.value = false;
+    setState(() {
+      _diskVersion++;
+      _reading = Future.value((
+        from: from,
+        file: BridgeFileContents(
+          path: file.path,
+          text: disk,
+          truncated: file.truncated,
+          readOnly: file.readOnly,
+        ),
+      ));
+    });
+  }
+
+  Future<FileWrite> _saveEdit(
+    SessionBackend from,
+    BridgeFileContents file,
+    String text,
+    String baseline,
+  ) async {
+    final result = await _write(from, file.path, (_) => text, baseline);
+    if (result.disk case final disk?) _showDisk(from, file, disk);
+    return result;
   }
 
   Future<void> _tick(
@@ -736,7 +765,7 @@ class _FilesPanelState extends State<FilesPanel> {
                   : file.truncated || file.readOnly
                   ? _codeView(context, file)
                   : FileEditor(
-                      key: ValueKey(file),
+                      key: ValueKey((file, _diskVersion)),
                       path: file.path,
                       text: file.text,
                       line: file.path == widget.files.path
@@ -744,7 +773,7 @@ class _FilesPanelState extends State<FilesPanel> {
                           : null,
                       opens: widget.files.opens,
                       write: (text, baseline) =>
-                          _write(from, file.path, (_) => text, baseline),
+                          _saveEdit(from, file, text, baseline),
                       unsaved: _unsaved,
                       register: (flush) => _flushEditor = flush,
                       unregister: (flush) {

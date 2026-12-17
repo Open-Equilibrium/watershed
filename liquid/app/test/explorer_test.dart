@@ -23,7 +23,7 @@ void main() {
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
       await session.loadStart();
-      await session.open('thread-1', root: acmeRoot);
+      await session.openThread('thread-1', root: acmeRoot);
     }
     await kit.show(tester, const [], fresh: true, session: session);
   }
@@ -392,7 +392,7 @@ void main() {
   ) async {
     await show(tester);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await typeTitle(tester, 'Trip');
     kit.fake.refuseNext = 1;
     await tester.tapAt(

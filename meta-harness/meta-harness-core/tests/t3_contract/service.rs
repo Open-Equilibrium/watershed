@@ -15,55 +15,7 @@ async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_host_writes_its_source_control_writing_style_into_t3() {
-    let (_dir, _repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let defaults = WritingStyle {
-        mode: WritingMode::RepoConventions,
-        custom_instructions: String::new(),
-        follow_templates: true,
-    };
-    assert_eq!(host.host_settings().await.unwrap().writing, defaults);
-    let patch = HostSettingsPatch {
-        writing: WritingStylePatch {
-            mode: Some(WritingMode::Custom),
-            custom_instructions: Some("Keep commit subjects under 60 characters.".to_owned()),
-            follow_templates: Some(false),
-        },
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&patch).await.unwrap();
-    assert_eq!(
-        host.host_settings().await.unwrap().writing,
-        WritingStyle {
-            mode: WritingMode::Custom,
-            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
-            follow_templates: false,
-        }
-    );
-    let saved = json_file(&home.join("t3/userdata/settings.json"));
-    assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
-    let templates_only = HostSettingsPatch {
-        writing: WritingStylePatch {
-            follow_templates: Some(true),
-            ..WritingStylePatch::default()
-        },
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&templates_only).await.unwrap();
-    assert_eq!(
-        host.host_settings().await.unwrap().writing,
-        WritingStyle {
-            mode: WritingMode::Custom,
-            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
-            follow_templates: true,
-        }
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
+async fn the_host_writes_its_settings_into_t3_and_a_patch_changes_only_the_fields_it_names() {
     let (_dir, _repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     assert_eq!(
@@ -98,59 +50,6 @@ async fn the_host_writes_its_threads_and_worktrees_settings_into_t3() {
             workflows: false,
         }
     );
-    let patch = HostSettingsPatch {
-        settle_on_merge: Some(false),
-        settle_after: Some(SettleAfter::Off),
-        keep_pull_requests: Some(true),
-        start_from_remote: Some(false),
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&patch).await.unwrap();
-    assert_eq!(
-        host.host_settings().await.unwrap(),
-        HostSettings {
-            settle_on_merge: false,
-            settle_after: SettleAfter::Off,
-            keep_pull_requests: true,
-            start_from_remote: false,
-            writing: WritingStyle {
-                mode: WritingMode::RepoConventions,
-                custom_instructions: String::new(),
-                follow_templates: true,
-            },
-            snooze_presets: default_snooze_presets(),
-            auto_resume_limited_threads: false,
-            snooze_limited_threads: false,
-            add_project_base_directory: String::new(),
-            ghq_clone_layout: false,
-            thread_title_instructions: String::new(),
-            worktrees_directory: String::new(),
-            worktree_submodules: WorktreeSubmodules::Inherit,
-            branch_naming_mode: BranchNamingMode::Static,
-            branch_name_prefix: "t3".to_owned(),
-            branch_name_instructions: String::new(),
-            worktree_keep_when: KeepWhen::UncommittedChanges,
-            worktree_after: Retention::Off,
-            worktree_settled_after: Retention::Off,
-            worktree_on_delete: false,
-            worktree_on_merge: false,
-            worktree_unchanged: false,
-            workflows: false,
-        }
-    );
-    let saved: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(home.join("t3/userdata/settings.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
-    assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_writes_its_threads_settings_into_t3() {
-    let (_dir, _repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
     let presets = vec![
         SnoozePreset::After { minutes: 30 },
         SnoozePreset::At {
@@ -159,40 +58,21 @@ async fn the_host_writes_its_threads_settings_into_t3() {
         },
     ];
     let patch = HostSettingsPatch {
+        settle_on_merge: Some(false),
+        settle_after: Some(SettleAfter::Off),
+        keep_pull_requests: Some(true),
+        start_from_remote: Some(false),
+        writing: WritingStylePatch {
+            mode: Some(WritingMode::Custom),
+            custom_instructions: Some("Keep commit subjects under 60 characters.".to_owned()),
+            follow_templates: Some(false),
+        },
         snooze_presets: Some(presets.clone()),
         auto_resume_limited_threads: Some(true),
         snooze_limited_threads: Some(true),
         add_project_base_directory: Some("~/Code".to_owned()),
         ghq_clone_layout: Some(true),
         thread_title_instructions: Some("Keep titles short.".to_owned()),
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&patch).await.unwrap();
-    let settings = host.host_settings().await.unwrap();
-    assert_eq!(settings.snooze_presets, presets);
-    assert!(settings.auto_resume_limited_threads && settings.snooze_limited_threads);
-    assert_eq!(settings.add_project_base_directory, "~/Code");
-    assert!(settings.ghq_clone_layout);
-    assert_eq!(settings.thread_title_instructions, "Keep titles short.");
-    let saved: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(home.join("t3/userdata/settings.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        saved["snoozePresets"],
-        serde_json::json!([
-            {"kind": "after", "minutes": 30},
-            {"kind": "at", "day": "saturday", "time": "09:00"},
-        ])
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_writes_its_worktrees_settings_into_t3() {
-    let (_dir, _repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let patch = HostSettingsPatch {
         worktrees_directory: Some("~/worktrees".to_owned()),
         worktree_submodules: Some(WorktreeSubmodules::TopLevel),
         branch_naming_mode: Some(BranchNamingMode::Custom),
@@ -206,20 +86,47 @@ async fn the_host_writes_its_worktrees_settings_into_t3() {
         ..HostSettingsPatch::default()
     };
     host.update_host_settings(&patch).await.unwrap();
-    let settings = host.host_settings().await.unwrap();
-    assert_eq!(settings.worktrees_directory, "~/worktrees");
-    assert_eq!(settings.worktree_submodules, WorktreeSubmodules::TopLevel);
-    assert_eq!(settings.branch_naming_mode, BranchNamingMode::Custom);
-    assert_eq!(
-        settings.branch_name_instructions,
-        "Use julius/ and the issue ID."
-    );
-    assert_eq!(settings.worktree_keep_when, KeepWhen::TrackedChanges);
-    assert_eq!(settings.worktree_after, Retention::Days(30));
-    assert_eq!(settings.worktree_settled_after, Retention::Days(0));
-    assert!(settings.worktree_on_delete && settings.worktree_on_merge);
-    assert!(settings.worktree_unchanged);
+    let changed = HostSettings {
+        settle_on_merge: false,
+        settle_after: SettleAfter::Off,
+        keep_pull_requests: true,
+        start_from_remote: false,
+        writing: WritingStyle {
+            mode: WritingMode::Custom,
+            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
+            follow_templates: false,
+        },
+        snooze_presets: presets,
+        auto_resume_limited_threads: true,
+        snooze_limited_threads: true,
+        add_project_base_directory: "~/Code".to_owned(),
+        ghq_clone_layout: true,
+        thread_title_instructions: "Keep titles short.".to_owned(),
+        worktrees_directory: "~/worktrees".to_owned(),
+        worktree_submodules: WorktreeSubmodules::TopLevel,
+        branch_naming_mode: BranchNamingMode::Custom,
+        branch_name_prefix: "t3".to_owned(),
+        branch_name_instructions: "Use julius/ and the issue ID.".to_owned(),
+        worktree_keep_when: KeepWhen::TrackedChanges,
+        worktree_after: Retention::Days(30),
+        worktree_settled_after: Retention::Days(0),
+        worktree_on_delete: true,
+        worktree_on_merge: true,
+        worktree_unchanged: true,
+        workflows: false,
+    };
+    assert_eq!(host.host_settings().await.unwrap(), changed);
     let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
+    assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
+    assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
+    assert_eq!(
+        saved["snoozePresets"],
+        serde_json::json!([
+            {"kind": "after", "minutes": 30},
+            {"kind": "at", "day": "saturday", "time": "09:00"},
+        ])
+    );
     assert_eq!(saved["worktreeSubmodules"], "top-level");
     assert_eq!(saved["branchNamingMode"], "custom");
     assert_eq!(saved["storageCleanup"]["worktreeAfterDays"], 30);
@@ -227,12 +134,28 @@ async fn the_host_writes_its_worktrees_settings_into_t3() {
         saved["storageCleanup"]["worktreeKeepWhen"],
         "tracked-changes"
     );
-    let inherit = HostSettingsPatch {
+    let narrow = HostSettingsPatch {
+        writing: WritingStylePatch {
+            follow_templates: Some(true),
+            ..WritingStylePatch::default()
+        },
         worktree_submodules: Some(WorktreeSubmodules::Inherit),
         worktree_after: Some(Retention::Off),
         ..HostSettingsPatch::default()
     };
-    host.update_host_settings(&inherit).await.unwrap();
+    host.update_host_settings(&narrow).await.unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap(),
+        HostSettings {
+            writing: WritingStyle {
+                follow_templates: true,
+                ..changed.writing.clone()
+            },
+            worktree_submodules: WorktreeSubmodules::Inherit,
+            worktree_after: Retention::Off,
+            ..changed
+        }
+    );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     assert_eq!(saved["worktreeSubmodules"], serde_json::Value::Null);
     assert_eq!(

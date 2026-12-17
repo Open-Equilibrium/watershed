@@ -107,7 +107,8 @@ Future<_Chat> _chat(
     )
     ..session.chosen = choiceOf('claude-opus-5-5');
   final state = SessionState(host)..clock = () => DateTime(2026, 12, 1, 10);
-  await state.open('thread-scribe', root: acmeRoot);
+  await tester.pump();
+  await state.openThread('thread-scribe', root: acmeRoot);
   final kit = PageKit();
   await kit.show(
     tester,
@@ -267,8 +268,10 @@ void main() {
       );
 
       await tap(tester, find.text('Apply as v2'));
+      expectNone(find.text('Nothing is lost.'));
       expect(chat.kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
       expect(chat.kit.fake.applied.last.version, 2);
+      expect(chat.kit.fake.applied.last.confirm, isFalse);
     },
   );
 }

@@ -58,6 +58,7 @@ fn a_file_is_kept_in_parts_and_a_media_block_shows_it() {
     let Created::Block { block, view } = created(
         &mut workspace,
         Mutation::AddMediaBlock {
+            id: None,
             page: page.clone(),
             after: Some(intro),
             name: "Lisbon trip budget.pdf".into(),

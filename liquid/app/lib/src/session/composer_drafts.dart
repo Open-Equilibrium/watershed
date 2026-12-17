@@ -6,7 +6,6 @@ import '../text.dart';
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
 
-const DraftKey startDraft = (environment: null, thread: null, newAgent: false);
 const DraftKey newAgentDraft = (
   environment: null,
   thread: null,
@@ -14,7 +13,11 @@ const DraftKey newAgentDraft = (
 );
 
 class ComposerDrafts extends ChangeNotifier {
-  ComposerDrafts({required this.upload, required this.discard});
+  ComposerDrafts({
+    required this.upload,
+    required this.discard,
+    DraftKey start = const (environment: null, thread: null, newAgent: false),
+  }) : _key = start;
 
   final AttachmentUpload upload;
   final AttachmentDiscard discard;
@@ -23,7 +26,7 @@ class ComposerDrafts extends ChangeNotifier {
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
-  var _key = startDraft;
+  DraftKey _key;
   late var _files = _newFiles();
 
   TextEditingController get composer => _composer;
@@ -64,6 +67,21 @@ class ComposerDrafts extends ChangeNotifier {
     }
   }
 
+  void rekey(DraftKey from, DraftKey to) {
+    if (from == to) return;
+    if (_key == from) {
+      _stored.remove(to);
+      _storedFiles.remove(to);
+      _key = to;
+      notifyListeners();
+      return;
+    }
+    final typed = _stored.remove(from);
+    final files = _storedFiles.remove(from);
+    if (files != null) _storedFiles[to] = files;
+    if (typed != null) merge(to, typed.text);
+  }
+
   void merge(DraftKey target, String draft) {
     if (target == _key) {
       _write(_merged(_composer.value, draft));
@@ -74,16 +92,17 @@ class ComposerDrafts extends ChangeNotifier {
 
   void write(TextEditingValue value) => _write(value);
 
-  void carryFrom(DraftKey from) {
-    final typed = _stored.remove(from);
-    if (typed != null) merge(_key, typed.text);
-  }
+  void replace(String text) => _write(
+    TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    ),
+  );
 
-  VoidCallback takeSent() {
-    final target = _key;
-    final sent = _composer.text;
+  ({DraftKey key, String text}) takeSent() {
+    final taken = (key: _key, text: _composer.text);
     _write(TextEditingValue.empty);
-    return () => merge(target, sent);
+    return taken;
   }
 
   void _keep(DraftKey target, TextEditingValue value) {

@@ -176,6 +176,11 @@ class FakeWorkspace implements LiquidWorkspace {
 
   String _id() => (_ids++).toRadixString(16).padLeft(32, '0');
 
+  String _idOr(String? client) {
+    final fresh = _id();
+    return client ?? fresh;
+  }
+
   @override
   Future<BridgeApplied> apply({required BridgeMutation mutation}) async {
     final applied = await _apply(mutation);

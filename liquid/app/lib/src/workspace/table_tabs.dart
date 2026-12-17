@@ -6,7 +6,6 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'focus_gate.dart';
 import 'table_query.dart';
 
 const layouts = [
@@ -74,7 +73,6 @@ class TabStrip extends StatefulWidget {
     required this.onDuplicate,
     required this.onDelete,
     required this.onMove,
-    required this.beginRequest,
   });
 
   final List<BridgeTab> tabs;
@@ -86,7 +84,6 @@ class TabStrip extends StatefulWidget {
   final ValueChanged<String> onDuplicate;
   final ValueChanged<String> onDelete;
   final void Function(String tab, String? after) onMove;
-  final Object Function() beginRequest;
 
   @override
   State<TabStrip> createState() => _TabStripState();
@@ -113,14 +110,13 @@ class _TabStripState extends State<TabStrip> {
   }
 
   void _startRename(BridgeTab tab) {
-    final request = widget.beginRequest();
     setState(() => _renaming = tab.id);
     _name.value = TextEditingValue(
       text: tab.name,
       selection: TextSelection(baseOffset: 0, extentOffset: tab.name.length),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _nameFocus);
+      if (mounted) _nameFocus.requestFocus();
     });
   }
 

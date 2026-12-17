@@ -115,7 +115,7 @@ class _NodeRowState extends State<_NodeRow> {
     final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
     final messageable =
         node.instance &&
-        widget.state.runningInstances.value.any(
+        widget.state.thread.runningInstances.value.any(
           (running) => running.name == node.label,
         );
     return MouseRegion(

@@ -122,6 +122,7 @@ class BoardController extends ChangeNotifier {
   List<BridgeElement> elements = const [];
   BridgeDrawingStyle style = BridgeDrawingStyle.handDrawn;
   bool loaded = false;
+  bool removed = false;
 
   Offset origin = boardOrigin;
   double zoom = 1;
@@ -269,11 +270,11 @@ class BoardController extends ChangeNotifier {
       }
       final board = answer.drawing;
       if (board == null) {
-        if (views.fullBoard.value?.view.id == view.id) {
-          views.fullBoard.value = null;
-        }
+        removed = true;
+        notifyListeners();
         return;
       }
+      removed = false;
       elements = settled([
         for (final element in board.elements) ?_onBoard(element),
       ]);

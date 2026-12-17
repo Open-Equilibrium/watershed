@@ -117,9 +117,22 @@ pub(crate) fn worktree() -> Workspace {
     }
 }
 
+pub(crate) fn news_bot(root: &Path) -> NewAgent {
+    NewAgent {
+        name: Some("news-bot".to_owned()),
+        root: root.to_string_lossy().into_owned(),
+        model: start("", Workspace::Checkout, Permissions::FullAccess).model,
+        permissions: Permissions::FullAccess,
+        instructions: "Keep the news page current.".to_owned(),
+        request: None,
+        thread: None,
+    }
+}
+
 pub(crate) fn start(text: &str, workspace: Workspace, permissions: Permissions) -> StartThread {
     StartThread {
         message_id: None,
+        thread: None,
         outgoing: Default::default(),
         text: text.to_owned(),
         model: ModelChoice {

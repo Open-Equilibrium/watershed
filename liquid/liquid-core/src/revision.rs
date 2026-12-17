@@ -416,7 +416,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Operation::Mutation(mutation) => match mutation {
-                Mutation::CreateArea { name } => format!("Created the area {}", quoted(name)),
+                Mutation::CreateArea { name, .. } => format!("Created the area {}", quoted(name)),
                 Mutation::RenameArea { name, .. } => format!("Renamed an area to {}", quoted(name)),
                 Mutation::CreateApp { .. } => "Created an App".into(),
                 Mutation::AddAppView { .. } => "Added an App View".into(),
@@ -438,7 +438,9 @@ impl<S: Store> Workspace<S> {
                     "Renamed the Workspace".into()
                 }
                 Mutation::CreatePage { title, .. } => format!("Created the Page {}", quoted(title)),
-                Mutation::DuplicatePage { page: on, template } => {
+                Mutation::DuplicatePage {
+                    page: on, template, ..
+                } => {
                     let what = if *template {
                         "Saved as template"
                     } else {

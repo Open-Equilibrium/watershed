@@ -9,7 +9,7 @@ const _mentionsTakeNoAnnotations =
 
 extension SessionActions on SessionState {
   String? get composerAddress =>
-      _session == null ? startAddress : sessionAddress;
+      thread.draft ? thread.startAddress : thread.address;
 
   void annotate(
     BridgePreviewAnnotation annotation, {
@@ -17,7 +17,7 @@ extension SessionActions on SessionState {
     Uint8List? screenshot,
   }) {
     if (annotation.screenshot != null) _shots[annotation] = screenshot;
-    _setPending(_session?.id, [...annotations.value, annotation]);
+    _setPending(open.value.thread, [...annotations.value, annotation]);
     if (send) annotationSend.value++;
   }
 
@@ -57,134 +57,6 @@ extension SessionActions on SessionState {
     return [...attachments, ...uploaded];
   }
 
-  Future<bool> send(
-    String text, {
-    bool steer = false,
-    List<BridgeAttachment> attachments = const [],
-    List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
-    List<BridgeRequest> decline = const [],
-    SessionBackend? origin,
-  }) async {
-    final session = origin ?? _session;
-    var shotsAt = composerAddress;
-    final shots = <BridgeAttachment>[];
-    bool moved() => !identical(session, _session);
-    try {
-      if (session != null) {
-        final mention = agents.isMention(text);
-        if (mention) {
-          final refusal = _agentRefusal(
-            attachments,
-            reviewComments,
-            previewAnnotations,
-          );
-          if (refusal != null) {
-            notify(NoticeLevel.error, refusal);
-            return false;
-          }
-        }
-        for (final request in decline) {
-          if (!await respond(request, 'decline', origin: session) || moved()) {
-            return false;
-          }
-        }
-        if (moved()) return false;
-        if (mention) return await agents.mention(text);
-        final uploaded = await _withShots(
-          attachments,
-          previewAnnotations,
-          shotsAt,
-          shots,
-        );
-        if (moved()) {
-          _discardShots(shotsAt, shots);
-          return false;
-        }
-        await session.send(
-          text,
-          steer: steer,
-          attachments: uploaded,
-          reviewComments: reviewComments,
-          previewAnnotations: previewAnnotations,
-        );
-        return true;
-      }
-      if (agents.composing.value) {
-        final refusal = _agentRefusal(
-          attachments,
-          reviewComments,
-          previewAnnotations,
-        );
-        if (refusal != null) {
-          notify(NoticeLevel.error, refusal);
-          return false;
-        }
-        return await agents.start(text);
-      }
-      if (startingThread.value) return false;
-      final chosen = model.value;
-      if (chosen == null) {
-        notify(NoticeLevel.error, 'No model is available.');
-        return false;
-      }
-      final project = startRoot.value != null;
-      final mode = permissions.value;
-      final fromBase = project && newWorktree.value ? base.value : null;
-      final inWorktree = project && !newWorktree.value ? worktree.value : null;
-      final target = await newTarget();
-      shotsAt = target.address;
-      final switchRequest = ++_switchRequests;
-      startingThread.value = true;
-      try {
-        final SessionBackend next;
-        final HostBackend host;
-        try {
-          host = _connected(target.address);
-          next = await host.start(
-            target.root,
-            text,
-            chosen,
-            base: fromBase,
-            worktree: inWorktree,
-            permissions: mode,
-            builtIn: nextBuiltIn.value,
-            attachments: await _withShots(
-              attachments,
-              previewAnnotations,
-              shotsAt,
-              shots,
-            ),
-            reviewComments: reviewComments,
-            previewAnnotations: previewAnnotations,
-          );
-        } on Object {
-          if (!project) await discardFolder(target.root);
-          rethrow;
-        }
-        if (switchRequest == _switchRequests) threadStarted.value = next.id;
-        nextBuiltIn.value = false;
-        unawaited(loadStart());
-        final attached = await _attach(
-          next,
-          switchRequest,
-          host,
-          target.address,
-          target.root,
-          () => true,
-        );
-        if (attached) composerDrafts.carryFrom(startDraft);
-      } finally {
-        startingThread.value = false;
-      }
-      return true;
-    } on Object catch (error) {
-      _discardShots(shotsAt, shots);
-      notify(NoticeLevel.error, 'Could not send the message: $error');
-      return false;
-    }
-  }
-
   void _discardShots(String? address, List<BridgeAttachment> shots) {
     for (final shot in shots) {
       unawaited(discardAttachment(address, shot.id).catchError((Object _) {}));
@@ -219,19 +91,22 @@ extension SessionActions on SessionState {
     }
   }
 
-  void chooseStartRoot(String? root, {String? address}) {
-    final host = _startHostAddress;
-    startRoot.value = root;
-    if (root != null) _projectAddress = address;
-    if (_startHostAddress != host && _session == null) {
-      model.value = null;
-    } else if (_offeredDefault(providers.value) case final choice?) {
-      model.value = choice;
+  void chooseStartRoot(String? root) {
+    final draft = _startDraft;
+    final host = draft.startHostAddress;
+    draft.startRoot.value = root;
+    if (draft.startHostAddress != host && draft.draft) {
+      draft.model.value = null;
+    } else if (_offeredDefault(draft.providers.value) case final choice?) {
+      draft.model.value = choice;
     }
-    base.value = null;
-    worktree.value = null;
-    permissions.value = defaultPermissions;
-    if (_session == null) _showStartCheckout();
+    draft.base.value = null;
+    draft.worktree.value = null;
+    draft.permissions.value = defaultPermissionsFor(root);
+    if (draft.draft) {
+      _rekeyDraft(draft, draft.startHostAddress);
+      if (identical(draft, thread)) _showStartCheckout();
+    }
     unawaited(loadStart());
   }
 
@@ -241,9 +116,11 @@ extension SessionActions on SessionState {
     } on Object catch (_) {}
   }
 
-  Future<({String? address, String root})> newTarget() async {
-    final root = startRoot.value;
-    if (root != null) return (address: _projectAddress, root: root);
+  Future<({String? address, String root})> newTarget(
+    ThreadSession draft,
+  ) async {
+    final root = draft.startRoot.value;
+    if (root != null) return (address: draft.startAddress, root: root);
     final folders = this.folders;
     if (folders == null) {
       throw StateError('Liquid has no folder for a thread without a project.');
@@ -251,130 +128,12 @@ extension SessionActions on SessionState {
     return (address: null, root: await folders.create());
   }
 
-  Future<void> setBranch(String branch, {String? worktree}) async {
-    final session = _session;
-    if (session == null) return;
-    final generation = _generation;
-    await session.setBranch(branch, worktree: worktree);
-    if (generation == _generation) _setGit(session.git());
-  }
-
-  Future<void> stop() async {
-    try {
-      await _session?.stop();
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not stop the turn: $error');
-    }
-  }
-
-  Future<void> sendQueuedNow(BridgeTurn turn) => _act(
-    () => _session!.sendQueuedNow(turn.number),
-    'send the queued message',
-  );
-  Future<void> editQueued(BridgeTurn turn, String text) => _savingQueued(
-    turn,
-    () => _session!.editQueued(turn.number, text),
-    'update the queued message',
-  );
-  Future<void> _savingQueued(
-    BridgeTurn turn,
-    Future<void> Function() action,
-    String what,
-  ) async {
-    savingQueued.value = {...savingQueued.value, turn.number};
-    try {
-      await _act(action, what);
-    } finally {
-      savingQueued.value = {...savingQueued.value}..remove(turn.number);
-    }
-  }
-
-  Future<void> cancelQueued(BridgeTurn turn) => _act(
-    () => _session!.cancelQueued(turn.number),
-    'remove the queued message',
-  );
-
-  Future<bool> respond(
-    BridgeRequest request,
-    String decision, {
-    SessionBackend? origin,
-  }) =>
-      _act(() => (origin ?? _session)!.respond(request.id, decision), 'answer');
-
-  Future<void> answer(
-    BridgeRequest request,
-    List<BridgeQuestionAnswer> answers,
-  ) => _act(() => _session!.answer(request.id, answers), 'answer');
-
-  Future<void> dismiss(BridgeRequest request) =>
-      _act(() => _session!.dismiss(request.id), 'dismiss the question');
-
-  Future<bool> revert(int turn, {required bool restoreFiles}) async {
-    final generation = _generation;
-    try {
-      final text = await _session!.revert(turn, restoreFiles: restoreFiles);
-      if (generation == _generation) draft.value = text;
-      return true;
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not revert: $error');
-      return false;
-    }
-  }
-
-  Future<void> fork(int turn) async {
-    final session = _session;
-    final address = _sessionAddress;
-    final root = _sessionRoot;
-    final generation = _generation;
-    try {
-      final id = await session!.fork(turn);
-      if (generation != _generation) return;
-      await open(id, address: address, root: root!);
-      unawaited(loadStart());
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Failed to fork this response. $error');
-    }
-  }
-
-  Future<void> setModel(BridgeModelChoice next) async {
-    if (_session case final session?) {
-      final generation = _generation;
-      await _act(() async {
-        await session.setModel(next);
-        if (generation == _generation) model.value = next;
-      }, 'apply the model selection');
-      await readStatistics();
-    } else {
-      model.value = next;
-    }
-  }
-
   Future<void> toggleFavorite(BridgeModelFavorite model) async {
-    final next = toggleModelFavorite(favorites.value, model);
-    favorites.value = next;
+    final next = toggleModelFavorite(thread.favorites.value, model);
+    thread.favorites.value = next;
     final host = _viewProject;
     if (host == null) return;
     await _act(() => host.setFavorites(next), 'save the favorite models');
-  }
-
-  Future<BridgeCatalog?> providerCatalog() async {
-    final root = sessionRoot;
-    final instance = model.value?.instance;
-    final host = _viewProject;
-    if (root == null || instance == null || host == null) return null;
-    return host.catalog(root, instance);
-  }
-
-  Future<void> setPermissions(BridgePermissions next) async {
-    if (_session case final session?) {
-      final generation = _generation;
-      await _act(() async {
-        await session.setPermissions(next);
-        if (generation == _generation) permissions.value = next;
-      }, 'change the permissions');
-    } else {
-      permissions.value = next;
-    }
   }
 
   Future<bool> onlySessionInWorktree(
@@ -390,8 +149,8 @@ extension SessionActions on SessionState {
     String? address,
   }) async {
     try {
-      if (_session?.id == id && _sessionAddress == address) {
-        await newSession();
+      if (open.value.thread == id && thread.address == address) {
+        newSession();
       }
       await _connected(address).delete(root, id, worktree: worktree);
       _setPending(id, const []);
@@ -458,13 +217,315 @@ extension SessionActions on SessionState {
     final moved = recent.value
         .where((l) => l.thread.id == id && l.address == address)
         .firstOrNull;
+    final current = thread;
     if (moved != null &&
-        _session?.id == id &&
-        _sessionAddress == address &&
-        _sessionRoot != moved.root) {
-      await open(id, address: address, root: moved.root);
+        current.key.thread == id &&
+        current.address == address &&
+        current.root != moved.root) {
+      await openThread(id, address: address, root: moved.root);
     }
     return true;
+  }
+
+  Future<bool> archive(
+    String id, {
+    String? address,
+    required String root,
+    required bool archived,
+  }) => _act(() async {
+    await _connected(address).archive(root, id, archived: archived);
+    if (archived) {
+      _setPending(id, const []);
+      _archived.add(id);
+    }
+    await loadStart();
+  }, archived ? 'archive the thread' : 'restore the thread');
+
+  Future<bool> _act(Future<void> Function() action, String what) async {
+    try {
+      await action();
+      return true;
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not $what: $error');
+      return false;
+    }
+  }
+}
+
+extension ThreadActions on ThreadSession {
+  String? get _composerAddress => draft ? startAddress : address;
+
+  Future<bool> send(
+    String text, {
+    bool steer = false,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeRequest> decline = const [],
+  }) async {
+    var shotsAt = _composerAddress;
+    final shots = <BridgeAttachment>[];
+    try {
+      if (!draft) {
+        final session = _session;
+        if (session == null) return false;
+        final mention = _state.agents.isMention(text);
+        if (mention) {
+          final refusal = _state._agentRefusal(
+            attachments,
+            reviewComments,
+            previewAnnotations,
+          );
+          if (refusal != null) {
+            _state.notify(NoticeLevel.error, refusal);
+            return false;
+          }
+        }
+        for (final request in decline) {
+          if (!await respond(request, 'decline') || _left) return false;
+        }
+        if (_left) return false;
+        if (mention) return await _state.agents.mention(text);
+        final uploaded = await _state._withShots(
+          attachments,
+          previewAnnotations,
+          shotsAt,
+          shots,
+        );
+        if (_left) {
+          _state._discardShots(shotsAt, shots);
+          return false;
+        }
+        await session.send(
+          text,
+          steer: steer,
+          attachments: uploaded,
+          reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
+        );
+        return true;
+      }
+      if (starting.value) return false;
+      if (_state.agents.composing.value || newAgent) {
+        final refusal = _state._agentRefusal(
+          attachments,
+          reviewComments,
+          previewAnnotations,
+        );
+        if (refusal != null) {
+          _state.notify(NoticeLevel.error, refusal);
+          return false;
+        }
+        return await _state.agents.start(text);
+      }
+      final chosen = model.value;
+      if (chosen == null) {
+        _state.notify(NoticeLevel.error, 'No model is available.');
+        return false;
+      }
+      final project = startRoot.value != null;
+      final mode = permissions.value;
+      final fromBase = project && newWorktree.value ? base.value : null;
+      final inWorktree = project && !newWorktree.value ? worktree.value : null;
+      var resumed = false;
+      starting.value = true;
+      try {
+        if (root == null) {
+          final target = await _state.newTarget(this);
+          locate(target.address, target.root);
+        }
+        shotsAt = address;
+        final SessionBackend next;
+        final HostBackend host;
+        try {
+          host = _state._connected(address);
+          _state._rekeyDraft(this, address);
+          if (startAttempted && await _startedOn(host)) {
+            resumed = true;
+            next = await host.open(root!, key.thread);
+          } else {
+            startAttempted = true;
+            next = await host.start(
+              root!,
+              text,
+              chosen,
+              thread: key.thread,
+              base: fromBase,
+              worktree: inWorktree,
+              permissions: mode,
+              builtIn: builtIn,
+              attachments: await _state._withShots(
+                attachments,
+                previewAnnotations,
+                shotsAt,
+                shots,
+              ),
+              reviewComments: reviewComments,
+              previewAnnotations: previewAnnotations,
+            );
+          }
+        } on Object {
+          if (!await _recorded()) {
+            if (!project) await _state.discardFolder(root!);
+            address = null;
+            root = null;
+          }
+          rethrow;
+        }
+        _state.markStarted(this);
+        unawaited(_state.loadStart());
+        final attached = await attach(next, host);
+        if (resumed && attached) {
+          _state.notify(
+            NoticeLevel.info,
+            'This thread was already started. Check it before you send again.',
+          );
+        }
+      } finally {
+        starting.value = false;
+      }
+      return !resumed;
+    } on Object catch (error) {
+      _state._discardShots(shotsAt, shots);
+      _state.notify(NoticeLevel.error, 'Could not send the message: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _startedOn(HostBackend host) async =>
+      (await host.threads()).any((listed) => listed.thread.id == key.thread);
+
+  Future<bool> _recorded() async {
+    try {
+      return await _startedOn(_state._connected(address));
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> setBranch(String branch, {String? worktree}) async {
+    final session = _session;
+    if (session == null) return;
+    await session.setBranch(branch, worktree: worktree);
+    if (!_left) _setGit(session.git());
+  }
+
+  Future<void> stop() async {
+    try {
+      await _session?.stop();
+    } on Object catch (error) {
+      _state.notify(NoticeLevel.error, 'Could not stop the turn: $error');
+    }
+  }
+
+  Future<void> sendQueuedNow(BridgeTurn turn) => _state._act(
+    () => _session!.sendQueuedNow(turn.number),
+    'send the queued message',
+  );
+
+  Future<void> editQueued(BridgeTurn turn, String text) => _savingQueued(
+    turn,
+    () => _session!.editQueued(turn.number, text),
+    'update the queued message',
+  );
+
+  Future<void> _savingQueued(
+    BridgeTurn turn,
+    Future<void> Function() action,
+    String what,
+  ) async {
+    savingQueued.value = {...savingQueued.value, turn.number};
+    try {
+      await _state._act(action, what);
+    } finally {
+      savingQueued.value = {...savingQueued.value}..remove(turn.number);
+    }
+  }
+
+  Future<void> cancelQueued(BridgeTurn turn) => _state._act(
+    () => _session!.cancelQueued(turn.number),
+    'remove the queued message',
+  );
+
+  Future<bool> respond(BridgeRequest request, String decision) =>
+      _state._act(() => _session!.respond(request.id, decision), 'answer');
+
+  Future<void> answer(
+    BridgeRequest request,
+    List<BridgeQuestionAnswer> answers,
+  ) => _state._act(() => _session!.answer(request.id, answers), 'answer');
+
+  Future<void> dismiss(BridgeRequest request) =>
+      _state._act(() => _session!.dismiss(request.id), 'dismiss the question');
+
+  Future<bool> revert(int turn, {required bool restoreFiles}) async {
+    try {
+      final text = await _session!.revert(turn, restoreFiles: restoreFiles);
+      final owner = key;
+      if (!_left) _state.composerDrafts.merge(draftOfThread(owner), text);
+      return true;
+    } on Object catch (error) {
+      _state.notify(NoticeLevel.error, 'Could not revert: $error');
+      return false;
+    }
+  }
+
+  Future<void> fork(int turn) async {
+    final source = _session;
+    if (source == null || root == null) {
+      _state.notify(
+        NoticeLevel.error,
+        'Failed to fork this response. The thread has no session or folder.',
+      );
+      return;
+    }
+    final id = _newThreadId();
+    final forking = source.fork(turn, id);
+    final forked = _state._select(
+      (environment: key.environment, thread: id),
+      address: address,
+      root: root,
+    );
+    try {
+      await forking;
+    } on Object catch (error) {
+      if (forked._left) return;
+      forked.openFailed.value = true;
+      _state.notify(NoticeLevel.error, 'Failed to fork this response. $error');
+      return;
+    }
+    if (!forked._left) await _state._load(forked);
+    unawaited(_state.loadStart());
+  }
+
+  Future<void> setModel(BridgeModelChoice next) async {
+    if (_session case final session?) {
+      await _state._act(() async {
+        await session.setModel(next);
+        if (!_left) model.value = next;
+      }, 'apply the model selection');
+      await readStatistics();
+    } else {
+      model.value = next;
+    }
+  }
+
+  Future<BridgeCatalog?> providerCatalog() async {
+    final instance = model.value?.instance;
+    final host = _state._viewProject;
+    if (root == null || instance == null || host == null) return null;
+    return host.catalog(root!, instance);
+  }
+
+  Future<void> setPermissions(BridgePermissions next) async {
+    if (_session case final session?) {
+      await _state._act(() async {
+        await session.setPermissions(next);
+        if (!_left) permissions.value = next;
+      }, 'change the permissions');
+    } else {
+      permissions.value = next;
+    }
   }
 
   Future<void> toggleOpenPin() => _changeOpen(
@@ -482,41 +543,25 @@ extension SessionActions on SessionState {
     BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
   ) async {
     final id = _session?.id;
-    final root = _sessionRoot;
-    final listed = recent.value
-        .where((l) => l.thread.id == id && l.address == _sessionAddress)
+    final listed = _state.recent.value
+        .where((l) => l.thread.id == id && l.address == address)
         .firstOrNull;
     if (id == null || root == null || listed == null) return;
-    await changeThread(
-      address: _sessionAddress,
-      root: root,
+    await _state.changeThread(
+      address: address,
+      root: root!,
       id: id,
       change: choose(listed.thread.placement),
     );
   }
 
-  Future<void> renameSession(String title) => _act(() async {
+  Future<void> renameSession(String title) => _state._act(() async {
     final id = _session?.id;
-    final root = _sessionRoot;
     if (id == null || root == null) return;
-    await _connected(_sessionAddress).rename(root, id, title: title);
+    await _state._connected(address).rename(root!, id, title: title);
     sessionTitle.value = title;
-    await loadStart();
+    await _state.loadStart();
   }, 'rename the thread');
-
-  Future<void> archive(
-    String id, {
-    String? address,
-    required String root,
-    required bool archived,
-  }) => _act(() async {
-    await _connected(address).archive(root, id, archived: archived);
-    if (archived) {
-      _setPending(id, const []);
-      _archived.add(id);
-    }
-    await loadStart();
-  }, archived ? 'archive the thread' : 'restore the thread');
 
   Future<String?> exportRecord({
     required String host,
@@ -525,53 +570,41 @@ extension SessionActions on SessionState {
     try {
       return await _session?.exportRecord(host: host, day: day);
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not export the record: $error');
+      _state.notify(NoticeLevel.error, 'Could not export the record: $error');
       return null;
     }
   }
 
   Future<void> stopServer(int pid, int port) =>
-      _act(() => _session!.stopServer(pid, port), 'stop server');
+      _state._act(() => _session!.stopServer(pid, port), 'stop server');
 
-  Future<void> setAutomationEnabled(String id, bool enabled) => _act(
+  Future<void> setAutomationEnabled(String id, bool enabled) => _state._act(
     () => _session!.setAutomationEnabled(id, enabled: enabled),
     'update automation',
   );
 
   Future<void> runAutomation(String id) =>
-      _act(() => _session!.runAutomationNow(id), 'run automation');
+      _state._act(() => _session!.runAutomationNow(id), 'run automation');
 
   Future<void> mergeBack() async {
     final target = lineage.value?.rows
         .where((row) => row.mergeTarget)
         .firstOrNull
         ?.threadId;
-    final generation = _generation;
     try {
       await _session!.mergeBack();
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not merge back: $error');
+      _state.notify(NoticeLevel.error, 'Could not merge back: $error');
       return;
     }
-    final root = _sessionRoot;
-    if (target != null && generation == _generation && root != null) {
-      await open(target, address: _sessionAddress, root: root);
+    if (target != null && !_left && root != null) {
+      await _state.openThread(target, address: address, root: root!);
     }
   }
 
   Future<void> disconnect() =>
-      _act(() => _session!.disconnect(), 'disconnect agent thread');
+      _state._act(() => _session!.disconnect(), 'disconnect agent thread');
 
   Future<void> stopSubagent(String id) =>
-      _act(() => _session!.stopSubagent(id), 'stop subagent');
-
-  Future<bool> _act(Future<void> Function() action, String what) async {
-    try {
-      await action();
-      return true;
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not $what: $error');
-      return false;
-    }
-  }
+      _state._act(() => _session!.stopSubagent(id), 'stop subagent');
 }

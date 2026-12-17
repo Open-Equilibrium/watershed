@@ -17,6 +17,7 @@ fn new_agent(name: &str) -> NewAgent {
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     }
 }
 

@@ -32,6 +32,7 @@ abstract interface class HostBackend {
     String root,
     String text,
     BridgeModelChoice model, {
+    required String thread,
     String? base,
     String? worktree,
     required BridgePermissions permissions,
@@ -139,8 +140,9 @@ abstract interface class HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  );
+    String request, {
+    required String thread,
+  });
   Future<String> agentRemove(String name);
   Future<BridgeAgent> agentUpdate(
     String name, {
@@ -204,13 +206,14 @@ abstract interface class SessionBackend {
 
   Future<String> revert(int turn, {required bool restoreFiles});
 
-  Future<String> fork(int turn);
+  Future<void> fork(int turn, String thread);
   Future<void> respond(String request, String decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers);
   Future<void> dismiss(String request);
   Future<BridgeStatistics> statistics();
   Future<BridgeContext?> context();
   Future<BridgeModelChoice?> model();
+  Future<BridgePermissions?> permissions();
   Future<void> setModel(BridgeModelChoice model);
   Future<void> setPermissions(BridgePermissions permissions);
   Future<void> sendQueuedNow(int turn);
@@ -513,12 +516,14 @@ class RustHostBackend implements HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  ) => _host.agentStart(
+    String request, {
+    required String thread,
+  }) => _host.agentStart(
     root: root,
     model: model,
     permissions: permissions,
     request: request,
+    thread: thread,
   );
   @override
   Future<String> agentRemove(String name) => _host.agentRemove(name: name);
@@ -583,6 +588,7 @@ class RustHostBackend implements HostBackend {
     String root,
     String text,
     BridgeModelChoice model, {
+    required String thread,
     String? base,
     String? worktree,
     required BridgePermissions permissions,
@@ -595,6 +601,7 @@ class RustHostBackend implements HostBackend {
       root,
       (project) => builtIn
           ? project.startBuiltIn(
+              thread: thread,
               text: text,
               model: model,
               base: base,
@@ -605,6 +612,7 @@ class RustHostBackend implements HostBackend {
               previewAnnotations: previewAnnotations,
             )
           : project.start(
+              thread: thread,
               text: text,
               model: model,
               base: base,
@@ -870,7 +878,8 @@ class RustSessionBackend implements SessionBackend {
   Future<String> revert(int turn, {required bool restoreFiles}) =>
       _session.revert(turn: turn, restoreFiles: restoreFiles);
   @override
-  Future<String> fork(int turn) => _session.fork(turn: turn);
+  Future<void> fork(int turn, String thread) =>
+      _session.fork(turn: turn, thread: thread);
   @override
   Future<void> respond(String request, String decision) =>
       _session.respond(request: request, decision: decision);
@@ -885,6 +894,8 @@ class RustSessionBackend implements SessionBackend {
   Future<BridgeContext?> context() => _session.context();
   @override
   Future<BridgeModelChoice?> model() => _session.model();
+  @override
+  Future<BridgePermissions?> permissions() => _session.permissions();
   @override
   Future<void> setModel(BridgeModelChoice model) =>
       _session.setModel(model: model);

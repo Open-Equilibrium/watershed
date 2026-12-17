@@ -16,7 +16,7 @@ void main() {
         layout: null,
       );
       final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo}) => sent.add((level, text));
+      state.notify = (level, text, {undo, open}) => sent.add((level, text));
       expect(problem, isNull);
       expect(sent, [
         (NoticeLevel.error, 'Liquid could not link liq: the folder is a file'),

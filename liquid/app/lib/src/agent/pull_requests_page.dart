@@ -51,6 +51,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
 
   Future<List<BridgePullRequestSummary>?> _read() => widget
       .state
+      .thread
       .git
       .value
       .backend
@@ -97,6 +98,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
 
   Future<BridgePullRequestDetail?> _readDetail(int number) => widget
       .state
+      .thread
       .git
       .value
       .backend

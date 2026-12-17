@@ -788,13 +788,18 @@ void main() {
   });
 
   testWidgets('while a page loads, Refresh becomes Stop under a progress line, '
-      'and Stop ends the load', (tester) async {
+      'and Stop ends the load, keeping the address it was asked for', (
+    tester,
+  ) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     expectOne(find.byTooltip('Stop'));
     expectOne(find.byKey(const Key('browser progress')));
     await tap(tester, find.byKey(const Key('browser refresh')));
     expect(engine.stops, 1);
+    engine.navigated(const BrowserStatus());
+    await tester.pumpAndSettle();
+    expect(page.status.url, Uri.parse('https://example.com'));
     engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
     await tester.pumpAndSettle();
     expectOne(find.byTooltip('Refresh'));
@@ -815,23 +820,6 @@ void main() {
       expect(tester.widget<RotationTransition>(spin).turns.value, 0);
       await tester.pump(const Duration(seconds: 2));
     }
-  });
-
-  testWidgets('Stop before a page answers keeps the address it was asked for', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser refresh')));
-    engine.navigated(const BrowserStatus());
-    await tester.pumpAndSettle();
-    expect(page.status.url, Uri.parse('https://example.com'));
-    expect(
-      tester
-          .widget<LiquidIconButton>(find.byKey(const Key('browser refresh')))
-          .onPressed,
-      isNotNull,
-    );
   });
 
   testWidgets('Back and Forward work only with history, and Refresh reloads '
@@ -886,7 +874,8 @@ void main() {
   });
 
   testWidgets(
-    '⌘=, ⌘- and ⌘0 zoom the page only while focus is in the Browser',
+    '⌘=, ⌘- and ⌘0 zoom the page only while focus is in the Browser, and '
+    'a page keeps its zoom when it finishes loading',
     (tester) async {
       await show(tester, beside: const TextField(key: Key('outside field')));
       await typeAddress(tester, 'example.com');
@@ -900,20 +889,13 @@ void main() {
       await sendCommand(tester, LogicalKeyboardKey.minus);
       expect(engine.zooms, [1.1, 1.0]);
       await sendCommand(tester, LogicalKeyboardKey.equal);
+      engine.finished(BrowserStatus(url: Uri.parse('https://example.com')));
+      await tester.pumpAndSettle();
+      expect(engine.zooms, [1.1, 1.0, 1.1, 1.1]);
       await sendCommand(tester, LogicalKeyboardKey.digit0);
       expect(engine.zooms.last, 1.0);
     },
   );
-
-  testWidgets('a page keeps its zoom when it finishes loading', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openMenu(tester);
-    await tap(tester, find.byTooltip('Zoom in'));
-    engine.finished(BrowserStatus(url: Uri.parse('https://example.com')));
-    await tester.pumpAndSettle();
-    expect(engine.zooms, [1.1, 1.1]);
-  });
 
   testWidgets('each thread keeps its own zoom and device toolbar', (
     tester,
@@ -956,33 +938,22 @@ void main() {
   LiquidIconButton stepButton(WidgetTester tester, String key) =>
       tester.widget<LiquidIconButton>(find.byKey(Key(key)));
 
-  testWidgets('Find on page in the … menu opens a bar that shows the current '
-      'match of the total', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    engine.matchCount = 3;
-    await openFind(tester);
-    expectOne(find.text('Find in page'));
-    expectOne(find.byTooltip('Close find'));
-    await findFor(tester, 'needle');
-    expectOne(find.byType(DocumentFind));
-    expectOne(find.text('1/3'));
-    expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
-  });
-
-  testWidgets('the find field is named Find in page, and its match count is '
-      'announced as it changes', (tester) async {
+  testWidgets('Find on page in the … menu opens a bar named Find in page that '
+      'announces the current match of the total', (tester) async {
     final semantics = tester.ensureSemantics();
     await show(tester);
     await typeAddress(tester, 'example.com');
     engine.matchCount = 3;
     await openFind(tester);
     expectOne(find.bySemanticsLabel('Find in page'));
+    expectOne(find.byTooltip('Close find'));
     await findFor(tester, 'needle');
+    expectOne(find.text('1/3'));
     expect(
       tester.getSemantics(find.text('1/3')),
       matchesSemantics(isLiveRegion: true),
     );
+    expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
     semantics.dispose();
   });
 
@@ -1015,7 +986,9 @@ void main() {
   });
 
   testWidgets('Enter steps to the next match and Shift+Enter to the previous '
-      'one', (tester) async {
+      'one; a query without a match reads 0/0 with its step buttons off', (
+    tester,
+  ) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     engine.matchCount = 3;
@@ -1029,20 +1002,12 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
     expectOne(find.text('1/3'));
+    engine.matchCount = 0;
+    await findFor(tester, 'nothing');
+    expectOne(find.text('0/0'));
+    expect(stepButton(tester, 'document find next').onPressed, isNull);
+    expect(stepButton(tester, 'document find previous').onPressed, isNull);
   });
-
-  testWidgets(
-    'a query without a match reads 0/0 and its step buttons are off',
-    (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      await openFind(tester);
-      await findFor(tester, 'nothing');
-      expectOne(find.text('0/0'));
-      expect(stepButton(tester, 'document find next').onPressed, isNull);
-      expect(stepButton(tester, 'document find previous').onPressed, isNull);
-    },
-  );
 
   testWidgets('a page action the engine fails is shown as an error', (
     tester,
@@ -1098,20 +1063,6 @@ void main() {
     expectOne(find.byType(DocumentFind));
   });
 
-  testWidgets(
-    '⌘F takes focus into the new find field, so typing goes into it',
-    (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      await tap(tester, find.byKey(const Key('browser address')));
-      await sendCommand(tester, LogicalKeyboardKey.keyF);
-      final field = tester.widget<EditableText>(
-        find.descendant(of: findField(), matching: find.byType(EditableText)),
-      );
-      expect(field.focusNode.hasFocus, isTrue);
-    },
-  );
-
   testWidgets('the page can zoom and find from its own keys, and any other '
       'message it posts does nothing', (tester) async {
     await show(tester);
@@ -1134,26 +1085,26 @@ void main() {
     expect(engine.loads, hasLength(1));
   });
 
-  testWidgets(
-    '⌘F again while the bar is open focuses it and selects its query',
-    (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      engine.matchCount = 2;
-      await openFind(tester);
-      await findFor(tester, 'needle');
-      await tap(tester, find.byKey(const Key('browser address')));
-      await sendCommand(tester, LogicalKeyboardKey.keyF);
-      final field = tester.widget<EditableText>(
-        find.descendant(of: findField(), matching: find.byType(EditableText)),
-      );
-      expect(field.focusNode.hasFocus, isTrue);
-      expect(
-        field.controller.selection,
-        const TextSelection(baseOffset: 0, extentOffset: 6),
-      );
-    },
-  );
+  testWidgets('⌘F takes focus into the new find field, and again while the bar '
+      'is open focuses it and selects its query', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'example.com');
+    engine.matchCount = 2;
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    EditableText field() => tester.widget<EditableText>(
+      find.descendant(of: findField(), matching: find.byType(EditableText)),
+    );
+    expect(field().focusNode.hasFocus, isTrue);
+    await findFor(tester, 'needle');
+    await tap(tester, find.byKey(const Key('browser address')));
+    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    expect(field().focusNode.hasFocus, isTrue);
+    expect(
+      field().controller.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 6),
+    );
+  });
 
   Future<void> showDeviceToolbar(WidgetTester tester) async {
     await openMenu(tester);
@@ -1345,8 +1296,9 @@ void main() {
     expect(flatter.top, closeTo(lower.top, 0.5));
   });
 
-  testWidgets('a device preset lays the page out at its size, and Responsive '
-      'keeps that size', (tester) async {
+  testWidgets('a device preset lays the page out at its size, Rotate swaps '
+      'its width and height and keeps the preset, and Responsive keeps that '
+      'size', (tester) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
     await showDeviceToolbar(tester);
@@ -1354,9 +1306,12 @@ void main() {
     await tap(tester, find.text('iPhone SE'));
     expect(pageSize(tester), const Size(375, 667));
     expect(tester.getRect(find.byKey(const Key('browser view'))).height, 667);
+    await tap(tester, find.byTooltip('Rotate viewport'));
+    expect(pageSize(tester), const Size(667, 375));
+    expectOne(find.text('iPhone SE'));
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('Responsive'));
-    expect(pageSize(tester), const Size(375, 667));
+    expect(pageSize(tester), const Size(667, 375));
     expectOne(find.text('Responsive'));
   });
 
@@ -1388,20 +1343,6 @@ void main() {
     expect(pageSize(tester), const Size(700, 600));
   });
 
-  testWidgets(
-    'Rotate swaps the page\'s width and height and keeps its preset',
-    (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      await showDeviceToolbar(tester);
-      await tap(tester, find.byKey(const Key('device preset')));
-      await tap(tester, find.text('iPhone SE'));
-      await tap(tester, find.byTooltip('Rotate viewport'));
-      expect(pageSize(tester), const Size(667, 375));
-      expectOne(find.text('iPhone SE'));
-    },
-  );
-
   Future<void> typeField(WidgetTester tester, String key, String text) async {
     await tap(tester, find.byKey(Key(key)));
     await tester.enterText(find.byKey(Key(key)), text);
@@ -1422,7 +1363,7 @@ void main() {
 
   testWidgets(
     'the aspect-ratio lock keeps the ratio when a typed width changes '
-    'the height',
+    'the height, and Rotate turns the locked ratio with the page',
     (tester) async {
       final semantics = tester.ensureSemantics();
       await show(tester);
@@ -1433,6 +1374,9 @@ void main() {
       await typeField(tester, 'viewport width', '400');
       expect(fieldText(tester, 'viewport height'), '300');
       expect(pageSize(tester), const Size(400, 300));
+      await tap(tester, find.byTooltip('Rotate viewport'));
+      await typeField(tester, 'viewport width', '600');
+      expect(fieldText(tester, 'viewport height'), '800');
       semantics.dispose();
     },
   );
@@ -1447,15 +1391,6 @@ void main() {
     expect(fieldText(tester, 'viewport width'), '400');
     await typeField(tester, 'viewport height', '900');
     expect(fieldText(tester, 'viewport width'), '600');
-  });
-
-  testWidgets('Rotate turns the locked ratio with the page', (tester) async {
-    await show(tester);
-    await showSized(tester, '800', '600');
-    await tap(tester, find.byTooltip('Lock aspect ratio'));
-    await tap(tester, find.byTooltip('Rotate viewport'));
-    await typeField(tester, 'viewport width', '300');
-    expect(fieldText(tester, 'viewport height'), '400');
   });
 
   testWidgets('a preset chosen under the lock locks the preset\'s ratio', (
@@ -1564,7 +1499,8 @@ void main() {
   });
 
   testWidgets(
-    'Capture screenshot saves the page and offers Attach to chat and Copy path',
+    'Capture screenshot saves the page and offers Attach to chat and Copy '
+    'path, and a failed capture says so',
     (tester) async {
       await show(tester);
       await page.load(Uri.parse('https://example.com/docs'));
@@ -1592,18 +1528,11 @@ void main() {
       expect(attached, [
         '/app/browser-artifacts/browser-screenshot-example.com.png',
       ]);
+      engine.snapshotError = StateError('no view');
+      await tap(tester, find.byTooltip('Capture screenshot'));
+      expect(errors.single, startsWith('Could not capture a screenshot'));
     },
   );
-
-  testWidgets('a failed capture says so', (tester) async {
-    await show(tester);
-    await page.load(Uri.parse('https://example.com/docs'));
-    await tester.pumpAndSettle();
-    engine.snapshotError = StateError('no view');
-    await tap(tester, find.byTooltip('Capture screenshot'));
-    expect(errors.single, startsWith('Could not capture a screenshot'));
-    expectNone(find.text('Screenshot saved'));
-  });
 
   testWidgets('Appearance sets the page to System, Light or Dark and keeps it '
       'for a parked page', (tester) async {

@@ -88,7 +88,8 @@ class _ServerRow extends StatelessWidget {
               icon: LucideIcons.square,
               tooltip: 'Stop server',
               semanticsLabel: 'Stop localhost:${server.port}',
-              onPressed: () => unawaited(state.stopServer(pid, server.port)),
+              onPressed: () =>
+                  unawaited(state.thread.stopServer(pid, server.port)),
             ),
         ],
       ),

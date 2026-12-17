@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -120,9 +118,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
-    final request = widget.block?.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _root);
+      if (mounted) _root.requestFocus();
     });
   }
 
@@ -187,109 +184,29 @@ class _HistoryDialogState extends State<HistoryDialog> {
     }
   }
 
-  Widget _changeRow(BridgeObjectChange change, {bool back = false}) {
-    final ws = context.ws;
-    final before = change.before;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            change.kind,
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
-          if (!back) Text(change.after ?? 'Deleted'),
-          Text(
-            before == null
-                ? (back ? 'Goes away: it did not exist before' : 'New')
-                : back
-                ? 'Comes back: $before'
-                : 'Was: $before',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _revert(BridgeEntry entry) async {
     final changes = _chosen == entry ? _changes : const <BridgeObjectChange>[];
-    final confirmed = await showDialog<bool>(
+    final outcome = await showDialog<_Reverting>(
       context: context,
-      builder: (_) => ActionDialog(
-        title: 'Revert “${entry.title}”?',
-        actions: [
-          PrimaryButton(
-            label: 'Revert',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          for (final change in changes.take(8)) _changeRow(change, back: true),
-          if (changes.length > 8)
-            Text('and ${changes.length - 8} more changes'),
-          Text(
-            'This adds a new Action that undoes it. The original stays in '
-            'History.',
-            style: DangerDialog.text(context),
-          ),
-        ],
+      builder: (_) => _RevertDialog(
+        state: _state,
+        entry: entry,
+        changes: changes,
+        onDone: () {
+          if (mounted) unawaited(_read(fresh: true));
+        },
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final request = _state.beginNavigation();
-    final reverted = await _state.revertChanges(entry.actions, explain: false);
-    if (!mounted || reverted == null) return;
-    if (reverted.conflict && requestIsCurrent(request)) {
-      await _conflict(entry, reverted);
-      return;
-    }
-    await _read(fresh: true);
-  }
-
-  Future<void> _conflict(BridgeEntry entry, BridgeReverted reverted) async {
+    if (!mounted || outcome == null) return;
     final page = entry.page;
-    final later = reverted.laterAction;
-    final choice = await showDialog<({String action, Object? request})>(
-      context: context,
-      builder: (_) => ActionDialog(
-        title: 'Revert “${entry.title}”?',
-        actions: [
-          if (page != null)
-            PrimaryButton(
-              label: 'Restore version…',
-              onPressed: () => Navigator.of(context)
-                  .pop((action: 'restore', request: _state.beginNavigation())),
-            ),
-          if (later != null)
-            SecondaryButton(
-              label: 'Show the later change',
-              onPressed: () =>
-                  Navigator.of(context).pop((action: 'later', request: null)),
-            ),
-        ],
-        children: [
-          Text(switch (reverted.laterTitle) {
-            final title? =>
-              'It cannot be reverted cleanly: “$title” changed it later. '
-                  'Restore version returns the Page to how it was, and the '
-                  'later change stays in History.',
-            null =>
-              'It cannot be reverted cleanly: a later change touched the '
-                  'same thing. Restore version returns the Page to how it '
-                  'was, and the later change stays in History.',
-          }, style: DangerDialog.text(context)),
-        ],
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice.action == 'restore' && page != null) {
-      _state.pageHistory.value = (page: page, request: choice.request);
+    if (outcome.action == 'restore' && page != null) {
+      _state.pageHistory.value = page;
       widget.onClose();
-    } else if (choice.action == 'later') {
+    } else if (outcome.action == 'later') {
       _choose(
-        _entries.where((shown) => shown.actions.contains(later)).firstOrNull ??
+        _entries
+                .where((shown) => shown.actions.contains(outcome.later))
+                .firstOrNull ??
             _chosen,
       );
     }
@@ -672,7 +589,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           ),
         if (_changes.isNotEmpty) ...[
           const SizedBox(height: WsMetrics.space4),
-          for (final change in _changes.take(50)) _changeRow(change),
+          for (final change in _changes.take(50)) changeRow(context, change),
         ],
         if (entry.purged || (!entry.revertable && !entry.undone))
           Padding(
@@ -807,6 +724,150 @@ class UndoIntent extends Intent {
 
 class RedoIntent extends Intent {
   const RedoIntent();
+}
+
+Widget changeRow(
+  BuildContext context,
+  BridgeObjectChange change, {
+  bool back = false,
+}) {
+  final ws = context.ws;
+  final before = change.before;
+  return Padding(
+    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          change.kind,
+          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+        ),
+        if (!back) Text(change.after ?? 'Deleted'),
+        Text(
+          before == null
+              ? (back ? 'Goes away: it did not exist before' : 'New')
+              : back
+              ? 'Comes back: $before'
+              : 'Was: $before',
+          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+        ),
+      ],
+    ),
+  );
+}
+
+typedef _Reverting = ({String action, String? later});
+
+class _RevertDialog extends StatefulWidget {
+  const _RevertDialog({
+    required this.state,
+    required this.entry,
+    required this.changes,
+    required this.onDone,
+  });
+
+  final WorkspaceState state;
+  final BridgeEntry entry;
+  final List<BridgeObjectChange> changes;
+  final VoidCallback onDone;
+
+  @override
+  State<_RevertDialog> createState() => _RevertDialogState();
+}
+
+class _RevertDialogState extends State<_RevertDialog> {
+  Future<BridgeReverted?>? _reverting;
+
+  void _revert() {
+    final reverting = widget.state.revertChanges(
+      widget.entry.actions,
+      explain: false,
+    );
+    setState(() {
+      _reverting = reverting;
+    });
+    unawaited(
+      reverting.then((reverted) {
+        if (reverted != null && !reverted.conflict) widget.onDone();
+        if (!mounted) {
+          if (reverted case final refused? when refused.conflict) {
+            widget.state.reportConflict(refused);
+          }
+        } else if (reverted == null || !reverted.conflict) {
+          Navigator.of(context).pop();
+        }
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final title = 'Revert “${entry.title}”?';
+    final reverting = _reverting;
+    if (reverting == null) {
+      final changes = widget.changes;
+      return ActionDialog(
+        title: title,
+        actions: [PrimaryButton(label: 'Revert', onPressed: _revert)],
+        children: [
+          for (final change in changes.take(8))
+            changeRow(context, change, back: true),
+          if (changes.length > 8)
+            Text('and ${changes.length - 8} more changes'),
+          Text(
+            'This adds a new Action that undoes it. The original stays in '
+            'History.',
+            style: DangerDialog.text(context),
+          ),
+        ],
+      );
+    }
+    return FutureBuilder<BridgeReverted?>(
+      future: reverting,
+      builder: (context, snapshot) {
+        final reverted = snapshot.data;
+        if (reverted == null || !reverted.conflict) {
+          return ActionDialog(
+            title: title,
+            actions: const [],
+            children: const [LoadingRow()],
+          );
+        }
+        final page = entry.page;
+        final later = reverted.laterAction;
+        return ActionDialog(
+          title: title,
+          actions: [
+            if (page != null)
+              PrimaryButton(
+                label: 'Restore version…',
+                onPressed: () =>
+                    Navigator.of(context).pop((action: 'restore', later: null)),
+              ),
+            if (later != null)
+              SecondaryButton(
+                label: 'Show the later change',
+                onPressed: () =>
+                    Navigator.of(context).pop((action: 'later', later: later)),
+              ),
+          ],
+          children: [
+            Text(switch (reverted.laterTitle) {
+              final title? =>
+                'It cannot be reverted cleanly: “$title” changed it later. '
+                    'Restore version returns the Page to how it was, and the '
+                    'later change stays in History.',
+              null =>
+                'It cannot be reverted cleanly: a later change touched the '
+                    'same thing. Restore version returns the Page to how it '
+                    'was, and the later change stays in History.',
+            }, style: DangerDialog.text(context)),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class LiveFocusNode extends FocusNode {

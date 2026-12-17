@@ -273,14 +273,48 @@ async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project()
             .await
             .unwrap();
         wait(&thread, completed(1)).await;
-        project
-            .move_thread(thread.id(), Some(&other.to_string_lossy()))
-            .await
-            .unwrap();
+        let id = thread.id();
+        let root: &str = &other.to_string_lossy();
+        settle(
+            &project,
+            "the thread's checkpoint is saved",
+            |project| async move {
+                match project.move_thread(id, Some(root)).await {
+                    Ok(()) => Some(()),
+                    Err(error) if error.contains("still saving a checkpoint") => None,
+                    Err(error) => panic!("{error}"),
+                }
+            },
+        )
+        .await;
         let moved = target.open(thread.id()).await.unwrap();
         let folder = moved.file_shell().await.unwrap().folder;
         assert_eq!(Path::new(&folder), other);
     }
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_starts_under_the_id_it_is_given_and_a_taken_or_malformed_id_is_refused() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let id = "thread-0123456789abcdef01234567";
+    let mut given = start("given", worktree(), Permissions::FullAccess);
+    given.thread = Some(id.to_owned());
+    assert_eq!(project.start(given.clone()).await.unwrap().id(), id);
+    assert_refused(project.start(given).await, "already exists");
+    let mut malformed = start("malformed", worktree(), Permissions::FullAccess);
+    malformed.thread = Some("thread-0123456789ABCDEF01234567".to_owned());
+    assert_refused(project.start(malformed).await, "is not a thread id");
+    let listed: Vec<String> = project
+        .threads()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(listed, [id]);
     service.stop().await;
 }
 

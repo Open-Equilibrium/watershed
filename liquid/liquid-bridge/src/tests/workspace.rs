@@ -104,6 +104,7 @@ pub(super) fn open(name: &str) -> (Folder, LiquidWorkspace) {
 
 pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
     BridgeMutation {
+        id: None,
         kind,
         agent: None,
         area: None,
@@ -582,7 +583,7 @@ fn a_page_nothing_follows_leaves_memory_after_each_call() {
 #[test]
 fn reads_and_writes_refuse_malformed_requests() {
     let (_folder, workspace) = open("refuse");
-    let (_, page, block, _) = lisbon(&workspace);
+    let (area, page, block, _) = lisbon(&workspace);
 
     let unknown = workspace.apply(BridgeMutation {
         page: Some("trips".into()),
@@ -608,6 +609,13 @@ fn reads_and_writes_refuse_malformed_requests() {
         ..query(BridgeQueryKind::Areas)
     });
     assert_eq!(negative.unwrap_err(), "start is negative");
+    let malformed_id = workspace.apply(BridgeMutation {
+        area: Some(area),
+        text: Some("Porto".into()),
+        id: Some("not-an-id".into()),
+        ..mutation(BridgeMutationKind::CreatePage)
+    });
+    assert_eq!(malformed_id.unwrap_err(), "id is missing or no identity");
 }
 
 #[test]

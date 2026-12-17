@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -117,64 +118,102 @@ Future<void> confirmDeleteSession(
   SessionState state,
   HostThread listed,
 ) async {
-  final thread = listed.thread;
-  final confirmed = await showDialog<bool>(
+  final deleteWorktree = await showDialog<bool>(
     context: context,
-    builder: (context) => DangerDialog(
-      title: 'Delete thread “${thread.title}”?',
-      action: 'Delete thread',
-      children: [
-        Text(
-          'This permanently clears conversation history for this thread.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+    builder: (context) => _DeleteThreadDialog(state: state, listed: listed),
   );
-  if (confirmed != true || !context.mounted) return;
-  final worktree = thread.worktree;
-  var deleteWorktree = false;
-  var only = false;
-  try {
-    only =
-        worktree != null &&
-        await state.onlySessionInWorktree(
-          thread.id,
-          address: listed.address,
-          root: listed.root,
-        );
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Could not delete the thread: $error');
-    return;
-  }
-  if (only) {
-    if (!context.mounted) return;
-    deleteWorktree =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => DangerDialog(
-            title: 'Delete the worktree too?',
-            action: 'Delete worktree',
-            children: [
-              Text(
-                'This thread is the only one linked to this worktree:\n$worktree',
-                style: DangerDialog.text(context),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
+  if (deleteWorktree == null || !context.mounted) return;
   await state.delete(
-    thread.id,
+    listed.thread.id,
     worktree: deleteWorktree,
     root: listed.root,
     address: listed.address,
   );
 }
 
+class _DeleteThreadDialog extends StatefulWidget {
+  const _DeleteThreadDialog({required this.state, required this.listed});
+
+  final SessionState state;
+  final HostThread listed;
+
+  @override
+  State<_DeleteThreadDialog> createState() => _DeleteThreadDialogState();
+}
+
+class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
+  late bool? _onlyInWorktree = widget.listed.thread.worktree == null
+      ? false
+      : null;
+  var _deleteWorktree = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.listed.thread.worktree != null) unawaited(_askWorktree());
+  }
+
+  Future<void> _askWorktree() async {
+    final listed = widget.listed;
+    try {
+      final only = await widget.state.onlySessionInWorktree(
+        listed.thread.id,
+        address: listed.address,
+        root: listed.root,
+      );
+      if (mounted) setState(() => _onlyInWorktree = only);
+    } on Object catch (error) {
+      if (!mounted) return;
+      widget.state.notify(
+        NoticeLevel.error,
+        'Could not delete the thread: $error',
+      );
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final thread = widget.listed.thread;
+    final only = _onlyInWorktree;
+    return ActionDialog(
+      title: 'Delete thread “${thread.title}”?',
+      actions: [
+        DangerButton(
+          label: 'Delete thread',
+          disabledReason: only == null ? 'Loading…' : null,
+          onPressed: only == null
+              ? null
+              : () => Navigator.of(context).pop(_deleteWorktree),
+        ),
+      ],
+      children: [
+        Text(
+          'This permanently clears conversation history for this thread.',
+          style: DangerDialog.text(context),
+        ),
+        if (only == null) const LoadingRow(),
+        if (only ?? false)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _deleteWorktree,
+            onChanged: (value) =>
+                setState(() => _deleteWorktree = value ?? false),
+            title: const Text('Also delete the worktree'),
+            subtitle: Text(
+              'This thread is the only one linked to this worktree:\n'
+              '${thread.worktree}',
+              style: DangerDialog.text(context),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 Future<void> exportSessionRecord(SessionState state) async {
-  final folder = await state.exportRecord(
+  final folder = await state.thread.exportRecord(
     host: Platform.localHostname,
     day: _localDay(DateTime.now()),
   );

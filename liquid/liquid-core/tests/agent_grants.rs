@@ -50,6 +50,7 @@ fn table(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
     let Created::Table(table) = created(
         workspace,
         Mutation::CreateTable {
+            id: None,
             area: area.clone(),
             name: name.into(),
         },

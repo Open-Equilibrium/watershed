@@ -100,8 +100,6 @@ extension _TableBlockLayouts on _TableBlockState {
         press: (row, field) => _state.press(_block, row, field),
         numbers: numbers,
         days: days,
-        beginRequest: () => widget.views.beginRequest(),
-        isCurrent: (request) => widget.views.isCurrent(request),
       );
 
   Future<void> _addGroupField() async {

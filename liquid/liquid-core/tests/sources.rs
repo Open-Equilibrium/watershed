@@ -157,6 +157,7 @@ fn deleting_a_removed_source_for_good_leaves_no_trace_and_keeps_the_other_histor
         .unwrap();
     let packing = private
         .edit(Mutation::CreatePage {
+            id: None,
             area: area.clone(),
             parent: None,
             title: "Packing list".into(),

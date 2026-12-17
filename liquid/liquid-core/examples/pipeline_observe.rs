@@ -20,6 +20,7 @@ fn request(mutation: Mutation) -> Request {
 fn page(workspace: &mut Workspace<MemoryStore>) -> PageId {
     let Some(Created::Area(area)) = workspace
         .apply(request(Mutation::CreateArea {
+            id: None,
             name: "Trips".into(),
         }))
         .expect("the fixture creates an Area")
@@ -28,6 +29,7 @@ fn page(workspace: &mut Workspace<MemoryStore>) -> PageId {
         panic!("an area")
     };
     let create = Mutation::CreatePage {
+        id: None,
         area,
         parent: None,
         title: "Lisbon".into(),
@@ -74,6 +76,7 @@ fn import() {
         .expect("a new in-memory Workspace opens");
     let Some(Created::Area(area)) = workspace
         .apply(request(Mutation::CreateArea {
+            id: None,
             name: "Notes".into(),
         }))
         .expect("the fixture creates an Area")
@@ -124,6 +127,7 @@ fn main() {
         .expect("a new in-memory Workspace opens");
     let lisbon = page(&mut workspace);
     let add = Mutation::AddSection {
+        id: None,
         page: lisbon.clone(),
         after: None,
         text: String::new(),
@@ -164,6 +168,7 @@ fn main() {
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
         let add = Mutation::AddSection {
+            id: None,
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),
@@ -206,6 +211,7 @@ fn main() {
     let mut times = Vec::with_capacity(BLOCKS);
     for _ in 0..BLOCKS {
         let add = Mutation::AddSection {
+            id: None,
             page: lisbon.clone(),
             after: after.clone(),
             text: "Five days in Lisbon, one in Porto.".into(),
@@ -229,6 +235,7 @@ fn main() {
         .expect("a new in-memory Workspace opens");
     let budget = page(&mut workspace);
     let add = Mutation::AddDatabaseBlock {
+        id: None,
         page: budget.clone(),
         after: None,
         name: "Expenses".into(),

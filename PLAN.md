@@ -85,11 +85,13 @@ The target product is canonical in [`docs/concept/V-Spec_Liquid.html`](docs/conc
 
 The macOS Liquid app runs its agent sessions on a pinned T3 Code server through the Meta-Harness service (ADR-0215, ADR-0280). Open:
 
-- Next: apply async results only to what they were started for ([#194](https://github.com/Open-Equilibrium/watershed/issues/194)): T3 Code's client thread ids and keyed state for the agent surface, synchronous local edits in the Workspace, then remove the per-case race fixes across the codebase.
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
 - A stream from another host says why it ended, and Liquid shows it (ADR-0327).
-- Liquid edits each agent's memory, and sends every configuration change to all linked hosts (ADR-0358).
+- Next: the approved Liquid look ([mockups](https://github.com/Open-Equilibrium/watershed/blob/liquid/look/docs/design/mockups/liquid-look.html) on branch `liquid/look`): tokens, Liquid Serif, glass, Command Center, then each surface.
+- Git only where it applies: everything that needs Git shows only on threads whose folder is a Git repository; T3 Code's thread list stays as it is, a thread shows its branch and open pull request, review requests and assigned issues arrive in the Inbox, and Pull requests, Issues and Workflows stay in the sidebar foot only while a Git project exists, until GitHub repositories as Sources take them over.
+- GitHub repositories as Sources: a repository's pull requests, issues and branches as Tables in the Workspace, with parameters for agents (ADR-0360).
+- Capabilities (ADR-0360) replaces Settings › Agents, with each agent's memory, parameters, secret requests through T3 Code and every change sent to all linked hosts (ADR-0358).
 
 #### M3a — Local Workspace foundation
 

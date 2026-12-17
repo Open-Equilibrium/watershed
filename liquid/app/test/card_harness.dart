@@ -54,9 +54,10 @@ Future<SessionState> pumpCard(
     address == null ? project : computer ?? FakeAgentHost(),
   );
   addTearDown(state.dispose);
+  await tester.pump();
   if (address != null) await state.addHost(address, project);
   await state.loadStart();
-  await state.open('thread-1', address: address, root: root);
+  await state.openThread('thread-1', address: address, root: root);
   await pumpApp(
     tester,
     Material(

@@ -28,14 +28,24 @@ fn stored(folder: &Path) -> Vec<(String, String)> {
 static REMEMBERING: Mutex<()> = Mutex::new(());
 
 pub(crate) fn remember(folder: &Path, thread: &str, profile: &str) -> Result<(), String> {
+    rewrite(folder, |known| {
+        known.retain(|(stored, _)| stored != thread);
+        known.push((thread.to_owned(), profile.to_owned()));
+        let excess = known.len().saturating_sub(MAX_REMEMBERED_THREADS);
+        known.drain(..excess);
+    })
+}
+
+pub(crate) fn forget_thread(folder: &Path, thread: &str) -> Result<(), String> {
+    rewrite(folder, |known| known.retain(|(stored, _)| stored != thread))
+}
+
+fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Result<(), String> {
     let _writing = REMEMBERING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut known = stored(folder);
-    known.retain(|(stored, _)| stored != thread);
-    known.push((thread.to_owned(), profile.to_owned()));
-    let excess = known.len().saturating_sub(MAX_REMEMBERED_THREADS);
-    known.drain(..excess);
+    change(&mut known);
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let temp = folder.join(format!("{FILE}.{}.tmp", std::process::id()));
     let bytes = serde_json::to_vec(&known).map_err(|error| error.to_string())?;

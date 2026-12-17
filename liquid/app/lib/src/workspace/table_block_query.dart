@@ -242,7 +242,6 @@ extension _TableBlockQuery on _TableBlockState {
                         locale: days,
                         onSet: _setFilters,
                         onClose: close,
-                        beginRequest: () => widget.views.beginRequest(),
                       ),
                     ),
                   ),

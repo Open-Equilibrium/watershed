@@ -375,6 +375,7 @@ extension _FakeTables on FakeWorkspace {
         };
         final view = _newView(
           BridgeBlockKind.database,
+          id: mutation.id,
           title: mutation.text!,
           tabs: [
             tabOf(
@@ -406,6 +407,7 @@ extension _FakeTables on FakeWorkspace {
         final view = _newView(
           BridgeBlockKind.database,
           title: mutation.text!,
+          id: mutation.id,
           tabs: [for (final tab in mutation.tabs) withTabId(tab, _id())],
         );
         _newTable(view.block, _areaOf(mutation.page!), mutation.text!);
@@ -416,7 +418,7 @@ extension _FakeTables on FakeWorkspace {
         rows[view.block] = [...rows[mutation.block]!];
         return _placeView(mutation, view);
       case BridgeMutationKind.createTable:
-        final table = _id();
+        final table = _idOr(mutation.id);
         _newTable(table, mutation.area!, mutation.text!);
         databases[table] = BridgeDatabase(
           name: mutation.text!,

@@ -141,7 +141,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     }, 'The comment could not be saved');
   }
 
-  GitBackend get _git => widget.state.git.value.backend;
+  GitBackend get _git => widget.state.thread.git.value.backend;
 
   Future<void> _run(Future<void> Function() call, String failure) async {
     if (_busy) return;
@@ -252,12 +252,14 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                   children: [
                     if (!thread.resolved)
                       ValueListenableBuilder(
-                        valueListenable: widget.state.threadId,
-                        builder: (context, id, _) => GhostButton(
+                        valueListenable: widget.state.open,
+                        builder: (context, _, _) => GhostButton(
                           icon: LucideIcons.wrench,
                           label: _preparing
                               ? 'Preparing...'
-                              : (id != null ? 'Fix' : 'Fix in a thread'),
+                              : (widget.state.thread.draft
+                                    ? 'Fix in a thread'
+                                    : 'Fix'),
                           onPressed: () => unawaited(_fix(detail)),
                         ),
                       ),

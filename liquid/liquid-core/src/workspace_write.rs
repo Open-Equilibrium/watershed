@@ -30,7 +30,7 @@ impl<S: Store> Workspace<S> {
 
     fn write_mutation(&mut self, mutation: &Mutation) -> Result<Written, Error> {
         match mutation {
-            Mutation::CreateArea { name } => self.write_create_area(name),
+            Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
             Mutation::CreateApp {
                 page,
@@ -101,10 +101,11 @@ impl<S: Store> Workspace<S> {
                 area,
                 parent,
                 title,
-            } => self.write_create_page(area, parent.as_ref(), title),
+                id,
+            } => self.write_create_page(area, parent.as_ref(), title, id.as_ref()),
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
-            Mutation::DuplicatePage { page, template } => {
-                self.write_duplicate_page(page, *template)
+            Mutation::DuplicatePage { page, template, id } => {
+                self.write_duplicate_page(page, *template, id.as_ref())
             }
             Mutation::DeletePage { page } => self.write_delete_page(page),
             Mutation::MovePage {
@@ -116,7 +117,8 @@ impl<S: Store> Workspace<S> {
                 area,
                 parent,
                 template,
-            } => self.write_create_page_from(area, parent.as_ref(), template),
+                id,
+            } => self.write_create_page_from(area, parent.as_ref(), template, id.as_ref()),
             Mutation::InsertTemplate {
                 page,
                 after,
@@ -150,13 +152,18 @@ impl<S: Store> Workspace<S> {
                 files,
                 images,
             } => self.write_import_markdown(area, parent.as_ref(), files, images),
-            Mutation::AddSection { page, after, text } => {
-                self.write_add_section(page, after.as_ref(), text)
-            }
+            Mutation::AddSection {
+                page,
+                after,
+                text,
+                id,
+            } => self.write_add_section(page, after.as_ref(), text, id.as_ref()),
             Mutation::EditSection { page, block, edits } => {
                 self.write_edit_section(page, block, edits)
             }
-            Mutation::BreakSection { page, view, at } => self.write_break_section(page, view, *at),
+            Mutation::BreakSection { page, view, at, id } => {
+                self.write_break_section(page, view, *at, id.as_ref())
+            }
             Mutation::JoinSection { page, view } => self.write_join_section(page, view),
             Mutation::EditText {
                 page,
@@ -165,19 +172,28 @@ impl<S: Store> Workspace<S> {
                 delete,
                 insert,
             } => self.write_edit_text(page, block, *at, *delete, insert),
-            Mutation::TurnIntoCode { page, view, at } => {
-                self.write_turn_paragraph_into(page, view, *at, (BlockKind::Code, "code"))
-            }
+            Mutation::TurnIntoCode { page, view, at, id } => self.write_turn_paragraph_into(
+                page,
+                view,
+                *at,
+                (BlockKind::Code, "code"),
+                id.as_ref(),
+            ),
             Mutation::TurnIntoText { page, block } => self.write_turn_into_section(page, block),
-            Mutation::TurnIntoMath { page, view, at } => {
-                self.write_turn_paragraph_into(page, view, *at, (BlockKind::Math, "math"))
-            }
+            Mutation::TurnIntoMath { page, view, at, id } => self.write_turn_paragraph_into(
+                page,
+                view,
+                *at,
+                (BlockKind::Math, "math"),
+                id.as_ref(),
+            ),
             Mutation::PasteMarkdown {
                 page,
                 view,
                 at,
                 text,
-            } => self.write_paste_markdown(page, view, *at, text),
+                id,
+            } => self.write_paste_markdown(page, view, *at, text, id.as_ref()),
             Mutation::SetCodeLanguage {
                 page,
                 block,
@@ -189,19 +205,36 @@ impl<S: Store> Workspace<S> {
                 name,
                 media_type,
                 attachment,
-            } => self.write_add_media_block(page, after.as_ref(), name, media_type, attachment),
-            Mutation::AddWhiteboardBlock { page, after } => {
-                self.add_block(page, after.as_ref(), BlockKind::Whiteboard, drawing::create)
-            }
-            Mutation::AddCalculationBlock { page, after } => self.add_block(
+                id,
+            } => self.write_add_media_block(
+                page,
+                after.as_ref(),
+                name,
+                media_type,
+                attachment,
+                id.as_ref(),
+            ),
+            Mutation::AddWhiteboardBlock { page, after, id } => self.add_block(
+                page,
+                after.as_ref(),
+                BlockKind::Whiteboard,
+                id.as_ref(),
+                drawing::create,
+            ),
+            Mutation::AddCalculationBlock { page, after, id } => self.add_block(
                 page,
                 after.as_ref(),
                 BlockKind::Calculation,
+                id.as_ref(),
                 calculation::create,
             ),
-            Mutation::AddChartBlock { page, after } => {
-                self.add_block(page, after.as_ref(), BlockKind::Chart, chart::create)
-            }
+            Mutation::AddChartBlock { page, after, id } => self.add_block(
+                page,
+                after.as_ref(),
+                BlockKind::Chart,
+                id.as_ref(),
+                chart::create,
+            ),
             Mutation::SetChart { page, block, setup } => {
                 let linked = chart::set(self, page, block, setup)?;
                 let mut written = block_changed(page, block, None);
@@ -279,16 +312,19 @@ impl<S: Store> Workspace<S> {
                 after,
                 name,
                 layout,
-            } => self.write_add_database_block(page, after.as_ref(), name, *layout),
+                id,
+            } => self.write_add_database_block(page, after.as_ref(), name, *layout, id.as_ref()),
             Mutation::DuplicateTable {
                 page,
                 after,
                 table,
                 name,
                 tabs,
-            } => self.write_duplicate_table(page, after.as_ref(), table, name, tabs),
-            Mutation::CreateTable { area, name } => {
-                let (table, mut written) = self.write_create_table(area, name, None)?;
+                id,
+            } => self.write_duplicate_table(page, after.as_ref(), table, name, tabs, id.as_ref()),
+            Mutation::CreateTable { area, name, id } => {
+                let (table, mut written) =
+                    self.write_create_table(area, name, None, id.as_ref())?;
                 written.created = Some(Created::Table(table));
                 Ok(written)
             }

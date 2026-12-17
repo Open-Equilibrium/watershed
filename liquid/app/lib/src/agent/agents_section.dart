@@ -44,8 +44,9 @@ class _AgentsSectionState extends State<AgentsSection> {
         agents.list,
         agents.open,
         agents.composing,
+        widget.state.current,
         widget.state.recent,
-        widget.state.status,
+        widget.state.thread.status,
       ]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,7 +67,7 @@ class _AgentsSectionState extends State<AgentsSection> {
                     onFocusChange: (focused) =>
                         setState(() => _focused = focused),
                     onTap: () {
-                      unawaited(agents.compose());
+                      agents.compose();
                       widget.onShow?.call();
                     },
                     child: Padding(
@@ -82,7 +83,8 @@ class _AgentsSectionState extends State<AgentsSection> {
               ),
             ),
           ),
-          if (agents.composing.value) const _AgentRow.composing(),
+          if (agents.composing.value || widget.state.thread.newAgent)
+            const _AgentRow.composing(),
           for (final hosted in agents.list.value)
             _AgentRow(
               state: widget.state,
@@ -129,7 +131,7 @@ class _AgentRow extends StatelessWidget {
         )
         .firstOrNull;
     final status = selected
-        ? state.status.value
+        ? state.thread.status.value
         : listed?.thread.running == true
         ? RunStatus.running
         : RunStatus.idle;
@@ -207,7 +209,7 @@ class _AgentRow extends StatelessWidget {
           child: InkWell(
             key: Key('agent-${agent.id}'),
             onTap: () {
-              if (state.session?.id != agent.thread) {
+              if (state.thread.session?.id != agent.thread) {
                 unawaited(state.agents.show(hosted));
               }
               onShow?.call();
@@ -352,27 +354,18 @@ Future<void> confirmRemoveAgent(
   BuildContext context,
   SessionState state,
   HostAgent hosted,
-) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => DangerDialog(
-      title: 'Remove agent “${hosted.name}”?',
-      action: 'Remove agent',
-      children: [
-        Text(
-          'Its routines end. Its memory folder stays on the agent host, '
-          'and its threads stay in the list of threads.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  final memory = await state.agents.remove(hosted);
-  if (memory != null) {
-    state.notify(
-      NoticeLevel.info,
-      'Removed ${hosted.name}; its memory stays in $memory.',
-    );
-  }
-}
+) => showDialog<void>(
+  context: context,
+  builder: (context) => DangerDialog(
+    title: 'Remove agent “${hosted.name}”?',
+    action: 'Remove agent',
+    onConfirm: () => unawaited(state.agents.remove(hosted)),
+    children: [
+      Text(
+        'Its routines end. Its memory folder stays on the agent host, '
+        'and its threads stay in the list of threads.',
+        style: DangerDialog.text(context),
+      ),
+    ],
+  ),
+);

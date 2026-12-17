@@ -20,7 +20,7 @@ Future<(FakeWorkspace, WorkspaceState, String)> startedPage() async {
   final fake = FakeWorkspace();
   final state = WorkspaceState(fake);
   addTearDown(state.dispose);
-  await state.start();
+  state.open.value = await state.start();
   return (fake, state, state.open.value!.page);
 }
 
@@ -82,7 +82,7 @@ void main() {
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo}) => sent.add((level, text));
+    state.notify = (level, text, {undo, open}) => sent.add((level, text));
     fake.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
     expect(sent.single, (
@@ -97,4 +97,44 @@ void main() {
     await state.read(pages);
     expect(state.problem.value, isNull);
   });
+
+  test('a new Page opens at once by its id, and a late create never moves the open Page', () async {
+    final (fake, state, first) = await startedPage();
+    final area = state.open.value!.area;
+    fake
+      ..gatedKinds = {BridgeMutationKind.createPage}
+      ..gate = Completer<void>();
+    final made = state.newPage(area);
+    final opened = state.open.value!.page;
+    expect(opened, isNot(first));
+    state.open.value = OpenPage(area, first);
+    fake.gate!.complete();
+    await made;
+    expect(state.open.value!.page, first);
+    expect(fake.applied.last.kind, BridgeMutationKind.createPage);
+    expect(fake.applied.last.id, opened);
+  });
+
+  test(
+    'a refused duplicate or template Page reports only its own error',
+    () async {
+      final (fake, state, page) = await startedPage();
+      await state.readPages(state.areas.value.single.id);
+      final sent = <(NoticeLevel, String)>[];
+      state.notify = (level, text, {undo, open}) => sent.add((level, text));
+      fake.refuseKinds = {
+        BridgeMutationKind.duplicatePage,
+        BridgeMutationKind.createPageFrom,
+      };
+      await state.duplicatePage(page);
+      await state.newPageFrom(state.areas.value.single.id, page);
+      expect(sent, [
+        (NoticeLevel.error, 'Liquid did not duplicate this Page: refused'),
+        (
+          NoticeLevel.error,
+          'Liquid did not make a Page from this template: refused',
+        ),
+      ]);
+    },
+  );
 }

@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 21;
+pub const API_VERSION: u32 = 22;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -258,6 +258,7 @@ pub(crate) enum ThreadCall {
     Statistics,
     Context,
     Model,
+    Permissions,
     Record,
     Send {
         text: String,
@@ -275,7 +276,11 @@ pub(crate) enum ThreadCall {
         turn: u64,
         restore_files: bool,
     },
-    Fork(u64),
+    Fork {
+        turn: u64,
+        #[serde(default)]
+        thread: Option<String>,
+    },
     SetPermissions(Permissions),
     SetModel(ModelChoice),
     SendQueuedNow(u64),

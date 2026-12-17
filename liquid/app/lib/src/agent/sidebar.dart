@@ -45,24 +45,24 @@ class _SessionTitleState extends State<SessionTitle> {
   @override
   void initState() {
     super.initState();
-    widget.state.renaming.addListener(_renameRequested);
+    widget.state.thread.renaming.addListener(_renameRequested);
   }
 
   @override
   void dispose() {
-    widget.state.renaming.removeListener(_renameRequested);
+    widget.state.thread.renaming.removeListener(_renameRequested);
     _field.dispose();
     super.dispose();
   }
 
   void _renameRequested() {
-    if (!widget.state.renaming.value) return;
-    widget.state.renaming.value = false;
+    if (!widget.state.thread.renaming.value) return;
+    widget.state.thread.renaming.value = false;
     _begin();
   }
 
   void _begin() {
-    final title = widget.state.sessionTitle.value ?? '';
+    final title = widget.state.thread.sessionTitle.value ?? '';
     writeText(
       _field,
       TextEditingValue(
@@ -76,8 +76,8 @@ class _SessionTitleState extends State<SessionTitle> {
   void _save() {
     final title = _field.text.trim();
     setState(() => _renaming = false);
-    if (title.isNotEmpty && title != widget.state.sessionTitle.value) {
-      unawaited(widget.state.renameSession(title));
+    if (title.isNotEmpty && title != widget.state.thread.sessionTitle.value) {
+      unawaited(widget.state.thread.renameSession(title));
     }
   }
 
@@ -102,9 +102,9 @@ class _SessionTitleState extends State<SessionTitle> {
     return GestureDetector(
       key: const Key('session title'),
       behavior: HitTestBehavior.opaque,
-      onDoubleTap: widget.state.session == null ? null : _begin,
+      onDoubleTap: widget.state.thread.session == null ? null : _begin,
       child: ValueListenableBuilder(
-        valueListenable: widget.state.sessionTitle,
+        valueListenable: widget.state.thread.sessionTitle,
         builder: (context, title, _) => Text(
           title ?? 'New thread',
           maxLines: 1,
@@ -554,9 +554,9 @@ class _ThreadListState extends State<_ThreadList> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       widget.state.recent,
-      widget.state.sessionTitle,
-      widget.state.status,
-      widget.state.request,
+      widget.state.thread.sessionTitle,
+      widget.state.thread.status,
+      widget.state.thread.request,
       widget.state.agents.list,
       widget.state.snoozePresets,
       widget.workspace?.open ?? _noPage,
@@ -577,10 +577,7 @@ class _ThreadListState extends State<_ThreadList> {
     final now = state.clock();
     final list = partitionThreads(visible, now);
     final open = widget.workspace?.open.value == null;
-    bool isOpen(HostThread listed) =>
-        state.session != null &&
-        listed.thread.id == state.session!.id &&
-        listed.address == state.sessionAddress;
+    bool isOpen(HostThread listed) => state.isOpenThread(listed);
     List<HostThread> shelf(ThreadSection section, List<HostThread> rows) =>
         _collapsed.contains(section) ? rows.where(isOpen).toList() : rows;
 
@@ -744,10 +741,7 @@ class _ThreadListState extends State<_ThreadList> {
         state: widget.state,
         listed: listed,
         now: now ?? widget.state.clock(),
-        selected:
-            open &&
-            widget.state.session?.id == listed.thread.id &&
-            widget.state.sessionAddress == listed.address,
+        selected: open && widget.state.isOpenThread(listed),
         onShow: widget.onShow,
         onMove: widget.onMove,
       );
@@ -891,14 +885,14 @@ enum _StateWord {
 }
 
 _StateWord _stateWord(SessionState state, HostThread listed) {
-  final open =
-      listed.thread.id == state.session?.id &&
-      listed.address == state.sessionAddress;
+  final open = state.isOpenThread(listed);
   if (open) {
-    final request = state.request.value;
+    final request = state.thread.request.value;
     if (request?.approval != null) return _StateWord.approval;
     if (request != null) return _StateWord.input;
-    if (state.status.value == RunStatus.running) return _StateWord.working;
+    if (state.thread.status.value == RunStatus.running) {
+      return _StateWord.working;
+    }
   }
   return switch (listed.thread.state) {
     BridgeThreadState.pendingApproval => _StateWord.approval,
@@ -997,19 +991,17 @@ class _ThreadCard extends StatelessWidget {
   );
 
   void _rename() {
-    final open =
-        state.session?.id == thread.id &&
-        state.sessionAddress == listed.address;
-    if (open) {
-      state.renaming.value = true;
+    if (state.isOpenThread(listed)) {
+      state.thread.renaming.value = true;
       return;
     }
     unawaited(
-      state.open(thread.id, address: listed.address, root: listed.root).then((
-        attached,
-      ) {
-        if (attached) state.renaming.value = true;
-      }),
+      state.openThread(
+        thread.id,
+        address: listed.address,
+        root: listed.root,
+        renameOnAttach: true,
+      ),
     );
     onShow?.call();
   }
@@ -1179,10 +1171,9 @@ class _ThreadCard extends StatelessWidget {
             child: InkWell(
               key: Key('session-${thread.id}'),
               onTap: () {
-                if (state.session?.id != thread.id ||
-                    state.sessionAddress != listed.address) {
+                if (!state.isOpenThread(listed)) {
                   unawaited(
-                    state.open(
+                    state.openThread(
                       thread.id,
                       address: listed.address,
                       root: listed.root,

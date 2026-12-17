@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -63,9 +62,8 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.narrowPreview.addListener(_changed);
     _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
-      final request = _views.arrangeRequest;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) focusAfterWait(request, _keys);
+        if (mounted) _keys.requestFocus();
       });
     }
     unawaited(_read());
@@ -90,7 +88,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
   void _arranging() {
     if (!mounted) return;
     setState(() => _selected = _views.takeArrangeFrom());
-    if (_views.arranging.value) focusAfterWait(_views.arrangeRequest, _keys);
+    if (_views.arranging.value) _keys.requestFocus();
   }
 
   void _reread() => unawaited(_read());

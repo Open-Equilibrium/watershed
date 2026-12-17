@@ -15,11 +15,7 @@ import 'page_icon.dart';
 import 'table_tabs.dart';
 import 'workspace_state.dart';
 
-typedef TableChoice = ({
-  BridgeTable? table,
-  List<BridgeTab> tabs,
-  Object? request,
-});
+typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
 
 typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
 
@@ -28,75 +24,64 @@ String _named(String name) => name.isEmpty ? untitled : name;
 Future<TableChoice?> pickTable(
   BuildContext context,
   WorkspaceState state,
-  BridgeLayout layout, {
-  Object? request,
-  required Object Function() beginRequest,
-}) async {
-  final choice = await _choose(
-    context,
-    state,
-    newTable: true,
-    request: request,
-    beginRequest: beginRequest,
-  );
+  BridgeLayout layout,
+) async {
+  final choice = await pickTableChoice(context, state, newTable: true);
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
-    return (table: null, tabs: const <BridgeTab>[], request: choice.request);
-  }
-  final shown = (await state.read(
-    query(BridgeQueryKind.tableViews, block: table.id),
-  )).shown;
-  if (!context.mounted) return null;
-  if (shown.isEmpty || !requestIsCurrent(choice.request)) {
-    return (table: table, tabs: [tabOfLayout(layout)], request: choice.request);
+    return (table: null, tabs: const <BridgeTab>[]);
   }
   final pages = {
     for (final area in state.areas.value)
       for (final page in state.pages(area.id).value) page.id: page.title,
   };
-  final offered = await showDialog<({List<BridgeTab> tabs, Object? request})>(
+  final offered = await showDialog<List<BridgeTab>>(
     context: context,
-    builder: (_) => _AddView(
-      table: table,
-      layout: layout,
-      beginRequest: beginRequest,
-      views: [
-        for (final view in shown)
-          (
-            title: '${_named(pages[view.page] ?? '')} › ${_named(view.title)}',
-            detail: view.tabs.length == 1
-                ? '1 tab'
-                : '${view.tabs.length} tabs',
-            tabs: view.tabs,
-          ),
-      ],
+    builder: (_) => LoadedDialog(
+      onError: state.readFailed,
+      title: 'Add a View of “${_named(table.name)}”',
+      load: state
+          .read(query(BridgeQueryKind.tableViews, block: table.id))
+          .then((answer) => answer.shown),
+      settle: (shown) => shown.isEmpty ? [tabOfLayout(layout)] : null,
+      builder: (_, shown) => _AddView(
+        table: table,
+        layout: layout,
+        views: [
+          for (final view in shown)
+            (
+              title:
+                  '${_named(pages[view.page] ?? '')} › ${_named(view.title)}',
+              detail: view.tabs.length == 1
+                  ? '1 tab'
+                  : '${view.tabs.length} tabs',
+              tabs: view.tabs,
+            ),
+        ],
+      ),
     ),
   );
   if (offered == null) return null;
-  return (table: table, tabs: offered.tabs, request: offered.request);
+  return (table: table, tabs: offered);
 }
 
 Future<BridgeTable?> pickSourceTable(
   BuildContext context,
   WorkspaceState state,
-  String current, {
-  Object? request,
-}) async => (await _choose(
+  String current,
+) async => (await pickTableChoice(
   context,
   state,
   newTable: false,
   current: current,
-  request: request,
 ))?.item;
 
-Future<Choice<BridgeTable>?> _choose(
+Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
   WorkspaceState state, {
   required bool newTable,
   String? current,
-  Object? request,
-  Object Function()? beginRequest,
 }) => chooseOne<BridgeTable>(
   context,
   dialogKey: const Key('table picker'),
@@ -105,8 +90,6 @@ Future<Choice<BridgeTable>?> _choose(
   none: 'No Tables yet',
   items: state.tables.value,
   withNew: newTable,
-  request: request,
-  beginRequest: beginRequest,
   label: (table) => table == null ? 'New Table' : _named(table.name),
   icon: (table) => table == null
       ? Icon(
@@ -129,13 +112,11 @@ class _AddView extends StatelessWidget {
     required this.table,
     required this.layout,
     required this.views,
-    required this.beginRequest,
   });
 
   final BridgeTable table;
   final BridgeLayout layout;
   final List<_Offered> views;
-  final Object Function() beginRequest;
 
   @override
   Widget build(BuildContext context) {
@@ -157,10 +138,9 @@ class _AddView extends StatelessWidget {
         ChoiceList(
           count: views.length + 1,
           headings: const {1: 'Or copy the tabs of'},
-          onChoose: (index) => Navigator.of(context).pop((
-            tabs: index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs,
-            request: beginRequest(),
-          )),
+          onChoose: (index) => Navigator.of(context).pop(
+            index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs,
+          ),
           itemBuilder: (context, index, chosen) => Container(
             child: index == 0
                 ? text('Start with one ${layoutName(layout)} tab')

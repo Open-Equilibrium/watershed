@@ -178,5 +178,6 @@ class ContextRow extends StatelessWidget {
   }
 }
 
-bool turnRuns(SessionState state) =>
-    state.turns.value.any((turn) => turn.status == BridgeTurnStatus.running);
+bool turnRuns(SessionState state) => state.thread.turns.value.any(
+  (turn) => turn.status == BridgeTurnStatus.running,
+);

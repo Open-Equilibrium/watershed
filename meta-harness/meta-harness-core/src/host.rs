@@ -34,7 +34,7 @@ pub struct AcpAgent {
 
 pub struct Host {
     server: tokio::sync::Mutex<Server>,
-    client: Client,
+    pub(crate) client: Client,
     origin: String,
 }
 
@@ -425,6 +425,28 @@ fn thread_summary(t: &Value) -> ThreadSummary {
     }
 }
 
+pub(crate) async fn pick_thread_id(
+    client: &Client,
+    requested: Option<&str>,
+) -> Result<String, String> {
+    let Some(id) = requested else {
+        return Ok(crate::t3::fresh_id("thread"));
+    };
+    if !crate::t3::is_id("thread", id) {
+        return Err(format!(
+            "{id} is not a thread id (thread-<24 lowercase hex digits>)."
+        ));
+    }
+    if listed_threads(client)
+        .await?
+        .iter()
+        .any(|listed| listed.thread.id == id)
+    {
+        return Err(format!("Thread {id} already exists."));
+    }
+    Ok(id.to_owned())
+}
+
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     let snapshot = shell_snapshot(client).await?;
     let roots: HashMap<&str, &str> = snapshot["snapshot"]["projects"]
@@ -559,6 +581,8 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
 }
@@ -573,8 +597,8 @@ pub struct Project {
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
         let title = start.text.lines().next().unwrap_or_default().to_owned();
-        self.launch_as(crate::t3::fresh_id("thread"), start, title)
-            .await
+        let thread = pick_thread_id(&self.client, start.thread.as_deref()).await?;
+        self.launch_as(thread, start, title).await
     }
 
     pub(crate) async fn launch_as(

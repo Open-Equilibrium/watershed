@@ -34,7 +34,8 @@ void main() {
       ..turnList = turns;
     state = SessionState(FakeAgentHost(session: session, git: git));
     addTearDown(state.dispose);
-    await state.open('thread-1', root: acmeRoot);
+    await tester.pump();
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(
       tester,
       Scaffold(

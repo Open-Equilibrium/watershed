@@ -48,7 +48,7 @@ void main() {
       ..chosen = choiceOf('gpt-6.1');
     state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await pumpEventQueue();
   });
 
@@ -56,7 +56,7 @@ void main() {
     'send passes browser annotations to the agent with the message',
     () async {
       expect(
-        await state.send(
+        await state.thread.send(
           'Please fix it',
           previewAnnotations: [annotationOf('Make this larger.')],
         ),
@@ -77,7 +77,7 @@ void main() {
       await draft.loadStart();
 
       expect(
-        await draft.send(
+        await draft.thread.send(
           'Please fix it',
           reviewComments: [reviewOf('Rename this.')],
           previewAnnotations: [annotationOf('Make this larger.')],
@@ -95,7 +95,7 @@ void main() {
 
   test('a browser annotation does not go to another agent', () async {
     expect(
-      await state.send(
+      await state.thread.send(
         '@release-watch is main green?',
         previewAnnotations: [annotationOf('Make this larger.')],
       ),

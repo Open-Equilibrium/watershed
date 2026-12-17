@@ -41,21 +41,32 @@ Future<String?> _sent(WorkspaceState state, BridgeMutation change) async {
   }
 }
 
-Future<bool> _askDrop(
+Future<List<String>?> _confirmDrops(
   BuildContext context,
-  String title,
-  String message,
-  String action,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: title,
-        action: action,
-        children: [Text(message, style: DangerDialog.text(context))],
-      ),
-    ) ??
-    false;
+  WorkspaceState state, {
+  required String title,
+  required String action,
+  required Future<List<String>> load,
+}) => showDialog<List<String>>(
+  context: context,
+  builder: (_) => LoadedDialog(
+    onError: state.readFailed,
+    title: title,
+    load: load,
+    settle: (drops) => drops.isEmpty ? drops : null,
+    builder: (context, drops) => ActionDialog(
+      title: title,
+      cancelled: false,
+      actions: [
+        DangerButton(
+          label: action,
+          onPressed: () => Navigator.of(context).pop(drops),
+        ),
+      ],
+      children: [Text(_lostNote(drops), style: DangerDialog.text(context))],
+    ),
+  ),
+);
 
 Future<void> applyDraft(
   BuildContext context,
@@ -65,17 +76,14 @@ Future<void> applyDraft(
   required BridgeAppDraft draft,
   required int version,
 }) async {
-  final drops = await state.workspace.appDrops(page: page, block: block);
-  if (!context.mounted) return;
-  if (drops.isNotEmpty &&
-      !await _askDrop(
-        context,
-        'Apply as v$version?',
-        _lostNote(drops),
-        'Apply as v$version',
-      )) {
-    return;
-  }
+  final drops = await _confirmDrops(
+    context,
+    state,
+    title: 'Apply as v$version?',
+    action: 'Apply as v$version',
+    load: state.workspace.appDrops(page: page, block: block),
+  );
+  if (drops == null) return;
   await _sent(
     state,
     mutation(
@@ -121,21 +129,18 @@ Future<void> restoreVersion(
   required String block,
   required BridgeAppVersion version,
 }) async {
-  final drops = await state.workspace.appDrops(
-    page: page,
-    block: block,
-    version: version.number,
+  final drops = await _confirmDrops(
+    context,
+    state,
+    title: 'Restore v${version.number}?',
+    action: 'Restore',
+    load: state.workspace.appDrops(
+      page: page,
+      block: block,
+      version: version.number,
+    ),
   );
-  if (!context.mounted) return;
-  if (drops.isNotEmpty &&
-      !await _askDrop(
-        context,
-        'Restore v${version.number}?',
-        _lostNote(drops),
-        'Restore',
-      )) {
-    return;
-  }
+  if (drops == null) return;
   await _sent(
     state,
     mutation(

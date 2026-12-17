@@ -223,6 +223,7 @@ fn a_view_takes_only_a_sort_and_filter_its_table_can_answer() {
     apply(
         &mut sheet.workspace,
         Mutation::AddSection {
+            id: None,
             page: sheet.page.clone(),
             after: None,
             text: "Above".into(),

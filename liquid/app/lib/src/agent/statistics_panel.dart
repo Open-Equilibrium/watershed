@@ -66,7 +66,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
   });
 
   void _ask() {
-    widget.state.draft.value = askStart;
+    widget.state.composerDrafts.replace(askStart);
     widget.onAsk();
   }
 
@@ -95,13 +95,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
           clipBehavior: Clip.antiAlias,
           child: ListenableBuilder(
             listenable: Listenable.merge([
-              widget.state.statistics,
-              widget.state.statisticsProblem,
-              widget.state.status,
-              widget.state.turns,
+              widget.state.thread.statistics,
+              widget.state.thread.statisticsProblem,
+              widget.state.thread.status,
+              widget.state.thread.turns,
             ]),
             builder: (context, _) {
-              final stored = widget.state.statistics.value;
+              final stored = widget.state.thread.statistics.value;
               final running = turnRuns(widget.state);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,7 +109,10 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                   _header(ws),
                   Expanded(
                     child: stored == null
-                        ? _unread(ws, widget.state.statisticsProblem.value)
+                        ? _unread(
+                            ws,
+                            widget.state.thread.statisticsProblem.value,
+                          )
                         : SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(
                               WsMetrics.space6,

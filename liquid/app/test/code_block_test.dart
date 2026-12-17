@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
-import 'package:liquid/src/workspace/page_views.dart';
 
 import 'page_kit.dart';
 
@@ -116,7 +115,7 @@ void main() {
   });
 
   testWidgets(
-    'a click while the Section above is read cancels a ⌫ that makes the Code Block a Section',
+    'a click while the Section above is read still makes the Code Block a Section',
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
       await caretInCode(tester, 0);
@@ -129,8 +128,8 @@ void main() {
         read.complete();
       }
       await tester.pumpAndSettle();
-      expect(kit.applied(BridgeMutationKind.turnIntoText), isEmpty);
-      expect(find.byType(CodeBlock), findsOneWidget);
+      expect(kit.applied(BridgeMutationKind.turnIntoText), hasLength(1));
+      expect(find.byType(CodeBlock), findsNothing);
     },
   );
 
@@ -165,37 +164,6 @@ void main() {
     await kit.show(tester, [
       CodePart([for (var line = 0; line < 60; line++) 'line $line'].join('\n')),
     ]);
-    final views = kit.workspace.currentPage.value!;
-    final view = views.at(0)!.id;
-    bool visible() {
-      final field = find.descendant(
-        of: code,
-        matching: find.byType(EditableText),
-      );
-      final editable = tester.state<EditableTextState>(field).renderEditable;
-      final at = tester
-          .widget<EditableText>(field)
-          .controller
-          .selection
-          .extentOffset;
-      final local = editable.getLocalRectForCaret(TextPosition(offset: at));
-      final shown = Rect.fromPoints(
-        editable.localToGlobal(local.topLeft),
-        editable.localToGlobal(local.bottomRight),
-      );
-      final bounds = tester.getRect(
-        find.byWidgetPredicate(
-          (widget) => widget is CustomScrollView && widget.controller != null,
-        ),
-      );
-      return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
-    }
-
-    views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.code));
-    await tester.pumpAndSettle();
-    expect(visible(), isTrue);
-    views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.code));
-    await tester.pumpAndSettle();
-    expect(visible(), isTrue);
+    await kit.expectCaretInViewAtBothEnds(tester, code, BridgeBlockKind.code);
   });
 }

@@ -187,6 +187,7 @@ pub struct BridgeMutation {
     pub parent: Option<String>,
     pub block: Option<String>,
     pub view: Option<String>,
+    pub id: Option<String>,
     pub after: Option<String>,
     pub last: bool,
     pub text: Option<String>,
@@ -894,7 +895,10 @@ impl BridgeMutation {
         Ok(match self.kind {
             BridgeMutationKind::RenameWorkspace => Mutation::RenameWorkspace { name: text()? },
             BridgeMutationKind::SetWorkspaceIcon => Mutation::SetWorkspaceIcon { icon: text()? },
-            BridgeMutationKind::CreateArea => Mutation::CreateArea { name: text()? },
+            BridgeMutationKind::CreateArea => Mutation::CreateArea {
+                name: text()?,
+                id: optional_id(&self.id, AreaId::parse, "id")?,
+            },
             BridgeMutationKind::RenameArea => Mutation::RenameArea {
                 area: id(&self.area, AreaId::parse, "area")?,
                 name: text()?,
@@ -903,10 +907,12 @@ impl BridgeMutation {
                 area: id(&self.area, AreaId::parse, "area")?,
                 parent: optional_id(&self.parent, PageId::parse, "parent")?,
                 title: text()?,
+                id: optional_id(&self.id, PageId::parse, "id")?,
             },
             BridgeMutationKind::DuplicatePage => Mutation::DuplicatePage {
                 page: id(&self.page, PageId::parse, "page")?,
                 template: self.on,
+                id: optional_id(&self.id, PageId::parse, "id")?,
             },
             BridgeMutationKind::DeletePage => Mutation::DeletePage {
                 page: id(&self.page, PageId::parse, "page")?,
@@ -929,6 +935,7 @@ impl BridgeMutation {
                 area: id(&self.area, AreaId::parse, "area")?,
                 parent: optional_id(&self.parent, PageId::parse, "parent")?,
                 template: id(&self.template, PageId::parse, "template")?,
+                id: optional_id(&self.id, PageId::parse, "id")?,
             },
             BridgeMutationKind::InsertTemplate => Mutation::InsertTemplate {
                 page: id(&self.page, PageId::parse, "page")?,
@@ -947,6 +954,7 @@ impl BridgeMutation {
                 page: page()?,
                 after: optional_id(&self.after, ViewId::parse, "after")?,
                 text: text()?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::EditSection => Mutation::EditSection {
                 page: page()?,
@@ -961,6 +969,7 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::JoinSection => Mutation::JoinSection {
                 page: page()?,
@@ -1084,6 +1093,7 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::TurnIntoText => Mutation::TurnIntoText {
                 page: page()?,
@@ -1093,12 +1103,14 @@ impl BridgeMutation {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::PasteMarkdown => Mutation::PasteMarkdown {
                 page: page()?,
                 view: view()?,
                 at: units(self.at, "at")?,
                 text: text()?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::SetCodeLanguage => Mutation::SetCodeLanguage {
                 page: page()?,
@@ -1111,18 +1123,22 @@ impl BridgeMutation {
                 name: text()?,
                 media_type: self.media_type.clone().unwrap_or_default(),
                 attachment: id(&self.attachment, AttachmentId::parse, "attachment")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::AddWhiteboardBlock => Mutation::AddWhiteboardBlock {
                 page: page()?,
                 after: optional_id(&self.after, ViewId::parse, "after")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::AddCalculationBlock => Mutation::AddCalculationBlock {
                 page: page()?,
                 after: optional_id(&self.after, ViewId::parse, "after")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::AddChartBlock => Mutation::AddChartBlock {
                 page: page()?,
                 after: optional_id(&self.after, ViewId::parse, "after")?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::SetChart => Mutation::SetChart {
                 page: page()?,
@@ -1173,6 +1189,7 @@ impl BridgeMutation {
                 after: optional_id(&self.after, ViewId::parse, "after")?,
                 name: text()?,
                 layout: self.layout.to_core(),
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::DuplicateTable => Mutation::DuplicateTable {
                 page: page()?,
@@ -1180,10 +1197,12 @@ impl BridgeMutation {
                 table: block()?,
                 name: text()?,
                 tabs: tabs()?,
+                id: optional_id(&self.id, ViewId::parse, "id")?,
             },
             BridgeMutationKind::CreateTable => Mutation::CreateTable {
                 area: id(&self.area, AreaId::parse, "area")?,
                 name: text()?,
+                id: optional_id(&self.id, BlockId::parse, "id")?,
             },
             BridgeMutationKind::AddTableView => Mutation::AddTableView {
                 page: page()?,

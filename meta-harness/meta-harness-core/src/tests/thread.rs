@@ -706,6 +706,7 @@ async fn settings_and_branch_reach_t3_and_show_in_the_thread() {
             options: Vec::new(),
         })
     );
+    assert_eq!(thread.permissions(), Some(Permissions::FullAccess));
     let (_, mut events) = thread.subscribe();
     thread
         .set_permissions(Permissions::Supervised)
@@ -734,10 +735,7 @@ async fn settings_and_branch_reach_t3_and_show_in_the_thread() {
     }))]);
     until_sequence(&fake, &mut events, 3).await;
     assert_eq!(thread.model(), Some(model));
-    assert_eq!(
-        thread.record()["thread"]["runtimeMode"],
-        "approval-required"
-    );
+    assert_eq!(thread.permissions(), Some(Permissions::Supervised));
 
     thread.git().status().await.unwrap();
     assert_eq!(

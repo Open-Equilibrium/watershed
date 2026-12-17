@@ -60,13 +60,13 @@ class ComposerChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.model,
-      state.providers,
-      state.favorites,
-      state.permissions,
+      state.thread.model,
+      state.thread.providers,
+      state.thread.favorites,
+      state.thread.permissions,
     ]),
     builder: (context, _) {
-      final permissions = state.permissions.value;
+      final permissions = state.thread.permissions.value;
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -75,21 +75,24 @@ class ComposerChips extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _maxChipWidth),
               child: ModelMenu(
-                providers: state.providers.value,
-                favorites: state.favorites.value,
-                choice: state.model.value,
-                onChanged: (next) => unawaited(state.setModel(next)),
+                providers: state.thread.providers.value,
+                favorites: state.thread.favorites.value,
+                choice: state.thread.model.value,
+                onChanged: (next) => unawaited(state.thread.setModel(next)),
                 onFavorite: (model) => unawaited(state.toggleFavorite(model)),
                 permissions: permissions,
-                onPermissions: (next) => unawaited(state.setPermissions(next)),
+                onPermissions: (next) =>
+                    unawaited(state.thread.setPermissions(next)),
               ),
             ),
-            if (permissions != state.defaultPermissions)
+            if (permissions !=
+                state.defaultPermissionsFor(state.startRoot.value))
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: _maxChipWidth),
                 child: PermissionsMenu(
                   value: permissions,
-                  onChanged: (next) => unawaited(state.setPermissions(next)),
+                  onChanged: (next) =>
+                      unawaited(state.thread.setPermissions(next)),
                 ),
               ),
           ],
@@ -163,7 +166,11 @@ class ProjectMenu extends StatelessWidget {
     builder: (context, root, _) => InkWell(
       key: const Key('start project'),
       borderRadius: BorderRadius.circular(WsMetrics.radiusMd),
-      onTap: () => unawaited(pickProject(context, state)),
+      onTap: () => pickProject(
+        context,
+        state,
+        choose: (chosen) => state.chooseStartRoot(chosen.root),
+      ),
       child: _Chip(
         icon: root == null ? LucideIcons.folderOpen : LucideIcons.folder,
         label: root == null ? 'Choose project…' : projectName(root),
@@ -181,14 +188,14 @@ class WorkspaceMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.newWorktree,
-      state.base,
-      state.worktree,
+      state.thread.newWorktree,
+      state.thread.base,
+      state.thread.worktree,
     ]),
     builder: (context, _) {
-      final worktree = state.newWorktree.value;
-      final base = state.base.value;
-      final current = state.worktree.value == null
+      final worktree = state.thread.newWorktree.value;
+      final base = state.thread.base.value;
+      final current = state.thread.worktree.value == null
           ? 'Current checkout'
           : 'Current worktree';
       return Wrap(
@@ -197,7 +204,7 @@ class WorkspaceMenu extends StatelessWidget {
         children: [
           MenuButton<bool>(
             tooltip: 'Workspace',
-            onSelected: (next) => state.newWorktree.value = next,
+            onSelected: (next) => state.thread.newWorktree.value = next,
             entries: (choose) => [
               MenuRow(label: current, onTap: () => choose(false)),
               MenuRow(label: 'New worktree', onTap: () => choose(true)),
@@ -232,7 +239,7 @@ class _BasePickerState extends State<_BasePicker> {
     final state = widget.state;
     final BridgeRefs refs;
     try {
-      refs = await state.git.value.backend.refs('', limit: 200);
+      refs = await state.thread.git.value.backend.refs('', limit: 200);
     } on Object catch (error) {
       state.notify(NoticeLevel.error, 'Could not read the branches: $error');
       return;
@@ -244,7 +251,7 @@ class _BasePickerState extends State<_BasePicker> {
 
   @override
   Widget build(BuildContext context) => MenuButton<String>(
-    onSelected: (name) => widget.state.base.value = name,
+    onSelected: (name) => widget.state.thread.base.value = name,
     entries: (choose) => [
       for (final ref in _refs?.refs ?? const [])
         MenuRow(label: ref.shown, onTap: () => choose(ref.name)),

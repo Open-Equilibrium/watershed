@@ -118,17 +118,27 @@ bool _sameChip(BridgeReviewComment a, BridgeReviewComment b) =>
     a.startIndex == b.startIndex &&
     a.rangeLabel == b.rangeLabel;
 
-void fillComposer(SessionState state, ComposerFill fill) {
-  final saved = state.diff.comments.value;
+void fillComposer(
+  SessionState state,
+  ComposerFill fill, {
+  ThreadSession? into,
+}) {
+  final target = into ?? state.thread;
+  final saved = target.diff.comments.value;
   final added = fill.comments
       .where((chip) => !saved.any((kept) => _sameChip(kept, chip)))
       .toList();
-  state.diff.comments.value = [
+  target.diff.comments.value = [
     for (final kept in saved)
       fill.comments.where((chip) => _sameChip(kept, chip)).firstOrNull ?? kept,
     ...added,
   ];
-  if (fill.prompt.trim().isNotEmpty) state.draft.value = fill.prompt;
+  if (fill.prompt.trim().isEmpty) return;
+  if (into == null) {
+    state.composerDrafts.replace(fill.prompt);
+  } else {
+    state.composerDrafts.merge(draftOfThread(into.key), fill.prompt);
+  }
 }
 
 ComposerFill askPullRequest(
@@ -254,15 +264,18 @@ Future<void> fillOrCheckOut(
   String url,
   ComposerFill Function(bool inThisThread) build,
 ) async {
-  if (state.threadId.value != null) {
+  if (!state.thread.draft) {
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
   }
+  final backend = state.thread.git.value.backend;
+  state.newSession();
+  final draft = state.thread;
   try {
-    final checked = await state.git.value.backend.pullRequestWorktree(url);
-    await state.draftFor(checked);
-    fillComposer(state, build(false));
+    final checked = await backend.pullRequestWorktree(url);
+    state.draftFor(draft, checked);
+    fillComposer(state, build(false), into: draft);
   } on Object catch (error) {
     state.notify(
       NoticeLevel.error,
@@ -272,7 +285,7 @@ Future<void> fillOrCheckOut(
 }
 
 void askIn(SessionState state, ComposerFill fill) {
-  final inThread = state.threadId.value != null;
+  final inThread = !state.thread.draft;
   fillComposer(state, fill);
   state.notify(
     NoticeLevel.info,

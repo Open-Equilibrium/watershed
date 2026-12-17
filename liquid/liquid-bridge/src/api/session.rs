@@ -13,7 +13,7 @@ use meta_harness_core::{
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
-use crate::api::agents::permissions_of;
+use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
@@ -601,6 +601,7 @@ impl AgentProject {
     #[allow(clippy::too_many_arguments)]
     pub fn start(
         &self,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -620,6 +621,7 @@ impl AgentProject {
             },
             permissions: permissions_of(permissions),
             message_id: None,
+            thread: Some(thread),
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -628,6 +630,7 @@ impl AgentProject {
     #[allow(clippy::too_many_arguments)]
     pub fn start_built_in(
         &self,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -639,6 +642,7 @@ impl AgentProject {
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
+            thread,
             text,
             model,
             base,
@@ -654,6 +658,7 @@ impl AgentProject {
     pub(crate) fn start_built_in_in(
         &self,
         folder: &Path,
+        thread: String,
         text: String,
         model: BridgeModelChoice,
         base: Option<String>,
@@ -663,8 +668,9 @@ impl AgentProject {
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
     ) -> Result<AgentSession, String> {
-        let created_worktree = base.is_some();
-        let session = self.start(
+        threads::remember(folder, &thread, LIQUID_AI)?;
+        self.start(
+            thread.clone(),
             text,
             model,
             base,
@@ -673,12 +679,10 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
-        )?;
-        if let Err(error) = threads::remember(folder, &session.id(), LIQUID_AI) {
-            let _ = self.delete(session.id(), created_worktree);
-            return Err(error);
-        }
-        Ok(session)
+        )
+        .inspect_err(|_| {
+            let _ = threads::forget_thread(folder, &thread);
+        })
     }
 
     pub fn open(&self, id: String) -> Result<AgentSession, String> {
@@ -1086,9 +1090,9 @@ impl AgentSession {
         run(self.thread.revert(turn, restore_files))
     }
 
-    pub fn fork(&self, turn: i64) -> Result<String, String> {
+    pub fn fork(&self, turn: i64, thread: String) -> Result<(), String> {
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
-        run(self.thread.fork(turn))
+        run(self.thread.fork(turn, Some(thread))).map(drop)
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {
@@ -1138,6 +1142,10 @@ impl AgentSession {
 
     pub fn model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.thread.model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn permissions(&self) -> Result<Option<BridgePermissions>, String> {
+        Ok(run(self.thread.permissions())?.map(bridge_permissions))
     }
 
     pub fn set_model(&self, model: BridgeModelChoice) -> Result<(), String> {

@@ -70,18 +70,18 @@ class _ActionAreaState extends State<ActionArea> {
   @override
   void initState() {
     super.initState();
-    _questioning = _asksQuestions(widget.state.request.value);
-    widget.state.request.addListener(_changed);
+    _questioning = _asksQuestions(widget.state.thread.request.value);
+    widget.state.thread.request.addListener(_changed);
   }
 
   @override
   void dispose() {
-    widget.state.request.removeListener(_changed);
+    widget.state.thread.request.removeListener(_changed);
     super.dispose();
   }
 
   void _changed() {
-    final questioning = _asksQuestions(widget.state.request.value);
+    final questioning = _asksQuestions(widget.state.thread.request.value);
     if (_questioning && !questioning) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.composerFocus?.requestFocus();
@@ -100,9 +100,12 @@ class _ActionAreaState extends State<ActionArea> {
         _HostReconnecting(state: state),
         Flexible(
           child: ListenableBuilder(
-            listenable: Listenable.merge([state.request, state.handoff]),
+            listenable: Listenable.merge([
+              state.thread.request,
+              state.thread.handoff,
+            ]),
             builder: (context, _) {
-              final move = state.handoff.value;
+              final move = state.thread.handoff.value;
               if (move != null) {
                 return SizedBox(
                   height: actionAreaHeight,
@@ -110,7 +113,7 @@ class _ActionAreaState extends State<ActionArea> {
                     state: state,
                     handoff: move,
                     onRetry: () {
-                      final listed = state.handoffListing;
+                      final listed = state.thread.handoffListing;
                       if (listed != null) {
                         unawaited(
                           handoffSession(
@@ -126,7 +129,7 @@ class _ActionAreaState extends State<ActionArea> {
                   ),
                 );
               }
-              final request = state.request.value;
+              final request = state.thread.request.value;
               return request != null && request.approval == null
                   ? SizedBox(
                       height: actionAreaHeight,
@@ -197,12 +200,13 @@ class _HostReconnectingState extends State<_HostReconnecting> {
       ? ListenableBuilder(
           listenable: Listenable.merge([
             widget.state.sessionProblem,
-            widget.state.hostName,
+            widget.state.thread.hostName,
           ]),
           builder: (context, _) {
             final problem = widget.state.sessionProblem.value;
             if (problem == null) return const SizedBox.shrink();
-            final label = widget.state.hostName.value ?? 'The agent host';
+            final label =
+                widget.state.thread.hostName.value ?? 'The agent host';
             return Padding(
               padding: const EdgeInsets.only(bottom: WsMetrics.space3),
               child: WarningNotice('$label is reconnecting. $problem'),
@@ -245,7 +249,7 @@ class _ComposerState extends State<Composer> {
       widget.state.composerDrafts.attachments;
 
   List<BridgeRequest> get _waitingApprovals => [
-    for (final request in widget.state.requests.value)
+    for (final request in widget.state.thread.requests.value)
       if (request.approval != null) request,
   ];
 
@@ -262,7 +266,7 @@ class _ComposerState extends State<Composer> {
     widget.state.composerDrafts.addListener(_draftsChanged);
     widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
-    widget.state.runningInstances.addListener(_offer);
+    widget.state.thread.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
@@ -385,7 +389,7 @@ class _ComposerState extends State<Composer> {
     if (key == _draftKey) return;
     _draftKey = key;
     _lookups++;
-    _menu.hide();
+    if (_menu.isShowing) _menu.hide();
     setState(() {
       _choices = const [];
       _found = const [];
@@ -400,7 +404,7 @@ class _ComposerState extends State<Composer> {
     widget.state.composerDrafts.removeListener(_draftsChanged);
     widget.controller.removeListener(_offer);
     widget.chatSettings?.removeListener(_settingsChanged);
-    widget.state.runningInstances.removeListener(_offer);
+    widget.state.thread.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
@@ -411,7 +415,7 @@ class _ComposerState extends State<Composer> {
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
-    final latest = widget.state.queued.value.lastOrNull;
+    final latest = widget.state.thread.queued.value.lastOrNull;
     final selection = widget.controller.selection;
     final atStart =
         selection.isValid && selection.isCollapsed && selection.baseOffset == 0;
@@ -436,20 +440,23 @@ class _ComposerState extends State<Composer> {
     if (key != _foundFor) {
       _foundFor = key;
       _found = const [];
-      if (mention != null && state.session != null) {
+      if (mention != null && state.thread.session != null) {
         unawaited(_find(mention.trigger, mention.query));
       }
     }
-    final own = state.agents.ofThread(state.session?.id, state.sessionAddress);
-    final choices = value.text == _dismissedFor || state.session == null
+    final own = state.agents.ofThread(
+      state.thread.session?.id,
+      state.thread.address,
+    );
+    final choices = value.text == _dismissedFor || state.thread.session == null
         ? const <MentionChoice>[]
         : [
             ...mentionChoices(
               value,
-              state.runningInstances.value,
+              state.thread.runningInstances.value,
               agents: [
                 for (final hosted in state.agents.list.value)
-                  if (hosted.address == state.sessionAddress &&
+                  if (hosted.address == state.thread.address &&
                       hosted.agent.named &&
                       hosted != own)
                     (
@@ -479,7 +486,7 @@ class _ComposerState extends State<Composer> {
       found = trigger == '@'
           ? [
               for (final entry
-                  in await widget.state.git.value.backend.searchEntries(
+                  in await widget.state.thread.git.value.backend.searchEntries(
                     query,
                     8,
                   ))
@@ -505,7 +512,7 @@ class _ComposerState extends State<Composer> {
     String trigger,
     String query,
   ) async {
-    final catalog = await widget.state.providerCatalog();
+    final catalog = await widget.state.thread.providerCatalog();
     if (catalog == null) return const [];
     final wanted = query.toLowerCase();
     return trigger == r'$'
@@ -571,7 +578,9 @@ class _ComposerState extends State<Composer> {
       widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
       return;
     }
-    _send(steer: widget.state.status.value != RunStatus.idle && steerFirst);
+    _send(
+      steer: widget.state.thread.status.value != RunStatus.idle && steerFirst,
+    );
   }
 
   void _send({required bool steer}) {
@@ -579,7 +588,7 @@ class _ComposerState extends State<Composer> {
     if (!identical(widget.controller, drafts.composer)) return;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
-    final reviews = widget.state.diff.comments.value;
+    final reviews = widget.state.thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
     if ((typed.isEmpty &&
             files.isEmpty &&
@@ -590,21 +599,22 @@ class _ComposerState extends State<Composer> {
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = drafts.takeSent();
+    final taken = drafts.takeSent();
     final target = _editing;
-    final editing = widget.state.queued.value
+    final editing = widget.state.thread.queued.value
         .where((turn) => turn.number == target?.number)
         .firstOrNull;
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
-      unawaited(widget.state.editQueued(editing, text));
+      unawaited(widget.state.thread.editQueued(editing, text));
     } else {
       unawaited(
         _deliver(
+          widget.state.thread,
           text,
           steer: steer,
           decline: _waitingApprovals,
-          restore: restore,
+          taken: taken,
           from: from,
           attachments: files,
           reviewComments: reviews,
@@ -615,12 +625,12 @@ class _ComposerState extends State<Composer> {
   }
 
   void _keepReviews(
-    SessionState state,
+    ThreadSession thread,
     List<BridgeReviewComment> comments, {
     BridgeReviewComment? removing,
     List<BridgeReviewComment> sent = const [],
   }) {
-    state.diff.comments.value = [
+    thread.diff.comments.value = [
       for (final comment in comments)
         if (!identical(comment, removing) &&
             !sent.any((gone) => identical(gone, comment)))
@@ -629,39 +639,40 @@ class _ComposerState extends State<Composer> {
   }
 
   Future<void> _deliver(
+    ThreadSession owner,
     String text, {
     required bool steer,
     List<BridgeRequest> decline = const [],
-    required VoidCallback restore,
+    required ({DraftKey key, String text}) taken,
     required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
-    final origin = widget.state.session;
-    final thread = origin?.id;
+    final thread = owner.key.thread;
+    final typedIn = taken.key == draftOfThread(owner.key);
     widget.state.removeAnnotations(previewAnnotations);
-    final sent = await widget.state.send(
+    final sent = await owner.send(
       text,
       steer: steer,
       attachments: attachments,
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
       decline: decline,
-      origin: origin,
     );
     if (sent) from.forget(attachments);
     if (sent && reviewComments.isNotEmpty) {
-      _keepReviews(
-        widget.state,
-        widget.state.diff.comments.value,
-        sent: reviewComments,
-      );
+      _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     }
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (!sent) restore();
+    if (!sent) {
+      widget.state.composerDrafts.merge(
+        typedIn ? draftOfThread(owner.key) : taken.key,
+        taken.text,
+      );
+    }
   }
 
   void _sendInNewThread(SessionState state) {
@@ -669,37 +680,33 @@ class _ComposerState extends State<Composer> {
     if (!identical(widget.controller, drafts.composer)) return;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
-    final root = state.sessionRoot;
+    final root = state.thread.root;
     if ((typed.isEmpty && files.isEmpty) ||
         !_attachments.canSend ||
         _attachments.elsewhere(state.composerAddress) ||
-        state.session == null ||
+        state.thread.session == null ||
         root == null) {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
-    final restore = drafts.takeSent();
-    state.chooseStartRoot(
-      state.isNoProjectRoot(root) ? null : root,
-      address: state.sessionAddress,
-    );
+    final taken = drafts.takeSent();
+    state.newSession(start: (address: state.thread.address, root: root));
     unawaited(
-      state.newSession().then(
-        (_) => _deliver(
-          text,
-          steer: false,
-          restore: restore,
-          from: from,
-          attachments: files,
-        ),
+      _deliver(
+        state.thread,
+        text,
+        steer: false,
+        taken: taken,
+        from: from,
+        attachments: files,
       ),
     );
   }
 
   void _sendQueuedNow(SessionState state) {
-    final first = state.queued.value.firstOrNull;
-    if (first != null) unawaited(state.sendQueuedNow(first));
+    final first = state.thread.queued.value.firstOrNull;
+    if (first != null) unawaited(state.thread.sendQueuedNow(first));
   }
 
   void _edit(BridgeTurn turn) {
@@ -744,13 +751,15 @@ class _ComposerState extends State<Composer> {
           ),
           child: ListenableBuilder(
             listenable: Listenable.merge([
-              state.status,
-              state.items,
-              state.queued,
-              state.request,
+              state.thread.status,
+              state.thread.items,
+              state.thread.queued,
+              state.thread.request,
               state.agents.open,
+              state.open,
               state.annotations,
-              state.startingThread,
+              state.thread.starting,
+              state.thread.openFailed,
               controller,
               _attachments,
             ]),
@@ -774,13 +783,14 @@ class _ComposerState extends State<Composer> {
                   ],
                 );
               }
-              final busy = state.status.value != RunStatus.idle;
+              final busy = state.thread.status.value != RunStatus.idle;
               final attaching =
-                  state.startingThread.value && state.session == null;
+                  state.thread.session == null &&
+                  (state.thread.starting.value || !state.thread.draft);
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||
-                      state.diff.comments.value.isNotEmpty ||
+                      state.thread.diff.comments.value.isNotEmpty ||
                       state.annotations.value.isNotEmpty) &&
                   _attachments.canSend &&
                   !attaching;
@@ -788,11 +798,15 @@ class _ComposerState extends State<Composer> {
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
                   ? 'Retry or remove the failed uploads to send'
-                  : attaching
+                  : state.thread.starting.value
                   ? 'Sending when ready'
+                  : state.thread.openFailed.value
+                  ? openFailure
+                  : attaching
+                  ? 'Loading the thread…'
                   : 'Type a message first';
-              final approving = state.request.value?.approval != null;
-              final queued = state.queued.value;
+              final approving = state.thread.request.value?.approval != null;
+              final queued = state.thread.queued.value;
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
                   .firstOrNull;
@@ -824,7 +838,7 @@ class _ComposerState extends State<Composer> {
                               child: Column(
                                 children: [
                                   ValueListenableBuilder(
-                                    valueListenable: state.diff.comments,
+                                    valueListenable: state.thread.diff.comments,
                                     builder: (context, comments, _) =>
                                         comments.isEmpty
                                         ? const SizedBox.shrink()
@@ -840,7 +854,7 @@ class _ComposerState extends State<Composer> {
                                               maxWidth: double.infinity,
                                               onRemove: (comment) =>
                                                   _keepReviews(
-                                                    state,
+                                                    state.thread,
                                                     comments,
                                                     removing: comment,
                                                   ),
@@ -883,7 +897,7 @@ class _ComposerState extends State<Composer> {
                               Command.steerQueued: () => _sendQueuedNow(state),
                               Command.sendInNewThread: () =>
                                   _sendInNewThread(state),
-                              if (busy) Command.stop: state.stop,
+                              if (busy) Command.stop: state.thread.stop,
                             }),
                             child: Focus(
                               canRequestFocus: false,
@@ -972,7 +986,7 @@ class _ComposerState extends State<Composer> {
                           child: SecondaryButton(
                             label: 'Stop generation',
                             shortcut: keys.label(Command.stop),
-                            onPressed: state.stop,
+                            onPressed: state.thread.stop,
                           ),
                         )
                       else ...[
@@ -1015,8 +1029,8 @@ class _ComposerState extends State<Composer> {
       children: [
         Flexible(child: card),
         ListenableBuilder(
-          listenable: state.items,
-          builder: (context, _) => state.items.value.isEmpty
+          listenable: state.thread.items,
+          builder: (context, _) => state.thread.items.value.isEmpty
               ? Padding(
                   padding: const EdgeInsets.only(top: WsMetrics.space2),
                   child: StartStrip(state: state),
@@ -1087,7 +1101,7 @@ class _Queue extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ValueListenableBuilder(
-                        valueListenable: state.savingQueued,
+                        valueListenable: state.thread.savingQueued,
                         builder: (context, saving, _) => Text(
                           saving.contains(turn.number)
                               ? 'Saving'
@@ -1114,7 +1128,8 @@ class _Queue extends StatelessWidget {
                   GhostButton(
                     label: 'Send now',
                     icon: LucideIcons.arrowUp,
-                    onPressed: () => unawaited(state.sendQueuedNow(turn)),
+                    onPressed: () =>
+                        unawaited(state.thread.sendQueuedNow(turn)),
                   ),
                   _QueueIcon(
                     icon: LucideIcons.pencil,
@@ -1124,7 +1139,7 @@ class _Queue extends StatelessWidget {
                   _QueueIcon(
                     icon: LucideIcons.x,
                     message: 'Remove from queue',
-                    onTap: () => unawaited(state.cancelQueued(turn)),
+                    onTap: () => unawaited(state.thread.cancelQueued(turn)),
                   ),
                 ],
               ],

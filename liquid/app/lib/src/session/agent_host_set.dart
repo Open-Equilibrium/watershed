@@ -14,6 +14,7 @@ class AgentHostSet {
   final _announcements = <String?, StreamSubscription<BridgeEvent>>{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
+  final _environments = <String?, String>{};
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -26,6 +27,8 @@ class AgentHostSet {
   List<String?> get addresses =>
       {..._hosts.keys, ...problems.value.keys}.toList();
 
+  String? environmentOf(String? address) => _environments[address];
+
   String? machineOf(String? address) => _machines[address];
 
   bool hasName(String? address) => _names.containsKey(address);
@@ -35,11 +38,15 @@ class AgentHostSet {
   String nameOf(String? address) =>
       address == null ? thisMacName : _names[address] ?? address;
 
-  Iterable<MapEntry<String?, String>> get names => _names.entries;
-
-  void put(String? address, HostBackend host, String? machine) {
+  void put(
+    String? address,
+    HostBackend host,
+    String? machine,
+    String environment,
+  ) {
     _drop(address);
     _hosts[address] = host;
+    _environments[address] = environment;
     _announcements[address] = host.agentAnnouncements().listen(
       (_) => _announced(),
     );
@@ -60,6 +67,7 @@ class AgentHostSet {
 
   void _drop(String? address) {
     _announcements.remove(address)?.cancel();
+    _environments.remove(address);
     _hosts.remove(address)?.close();
   }
 

@@ -16,6 +16,7 @@ import '../workspace/markdown_view.dart';
 import 'issue_reactions.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
+final _draftsChanged = ValueNotifier<int>(0);
 
 const _audiences = [
   ('internal', 'Internal note'),
@@ -84,7 +85,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   BridgeIssueRef get _reference => _detail.summary.reference;
 
-  GitBackend get _git => widget.state.git.value.backend;
+  GitBackend get _git => widget.state.thread.git.value.backend;
 
   @override
   void initState() {
@@ -94,6 +95,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _comment
       ..text = _drafts[_draftKey]?.body ?? ''
       ..addListener(_keepDraft);
+    _draftsChanged.addListener(_showDraft);
   }
 
   void _keepDraft() {
@@ -102,6 +104,20 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     } else {
       _drafts[_draftKey] = (body: _comment.text, audience: _audience);
     }
+  }
+
+  void _showDraft() {
+    final draft = _drafts[_draftKey]?.body;
+    if (draft != null && draft != _comment.text) _comment.text = draft;
+  }
+
+  void _restoreDraft(String issue, String body) {
+    final typed = _drafts[issue]?.body ?? '';
+    _drafts[issue] = (
+      body: [body, if (typed.isNotEmpty) typed].join('\n\n'),
+      audience: _drafts[issue]?.audience ?? 'internal',
+    );
+    _draftsChanged.value++;
   }
 
   Future<bool> _react(String? subject, String content, bool reacted) async {
@@ -148,6 +164,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   @override
   void dispose() {
+    _draftsChanged.removeListener(_showDraft);
     _comment.dispose();
     _title.dispose();
     _body.dispose();
@@ -196,22 +213,18 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     final body = _comment.text;
     if (body.trim().isEmpty) return;
     final audience = _detail.commentAudiences ? _audience : null;
+    final issue = _draftKey;
     _comment.clear();
     await _run(() async {
       try {
         await _git.commentOnIssue(_reference, body, audience: audience);
-        if (_drafts[_draftKey]?.body.isEmpty ?? false) {
-          _drafts.remove(_draftKey);
-        }
+        if (_drafts[issue]?.body.isEmpty ?? false) _drafts.remove(issue);
         if (mounted && _comment.text.isEmpty) {
           setState(() => _audience = 'internal');
         }
       } on Object catch (error) {
+        _restoreDraft(issue, body);
         if (!mounted) throw Exception('$error Your comment was: $body');
-        _comment.text = [
-          body,
-          if (_comment.text.isNotEmpty) _comment.text,
-        ].join('\n\n');
         rethrow;
       }
     }, 'The comment could not be posted');

@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -64,8 +63,7 @@ class CitationText extends TextEditingController {
             child: CitationChip(
               cite.citation,
               onOpen: () => onOpen(cite.citation),
-              onEdit: (context) =>
-                  unawaited(_editComment(context, cite.citation)),
+              onEdit: (context) => _editComment(context, cite.citation),
               onBack: (context) => _placeCaret(
                 this,
                 context.findAncestorStateOfType<EditableTextState>(),
@@ -229,26 +227,22 @@ bool replaceDraft(TextEditingController controller, TextEditingValue value) {
   return true;
 }
 
-Future<void> _editComment(
-  BuildContext context,
-  AssistantCitation citation,
-) async {
+void _editComment(BuildContext context, AssistantCitation citation) {
   final field = context.findAncestorStateOfType<EditableTextState>();
-  final comment = await askCitationComment(context, citation.comment);
-  if (field == null || !field.mounted) return;
-  final controller = field.widget.controller;
-  final link = assistantCitationLink(citation);
-  final cited = assistantCitationsIn(controller.text)
-      .where((cite) => assistantCitationLink(cite.citation) == link)
-      .firstOrNull;
-  if (cited == null) return;
-  var caret = cited.end;
-  if (comment != null) {
+  if (field == null) return;
+  askCitationComment(context, citation.comment, (comment) {
+    if (!field.mounted) return;
+    final controller = field.widget.controller;
+    final link = assistantCitationLink(citation);
+    final cited = assistantCitationsIn(controller.text)
+        .where((cite) => assistantCitationLink(cite.citation) == link)
+        .firstOrNull;
+    if (cited == null) return;
     final next = comment.trim();
     final edited = assistantCitationLink(
       citation.withComment(next.isEmpty ? null : next),
     );
-    caret = cited.start + edited.length;
+    final caret = cited.start + edited.length;
     replaceDraft(
       controller,
       TextEditingValue(
@@ -256,8 +250,8 @@ Future<void> _editComment(
         selection: TextSelection.collapsed(offset: caret),
       ),
     );
-  }
-  _placeCaret(controller, field, caret);
+    _placeCaret(controller, field, caret);
+  });
 }
 
 void _placeCaret(

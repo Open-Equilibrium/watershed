@@ -16,6 +16,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/media_block.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -233,7 +234,7 @@ class PageKit {
     fake = FakeWorkspace()..device.addAll(device);
     before?.call();
     workspace = WorkspaceState(fake);
-    await workspace.start(show: session == null);
+    workspace.open.value = await workspace.start(show: session == null);
     if (session == null) {
       page = workspace.open.value!.page;
       await _add(parts);
@@ -262,6 +263,38 @@ class PageKit {
       await tester.pump();
     }
     addTearDown(workspace.dispose);
+  }
+
+  Future<void> expectCaretInViewAtBothEnds(
+    WidgetTester tester,
+    Finder block,
+    BridgeBlockKind kind,
+  ) async {
+    final views = workspace.currentPage.value!;
+    final view = views.at(0)!.id;
+    for (final offset in [caretEnd, 0]) {
+      views.moveCaret(Caret(view, offset, kind: kind));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: block,
+        matching: find.byType(EditableText),
+      );
+      final editable = tester.state<EditableTextState>(field).renderEditable;
+      final at = tester
+          .widget<EditableText>(field)
+          .controller
+          .selection
+          .extentOffset;
+      final local = editable.getLocalRectForCaret(TextPosition(offset: at));
+      final top = editable.localToGlobal(local.topLeft).dy;
+      final bottom = editable.localToGlobal(local.bottomRight).dy;
+      final bounds = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is CustomScrollView && widget.controller != null,
+        ),
+      );
+      expect(top >= bounds.top && bottom <= bounds.bottom, isTrue);
+    }
   }
 
   Future<void> _add(List<Part> parts) async {

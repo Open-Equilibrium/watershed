@@ -76,8 +76,16 @@ impl AgentHost {
         model: BridgeModelChoice,
         permissions: BridgePermissions,
         request: String,
+        thread: Option<String>,
     ) -> Result<BridgeAgent, String> {
-        self.agent_start_in(&threads::folder()?, root, model, permissions, request)
+        self.agent_start_in(
+            &threads::folder()?,
+            root,
+            model,
+            permissions,
+            request,
+            thread,
+        )
     }
 
     pub(crate) fn agent_start_in(
@@ -87,6 +95,7 @@ impl AgentHost {
         model: BridgeModelChoice,
         permissions: BridgePermissions,
         request: String,
+        thread: Option<String>,
     ) -> Result<BridgeAgent, String> {
         let created = run(self.host.agent_create(NewAgent {
             name: None,
@@ -95,6 +104,7 @@ impl AgentHost {
             permissions: permissions_of(permissions),
             instructions: String::new(),
             request: Some(request),
+            thread,
         }))?;
         if let Err(error) = threads::remember(folder, &created.thread, &created.id) {
             let _ = run(self.host.agent_remove(&created.name));
@@ -196,12 +206,7 @@ fn agent(agent: Agent) -> BridgeAgent {
         icon: agent.icon,
         named: agent.named,
         model: convert::model_choice(&agent.model),
-        permissions: match agent.permissions {
-            Permissions::Supervised => BridgePermissions::Supervised,
-            Permissions::AutoAcceptEdits => BridgePermissions::AutoAcceptEdits,
-            Permissions::Auto => BridgePermissions::Auto,
-            Permissions::FullAccess => BridgePermissions::FullAccess,
-        },
+        permissions: bridge_permissions(agent.permissions),
         memory: agent.memory.display().to_string(),
         next_run_ms: agent.next_run_ms.and_then(|at| i64::try_from(at).ok()),
         id: agent.id,
@@ -245,6 +250,15 @@ fn mention(mention: Mention) -> BridgeMention {
         created_ms: i64::try_from(mention.created_ms).unwrap_or(i64::MAX),
         answered: mention.answered,
         answer: visible(&mention.answer),
+    }
+}
+
+pub(crate) fn bridge_permissions(permissions: Permissions) -> BridgePermissions {
+    match permissions {
+        Permissions::Supervised => BridgePermissions::Supervised,
+        Permissions::AutoAcceptEdits => BridgePermissions::AutoAcceptEdits,
+        Permissions::Auto => BridgePermissions::Auto,
+        Permissions::FullAccess => BridgePermissions::FullAccess,
     }
 }
 

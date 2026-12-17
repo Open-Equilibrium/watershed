@@ -88,7 +88,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         }
         AgentsCall::Create(new) => {
             configured(shared, &new.model).await?;
-            let thread = crate::t3::fresh_id("thread");
+            let thread =
+                crate::host::pick_thread_id(&shared.host.client, new.thread.as_deref()).await?;
             let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             if let Err(error) = current(shared, &agent).await {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
@@ -349,6 +350,7 @@ pub(super) async fn adopt(
             permissions,
             instructions: String::new(),
             request: None,
+            thread: None,
         },
         thread.id(),
     )?;
@@ -677,6 +679,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     workspace: Workspace::Checkout,
                     permissions: agent.permissions,
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
+                    thread: None,
                     outgoing: Default::default(),
                 },
                 agent.title.clone(),

@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
@@ -24,7 +25,18 @@ import 'page_views.dart';
 
 const window = 500;
 
-typedef HistoryShown = ({String? block, String name, Object? request});
+typedef Reveal = ({String page, String block, bool caret});
+
+typedef NoticeSink = void Function(
+  NoticeLevel level,
+  String text, {
+  VoidCallback? undo,
+  VoidCallback? open,
+});
+
+typedef HistoryShown = ({String? block, String name});
+
+String newId() => randomHex(16);
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -33,6 +45,7 @@ BridgeMutation mutation(
   String? parent,
   String? block,
   String? view,
+  String? id,
   String? after,
   bool last = false,
   String? text,
@@ -84,6 +97,7 @@ BridgeMutation mutation(
   parent: parent,
   block: block,
   view: view,
+  id: id,
   after: after,
   last: last,
   text: text,
@@ -176,16 +190,17 @@ class EditChain {
 
 @immutable
 class OpenPage {
-  const OpenPage(this.area, this.page, {this.fresh = false, this.request})
+  const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
+      rowReveal = null,
       source = null,
       inside = '',
       app = null,
       title = '',
       review = false;
 
-  const OpenPage.table(String this.table, {this.row, this.request})
+  const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
       page = '',
       fresh = false,
@@ -200,7 +215,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
-      request = null,
+      rowReveal = null,
       app = null,
       title = '',
       review = false;
@@ -210,7 +225,7 @@ class OpenPage {
       fresh = false,
       table = null,
       row = null,
-      request = null,
+      rowReveal = null,
       source = null,
       inside = '';
 
@@ -225,7 +240,7 @@ class OpenPage {
 
   final String? row;
 
-  final Object? request;
+  final int? rowReveal;
 
   final String? source;
 
@@ -268,22 +283,6 @@ abstract final class SourcePlatform {
     }
   };
 }
-
-class NavigationRequest {
-  NavigationRequest._(this._state, this._inputs);
-
-  final WorkspaceState _state;
-  final int _inputs;
-
-  bool get current =>
-      identical(this, _state._navigation) && _inputs == _state._inputs;
-}
-
-bool requestIsCurrent(Object? request) =>
-    request is NavigationRequest && request.current;
-
-bool requestApplies(Object? request) =>
-    request == null || requestIsCurrent(request);
 
 class _Reread {
   _Reread(this._read);
@@ -370,7 +369,7 @@ class WorkspaceState {
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  final pageHistory = ValueNotifier<({String page, Object? request})?>(null);
+  final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
@@ -410,6 +409,12 @@ class WorkspaceState {
     if (reverted.purged) {
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.conflict && explain) {
+      reportConflict(reverted);
+    }
+    return reverted;
+  }
+
+  void reportConflict(BridgeReverted reverted) =>
       report(switch (reverted.laterTitle) {
         final title? =>
           'It cannot be reverted cleanly: “$title” changed it later. '
@@ -418,9 +423,6 @@ class WorkspaceState {
           'It cannot be reverted cleanly: a later change touched the same '
               'thing. History can restore a version of the Page.',
       });
-    }
-    return reverted;
-  }
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
@@ -484,16 +486,14 @@ class WorkspaceState {
 
   final currentPage = ValueNotifier<PageViews?>(null);
 
-  NavigationRequest? _navigation;
+  final reveal = ValueNotifier<Reveal?>(null);
 
-  var _inputs = 0;
+  final pendingPlacementsDropped = ValueNotifier<int>(0);
 
-  void personInput() => _inputs++;
-
-  NavigationRequest beginNavigation() =>
-      _navigation = NavigationRequest._(this, _inputs);
-
-  bool navigationIsCurrent(Object request) => requestIsCurrent(request);
+  void dropPendingPlacements() {
+    currentPage.value?.clearPending();
+    pendingPlacementsDropped.value++;
+  }
 
   final recent = ValueNotifier<List<String>>(const []);
 
@@ -507,7 +507,6 @@ class WorkspaceState {
       recent.value = const [];
     }
     open.addListener(_opened);
-    _opened();
   }
 
   void _opened() {
@@ -530,15 +529,12 @@ class WorkspaceState {
     );
   }
 
-  void Function(NoticeLevel level, String text, {VoidCallback? undo})? _sink;
+  NoticeSink? _sink;
   final _queued = <(NoticeLevel, String)>[];
 
-  void Function(NoticeLevel level, String text, {VoidCallback? undo})?
-  get notify => _sink;
+  NoticeSink? get notify => _sink;
 
-  set notify(
-    void Function(NoticeLevel level, String text, {VoidCallback? undo})? sink,
-  ) {
+  set notify(NoticeSink? sink) {
     _sink = sink;
     if (sink == null) return;
     for (final (level, text) in _queued) {
@@ -583,8 +579,11 @@ class WorkspaceState {
       final source = await track(
         workspace.addSource(area: area, parent: parent, path: path),
       );
-      if (_disposed) return;
-      open.value = OpenPage.source(area, source);
+      _notify(
+        NoticeLevel.info,
+        'Added “${path.split(Platform.pathSeparator).last}”.',
+        open: () => open.value = OpenPage.source(area, source),
+      );
     } on Object catch (error) {
       report('Liquid did not add this Source: $error');
     }
@@ -610,12 +609,14 @@ class WorkspaceState {
       final page = await track(
         workspace.importMarkdown(area: area, paths: paths),
       );
-      if (_disposed) return;
-      open.value = OpenPage(area, page);
       final name = paths.length == 1
           ? '“${paths.single.split(Platform.pathSeparator).last}”'
           : '${paths.length} items';
-      _notify(NoticeLevel.info, 'Imported $name.');
+      _notify(
+        NoticeLevel.info,
+        'Imported $name.',
+        open: () => open.value = OpenPage(area, page),
+      );
     } on Object catch (error) {
       report('Liquid did not import this Markdown: $error');
     }
@@ -639,9 +640,9 @@ class WorkspaceState {
   }
 
   Future<void> removeSource(String source) async {
+    if (open.value?.source == source) open.value = null;
     try {
       await workspace.removeSource(sourceId: source);
-      if (open.value?.source == source) open.value = null;
     } on Object catch (error) {
       report('Liquid did not remove this Source: $error');
     }
@@ -687,16 +688,16 @@ class WorkspaceState {
         ? visible[above - 1]
         : visible.where((known) => !branch.contains(known.id)).firstOrNull;
     final opened = open.value;
+    if (opened != null && opened.area == area && branch.contains(opened.page)) {
+      open.value = next == null ? null : OpenPage(area, next.id);
+    }
+    final title = tree[at].title;
     try {
       await apply(mutation(BridgeMutationKind.deletePage, page: page));
     } on Object catch (error) {
       report('Liquid did not delete this Page: $error');
       return;
     }
-    if (opened != null && opened.area == area && branch.contains(opened.page)) {
-      open.value = next == null ? null : OpenPage(area, next.id);
-    }
-    final title = tree[at].title;
     _notify(
       NoticeLevel.info,
       'Deleted the Page “${title.isEmpty ? 'Untitled' : title}”',
@@ -721,14 +722,19 @@ class WorkspaceState {
     }
   }
 
-  void _notify(NoticeLevel level, String text, {VoidCallback? undo}) {
+  void _notify(
+    NoticeLevel level,
+    String text, {
+    VoidCallback? undo,
+    VoidCallback? open,
+  }) {
     if (_disposed) return;
     final sink = _sink;
     if (sink == null) {
       _queued.add((level, text));
       return;
     }
-    sink(level, text, undo: undo);
+    sink(level, text, undo: undo, open: open);
   }
 
   void report(String problem) => _notify(NoticeLevel.error, problem);
@@ -801,7 +807,7 @@ class WorkspaceState {
     }
   }
 
-  Future<void> start({bool show = true}) async {
+  Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
     await agentWork.start();
@@ -835,32 +841,52 @@ class WorkspaceState {
       final private = await apply(
         mutation(BridgeMutationKind.createArea, text: 'Private'),
       );
-      await newPage(private.area!, show: show);
-      return;
+      final id = newId();
+      await apply(
+        mutation(
+          BridgeMutationKind.createPage,
+          area: private.area!,
+          text: '',
+          id: id,
+        ),
+      );
+      return show ? OpenPage(private.area!, id, fresh: true) : null;
     }
-    if (!show) return;
+    if (!show) return null;
     final area = first.areas.first.id;
     final pages = await workspace.query(
       query: query(BridgeQueryKind.pages, area: area),
     );
-    if (pages.pages.firstOrNull case final page?) {
-      open.value ??= OpenPage(area, page.id);
-    }
+    return switch (pages.pages.firstOrNull) {
+      final page? => OpenPage(area, page.id),
+      null => null,
+    };
   }
 
   Future<void> newPage(String area, {String? parent, bool show = true}) async {
-    final request = beginNavigation();
-    final created = await apply(
+    final id = newId();
+    final made = _created(
+      id,
       mutation(
         BridgeMutationKind.createPage,
         area: area,
         parent: parent,
         text: '',
+        id: id,
       ),
     );
-    if (show) {
-      open.value = OpenPage(area, created.page!, fresh: true, request: request);
-    }
+    if (show) open.value = OpenPage(area, id, fresh: true);
+    await made;
+  }
+
+  Future<BridgeApplied> _created(
+    String id,
+    BridgeMutation change, {
+    bool Function(Object error)? shouldReport,
+  }) {
+    final made = apply(change, shouldReport: shouldReport);
+    trackPage(id, made.then<void>((_) {}));
+    return made;
   }
 
   List<(String, BridgePage)> get templates => [
@@ -875,11 +901,20 @@ class WorkspaceState {
   Future<void> duplicatePage(String page, {bool template = false}) async {
     final area = areaOfPage(page);
     if (area == null) return;
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(
+        BridgeMutationKind.duplicatePage,
+        page: page,
+        on: template,
+        id: id,
+      ),
+      shouldReport: (_) => false,
+    );
+    open.value = OpenPage(area, id);
     try {
-      final made = await apply(
-        mutation(BridgeMutationKind.duplicatePage, page: page, on: template),
-      );
-      open.value = OpenPage(area, made.page!);
+      await made;
     } on Object catch (error) {
       report(
         template
@@ -894,38 +929,52 @@ class WorkspaceState {
     String template, {
     String? parent,
   }) async {
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(
+        BridgeMutationKind.createPageFrom,
+        area: area,
+        parent: parent,
+        template: template,
+        id: id,
+      ),
+      shouldReport: (_) => false,
+    );
+    open.value = OpenPage(area, id);
     try {
-      final made = await apply(
-        mutation(
-          BridgeMutationKind.createPageFrom,
-          area: area,
-          parent: parent,
-          template: template,
-        ),
-      );
-      open.value = OpenPage(area, made.page!);
+      await made;
     } on Object catch (error) {
       report('Liquid did not make a Page from this template: $error');
     }
   }
 
   Future<void> newTable(String area) async {
-    final created = await apply(
-      mutation(BridgeMutationKind.createTable, area: area, text: ''),
+    final id = newId();
+    final made = _created(
+      id,
+      mutation(BridgeMutationKind.createTable, area: area, text: '', id: id),
     );
-    openTable(created.block!);
+    openTable(id);
+    await made;
   }
 
   OpenPage? _back;
 
-  void openTable(String table, {String? row, Object? request}) {
+  int _rowReveals = 0;
+
+  void openTable(String table, {String? row}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(table, row: row, request: request);
+    open.value = OpenPage.table(
+      table,
+      row: row,
+      rowReveal: row == null ? null : ++_rowReveals,
+    );
   }
 
   Future<void> deleteTable(String table) async {
-    await apply(mutation(BridgeMutationKind.deleteTable, block: table));
     if (open.value?.table == table) open.value = _back;
+    await apply(mutation(BridgeMutationKind.deleteTable, block: table));
   }
 
   Future<void> _readNamed() async {
@@ -938,8 +987,9 @@ class WorkspaceState {
   Future<void> renameWorkspace(String name) =>
       apply(mutation(BridgeMutationKind.renameWorkspace, text: name));
 
-  Future<String> createArea(String name) async =>
-      (await apply(mutation(BridgeMutationKind.createArea, text: name))).area!;
+  Future<String> createArea(String name, {String? id}) async =>
+      (await apply(mutation(BridgeMutationKind.createArea, text: name, id: id)))
+          .area!;
 
   Future<void> renameArea(String area, String name) =>
       apply(mutation(BridgeMutationKind.renameArea, area: area, text: name));
@@ -1227,6 +1277,7 @@ class WorkspaceState {
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     areas.dispose();
+    pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();
     roles.dispose();

@@ -29,7 +29,7 @@ class _BranchRowState extends State<BranchRow> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: widget.state.git,
+    valueListenable: widget.state.thread.git,
     builder: (context, git, _) => ListenableBuilder(
       listenable: Listenable.merge([git.status, git.problem]),
       builder: (context, _) {
@@ -158,7 +158,7 @@ final class _Checkout extends _Pick {
 }
 
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
-  final status = state.git.value.status.value;
+  final status = state.thread.git.value.status.value;
   if (status == null) return;
   final picked = await showDialog<_Pick>(
     context: context,
@@ -189,7 +189,7 @@ Future<void> _switchTo(
 ) async {
   try {
     if (ref.worktree case final worktree?) {
-      await state.setBranch(ref.name, worktree: worktree);
+      await state.thread.setBranch(ref.name, worktree: worktree);
       return;
     }
     final branch = ref.remote == null
@@ -199,7 +199,7 @@ Future<void> _switchTo(
       return;
     }
     if (refusedWhileRunning(state)) return;
-    await state.git.value.backend.switchTo(branch);
+    await state.thread.git.value.backend.switchTo(branch);
   } on Object catch (error) {
     state.notify(NoticeLevel.error, 'Failed to switch ref. $error');
   }
@@ -215,7 +215,7 @@ Future<void> _create(
       return;
     }
     if (refusedWhileRunning(state)) return;
-    await state.git.value.backend.createBranch(name);
+    await state.thread.git.value.backend.createBranch(name);
   } on Object catch (error) {
     state.notify(NoticeLevel.error, 'Failed to create and switch ref. $error');
   }
@@ -226,7 +226,7 @@ Future<bool> _carryChanges(
   SessionState state,
   String branch,
 ) async {
-  if (state.git.value.status.value?.changes.isEmpty ?? true) return true;
+  if (state.thread.git.value.status.value?.changes.isEmpty ?? true) return true;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
@@ -284,7 +284,7 @@ class _BranchPickerState extends State<_BranchPicker> {
     final attempt = ++_attempt;
     final query = _query.text.trim();
     try {
-      final refs = await widget.state.git.value.backend.refs(query);
+      final refs = await widget.state.thread.git.value.backend.refs(query);
       if (mounted && attempt == _attempt) {
         setState(() {
           _refs = refs;
@@ -310,7 +310,7 @@ class _BranchPickerState extends State<_BranchPicker> {
   }
 
   void _submit() {
-    if (widget.state.status.value != RunStatus.idle) return;
+    if (widget.state.thread.status.value != RunStatus.idle) return;
     final checkout = pullRequestReference(_query.text);
     final first = _current?.refs.firstOrNull;
     final create = _newName();
@@ -349,7 +349,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 420),
                     child: ValueListenableBuilder<RunStatus>(
-                      valueListenable: widget.state.status,
+                      valueListenable: widget.state.thread.status,
                       builder: (context, status, _) {
                         final running = status != RunStatus.idle;
                         return ListView(

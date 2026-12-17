@@ -208,3 +208,51 @@ async fn an_idle_preview_relay_ends_its_tunnel_and_an_active_one_stays_open() {
         .expect("the tunnel ends");
     drop(preview);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        while let Some(Ok(Message::Text(text))) = socket.next().await {
+            let api::Request::Call { id, call } = serde_json::from_str(&text).unwrap() else {
+                continue;
+            };
+            let ok = match *call {
+                api::Call::Project {
+                    call: api::ProjectCall::Start(_),
+                    ..
+                } => json!("thread-ffffffffffffffffffffffff"),
+                _ => json!([]),
+            };
+            let reply = json!({"id": id, "ok": ok}).to_string();
+            socket.send(Message::Text(reply.into())).await.unwrap();
+        }
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let project = host.project(Path::new("/work/app")).await.unwrap();
+    let start = crate::StartThread {
+        text: "hello".to_owned(),
+        model: crate::ModelChoice {
+            instance: "scripted".to_owned(),
+            model: "scripted".to_owned(),
+            options: Vec::new(),
+        },
+        workspace: crate::Workspace::Checkout,
+        permissions: crate::Permissions::FullAccess,
+        message_id: None,
+        thread: Some("thread-0123456789abcdef01234567".to_owned()),
+        outgoing: Default::default(),
+    };
+    let error = project
+        .start(start)
+        .await
+        .err()
+        .expect("the start is refused");
+    assert_eq!(
+        error,
+        "The host started the thread as thread-ffffffffffffffffffffffff, not as thread-0123456789abcdef01234567; update Meta-Harness on that host."
+    );
+}

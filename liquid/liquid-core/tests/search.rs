@@ -16,6 +16,7 @@ impl Home {
         let Created::Area(area) = created(
             &mut workspace,
             Mutation::CreateArea {
+                id: None,
                 name: "Private".into(),
             },
         ) else {
@@ -28,6 +29,7 @@ impl Home {
         let Created::Page(page) = created(
             &mut self.workspace,
             Mutation::CreatePage {
+                id: None,
                 area: self.area.clone(),
                 parent: None,
                 title: title.into(),
@@ -42,6 +44,7 @@ impl Home {
         let Created::Block { block, view } = created(
             &mut self.workspace,
             Mutation::AddSection {
+                id: None,
                 page: page.clone(),
                 after: None,
                 text: text.into(),
@@ -74,6 +77,7 @@ fn text_moved_into_a_new_section_when_a_paragraph_turns_into_code_is_found() {
     let trip = home.page("Trip");
     let (_, view) = home.text(&trip, "Intro\nTurn me\nTrailing moved words");
     home.edit(Mutation::TurnIntoCode {
+        id: None,
         page: trip,
         view,
         at: 6,

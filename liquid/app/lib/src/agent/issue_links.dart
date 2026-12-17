@@ -32,7 +32,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
   SessionState get _state => widget.state;
   BridgeIssueSummary get _issue => widget.detail.summary;
 
-  Future<List<BridgeIssueThread>?> _read() => _state.git.value.backend
+  Future<List<BridgeIssueThread>?> _read() => _state.thread.git.value.backend
       .issueThreads(_issue.reference)
       .then<List<BridgeIssueThread>?>(
         (threads) => threads,
@@ -101,13 +101,13 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     unawaited(
       listed == null
           ? _state.openRelated(id)
-          : _state.open(id, address: address, root: listed.root),
+          : _state.openThread(id, address: address, root: listed.root),
     );
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: _state.threadId,
+    valueListenable: _state.open,
     builder: (context, _, _) =>
         FutureBuilder(future: _threads, builder: _links),
   );
@@ -119,8 +119,10 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     {
       final done = snapshot.connectionState == ConnectionState.done;
       final threads = snapshot.data;
-      final current = _state.session == null ? null : _state.threadId.value;
-      final root = _state.sessionRoot;
+      final current = _state.thread.session == null
+          ? null
+          : _state.open.value.thread;
+      final root = _state.thread.root;
       final linked =
           current != null && (threads?.any((t) => t.id == current) ?? false);
       final label = threads == null
@@ -173,7 +175,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
                   ? null
                   : () => unawaited(
                       _change(
-                        address: _state.sessionAddress,
+                        address: _state.thread.address,
                         root: root,
                         thread: current,
                         link: !linked,

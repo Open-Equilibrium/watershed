@@ -147,7 +147,7 @@ class AgentCards {
   }
 
   bool _visible(String thread) =>
-      state.session?.id == thread && workspace.open.value == null;
+      state.thread.session?.id == thread && workspace.open.value == null;
 
   void _notify(String thread, String text) {
     final hosted = _hostedOf(thread);

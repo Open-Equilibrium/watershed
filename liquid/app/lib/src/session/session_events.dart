@@ -1,12 +1,11 @@
 part of 'session_state.dart';
 
-extension SessionEvents on SessionState {
+extension ThreadEvents on ThreadSession {
   void _restore(BridgeSnapshot snapshot) {
     readingChat.value = false;
     _sequence = snapshot.sequence;
     _held = null;
     _byId.clear();
-    _prefix = const [];
     handoff.value = snapshot.handoff;
     final transcript = snapshot.transcript;
     for (final entry in transcript) {
@@ -15,10 +14,10 @@ extension SessionEvents on SessionState {
         entry,
       );
     }
-    _requests
+    _requestsById
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
-    requests.value = _requests.values.toList();
+    requests.value = _requestsById.values.toList();
     _setTurns(snapshot.turns);
     _status();
   }
@@ -84,12 +83,12 @@ extension SessionEvents on SessionState {
         );
       }
     }
-    items.value = [..._prefix, ...rows];
+    items.value = rows;
   }
 
   void _status() {
-    request.value = _requests.values.firstOrNull;
-    final pending = _requests.values.toList();
+    request.value = _requestsById.values.firstOrNull;
+    final pending = _requestsById.values.toList();
     if (!listEquals(
       [for (final r in pending) r.id],
       [for (final r in requests.value) r.id],
@@ -109,7 +108,7 @@ extension SessionEvents on SessionState {
     if (!listEquals(names, runningInstances.value)) {
       runningInstances.value = names;
     }
-    status.value = _requests.isNotEmpty
+    status.value = _requestsById.isNotEmpty
         ? RunStatus.waitingForYou
         : running
         ? RunStatus.running
@@ -128,31 +127,30 @@ extension SessionEvents on SessionState {
       _apply(event);
     } finally {
       _applied++;
-      if (_confirmingFor != _generation) unawaited(_confirm());
+      if (!_confirming) unawaited(_confirm());
     }
   }
 
   Future<void> _confirm() async {
     final session = _session;
-    final generation = _generation;
     if (session == null) return;
-    _confirmingFor = generation;
+    _confirming = true;
     try {
-      while (generation == _generation && _confirmed < _applied) {
+      while (!_left && _confirmed < _applied) {
         final applied = _applied;
         await session.confirmApplied(applied);
-        if (generation != _generation) return;
+        if (_left) return;
         _confirmed = applied;
       }
     } on Object catch (_) {
     } finally {
-      if (_confirmingFor == generation) _confirmingFor = null;
+      _confirming = false;
     }
   }
 
   void _apply(BridgeEvent event) {
     if (event.kind == BridgeEventKind.agentChanged) {
-      unawaited(agents.agentChanged());
+      unawaited(_state.agents.agentChanged());
       unawaited(_readTitle());
       return;
     }
@@ -169,7 +167,7 @@ extension SessionEvents on SessionState {
           BridgeEventKind.turnAborted:
         unawaited(_readTurns(ended: event.kind != BridgeEventKind.turnStarted));
         if (event.kind == BridgeEventKind.turnCompleted) {
-          unawaited(agents.turnEnded());
+          unawaited(_state.agents.turnEnded());
         }
       case BridgeEventKind.itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
@@ -193,7 +191,7 @@ extension SessionEvents on SessionState {
         return;
       case BridgeEventKind.itemCompleted:
         if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
-          unawaited(agents.readChanges());
+          unawaited(readAgentChanges());
         }
         final view = _byId[event.item!.id];
         if (view != null) {
@@ -213,9 +211,9 @@ extension SessionEvents on SessionState {
         unawaited(readHandoff());
         unawaited(_readTitle());
       case BridgeEventKind.requestOpened:
-        _requests[event.request!.id] = event.request!;
+        _requestsById[event.request!.id] = event.request!;
       case BridgeEventKind.requestResolved:
-        _requests.remove(event.requestId);
+        _requestsById.remove(event.requestId);
       case BridgeEventKind.fellBehind || BridgeEventKind.rolledBack:
         break;
     }
@@ -224,43 +222,43 @@ extension SessionEvents on SessionState {
 
   Future<void> _readTurns({required bool ended}) async {
     final session = _session;
-    final generation = _generation;
     if (session == null) return;
     final turnRead = ++_turnReads;
     try {
       final read = await session.turns();
-      if (generation != _generation) return;
+      if (_left) return;
       if (turnRead == _turnReads) {
         _setTurns(read);
         _status();
       }
       if (ended) {
-        unawaited(_readRepositories(generation, session));
+        unawaited(_readRepositories(session));
         final titleRead = ++_titleReads;
         final title = await session.title();
-        if (generation != _generation) return;
+        if (_left) return;
         if (titleRead == _titleReads) sessionTitle.value = title;
         unawaited(readChanges());
         unawaited(readStatistics());
-        unawaited(loadStart());
+        unawaited(_state.loadStart());
       }
     } on Object catch (error) {
-      notify(NoticeLevel.warning, 'Could not read the turns: $error');
+      if (!_left) {
+        _state.notify(NoticeLevel.warning, 'Could not read the turns: $error');
+      }
     }
   }
 
   Future<void> _readTitle() async {
     final session = _session;
-    final generation = _generation;
     if (session == null) return;
     final titleRead = ++_titleReads;
     try {
       final title = await session.title();
-      if (generation == _generation && titleRead == _titleReads) {
-        sessionTitle.value = title;
-      }
+      if (!_left && titleRead == _titleReads) sessionTitle.value = title;
     } on Object catch (error) {
-      notify(NoticeLevel.warning, 'Could not read the title: $error');
+      if (!_left) {
+        _state.notify(NoticeLevel.warning, 'Could not read the title: $error');
+      }
     }
   }
 
@@ -276,25 +274,30 @@ extension SessionEvents on SessionState {
 
   Future<void> _reload() async {
     final session = _session;
-    final generation = _generation;
     if (session == null) return;
     final reload = ++_reloads;
     _held ??= [];
     try {
       final snapshot = await session.snapshot();
-      if (generation != _generation || reload != _reloads) return;
+      if (_left || reload != _reloads) return;
       final held = _held ?? const <BridgeEvent>[];
       _restore(snapshot);
       _replay(held, snapshot.sequence);
       unawaited(_readTitle());
-      unawaited(agents.load());
+      unawaited(_state.agents.load());
       unawaited(readChanges());
       unawaited(readStatistics());
     } on Object catch (error) {
-      if (generation == _generation && reload == _reloads) {
+      if (!_left && reload == _reloads) {
         _replay(_held ?? const [], _sequence);
-        notify(NoticeLevel.warning, 'Could not reload the Chat: $error');
+        _state.notify(NoticeLevel.warning, 'Could not reload the Chat: $error');
       }
     }
   }
+
+  Future<void> _readRepositories(SessionBackend session) => _read(
+    'the repositories',
+    session.repositories,
+    (value) => repositories.value = value,
+  );
 }

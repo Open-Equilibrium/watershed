@@ -743,66 +743,46 @@ fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
 }
 
 #[test]
-fn an_approval_request_item_crosses_as_its_timeline_entry_naming_its_request() {
-    let started = sequenced(
-        6,
-        AgentEvent::ItemStarted {
-            turn: TurnId(2),
-            item: ItemId(4),
-            kind: ItemKind::ApprovalRequest,
-            detail: ItemDetail::Request {
-                request: RequestId("req-5".to_owned()),
+fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
+    let started = |kind, detail| {
+        sequenced(
+            6,
+            AgentEvent::ItemStarted {
+                turn: TurnId(2),
+                item: ItemId(4),
+                kind,
+                detail,
             },
+        )
+        .item
+        .expect("the started item")
+    };
+    let approval = started(
+        ItemKind::ApprovalRequest,
+        ItemDetail::Request {
+            request: RequestId("req-5".to_owned()),
         },
     );
-    let item = started.item.expect("the approval item");
-    assert_eq!(item.kind, BridgeItemKind::ApprovalRequest);
-    assert_eq!(item.request_id.as_deref(), Some("req-5"));
+    assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
+    assert_eq!(approval.request_id.as_deref(), Some("req-5"));
+    let notice = started(ItemKind::SystemNotice, ItemDetail::Notice { warning: true });
+    assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
+    assert!(notice.warning);
+    let message = started(
+        ItemKind::AssistantMessage,
+        ItemDetail::Message {
+            message_id: "msg-42".to_owned(),
+        },
+    );
+    assert_eq!(message.message_id.as_deref(), Some("msg-42"));
 }
 
 #[test]
-fn a_system_notice_crosses_as_a_notice_entry_that_says_whether_it_warns() {
-    let started = sequenced(
-        7,
-        AgentEvent::ItemStarted {
-            turn: TurnId(2),
-            item: ItemId(5),
-            kind: ItemKind::SystemNotice,
-            detail: ItemDetail::Notice { warning: true },
-        },
-    );
-    let item = started.item.expect("the notice item");
-    assert_eq!(item.kind, BridgeItemKind::SystemNotice);
-    assert!(item.warning);
-}
-
-#[test]
-fn an_assistant_message_crosses_with_the_message_id_t3_cites_it_by() {
-    let started = sequenced(
-        8,
-        AgentEvent::ItemStarted {
-            turn: TurnId(2),
-            item: ItemId(6),
-            kind: ItemKind::AssistantMessage,
-            detail: ItemDetail::Message {
-                message_id: "msg-42".to_owned(),
-            },
-        },
-    );
-    let item = started.item.expect("the message item");
-    assert_eq!(item.message_id.as_deref(), Some("msg-42"));
-}
-
-#[test]
-fn a_thread_title_writes_out_its_hidden_characters_for_the_header() {
+fn a_thread_title_writes_out_its_hidden_characters_for_the_header_and_keeps_them_when_typed_back() {
     assert_eq!(
         convert::thread_title("Plan\u{202E}x".to_owned()),
         "Plan<U+202E>x"
     );
-}
-
-#[test]
-fn a_thread_title_typed_back_from_the_header_keeps_its_hidden_characters() {
     assert_eq!(
         convert::thread_title_input("Plan<U+202E>x".to_owned()),
         "Plan\u{202E}x"

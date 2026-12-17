@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'focus_gate.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -120,9 +119,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
     });
     widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
-      final request = widget.open.request;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) focusAfterWait(request, _titleFocus);
+        if (mounted) _titleFocus.requestFocus();
       });
     }
   }
@@ -146,8 +144,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
-    final request = caret.request;
-    bool live() => request != null && _views.isCurrent(request);
+    final serial = _views.caretSerial;
+    bool live() => serial == _views.caretSerial;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
@@ -256,7 +254,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
   }
 
-  Future<void>? _leaving;
 
   void _titleChanged() {
     final title = _page?.title ?? '';
@@ -278,7 +275,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey != LogicalKeyboardKey.arrowDown) {
       return KeyEventResult.ignored;
     }
-    if (_leaving != null && event.logicalKey == LogicalKeyboardKey.enter) {
+    if ((_views.leaving || _views.adding) &&
+        event.logicalKey == LogicalKeyboardKey.enter) {
       return KeyEventResult.handled;
     }
     if (_views.textFrom(0, 1) case final first?) {
@@ -286,12 +284,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     } else if ((_views.count ?? 0) == 0) {
       _tailTapped();
     } else {
-      final leaving = _leaving = _views.caretAfter(-1, sectionFirst: true);
-      unawaited(
-        leaving.whenComplete(() {
-          if (identical(_leaving, leaving)) _leaving = null;
-        }),
-      );
+      _views.caretAfter(-1, sectionFirst: true);
     }
     return KeyEventResult.handled;
   }
@@ -299,17 +292,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
   void _tailTapped() {
     final count = _views.count ?? 0;
     if (count == 0) {
-      final request = _views.beginRequest();
       final editor = _firstLine.currentState?.editor;
       if (editor != null) {
-        focusAfterWait(
-          request,
-          editor.focus,
-          then: () => editor.place((para: 0, offset: 0)),
-        );
+        editor.place((para: 0, offset: 0));
+        editor.focus.requestFocus();
       }
     } else {
-      unawaited(_views.caretAfter(count - 1));
+      _views.caretAfter(count - 1);
     }
   }
 
@@ -324,10 +313,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
           if (board != null)
             Positioned.fill(
               child: DrawingFullScreen(
-                key: ValueKey('full ${board.view.id}'),
+                key: ValueKey('full ${board.id}'),
                 views: _views,
-                view: board.view,
-                request: board.request,
+                view: board,
               ),
             ),
         ],
@@ -662,7 +650,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                   context,
                   TextField(
                     key: const Key('page-title'),
-                    controller: _title.take(),
+                    controller: _title.controller,
                     focusNode: _titleFocus,
                     maxLines: null,
                     keyboardType: TextInputType.text,
@@ -1007,10 +995,7 @@ class _Breadcrumb extends StatelessWidget {
               LiquidIconButton(
                 icon: LucideIcons.clock,
                 tooltip: 'Page history',
-                onPressed: () => state.pageHistory.value = (
-                  page: open.page,
-                  request: state.beginNavigation(),
-                ),
+                onPressed: () => state.pageHistory.value = open.page,
               ),
               InkWell(
                 key: const Key('arrange'),

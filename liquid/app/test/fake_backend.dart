@@ -48,6 +48,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       gitBackend = git ?? FakeGit();
 
   FakeSession session;
+  final sessions = <String, FakeSession>{};
   String environment = fakeEnvironment;
   FakeGit gitBackend;
   final calls = <String>[];
@@ -89,12 +90,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
+  Completer<void>? onlyGate;
   Object? openError;
   Completer<void>? hold;
   Object? onlyInWorktreeError;
   String root = '/work/acme-api';
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
+  final startThreads = <String>[];
   final startReviewComments = <BridgeReviewComment>[];
   final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
@@ -111,10 +114,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   String hostName = 'Mac mini';
   bool closed = false;
   List<BridgeAgent> agentList = [];
+  final agentStartThreads = <String>[];
   List<BridgeAgentChange> changeList = [];
   List<BridgeMention> mentionList = [];
   Object? mentionError;
   String instructionsText = '';
+  String? instructionsError;
 
   @override
   Future<List<BridgeHostThread>> threads() async {
@@ -130,6 +135,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String root,
     String text,
     BridgeModelChoice model, {
+    required String thread,
     String? base,
     String? worktree,
     required BridgePermissions permissions,
@@ -139,15 +145,18 @@ class FakeAgentHost with CallHooks implements HostBackend {
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     startRoots.add(root);
+    startThreads.add(thread);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);
+    await hook('start');
     final gate = hold;
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
+    next.id = thread;
     return next;
   }
 
@@ -180,7 +189,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('open $id');
     openedRoots.add(root);
     final gate = hold;
-    final next = session;
+    final next = sessions[id] ?? session;
     if (openError case final error?) throw error;
     await gate?.future;
     next.id = id;
@@ -189,6 +198,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<bool> onlySessionInWorktree(String root, String id) async {
+    await onlyGate?.future;
     if (onlyInWorktreeError case final error?) throw error;
     return onlyInWorktree;
   }
@@ -249,8 +259,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   @override
-  Future<void> rename(String root, String id, {required String title}) async =>
-      calls.add('rename $id $title');
+  Future<void> rename(String root, String id, {required String title}) async {
+    await hook('rename');
+    calls.add('rename $id $title');
+  }
 
   @override
   Future<void> archive(String root, String id, {required bool archived}) async {
@@ -588,11 +600,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String root,
     BridgeModelChoice model,
     BridgePermissions permissions,
-    String request,
-  ) async {
+    String request, {
+    required String thread,
+  }) async {
+    agentStartThreads.add(thread);
     await hook('agentStart');
     calls.add('agent start $request');
-    final started = agentOf('agent-1', named: false);
+    final started = agentOf('agent-1', named: false, thread: thread);
     agentList = [...agentList, started];
     return started;
   }
@@ -684,7 +698,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<String> agentInstructions(String name) async => instructionsText;
+  Future<String> agentInstructions(String name) async =>
+      instructionsError == null ? instructionsText : throw instructionsError!;
 
   @override
   Future<void> agentSetInstructions(String name, String text) async {
@@ -783,6 +798,7 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
+  final forks = <String>[];
   String sessionTitle = 'Session';
   FakeGit gitBackend = FakeGit();
   String revertedPrompt = '';
@@ -917,9 +933,10 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<String> fork(int turn) async {
+  Future<void> fork(int turn, String thread) async {
     calls.add('fork $turn');
-    return 'fork-of-$id';
+    forks.add(thread);
+    await hook('fork');
   }
 
   @override
@@ -953,6 +970,11 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<BridgeModelChoice?> model() async => chosen;
+
+  BridgePermissions? mode;
+
+  @override
+  Future<BridgePermissions?> permissions() async => mode;
 
   @override
   Future<void> setModel(BridgeModelChoice model) async {

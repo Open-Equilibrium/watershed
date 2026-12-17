@@ -136,4 +136,19 @@ void main() {
     expect(applied.version, 1);
     expect(applied.confirm, isTrue);
   });
+
+  testWidgets('a restore that drops nothing applies at once, without a '
+      'question', (tester) async {
+    final kit = await _openDraft(tester);
+    await _openVersions(tester);
+
+    await _hover(tester, 'First version');
+    await tap(tester, find.text('Restore'));
+    expect(find.text('Restore v1?'), findsNothing);
+
+    final applied = kit.fake.applied.last;
+    expect(applied.kind, BridgeMutationKind.restoreAppVersion);
+    expect(applied.version, 1);
+    expect(applied.confirm, isFalse);
+  });
 }

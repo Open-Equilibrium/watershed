@@ -28,7 +28,6 @@ class StoredName {
 
   String _named;
   int _renames = 0;
-  bool _replaced = false;
 
   void typed() {
     if (!_controller.value.composing.isCollapsed && !quitting()) return;
@@ -56,17 +55,13 @@ class StoredName {
 
   void show(String name) {
     _named = name;
-    if (!writeText(_controller, TextEditingValue(text: name))) return;
-    _replaced = true;
+    if (_controller.text == name) return;
+    _controller = adoptController(
+      _controller,
+      listener: typed,
+      create: (_) => TextEditingController(text: name),
+    );
     replaced();
-  }
-
-  TextEditingController take() {
-    if (_replaced) {
-      _replaced = false;
-      _controller = adoptController(_controller, listener: typed);
-    }
-    return _controller;
   }
 
   void dispose() {

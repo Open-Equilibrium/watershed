@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -26,14 +25,12 @@ class PageHistoryDialog extends StatefulWidget {
     required this.agents,
     required this.page,
     required this.onClose,
-    this.request,
   });
 
   final WorkspaceState state;
   final List<HostAgent> agents;
   final String page;
   final VoidCallback onClose;
-  final Object? request;
 
   @override
   State<PageHistoryDialog> createState() => _PageHistoryDialogState();
@@ -70,9 +67,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_readVersions());
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _root);
+      if (mounted) _root.requestFocus();
     });
   }
 

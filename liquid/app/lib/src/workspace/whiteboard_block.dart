@@ -18,7 +18,6 @@ import '../whiteboard/board_tools.dart';
 import '../whiteboard/document_pages.dart';
 import '../whiteboard/ink_geometry.dart';
 import 'block_bar.dart';
-import 'focus_gate.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
@@ -75,13 +74,17 @@ class _BlankLineInkState extends State<BlankLineInk> {
   Future<void> _draw(List<InkPoint> ink) async {
     final views = widget.views;
     if ((views.count ?? 0) != 0) return;
-    final request = views.beginRequest();
+    final id = newId();
+    views.focusBoard.value = id;
     try {
       final added = await views.write(
-        mutation(BridgeMutationKind.addWhiteboardBlock, page: views.page),
+        mutation(
+          BridgeMutationKind.addWhiteboardBlock,
+          page: views.page,
+          id: id,
+        ),
         const [],
       );
-      views.focusBoard.value = (view: added.view, request: request);
       final block = added.block;
       if (block == null) return;
       await views.write(
@@ -191,16 +194,10 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   }
 
   void _takeFocus() {
-    final board = widget.views.focusBoard.value;
-    if (!mounted || board == null || board.view != widget.view.id) return;
+    if (!mounted || widget.views.focusBoard.value != widget.view.id) return;
     widget.views.focusBoard.value = null;
-    focusAfterWait(
-      board.request,
-      _focus,
-      then: () {
-        boardTools.tool = BoardTool.pen;
-      },
-    );
+    boardTools.tool = BoardTool.pen;
+    _focus.requestFocus();
   }
 
   void _followPages() {
@@ -344,10 +341,8 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                           key: Key('$name full screen'),
                           icon: LucideIcons.maximize2,
                           tooltip: 'Full screen',
-                          onPressed: () => widget.views.fullBoard.value = (
-                            view: widget.view,
-                            request: widget.views.beginRequest(),
-                          ),
+                          onPressed: () =>
+                              widget.views.fullBoard.value = widget.view,
                         ),
                         ...widget.buttons,
                       ],
@@ -443,12 +438,10 @@ class DrawingFullScreen extends StatefulWidget {
     super.key,
     required this.views,
     required this.view,
-    required this.request,
   });
 
   final PageViews views;
   final BridgeView view;
-  final Object request;
 
   @override
   State<DrawingFullScreen> createState() => _DrawingFullScreenState();
@@ -464,8 +457,9 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   void initState() {
     super.initState();
     _board.addListener(_followPages);
+    _board.addListener(_closeIfRemoved);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(widget.request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 
@@ -473,9 +467,16 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
     if (_board.paged) followPages(_board, _size());
   }
 
+  void _closeIfRemoved() {
+    if (_board.removed && widget.views.fullBoard.value?.id == widget.view.id) {
+      widget.views.fullBoard.value = null;
+    }
+  }
+
   @override
   void dispose() {
     _board.removeListener(_followPages);
+    _board.removeListener(_closeIfRemoved);
     widget.views.releaseBoard(widget.view);
     _focus.dispose();
     super.dispose();

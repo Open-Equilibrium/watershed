@@ -58,23 +58,55 @@ Future<void> showAgentIcon(
   }
 }
 
-Future<void> showEditInstructions(
-  BuildContext context,
-  AgentsState agents,
-) async {
-  final text = await agents.instructions();
-  if (text == null || !context.mounted) return;
-  final saved = await showDialog<String>(
-    context: context,
-    builder: (_) => _TextDialog(
-      title: 'Instructions · ${agents.open.value?.name ?? ''}',
-      action: 'Save',
-      initial: text,
-      hint: 'The first line, # name, is the agent’s name.',
-      lines: 12,
+void showEditInstructions(BuildContext context, AgentsState agents) {
+  final hosted = agents.open.value;
+  if (hosted == null) return;
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
     ),
   );
-  if (saved != null && saved != text) await agents.setInstructions(saved);
+}
+
+class _InstructionsDialog extends StatefulWidget {
+  const _InstructionsDialog({required this.agents, required this.hosted});
+
+  final AgentsState agents;
+  final HostAgent hosted;
+
+  @override
+  State<_InstructionsDialog> createState() => _InstructionsDialogState();
+}
+
+class _InstructionsDialogState extends State<_InstructionsDialog> {
+  late final _read = widget.agents.instructions(widget.hosted);
+
+  @override
+  Widget build(BuildContext context) => LoadedDialog(
+    title: 'Instructions · ${widget.hosted.name}',
+    load: _read,
+    builder: (_, text) => switch (text) {
+      final text? => _TextDialog(
+        title: 'Instructions · ${widget.hosted.name}',
+        action: 'Save',
+        initial: text,
+        hint: 'The first line, # name, is the agent’s name.',
+        lines: 12,
+        onSave: (saved) {
+          if (saved != text) {
+            unawaited(widget.agents.setInstructions(widget.hosted, saved));
+          }
+        },
+      ),
+      null => ActionDialog(
+        title: 'Instructions · ${widget.hosted.name}',
+        actions: const [],
+        dismiss: 'Cancel',
+        children: const [],
+      ),
+    },
+  );
 }
 
 class _TextDialog extends StatefulWidget {
@@ -84,6 +116,7 @@ class _TextDialog extends StatefulWidget {
     required this.initial,
     required this.hint,
     this.lines = 1,
+    this.onSave,
   });
 
   final String title;
@@ -91,6 +124,7 @@ class _TextDialog extends StatefulWidget {
   final String initial;
   final String hint;
   final int lines;
+  final void Function(String text)? onSave;
 
   @override
   State<_TextDialog> createState() => _TextDialogState();
@@ -105,7 +139,10 @@ class _TextDialogState extends State<_TextDialog> {
     super.dispose();
   }
 
-  void _save() => Navigator.of(context).pop(_text.text);
+  void _save() {
+    widget.onSave?.call(_text.text);
+    Navigator.of(context).pop(_text.text);
+  }
 
   @override
   Widget build(BuildContext context) => ActionDialog(

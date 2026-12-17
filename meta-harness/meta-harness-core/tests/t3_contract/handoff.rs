@@ -20,19 +20,7 @@ async fn linked_repos() -> (tempdir::Dir, PathBuf, PathBuf, Hosts, String) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persistent_agent_carries_its_memory_and_routines_once_its_thread_departs() {
     let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
-    let created = link
-        .a
-        .1
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo_a.to_string_lossy().into_owned(),
-            model: start("", worktree(), Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-        })
-        .await
-        .unwrap();
+    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let project_a = link.a.1.project(&repo_a).await.unwrap();
     let project_b = link.b.1.project(&repo_b).await.unwrap();
     let thread = project_a.open(&created.thread).await.unwrap();
@@ -201,41 +189,22 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_carry_with_a_title_too_long_for_this_host_leaves_no_agent_so_a_retry_can_succeed() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+async fn a_carry_refused_for_its_title_or_icon_leaves_no_agent_so_a_retry_can_succeed() {
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let a_label = link.a.1.environment_name().await.unwrap();
     let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
-    let mut too_long = carried(
+    let mut iconned = carried(
         "news-bot",
         Permissions::Auto,
         "Keep the news page current.",
         Vec::new(),
     );
+    iconned.icon = "lucide:newspaper".to_owned();
+    let mut too_long = iconned.clone();
     too_long.title = "A".repeat(41);
     assert!(carrier.adopt_agent(&id, too_long).await.is_err());
     assert!(link.b.1.agents().await.unwrap().is_empty());
-    carrier
-        .adopt_agent(
-            &id,
-            carried(
-                "news-bot",
-                Permissions::Auto,
-                "Keep the news page current.",
-                Vec::new(),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_carry_whose_icon_cannot_be_saved_leaves_no_agent_so_a_retry_can_succeed() {
-    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
-    let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
     let store = dir.path().join("b").join("meta-harness.sqlite");
     rusqlite::Connection::open(&store)
         .unwrap()
@@ -244,13 +213,6 @@ async fn a_carry_whose_icon_cannot_be_saved_leaves_no_agent_so_a_retry_can_succe
              BEGIN SELECT RAISE(ABORT, 'icon refused'); END;",
         )
         .unwrap();
-    let mut iconned = carried(
-        "news-bot",
-        Permissions::Auto,
-        "Keep the news page current.",
-        Vec::new(),
-    );
-    iconned.icon = "lucide:newspaper".to_owned();
     assert!(carrier.adopt_agent(&id, iconned.clone()).await.is_err());
     assert!(link.b.1.agents().await.unwrap().is_empty());
     rusqlite::Connection::open(&store)
@@ -334,6 +296,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
         permissions: Permissions::FullAccess,
         instructions: "Keep the news page current.".to_owned(),
         request: None,
+        thread: None,
     };
     link.a.1.agent_create(profile("broken-bot")).await.unwrap();
     let moving = link.a.1.agent_create(profile("moving-bot")).await.unwrap();
@@ -403,19 +366,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
 #[tokio::test(flavor = "multi_thread")]
 async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joins() {
     let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
-    let created = link
-        .a
-        .1
-        .agent_create(NewAgent {
-            name: Some("news-bot".to_owned()),
-            root: repo_a.to_string_lossy().into_owned(),
-            model: start("", worktree(), Permissions::FullAccess).model,
-            permissions: Permissions::FullAccess,
-            instructions: "Keep the news page current.".to_owned(),
-            request: None,
-        })
-        .await
-        .unwrap();
+    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let project_a = link.a.1.project(&repo_a).await.unwrap();
     let _ = link.b.1.project(&repo_b).await.unwrap();
     let thread = project_a.open(&created.thread).await.unwrap();

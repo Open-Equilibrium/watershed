@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -109,6 +110,11 @@ fn stop(service: Service) {
     RUNTIME.block_on(service.stop());
 }
 
+fn fresh_thread() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    format!("thread-{:024x}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 fn scripted() -> BridgeModelChoice {
     BridgeModelChoice {
         instance: "scripted".to_owned(),
@@ -121,6 +127,7 @@ fn scripted() -> BridgeModelChoice {
 fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
     project
         .start(
+            fresh_thread(),
             prompt.to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -240,14 +247,17 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
 }
 
 #[test]
-fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
+fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_liquid_ai() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
-    let folder = fixture.0.join("threads");
-    let built = project
-        .start_built_in_in(
-            &folder,
+    let built_in = |folder: &Path, thread: String| {
+        project.start_built_in_in(
+            folder,
+            thread,
             "built".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -257,81 +267,57 @@ fn a_built_in_thread_is_remembered_as_liquid_ai_and_an_ordinary_one_is_not() {
             Vec::new(),
             Vec::new(),
         )
+    };
+    let blocked = fixture.0.join("blocked");
+    std::fs::write(&blocked, "a file, not a folder").unwrap();
+    assert!(built_in(&blocked, fresh_thread()).is_err());
+    assert!(host.threads().unwrap().is_empty());
+    let folder = fixture.0.join("threads");
+    let refused = "thread-not-hex".to_owned();
+    assert!(built_in(&folder, refused.clone()).is_err());
+    assert!(crate::threads::profile_of(&folder, &refused).is_none());
+    let built = built_in(&folder, fresh_thread()).expect("session starts");
+    let given = "thread-0123456789abcdef01234567".to_owned();
+    let ordinary = project
+        .start(
+            given.clone(),
+            "given".to_owned(),
+            scripted(),
+            Some("main".to_owned()),
+            None,
+            BridgePermissions::FullAccess,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
         .expect("session starts");
-    let ordinary = begin(&project, "ordinary");
+    assert_eq!(ordinary.id(), given);
     assert!(built.built_in_in(&folder).unwrap());
     assert!(!ordinary.built_in_in(&folder).unwrap());
     stop(service);
 }
 
 #[test]
-fn a_built_in_start_whose_registry_write_fails_leaves_no_thread_behind() {
-    let _listing = super::LISTING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let project = project_at(&host, &fixture.repo());
-    let blocked = fixture.0.join("blocked");
-    std::fs::write(&blocked, "a file, not a folder").unwrap();
-    let failed = project.start_built_in_in(
-        &blocked,
-        "built".to_owned(),
-        scripted(),
-        None,
-        None,
-        BridgePermissions::FullAccess,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
-    assert!(failed.is_err());
-    assert!(host.threads().unwrap().is_empty());
-    stop(service);
-}
-
-#[test]
-fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one() {
+fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_as_typed_back() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let root = fixture.repo().to_string_lossy().into_owned();
     let blocked = fixture.0.join("blocked");
     std::fs::write(&blocked, "a file, not a folder").unwrap();
-    let failed = host.agent_start_in(
-        &blocked,
-        root.clone(),
-        scripted(),
-        BridgePermissions::FullAccess,
-        "hello".to_owned(),
-    );
-    assert!(failed.is_err());
-    assert!(host.agents().unwrap().is_empty());
-    host.agent_start_in(
-        &fixture.0.join("threads"),
-        root,
-        scripted(),
-        BridgePermissions::FullAccess,
-        "hello".to_owned(),
-    )
-    .unwrap();
-    assert_eq!(host.agents().unwrap().len(), 1);
-    stop(service);
-}
-
-#[test]
-fn an_agent_rename_typed_back_from_its_screen_keeps_hidden_characters() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let root = fixture.repo().to_string_lossy().into_owned();
-    let created = host
-        .agent_start_in(
-            &fixture.0.join("threads"),
-            root,
+    let start = |folder: &Path| {
+        host.agent_start_in(
+            folder,
+            root.clone(),
             scripted(),
             BridgePermissions::FullAccess,
             "hello".to_owned(),
+            None,
         )
-        .unwrap();
+    };
+    assert!(start(&blocked).is_err());
+    assert!(host.agents().unwrap().is_empty());
+    let created = start(&fixture.0.join("threads")).unwrap();
+    assert_eq!(host.agents().unwrap().len(), 1);
     let renamed = host
         .agent_update(
             created.name,
@@ -550,6 +536,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
     );
     let second = project
         .start(
+            fresh_thread(),
             "append second".to_owned(),
             scripted(),
             None,
@@ -582,6 +569,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
 
     let checkout = project
         .start(
+            fresh_thread(),
             "Done.".to_owned(),
             scripted(),
             None,
@@ -594,8 +582,17 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
     assert_eq!(checkout.worktree().expect("the worktree"), None);
-    let forked = checkout.fork(1).expect("forked from the first turn");
-    assert_ne!(forked, checkout.id(), "a fork is a session of its own");
+    let forked = fresh_thread();
+    checkout
+        .fork(1, forked.clone())
+        .expect("forked from the first turn");
+    assert!(
+        host.threads()
+            .expect("the threads")
+            .iter()
+            .any(|listed| listed.thread.id == forked),
+        "a fork is a session of its own under the id Liquid gave it"
+    );
     stop(service);
 }
 
@@ -627,6 +624,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
     };
     let session = project
         .start(
+            fresh_thread(),
             "Please fix it".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -686,7 +684,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     );
     session.usage_limits().expect("usage limits");
 
-    let fork_id = session.fork(1).expect("forked");
+    let fork_id = fresh_thread();
+    session.fork(1, fork_id.clone()).expect("forked");
     let fork = project.open(fork_id.clone()).expect("opened");
     fork.send(
         "append in fork".to_owned(),
@@ -875,6 +874,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
 
     let asked = project
         .start(
+            fresh_thread(),
             "ask".to_owned(),
             scripted(),
             Some("main".to_owned()),
@@ -897,13 +897,23 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
         .decision;
     asked.respond(request.id, decision).expect("answered");
     asked.set_model(scripted()).expect("model set");
+    assert_eq!(
+        asked.permissions().expect("the permissions"),
+        Some(BridgePermissions::Supervised)
+    );
     for permissions in [
         BridgePermissions::AutoAcceptEdits,
         BridgePermissions::Auto,
-        BridgePermissions::Supervised,
+        BridgePermissions::FullAccess,
     ] {
         asked.set_permissions(permissions).expect("permissions set");
+        until(|| asked.permissions().expect("the permissions") == Some(permissions));
     }
+    let reopened = project.open(asked.id()).expect("reopened");
+    assert_eq!(
+        reopened.permissions().expect("the permissions"),
+        Some(BridgePermissions::FullAccess)
+    );
     stop(service);
 }
 

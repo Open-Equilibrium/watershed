@@ -40,12 +40,12 @@ class ChatPane extends StatelessWidget {
                     ),
               below: ListenableBuilder(
                 listenable: Listenable.merge([
-                  threads.providers,
-                  threads.favorites,
+                  threads.thread.providers,
+                  threads.thread.favorites,
                 ]),
                 builder: (context, _) => ModelMenu(
-                  providers: threads.providers.value,
-                  favorites: threads.favorites.value,
+                  providers: threads.thread.providers.value,
+                  favorites: threads.thread.favorites.value,
                   choice: chat.newThreadModel,
                   onChanged: (next) => settings.change(
                     chat.copyWith(newThreadModel: () => next),

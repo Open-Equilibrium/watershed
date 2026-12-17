@@ -25,13 +25,13 @@ class TablePage extends StatefulWidget {
     required this.state,
     required this.table,
     this.row,
-    this.request,
+    this.rowReveal,
   });
 
   final WorkspaceState state;
   final String table;
   final String? row;
-  final Object? request;
+  final int? rowReveal;
 
   @override
   State<TablePage> createState() => _TablePageState();
@@ -95,6 +95,8 @@ class _TablePageState extends State<TablePage> {
   Future<void> _readShown() async {
     final read = ++_reads;
     try {
+      await widget.state.pageWork(widget.table)?.catchError((_) {});
+      if (!mounted) return;
       final answer = await widget.state.read(
         query(BridgeQueryKind.tableViews, block: widget.table),
       );
@@ -153,34 +155,40 @@ class _TablePageState extends State<TablePage> {
     }
   }
 
-  Future<void> _delete() async {
-    final request = widget.state.beginNavigation();
-    final name = _table?.name ?? '';
-    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
-    final rows = (await widget.state.read(
+  Future<({int rows, List<BridgeDependent> dependents})> _counts() async => (
+    rows: (await widget.state.read(
       query(BridgeQueryKind.rows, block: widget.table, limit: 0),
-    )).count;
-    final dependents = (await widget.state.read(
+    )).count,
+    dependents: (await widget.state.read(
       query(BridgeQueryKind.tableDependents, block: widget.table),
-    )).dependents;
-    if (!mounted || !widget.state.navigationIsCurrent(request)) return;
+    )).dependents,
+  );
+
+  Future<void> _delete() async {
+    final title = 'Delete the Table “${_named(_table?.name ?? '')}”?';
+    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the Table “${_named(name)}”?',
-        action: 'Delete Table',
-        children: [
-          Text(
-            views == 0
-                ? 'Its ${rowCount(rows)} go with it.'
-                : 'Its ${rowCount(rows)} go with it, and so do its '
-                      '$views ${views == 1 ? 'View' : 'Views'} on '
-                      '${_list(pages.toList())}.',
-            style: DangerDialog.text(context),
-          ),
-          if (dependents.isNotEmpty) DependentsList(dependents),
-        ],
+      builder: (_) => LoadedDialog(
+        onError: widget.state.readFailed,
+        title: title,
+        load: _counts(),
+        builder: (_, counts) => DangerDialog(
+          title: title,
+          action: 'Delete Table',
+          children: [
+            Text(
+              views == 0
+                  ? 'Its ${rowCount(counts.rows)} go with it.'
+                  : 'Its ${rowCount(counts.rows)} go with it, and so do its '
+                        '$views ${views == 1 ? 'View' : 'Views'} on '
+                        '${_list(pages.toList())}.',
+              style: DangerDialog.text(context),
+            ),
+            if (counts.dependents.isNotEmpty) DependentsList(counts.dependents),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -236,7 +244,7 @@ class _TablePageState extends State<TablePage> {
                   children: [
                     TextField(
                       key: const Key('table page name'),
-                      controller: _name.take(),
+                      controller: _name.controller,
                       focusNode: _nameFocus,
                       style: TextStyle(
                         fontSize: WsMetrics.fsH1,
@@ -378,7 +386,7 @@ class _TablePageState extends State<TablePage> {
                         views: _views,
                         fullPage: true,
                         row: widget.row,
-                        request: widget.request,
+                        rowReveal: widget.rowReveal,
                         view: BridgeView(
                           id: 'table ${widget.table}',
                           block: widget.table,

@@ -251,11 +251,13 @@ class DangerDialog extends StatelessWidget {
     required this.title,
     required this.children,
     this.action,
+    this.onConfirm,
   });
 
   final String title;
   final List<Widget> children;
   final String? action;
+  final VoidCallback? onConfirm;
 
   static TextStyle text(BuildContext context) => TextStyle(
     color: context.ws.textMuted,
@@ -271,7 +273,10 @@ class DangerDialog extends StatelessWidget {
       if (action case final label?)
         DangerButton(
           label: label,
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () {
+            onConfirm?.call();
+            Navigator.of(context).pop(true);
+          },
         ),
     ],
     children: children,
@@ -954,4 +959,61 @@ class ChipRow<T> extends StatelessWidget {
       ],
     );
   }
+}
+
+class LoadedDialog<T, R> extends StatefulWidget {
+  const LoadedDialog({
+    super.key,
+    required this.title,
+    required this.load,
+    required this.builder,
+    this.onError,
+    this.settle,
+  });
+
+  final String title;
+  final Future<T> load;
+  final Widget Function(BuildContext context, T loaded) builder;
+  final void Function(Object error)? onError;
+  final R? Function(T loaded)? settle;
+
+  @override
+  State<LoadedDialog<T, R>> createState() => _LoadedDialogState<T, R>();
+}
+
+class _LoadedDialogState<T, R> extends State<LoadedDialog<T, R>> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.load.then<void>((loaded) {
+        final result = widget.settle?.call(loaded);
+        if (result != null &&
+            mounted &&
+            (ModalRoute.of(context)?.isCurrent ?? false)) {
+          Navigator.of(context).pop(result);
+        }
+      }, onError: (Object error) => widget.onError?.call(error)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: widget.load,
+    builder: (context, snapshot) {
+      final done = snapshot.connectionState == ConnectionState.done;
+      if (done && !snapshot.hasError) {
+        final loaded = snapshot.data as T;
+        if (widget.settle?.call(loaded) == null) {
+          return widget.builder(context, loaded);
+        }
+      }
+      return ActionDialog(
+        title: widget.title,
+        actions: const [],
+        dismiss: 'Cancel',
+        children: [if (!done) const LoadingRow()],
+      );
+    },
+  );
 }

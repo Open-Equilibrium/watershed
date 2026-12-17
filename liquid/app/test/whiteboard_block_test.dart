@@ -508,7 +508,7 @@ void main() {
     }
     await pen.up();
     await tester.pumpAndSettle();
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     boardTools.tool = BoardTool.eraser;
     kit.fake.gate!.complete();
     await decoded(tester);
@@ -536,5 +536,29 @@ void main() {
       isEmpty,
       reason: 'the board no longer follows its Block',
     );
+  });
+
+  testWidgets('a full-screen Whiteboard closes when its drawing is removed', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Intro'),
+      const WhiteboardPart(),
+      const TextPart('After'),
+    ]);
+    await hover(tester);
+    await tap(tester, find.byKey(const Key('whiteboard full screen')));
+    expect(find.byKey(const Key('whiteboard done')), findsOneWidget);
+    final block = kit.fake.whiteboards.keys.single;
+    kit.fake.whiteboards.remove(block);
+    kit.fake.followed
+        .where(
+          (resource) =>
+              resource.kind == BridgeResourceKind.block &&
+              resource.block == block,
+        )
+        .forEach(kit.fake.announce);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('whiteboard done')), findsNothing);
   });
 }

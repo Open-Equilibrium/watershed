@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -100,9 +99,7 @@ class Workspaces extends ChangeNotifier {
   });
 
   Future<void> create() => _queued(() async {
-    final bytes = List.generate(16, (_) => Random.secure().nextInt(256));
-    final dir =
-        'Workspace-${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
+    final dir = 'Workspace-${newId()}';
     _entries = [..._entries, (dir: dir, name: newWorkspaceName, icon: '')];
     _fresh = true;
     await _close();

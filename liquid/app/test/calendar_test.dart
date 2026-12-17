@@ -93,7 +93,7 @@ void main() {
     kit.fake.deferred = [];
     kit.fake.deferredKinds = {BridgeQueryKind.rows};
     await tap(tester, find.byKey(Key('add on $date')));
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     kit.fake.deferredKinds = {};
     for (final read in [...kit.fake.deferred!]) {
       read.complete();
@@ -122,7 +122,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
     kit.fake.deferred = null;
@@ -140,7 +140,7 @@ void main() {
     kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {BridgeMutationKind.addRow};
     await tap(tester, find.byKey(Key('add on $date')));
-    kit.workspace.personInput();
+    kit.workspace.dropPendingPlacements();
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
     expect(kit.applied(BridgeMutationKind.addRow), hasLength(1));

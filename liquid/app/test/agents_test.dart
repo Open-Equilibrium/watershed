@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/menu.dart';
@@ -114,9 +115,24 @@ void main() {
       ..chosen = choiceOf('gpt-6.1');
     final state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
-    if (open != null) await state.open(open, root: acmeRoot);
+    if (open != null) await state.openThread(open, root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
     return state;
+  }
+
+  Future<Completer<void>> createAgent(
+    WidgetTester tester, {
+    bool gated = false,
+    String? failure,
+  }) async {
+    await tap(tester, find.byKey(const Key('new-agent')));
+    final creating = Completer<void>();
+    if (gated) project.gates['agentStart'] = creating;
+    if (failure != null) project.failures['agentStart'] = failure;
+    await typeInComposer(tester, 'Triage new issues.');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    return creating;
   }
 
   testWidgets('an agent shows its display name, not its slug, and no earlier '
@@ -202,7 +218,7 @@ void main() {
       tester,
       threads: [threadOf('thread-2', title: 'Ops')],
     );
-    await state.open('thread-2', root: acmeRoot);
+    await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(find.text('Read the feeds.'));
 
@@ -270,6 +286,86 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.descendant(of: header, matching: find.text('Avalon')));
     expectNone(find.descendant(of: header, matching: find.text('Session')));
+  });
+
+  testWidgets("the card's Instructions row saves the text it changes", (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    project.instructionsText = '# news-bot\n\nRead the feeds.\n';
+
+    await tap(tester, find.text('Instructions'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('agent-text')))
+          .controller!
+          .text,
+      contains('Read the feeds.'),
+    );
+    await tester.enterText(
+      find.byKey(const Key('agent-text')),
+      '# news-bot\n\nSummarize the feeds.\n',
+    );
+    await tap(tester, find.text('Save'));
+
+    expect(project.instructionsText, '# news-bot\n\nSummarize the feeds.\n');
+  });
+
+  testWidgets('instructions that cannot be read show a dialog to cancel', (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    project.instructionsError = 'unreadable';
+
+    await tap(tester, find.text('Instructions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.byType(LoadingRow), findsNothing);
+    expect(find.textContaining('Could not read the instructions'), findsOneWidget);
+  });
+
+  testWidgets('a thread opened from its agent shows the agent’s permissions', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+    );
+    expect(
+      state.defaultPermissionsFor(state.thread.startRoot.value),
+      isNot(BridgePermissions.supervised),
+      reason: 'the agent must differ from the new-thread default',
+    );
+
+    await state.agents.show(state.agents.list.value.single);
+    await tester.pumpAndSettle();
+
+    expect(state.thread.permissions.value, BridgePermissions.supervised);
+  });
+
+  testWidgets('removing an agent asks first, then removes it and says where '
+      'its memory stays', (tester) async {
+    final state = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+    );
+
+    await tester.tap(
+      find.byKey(const Key('agent-agent-news-bot')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Remove agent…'));
+    expectOne(find.text('Remove agent “news-bot”?'));
+    expect(project.calls, isNot(contains('agent remove agent-news-bot')));
+
+    await tap(tester, find.text('Remove agent'));
+    expect(project.calls, contains('agent remove agent-news-bot'));
+    expect(
+      state.notice.value?.text,
+      'Removed news-bot; its memory stays in /home/agents/news-bot/memory.',
+    );
   });
 
   testWidgets('the agent row menu renames the agent and changes its icon', (
@@ -390,35 +486,13 @@ void main() {
       'composer', (tester) async {
     await show(tester, threads: [threadOf('thread-1', title: 'Feeds')]);
     await typeInComposer(tester, 'Summarize the feeds.');
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(project.calls, contains('open thread-agent-1'));
+    await createAgent(tester);
+    expect(project.calls, contains('open ${project.agentStartThreads.single}'));
     expect(composerText(tester), isEmpty);
 
     await tap(tester, find.text('Feeds'));
     expect(project.calls, contains('open thread-1'));
     expect(composerText(tester), 'Summarize the feeds.');
-  });
-
-  testWidgets('a creation from the start page keeps the start page draft for '
-      'the next New thread', (tester) async {
-    await show(tester, open: null);
-    await typeInComposer(tester, 'Start draft.');
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), isEmpty);
-
-    await tap(tester, find.byKey(const Key('new-thread')));
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text('New thread')),
-    );
-    await tap(tester, find.byKey(const Key('project no project')));
-    expect(composerText(tester), 'Start draft.');
   });
 
   testWidgets(
@@ -562,11 +636,11 @@ void main() {
       );
       await typeInComposer(tester, 'Local draft.');
       await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
-      await state.open('thread-1', address: 'remote', root: acmeRoot);
+      await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), isEmpty);
 
-      await state.open('thread-1', root: acmeRoot);
+      await state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Local draft.');
     },
@@ -581,15 +655,17 @@ void main() {
         threads: [threadOf('thread-1', title: 'Feeds')],
         open: null,
       );
-      project.failures['environmentId'] = 'the host is offline';
-      await state.open('thread-1', root: acmeRoot);
+      final remote = FakeAgentHost()
+        ..failures['environmentId'] = 'the host is offline';
+      await expectLater(state.addHost('remote', remote), throwsA(anything));
+      await state.openThread('thread-1', address: 'remote', root: acmeRoot);
       await tester.pumpAndSettle();
-      expect(state.threadId.value, isNull);
+      expect(state.open.value.thread, isNot('thread-1'));
       expect(state.notice.value?.text, contains('Could not open the thread:'));
     },
   );
 
-  testWidgets('a thread replaced while its host names its environment never '
+  testWidgets('a thread replaced while its host is still opening it never '
       'opens', (tester) async {
     final state = await show(
       tester,
@@ -600,16 +676,115 @@ void main() {
       open: null,
     );
     await state.addHost('remote', FakeAgentHost()..environment = 'env-b');
-    final naming = Completer<void>();
-    project.gates['environmentId'] = naming;
-    unawaited(state.open('thread-1', root: acmeRoot));
+    final opening = Completer<void>();
+    project.hold = opening;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
     await tester.pumpAndSettle();
-    expect(project.gates, isEmpty);
-    await state.open('thread-2', address: 'remote', root: acmeRoot);
+    expect(project.calls, contains('open thread-1'));
+    await state.openThread('thread-2', address: 'remote', root: acmeRoot);
     await tester.pumpAndSettle();
-    naming.complete();
+    opening.complete();
     await tester.pumpAndSettle();
-    expect(state.threadId.value, 'thread-2');
+    expect(state.open.value.thread, 'thread-2');
+  });
+
+  testWidgets('a thread clicked while another still opens shows at once, and '
+      'the earlier open never lands on it', (tester) async {
+    final state = await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+      open: null,
+    );
+    project.sessions['thread-1'] = FakeSession(id: 'thread-1')
+      ..sessionTitle = 'Feeds late'
+      ..chosen = choiceOf('late-model')
+      ..current = snapshotOf(transcript: [reply(1, 'Late feeds reply.')]);
+    project.sessions['thread-2'] = FakeSession(id: 'thread-2')
+      ..sessionTitle = 'Ops'
+      ..chosen = choiceOf('gpt-6.1')
+      ..current = snapshotOf(transcript: [reply(1, 'Ops reply.')]);
+    final earlier = Completer<void>();
+    project.hold = earlier;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pumpAndSettle();
+    project.hold = null;
+    final clicked = state.openThread('thread-2', root: acmeRoot);
+    expect(state.open.value.thread, 'thread-2');
+    await clicked;
+    earlier.complete();
+    await tester.pumpAndSettle();
+    expect(state.thread.session?.id, 'thread-2');
+    expect(state.thread.sessionTitle.value, 'Ops');
+    expect(state.thread.model.value?.model, 'gpt-6.1');
+    final texts = [
+      for (final item in state.thread.items.value) item.text.value,
+    ];
+    expect(texts, contains('Ops reply.'));
+    expect(texts, isNot(contains('Late feeds reply.')));
+  });
+
+  testWidgets('a thread that fails to open stays selected and empty, with the '
+      'error in the status bar', (tester) async {
+    final state = await show(
+      tester,
+      threads: [
+        threadOf('thread-1', title: 'Feeds'),
+        threadOf('thread-2', title: 'Ops'),
+      ],
+    );
+    project.openError = 'the host is busy';
+    await state.openThread('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(state.open.value.thread, 'thread-2');
+    expect(state.thread.session, isNull);
+    expect(state.thread.items.value, isEmpty);
+    expect(state.notice.value?.text, contains('Could not open the thread'));
+  });
+
+  testWidgets('Submit stays off until the opened thread has loaded', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
+    );
+    final loading = Completer<void>();
+    project.hold = loading;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pumpAndSettle();
+    await typeInComposer(tester, 'Follow up');
+    PrimaryButton submit() => tester.widget<PrimaryButton>(
+      find.ancestor(
+        of: find.text('Submit message'),
+        matching: find.byType(PrimaryButton),
+      ),
+    );
+    expect(submit().onPressed, isNull);
+    loading.complete();
+    await tester.pumpAndSettle();
+    expect(submit().onPressed, isNotNull);
+  });
+
+  testWidgets('an agent’s own thread keeps its composer while it attaches', (
+    tester,
+  ) async {
+    final state = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+      open: null,
+    );
+    final attaching = Completer<void>();
+    project.session.gates['subscribe'] = attaching;
+    unawaited(state.openThread('thread-1', root: acmeRoot));
+    await tester.pump();
+    expectNone(find.textContaining('An earlier thread of news-bot'));
+    expectOne(find.text('Submit message'));
+    attaching.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a send that starts a new thread and fails returns its text to '
@@ -621,7 +796,7 @@ void main() {
     expect(composerText(tester), isEmpty);
 
     project.openError = null;
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Start fresh.');
   });
@@ -660,12 +835,14 @@ void main() {
     await typeInComposer(tester, 'Summarize the feeds.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    state.request.value = questionsOf('q1', [questionOf('q1', 'Which feed?')]);
+    state.thread.request.value = questionsOf('q1', [
+      questionOf('q1', 'Which feed?'),
+    ]);
     await tester.pumpAndSettle();
 
     sending.complete();
     await tester.pumpAndSettle();
-    state.request.value = null;
+    state.thread.request.value = null;
     await tester.pumpAndSettle();
     expect(composerText(tester), 'Summarize the feeds.');
   });
@@ -733,88 +910,186 @@ void main() {
     expect(project.calls, contains('open thread-2'));
   });
 
-  testWidgets('leaving the New agent page while its agent is being created '
-      'keeps the start page', (tester) async {
-    await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
-
-    creating.complete();
-    await tester.pumpAndSettle();
-
-    expect(project.calls, contains('agent start Triage new issues.'));
-    expect(project.calls, isNot(contains('open thread-agent-1')));
-    expectNone(find.text('What should this agent do?'));
-  });
-
-  testWidgets('finishing an earlier creation after the person left and '
-      'opened New agent again keeps that New agent page open', (tester) async {
-    await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
-    await tap(tester, find.byKey(const Key('new-agent')));
-    expectOne(find.text('What should this agent do?'));
-
-    creating.complete();
-    await tester.pumpAndSettle();
-
-    expectOne(find.text('What should this agent do?'));
-  });
-
-  testWidgets('a creation that fails after its New agent page was left keeps '
-      'its request on that page, not in the thread composer', (tester) async {
-    await show(tester, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    final creating = Completer<void>();
-    project.gates['agentStart'] = creating;
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('new agent back')));
-
-    creating.complete();
-    await tester.pumpAndSettle();
-
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
-      isEmpty,
+  testWidgets('a thread opened while its new agent is being created stays '
+      'open when the agent is created', (tester) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
     );
-    expectOne(find.textContaining('Could not start the agent'));
+    final creating = await createAgent(tester, gated: true);
+    await tap(tester, find.text('Feeds'));
 
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(project.calls, contains('open thread-1'));
+    expect(
+      project.calls,
+      isNot(contains('open ${project.agentStartThreads.single}')),
+    );
+  });
+
+  testWidgets('finishing an earlier creation after the person opened New agent '
+      'again keeps that New agent page open', (tester) async {
+    await show(tester, open: null);
+    final creating = await createAgent(tester, gated: true);
+    await tap(tester, find.byKey(const Key('new-agent')));
+    expectOne(find.text('What should this agent do?'));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expectOne(find.text('What should this agent do?'));
+  });
+
+  testWidgets('a creation that fails after the person opened another thread '
+      'keeps its request for the New agent page, not the thread composer', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      threads: [threadOf('thread-1', title: 'Feeds')],
+      open: null,
+    );
+    final creating = await createAgent(
+      tester,
+      gated: true,
+      failure: 'the host is busy',
+    );
+    await tap(tester, find.text('Feeds'));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(composerText(tester), isEmpty);
+    expectOne(find.textContaining('Could not start the agent'));
     await tap(tester, find.byKey(const Key('new-agent')));
     expect(composerText(tester), 'Triage new issues.');
   });
 
-  testWidgets('a creation that fails on the New agent page still puts its '
-      'request back into the composer', (tester) async {
+  testWidgets('a creation that fails returns its request to the New agent '
+      'page', (tester) async {
     await show(tester, open: null);
+    await createAgent(tester, failure: 'the host is busy');
+
+    expect(composerText(tester), isEmpty);
     await tap(tester, find.byKey(const Key('new-agent')));
-    project.failures['agentStart'] = 'the host is busy';
-    await typeInComposer(tester, 'Triage new issues.');
+    expect(composerText(tester), 'Triage new issues.');
+  });
+
+  testWidgets(
+    'a new agent is shown on the click: selected, loading in place of '
+    'messages, with Submit off until it is created',
+    (tester) async {
+      final state = await show(tester, open: null);
+      await tap(tester, find.byKey(const Key('new-agent')));
+      final creating = Completer<void>();
+      project.gates['agentStart'] = creating;
+      await typeInComposer(tester, 'Triage new issues.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      PrimaryButton submit() => tester.widget<PrimaryButton>(
+        find.ancestor(
+          of: find.text('Submit message'),
+          matching: find.byType(PrimaryButton),
+        ),
+      );
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(state.open.value.thread, project.agentStartThreads.single);
+      expectOne(
+        find.descendant(
+          of: find.byKey(const Key('session-header')),
+          matching: find.text('New agent'),
+        ),
+      );
+      expect(find.text('New agent'), findsWidgets);
+      expectOne(find.text('Loading…'));
+      expectNone(find.textContaining('What should we build'));
+      expectNone(find.text('What should this agent do?'));
+      expectOne(find.byKey(const Key('composer')));
+      expect(submit().onPressed, isNull);
+
+      creating.complete();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('a creation that fails stays selected and empty, with the error '
+      'in the status bar', (tester) async {
+    final state = await show(tester, open: null);
+    await createAgent(tester, failure: 'the host is busy');
+
+    expect(state.open.value.thread, project.agentStartThreads.single);
+    expect(state.agents.composing.value, isFalse);
+    expect(state.thread.items.value, isEmpty);
+    expectNone(find.text('What should this agent do?'));
+    expect(state.notice.value?.text, contains('Could not start the agent'));
+    expect(composerText(tester), isEmpty);
+  });
+
+  testWidgets('a retry after a creation the host recorded opens that agent '
+      'instead of creating it again', (tester) async {
+    final state = await show(tester, open: null);
+    await createAgent(tester, failure: 'the connection dropped');
+    final id = project.agentStartThreads.single;
+    project.agentList = [agentOf('news-bot', thread: id)];
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await tap(tester, find.byKey(const Key('composer')));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
-      'Triage new issues.',
-    );
+    expect(project.agentStartThreads, [id]);
+    expect(project.calls, contains('open $id'));
+    expect(state.open.value.thread, id);
+    expect(state.notice.value?.text, contains('already created'));
+  });
+
+  testWidgets('a retry after a creation the host did not record creates the '
+      'agent again under the same thread id', (tester) async {
+    final state = await show(tester, open: null);
+    await createAgent(tester, failure: 'the host is busy');
+    final id = project.agentStartThreads.single;
+
+    await tap(tester, find.byKey(const Key('new-agent')));
+    await tap(tester, find.byKey(const Key('composer')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(project.agentStartThreads, [id, id]);
+    expect(state.open.value.thread, id);
+    expectNone(find.text('What should this agent do?'));
+  });
+
+  testWidgets('New thread after a creation that failed opens a new thread, '
+      'not the failed agent draft', (tester) async {
+    final state = await show(tester, open: null);
+    await createAgent(tester, failure: 'the host is busy');
+    final failed = state.thread;
+
+    state.newSession();
+    await tester.pumpAndSettle();
+
+    expect(identical(state.thread, failed), isFalse);
+  });
+
+  testWidgets('a new agent opens under the thread id made at the click, '
+      'before its creation finishes', (tester) async {
+    await show(tester, open: null);
+    final creating = await createAgent(tester, gated: true);
+
+    final id = project.agentStartThreads.single;
+    expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
+    expectNone(find.text('What should this agent do?'));
+    expect(project.calls, isNot(contains('open $id')));
+
+    creating.complete();
+    await tester.pumpAndSettle();
+
+    expect(project.calls, contains('open $id'));
+    expectNone(find.text('What should this agent do?'));
   });
 
   testWidgets('a new agent starts as a Chat whose first message is its '
@@ -838,7 +1113,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(project.calls, contains('agent start Triage new issues.'));
-    expect(project.calls, contains('open thread-agent-1'));
+    expect(project.calls, contains('open ${project.agentStartThreads.single}'));
     expectNone(find.text('What should this agent do?'));
   });
 
@@ -945,7 +1220,11 @@ void main() {
 
     expectOne(find.text('Agent'));
     expectOne(find.text('Read the feeds.'));
-    expectOne(find.text('Supervised'));
+    expect(
+      find.text('Supervised'),
+      findsNWidgets(2),
+      reason: 'the card row and the composer show the agent’s permissions',
+    );
 
     await tap(tester, find.text('Rename'));
     await tester.enterText(find.byKey(const Key('agent-text')), 'morning-news');
@@ -1164,7 +1443,7 @@ void main() {
       await typeInComposer(tester, '@Avalon');
       expectOne(find.byType(MentionMenu));
 
-      await state.open('thread-3', root: acmeRoot);
+      await state.openThread('thread-3', root: acmeRoot);
       await tester.pumpAndSettle();
       expectNone(find.byType(MentionMenu));
       expect(composerText(tester), isEmpty);
@@ -1186,7 +1465,7 @@ void main() {
       ]
       ..gates['searchEntries'] = release;
     await typeInComposer(tester, '@md');
-    await state.open('thread-3', root: acmeRoot);
+    await state.openThread('thread-3', root: acmeRoot);
     await tester.pumpAndSettle();
     git.pathList = [
       BridgePathEntry(path: 'new.md', directory: false, ignored: false),

@@ -38,9 +38,9 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
 
   Future<void> _read() async {
     final state = widget.state;
-    final session = state.session;
+    final session = state.thread.session;
     if (session == null) return;
-    final address = state.sessionAddress;
+    final address = state.thread.address;
     try {
       final links = await EditorLinks.read(
         session,

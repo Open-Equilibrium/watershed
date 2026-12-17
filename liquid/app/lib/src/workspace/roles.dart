@@ -1037,21 +1037,18 @@ Future<void> protectTable(
   String table,
   String name,
 ) async {
-  final request = state.beginNavigation();
-  final Map<String, BridgeAllows> allows;
-  try {
-    allows = await state.allowsOn(table);
-  } on Object catch (error) {
-    state.readFailed(error);
-    return;
-  }
-  if (!context.mounted || !state.navigationIsCurrent(request)) return;
+  final shown = name.isEmpty ? untitled : name;
   final kept = await showDialog<List<String>>(
     context: context,
-    builder: (_) => _ProtectDialog(
-      name: name.isEmpty ? untitled : name,
-      roles: state.roles.value,
-      allows: allows,
+    builder: (_) => LoadedDialog(
+      onError: state.readFailed,
+      title: 'Protect “$shown”?',
+      load: state.allowsOn(table),
+      builder: (_, allows) => _ProtectDialog(
+        name: shown,
+        roles: state.roles.value,
+        allows: allows,
+      ),
     ),
   );
   if (kept == null) return;

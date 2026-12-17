@@ -5,9 +5,7 @@ import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'focus_gate.dart';
-
-typedef Choice<T> = ({T? item, Object? request});
+typedef Choice<T> = ({T? item});
 
 Future<Choice<T>?> chooseOne<T extends Object>(
   BuildContext context, {
@@ -21,13 +19,10 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Key Function(T?) rowKey,
   bool withNew = false,
   bool Function(T?)? current,
-  Object? request,
-  Object Function()? beginRequest,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
   builder: (_) => _Chooser<T>(
-    request: request,
     dialogKey: dialogKey,
     searchKey: searchKey,
     search: search,
@@ -38,7 +33,6 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     icon: icon,
     rowKey: rowKey,
     current: current,
-    beginRequest: beginRequest,
   ),
 );
 
@@ -54,8 +48,6 @@ class _Chooser<T extends Object> extends StatefulWidget {
     required this.icon,
     required this.rowKey,
     this.current,
-    this.request,
-    this.beginRequest,
   });
 
   final Key dialogKey;
@@ -68,8 +60,6 @@ class _Chooser<T extends Object> extends StatefulWidget {
   final Widget Function(T?) icon;
   final Key Function(T?) rowKey;
   final bool Function(T?)? current;
-  final Object? request;
-  final Object Function()? beginRequest;
 
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
@@ -82,9 +72,8 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
   @override
   void initState() {
     super.initState();
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _search);
+      if (mounted) _search.requestFocus();
     });
   }
 
@@ -157,7 +146,6 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                       ),
                       onChoose: (index) => Navigator.of(context).pop((
                         item: rows[index],
-                        request: widget.beginRequest?.call(),
                       )),
                       itemBuilder: (context, index, _) => _Row(
                         rowKey: widget.rowKey(rows[index]),

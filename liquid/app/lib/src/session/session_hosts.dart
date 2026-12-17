@@ -34,10 +34,15 @@ extension SessionHosts on SessionState {
   bool answers(String? address) => _agents.answers(address);
 
   HostBackend? get _viewProject =>
-      _agents[_session == null ? _startHostAddress : _sessionAddress];
+      _agents[thread.draft ? thread.startHostAddress : thread.address];
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
+
+  String? environmentOf(String? address) => _agents.environmentOf(address);
+
+  String _environmentFor(String? address) =>
+      environmentOf(address) ?? (throw StateError(_unanswered(address)));
 
   String _unanswered(String? address) =>
       hostProblems.value[address] ??
@@ -68,25 +73,21 @@ extension SessionHosts on SessionState {
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
     }
+    final draft = thread;
     try {
       final view = _viewProject;
       if (view != null) {
         final listed = await view.providers();
         final starred = await view.favorites();
-        if (identical(view, _viewProject)) {
-          providers.value = listed;
-          favorites.value = starred;
-          model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
-        }
+        draft.providers.value = listed;
+        draft.favorites.value = starred;
+        draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
       }
-      final address = _startHostAddress;
-      final start = startHost;
-      final root = startRoot.value;
-      if (base.value == null && start != null && root != null) {
+      final start = _agents[draft.startHostAddress];
+      final root = draft.startRoot.value;
+      if (draft.base.value == null && start != null && root != null) {
         final refs = await start.git(root).refs('', limit: 200);
-        if (_startHostAddress == address && startRoot.value == root) {
-          base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
-        }
+        draft.base.value = refs.refs.where((r) => r.default_).firstOrNull?.name;
       }
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');
@@ -124,16 +125,23 @@ extension SessionHosts on SessionState {
     HostBackend host, {
     String? machine,
   }) async {
-    _agents.put(address, host, machine);
+    final String environment;
+    try {
+      environment = await host.environmentId();
+    } on Object {
+      host.close();
+      rethrow;
+    }
+    _agents.put(address, host, machine, environment);
     _setProblem(address, null);
     _checkoutIfIdle(address);
-    final session = _session;
-    final root = _sessionRoot;
-    if (_sessionLost &&
-        session != null &&
-        root != null &&
-        address == _sessionAddress) {
-      unawaited(open(session.id, address: address, root: root));
+    final current = thread;
+    if (current._lost &&
+        current.session != null &&
+        address == current.address) {
+      unawaited(
+        openThread(current.key.thread, address: address, root: current.root!),
+      );
     }
     await loadStart();
   }
@@ -150,7 +158,7 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> removeHost(String? address) async {
-    if (_session != null && _sessionAddress == address) await newSession();
+    if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
     _setProblem(address, null);
     _checkoutIfIdle(address);
@@ -158,14 +166,15 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> startOn(String? address) async {
-    if (address != _startAddress && startRoot.value != null) {
+    final draft = _startDraft;
+    if (address != draft.startAddress && draft.startRoot.value != null) {
       chooseStartRoot(null);
     }
-    _startAddress = address;
-    worktree.value = null;
-    base.value = null;
-    if (_session == null) {
-      model.value = null;
+    draft.startAddress = address;
+    draft.worktree.value = null;
+    draft.base.value = null;
+    if (thread.draft) {
+      thread.model.value = null;
       _showStartCheckout();
     }
     await loadStart();
@@ -176,18 +185,22 @@ extension SessionHosts on SessionState {
     _updateSessionProblem();
   }
 
-  void _updateSessionProblem() => sessionProblem.value = _session == null
+  void _updateSessionProblem() => sessionProblem.value = thread.session == null
       ? null
-      : hostProblems.value[_sessionAddress];
+      : hostProblems.value[thread.address];
 
   void _showStartCheckout() {
-    final root = startRoot.value;
-    final host = startHost;
-    _setGit(root == null || host == null ? const NoCheckout() : host.git(root));
+    final root = thread.startRoot.value;
+    final host = _agents[thread.startHostAddress];
+    thread._setGit(
+      root == null || host == null ? const NoCheckout() : host.git(root),
+    );
   }
 
   void _checkoutIfIdle(String? address) {
-    if (address == _startHostAddress && _session == null) _showStartCheckout();
+    if (address == thread.startHostAddress && thread.draft) {
+      _showStartCheckout();
+    }
   }
 }
 

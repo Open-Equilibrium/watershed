@@ -66,7 +66,7 @@ class NewAgentPage extends StatelessWidget {
                     for (final starter in agentStarters)
                       ActionChip(
                         label: Text(starter),
-                        onPressed: () => state.draft.value = starter,
+                        onPressed: () => state.composerDrafts.replace(starter),
                       ),
                   ],
                 ),

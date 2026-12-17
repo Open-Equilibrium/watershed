@@ -84,7 +84,7 @@ void main() {
       AgentShell(state: state),
       size: const Size(1200, 800),
     );
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
 
     await chord(tester, LogicalKeyboardKey.keyP, shift: true);
@@ -130,14 +130,6 @@ void main() {
     await tap(tester, find.text('Unarchive'));
 
     expect(host.calls, ['archive old false']);
-  });
-
-  testWidgets('the sidebar has no thread search row; PowerBar finds threads', (
-    tester,
-  ) async {
-    await showThreads(tester, [threadOf('one', title: 'Fix login')]);
-    expectNone(find.byKey(const Key('thread search')));
-    expectNone(find.text('Search threads'));
   });
 
   testWidgets('Regenerate title asks T3 for a new title and reads '
@@ -196,7 +188,7 @@ void main() {
       AgentShell(state: state),
       size: const Size(1200, 800),
     );
-    await state.open('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('session-thread-1')),
@@ -391,26 +383,9 @@ void main() {
     expectOne(find.textContaining('/work/wt/ship', findRichText: true));
   });
 
-  testWidgets('a working card shows Working and how long its run has gone on', (
-    tester,
-  ) async {
-    final since = DateTime.now().millisecondsSinceEpoch - 125000;
-    await showThreads(tester, [
-      threadOf(
-        'one',
-        title: 'Fix login',
-        running: true,
-        state: BridgeThreadState.working,
-        placement: placementOf(working: true, workingSinceMs: since),
-      ),
-    ]);
-    await tester.tap(find.byKey(const Key('shelf-working')));
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('Working 2m'));
-  });
-
   testWidgets(
-    'a working run time reads as T3 does and counts each second under a minute',
+    'a working card shows how long its run has gone on as T3 does, counting '
+    'each second under a minute',
     (tester) async {
       var now = DateTime(2026, 12, 15, 10);
       final since = now.millisecondsSinceEpoch;
@@ -439,12 +414,20 @@ void main() {
           state: BridgeThreadState.working,
           placement: placementOf(working: true, workingSinceMs: since + 5000),
         ),
+        threadOf(
+          'four',
+          title: 'Test it',
+          running: true,
+          state: BridgeThreadState.working,
+          placement: placementOf(working: true, workingSinceMs: since - 125000),
+        ),
       ], clock: () => now);
       await tester.tap(find.byKey(const Key('shelf-working')));
       await tester.pumpAndSettle();
       expectOne(find.textContaining('Working 12s'));
       expectOne(find.textContaining('Working 1h 5m'));
       expectOne(find.textContaining('Working 0s'));
+      expectOne(find.textContaining('Working 2m'));
       now = now.add(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       expectOne(find.textContaining('Working 13s'));

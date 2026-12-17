@@ -10,7 +10,6 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'focus_gate.dart';
 import 'page_views.dart';
 import 'workspace_state.dart' show mutation;
 
@@ -96,7 +95,7 @@ class _FlowSlotState extends State<FlowSlot> {
     if (!mounted) return;
     setState(() {});
     if (_selected && !_menu && !_focus.hasFocus) {
-      focusAfterWait(_views.selectRequest, _focus);
+      _focus.requestFocus();
     }
     _sync();
   }
@@ -172,7 +171,6 @@ class _FlowSlotState extends State<FlowSlot> {
         () => _views.state.history.value = (
           block: _view.block,
           name: _view.title.isEmpty ? _kindName(_view.kind) : _view.title,
-          request: _views.state.beginNavigation(),
         ),
       ),
     ),

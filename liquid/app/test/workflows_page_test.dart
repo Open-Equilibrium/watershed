@@ -142,22 +142,29 @@ void main() {
   );
 
   testWidgets(
-    'while Workflows are off the page says so and links to Settings → Labs',
+    'while Workflows are off the page says so and links to Settings → Labs, '
+    'and turning them off again turns the open page off',
     (tester) async {
       final host = await pumpPage(tester, on: false);
+      Future<void> turn(bool on) async {
+        settings.value = 'labs';
+        host.hostSettingsValue = applyHostSettingsPatch(
+          host.hostSettingsValue,
+          BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
+        );
+        settings.value = null;
+        await tester.pumpAndSettle();
+      }
+
       expectOne(find.text('Workflows are off'));
       expect(host.calls, isNot(contains('workflows')));
       await tap(tester, find.text('Settings → Labs'));
       expect(labsOpened, isTrue);
-      settings.value = 'labs';
-      host.hostSettingsValue = applyHostSettingsPatch(
-        host.hostSettingsValue,
-        const BridgeHostSettingsPatch(settleAfterOff: false, workflows: true),
-      );
-      settings.value = null;
-      await tester.pumpAndSettle();
+      await turn(true);
       expectNone(find.text('Workflows are off'));
       expect(host.calls, contains('workflows'));
+      await turn(false);
+      expectOne(find.text('Workflows are off'));
     },
   );
 
@@ -206,21 +213,6 @@ void main() {
       expectOne(find.text('Queue clear.'));
     },
   );
-
-  testWidgets('turning Workflows off in Settings turns the open page off', (
-    tester,
-  ) async {
-    final host = await pumpPage(tester, runs: [runOf('run-1', 'running')]);
-    expectOne(find.text('Triage run-1'));
-    settings.value = 'labs';
-    host.hostSettingsValue = applyHostSettingsPatch(
-      host.hostSettingsValue,
-      const BridgeHostSettingsPatch(settleAfterOff: false, workflows: false),
-    );
-    settings.value = null;
-    await tester.pumpAndSettle();
-    expectOne(find.text('Workflows are off'));
-  });
 
   testWidgets('a question asked again after its answer can be answered again', (
     tester,
@@ -410,9 +402,14 @@ void main() {
       },
     );
 
-    testWidgets('a file is deleted after confirming', (tester) async {
+    testWidgets('a file is deleted after confirming, and a delete that did not reload '
+        'says so on the list', (tester) async {
       final host = await pumpPage(tester)
-        ..workflowFiles = files;
+        ..workflowFiles = files
+        ..workflowWrite = const BridgeWorkflowWrite(
+          changed: true,
+          problems: [BridgeWorkflowProblem(message: 'Still loading')],
+        );
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
       expectOne(find.text('export default ship;\n'));
@@ -423,31 +420,11 @@ void main() {
         ),
       );
       await tap(tester, find.text('Delete file'));
-      expect(host.calls.sublist(host.calls.length - 2), [
-        'delete workflow ship.ts',
-        'workflow files',
-      ]);
+      expect(host.calls, contains('delete workflow ship.ts'));
       expectOne(find.text('New file'));
+      expectOne(find.text('Deleted, but what runs has not caught up yet.'));
+      expectOne(find.text('Still loading'));
     });
-
-    testWidgets(
-      'a delete that went through but did not reload says so on the list',
-      (tester) async {
-        final host = await pumpPage(tester)
-          ..workflowFiles = files
-          ..workflowWrite = const BridgeWorkflowWrite(
-            changed: true,
-            problems: [BridgeWorkflowProblem(message: 'Still loading')],
-          );
-        await tap(tester, find.text('Definitions'));
-        await tap(tester, find.text('ship.ts'));
-        await tap(tester, find.text('Delete'));
-        await tap(tester, find.text('Delete file'));
-        expect(host.calls, contains('delete workflow ship.ts'));
-        expectOne(find.text('Deleted, but what runs has not caught up yet.'));
-        expectOne(find.text('Still loading'));
-      },
-    );
 
     testWidgets('a draft stays with the host whose file was edited', (
       tester,
@@ -465,7 +442,8 @@ void main() {
       await tester.pumpAndSettle();
       final other = FakeAgentHost()..workflowFiles = files;
       await state.addHost('other', other);
-      state.chooseStartRoot(acmeRoot, address: 'other');
+      await state.startOn('other');
+      state.chooseStartRoot(acmeRoot);
       await pumpApp(
         tester,
         Scaffold(

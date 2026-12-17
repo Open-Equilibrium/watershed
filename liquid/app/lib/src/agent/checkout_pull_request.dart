@@ -13,7 +13,7 @@ final _number = RegExp(r'^#?(\d+)$');
 const stopFirstNotice = 'Stop the current turn to switch worktrees.';
 
 bool refusedWhileRunning(SessionState state) {
-  if (state.status.value == RunStatus.idle) return false;
+  if (state.thread.status.value == RunStatus.idle) return false;
   state.notify(NoticeLevel.warning, stopFirstNotice);
   return true;
 }
@@ -108,7 +108,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
     final attempt = ++_attempt;
     setState(() => _resolving = true);
     try {
-      final pr = await widget.state.git.value.backend.resolvePullRequest(
+      final pr = await widget.state.thread.git.value.backend.resolvePullRequest(
         reference,
       );
       if (!mounted || attempt != _attempt) return;
@@ -141,12 +141,15 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       _preparing = worktree ? 'worktree' : 'local';
       _prepareError = null;
     });
+    final backend = state.thread.git.value.backend;
+    state.newSession();
+    final draft = state.thread;
     try {
-      final checked = await state.git.value.backend.checkOutPullRequest(
+      final checked = await backend.checkOutPullRequest(
         reference,
         worktree: worktree,
       );
-      await state.draftFor(checked);
+      state.draftFor(draft, checked);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
       if (!mounted) return;

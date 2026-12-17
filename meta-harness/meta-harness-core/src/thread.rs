@@ -491,7 +491,7 @@ impl Thread {
         self.state().projection.to_json()
     }
 
-    pub async fn fork(&self, turn: u64) -> Result<String, String> {
+    pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
         let (run, title) = {
             let state = self.state();
             let run = state
@@ -509,7 +509,7 @@ impl Thread {
                     .to_owned(),
             )
         };
-        let target = fresh_id("thread");
+        let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
         self.client
             .command(
                 "orchestration.dispatchCommand",
@@ -537,6 +537,12 @@ impl Thread {
             json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()}),
         )
         .await
+    }
+
+    pub fn permissions(&self) -> Option<crate::Permissions> {
+        self.state().projection.thread["runtimeMode"]
+            .as_str()
+            .and_then(crate::Permissions::from_mode)
     }
 
     pub fn model(&self) -> Option<crate::ModelChoice> {

@@ -27,7 +27,7 @@ class PullRequestTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
-    valueListenable: state.git,
+    valueListenable: state.thread.git,
     builder: (context, git, _) => ValueListenableBuilder<BridgeGitStatus?>(
       valueListenable: git.status,
       builder: (context, status, _) {
@@ -115,7 +115,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   DiffSettingsController get _diffSettings =>
       widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
 
-  GitBackend get _backend => widget.state.git.value.backend;
+  GitBackend get _backend => widget.state.thread.git.value.backend;
 
   @override
   void initState() {
@@ -241,7 +241,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       _guideFiles = _wholeOf(_files);
       _timeline = _readTimeline()..ignore();
     });
-    await (widget.onRefresh ?? widget.state.git.value.readPullRequest)();
+    await (widget.onRefresh ?? widget.state.thread.git.value.readPullRequest)();
   }
 
   _ReadFiles? _lastFiles;

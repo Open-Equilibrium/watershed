@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'focus_gate.dart';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -56,24 +54,14 @@ typedef AskAgent = ({
   String name,
   String? slug,
   Object icon,
-  Future<bool> Function(String draft, bool Function() wanted) ask,
+  Future<void> Function(String draft) ask,
 });
-
-class _Ask {
-  _Ask(this.query);
-
-  final String query;
-  var current = true;
-
-  void cancel() => current = false;
-}
 
 class PowerBar extends StatefulWidget {
   const PowerBar({
     super.key,
     required this.state,
     required this.onClose,
-    this.request,
     required this.onNewPage,
     required this.onSettings,
     required this.onAutomations,
@@ -84,7 +72,6 @@ class PowerBar extends StatefulWidget {
   final WorkspaceState state;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
-  final Object? request;
   final VoidCallback onSettings;
   final VoidCallback onAutomations;
   final List<AskAgent> agents;
@@ -104,7 +91,6 @@ class _PowerBarState extends State<PowerBar> {
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
-  _Ask? _asking;
 
   WorkspaceState get _state => widget.state;
 
@@ -112,16 +98,14 @@ class _PowerBarState extends State<PowerBar> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
-    final request = widget.request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusAfterWait(request, _focus);
+      if (mounted) _focus.requestFocus();
     });
   }
 
   @override
   void dispose() {
     _settle?.cancel();
-    _asking?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -130,7 +114,6 @@ class _PowerBarState extends State<PowerBar> {
   void _typed() {
     setState(() => _chosen = 0);
     final typed = _text.text;
-    if (_asking case final ask? when ask.query != typed) ask.cancel();
     _settle?.cancel();
     if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
@@ -172,35 +155,6 @@ class _PowerBarState extends State<PowerBar> {
         .firstOrNull
         ?.name;
     return name == null || name.isEmpty ? untitled : name;
-  }
-
-  Future<void> _showBlock(
-    String page,
-    String block,
-    Object request, {
-    required bool caret,
-  }) async {
-    final state = _state;
-    for (var tries = 0; tries < 30; tries++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!state.navigationIsCurrent(request)) return;
-      final views = state.currentPage.value;
-      final count = views?.count;
-      if (views == null || views.page != page || count == null) continue;
-      for (var at = 0; at < count; at++) {
-        final view = await views.viewAt(at);
-        if (!views.isCurrent(request)) return;
-        if (view?.block == block) {
-          if (caret) {
-            await views.land(request, Caret(view!.id, 0));
-          } else {
-            views.select(view!.id, request);
-          }
-          return;
-        }
-      }
-      return;
-    }
   }
 
   String? get _areaName => _nameOf(_state.open.value?.area);
@@ -310,11 +264,7 @@ class _PowerBarState extends State<PowerBar> {
         label: 'History',
         detail: null,
         keys: null,
-        run: () async => _state.history.value = (
-          block: null,
-          name: '',
-          request: _state.beginNavigation(),
-        ),
+        run: () async => _state.history.value = (block: null, name: ''),
       ),
       (
         group: 'Workspace',
@@ -331,10 +281,7 @@ class _PowerBarState extends State<PowerBar> {
           label: 'Page history',
           detail: null,
           keys: null,
-          run: () async => _state.pageHistory.value = (
-            page: views.page,
-            request: _state.beginNavigation(),
-          ),
+          run: () async => _state.pageHistory.value = views.page,
         ),
       (
         group: 'Workspace',
@@ -379,21 +326,8 @@ class _PowerBarState extends State<PowerBar> {
       label: 'Ask ${agent.name}',
       detail: detail.isEmpty ? null : detail,
       keys: null,
-      run: () => _send(agent, '$link$question'),
+      run: () => agent.ask('$link$question'),
     );
-  }
-
-  Future<void> _send(AskAgent agent, String text) async {
-    _asking?.cancel();
-    final ask = _asking = _Ask(_text.text);
-    try {
-      final asked = await agent.ask(text, () => ask.current);
-      if (asked && ask.current && mounted) widget.onClose();
-    } on Object catch (error) {
-      if (ask.current && mounted) {
-        _state.report('Liquid could not ask ${agent.name}: $error');
-      }
-    }
   }
 
   Future<void> _addApp(PageViews views, WorkspaceState state) async {
@@ -401,7 +335,6 @@ class _PowerBarState extends State<PowerBar> {
       Navigator.of(context).context,
       state,
       page: views.page,
-      request: views.beginRequest(),
     );
     if (app == null) return;
     final after = await _after(views);
@@ -423,13 +356,7 @@ class _PowerBarState extends State<PowerBar> {
     final state = _state;
     if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
-        ? await pickTable(
-            Navigator.of(context).context,
-            state,
-            command.layout,
-            request: views.beginRequest(),
-            beginRequest: views.beginRequest,
-          )
+        ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);
@@ -449,7 +376,7 @@ class _PowerBarState extends State<PowerBar> {
           );
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.write(switch (picked) {
-            (table: final table?, :final tabs, request: _) => mutation(
+            (table: final table?, :final tabs) => mutation(
               BridgeMutationKind.addTableView,
               page: views.page,
               after: after,
@@ -613,10 +540,10 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
-                  await _openPage(page);
-                  await _showBlock(page, hit.id, request, caret: true);
+                  _state.reveal.value = _state.openPageById(page)
+                      ? (page: page, block: hit.id, caret: true)
+                      : null;
                 }
               },
             ),
@@ -627,10 +554,9 @@ class _PowerBarState extends State<PowerBar> {
               detail: 'Row in ${_tableNameOf(hit.id)}',
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 final [table, row] = hit.id.split('/');
                 if (tables.containsKey(table)) {
-                  _state.openTable(table, row: row, request: request);
+                  _state.openTable(table, row: row);
                 }
               },
             ),
@@ -641,10 +567,10 @@ class _PowerBarState extends State<PowerBar> {
               detail: hit.page == null ? null : _titleOf(hit.page!),
               keys: null,
               run: () async {
-                final request = _state.beginNavigation();
                 if (hit.page case final page?) {
-                  await _openPage(page);
-                  await _showBlock(page, hit.id, request, caret: false);
+                  _state.reveal.value = _state.openPageById(page)
+                      ? (page: page, block: hit.id, caret: false)
+                      : null;
                 }
               },
             ),
@@ -678,13 +604,10 @@ class _PowerBarState extends State<PowerBar> {
     ];
   }
 
-  void _close() {
-    _asking?.cancel();
-    widget.onClose();
-  }
+  void _close() => widget.onClose();
 
   Future<void> _run(_Item item) async {
-    if (item.group != 'Ask') _close();
+    _close();
     await item.run();
   }
 

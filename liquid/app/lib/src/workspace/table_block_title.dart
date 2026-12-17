@@ -21,43 +21,33 @@ extension _TableBlockTitle on _TableBlockState {
 
   void _openTable() => _state.openTable(_block);
 
-  Future<void> _deleteView() async {
-    final request = _state.beginNavigation();
-    final BridgeAnswer shown;
-    try {
-      shown = await _state.read(
-        query(BridgeQueryKind.tableViews, block: _block, limit: 2),
-      );
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    if (!mounted) return;
-    final remove = mutation(
-      BridgeMutationKind.removeView,
-      page: _page,
-      view: widget.view.id,
+  Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
+    final shown = await _state.read(
+      query(BridgeQueryKind.tableViews, block: _block, limit: 2),
     );
     if (shown.count > 1) {
-      unawaited(_write(remove));
-      return;
+      return (isLast: false, dependents: const <BridgeDependent>[]);
     }
-    final List<BridgeDependent> dependents;
-    try {
-      dependents = (await _state.read(
-        query(BridgeQueryKind.tableDependents, block: _block),
-      )).dependents;
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    if (!mounted || !_state.navigationIsCurrent(request)) return;
+    final dependents = await _state.read(
+      query(BridgeQueryKind.tableDependents, block: _block),
+    );
+    return (isLast: true, dependents: dependents.dependents);
+  }
+
+  Future<void> _deleteView() async {
+    final view = widget.view.title.isEmpty ? untitled : widget.view.title;
     final chosen = await showDialog<LastView>(
       context: context,
-      builder: (_) => LastViewDialog(
-        name: _database?.name ?? '',
-        rows: _rows.allRows ?? _rows.count ?? 0,
-        dependents: dependents,
+      builder: (_) => LoadedDialog(
+        onError: _state.readFailed,
+        title: 'Delete the View “$view”?',
+        load: _lastView(),
+        settle: (last) => last.isLast ? null : LastView.view,
+        builder: (context, last) => LastViewDialog(
+          name: _database?.name ?? '',
+          rows: _rows.allRows ?? _rows.count ?? 0,
+          dependents: last.dependents,
+        ),
       ),
     );
     if (!mounted || chosen == null) return;
@@ -65,7 +55,11 @@ extension _TableBlockTitle on _TableBlockState {
       _write(
         chosen == LastView.table
             ? mutation(BridgeMutationKind.deleteTable, block: _block)
-            : remove,
+            : mutation(
+                BridgeMutationKind.removeView,
+                page: _page,
+                view: widget.view.id,
+              ),
       ),
     );
   }
@@ -108,12 +102,7 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _changeSource() async {
-    final table = await pickSourceTable(
-      context,
-      _state,
-      _block,
-      request: widget.views.beginRequest(),
-    );
+    final table = await pickSourceTable(context, _state, _block);
     if (table == null || !mounted || table.id == _block) return;
     unawaited(
       _write(
@@ -240,7 +229,7 @@ extension _TableBlockTitle on _TableBlockState {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(
-                controller: _name.take(),
+                controller: _name.controller,
                 focusNode: _nameFocus,
                 selectAllOnFocus: false,
               ),
