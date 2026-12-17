@@ -342,20 +342,30 @@ class Sidebar extends StatelessWidget {
         ),
       ],
       [
-        if (onPullRequests case final onPullRequests?)
-          _FootRow(
-            key: const Key('sidebar pull requests'),
-            icon: LucideIcons.gitPullRequest,
-            label: 'Pull requests',
-            onTap: onPullRequests,
+        ValueListenableBuilder(
+          valueListenable: state.gitHosts,
+          builder: (context, _, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.gitHosts.any) ...[
+                if (onPullRequests case final onPullRequests?)
+                  _FootRow(
+                    key: const Key('sidebar pull requests'),
+                    icon: LucideIcons.gitPullRequest,
+                    label: 'Pull requests',
+                    onTap: onPullRequests,
+                  ),
+                if (onIssues case final onIssues?)
+                  _FootRow(
+                    key: const Key('sidebar issues'),
+                    icon: LucideIcons.circleDot,
+                    label: 'Issues',
+                    onTap: onIssues,
+                  ),
+              ],
+            ],
           ),
-        if (onIssues case final onIssues?)
-          _FootRow(
-            key: const Key('sidebar issues'),
-            icon: LucideIcons.circleDot,
-            label: 'Issues',
-            onTap: onIssues,
-          ),
+        ),
         if (onUsage case final onUsage?)
           _FootRow(
             key: const Key('sidebar usage'),
@@ -1197,35 +1207,50 @@ class _ThreadCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        Text(
-                          thread.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tide
-                              ? const TextStyle(
-                                  fontWeight: WsMetrics.fwSemibold,
-                                )
-                              : null,
+                        Row(
+                          spacing: WsMetrics.space2,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                thread.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tide
+                                    ? const TextStyle(
+                                        fontWeight: WsMetrics.fwSemibold,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                            ?_pullRequestBadge(context),
+                          ],
                         ),
                         Row(
+                          spacing: WsMetrics.space2,
                           children: [
                             MachineIcon(
                               listed.machine ?? 'server',
                               name: state.hostNameOf(listed.address),
                             ),
-                            const SizedBox(width: WsMetrics.space2),
-                            Expanded(
+                            Flexible(
                               child: Text(
                                 state.hostNameOf(listed.address),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: ws.textFaint,
-                                  fontSize: WsMetrics.fsSmall,
-                                  height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-                                ),
+                                style: _small(ws),
                               ),
                             ),
+                            if (thread.branch case final branch?) ...[
+                              Text('·', style: _small(ws)),
+                              Flexible(
+                                child: Text(
+                                  branch,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _small(ws),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -1236,6 +1261,46 @@ class _ThreadCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  static TextStyle _small(WsPalette ws) => TextStyle(
+    color: ws.textFaint,
+    fontSize: WsMetrics.fsSmall,
+    height: WsMetrics.lhSmall / WsMetrics.fsSmall,
+  );
+
+  Widget? _pullRequestBadge(BuildContext context) {
+    final ws = context.ws;
+    final (icon, color, kind) = switch (thread.pullRequest?.state) {
+      BridgePullRequestState.open => (
+        LucideIcons.gitPullRequest,
+        ws.success,
+        'Open',
+      ),
+      BridgePullRequestState.draft => (
+        LucideIcons.gitPullRequestDraft,
+        ws.textFaint,
+        'Draft',
+      ),
+      _ => (null, null, null),
+    };
+    if (icon == null || color == null) return null;
+    final number = thread.pullRequest!.number;
+    return Semantics(
+      label: '$kind pull request #$number',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: WsMetrics.space1,
+        children: [
+          Icon(icon, size: WsMetrics.iconSm, color: color),
+          Text(
+            '$number',
+            style: TextStyle(color: color, fontSize: WsMetrics.fsSmall),
+          ),
+        ],
       ),
     );
   }
@@ -1257,12 +1322,30 @@ class _ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$branch', style: faint),
         if (thread.worktree case final worktree?)
           TextSpan(text: '\n$worktree', style: faint),
+        if (thread.pullRequest case final pr?)
+          TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
       ],
     );
   }
 }
 
 void _noAction() {}
+
+String _pullRequestLine(BridgeThreadPullRequest pr) => [
+  'Pull request #${pr.number}',
+  switch (pr.state) {
+    BridgePullRequestState.open => 'Open',
+    BridgePullRequestState.draft => 'Draft',
+    BridgePullRequestState.merged => 'Merged',
+    BridgePullRequestState.closed => 'Closed',
+  },
+  ?switch (pr.checks) {
+    BridgeChecksState.passing => 'Checks passing',
+    BridgeChecksState.failing => 'Checks failing',
+    BridgeChecksState.running => 'Checks running',
+    BridgeChecksState.none => null,
+  },
+].join(' · ');
 
 (String, Color) statusLabel(BuildContext context, RunStatus status) {
   final ws = context.ws;

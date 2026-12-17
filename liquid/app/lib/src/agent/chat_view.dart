@@ -23,6 +23,7 @@ import 'agent_cards.dart';
 import 'app_embed.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
+import 'git_actions.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -315,18 +316,23 @@ class _ChatViewState extends State<ChatView> {
                                     switch (item.marker) {
                                       final text? => MoveMarker(text),
                                       null => switch (item.turnEnd) {
-                                        final turn? => TurnChanges(
-                                          turn: turn,
-                                          onOpenDiff: widget.onOpenDiff == null
-                                              ? null
-                                              : () => widget.onOpenDiff!(
-                                                  turn.number,
-                                                ),
-                                          onRevert: () => unawaited(
-                                            confirmRevert(
-                                              context,
-                                              state,
-                                              turn.number,
+                                        final turn? => GitStatusBuilder(
+                                          state: state,
+                                          builder: (git) => TurnChanges(
+                                            turn: turn,
+                                            onOpenDiff:
+                                                !git.gitThread ||
+                                                    widget.onOpenDiff == null
+                                                ? null
+                                                : () => widget.onOpenDiff!(
+                                                    turn.number,
+                                                  ),
+                                            onRevert: () => unawaited(
+                                              confirmRevert(
+                                                context,
+                                                state,
+                                                turn.number,
+                                              ),
                                             ),
                                           ),
                                         ),

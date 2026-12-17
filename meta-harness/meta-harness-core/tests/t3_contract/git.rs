@@ -132,8 +132,23 @@ async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
         involvement: "all".to_owned(),
         ..PullRequestQuery::default()
     };
-    let error = checkout.pull_requests(&query).await.unwrap_err();
-    assert!(error.contains("could not be read"), "{error}");
+    for projects in [Vec::new(), vec![repo.to_string_lossy().into_owned()]] {
+        let listed = checkout
+            .pull_requests(&PullRequestQuery {
+                projects,
+                ..query.clone()
+            })
+            .await
+            .unwrap();
+        assert!(listed.pull_requests.is_empty(), "{listed:?}");
+        assert!(
+            listed
+                .problems
+                .iter()
+                .any(|problem| problem.contains("could not be read")),
+            "{listed:?}"
+        );
+    }
     for (commit, step) in [(None, "getdiff"), (Some("abc1234"), "activity")] {
         let error = checkout.pull_request_files(42, commit).await.unwrap_err();
         assert!(error.to_lowercase().contains(step), "{error}");
@@ -182,5 +197,49 @@ async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
         .await
         .unwrap_err();
     assert!(error.contains("\"_tag\":\"PullRequest"), "{error}");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new_threads_show_it() {
+    let dir = tempdir::Dir::new();
+    let (service, host) = start_service(&dir.path().join("home")).await;
+    for (name, through_t3) in [("agent", false), ("liquid", true)] {
+        let folder = dir.path().join(name);
+        std::fs::create_dir(&folder).unwrap();
+        let project = host.project(&folder).await.unwrap();
+        let ended = |n| {
+            move |s: &Snapshot| {
+                s.turns
+                    .iter()
+                    .filter(|t| t.status == TurnStatus::Completed)
+                    .count()
+                    >= n
+            }
+        };
+        let thread = project
+            .start(start("first", Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        wait(&thread, ended(1)).await;
+        if through_t3 {
+            project.git().init().await.unwrap();
+        } else {
+            git(&folder, &["init", "-q", "-b", "main"]);
+        }
+        thread.send("second", false).await.unwrap();
+        wait(&thread, ended(2)).await;
+        let later = project
+            .start(start("third", Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        wait(&later, ended(1)).await;
+        let threads = project.threads().await.unwrap();
+        let branch = |id: &str| threads.iter().find(|t| t.id == id).unwrap().branch.clone();
+        let status = thread.git().status().await.unwrap();
+        assert!(status.branch.is_some(), "{name}");
+        assert_eq!(branch(thread.id()), None, "{name}");
+        assert_eq!(branch(later.id()), status.branch, "{name}");
+    }
     service.stop().await;
 }

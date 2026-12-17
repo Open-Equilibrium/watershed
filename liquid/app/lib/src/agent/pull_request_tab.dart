@@ -40,6 +40,7 @@ class PullRequestTab extends StatelessWidget {
           builder: (context, detail, _) => PullRequestView(
             key: ValueKey(pr.url),
             state: state,
+            git: git.backend,
             pr: pr,
             detail: detail,
             diffSettings: diffSettings,
@@ -81,6 +82,8 @@ class PullRequestView extends StatefulWidget {
   const PullRequestView({
     super.key,
     required this.state,
+    required this.git,
+    this.project,
     required this.pr,
     required this.detail,
     this.onRefresh,
@@ -88,6 +91,8 @@ class PullRequestView extends StatefulWidget {
   });
 
   final SessionState state;
+  final GitBackend git;
+  final String? project;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
   final Future<void> Function()? onRefresh;
@@ -115,8 +120,6 @@ class _PullRequestViewState extends State<PullRequestView> {
   DiffSettingsController get _diffSettings =>
       widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
 
-  GitBackend get _backend => widget.state.thread.git.value.backend;
-
   @override
   void initState() {
     super.initState();
@@ -133,14 +136,14 @@ class _PullRequestViewState extends State<PullRequestView> {
   }
 
   Future<List<BridgeTimelineEvent>> _readTimeline() async {
-    final events = await _backend.pullRequestTimeline(widget.pr.number);
+    final events = await widget.git.pullRequestTimeline(widget.pr.number);
     if (mounted) setState(() => _events = events);
     return events;
   }
 
   Future<BridgeReviewGuide?> _readGuide({bool watch = false}) async {
     try {
-      final guide = await _backend.reviewGuide(widget.pr.number);
+      final guide = await widget.git.reviewGuide(widget.pr.number);
       if (!mounted) return null;
       setState(() => _guide = guide);
       if (watch && guide.run?.failed == false) _watchGuide(guide);
@@ -153,7 +156,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   Future<void> _writeGuide() async {
     final before = _guide;
     try {
-      await _backend.generateReviewGuide(widget.pr.number);
+      await widget.git.generateReviewGuide(widget.pr.number);
     } on Object catch (error) {
       widget.state.notify(
         NoticeLevel.error,
@@ -221,7 +224,7 @@ class _PullRequestViewState extends State<PullRequestView> {
     final PullRequestView(:state, :pr) = widget;
     final read = ++_threadReads;
     try {
-      final threads = await _backend.pullRequestThreads(pr.number);
+      final threads = await widget.git.pullRequestThreads(pr.number);
       if (mounted && read == _threadReads) setState(() => _threads = threads);
     } on Object catch (error) {
       if (!mounted || read != _threadReads) return;
@@ -255,7 +258,7 @@ class _PullRequestViewState extends State<PullRequestView> {
   Future<_ReadFiles> _readFiles() async {
     final state = widget.state;
     final at = DateTime.now();
-    final viewed = _backend
+    final viewed = widget.git
         .pullRequestViewed(widget.pr.number)
         .then<List<BridgeFileViewed>?>(
           (read) => read,
@@ -272,7 +275,10 @@ class _PullRequestViewState extends State<PullRequestView> {
     final commit = _commit;
     final BridgePullRequestDiff diff;
     try {
-      diff = await _backend.pullRequestFiles(widget.pr.number, commit: commit);
+      diff = await widget.git.pullRequestFiles(
+        widget.pr.number,
+        commit: commit,
+      );
     } on Object catch (error) {
       final last = _lastFiles;
       if (last == null || _lastCommit != commit) rethrow;
@@ -360,6 +366,8 @@ class _PullRequestViewState extends State<PullRequestView> {
                   if (detail case final detail?)
                     PullRequestMoreMenu(
                       state: widget.state,
+                      git: widget.git,
+                      project: widget.project,
                       detail: detail,
                       refresh: _refresh,
                       threads: _threads,
@@ -379,6 +387,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                     if (detail.updateMethods.isNotEmpty)
                       PullRequestBehind(
                         state: widget.state,
+                        git: widget.git,
                         detail: detail,
                         refresh: _refresh,
                       ),
@@ -411,6 +420,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                     const Spacer(),
                     PullRequestPrimary(
                       state: widget.state,
+                      git: widget.git,
                       detail: detail,
                       refresh: _refresh,
                     ),
@@ -446,6 +456,8 @@ class _PullRequestViewState extends State<PullRequestView> {
                     future: _files,
                     builder: (read) => PullRequestCode(
                       state: widget.state,
+                      git: widget.git,
+                      project: widget.project,
                       number: pr.number,
                       url: pr.url,
                       detail: detail,
@@ -499,6 +511,7 @@ class _PullRequestViewState extends State<PullRequestView> {
         ),
         PullRequestComposer(
           state: widget.state,
+          git: widget.git,
           number: pr.number,
           url: pr.url,
           onSent: () {

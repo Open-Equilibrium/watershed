@@ -16,12 +16,18 @@ enum RightTab {
   const RightTab(this.label);
 
   final String label;
+
+  bool get needsGit => this == diff || this == pullRequest;
 }
+
+RightTab shownRightTab(RightTab tab, {required bool git}) =>
+    git || !tab.needsGit ? tab : RightTab.files;
 
 class RightPanel extends StatelessWidget {
   const RightPanel({
     super.key,
     required this.tab,
+    required this.git,
     required this.onTab,
     required this.child,
     this.servers = const [],
@@ -31,6 +37,7 @@ class RightPanel extends StatelessWidget {
   });
 
   final RightTab tab;
+  final bool git;
   final ValueChanged<RightTab> onTab;
   final Widget child;
   final List<({String id, String title})> servers;
@@ -111,7 +118,7 @@ class RightPanel extends StatelessWidget {
             child: Row(
               children: [
                 for (final value in RightTab.values) ...[
-                  if (value != RightTab.server)
+                  if (value != RightTab.server && (git || !value.needsGit))
                     _tab(
                       context,
                       key: Key('right panel tab ${value.label}'),

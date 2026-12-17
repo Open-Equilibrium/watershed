@@ -49,7 +49,7 @@ extension SessionLifecycle on SessionState {
         : chosen == null || isNoProjectRoot(chosen)
         ? null
         : chosen;
-    final address = start?.address ?? source.startAddress;
+    final address = start == null ? source.startAddress : start.address;
     final unsent = _unsentDraft(address, root, agent: agent, builtIn: builtIn);
     if (unsent != null) {
       _adopt(unsent);

@@ -114,6 +114,7 @@ pub(crate) async fn remote_on_free(host: &remote::Host) -> u16 {
 pub(crate) fn worktree() -> Workspace {
     Workspace::NewWorktree {
         base: "main".to_owned(),
+        branch: None,
     }
 }
 
@@ -133,6 +134,7 @@ pub(crate) fn start(text: &str, workspace: Workspace, permissions: Permissions) 
     StartThread {
         message_id: None,
         thread: None,
+        title: None,
         outgoing: Default::default(),
         text: text.to_owned(),
         model: ModelChoice {

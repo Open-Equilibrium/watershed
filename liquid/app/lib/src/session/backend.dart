@@ -33,7 +33,9 @@ abstract interface class HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -76,6 +78,7 @@ abstract interface class HostBackend {
   Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference);
 
   GitBackend git(String root);
+  GitBackend listedGit(String root);
   Future<List<BridgeProvider>> providers();
   Future<List<String>> editors();
   Future<List<BridgeProviderStatus>> providerStatuses();
@@ -129,6 +132,7 @@ abstract interface class HostBackend {
   Future<void> handoffCancel(String root, String id);
 
   Future<List<handoff.BridgeHostProject>> hostProjects();
+  Future<List<handoff.BridgeHostProject>> gitProjects();
   Future<handoff.BridgeHostProject> addProject(String root);
   Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
@@ -357,9 +361,7 @@ abstract interface class GitBackend {
     String? baseRef,
   });
   Future<BridgePullRequestDetail> pullRequest(int number);
-  Future<List<BridgePullRequestSummary>> pullRequests(
-    BridgePullRequestFilter filter,
-  );
+  Future<BridgePullRequestListing> pullRequests(BridgePullRequestFilter filter);
   Future<BridgeIssueListing> issues(BridgeIssueQuery query);
   Future<BridgeIssueDetail> issue(BridgeIssueRef reference);
   Future<BridgeIssueCommentPage> issueComments(
@@ -479,6 +481,8 @@ class RustHostBackend implements HostBackend {
   Future<List<handoff.BridgeHostProject>> hostProjects() =>
       _host.hostProjects();
   @override
+  Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();
+  @override
   Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);
   @override
@@ -589,7 +593,9 @@ class RustHostBackend implements HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -614,8 +620,10 @@ class RustHostBackend implements HostBackend {
           : project.start(
               thread: thread,
               text: text,
+              title: title,
               model: model,
               base: base,
+              branch: branch,
               worktree: worktree,
               permissions: permissions,
               attachments: attachments,
@@ -724,6 +732,8 @@ class RustHostBackend implements HostBackend {
   @override
   GitBackend git(String root) =>
       RustGitBackend(_projects.use(root, (project) => project.git()));
+  @override
+  GitBackend listedGit(String root) => RustGitBackend(_host.git(root: root));
   @override
   Future<List<BridgeProvider>> providers() => _host.providers();
   @override
@@ -1195,7 +1205,7 @@ class RustGitBackend implements GitBackend {
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
   @override
-  Future<List<BridgePullRequestSummary>> pullRequests(
+  Future<BridgePullRequestListing> pullRequests(
     BridgePullRequestFilter filter,
   ) async => (await _git).pullRequests(filter: filter);
   @override

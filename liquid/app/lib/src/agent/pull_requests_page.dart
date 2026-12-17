@@ -6,10 +6,12 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_scope_notice.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_tab.dart';
 
@@ -37,44 +39,50 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   String _checks = 'all';
   String _query = '';
   Timer? _search;
-  late Future<List<BridgePullRequestSummary>?> _listing = _read();
+  late final _pages = widget.state.gitPages();
+  late Future<BridgePullRequestListing?> _listing = _read();
+  GitScope? _scope;
   BridgeBranchPullRequest? _open;
+  String? _openProject;
+  late GitBackend _openGit;
   Future<BridgePullRequestDetail?>? _detail;
 
   @override
   void dispose() {
     _search?.cancel();
+    _pages.close();
     super.dispose();
   }
 
   String? _choice(String value) => value == 'all' ? null : value;
 
-  Future<List<BridgePullRequestSummary>?> _read() => widget
-      .state
-      .thread
-      .git
-      .value
-      .backend
-      .pullRequests(
-        BridgePullRequestFilter(
-          state: _state,
-          involvement: _involvement,
-          draft: _choice(_draft),
-          review: _choice(_review),
-          checks: _choice(_checks),
-          query: _query.isEmpty ? null : _query,
-        ),
-      )
-      .then<List<BridgePullRequestSummary>?>(
-        (listed) => listed,
-        onError: (Object error) {
-          widget.state.notify(
-            NoticeLevel.error,
-            'Could not list pull requests. $error',
+  Future<BridgePullRequestListing?> _read() async {
+    final scope = _scope = await _pages.scope();
+    if (scope == null || !mounted) {
+      return const BridgePullRequestListing(pullRequests: [], problems: []);
+    }
+    try {
+      return await _pages
+          .checkout(scope)
+          .pullRequests(
+            BridgePullRequestFilter(
+              state: _state,
+              involvement: _involvement,
+              draft: _choice(_draft),
+              review: _choice(_review),
+              checks: _choice(_checks),
+              query: _query.isEmpty ? null : _query,
+              projects: scope.projects,
+            ),
           );
-          return null;
-        },
+    } on Object catch (error) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'Could not list pull requests. $error',
       );
+      return null;
+    }
+  }
 
   void _reload() {
     setState(() {
@@ -83,7 +91,19 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   }
 
   void _openPullRequest(BridgePullRequestSummary summary) {
+    final scope = _scope;
+    if (scope == null) return;
+    final project = summary.project ?? scope.project;
+    if (project == null) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'T3 no longer knows the project of pull request #${summary.number}.',
+      );
+      return;
+    }
     setState(() {
+      _openProject = project;
+      _openGit = _pages.checkout(scope, project);
       _open = BridgeBranchPullRequest(
         number: summary.number,
         title: summary.title,
@@ -96,12 +116,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
     });
   }
 
-  Future<BridgePullRequestDetail?> _readDetail(int number) => widget
-      .state
-      .thread
-      .git
-      .value
-      .backend
+  Future<BridgePullRequestDetail?> _readDetail(int number) => _openGit
       .pullRequest(number)
       .then<BridgePullRequestDetail?>(
         (detail) => detail,
@@ -114,9 +129,14 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
         },
       );
 
-  Future<void> _refreshDetail(int number) async {
+  Future<void> _refreshDetail(String project, int number) async {
     final read = _readDetail(number);
-    if (await read == null || !mounted || _open?.number != number) return;
+    if (await read == null ||
+        !mounted ||
+        _open?.number != number ||
+        _openProject != project) {
+      return;
+    }
     setState(() {
       _detail = read;
     });
@@ -268,7 +288,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
   }
 
   Widget _list(BuildContext context) =>
-      FutureBuilder<List<BridgePullRequestSummary>?>(
+      FutureBuilder<BridgePullRequestListing?>(
         future: _listing,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -278,23 +298,42 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
           if (listed == null) {
             return const _Notice('Could not list pull requests.');
           }
-          if (listed.isEmpty) {
-            final unfiltered =
-                _query.isEmpty &&
-                _state == 'open' &&
-                _involvement == 'all' &&
-                _draft == 'all' &&
-                _review == 'all' &&
-                _checks == 'all';
-            return _Notice(unfiltered ? 'No pull requests yet.' : 'No results');
+          if (_scope == null) {
+            return GitScopeNotice.unscoped(
+              widget.state,
+              title: 'No Git projects in this workspace',
+              detail:
+                  'Add a project, and the pull requests from its repository '
+                  'appear here.',
+            );
           }
-          return ListView(
+          final pulls = listed.pullRequests;
+          final unfiltered =
+              _query.isEmpty &&
+              _state == 'open' &&
+              _involvement == 'all' &&
+              _draft == 'all' &&
+              _review == 'all' &&
+              _checks == 'all';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final summary in listed)
-                _PullRequestRow(
-                  summary: summary,
-                  onTap: () => _openPullRequest(summary),
-                ),
+              for (final problem in listed.problems) _Problem(problem),
+              Expanded(
+                child: pulls.isEmpty
+                    ? _Notice(
+                        unfiltered ? 'No pull requests yet.' : 'No results',
+                      )
+                    : ListView(
+                        children: [
+                          for (final summary in pulls)
+                            _PullRequestRow(
+                              summary: summary,
+                              onTap: () => _openPullRequest(summary),
+                            ),
+                        ],
+                      ),
+              ),
             ],
           );
         },
@@ -308,11 +347,14 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
               snapshot.data == null) {
             return const _Notice('Could not read this pull request.');
           }
+          final project = _openProject!;
           return PullRequestView(
             state: widget.state,
+            git: _openGit,
+            project: project,
             pr: pr,
             detail: snapshot.data,
-            onRefresh: () => _refreshDetail(pr.number),
+            onRefresh: () => _refreshDetail(project, pr.number),
             diffSettings: widget.diffSettings,
           );
         },
@@ -405,6 +447,27 @@ class _Notice extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(WsMetrics.space4),
       child: Text(text, style: TextStyle(color: context.ws.textMuted)),
+    ),
+  );
+}
+
+class _Problem extends StatelessWidget {
+  const _Problem(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WsMetrics.space4,
+      vertical: WsMetrics.space2,
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: WsMetrics.fsSmall,
+        color: context.ws.textMuted,
+      ),
     ),
   );
 }

@@ -36,6 +36,7 @@ import 'browser_tab.dart';
 import 'server_browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
+import 'git_actions.dart';
 import 'project_search.dart';
 import 'pull_request_tab.dart';
 import 'session_menus.dart';
@@ -75,6 +76,7 @@ import '../workspace/missing_workspace.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
 import 'chat_view.dart';
+import 'checkout_pull_request.dart';
 import 'command_center_entry.dart';
 import 'handoff_dialog.dart';
 import 'project_picker.dart';
@@ -578,21 +580,34 @@ class _AgentShellState extends State<AgentShell> {
     unawaited(tabs.close(tab, failure: serverMoveFailed));
   }
 
-  Widget _rightPanel(RightTab tab, Widget Function(RightTab tab) child) {
+  Widget _rightPanel(
+    SessionState state,
+    RightTab tab,
+    Widget Function(RightTab tab) child,
+  ) {
     final tabs = _threadServerTabs();
-    return ListenableBuilder(
-      listenable: Listenable.merge([?tabs, _serverTab]),
-      builder: (context, _) => RightPanel(
-        tab: tab,
-        onTab: _selectRight,
-        servers: [
-          for (final server in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
-            (id: server.tab, title: serverTabTitle(server)),
-        ],
-        server: _serverTab.value,
-        onServer: _selectServer,
-        onCloseServer: (id) => unawaited(tabs?.close(id)),
-        child: child(tab),
+    return GitStatusBuilder(
+      state: state,
+      builder: (git) => ListenableBuilder(
+        listenable: Listenable.merge([?tabs, _serverTab]),
+        builder: (context, _) {
+          final gitThread = git.gitThread;
+          final shown = shownRightTab(tab, git: gitThread);
+          return RightPanel(
+            tab: shown,
+            git: gitThread,
+            onTab: _selectRight,
+            servers: [
+              for (final server
+                  in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
+                (id: server.tab, title: serverTabTitle(server)),
+            ],
+            server: _serverTab.value,
+            onServer: _selectServer,
+            onCloseServer: (id) => unawaited(tabs?.close(id)),
+            child: child(shown),
+          );
+        },
       ),
     );
   }
@@ -659,8 +674,19 @@ class _AgentShellState extends State<AgentShell> {
     terminals.active?.type(' ${script.command}\r');
   }
 
+  RightTab? get _shownRight {
+    final tab = _rightTab.value;
+    final state = widget.state;
+    return tab == null
+        ? null
+        : shownRightTab(
+            tab,
+            git: state != null && state.thread.git.value.gitThread,
+          );
+  }
+
   void _toggleRight(RightTab tab) {
-    if (_rightTab.value != tab) return _selectRight(tab);
+    if (_shownRight != tab) return _selectRight(tab);
     _showSession();
     _rightTab.value = null;
     _focus.requestFocus();
@@ -760,7 +786,9 @@ class _AgentShellState extends State<AgentShell> {
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
-      Command.diff: () => _toggleRight(RightTab.diff),
+      Command.diff: () {
+        if (state.thread.git.value.gitThread) _toggleRight(RightTab.diff);
+      },
       Command.browser: () => _toggleRight(RightTab.browser),
       Command.terminal: () => _toggleRight(RightTab.terminal),
       Command.usage: () => _showPage(AgentPage.usage),
@@ -769,7 +797,9 @@ class _AgentShellState extends State<AgentShell> {
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
-      Command.rightPanel: () => _toggleRight(RightTab.diff),
+      Command.rightPanel: () => _toggleRight(
+        state.thread.git.value.gitThread ? RightTab.diff : RightTab.files,
+      ),
       Command.findInThread: () {
         if (widget.workspace?.open.value != null) return;
         _showSession();
@@ -1073,12 +1103,17 @@ class _AgentShellState extends State<AgentShell> {
             ),
           ),
           if (widget.state case final state?)
-            ListenableBuilder(
-              listenable: _rightTab,
-              builder: (context, _) => StatusBar(
-                key: ObjectKey(state.thread),
-                state: state,
-                keys: _rightTab.value == RightTab.diff ? diffKeys() : '',
+            GitStatusBuilder(
+              state: state,
+              builder: (git) => ListenableBuilder(
+                listenable: _rightTab,
+                builder: (context, _) => StatusBar(
+                  key: ObjectKey(state.thread),
+                  state: state,
+                  keys: _rightTab.value == RightTab.diff && git.gitThread
+                      ? diffKeys()
+                      : '',
+                ),
               ),
             ),
         ],
@@ -1281,6 +1316,7 @@ class _AgentShellState extends State<AgentShell> {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
+                actions: _doActions,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
@@ -1320,6 +1356,53 @@ class _AgentShellState extends State<AgentShell> {
         ],
       ),
     );
+  }
+
+  List<CommandAction> _doActions() {
+    final state = widget.state;
+    if (state == null) return const [];
+    final git = state.thread.git.value;
+    final status = git.status.value;
+    final gitThread = git.gitThread;
+    final initialize = gitInitOffer(state, git);
+    CommandAction page(IconData icon, String label, AgentPage page) => (
+      icon: icon,
+      label: label,
+      disabled: null,
+      run: () async => _showPage(page),
+    );
+    return [
+      if (state.gitHosts.any) ...[
+        page(
+          LucideIcons.gitPullRequest,
+          'Pull requests',
+          AgentPage.pullRequests,
+        ),
+        page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
+      ],
+      page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+      if (gitThread && !state.thread.draft && status?.pullRequest != null)
+        (
+          icon: LucideIcons.gitPullRequest,
+          label: 'Pull request of this thread',
+          disabled: null,
+          run: () async => _openPullRequest(),
+        ),
+      if (gitThread && status != null)
+        (
+          icon: LucideIcons.gitPullRequestArrow,
+          label: 'Checkout pull request…',
+          disabled: null,
+          run: () => showCheckoutPullRequestDialog(context, state, status),
+        ),
+      if (initialize.offered)
+        (
+          icon: LucideIcons.gitBranchPlus,
+          label: 'Initialize Git',
+          disabled: initialize.blocked,
+          run: git.initialize,
+        ),
+    ];
   }
 
   Widget _agentSurface(BuildContext context, SessionState state) {
@@ -1368,6 +1451,7 @@ class _AgentShellState extends State<AgentShell> {
                       diff: tab == null
                           ? null
                           : _rightPanel(
+                              state,
                               tab,
                               (tab) => switch (tab) {
                                 RightTab.diff => DiffPanel(

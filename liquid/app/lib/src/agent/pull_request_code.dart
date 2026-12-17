@@ -16,6 +16,7 @@ import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
@@ -86,6 +87,8 @@ class PullRequestCode extends StatefulWidget {
   const PullRequestCode({
     super.key,
     required this.state,
+    required this.git,
+    this.project,
     required this.number,
     required this.url,
     required this.detail,
@@ -103,6 +106,8 @@ class PullRequestCode extends StatefulWidget {
   });
 
   final SessionState state;
+  final GitBackend git;
+  final String? project;
   final int number;
   final String url;
   final BridgePullRequestDetail? detail;
@@ -145,8 +150,6 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   bool get _hideWhitespace =>
       _whitespaceChoice ?? widget.settings.value.hideWhitespace;
   bool get _wrap => _wrapChoice ?? widget.settings.value.wordWrap;
-
-  GitState get _git => widget.state.thread.git.value;
 
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.url] ?? const [];
@@ -318,7 +321,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       }
     });
     try {
-      await _git.backend.setPullRequestViewed(widget.number, [
+      await widget.git.setPullRequestViewed(widget.number, [
         for (final path in changed)
           BridgeViewedChange(key: path, viewed: target),
       ]);
@@ -450,6 +453,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       PullRequestThreadView(
         key: ValueKey(thread.id),
         state: widget.state,
+        git: widget.git,
+        project: widget.project,
         number: widget.number,
         url: widget.url,
         thread: thread,

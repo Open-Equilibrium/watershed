@@ -1,11 +1,12 @@
 use meta_harness_core::{
-    AgentEvent, Automation, ChatItem, Context, FileAsset, GitStatus, Group, GuideRun, GuideStop,
-    HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice,
-    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState,
-    ReviewThread, RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange,
-    ThreadComment, ThreadEvent, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage,
-    UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Automation, ChatItem, ChecksState, Context, FileAsset, GitStatus, Group, GuideRun,
+    GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer,
+    ModelChoice, Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck,
+    PullRequestDetail, PullRequestFile, PullRequestState, PullRequestSummary, Question, Relation,
+    Repository, Request, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Snapshot,
+    Statistics, StepStatus, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest,
+    ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits, visible,
+    visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -27,8 +28,9 @@ use crate::api::git::{
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
 use crate::api::session::{
-    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadChange,
-    BridgeThreadPlacement, BridgeThreadState, BridgeThreadSummary,
+    BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
+    BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement, BridgeThreadPullRequest,
+    BridgeThreadState, BridgeThreadSummary,
 };
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
@@ -484,6 +486,25 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         state: thread.state.map(thread_state),
         placement: placement(thread.placement),
         regenerating_title: thread.regenerating_title,
+        pull_request: thread.pull_request.map(thread_pull_request),
+    }
+}
+
+fn thread_pull_request(pull: ThreadPullRequest) -> BridgeThreadPullRequest {
+    BridgeThreadPullRequest {
+        number: int(pull.number),
+        state: match pull.state {
+            PullRequestState::Open => BridgePullRequestState::Open,
+            PullRequestState::Draft => BridgePullRequestState::Draft,
+            PullRequestState::Merged => BridgePullRequestState::Merged,
+            PullRequestState::Closed => BridgePullRequestState::Closed,
+        },
+        checks: match pull.checks {
+            ChecksState::Passing => BridgeChecksState::Passing,
+            ChecksState::Failing => BridgeChecksState::Failing,
+            ChecksState::Running => BridgeChecksState::Running,
+            ChecksState::None => BridgeChecksState::None,
+        },
     }
 }
 
@@ -767,6 +788,7 @@ pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullReq
         updated: summary.updated,
         checks_state: summary.checks_state,
         review_decision: summary.review_decision,
+        project: summary.project,
     }
 }
 

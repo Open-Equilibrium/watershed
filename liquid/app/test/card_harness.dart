@@ -44,11 +44,16 @@ Future<SessionState> pumpCard(
   String? address,
   FakeAgentHost? computer,
   String root = acmeRoot,
+  String? branch,
 }) async {
   final project = FakeAgentHost(session: session)
     ..agentList = agents
     ..threadList = [
-      threadOf('thread-1', worktree: '/repo/.worktrees/fix-login'),
+      threadOf(
+        'thread-1',
+        worktree: '/repo/.worktrees/fix-login',
+        branch: branch,
+      ),
     ];
   final state = SessionState(
     address == null ? project : computer ?? FakeAgentHost(),

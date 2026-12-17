@@ -48,6 +48,7 @@ class IssueDetailView extends StatefulWidget {
   const IssueDetailView({
     super.key,
     required this.state,
+    required this.git,
     required this.detail,
     required this.reads,
     required this.onChanged,
@@ -56,6 +57,7 @@ class IssueDetailView extends StatefulWidget {
   final int reads;
 
   final SessionState state;
+  final GitBackend git;
   final BridgeIssueDetail detail;
   final VoidCallback onChanged;
 
@@ -85,7 +87,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   BridgeIssueRef get _reference => _detail.summary.reference;
 
-  GitBackend get _git => widget.state.thread.git.value.backend;
+  GitBackend get _git => widget.git;
 
   @override
   void initState() {

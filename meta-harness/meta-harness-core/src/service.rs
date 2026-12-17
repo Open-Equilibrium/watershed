@@ -559,7 +559,7 @@ impl Session {
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
         Ok(match checkout {
-            Checkout::Project(root) => self.project(root).await?.git(),
+            Checkout::Project(root) => self.host().git(root),
             Checkout::Thread { root, id } => self.thread(root, id).await?.git(),
         })
     }
@@ -672,6 +672,7 @@ impl Session {
             HostCall::Editors => to(host.editors().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
+            HostCall::GitProjects => to(host.git_projects().await?),
             HostCall::Threads => to(host.threads().await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)

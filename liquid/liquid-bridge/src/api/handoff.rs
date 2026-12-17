@@ -116,6 +116,13 @@ impl AgentHost {
             .collect())
     }
 
+    pub fn git_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
+        Ok(run(self.host.git_projects())?
+            .into_iter()
+            .map(host_project)
+            .collect())
+    }
+
     pub fn add_host_project(&self, root: String) -> Result<BridgeHostProject, String> {
         Ok(host_project(run(self.host.add_project(&root))?))
     }

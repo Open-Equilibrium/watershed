@@ -8,6 +8,7 @@ import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
+import 'session/git_hosts.dart';
 import 'session/projects.dart';
 import 'session/review_drafts.dart';
 import 'session/session_state.dart';
@@ -33,6 +34,7 @@ Launch launchFromEnvironment(
   String? startAddress,
   ProjectList? projects,
   ChatSettingsController? chatSettings,
+  GitHosts? gitHosts,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -44,6 +46,7 @@ Launch launchFromEnvironment(
       projects: projects ?? ProjectList(first: first),
       reviewDrafts: pullRequestDrafts,
       chatSettings: chatSettings,
+      gitHosts: gitHosts,
       folders: home == null
           ? null
           : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),

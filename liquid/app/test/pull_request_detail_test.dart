@@ -124,6 +124,7 @@ void main() {
         body: PullRequestView(
           key: ObjectKey(git),
           state: state,
+          git: git,
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
           diffSettings: DiffSettingsController(diff),
@@ -861,7 +862,7 @@ void main() {
     Future<void> show(BridgePullRequestDetail? detail) => pumpApp(
       tester,
       Scaffold(
-        body: PullRequestView(state: state, pr: _pr, detail: detail),
+        body: PullRequestView(state: state, git: git, pr: _pr, detail: detail),
       ),
       size: const Size(800, 900),
     );
@@ -1043,6 +1044,7 @@ void main() {
       Scaffold(
         body: PullRequestView(
           state: state,
+          git: git,
           pr: _pr,
           detail: pullRequestDetailOf(draft: true, actions: ['ready']),
         ),

@@ -20,6 +20,7 @@ import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/agent/liquid_skills.dart';
 import 'src/launch.dart';
+import 'src/session/git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
 import 'src/settings/central_config.dart';
@@ -55,11 +56,15 @@ Future<void> main() async {
   final chatSettings = await ChatSettingsController.load(
     SettingsFile(File('$settings/chat.json')),
   );
+  final gitHosts = await GitHosts.load(
+    SettingsFile(File('$settings/git_hosts.json')),
+  );
   final launch = launchFromEnvironment(
     Platform.environment,
     startAddress: agentHosts.activeAddress,
     projects: projects,
     chatSettings: chatSettings,
+    gitHosts: gitHosts,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
   unawaited(installLiquidSkills(launch.state, install: liquidSkillsInstall));
@@ -134,7 +139,13 @@ Future<void> main() async {
       appearance: await AppearanceController.load(
         SettingsFile(File('$settings/appearance.json')),
       ),
-      otherSettings: [inks, issueViewsSaved, browserSaved, draftsSaved],
+      otherSettings: [
+        inks,
+        issueViewsSaved,
+        browserSaved,
+        draftsSaved,
+        gitHosts,
+      ],
       agentHosts: AgentHostsController(
         settings: agentHosts,
         bridge: RustAgentHostBridge(

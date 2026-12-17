@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -11,12 +12,14 @@ class PullRequestComposer extends StatefulWidget {
   const PullRequestComposer({
     super.key,
     required this.state,
+    required this.git,
     required this.number,
     required this.url,
     required this.onSent,
   });
 
   final SessionState state;
+  final GitBackend git;
   final int number;
   final String url;
   final VoidCallback onSent;
@@ -58,14 +61,13 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
     final review =
         pending.isNotEmpty || _verdict != BridgeReviewVerdict.comment;
     if (_busy || (body.isEmpty && !review)) return;
-    final PullRequestComposer(:state, :number, :url, :onSent) = widget;
-    final git = state.thread.git.value;
+    final PullRequestComposer(:state, :git, :number, :url, :onSent) = widget;
     setState(() => _busy = true);
     try {
       if (!review) {
-        await git.backend.commentOnPullRequest(number, body);
+        await git.commentOnPullRequest(number, body);
       } else {
-        await git.backend.submitPullRequestReview(
+        await git.submitPullRequestReview(
           number,
           _verdict,
           body,

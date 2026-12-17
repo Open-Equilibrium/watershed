@@ -22,6 +22,7 @@ class ThreadSession {
   ThreadKey key;
   bool draft;
   bool startAttempted = false;
+  int _issuePicks = 0;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
@@ -62,6 +63,7 @@ class ThreadSession {
   final base = ValueNotifier<String?>(null);
   final worktree = ValueNotifier<String?>(null);
   final newWorktree = ValueNotifier(true);
+  final issue = ValueNotifier<StartIssue?>(null);
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);

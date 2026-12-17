@@ -244,6 +244,7 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         permissions: crate::Permissions::FullAccess,
         message_id: None,
         thread: Some("thread-0123456789abcdef01234567".to_owned()),
+        title: None,
         outgoing: Default::default(),
     };
     let error = project

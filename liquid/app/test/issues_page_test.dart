@@ -5,11 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+
+const _problem =
+    'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 
 BridgeIssueSummary issueOf({
   required int number,
@@ -139,11 +143,19 @@ void main() {
     BridgeIssueListing? listing,
     Completer<void>? gate,
     void Function(SessionState state)? onState,
+    bool repository = true,
+    String? root = acmeRoot,
+    List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    Object? gitProjectsError,
   }) async {
-    final git = FakeGit()..issueListing = listing ?? listingOf(const []);
+    final git = FakeGit(status: gitStatusOf(repository: repository))
+      ..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
-    final state = SessionState(FakeAgentHost(git: git))
-      ..chooseStartRoot(acmeRoot);
+    final state = SessionState(
+      FakeAgentHost(git: git)
+        ..gitProjectList = gitProjects
+        ..gitProjectsError = gitProjectsError,
+    )..chooseStartRoot(root);
     addTearDown(state.dispose);
     onState?.call(state);
     await pumpApp(
@@ -162,6 +174,41 @@ void main() {
       await tap(tester, find.text(label).last);
     }
   }
+
+  testWidgets('the list asks for the open thread\'s project in a Git thread '
+      'and for all projects of its agent host otherwise', (tester) async {
+    final inGit = await pumpPage(tester);
+    expect(inGit.issueProjects, [acmeRoot]);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final outside = await pumpPage(tester, repository: false);
+    expect(outside.issueProjects, [null]);
+  });
+
+  testWidgets('an issue opened on the start page without a project is read, '
+      'commented on and shows its linked threads', (tester) async {
+    final git = await pumpPage(
+      tester,
+      root: null,
+      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
+    );
+    git
+      ..issueDetail = detailOf()
+      ..issueThreadList = [
+        const BridgeIssueThread(
+          id: 'thread-1',
+          projectId: 'project-1',
+          title: 'Fix the crash',
+          archived: false,
+          settled: false,
+        ),
+      ];
+    await tap(tester, find.text('Crash on start'));
+    expect(git.calls, contains('issue 7 threads'));
+    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment On it.'));
+  });
 
   testWidgets('the list asks T3 across the host\'s projects and narrows it '
       'with T3\'s state, involvement, sort, label, assignee and project '
@@ -213,6 +260,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(git.calls.last, 'issues open all crash');
     expectOne(find.text('Nothing matches that.'));
+  });
+
+  testWidgets('a host without a Git project says it has no trackers to read', (
+    tester,
+  ) async {
+    await pumpPage(tester, repository: false, gitProjects: const []);
+    expectOne(find.text('No trackers to read'));
+    expectOne(
+      find.text('Add a project whose remote is on a supported tracker.'),
+    );
+    expectNone(find.text('No issues under these filters.'));
+  });
+
+  testWidgets('a failed read of the host’s Git projects says the issues could '
+      'not be listed, not that no trackers are set up', (tester) async {
+    await pumpPage(
+      tester,
+      repository: false,
+      gitProjectsError: StateError('offline'),
+    );
+    expectOne(find.text('Could not list issues.'));
+    expectNone(find.text('No trackers to read'));
+  });
+
+  testWidgets('a host that goes offline is named with its problem once the '
+      'list reads again', (tester) async {
+    late SessionState session;
+    await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [],
+      onState: (state) => session = state,
+    );
+    session.failHost(null, _problem);
+    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
+    await tester.pumpAndSettle();
+    expectOne(find.text("Can’t reach This Mac"));
+    expectOne(find.text(_problem));
+    expectNone(find.text('No trackers to read'));
   });
 
   testWidgets('an issue shows its activity, linked pull requests and older '

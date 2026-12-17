@@ -115,6 +115,7 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
         hidden_projects: vec!["project-2".to_owned()],
         host: Some("github.com".to_owned()),
         cursors: Default::default(),
+        project: None,
     };
     let listed = git.issues(&query).await.unwrap();
     let first = &listed.issues[0];
@@ -158,6 +159,25 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
         1,
         "a later page needs no project names"
     );
+    let assigned = IssueQuery {
+        project: Some("/repo".to_owned()),
+        ..IssueQuery::default()
+    };
+    git.issues(&assigned).await.unwrap();
+    assert_eq!(
+        fake.payloads("orchestration.subscribeShell").len(),
+        2,
+        "a project's list reads T3's projects once"
+    );
+    assert_eq!(
+        git.issues(&IssueQuery {
+            project: Some("/elsewhere".to_owned()),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap_err(),
+        "T3 has no project at /elsewhere."
+    );
     assert_eq!(
         fake.payloads("issues.list"),
         vec![
@@ -171,7 +191,8 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
                 "labels": ["bug"], "assignee": "ana", "sort": "created",
                 "excludeProjectIds": ["project-2"], "host": "github.com",
                 "cursors": {"github.com project-1": "page-3"},
-            })
+            }),
+            json!({"state": "", "involvement": "", "limit": 50, "projectId": "project-1"}),
         ]
     );
 }

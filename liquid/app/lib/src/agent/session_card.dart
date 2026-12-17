@@ -138,8 +138,11 @@ class _SessionCardState extends State<SessionCard> {
     final state = widget.state;
     final shown = widget.settings.value;
     final git = state.thread.git.value;
-    final status = git.status.value;
     final problem = git.problem.value;
+    final repository = git.gitThread;
+    final listed = state.recent.value
+        .where((entry) => entry.thread.id == state.thread.session?.id)
+        .firstOrNull;
     final host = state.thread.hostName.value;
     final hasWorkspace =
         shown.shows(CardItem.workspace) &&
@@ -147,20 +150,17 @@ class _SessionCardState extends State<SessionCard> {
         host != null &&
         host.isNotEmpty;
     final hasBranch =
-        shown.shows(CardItem.branch) && (status != null || problem != null);
-    final hasPull = shown.shows(CardItem.branch) && status != null;
-    final noProject =
-        state.thread.root != null && state.isNoProjectRoot(state.thread.root!);
+        shown.shows(CardItem.branch) &&
+        (repository || (problem != null && listed?.thread.branch != null));
+    final hasPull = shown.shows(CardItem.branch) && repository;
     final hasGit =
         shown.shows(CardItem.gitActions) &&
-        status != null &&
-        (status.repository || !noProject);
-    final hasChanges =
-        shown.shows(CardItem.changes) && (status?.repository ?? false);
+        (repository || git.running.value != null);
+    final hasChanges = shown.shows(CardItem.changes) && repository;
     final servers = shown.shows(CardItem.servers)
         ? state.thread.servers.value
         : const <BridgeLocalServer>[];
-    final repositories = shown.shows(CardItem.gitActions)
+    final repositories = shown.shows(CardItem.gitActions) && repository
         ? state.thread.repositories.value
         : const <BridgeRepository>[];
     final scripts = shown.shows(CardItem.scripts)

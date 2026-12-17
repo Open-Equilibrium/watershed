@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -10,7 +11,9 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/session/git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
@@ -58,7 +61,80 @@ Future<void> chord(
   await tester.pumpAndSettle();
 }
 
+class _Disk extends SettingsFile {
+  _Disk([this.saved]) : super(File('unused'));
+
+  Map<String, Object?>? saved;
+
+  @override
+  Future<Map<String, Object?>?> load() async => saved;
+
+  @override
+  Future<void> save(Map<String, Object?> next) async => saved = next;
+}
+
+const _gitRows = [Key('sidebar pull requests'), Key('sidebar issues')];
+const _alwaysRows = [Key('sidebar usage'), Key('sidebar workflows')];
+
+void _expectGitRows(bool shown) {
+  for (final row in _gitRows) {
+    expect(find.byKey(row), shown ? findsOneWidget : findsNothing);
+  }
+  for (final row in _alwaysRows) {
+    expectOne(find.byKey(row));
+  }
+}
+
 void main() {
+  testWidgets('the Pull requests and Issues rows show only while an agent '
+      'host has a Git project; Usage and Workflows always', (tester) async {
+    final host = FakeAgentHost()..gitProjectList = [];
+    final state = SessionState(host);
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+
+    final git = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    await state.addHost('build-box', git);
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
+
+    await state.removeHost('build-box');
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+
+    host.gitProjectList = [acmeGitProject];
+    await state.loadStart();
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
+  });
+
+  testWidgets('an agent host\'s Git projects are remembered on this device, '
+      'so an offline host still counts until it reconnects without one', (
+    tester,
+  ) async {
+    final disk = _Disk({
+      'hosts': ['build-box'],
+    });
+    final state = SessionState(null, gitHosts: await GitHosts.load(disk));
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1200, 800),
+    );
+    await tester.pumpAndSettle();
+    _expectGitRows(true);
+
+    await state.addHost('build-box', FakeAgentHost()..gitProjectList = []);
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+    expect(disk.saved, {'hosts': <String>[]});
+  });
+
   testWidgets('Pin thread in a thread’s menu moves the thread to the top of '
       'the list', (tester) async {
     final host = await showThreads(tester, [
@@ -130,6 +206,24 @@ void main() {
     await tap(tester, find.text('Unarchive'));
 
     expect(host.calls, ['archive old false']);
+  });
+
+  testWidgets('Copy › Branch is offered only for a thread on a branch', (
+    tester,
+  ) async {
+    await showThreads(tester, [
+      threadOf('one', title: 'Fix login', branch: 'fix/login'),
+      threadOf('two', title: 'Add tests'),
+    ]);
+    await openMenu(tester, 'Fix login');
+    await tap(tester, find.text('Copy'));
+    expectOne(find.text('Branch'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await openMenu(tester, 'Add tests');
+    await tap(tester, find.text('Copy'));
+    expectOne(find.text('Path'));
+    expectNone(find.text('Branch'));
   });
 
   testWidgets('Regenerate title asks T3 for a new title and reads '
@@ -379,8 +473,71 @@ void main() {
     await gesture.moveTo(tester.getCenter(find.text('Ship it')));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
-    expectOne(find.textContaining('feature/ship', findRichText: true));
+    expectOne(find.textContaining('\nfeature/ship', findRichText: true));
     expectOne(find.textContaining('/work/wt/ship', findRichText: true));
+  });
+
+  testWidgets('a Git thread\'s card shows its branch after the agent host and '
+      'an open or draft pull request after the title; the hover card names '
+      'any pull request', (tester) async {
+    await showThreads(tester, [
+      threadOf(
+        'open',
+        title: 'Fix login timeout',
+        branch: 'fix/login-timeout',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 212,
+          state: BridgePullRequestState.open,
+          checks: BridgeChecksState.passing,
+        ),
+      ),
+      threadOf(
+        'draft',
+        title: 'Add CSV export',
+        branch: 'feat/csv-export',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 215,
+          state: BridgePullRequestState.draft,
+          checks: BridgeChecksState.running,
+        ),
+      ),
+      threadOf(
+        'merged',
+        title: 'Why is the nightly slow',
+        branch: 'perf/nightly',
+        pullRequest: const BridgeThreadPullRequest(
+          number: 48,
+          state: BridgePullRequestState.merged,
+          checks: BridgeChecksState.none,
+        ),
+      ),
+      threadOf('plain', title: 'Plan the release notes'),
+    ]);
+    Finder on(String id, Finder found) =>
+        find.descendant(of: find.byKey(Key('session-$id')), matching: found);
+
+    expectOne(on('open', find.text('fix/login-timeout')));
+    expectOne(on('open', find.text('212')));
+    expectOne(on('draft', find.text('215')));
+    expectOne(on('merged', find.text('perf/nightly')));
+    expectNone(on('merged', find.text('48')));
+    expectNone(on('plain', find.text('·')));
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    for (final (title, line) in [
+      ('Fix login timeout', 'Pull request #212 · Open · Checks passing'),
+      ('Add CSV export', 'Pull request #215 · Draft · Checks running'),
+      ('Why is the nightly slow', 'Pull request #48 · Merged'),
+    ]) {
+      await gesture.moveTo(tester.getCenter(find.text(title)));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining(line, findRichText: true));
+      await gesture.moveTo(Offset.zero);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+    }
   });
 
   testWidgets(

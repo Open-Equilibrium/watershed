@@ -23,6 +23,10 @@ impl Host {
         projects(&self.client, None).await
     }
 
+    pub async fn git_projects(&self) -> Result<Vec<HostProject>, String> {
+        git_projects(&self.client).await
+    }
+
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {
         self.project(Path::new(root)).await?;
         listed(&self.client, root)
@@ -78,6 +82,12 @@ pub(crate) async fn projects(
         }
         tokio::time::sleep(POLL).await;
     }
+}
+
+pub(crate) async fn git_projects(client: &Client) -> Result<Vec<HostProject>, String> {
+    let mut projects = read_projects(client).await?;
+    projects.retain(|project| project.remote_url.is_some());
+    Ok(projects)
 }
 
 async fn listed(client: &Client, root: &str) -> Result<Option<HostProject>, String> {

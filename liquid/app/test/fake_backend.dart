@@ -103,6 +103,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Object? cloneError;
   String? clonedRoot;
   List<BridgeHostProject> projectList = [];
+  List<BridgeHostProject> gitProjectList = [acmeGitProject];
+  Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
   Object? handoffStartError;
@@ -136,7 +138,9 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String text,
     BridgeModelChoice model, {
     required String thread,
+    String? title,
     String? base,
+    String? branch,
     String? worktree,
     required BridgePermissions permissions,
     bool builtIn = false,
@@ -147,7 +151,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     startRoots.add(root);
     startThreads.add(thread);
     calls.add(
-      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}',
+      'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);
@@ -218,6 +222,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('hostProjects');
     if (hostProjectsError case final error?) throw error;
     return projectList;
+  }
+
+  @override
+  Future<List<BridgeHostProject>> gitProjects() async {
+    await hook('gitProjects');
+    if (gitProjectsError case final error?) throw error;
+    return gitProjectList;
   }
 
   @override
@@ -387,8 +398,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
     if (target != null) threadRoots[id] = target;
   }
 
+  final projectGits = <String, FakeGit>{};
+
   @override
-  GitBackend git(String root) => gitBackend;
+  GitBackend git(String root) => projectGits[root] ?? gitBackend;
+
+  @override
+  GitBackend listedGit(String root) => git(root);
 
   @override
   Future<List<BridgeProvider>> providers() async {
@@ -1573,11 +1589,16 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   List<BridgePullRequestSummary> listed = [];
+  List<String> listProblems = [];
+
+  final pullRequestProjects = <List<String>>[];
+  final issueProjects = <String?>[];
 
   @override
-  Future<List<BridgePullRequestSummary>> pullRequests(
+  Future<BridgePullRequestListing> pullRequests(
     BridgePullRequestFilter filter,
   ) async {
+    pullRequestProjects.add(filter.projects);
     calls.add(
       [
         'list',
@@ -1589,7 +1610,10 @@ class FakeGit with CallHooks implements GitBackend {
         filter.query,
       ].whereType<String>().join(' '),
     );
-    return listed;
+    return BridgePullRequestListing(
+      pullRequests: listed,
+      problems: listProblems,
+    );
   }
 
   BridgeIssueListing issueListing = const BridgeIssueListing(
@@ -1601,6 +1625,7 @@ class FakeGit with CallHooks implements GitBackend {
     nextCursors: [],
   );
   final issuePages = <String, BridgeIssueListing>{};
+  final issueListings = <String, BridgeIssueListing>{};
   List<BridgeIssueThread> issueThreadList = [];
   BridgeIssueDetail? issueDetail;
   final issueDetails = <String, BridgeIssueDetail>{};
@@ -1687,6 +1712,7 @@ class FakeGit with CallHooks implements GitBackend {
 
   @override
   Future<BridgeIssueListing> issues(BridgeIssueQuery query) async {
+    issueProjects.add(query.project);
     calls.add(
       [
         'issues',
@@ -1705,7 +1731,7 @@ class FakeGit with CallHooks implements GitBackend {
     );
     if (query.cursors.isNotEmpty) await hook('issuesMore');
     final listed = query.cursors.isEmpty
-        ? issueListing
+        ? issueListings[query.involvement] ?? issueListing
         : issuePages[query.cursors.map((c) => c.cursor).join(',')]!;
     await hook('issues');
     return listed;
@@ -1894,6 +1920,12 @@ class FakeConfigurationChanges implements ConfigurationChanges {
   final List<BridgeConfigChange> changes;
 }
 
+const acmeGitProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: 'git@github.com:acme/api.git',
+);
+
 BridgeThreadSummary threadOf(
   String id, {
   String? title,
@@ -1906,8 +1938,10 @@ BridgeThreadSummary threadOf(
   BridgeThreadPlacement? placement,
   bool regeneratingTitle = false,
   String? branch,
+  BridgeThreadPullRequest? pullRequest,
 }) => BridgeThreadSummary(
   id: id,
+  pullRequest: pullRequest,
   title: title ?? id,
   branch: branch,
   regeneratingTitle: regeneratingTitle,

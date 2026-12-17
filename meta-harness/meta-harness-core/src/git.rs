@@ -16,9 +16,10 @@ pub use issue::{
 };
 
 pub use pull_request::{
-    FileViewed, LineComment, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
-    PullRequestDiff, PullRequestFile, PullRequestQuery, PullRequestSummary, ReviewPosition,
-    ReviewThread, ReviewVerdict, ThreadComment, TimelineEvent,
+    ChecksState, FileViewed, LineComment, PullRequestAbilities, PullRequestCheck,
+    PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing, PullRequestQuery,
+    PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
+    ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
@@ -481,6 +482,19 @@ impl Git {
             .await
             .map(|_| ())
     }
+}
+
+pub(crate) fn projects_of(shell: &Value) -> &[Value] {
+    shell["snapshot"]["projects"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+}
+
+pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
+    projects
+        .iter()
+        .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
+        .map(|p| p["id"].clone())
 }
 
 pub(crate) fn text(value: &Value) -> String {

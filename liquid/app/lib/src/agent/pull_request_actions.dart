@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -150,6 +151,7 @@ Terminology pullRequestTerms(SessionState state) {
 
 Future<void> runPullRequestActionFor(
   SessionState state,
+  GitBackend git,
   BridgePullRequestDetail detail,
   String action, {
   required Future<void> Function() refresh,
@@ -157,11 +159,10 @@ Future<void> runPullRequestActionFor(
   String? updateMethod,
   String? shownHead,
 }) async {
-  final git = state.thread.git.value;
   final singular = pullRequestTerms(state).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
   try {
-    await git.backend.runPullRequestAction(
+    await git.runPullRequestAction(
       detail.number,
       action,
       mergeMethod: mergeMethod,
@@ -194,6 +195,8 @@ class PullRequestMoreMenu extends StatefulWidget {
   const PullRequestMoreMenu({
     super.key,
     required this.state,
+    required this.git,
+    this.project,
     required this.detail,
     required this.refresh,
     this.threads = const [],
@@ -203,6 +206,8 @@ class PullRequestMoreMenu extends StatefulWidget {
   });
 
   final SessionState state;
+  final GitBackend git;
+  final String? project;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
   final List<BridgeReviewThread> threads;
@@ -228,6 +233,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   Future<void> _run(String action, {String? mergeMethod}) =>
       runPullRequestActionFor(
         widget.state,
+        widget.git,
         widget.detail,
         action,
         mergeMethod: mergeMethod,
@@ -354,7 +360,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
           ),
         ),
         MenuRow(
-          label: inThread
+          label: fixesHere(widget.state, widget.project)
               ? 'Fix findings in this thread'
               : 'Fix findings in a thread',
           icon: LucideIcons.wrench,
@@ -363,6 +369,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
                   () => unawaited(
                     fillOrCheckOut(
                       widget.state,
+                      widget.git,
                       detail.url,
                       (inThisThread) => fixFindings(
                         detail,
@@ -371,6 +378,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
                         widget.timeline,
                         inThisThread: inThisThread,
                       ),
+                      project: widget.project,
                     ),
                   ),
                 )
@@ -498,11 +506,13 @@ class PullRequestBehind extends StatelessWidget {
   const PullRequestBehind({
     super.key,
     required this.state,
+    required this.git,
     required this.detail,
     required this.refresh,
   });
 
   final SessionState state;
+  final GitBackend git;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
 
@@ -522,6 +532,7 @@ class PullRequestBehind extends StatelessWidget {
       onSelected: (method) => unawaited(
         runPullRequestActionFor(
           state,
+          git,
           detail,
           'update-branch',
           updateMethod: method,
@@ -562,11 +573,13 @@ class PullRequestPrimary extends StatefulWidget {
   const PullRequestPrimary({
     super.key,
     required this.state,
+    required this.git,
     required this.detail,
     required this.refresh,
   });
 
   final SessionState state;
+  final GitBackend git;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
 
@@ -590,6 +603,7 @@ class _PullRequestPrimaryState extends State<PullRequestPrimary> {
     setState(() => _busy = action);
     await runPullRequestActionFor(
       widget.state,
+      widget.git,
       widget.detail,
       action,
       mergeMethod: mergeMethod,

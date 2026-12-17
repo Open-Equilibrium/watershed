@@ -269,6 +269,30 @@ pub struct BridgeThreadSummary {
     pub state: Option<BridgeThreadState>,
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
+    pub pull_request: Option<BridgeThreadPullRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadPullRequest {
+    pub number: i64,
+    pub state: BridgePullRequestState,
+    pub checks: BridgeChecksState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgePullRequestState {
+    Open,
+    Draft,
+    Merged,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeChecksState {
+    Passing,
+    Failing,
+    Running,
+    None,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -564,6 +588,10 @@ impl AgentHost {
             .collect())
     }
 
+    pub fn git(&self, root: String) -> Result<GitCheckout, String> {
+        Ok(GitCheckout::new(self.host.git(Path::new(&root))?))
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {
@@ -603,8 +631,10 @@ impl AgentProject {
         &self,
         thread: String,
         text: String,
+        title: Option<String>,
         model: BridgeModelChoice,
         base: Option<String>,
+        branch: Option<String>,
         worktree: Option<String>,
         permissions: BridgePermissions,
         attachments: Vec<BridgeAttachment>,
@@ -615,13 +645,14 @@ impl AgentProject {
             text,
             model: convert::to_model_choice(model)?,
             workspace: match (base, worktree) {
-                (Some(base), _) => Workspace::NewWorktree { base },
+                (Some(base), _) => Workspace::NewWorktree { base, branch },
                 (None, Some(path)) => Workspace::Worktree { path: path.into() },
                 (None, None) => Workspace::Checkout,
             },
             permissions: permissions_of(permissions),
             message_id: None,
             thread: Some(thread),
+            title,
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -672,8 +703,10 @@ impl AgentProject {
         self.start(
             thread.clone(),
             text,
+            None,
             model,
             base,
+            None,
             worktree,
             permissions,
             attachments,

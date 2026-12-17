@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/action_area.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/issues_page.dart';
@@ -74,6 +75,7 @@ void main() {
     List<BridgeProjectScript> scripts = const [],
     ChatSettingsController? chat,
     BrowserEngineFactory? browser,
+    String root = acmeRoot,
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
@@ -91,7 +93,7 @@ void main() {
       ..scriptList = scripts;
     state = SessionState(project);
     await tester.pump();
-    await state.openThread('thread-1', root: acmeRoot);
+    await state.openThread('thread-1', root: root);
     await pumpApp(
       tester,
       AgentShell(
@@ -397,6 +399,20 @@ void main() {
     await tap(tester, find.byTooltip('Reply to this response'));
 
     expect(composerText(tester), '> Done.\n\n');
+  });
+
+  testWidgets('a turn outside Git shows its changes without Open diff', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done')],
+      turns: [turnOf(1, prompt: 'Fix login', files: 2, added: 5, removed: 1)],
+    );
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 changed files'));
+    expectNone(find.text('Open diff'));
   });
 
   testWidgets('a turn ends with its changes and Open diff; Fork from this '
@@ -1351,6 +1367,67 @@ void main() {
     expectOne(find.byKey(const Key('rename field')));
   });
 
+  testWidgets('Initialize Git in the thread menu starts Git in a project '
+      'outside Git', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Initialize Git'));
+    expect(project.session.gitBackend.calls, contains('init'));
+  });
+
+  testWidgets('Initialize Git does nothing while the thread runs', (
+    tester,
+  ) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    state.thread.status.value = RunStatus.running;
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Thread menu'));
+    await tap(tester, find.text('Initialize Git'));
+    expect(project.session.gitBackend.calls, isNot(contains('init')));
+  });
+
+  testWidgets('Initialize Git in the thread menu is disabled with Initializing… '
+      'while Git initializes', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    final init = Completer<void>();
+    project.session.gitBackend.gates['init'] = init;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thread menu'));
+    await tester.pump();
+    await tester.tap(find.text('Initialize Git'));
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Thread menu'));
+    await tester.pump();
+    expectOne(find.byTooltip('Initializing…'));
+
+    init.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'a thread in no project, or in a folder that is a Git repository, '
+    'offers no Initialize Git',
+    (tester) async {
+      await show(
+        tester,
+        root: '/Users/ann/Library/Application Support/Liquid/Threads/2026-12-15 1200',
+      );
+      project.session.gitBackend.change(gitStatusOf(repository: false));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Thread menu'));
+      expectNone(find.text('Initialize Git'));
+
+      await show(tester);
+      await tap(tester, find.byTooltip('Thread menu'));
+      expectNone(find.text('Initialize Git'));
+    },
+  );
+
   testWidgets('the Pull request tab of the right panel shows the thread\'s '
       'pull request', (tester) async {
     await show(tester);
@@ -1374,6 +1451,76 @@ void main() {
     await tap(tester, find.byKey(const Key('right panel tab Pull request')));
     expectOne(find.byType(PullRequestTab));
     expectOne(find.text('Add a feature'));
+  });
+
+  testWidgets('outside Git the right panel has no Diff or Pull request tab, '
+      'the panel shortcut opens Files, and the Diff shortcut does nothing', (
+    tester,
+  ) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expectOne(find.byType(FilesPanel));
+    expectNone(find.byKey(const Key('right panel tab Diff')));
+    expectNone(find.byKey(const Key('right panel tab Pull request')));
+    await chord(tester, LogicalKeyboardKey.keyD);
+    expectNone(find.byType(DiffPanel));
+  });
+
+  testWidgets('a Diff tab open when the thread leaves Git shows Files', (
+    tester,
+  ) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyD);
+    expectOne(find.byType(DiffPanel));
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectNone(find.byType(DiffPanel));
+    expectOne(find.byType(FilesPanel));
+  });
+
+  testWidgets('the panel shortcut closes the Files that show in place of a '
+      'Diff tab left behind by a non-Git thread', (tester) async {
+    await show(tester);
+    await chord(tester, LogicalKeyboardKey.keyD);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    expectOne(find.byType(FilesPanel));
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    expectNone(find.byType(FilesPanel));
+  });
+
+  testWidgets('a thread that becomes a Git thread adds Diff and Pull request '
+      'after Files, and the tabs already shown do not move', (tester) async {
+    await show(tester);
+    project.session.gitBackend.change(gitStatusOf(repository: false));
+    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.keyB, option: true);
+    const before = ['Browser', 'Terminal', 'Files'];
+    final left = [
+      for (final label in before)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ];
+
+    project.session.gitBackend.change(gitStatusOf());
+    await tester.pumpAndSettle();
+    expect([
+      for (final label in before)
+        tester.getTopLeft(find.byKey(Key('right panel tab $label'))).dx,
+    ], left);
+    final files = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Files')),
+    );
+    final diff = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Diff')),
+    );
+    final pull = tester.getTopLeft(
+      find.byKey(const Key('right panel tab Pull request')),
+    );
+    expect(diff.dx, greaterThan(files.dx));
+    expect(pull.dx, greaterThan(diff.dx));
+    expectOne(find.byType(FilesPanel));
   });
 
   testWidgets('opening a side page closes the one shown before it, and Close '

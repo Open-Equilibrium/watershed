@@ -10,7 +10,9 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_actions.dart';
 import 'input_lane.dart';
+import 'issue_picker.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
 
@@ -110,14 +112,27 @@ class StartStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([state.agents.composing, state.startRoot]),
-    builder: (context, _) => Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
-      children: [
-        RunOnMenu(state: state),
-        if (!state.agents.composing.value && state.startRoot.value != null)
-          WorkspaceMenu(state: state),
-      ],
+    builder: (context, _) => GitStatusBuilder(
+      state: state,
+      builder: (git) => Wrap(
+        spacing: WsMetrics.space2,
+        runSpacing: WsMetrics.space2,
+        children: [
+          RunOnMenu(state: state),
+          if (!state.agents.composing.value &&
+              state.startRoot.value != null &&
+              git.gitThread) ...[
+            WorkspaceMenu(state: state),
+            if (!state.thread.builtIn)
+              IssueMenu(
+                key: ObjectKey(git),
+                state: state,
+                git: git,
+                root: state.startRoot.value!,
+              ),
+          ],
+        ],
+      ),
     ),
   );
 }
@@ -171,7 +186,7 @@ class ProjectMenu extends StatelessWidget {
         state,
         choose: (chosen) => state.chooseStartRoot(chosen.root),
       ),
-      child: _Chip(
+      child: StartChip(
         icon: root == null ? LucideIcons.folderOpen : LucideIcons.folder,
         label: root == null ? 'Choose project…' : projectName(root),
         menu: true,
@@ -209,7 +224,7 @@ class WorkspaceMenu extends StatelessWidget {
               MenuRow(label: current, onTap: () => choose(false)),
               MenuRow(label: 'New worktree', onTap: () => choose(true)),
             ],
-            child: _Chip(
+            child: StartChip(
               icon: worktree ? LucideIcons.gitBranch : LucideIcons.folder,
               label: worktree ? 'New worktree' : current,
               menu: true,
@@ -259,7 +274,7 @@ class _BasePickerState extends State<_BasePicker> {
     trigger: (open) => InkWell(
       borderRadius: BorderRadius.circular(WsMetrics.radius),
       onTap: () => unawaited(_load(open)),
-      child: _Chip(
+      child: StartChip(
         icon: LucideIcons.gitBranch,
         label: widget.base == null ? 'Select ref' : 'From ${widget.base}',
         menu: true,
@@ -317,7 +332,7 @@ class ModelMenu extends StatelessWidget {
               runSpacing: WsMetrics.space2,
               children: footer,
             ),
-      child: _Chip(
+      child: StartChip(
         icon: LucideIcons.sparkles,
         label: _modelLabel(current, model),
         menu: true,
@@ -364,7 +379,7 @@ class _EffortMenu extends StatelessWidget {
         for (final (index, id) in option.choices.indexed)
           MenuRow(label: option.labels[index], onTap: () => choose(id)),
       ],
-      child: _Chip(
+      child: StartChip(
         icon: LucideIcons.slidersHorizontal,
         label: picked < 0 ? option.label : option.labels[picked],
         menu: true,
@@ -453,7 +468,7 @@ class PermissionsMenu extends StatelessWidget {
             onTap: () => choose(mode),
           ),
       ],
-      child: _Chip(
+      child: StartChip(
         icon: LucideIcons.shield,
         label: permissionsText(value).$1,
         menu: true,
@@ -462,12 +477,19 @@ class PermissionsMenu extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.label, this.menu = false});
+class StartChip extends StatelessWidget {
+  const StartChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.menu = false,
+    this.trailing,
+  });
 
   final IconData icon;
   final String label;
   final bool menu;
+  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -495,9 +517,10 @@ class _Chip extends StatelessWidget {
               ),
             ),
           ),
-          if (menu) ...[
+          if (trailing ?? (menu ? LucideIcons.chevronDown : null)
+              case final end?) ...[
             const SizedBox(width: WsMetrics.space1),
-            Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
+            Icon(end, size: 13, color: ws.textFaint),
           ],
         ],
       ),

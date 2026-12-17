@@ -354,6 +354,8 @@ pub struct PullRequestQuery {
     pub review: Option<String>,
     pub checks: Option<String>,
     pub query: Option<String>,
+    #[serde(default)]
+    pub projects: Vec<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -369,14 +371,88 @@ pub struct PullRequestSummary {
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestListing {
+    pub pull_requests: Vec<PullRequestSummary>,
+    pub problems: Vec<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PullRequestState {
+    Open,
+    Draft,
+    Merged,
+    Closed,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksState {
+    Passing,
+    Failing,
+    Running,
+    None,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadPullRequest {
+    pub number: u64,
+    pub state: PullRequestState,
+    pub checks: ChecksState,
+}
+
+pub(crate) fn of_thread(thread: &Value) -> Option<ThreadPullRequest> {
+    let branch = thread["branch"].as_str()?;
+    let linked = thread["pullRequests"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|pull| pull["source"] != "stack-dismissed")
+        .filter(|pull| pull["snapshot"]["headBranch"] == branch)
+        .max_by_key(|pull| crate::t3::millis(&pull["linkedAt"]))?;
+    let snapshot = &linked["snapshot"];
+    Some(ThreadPullRequest {
+        number: linked["number"].as_u64()?,
+        state: match snapshot["state"].as_str() {
+            Some("merged") => PullRequestState::Merged,
+            Some("closed") => PullRequestState::Closed,
+            _ if snapshot["isDraft"] == true => PullRequestState::Draft,
+            _ => PullRequestState::Open,
+        },
+        checks: match snapshot["checksState"].as_str() {
+            Some("passing") => ChecksState::Passing,
+            Some("failing") => ChecksState::Failing,
+            Some("pending") => ChecksState::Running,
+            _ => ChecksState::None,
+        },
+    })
 }
 
 impl Git {
     pub async fn pull_requests(
         &self,
         query: &PullRequestQuery,
-    ) -> Result<Vec<PullRequestSummary>, String> {
-        let (project_id, _) = self.pull_request_project().await?;
+    ) -> Result<PullRequestListing, String> {
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let projects = super::projects_of(&shell);
+        let scope = if query.projects.is_empty() {
+            json!({"projectId": self.pull_request_project_in(&shell)?.0})
+        } else {
+            let ids: Vec<Value> = query
+                .projects
+                .iter()
+                .filter_map(|root| super::project_at(projects, root))
+                .collect();
+            if ids.is_empty() {
+                return Ok(PullRequestListing::default());
+            }
+            json!({"projectIds": ids})
+        };
         let mut filters = serde_json::Map::new();
         for (name, value) in [
             ("draft", &query.draft),
@@ -387,13 +463,11 @@ impl Git {
                 filters.insert(name.to_owned(), json!(value));
             }
         }
-        let mut payload = json!({
-            "projectId": project_id,
-            "state": query.state,
-            "involvement": query.involvement,
-            "limit": 50,
-            "filters": filters,
-        });
+        let mut payload = scope;
+        payload["state"] = json!(query.state);
+        payload["involvement"] = json!(query.involvement);
+        payload["limit"] = json!(50);
+        payload["filters"] = json!(filters);
         if let Some(search) = query
             .query
             .as_deref()
@@ -402,21 +476,48 @@ impl Git {
         {
             payload["query"] = json!(search);
         }
-        let result = self.client.call("pullRequests.list", payload).await?;
-        if let (true, Some(error)) = (
-            result["entries"].as_array().is_none_or(Vec::is_empty),
-            result["errors"]
+        let (result, unavailable) = match self.client.call("pullRequests.list", payload).await {
+            Ok(result) => (result, None),
+            Err(error) => {
+                let cause = serde_json::from_str::<Value>(&error).unwrap_or_default();
+                let unavailable = &cause[0]["error"];
+                if unavailable["_tag"] != "PullRequestUnavailableError"
+                    || !unavailable["listResult"].is_object()
+                {
+                    return Err(error);
+                }
+                (
+                    unavailable["listResult"].clone(),
+                    Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
+                )
+            }
+        };
+        Ok(PullRequestListing {
+            pull_requests: result["entries"]
                 .as_array()
-                .and_then(|errors| errors.first()),
-        ) {
-            return Err(text(&error["message"]));
-        }
-        Ok(result["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(summary)
-            .collect())
+                .into_iter()
+                .flatten()
+                .map(|entry| summary(entry, projects))
+                .collect(),
+            problems: unavailable
+                .into_iter()
+                .chain(
+                    result["errors"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|error| {
+                            let title = text(&error["projectTitle"]);
+                            let message = text(&error["message"]);
+                            if title.is_empty() {
+                                message
+                            } else {
+                                format!("{title}: {message}")
+                            }
+                        }),
+                )
+                .collect(),
+        })
     }
 
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {
@@ -667,27 +768,20 @@ impl Git {
     }
 
     pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
-        let first = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
-        let snapshot = &first["snapshot"];
-        let threads = snapshot["threads"]
+        self.pull_request_project_in(&crate::host::shell_snapshot(&self.client).await?)
+    }
+
+    fn pull_request_project_in(&self, shell: &Value) -> Result<(Value, String), String> {
+        let threads = shell["snapshot"]["threads"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
-        let projects = snapshot["projects"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
+        let projects = super::projects_of(shell);
         let project_id = match &self.thread {
             Some(thread) => threads
                 .iter()
                 .find(|t| t["id"] == thread.as_str())
                 .map(|t| t["projectId"].clone()),
-            None => projects
-                .iter()
-                .find(|p| p["workspaceRoot"] == self.cwd.as_str() && p["deletedAt"].is_null())
-                .map(|p| p["id"].clone()),
+            None => super::project_at(projects, &self.cwd),
         }
         .ok_or("T3 has no project for this checkout")?;
         let identity = projects
@@ -902,7 +996,7 @@ fn abilities(pull: &Value, state: &str) -> PullRequestAbilities {
     }
 }
 
-fn summary(entry: &Value) -> PullRequestSummary {
+fn summary(entry: &Value, projects: &[Value]) -> PullRequestSummary {
     PullRequestSummary {
         number: entry["number"].as_u64().unwrap_or_default(),
         title: text(&entry["title"]),
@@ -915,6 +1009,11 @@ fn summary(entry: &Value) -> PullRequestSummary {
         updated: text(&entry["updatedAt"]),
         checks_state: entry["checksState"].as_str().map(str::to_owned),
         review_decision: entry["reviewDecision"].as_str().map(str::to_owned),
+        project: projects
+            .iter()
+            .find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null())
+            .and_then(|p| p["workspaceRoot"].as_str())
+            .map(str::to_owned),
     }
 }
 

@@ -50,11 +50,12 @@ pub use git::{
     GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
 };
 pub use git::{
-    FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
-    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities, PullRequestCheck,
-    PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestQuery, PullRequestSummary,
-    ReviewPosition, ReviewThread, ReviewVerdict, ThreadComment, TimelineEvent,
+    ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
+    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
+    IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
+    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
+    PullRequestQuery, PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread,
+    ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,

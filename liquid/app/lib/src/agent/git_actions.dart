@@ -24,34 +24,16 @@ class GitActionsControl extends StatelessWidget {
     builder: (context, git, _) => ListenableBuilder(
       listenable: Listenable.merge([git.status, git.running, git.result]),
       builder: (context, _) {
-        final status = git.status.value;
         if (git.running.value case final running?) {
           return _Progress(running: running);
         }
-        if (status != null) {
-          if (!status.repository) return _InitializeRow(git: git);
-          if (git.result.value case final result?) {
-            return _Result(result: result);
-          }
+        if (!git.gitThread) return const SizedBox.shrink();
+        if (git.result.value case final result?) {
+          return _Result(result: result);
         }
         return _SplitRow(state: state, git: git);
       },
     ),
-  );
-}
-
-class _InitializeRow extends StatelessWidget {
-  const _InitializeRow({required this.git});
-
-  final GitState git;
-
-  @override
-  Widget build(BuildContext context) => CardRow(
-    onTap: () => unawaited(git.initialize()),
-    children: [
-      Icon(LucideIcons.gitBranchPlus, size: 16, color: context.ws.textFaint),
-      const Text('Initialize Git'),
-    ],
   );
 }
 
@@ -315,6 +297,51 @@ List<_Entry> _menu(
         () => unawaited(showPublishDialog(context, state)),
       ),
   ];
+}
+
+class GitStatusBuilder extends StatelessWidget {
+  const GitStatusBuilder({
+    super.key,
+    required this.state,
+    required this.builder,
+  });
+
+  final SessionState state;
+  final Widget Function(GitState git) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
+    valueListenable: state.thread.git,
+    builder: (context, git, _) => ListenableBuilder(
+      listenable: Listenable.merge([git.status, git.problem]),
+      builder: (context, _) => builder(git),
+    ),
+  );
+}
+
+({bool offered, String? blocked}) gitInitOffer(
+  SessionState state,
+  GitState git,
+) {
+  final root = state.thread.session == null
+      ? state.startRoot.value
+      : state.thread.root;
+  final status = git.status.value;
+  final offered =
+      root != null &&
+      !state.isNoProjectRoot(root) &&
+      git.problem.value == null &&
+      status != null &&
+      !status.repository;
+  final String? blocked;
+  if (git.running.value != null) {
+    blocked = 'Initializing…';
+  } else if (state.thread.status.value != RunStatus.idle) {
+    blocked = 'Stop the current turn to initialize Git.';
+  } else {
+    blocked = null;
+  }
+  return (offered: offered, blocked: blocked);
 }
 
 List<String> _notices(BridgeGitStatus status) => [

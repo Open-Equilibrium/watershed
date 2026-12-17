@@ -22,6 +22,8 @@ pub struct IssueQuery {
     pub host: Option<String>,
     #[serde(default)]
     pub cursors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -419,14 +421,38 @@ pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
     }
 }
 
+fn project_names(shell: &Value) -> Vec<(String, String)> {
+    super::projects_of(shell)
+        .iter()
+        .filter(|project| project["deletedAt"].is_null())
+        .filter_map(|project| {
+            Some((
+                project["id"].as_str()?.to_owned(),
+                project["title"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
-        let result = self.client.call("issues.list", payload(query)).await?;
+        let mut payload = payload(query);
+        let shell = match &query.project {
+            Some(root) => {
+                let shell = crate::host::shell_snapshot(&self.client).await?;
+                payload["projectId"] = super::project_at(super::projects_of(&shell), root)
+                    .ok_or_else(|| format!("T3 has no project at {root}."))?;
+                Ok(shell)
+            }
+            None if query.cursors.is_empty() => crate::host::shell_snapshot(&self.client).await,
+            None => Ok(Value::Null),
+        };
+        let result = self.client.call("issues.list", payload).await?;
         if !query.cursors.is_empty() {
             return Ok(listing_of(&result, Vec::new()));
         }
-        match self.shell_projects().await {
-            Ok(projects) => Ok(listing_of(&result, projects)),
+        match shell {
+            Ok(shell) => Ok(listing_of(&result, project_names(&shell))),
             Err(error) => {
                 let mut listing = listing_of(&result, Vec::new());
                 listing
@@ -435,26 +461,6 @@ impl Git {
                 Ok(listing)
             }
         }
-    }
-
-    async fn shell_projects(&self) -> Result<Vec<(String, String)>, String> {
-        let first = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
-        Ok(first["snapshot"]["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|project| project["deletedAt"].is_null())
-            .filter_map(|project| {
-                Some((
-                    project["id"].as_str()?.to_owned(),
-                    project["title"].as_str()?.to_owned(),
-                ))
-            })
-            .collect())
     }
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {

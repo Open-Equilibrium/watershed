@@ -9,7 +9,7 @@ import 'events.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `assignee_choice`, `changed_files`, `choice`, `core_ref`, `file_patch`, `issue_comment`, `issue_detail`, `issue_ref`, `issue_summary`, `line_comment`, `line`, `new`, `reactions`, `review_position`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
@@ -100,7 +100,7 @@ abstract class GitCheckout implements RustOpaqueInterface {
 
   Future<BridgeCheckedOut> pullRequestWorktree({required String url});
 
-  Future<List<BridgePullRequestSummary>> pullRequests({
+  Future<BridgePullRequestListing> pullRequests({
     required BridgePullRequestFilter filter,
   });
 
@@ -973,6 +973,7 @@ class BridgeIssueQuery {
   final List<String> hiddenProjects;
   final String? host;
   final List<BridgeIssueCursor> cursors;
+  final String? project;
 
   const BridgeIssueQuery({
     required this.state,
@@ -984,6 +985,7 @@ class BridgeIssueQuery {
     required this.hiddenProjects,
     this.host,
     required this.cursors,
+    this.project,
   });
 
   @override
@@ -996,7 +998,8 @@ class BridgeIssueQuery {
       sort.hashCode ^
       hiddenProjects.hashCode ^
       host.hashCode ^
-      cursors.hashCode;
+      cursors.hashCode ^
+      project.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1011,7 +1014,8 @@ class BridgeIssueQuery {
           sort == other.sort &&
           hiddenProjects == other.hiddenProjects &&
           host == other.host &&
-          cursors == other.cursors;
+          cursors == other.cursors &&
+          project == other.project;
 }
 
 class BridgeIssueReaction {
@@ -1523,6 +1527,7 @@ class BridgePullRequestFilter {
   final String? review;
   final String? checks;
   final String? query;
+  final List<String> projects;
 
   const BridgePullRequestFilter({
     required this.state,
@@ -1531,6 +1536,7 @@ class BridgePullRequestFilter {
     this.review,
     this.checks,
     this.query,
+    required this.projects,
   });
 
   @override
@@ -1540,7 +1546,8 @@ class BridgePullRequestFilter {
       draft.hashCode ^
       review.hashCode ^
       checks.hashCode ^
-      query.hashCode;
+      query.hashCode ^
+      projects.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1552,7 +1559,29 @@ class BridgePullRequestFilter {
           draft == other.draft &&
           review == other.review &&
           checks == other.checks &&
-          query == other.query;
+          query == other.query &&
+          projects == other.projects;
+}
+
+class BridgePullRequestListing {
+  final List<BridgePullRequestSummary> pullRequests;
+  final List<String> problems;
+
+  const BridgePullRequestListing({
+    required this.pullRequests,
+    required this.problems,
+  });
+
+  @override
+  int get hashCode => pullRequests.hashCode ^ problems.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePullRequestListing &&
+          runtimeType == other.runtimeType &&
+          pullRequests == other.pullRequests &&
+          problems == other.problems;
 }
 
 class BridgePullRequestSummary {
@@ -1567,6 +1596,7 @@ class BridgePullRequestSummary {
   final String updated;
   final String? checksState;
   final String? reviewDecision;
+  final String? project;
 
   const BridgePullRequestSummary({
     required this.number,
@@ -1580,6 +1610,7 @@ class BridgePullRequestSummary {
     required this.updated,
     this.checksState,
     this.reviewDecision,
+    this.project,
   });
 
   @override
@@ -1594,7 +1625,8 @@ class BridgePullRequestSummary {
       author.hashCode ^
       updated.hashCode ^
       checksState.hashCode ^
-      reviewDecision.hashCode;
+      reviewDecision.hashCode ^
+      project.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1611,7 +1643,8 @@ class BridgePullRequestSummary {
           author == other.author &&
           updated == other.updated &&
           checksState == other.checksState &&
-          reviewDecision == other.reviewDecision;
+          reviewDecision == other.reviewDecision &&
+          project == other.project;
 }
 
 class BridgeRef {

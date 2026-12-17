@@ -129,8 +129,10 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
         .start(
             fresh_thread(),
             prompt.to_owned(),
+            None,
             scripted(),
             Some("main".to_owned()),
+            None,
             None,
             BridgePermissions::FullAccess,
             Vec::new(),
@@ -247,7 +249,7 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
 }
 
 #[test]
-fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_liquid_ai() {
+fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_is_liquid_ai() {
     let _listing = super::LISTING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -282,8 +284,10 @@ fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_
         .start(
             given.clone(),
             "given".to_owned(),
+            Some("Given title".to_owned()),
             scripted(),
             Some("main".to_owned()),
+            Some("7-given".to_owned()),
             None,
             BridgePermissions::FullAccess,
             Vec::new(),
@@ -292,6 +296,13 @@ fn a_session_starts_under_its_given_id_and_only_a_built_in_one_is_remembered_as_
         )
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
+    until(|| {
+        host.threads().unwrap().iter().any(|listed| {
+            listed.thread.id == given
+                && listed.thread.title == "Given title"
+                && listed.thread.branch.as_deref() == Some("7-given")
+        })
+    });
     assert!(built.built_in_in(&folder).unwrap());
     assert!(!ordinary.built_in_in(&folder).unwrap());
     stop(service);
@@ -538,7 +549,9 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
         .start(
             fresh_thread(),
             "append second".to_owned(),
+            None,
             scripted(),
+            None,
             None,
             Some(worktree.to_string_lossy().into_owned()),
             BridgePermissions::FullAccess,
@@ -571,7 +584,9 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
         .start(
             fresh_thread(),
             "Done.".to_owned(),
+            None,
             scripted(),
+            None,
             None,
             None,
             BridgePermissions::FullAccess,
@@ -626,8 +641,10 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .start(
             fresh_thread(),
             "Please fix it".to_owned(),
+            None,
             scripted(),
             Some("main".to_owned()),
+            None,
             None,
             BridgePermissions::FullAccess,
             Vec::new(),
@@ -876,8 +893,10 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
         .start(
             fresh_thread(),
             "ask".to_owned(),
+            None,
             scripted(),
             Some("main".to_owned()),
+            None,
             None,
             BridgePermissions::Supervised,
             Vec::new(),
@@ -1017,10 +1036,19 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     let plain = fixture.0.join("plain");
     std::fs::create_dir(&plain).expect("folder");
-    let plain = project_at(&host, &plain);
-    assert!(!plain.git().status().expect("status").repository);
-    plain.git().init().expect("initialized");
-    assert!(plain.git().status().expect("status").repository);
+    let root = plain.to_string_lossy().into_owned();
+    let plain = host.git(root.clone()).expect("the folder's Git");
+    assert!(!plain.status().expect("status").repository);
+    plain.init().expect("initialized");
+    assert!(plain.status().expect("status").repository);
+    assert!(
+        !host
+            .host_projects()
+            .expect("projects")
+            .iter()
+            .any(|project| project.root == root),
+        "reading a folder's Git adds no T3 project"
+    );
     stop(service);
 }
 
@@ -1337,6 +1365,27 @@ fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() 
             .iter()
             .any(|project| project.root == repo)
     );
+    assert!(
+        host.git_projects().expect("Git projects").is_empty(),
+        "a folder without a remote is no Git project"
+    );
+    let hosted = fixture.0.join("hosted");
+    std::fs::create_dir(&hosted).expect("folder");
+    git(&hosted, &["init", "-q", "-b", "main"]);
+    git(
+        &hosted,
+        &["remote", "add", "origin", "git@github.com:owner/hosted.git"],
+    );
+    let hosted = hosted.to_string_lossy().into_owned();
+    host.add_host_project(hosted.clone())
+        .expect("the hosted project is added");
+    let roots: Vec<String> = host
+        .git_projects()
+        .expect("Git projects")
+        .into_iter()
+        .map(|project| project.root)
+        .collect();
+    assert_eq!(roots, [hosted]);
 
     fixture.push_to_origin();
     let clone = fixture.0.join("clone");

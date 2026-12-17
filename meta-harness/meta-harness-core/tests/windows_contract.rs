@@ -68,6 +68,7 @@ fn start(text: &str) -> StartThread {
     StartThread {
         message_id: None,
         thread: None,
+        title: None,
         outgoing: Default::default(),
         text: text.to_owned(),
         model: ModelChoice {

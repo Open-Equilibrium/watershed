@@ -92,16 +92,16 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await kit.show(tester, const [TextPart('Hello')]);
-    expect(find.byKey(const Key('sidebar pull requests')), findsNothing);
+    expect(find.byKey(const Key('sidebar usage')), findsNothing);
 
     tester.semantics.tap(find.semantics.byLabel('Messages'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('sidebar pull requests')), findsOneWidget);
+    expect(find.byKey(const Key('sidebar usage')), findsOneWidget);
     semantics.dispose();
   });
 
   testWidgets('Library lists the Workspace with Automations and History, and '
-      'Messages lists agents and threads with the Git rows and Usage', (
+      'Messages lists agents and threads with Usage and Workflows', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
@@ -115,9 +115,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Agents'), findsOneWidget);
     expect(find.text('Threads'), findsOneWidget);
-    expect(find.byKey(const Key('sidebar pull requests')), findsOneWidget);
-    expect(find.byKey(const Key('sidebar issues')), findsOneWidget);
     expect(find.byKey(const Key('sidebar usage')), findsOneWidget);
+    expect(find.byKey(const Key('sidebar workflows')), findsOneWidget);
     expect(find.text('Tables'), findsNothing);
     expect(find.byKey(const Key('sidebar history')), findsNothing);
   });

@@ -63,6 +63,10 @@ impl Host {
             .map(|_| ())
     }
 
+    pub fn git(&self, root: &str) -> crate::Git {
+        crate::Git::new(self.client.clone(), root.to_owned(), None)
+    }
+
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
         let snapshot = self
@@ -409,7 +413,7 @@ pub struct HostThread {
 
 const NO_ROOM: &str = "There is no room to place this thread there.";
 
-fn thread_summary(t: &Value) -> ThreadSummary {
+pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
     ThreadSummary {
         id: text(&t["id"]),
         title: text(&t["title"]),
@@ -422,6 +426,7 @@ fn thread_summary(t: &Value) -> ThreadSummary {
         state: thread_state::of(t),
         placement: thread_placement::of(t),
         regenerating_title: !t["titleRegeneration"].is_null(),
+        pull_request: crate::git::pull_request::of_thread(t),
     }
 }
 
@@ -496,6 +501,8 @@ pub struct ThreadSummary {
     pub placement: Placement,
     #[serde(default)]
     pub regenerating_title: bool,
+    #[serde(default)]
+    pub pull_request: Option<crate::ThreadPullRequest>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -537,9 +544,17 @@ pub struct ThreadMatch {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum Workspace {
     Checkout,
-    NewWorktree { base: String },
-    Worktree { path: PathBuf },
-    FromOrigin { branch: String },
+    NewWorktree {
+        base: String,
+        #[serde(default)]
+        branch: Option<String>,
+    },
+    Worktree {
+        path: PathBuf,
+    },
+    FromOrigin {
+        branch: String,
+    },
 }
 
 #[derive(
@@ -583,6 +598,8 @@ pub struct StartThread {
     pub message_id: Option<String>,
     #[serde(default)]
     pub thread: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
 }
@@ -596,17 +613,19 @@ pub struct Project {
 
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
-        let title = start.text.lines().next().unwrap_or_default().to_owned();
         let thread = pick_thread_id(&self.client, start.thread.as_deref()).await?;
-        self.launch_as(thread, start, title).await
+        self.launch_as(thread, start).await
     }
 
     pub(crate) async fn launch_as(
         &self,
         thread: String,
         start: StartThread,
-        title: String,
     ) -> Result<Thread, String> {
+        let title = start
+            .title
+            .clone()
+            .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
         let (text, context) = crate::composer::message(
             &start.text,
             &start.outgoing.review_comments,
@@ -615,7 +634,13 @@ impl Project {
         )?;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
-            Workspace::NewWorktree { base } => json!({"type": "worktree", "baseRef": base}),
+            Workspace::NewWorktree { base, branch } => {
+                let mut strategy = json!({"type": "worktree", "baseRef": base});
+                if let Some(branch) = branch {
+                    strategy["branch"] = json!(branch);
+                }
+                strategy
+            }
             Workspace::Worktree { path } => {
                 json!({"type": "existing_worktree", "worktreePath": path.to_string_lossy()})
             }

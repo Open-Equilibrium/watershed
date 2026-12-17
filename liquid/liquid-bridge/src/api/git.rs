@@ -166,6 +166,7 @@ pub struct BridgeIssueQuery {
     pub hidden_projects: Vec<String>,
     pub host: Option<String>,
     pub cursors: Vec<BridgeIssueCursor>,
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,6 +340,7 @@ pub struct BridgePullRequestFilter {
     pub review: Option<String>,
     pub checks: Option<String>,
     pub query: Option<String>,
+    pub projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -354,6 +356,13 @@ pub struct BridgePullRequestSummary {
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestListing {
+    pub pull_requests: Vec<BridgePullRequestSummary>,
+    pub problems: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -850,7 +859,7 @@ impl GitCheckout {
     pub fn pull_requests(
         &self,
         filter: BridgePullRequestFilter,
-    ) -> Result<Vec<BridgePullRequestSummary>, String> {
+    ) -> Result<BridgePullRequestListing, String> {
         let listed = run(self.git.pull_requests(&PullRequestQuery {
             state: filter.state,
             involvement: filter.involvement,
@@ -858,11 +867,16 @@ impl GitCheckout {
             review: filter.review,
             checks: filter.checks,
             query: filter.query,
+            projects: filter.projects,
         }))?;
-        Ok(listed
-            .into_iter()
-            .map(convert::pull_request_summary)
-            .collect())
+        Ok(BridgePullRequestListing {
+            pull_requests: listed
+                .pull_requests
+                .into_iter()
+                .map(convert::pull_request_summary)
+                .collect(),
+            problems: listed.problems.iter().map(|text| visible(text)).collect(),
+        })
     }
 
     pub fn issues(&self, query: BridgeIssueQuery) -> Result<BridgeIssueListing, String> {
@@ -880,6 +894,7 @@ impl GitCheckout {
                 .into_iter()
                 .map(|page| (page.key, page.cursor))
                 .collect(),
+            project: query.project,
         }))?;
         Ok(BridgeIssueListing {
             issues: listed.issues.into_iter().map(issue_summary).collect(),
