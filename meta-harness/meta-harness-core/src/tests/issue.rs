@@ -165,6 +165,11 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
     };
     git.issues(&assigned).await.unwrap();
     assert_eq!(
+        fake.payloads("orchestration.subscribeShell").len(),
+        2,
+        "a project's list reads T3's projects once"
+    );
+    assert_eq!(
         git.issues(&IssueQuery {
             project: Some("/elsewhere".to_owned()),
             ..IssueQuery::default()

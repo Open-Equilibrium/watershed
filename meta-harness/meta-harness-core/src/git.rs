@@ -484,6 +484,19 @@ impl Git {
     }
 }
 
+pub(crate) fn projects_of(shell: &Value) -> &[Value] {
+    shell["snapshot"]["projects"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+}
+
+pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
+    projects
+        .iter()
+        .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
+        .map(|p| p["id"].clone())
+}
+
 pub(crate) fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }

@@ -354,10 +354,20 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
         }]
     );
     let across = PullRequestQuery {
-        projects: vec![CWD.to_owned()],
+        projects: vec![CWD.to_owned(), "/gone".to_owned()],
         ..PullRequestQuery::default()
     };
     git.pull_requests(&across).await.unwrap();
+    assert_eq!(
+        fake.payloads("orchestration.subscribeShell").len(),
+        2,
+        "each list reads T3's projects once"
+    );
+    let gone = PullRequestQuery {
+        projects: vec!["/gone".to_owned()],
+        ..PullRequestQuery::default()
+    };
+    assert_eq!(git.pull_requests(&gone).await.unwrap(), Vec::new());
     assert_eq!(
         fake.payloads("pullRequests.list"),
         vec![

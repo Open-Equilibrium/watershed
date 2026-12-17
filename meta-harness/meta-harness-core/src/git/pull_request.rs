@@ -432,10 +432,20 @@ impl Git {
         &self,
         query: &PullRequestQuery,
     ) -> Result<Vec<PullRequestSummary>, String> {
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let projects = super::projects_of(&shell);
         let scope = if query.projects.is_empty() {
-            json!({"projectId": self.pull_request_project().await?.0})
+            json!({"projectId": self.pull_request_project_in(&shell)?.0})
         } else {
-            json!({"projectIds": self.project_ids(&query.projects).await?})
+            let ids: Vec<Value> = query
+                .projects
+                .iter()
+                .filter_map(|root| super::project_at(projects, root))
+                .collect();
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            json!({"projectIds": ids})
         };
         let mut filters = serde_json::Map::new();
         for (name, value) in [
@@ -469,10 +479,6 @@ impl Git {
         ) {
             return Err(text(&error["message"]));
         }
-        let shell = crate::host::shell_snapshot(&self.client).await?;
-        let projects = shell["snapshot"]["projects"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
         Ok(result["entries"]
             .as_array()
             .into_iter()
@@ -728,38 +734,21 @@ impl Git {
         Ok(json!({"projectId": project_id, "repository": repository, "number": number}))
     }
 
-    pub(crate) async fn project_ids(&self, roots: &[String]) -> Result<Vec<Value>, String> {
-        let shell = crate::host::shell_snapshot(&self.client).await?;
-        let projects = shell["snapshot"]["projects"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
-        roots
-            .iter()
-            .map(|root| {
-                project_at(projects, root).ok_or_else(|| format!("T3 has no project at {root}."))
-            })
-            .collect()
+    pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
+        self.pull_request_project_in(&crate::host::shell_snapshot(&self.client).await?)
     }
 
-    pub(crate) async fn pull_request_project(&self) -> Result<(Value, String), String> {
-        let first = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
-        let snapshot = &first["snapshot"];
-        let threads = snapshot["threads"]
+    fn pull_request_project_in(&self, shell: &Value) -> Result<(Value, String), String> {
+        let threads = shell["snapshot"]["threads"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
-        let projects = snapshot["projects"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
+        let projects = super::projects_of(shell);
         let project_id = match &self.thread {
             Some(thread) => threads
                 .iter()
                 .find(|t| t["id"] == thread.as_str())
                 .map(|t| t["projectId"].clone()),
-            None => project_at(projects, &self.cwd),
+            None => super::project_at(projects, &self.cwd),
         }
         .ok_or("T3 has no project for this checkout")?;
         let identity = projects
@@ -778,13 +767,6 @@ impl Git {
             .ok_or("T3 knows no repository for this checkout's project")?;
         Ok((project_id, repository))
     }
-}
-
-fn project_at(projects: &[Value], root: &str) -> Option<Value> {
-    projects
-        .iter()
-        .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
-        .map(|p| p["id"].clone())
 }
 
 impl PullRequestDetail {
