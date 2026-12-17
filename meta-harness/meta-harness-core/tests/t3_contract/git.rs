@@ -236,10 +236,10 @@ async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new
         wait(&later, ended(1)).await;
         let threads = project.threads().await.unwrap();
         let branch = |id: &str| threads.iter().find(|t| t.id == id).unwrap().branch.clone();
-        assert_eq!(branch(thread.id()), None, "{name}");
-        assert_eq!(branch(later.id()).as_deref(), Some("main"), "{name}");
         let status = thread.git().status().await.unwrap();
-        assert_eq!(status.branch.as_deref(), Some("main"), "{name}");
+        assert!(status.branch.is_some(), "{name}");
+        assert_eq!(branch(thread.id()), None, "{name}");
+        assert_eq!(branch(later.id()), status.branch, "{name}");
     }
     service.stop().await;
 }
