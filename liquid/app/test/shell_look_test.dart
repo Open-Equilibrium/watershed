@@ -24,7 +24,7 @@ void main() {
     );
   });
 
-  testWidgets('the sidebar toggle and ⌘B hide and show the sidebar while '
+  testWidgets('the sidebar toggle and ⌃⌘S hide and show the sidebar while '
       'the toggle keeps its place', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
     final card = find.byKey(const Key('content card'));
@@ -39,9 +39,11 @@ void main() {
     expect(tester.getRect(card).left, shown - WsMetrics.widthSide);
 
     FocusManager.instance.primaryFocus?.unfocus();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(find.text('Tables'), findsOneWidget);
     expect(tester.getRect(find.byTooltip('Hide sidebar')), toggle);

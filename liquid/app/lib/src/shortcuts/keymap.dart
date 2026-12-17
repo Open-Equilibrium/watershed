@@ -365,7 +365,7 @@ enum Command {
   toggleSidebar(
     'Sidebar',
     Area.app,
-    Keys(LogicalKeyboardKey.keyB, meta: true),
+    Keys(LogicalKeyboardKey.keyS, meta: true, control: true),
     liquid: true,
   ),
   rightPanel(
