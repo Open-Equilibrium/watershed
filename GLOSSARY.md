@@ -37,6 +37,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Configuration block** — One named instruction, skill or MCP server in Meta-Harness's central configuration, written into every harness home; not a Flow Agent Building Block (ADR-0298).
 - **Configuration proposal** — A change to Meta-Harness's central configuration that takes effect only once a local client or paired device approves it, which makes a new revision (ADR-0298).
 - **Configuration revision** — One state of the central configuration: 0 before the first approval, then one more with each approved proposal (ADR-0298).
+- **Follows** — The one Workspace whose Capabilities an agent host applies; kept on the host, which refuses Capabilities from any other (ADR-0360).
 - **Harness home** — The configuration folder Meta-Harness owns for one harness, such as Claude Code's `CLAUDE_CONFIG_DIR` or Codex's `CODEX_HOME`, which T3 Code starts the harness with; the person's own harness configuration stays untouched (ADR-0298).
 - **Meta-Harness service** — The `meta serve` process that owns a data folder (`META_HARNESS_HOME`, else `~/.meta-harness`), runs the pinned T3 Code server and serves Meta-Harness's API to clients such as `meta` and Liquid (ADR-0297).
 - **Meta-Harness API version** — The number a client names in the `meta-harness-api` header of its handshake; the service admits only its own ([V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces)).
