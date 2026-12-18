@@ -50,7 +50,7 @@ pub struct BlockReport {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ApplyReport {
     pub revision: u64,
-    pub items: Vec<BlockReport>,
+    pub blocks: Vec<BlockReport>,
     pub values: BTreeMap<String, ValueKeys>,
 }
 
@@ -63,7 +63,7 @@ pub(crate) enum Verdict {
 pub(crate) struct Plan {
     pub target: Blocks,
     pub baseline: Blocks,
-    pub items: Vec<(Block, Verdict)>,
+    pub verdicts: Vec<(Block, Verdict)>,
 }
 
 impl Plan {
@@ -73,8 +73,8 @@ impl Plan {
         values: BTreeMap<String, ValueKeys>,
         taken: impl Fn() -> BlockState,
     ) -> ApplyReport {
-        let items = self
-            .items
+        let blocks = self
+            .verdicts
             .into_iter()
             .map(|(block, verdict)| BlockReport {
                 block,
@@ -87,7 +87,7 @@ impl Plan {
             .collect();
         ApplyReport {
             revision,
-            items,
+            blocks,
             values,
         }
     }
@@ -102,7 +102,7 @@ pub(crate) fn plan(
     let mut plan = Plan {
         target: host.clone(),
         baseline: baseline.clone(),
-        items: Vec::new(),
+        verdicts: Vec::new(),
     };
     let overwrite: BTreeSet<&Block> = overwrite.iter().collect();
     plan_map(
@@ -117,7 +117,7 @@ pub(crate) fn plan(
             &mut plan.target.instructions,
             &mut plan.baseline.instructions,
         ],
-        &mut plan.items,
+        &mut plan.verdicts,
         |name, text| Change::Instruction { name, text },
     );
     plan_map(
@@ -125,7 +125,7 @@ pub(crate) fn plan(
         [&host.skills, &baseline.skills, &desired.skills],
         &overwrite,
         [&mut plan.target.skills, &mut plan.baseline.skills],
-        &mut plan.items,
+        &mut plan.verdicts,
         |name, files| Change::Skill { name, files },
     );
     plan_map(
@@ -137,7 +137,7 @@ pub(crate) fn plan(
         ],
         &overwrite,
         [&mut plan.target.mcp_servers, &mut plan.baseline.mcp_servers],
-        &mut plan.items,
+        &mut plan.verdicts,
         |name, server| Change::McpServer { name, server },
     );
     plan
@@ -148,7 +148,7 @@ fn plan_map<T: Clone + PartialEq>(
     [host, baseline, desired]: [&BTreeMap<String, T>; 3],
     overwrite: &BTreeSet<&Block>,
     [target, next]: [&mut BTreeMap<String, T>; 2],
-    items: &mut Vec<(Block, Verdict)>,
+    verdicts: &mut Vec<(Block, Verdict)>,
     change: impl Fn(String, Option<T>) -> Change,
 ) {
     fn set<T: Clone>(map: &mut BTreeMap<String, T>, name: &str, value: Option<&T>) {
@@ -179,7 +179,7 @@ fn plan_map<T: Clone + PartialEq>(
             Verdict::Keep(change(name.clone(), h.cloned()))
         };
         if h.is_some() || d.is_some() {
-            items.push((block, verdict));
+            verdicts.push((block, verdict));
         }
     }
 }
@@ -196,7 +196,7 @@ pub(crate) fn check(follows: &Follows, overwrite: &[Block]) -> Result<(), String
     }
     if overwrite.len() > 3 * MAX_ENTRIES {
         return Err(format!(
-            "At most {} items can be overwritten at once.",
+            "At most {} blocks can be overwritten at once.",
             3 * MAX_ENTRIES
         ));
     }

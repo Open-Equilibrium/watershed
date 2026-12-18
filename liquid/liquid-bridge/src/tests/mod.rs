@@ -8,6 +8,7 @@ mod attachments;
 mod automation;
 mod browser;
 mod calculation;
+mod capabilities;
 mod channel;
 mod convert;
 mod database;

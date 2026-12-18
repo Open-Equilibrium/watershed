@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 import 'agents.dart';
 import 'attachments.dart';
 import 'browser.dart';
+import 'capabilities.dart';
 import 'details.dart';
 import 'events.dart';
 import 'files.dart';
@@ -101,6 +102,27 @@ abstract class AgentHost implements RustOpaqueInterface {
   });
 
   Future<void> cancelWorkflow({required String runId});
+
+  Future<BridgeApplyReport> capabilitiesApply({
+    required BridgeFollows follows,
+    required BridgeCapabilities desired,
+    required List<BridgeBlock> overwrite,
+  });
+
+  Future<BridgeCheck> capabilitiesCheck({
+    required String file,
+    required String text,
+    required bool mcpServer,
+  });
+
+  Future<BridgeApplyReport> capabilitiesCompare({
+    required String workspace,
+    required BridgeCapabilities desired,
+  });
+
+  Future<void> capabilitiesFollow({required BridgeFollows follows});
+
+  Future<BridgeFollows?> capabilitiesFollows();
 
   Future<BridgeCatalog> catalog({
     required String cwd,

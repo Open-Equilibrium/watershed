@@ -34,7 +34,7 @@ fn block(kind: BlockKind, name: &str) -> Block {
 
 fn state(report: &ApplyReport, kind: BlockKind, name: &str) -> BlockState {
     report
-        .items
+        .blocks
         .iter()
         .find(|entry| entry.block == block(kind, name))
         .unwrap_or_else(|| panic!("{name} is not in {report:?}"))
