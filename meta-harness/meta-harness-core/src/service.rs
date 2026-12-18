@@ -801,6 +801,21 @@ impl Session {
                     })?,
                 )
             }
+            ConfigCall::Follows => to(store.follows()?),
+            ConfigCall::Follow(follows) => to(store.follow(&follows)?),
+            ConfigCall::Apply {
+                workspace,
+                blocks,
+                overwrite,
+            } => {
+                let shared = &self.shared;
+                to(
+                    store.apply(&workspace, &blocks, &overwrite, |blocks, values| {
+                        shared.homes.write(blocks, values, &shared.person_codex)
+                    })?,
+                )
+            }
+            ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
         }
     }
 

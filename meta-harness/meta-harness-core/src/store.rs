@@ -6,8 +6,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 use crate::config::{
-    Action, Blocks, Current, HostValues, LogEntry, MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed,
-    ValueKind, apply, check_change, check_size, check_text, json, values,
+    Action, ApplyReport, Block, BlockState, Blocks, Current, Follows, HostValues, LogEntry,
+    MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed, ValueKind, apply, check_blocks, check_change,
+    check_size, check_text, desired, diff_blocks, json, values,
 };
 
 const SCHEMA: &str = "
@@ -42,10 +43,11 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {}",
+            "{SCHEMA} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
-            values::SCHEMA
+            values::SCHEMA,
+            desired::SCHEMA
         ))
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;
@@ -146,16 +148,72 @@ impl Store {
             ));
         }
         let tx = db.transaction().map_err(failed)?;
-        let at = now_ms();
-        tx.execute(
-            "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES (?1, ?2, ?3, ?4)",
-            params![summary, json(&proposed), client, sql(at)],
-        )
-        .map_err(failed)?;
-        let number = u64::try_from(tx.last_insert_rowid()).map_err(|e| e.to_string())?;
-        log(&tx, at, client, Action::Proposed, number, None)?;
+        let number = file(&tx, client, summary, &proposed)?;
         tx.commit().map_err(failed)?;
         Ok(number)
+    }
+
+    pub fn follows(&self) -> Result<Option<Follows>, String> {
+        desired::follows(&self.db())
+    }
+
+    pub fn follow(&self, follows: &Follows) -> Result<(), String> {
+        desired::check(follows, &[])?;
+        desired::follow(&self.db(), follows)
+    }
+
+    pub fn compare(&self, workspace: &str, wanted: &Blocks) -> Result<ApplyReport, String> {
+        check_blocks(wanted)?;
+        let db = self.db();
+        desired::followed(&db, workspace)?;
+        let base = current(&db)?;
+        let baseline = desired::baseline(&db, workspace)?;
+        let plan = desired::plan(&base.blocks, &baseline, wanted, &[]);
+        Ok(plan.report(base.revision, base.values, || BlockState::Pending))
+    }
+
+    pub fn apply(
+        &self,
+        workspace: &Follows,
+        wanted: &Blocks,
+        overwrite: &[Block],
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+    ) -> Result<ApplyReport, String> {
+        desired::check(workspace, overwrite)?;
+        check_blocks(wanted)?;
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        desired::followed(&tx, &workspace.workspace)?;
+        let base = current(&tx)?;
+        let baseline = desired::baseline(&tx, &workspace.workspace)?;
+        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite);
+        check_size(&plan.target)?;
+        desired::follow(&tx, workspace)?;
+        desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
+        if plan.target == base.blocks {
+            tx.commit().map_err(failed)?;
+            return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
+        }
+        let client = format!("Workspace {}", workspace.name);
+        let changes = diff_blocks(&plan.target, &base.blocks)
+            .into_iter()
+            .map(|difference| difference.change)
+            .collect();
+        let summary = format!("Apply the Workspace {}", workspace.name);
+        let before = values::load(&tx)?;
+        let recorded = file(&tx, &client, &summary, &Proposed::Changes(changes))
+            .and_then(|number| record(&tx, &client, number, base.revision, &plan.target, &write))
+            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+        Ok(
+            match self.settle(recorded, || write(&base.blocks, &before)) {
+                Ok(current) => {
+                    plan.report(current.revision, current.values, || BlockState::Applied)
+                }
+                Err(error) => plan.report(base.revision, base.values, || {
+                    BlockState::Failed(error.clone())
+                }),
+            },
+        )
     }
 
     pub fn pending(&self) -> Result<Vec<Proposal>, String> {
@@ -260,6 +318,19 @@ impl Store {
         })
         .collect()
     }
+}
+
+fn file(tx: &Connection, client: &str, summary: &str, proposed: &Proposed) -> Result<u64, String> {
+    check_text("The summary", summary, MAX_SUMMARY)?;
+    let at = now_ms();
+    tx.execute(
+        "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![summary, json(proposed), client, sql(at)],
+    )
+    .map_err(failed)?;
+    let number = u64::try_from(tx.last_insert_rowid()).map_err(|e| e.to_string())?;
+    log(tx, at, client, Action::Proposed, number, None)?;
+    Ok(number)
 }
 
 fn record(

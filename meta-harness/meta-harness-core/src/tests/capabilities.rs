@@ -9,15 +9,15 @@ use crate::store::Store;
 
 const SECRET: &str = "s3cret-value";
 
-fn ok(_: &Blocks, _: &HostValues) -> Result<(), String> {
+pub(super) fn ok(_: &Blocks, _: &HostValues) -> Result<(), String> {
     Ok(())
 }
 
-fn keys(names: &[&str]) -> BTreeSet<String> {
+pub(super) fn keys(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-fn approve(store: &Store, changes: Vec<Change>) {
+pub(super) fn approve(store: &Store, changes: Vec<Change>) {
     let number = propose(store, changes);
     store.approve("cli", number, ok).unwrap();
 }

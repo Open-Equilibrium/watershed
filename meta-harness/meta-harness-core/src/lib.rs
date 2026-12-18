@@ -34,8 +34,9 @@ pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
-    Action, Blocks, Change, Current, Difference, Direction, LogEntry, McpServer, Proposal,
-    Proposed, ValueKeys, ValueKind, diff_blocks,
+    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current,
+    Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed, ValueKeys, ValueKind,
+    diff_blocks,
 };
 pub use context::Context;
 pub use event::{

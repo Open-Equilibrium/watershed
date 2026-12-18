@@ -1,7 +1,9 @@
 use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
-use crate::config::{Change, Current, LogEntry, Proposal, ValueKind};
+use crate::config::{
+    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, ValueKind,
+};
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
@@ -274,6 +276,36 @@ impl Host {
             kind,
             key: key.to_owned(),
             value,
+        }))
+        .await
+    }
+
+    pub async fn follows(&self) -> Result<Option<Follows>, String> {
+        self.call(Call::Config(ConfigCall::Follows)).await
+    }
+
+    pub async fn follow(&self, follows: Follows) -> Result<(), String> {
+        self.call(Call::Config(ConfigCall::Follow(follows))).await
+    }
+
+    pub async fn apply(
+        &self,
+        workspace: Follows,
+        blocks: Blocks,
+        overwrite: Vec<Block>,
+    ) -> Result<ApplyReport, String> {
+        self.call(Call::Config(ConfigCall::Apply {
+            workspace,
+            blocks,
+            overwrite,
+        }))
+        .await
+    }
+
+    pub async fn compare(&self, workspace: &str, blocks: Blocks) -> Result<ApplyReport, String> {
+        self.call(Call::Config(ConfigCall::Compare {
+            workspace: workspace.to_owned(),
+            blocks,
         }))
         .await
     }

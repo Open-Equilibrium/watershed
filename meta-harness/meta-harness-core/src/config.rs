@@ -2,10 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod desired;
 mod homes;
 mod keys;
 pub(crate) mod values;
 
+pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
@@ -324,6 +326,14 @@ pub(crate) fn check_value(kind: ValueKind, value: &str) -> Result<(), String> {
         return Err("A header value cannot hold a line break.".to_owned());
     }
     Ok(())
+}
+
+pub(crate) fn check_blocks(blocks: &Blocks) -> Result<(), String> {
+    check_size(blocks)?;
+    let changes = diff_blocks(blocks, &Blocks::default());
+    changes
+        .iter()
+        .try_for_each(|difference| check_change(&difference.change))
 }
 
 pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {

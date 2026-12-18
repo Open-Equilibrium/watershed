@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Change, ValueKind};
+use crate::config::{Block, Blocks, Change, Follows, ValueKind};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -533,6 +533,17 @@ pub(crate) enum ConfigCall {
         kind: ValueKind,
         key: String,
         value: crate::Secret,
+    },
+    Follows,
+    Follow(Follows),
+    Apply {
+        workspace: Follows,
+        blocks: Blocks,
+        overwrite: Vec<Block>,
+    },
+    Compare {
+        workspace: String,
+        blocks: Blocks,
     },
 }
 
