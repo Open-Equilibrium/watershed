@@ -2,7 +2,8 @@ use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{
-    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, ValueKind,
+    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SyntaxCheck,
+    ValueKind,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -298,6 +299,20 @@ impl Host {
             workspace,
             blocks,
             overwrite,
+        }))
+        .await
+    }
+
+    pub async fn check(
+        &self,
+        file: &str,
+        text: &str,
+        mcp_server: bool,
+    ) -> Result<SyntaxCheck, String> {
+        self.call(Call::Config(ConfigCall::Check {
+            file: file.to_owned(),
+            text: text.to_owned(),
+            mcp_server,
         }))
         .await
     }

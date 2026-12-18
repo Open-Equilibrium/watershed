@@ -35,8 +35,8 @@ pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current,
-    Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed, ValueKeys, ValueKind,
-    diff_blocks,
+    Diagnostic, Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed,
+    SyntaxCheck, ValueKeys, ValueKind, diff_blocks,
 };
 pub use context::Context;
 pub use event::{

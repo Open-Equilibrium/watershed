@@ -573,7 +573,7 @@ impl Session {
             Call::Project { root, call } => self.project_call(&root, call).await,
             Call::Thread { root, id, call } => self.thread_request(&root, &id, call).await,
             Call::Git { checkout, call } => git_call(&self.git(&checkout).await?, call).await,
-            Call::Config(call) => self.config_call(call),
+            Call::Config(call) => self.config_call(call).await,
             Call::Agents(call) => agents::call(&self.shared, call).await,
             Call::Remote(call) => listener::call(&self.shared, call).await,
             Call::Invite { kind, access } => to(hosts::invite(
@@ -767,7 +767,7 @@ impl Session {
         }
     }
 
-    fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
+    async fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
         let (store, client) = (&self.shared.store, self.client.as_str());
         match call {
             ConfigCall::Current => to(store.current()?),
@@ -816,6 +816,13 @@ impl Session {
                 )
             }
             ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
+            ConfigCall::Check {
+                file,
+                text,
+                mcp_server,
+            } => to(crate::config::Checker::from_env()
+                .check(&file, &text, mcp_server)
+                .await),
         }
     }
 

@@ -545,6 +545,11 @@ pub(crate) enum ConfigCall {
         workspace: String,
         blocks: Blocks,
     },
+    Check {
+        file: String,
+        text: String,
+        mcp_server: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

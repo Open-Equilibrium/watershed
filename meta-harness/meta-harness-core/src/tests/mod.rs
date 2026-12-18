@@ -4,6 +4,7 @@ mod apply;
 mod attachments;
 mod capabilities;
 mod carry;
+mod check;
 mod client;
 mod composer;
 mod config;

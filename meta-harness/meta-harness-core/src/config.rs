@@ -2,11 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+mod check;
 pub(crate) mod desired;
 mod homes;
 mod keys;
 pub(crate) mod values;
 
+pub(crate) use check::Checker;
+pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
 pub(crate) use values::HostValues;
