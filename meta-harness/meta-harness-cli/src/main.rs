@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    AcpAgent, Change, Service, ServiceConfig, api, default_home, remote, t3_version,
+    AcpAgent, Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote,
+    t3_version,
 };
 
 const USAGE: &str = "\
@@ -25,6 +26,9 @@ usage: meta <command>
   config approve NUMBER     approve a proposal; new harness sessions use the new revision
   config reject NUMBER      reject a proposal
   config log                print the append-only configuration log
+  config mcp set-env SERVER KEY | set-header SERVER KEY
+                            set this host's value for an MCP server's variable or header from
+                            standard input; values stay on this host and never show
   remote on [--port N]      listen for other hosts and devices on the Tailscale addresses
                             (port 3774 by default); it stays on across restarts
   remote off                stop listening there
@@ -125,6 +129,10 @@ fn missing(args: &[&str]) -> Option<&'static str> {
         ["config", "revert"] => "meta config revert needs a revision number",
         ["config", "approve"] => "meta config approve needs a proposal number",
         ["config", "reject"] => "meta config reject needs a proposal number",
+        ["config", "mcp", "set-env" | "set-header"] => {
+            "meta config mcp needs an MCP server name and a key"
+        }
+        ["config", "mcp", "set-env" | "set-header", _] => "meta config mcp needs a key",
         ["host", "add"] => "meta host add needs an address and a pairing code",
         ["host", "add", _] => "meta host add needs a pairing code",
         ["host", "remove"] => "meta host remove needs a host name",
@@ -193,8 +201,38 @@ async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["log"] => print(&host.log().await?),
+        ["mcp", verb @ ("set-env" | "set-header"), server, key] => {
+            let kind = if *verb == "set-env" {
+                ValueKind::Env
+            } else {
+                ValueKind::Header
+            };
+            let value = value_from(std::io::stdin().lock())?;
+            host.set_value(server, kind, key, Secret::from(value))
+                .await?;
+            println!("Set {key} for the MCP server {server} on this host.");
+            Ok(())
+        }
         _ => Err(format!("unknown config command\n{USAGE}")),
     }
+}
+
+fn value_from(input: impl std::io::Read) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    input
+        .take(64 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Could not read the value from standard input: {e}"))?;
+    let mut value =
+        String::from_utf8(bytes).map_err(|_| "The value is not UTF-8 text.".to_owned())?;
+    if value.ends_with('\n') {
+        value.pop();
+        if value.ends_with('\r') {
+            value.pop();
+        }
+    }
+    Ok(value)
 }
 
 fn rejected(number: u64) -> String {
@@ -372,6 +410,19 @@ mod tests {
     use crate::testing::Dir;
     #[cfg(unix)]
     use crate::testing::{executable, put};
+
+    #[test]
+    fn a_value_from_standard_input_loses_only_its_one_line_end() {
+        for (input, value) in [
+            ("token\n", "token"),
+            ("token\r\n", "token"),
+            ("token", "token"),
+            ("line one\nline two\n\n", "line one\nline two\n"),
+        ] {
+            assert_eq!(value_from(input.as_bytes()).unwrap(), value, "{input:?}");
+        }
+        assert!(value_from(&[0xff, 0xfe][..]).is_err());
+    }
 
     #[cfg(unix)]
     #[test]

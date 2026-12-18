@@ -111,6 +111,10 @@ impl Secret {
     pub(crate) fn trimmed(&self) -> &str {
         self.0.trim()
     }
+
+    pub(crate) fn text(&self) -> &str {
+        &self.0
+    }
 }
 
 impl From<String> for Secret {

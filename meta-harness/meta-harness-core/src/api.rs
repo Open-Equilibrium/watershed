@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::Change;
+use crate::config::{Change, ValueKind};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -15,7 +15,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 24;
+pub const API_VERSION: u32 = 25;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -528,6 +528,12 @@ pub(crate) enum ConfigCall {
     Approve(u64),
     Reject(u64),
     Log,
+    SetValue {
+        server: String,
+        kind: ValueKind,
+        key: String,
+        value: crate::Secret,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

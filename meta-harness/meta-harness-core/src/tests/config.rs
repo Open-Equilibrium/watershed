@@ -7,35 +7,35 @@ use crate::config::{
 };
 use crate::store::Store;
 
-struct Fixture {
-    store: Store,
+pub(super) struct Fixture {
+    pub(super) store: Store,
     dir: Dir,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = Dir::new();
         let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
         Self { store, dir }
     }
 
-    fn reopen(&self) -> Store {
+    pub(super) fn reopen(&self) -> Store {
         Store::open(&self.dir.join("meta-harness.sqlite")).unwrap()
     }
 
-    fn raw(&self) -> rusqlite::Connection {
+    pub(super) fn raw(&self) -> rusqlite::Connection {
         rusqlite::Connection::open(self.dir.join("meta-harness.sqlite")).unwrap()
     }
 }
 
-fn instruction(name: &str, text: &str) -> Change {
+pub(super) fn instruction(name: &str, text: &str) -> Change {
     Change::Instruction {
         name: name.to_owned(),
         text: Some(text.to_owned()),
     }
 }
 
-fn skill(name: &str) -> Change {
+pub(super) fn skill(name: &str) -> Change {
     skill_files(name, &[("SKILL.md", "---\nname: x\n---\nDo it.")])
 }
 
@@ -52,37 +52,31 @@ fn skill_files(name: &str, pairs: &[(&str, &str)]) -> Change {
 }
 
 fn server(name: &str) -> Change {
-    command_server(
-        name,
-        "/usr/local/bin/docs-mcp",
-        &[("DOCS_ROOT", "/srv/docs")],
-    )
+    command_server(name, "/usr/local/bin/docs-mcp", &["DOCS_ROOT"])
 }
 
-fn command_server(name: &str, command: &str, env: &[(&str, &str)]) -> Change {
+pub(super) fn command_server(name: &str, command: &str, env: &[&str]) -> Change {
     Change::McpServer {
         name: name.to_owned(),
         server: Some(McpServer::Command {
             command: command.to_owned(),
             args: vec!["--stdio".to_owned()],
-            env: env
-                .iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect(),
+            env: env.iter().map(|key| (*key).to_owned()).collect(),
         }),
     }
 }
 
-fn url_server(url: &str) -> Change {
+pub(super) fn url_server(url: &str, headers: &[&str]) -> Change {
     Change::McpServer {
         name: "m".to_owned(),
         server: Some(McpServer::Url {
             url: url.to_owned(),
+            headers: headers.iter().map(|key| (*key).to_owned()).collect(),
         }),
     }
 }
 
-fn propose(store: &Store, changes: Vec<Change>) -> u64 {
+pub(super) fn propose(store: &Store, changes: Vec<Change>) -> u64 {
     store
         .propose("cli", "change", Proposed::Changes(changes))
         .unwrap()
@@ -106,7 +100,7 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
     let pending: Vec<u64> = store.pending().unwrap().iter().map(|p| p.number).collect();
     assert_eq!(pending, vec![number]);
 
-    let current = store.approve("liquid", number, |_| Ok(())).unwrap();
+    let current = store.approve("liquid", number, |_, _| Ok(())).unwrap();
     assert_eq!(current.revision, 1);
     assert_eq!(current.blocks.instructions["rules"], "Run the tests.");
     assert!(current.blocks.skills["review"].contains_key("SKILL.md"));
@@ -135,11 +129,11 @@ fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
     let store = &fixture.store;
     let approved = propose(store, vec![instruction("a", "x")]);
     let rejected = propose(store, vec![instruction("b", "y")]);
-    store.approve("cli", approved, |_| Ok(())).unwrap();
+    store.approve("cli", approved, |_, _| Ok(())).unwrap();
     store.reject("cli", rejected).unwrap();
     for number in [approved, rejected, 99] {
         assert!(
-            store.approve("cli", number, |_| Ok(())).is_err(),
+            store.approve("cli", number, |_, _| Ok(())).is_err(),
             "{number}"
         );
         assert!(store.reject("cli", number).is_err(), "{number}");
@@ -153,7 +147,7 @@ fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
 fn the_log_and_revisions_refuse_changes_in_place() {
     let fixture = Fixture::new();
     let number = propose(&fixture.store, vec![instruction("a", "x")]);
-    fixture.store.approve("cli", number, |_| Ok(())).unwrap();
+    fixture.store.approve("cli", number, |_, _| Ok(())).unwrap();
     drop(fixture.store.log());
     let raw = fixture.raw();
     for statement in [
@@ -199,8 +193,9 @@ fn an_invalid_change_is_refused_with_its_reason() {
             "clash",
         ),
         (command_server("m", "", &[]), "command"),
-        (command_server("m", "x", &[("BAD KEY", "v")]), "variable"),
-        (url_server("file:///etc/passwd"), "http"),
+        (command_server("m", "x", &["BAD KEY"]), "variable"),
+        (url_server("file:///etc/passwd", &[]), "http"),
+        (url_server("https://x", &["Bad: header"]), "header"),
     ];
     for (change, reason) in cases {
         let error = fixture
@@ -212,7 +207,10 @@ fn an_invalid_change_is_refused_with_its_reason() {
     assert!(fixture.store.pending().unwrap().is_empty());
 
     let both = propose(&fixture.store, vec![skill("review"), skill("Review")]);
-    let error = fixture.store.approve("cli", both, |_| Ok(())).unwrap_err();
+    let error = fixture
+        .store
+        .approve("cli", both, |_, _| Ok(()))
+        .unwrap_err();
     assert!(error.contains("only in case"), "{error}");
 }
 
@@ -237,7 +235,7 @@ fn a_failure_after_the_homes_took_the_revision_puts_the_current_one_back() {
         }
         let before = store.current().unwrap();
         let written = RefCell::new(Vec::new());
-        let result = store.approve("cli", number, |blocks| {
+        let result = store.approve("cli", number, |blocks, _| {
             written.borrow_mut().push(blocks.clone());
             if fault == "homes" && !blocks.instructions.is_empty() {
                 Err("The disk is full.".to_owned())
@@ -270,7 +268,7 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
     )
     .unwrap();
     let calls = Cell::new(0);
-    let failed = store.approve("cli", first, |_| {
+    let failed = store.approve("cli", first, |_, _| {
         calls.set(calls.get() + 1);
         if calls.get() == 1 {
             Ok(())
@@ -287,14 +285,16 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
 
     raw.execute_batch("DROP TRIGGER refuse").unwrap();
     let refused = store
-        .approve("cli", second, |_| Err("the homes refuse writes".to_owned()))
+        .approve("cli", second, |_, _| {
+            Err("the homes refuse writes".to_owned())
+        })
         .unwrap_err();
     assert!(refused.contains("the homes refuse writes"), "{refused}");
     assert!(!store.reconciled());
 
     let written = RefCell::new(Vec::new());
     store
-        .approve("cli", second, |blocks| {
+        .approve("cli", second, |blocks, _| {
             written.borrow_mut().push(blocks.clone());
             Ok(())
         })
@@ -311,14 +311,14 @@ fn a_revert_is_approved_while_the_homes_refuse_the_current_revision() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     let rules = propose(store, vec![instruction("rules", "x")]);
-    store.approve("cli", rules, |_| Ok(())).unwrap();
+    store.approve("cli", rules, |_, _| Ok(())).unwrap();
     store.set_reconciled(false);
     let revert = store
         .propose("cli", "back to the start", Proposed::Restore(0))
         .unwrap();
     let written = RefCell::new(Vec::new());
     let approved = store
-        .approve("cli", revert, |blocks| {
+        .approve("cli", revert, |blocks, _| {
             written.borrow_mut().push(blocks.clone());
             if blocks.instructions.is_empty() {
                 Ok(())
@@ -337,6 +337,7 @@ fn a_diff_names_each_change_with_its_direction_and_identical_blocks_need_none() 
     let files = BTreeMap::from([("SKILL.md".to_owned(), "review".to_owned())]);
     let docs = McpServer::Url {
         url: "https://docs".to_owned(),
+        headers: Default::default(),
     };
     let mut from = Blocks::default();
     from.instructions.insert("AGENTS.md".into(), "rules".into());
@@ -352,6 +353,7 @@ fn a_diff_names_each_change_with_its_direction_and_identical_blocks_need_none() 
         "old".into(),
         McpServer::Url {
             url: "https://old".to_owned(),
+            headers: Default::default(),
         },
     );
 
@@ -396,7 +398,7 @@ fn a_proposal_that_would_change_nothing_is_refused() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     let rules = propose(store, vec![instruction("rules", "x")]);
-    store.approve("cli", rules, |_| Ok(())).unwrap();
+    store.approve("cli", rules, |_, _| Ok(())).unwrap();
     for changes in [
         vec![],
         vec![instruction("rules", "x")],
@@ -432,6 +434,10 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
         r#"{"instruction":{"name":"style","text":"Be verbose.","extra":1}}"#,
         r#"{"skill":{"name":"review","files":null,"extra":1}}"#,
         r#"{"mcp_server":{"name":"docs","server":{"url":"https://x","extra":1}}}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"url":"https://x","command":"x"}}}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"url":"https://x","env":{"A":null}}}}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"command":"x","headers":{"A":null}}}}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"args":[]}}}"#,
         r#"{"extra":1}"#,
     ] {
         assert!(serde_json::from_str::<Change>(text).is_err(), "{text}");

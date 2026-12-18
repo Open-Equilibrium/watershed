@@ -1,6 +1,7 @@
 mod account;
 mod agents;
 mod attachments;
+mod capabilities;
 mod carry;
 mod client;
 mod composer;

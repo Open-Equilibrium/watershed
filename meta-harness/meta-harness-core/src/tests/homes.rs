@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::{Dir, put, read};
-use crate::config::{Blocks, Homes, McpServer, provider_instances};
+use crate::config::{Blocks, Homes, HostValues, McpServer, ValueKind, provider_instances};
 
 fn blocks() -> Blocks {
     Blocks {
@@ -25,17 +25,30 @@ fn blocks() -> Blocks {
                 McpServer::Command {
                     command: "/opt/docs \"mcp\"".to_owned(),
                     args: vec!["--root".to_owned(), "C:\\docs\nx".to_owned()],
-                    env: BTreeMap::from([("TOKEN_FILE".to_owned(), "/run/t".to_owned())]),
+                    env: keys(&["TOKEN_FILE", "UNSET"]),
                 },
             ),
             (
                 "web".to_owned(),
                 McpServer::Url {
                     url: "https://mcp.example.com/".to_owned(),
+                    headers: keys(&["Authorization", "X-Unset"]),
                 },
             ),
         ]),
     }
+}
+
+fn keys(names: &[&str]) -> std::collections::BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn values() -> HostValues {
+    let mut values = HostValues::default();
+    values.insert("docs", ValueKind::Env, "TOKEN_FILE", "/run/\"t\"");
+    values.insert("web", ValueKind::Header, "Authorization", "Bearer abc");
+    values.insert("gone", ValueKind::Env, "TOKEN_FILE", "unused");
+    values
 }
 
 fn skill(name: &str, files: &[(&str, &str)]) -> Blocks {
@@ -50,7 +63,38 @@ fn skill(name: &str, files: &[(&str, &str)]) -> Blocks {
 }
 
 fn write(homes: &Homes, blocks: &Blocks, dir: &Dir) {
-    homes.write(blocks, &dir.join("person")).unwrap();
+    homes
+        .write(blocks, &HostValues::default(), &dir.join("person"))
+        .unwrap();
+}
+
+#[test]
+fn each_mcp_key_gets_this_hosts_value_and_a_key_without_one_is_left_out() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    homes
+        .write(&blocks(), &values(), &dir.join("person"))
+        .unwrap();
+    let claude: serde_json::Value =
+        serde_json::from_str(&read(&homes.claude.join("mcp.json"))).unwrap();
+    assert_eq!(
+        claude,
+        json!({"mcpServers": {
+            "docs": {"type": "stdio", "command": "/opt/docs \"mcp\"",
+                     "args": ["--root", "C:\\docs\nx"], "env": {"TOKEN_FILE": "/run/\"t\""}},
+            "web": {"type": "http", "url": "https://mcp.example.com/",
+                    "headers": {"Authorization": "Bearer abc"}},
+        }})
+    );
+    assert_eq!(
+        read(&homes.codex.join("config.toml")),
+        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n\
+         \n[mcp_servers.docs]\ncommand = \"/opt/docs \\\"mcp\\\"\"\n\
+         args = [\"--root\", \"C:\\\\docs\\nx\"]\nenv = { \"TOKEN_FILE\" = \"/run/\\\"t\\\"\" }\n\
+         \n[mcp_servers.web]\nurl = \"https://mcp.example.com/\"\n\
+         http_headers = { \"Authorization\" = \"Bearer abc\" }\n"
+    );
+    assert!(!format!("{:?}", values()).contains("Bearer abc"));
 }
 
 #[test]
@@ -113,7 +157,11 @@ fn a_skill_left_half_written_by_a_failed_write_is_removed_by_the_next_write() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));
     let broken = skill("review", &[("a", "a file"), ("a/b", "under a file")]);
-    assert!(homes.write(&broken, &dir.join("person")).is_err());
+    assert!(
+        homes
+            .write(&broken, &HostValues::default(), &dir.join("person"))
+            .is_err()
+    );
     write(&homes, &Blocks::default(), &dir);
     assert!(!homes.claude.join("skills/review").exists());
 }
@@ -198,7 +246,11 @@ fn a_write_that_cannot_replace_its_file_leaves_no_temporary_file() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));
     std::fs::create_dir_all(homes.claude.join("CLAUDE.md")).unwrap();
-    assert!(homes.write(&blocks(), &dir.join("person")).is_err());
+    assert!(
+        homes
+            .write(&blocks(), &HostValues::default(), &dir.join("person"))
+            .is_err()
+    );
     let leftover: Vec<_> = std::fs::read_dir(&homes.claude)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())

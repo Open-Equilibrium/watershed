@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 use crate::config::{
-    Action, Blocks, Current, LogEntry, MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed, apply,
-    check_change, check_size, check_text, json,
+    Action, Blocks, Current, HostValues, LogEntry, MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed,
+    ValueKind, apply, check_change, check_size, check_text, json, values,
 };
 
 const SCHEMA: &str = "
@@ -30,23 +30,28 @@ pub(crate) struct Store {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let db = Connection::open(path).map_err(failed)?;
-        let mut schema = SCHEMA.to_owned();
+        let mut db = Connection::open(path).map_err(failed)?;
+        let mut triggers = String::new();
         for table in TABLES {
             for verb in ["UPDATE", "DELETE"] {
-                schema.push_str(&format!(
+                triggers.push_str(&format!(
                     "CREATE TRIGGER IF NOT EXISTS {table}_no_{verb} BEFORE {verb} ON {table} \
                      BEGIN SELECT RAISE(ABORT, '{table} rows never change'); END;\n"
                 ));
             }
         }
-        db.execute_batch(&format!(
-            "BEGIN; {schema} {} {} COMMIT;",
+        let tx = db.transaction().map_err(failed)?;
+        tx.execute_batch(&format!(
+            "{SCHEMA} {} {} {}",
             crate::hosts::SCHEMA,
-            crate::agents::SCHEMA
+            crate::agents::SCHEMA,
+            values::SCHEMA
         ))
         .map_err(failed)?;
-        crate::agents::migrate(&db)?;
+        crate::agents::migrate(&tx)?;
+        values::migrate(&tx)?;
+        tx.execute_batch(&triggers).map_err(failed)?;
+        tx.commit().map_err(failed)?;
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
@@ -67,6 +72,51 @@ impl Store {
 
     pub fn current(&self) -> Result<Current, String> {
         current(&self.db())
+    }
+
+    pub fn values(&self) -> Result<HostValues, String> {
+        values::load(&self.db())
+    }
+
+    pub fn set_value(
+        &self,
+        server: &str,
+        kind: ValueKind,
+        key: &str,
+        value: &str,
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        let base = current(&tx)?;
+        let before = values::load(&tx)?;
+        values::set(&tx, &base.blocks, server, kind, key, value)?;
+        let after = values::load(&tx)?;
+        let recorded = write(&base.blocks, &after).and_then(|()| tx.commit().map_err(failed));
+        self.settle(recorded, || write(&base.blocks, &before))
+    }
+
+    fn settle<T>(
+        &self,
+        recorded: Result<T, String>,
+        restore: impl FnOnce() -> Result<(), String>,
+    ) -> Result<T, String> {
+        match recorded {
+            Ok(value) => {
+                self.set_reconciled(true);
+                Ok(value)
+            }
+            Err(error) => Err(match restore() {
+                Ok(()) => {
+                    self.set_reconciled(true);
+                    error
+                }
+                Err(restore) => {
+                    self.set_reconciled(false);
+                    format!("{error}. The harness homes could not be restored: {restore}")
+                }
+            }),
+        }
     }
 
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
@@ -145,7 +195,7 @@ impl Store {
         &self,
         client: &str,
         number: u64,
-        write: impl Fn(&Blocks) -> Result<(), String>,
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
     ) -> Result<Current, String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
@@ -164,37 +214,10 @@ impl Store {
                 blocks_of(&tx, revision)?.ok_or("The revision to restore is gone.")?
             }
         };
-        let revision = base.revision + 1;
-        let recorded = write(&blocks).and_then(|()| {
-            tx.execute(
-                "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
-                params![sql(revision), json(&blocks)],
-            )
-            .map_err(failed)?;
-            log(
-                &tx,
-                now_ms(),
-                client,
-                Action::Approved,
-                number,
-                Some(revision),
-            )?;
-            tx.commit().map_err(failed)
-        });
-        if let Err(error) = recorded {
-            return Err(match write(&base.blocks) {
-                Ok(()) => {
-                    self.set_reconciled(true);
-                    error
-                }
-                Err(restore) => {
-                    self.set_reconciled(false);
-                    format!("{error}. The harness homes could not be restored: {restore}")
-                }
-            });
-        }
-        self.set_reconciled(true);
-        Ok(Current { revision, blocks })
+        let before = values::load(&tx)?;
+        let recorded = record(&tx, client, number, base.revision, &blocks, &write)
+            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+        self.settle(recorded, || write(&base.blocks, &before))
     }
 
     pub fn reject(&self, client: &str, number: u64) -> Result<(), String> {
@@ -239,6 +262,38 @@ impl Store {
     }
 }
 
+fn record(
+    tx: &Connection,
+    client: &str,
+    proposal: u64,
+    base: u64,
+    blocks: &Blocks,
+    write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+) -> Result<Current, String> {
+    values::prune(tx, blocks)?;
+    let after = values::load(tx)?;
+    write(blocks, &after)?;
+    let revision = base + 1;
+    tx.execute(
+        "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
+        params![sql(revision), json(blocks)],
+    )
+    .map_err(failed)?;
+    log(
+        tx,
+        now_ms(),
+        client,
+        Action::Approved,
+        proposal,
+        Some(revision),
+    )?;
+    Ok(Current {
+        revision,
+        blocks: blocks.clone(),
+        values: after.keys(blocks),
+    })
+}
+
 fn current(db: &Connection) -> Result<Current, String> {
     let (revision, blocks): (i64, String) = db
         .query_row(
@@ -247,9 +302,11 @@ fn current(db: &Connection) -> Result<Current, String> {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(failed)?;
+    let blocks = parse(&blocks)?;
     Ok(Current {
         revision: count(revision),
-        blocks: parse(&blocks)?,
+        values: values::load(db)?.keys(&blocks),
+        blocks,
     })
 }
 

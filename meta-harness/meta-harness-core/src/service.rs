@@ -117,7 +117,7 @@ impl Service {
             .map(PathBuf::from)
             .or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
             .ok_or("The home folder is unknown.")?;
-        let written = homes.write(&store.current()?.blocks, &person_codex);
+        let written = homes.write(&store.current()?.blocks, &store.values()?, &person_codex);
         if let Err(error) = &written {
             eprintln!("meta: {error}");
         }
@@ -782,12 +782,25 @@ impl Session {
             ConfigCall::Pending => to(store.pending()?),
             ConfigCall::Approve(number) => {
                 let shared = &self.shared;
-                to(store.approve(client, number, |blocks| {
-                    shared.homes.write(blocks, &shared.person_codex)
+                to(store.approve(client, number, |blocks, values| {
+                    shared.homes.write(blocks, values, &shared.person_codex)
                 })?)
             }
             ConfigCall::Reject(number) => to(store.reject(client, number)?),
             ConfigCall::Log => to(store.log()?),
+            ConfigCall::SetValue {
+                server,
+                kind,
+                key,
+                value,
+            } => {
+                let shared = &self.shared;
+                to(
+                    store.set_value(&server, kind, &key, value.text(), |blocks, values| {
+                        shared.homes.write(blocks, values, &shared.person_codex)
+                    })?,
+                )
+            }
         }
     }
 

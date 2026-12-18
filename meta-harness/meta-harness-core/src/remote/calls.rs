@@ -1,7 +1,7 @@
 use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
-use crate::config::{Change, Current, LogEntry, Proposal};
+use crate::config::{Change, Current, LogEntry, Proposal, ValueKind};
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
@@ -260,6 +260,22 @@ impl Host {
 
     pub async fn log(&self) -> Result<Vec<LogEntry>, String> {
         self.call(Call::Config(ConfigCall::Log)).await
+    }
+
+    pub async fn set_value(
+        &self,
+        server: &str,
+        kind: ValueKind,
+        key: &str,
+        value: crate::Secret,
+    ) -> Result<(), String> {
+        self.call(Call::Config(ConfigCall::SetValue {
+            server: server.to_owned(),
+            kind,
+            key: key.to_owned(),
+            value,
+        }))
+        .await
     }
 
     pub async fn remote_on(&self, port: u16) -> Result<RemoteStatus, String> {
