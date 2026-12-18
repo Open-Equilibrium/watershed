@@ -160,14 +160,29 @@ fn a_failed_write_of_a_new_value_keeps_the_old_one() {
 
 #[test]
 fn a_value_inside_a_change_is_refused_without_repeating_it() {
-    let text = format!(
-        r#"{{"mcp_server":{{"name":"docs","server":{{"command":"x","env":{{"K":"{SECRET}"}}}}}}}}"#
-    );
-    let error = serde_json::from_str::<Change>(&text)
-        .unwrap_err()
-        .to_string();
-    assert!(!error.contains(SECRET), "{error}");
-    assert!(error.contains("meta config mcp set-env"), "{error}");
+    for (server, kind) in [
+        (format!(r#""command":"x","env":{{"K":"{SECRET}"}}"#), "env"),
+        (
+            format!(r#""command":"x","env":{{"K":{{"v":"{SECRET}"}}}}"#),
+            "env",
+        ),
+        (format!(r#""command":"x","env":"{SECRET}""#), "env"),
+        (
+            format!(r#""url":"https://x","headers":{{"A":"{SECRET}"}}"#),
+            "headers",
+        ),
+        (
+            format!(r#""url":"https://x","headers":"{SECRET}""#),
+            "headers",
+        ),
+    ] {
+        let text = format!(r#"{{"mcp_server":{{"name":"docs","server":{{{server}}}}}}}"#);
+        let error = serde_json::from_str::<Change>(&text)
+            .unwrap_err()
+            .to_string();
+        assert!(!error.contains(SECRET), "{error}");
+        assert!(error.contains(kind) && error.contains("null"), "{error}");
+    }
     let keys_only: Change = serde_json::from_str(
         r#"{"mcp_server":{"name":"docs","server":{"url":"https://x","headers":{"Authorization":null}}}}"#,
     )

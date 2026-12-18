@@ -6,7 +6,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::McpServer;
 
-pub(crate) const VALUE_STAYS: &str = "A value under env or headers stays on each agent host: write null here and set it there with meta config mcp set-env or set-header.";
+const KEYS_ONLY: &str = "env and headers are objects of names, each set to null: values stay on each agent host, set with meta config mcp set-env or set-header.";
+
+const VALUE_STAYS: &str = "A value under env or headers stays on each agent host: write null here and set it there with meta config mcp set-env or set-header.";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,8 +104,28 @@ impl<'de> Deserialize<'de> for Keys {
                 }
                 Ok(Keys(keys))
             }
+
+            fn visit_str<E: de::Error>(self, _: &str) -> Result<Keys, E> {
+                Err(E::custom(KEYS_ONLY))
+            }
+
+            fn visit_bytes<E: de::Error>(self, _: &[u8]) -> Result<Keys, E> {
+                Err(E::custom(KEYS_ONLY))
+            }
+
+            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Keys, E> {
+                Err(E::custom(KEYS_ONLY))
+            }
+
+            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Keys, E> {
+                Err(E::custom(KEYS_ONLY))
+            }
+
+            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Keys, E> {
+                Err(E::custom(KEYS_ONLY))
+            }
         }
-        deserializer.deserialize_map(KeysVisitor)
+        deserializer.deserialize_any(KeysVisitor)
     }
 }
 
