@@ -296,6 +296,7 @@ class ChipStatus {
     required this.semantics,
     this.warning = false,
     this.notSet = false,
+    this.unset = const [],
   });
 
   final String label;
@@ -303,6 +304,9 @@ class ChipStatus {
   final String semantics;
   final bool warning;
   final bool notSet;
+  final List<String> unset;
+
+  bool get opens => notSet || unset.isNotEmpty;
 }
 
 String _names(List<String> names) => names.length < 2
@@ -347,6 +351,7 @@ ChipStatus chipStatus(
     tooltip: 'Set on ${_names(set)} · not set on ${_names(unset)}',
     semantics: 'value on $count agent hosts, not set on ${_names(unset)}',
     warning: true,
+    unset: unset,
   );
 }
 
@@ -389,7 +394,7 @@ class ValueChipState extends State<ValueChip> {
   }
 
   void open() {
-    if (!widget.status.notSet) {
+    if (!widget.status.opens) {
       _tooltip.currentState?.ensureTooltipVisible();
       return;
     }
@@ -409,7 +414,7 @@ class ValueChipState extends State<ValueChip> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final ChipStatus(:label, :warning, :notSet, :semantics, :tooltip) =
+    final ChipStatus(:label, :warning, :notSet, :unset, :semantics, :tooltip) =
         widget.status;
     final color = warning ? ws.warning : ws.textMuted;
     final chip = Container(
@@ -438,7 +443,7 @@ class ValueChipState extends State<ValueChip> {
         ],
       ),
     );
-    if (!notSet) {
+    if (!widget.status.opens) {
       return Tooltip(
         key: _tooltip,
         message: tooltip,
@@ -457,6 +462,7 @@ class ValueChipState extends State<ValueChip> {
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
         child: NotSetPopup(
           keyName: widget.slot.key,
+          lacking: notSet ? null : _names(unset),
           command: setCommand(
             widget.server,
             widget.slot.section,
@@ -475,7 +481,7 @@ class ValueChipState extends State<ValueChip> {
           child: GestureDetector(
             key: Key('value chip ${widget.slot.key}'),
             onTap: open,
-            child: chip,
+            child: notSet ? chip : Tooltip(message: tooltip, child: chip),
           ),
         ),
       ),
@@ -488,22 +494,27 @@ class NotSetPopup extends StatelessWidget {
     super.key,
     required this.keyName,
     required this.command,
+    this.lacking,
     this.copyFocus,
   });
 
   final String keyName;
   final String command;
+  final String? lacking;
   final FocusNode? copyFocus;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final title = '$keyName has no value on any agent host';
+    final title = '$keyName has no value on ${lacking ?? 'any agent host'}';
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: '$keyName is not set',
+      label: switch (lacking) {
+        final hosts? => '$keyName is not set on $hosts',
+        null => '$keyName is not set',
+      },
       child: FloatingPanel(
         key: const Key('not set popup'),
         width: 440,
