@@ -60,6 +60,13 @@ pub(crate) fn take_over_title(
     format!("Took over {listed} from {host}")
 }
 
+fn removals_first<T>(
+    items: &BTreeMap<String, Option<T>>,
+) -> impl Iterator<Item = (&String, &Option<T>)> {
+    let removed = items.iter().filter(|(_, item)| item.is_none());
+    removed.chain(items.iter().filter(|(_, item)| item.is_some()))
+}
+
 fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result<(), Error> {
     if instructions.is_empty() && skills.is_empty() && mcp.is_empty() {
         return Err(Error::NoChange);
@@ -149,7 +156,7 @@ impl<S: Store> Workspace<S> {
         check_take_over(instructions, skills, mcp)?;
         let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Capabilities);
-        for (name, text) in instructions {
+        for (name, text) in removals_first(instructions) {
             let content = self.content()?;
             let found = content.instruction_named(name).map(|page| page.id.clone());
             match (found, text) {
@@ -167,7 +174,7 @@ impl<S: Store> Workspace<S> {
                 (None, None) => {}
             }
         }
-        for (name, files) in skills {
+        for (name, files) in removals_first(skills) {
             let content = self.content()?;
             let found = content.skill_named(name).map(|page| page.id.clone());
             match (found, files) {
@@ -197,7 +204,7 @@ impl<S: Store> Workspace<S> {
                 (None, None) => {}
             }
         }
-        for (name, text) in mcp {
+        for (name, text) in removals_first(mcp) {
             let content = self.content()?;
             let found = content.mcp_named(name).map(|code| code.id.clone());
             match (found, text) {
