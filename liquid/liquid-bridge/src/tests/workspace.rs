@@ -412,13 +412,12 @@ fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the
     let unlike = folder
         .0
         .join(format!("replica.db.chosen-{}", "0f".repeat(15)));
-    let left = || {
-        for dir in [&stale, &unlike] {
-            std::fs::create_dir_all(dir).unwrap();
-            std::fs::copy(folder.0.join("replica.db"), dir.join("replica.db")).unwrap();
-        }
+    let left = |dir: &std::path::Path| {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::copy(folder.0.join("replica.db"), dir.join("replica.db")).unwrap();
     };
-    left();
+    left(&stale);
+    left(&unlike);
 
     assert!(LiquidWorkspace::open_with(&folder.0, &keys).is_err());
     assert!(
@@ -428,8 +427,9 @@ fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the
     drop(session);
     drop(LiquidWorkspace::open_with(&folder.0, &keys).unwrap());
     assert!(!stale.exists());
+    assert!(unlike.join("replica.db").exists());
 
-    left();
+    left(&stale);
     let picked = folder.0.join("picked.db");
     std::fs::rename(folder.0.join("replica.db"), &picked).unwrap();
     LiquidWorkspace::adopt_with(&folder.0, &picked, &keys).unwrap();
