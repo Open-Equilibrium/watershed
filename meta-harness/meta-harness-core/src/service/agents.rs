@@ -433,16 +433,23 @@ async fn discard(
     agent: &Agent,
     routines: &[Value],
 ) -> Result<(), String> {
-    agents::remove(&shared.store.db(), &agent.id)?;
+    let mut failures = Vec::new();
+    failures.extend(agents::remove(&shared.store.db(), &agent.id).err());
     for routine in routines {
-        thread
-            .remove_routine(routine["id"].as_str().unwrap_or_default())
-            .await?;
+        let id = routine["id"].as_str().unwrap_or_default();
+        failures.extend(thread.remove_routine(id).await.err());
     }
-    match agent.memory.parent() {
-        Some(folder) => std::fs::remove_dir_all(folder)
-            .map_err(|e| format!("Could not remove {}: {e}", folder.display())),
-        None => Ok(()),
+    if let Some(folder) = agent.memory.parent() {
+        failures.extend(
+            std::fs::remove_dir_all(folder)
+                .err()
+                .map(|e| format!("Could not remove {}: {e}", folder.display())),
+        );
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
     }
 }
 

@@ -620,3 +620,47 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
 
     moved_once(&link.a.1, &link.b.1, &id).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_routines() {
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let a_label = link.a.1.environment_name().await.unwrap();
+    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile \
+             BEGIN SELECT RAISE(ABORT, 'kept'); END;",
+        )
+        .unwrap();
+    let mut refused = routine_copy(None, "Refused", "auto");
+    refused["schedule"] = json!({"type": "unknown"});
+    assert!(
+        carrier
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    vec![routine_copy(None, "Morning", "auto"), refused],
+                ),
+            )
+            .await
+            .is_err()
+    );
+    let moved = link
+        .b
+        .1
+        .project(&repo_b)
+        .await
+        .unwrap()
+        .open(&id)
+        .await
+        .unwrap();
+    assert!(
+        moved.automations().await.unwrap().current().is_empty(),
+        "the routine saved before the refusal is removed"
+    );
+}
