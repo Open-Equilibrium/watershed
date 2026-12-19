@@ -609,11 +609,9 @@ async fn an_agent_whose_carry_the_destination_refused_can_be_changed_and_removed
     assert!(b.1.agents().await.unwrap().is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_restart_tries_a_failed_carry_once_when_the_destination_is_gone() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
-    rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
+async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
+    let (link, thread) = departing_bot(dir).await;
+    rusqlite::Connection::open(dir.join("b").join("meta-harness.sqlite"))
         .unwrap()
         .execute_batch(
             "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile \
@@ -634,33 +632,73 @@ async fn a_restart_tries_a_failed_carry_once_when_the_destination_is_gone() {
     )
     .await;
     let Hosts {
-        a: (stopped, _), ..
+        a: (stopped, _), b, ..
     } = link;
     stopped.stop().await;
-    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    source_store(dir.path())
+    b
+}
+
+async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    source_store(dir)
         .execute(
             "UPDATE host_link SET address = ?1",
-            [format!("ws://{}", gone.local_addr().unwrap())],
+            [format!("ws://{}", listener.local_addr().unwrap())],
         )
         .unwrap();
-    let (tried, mut tries) = tokio::sync::mpsc::unbounded_channel();
-    let _dropping = tokio::spawn(async move {
-        while let Ok((connection, _)) = gone.accept().await {
-            drop(connection);
+    let (tried, tries) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((connection, _)) = listener.accept().await {
+            if answer {
+                drop(connection);
+            } else {
+                held.push(connection);
+            }
             let _ = tried.send(());
         }
     });
+    tries
+}
 
-    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
     tokio::time::timeout(Duration::from_secs(60), tries.recv())
         .await
         .expect("the restart tries the carry again");
-    settle(&a, "the agent is removable again", |host| async move {
+}
+
+async fn removable_again(a: &remote::Host) {
+    settle(a, "the agent is removable again", |host| async move {
         host.agent_remove("news-bot").await.ok()
     })
     .await;
     assert!(a.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_tries_a_failed_carry_once_when_the_destination_is_gone() {
+    let dir = tempdir::Dir::new();
+    let _link = refused_then_stopped(dir.path()).await;
+    let mut tries = destination_at(dir.path(), true).await;
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    tried(&mut tries).await;
+    removable_again(&a).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
+    let dir = tempdir::Dir::new();
+    let _link = refused_then_stopped(dir.path()).await;
+    let mut hanging = destination_at(dir.path(), false).await;
+    let (a_service, _a) = start_service(&dir.path().join("a")).await;
+    tried(&mut hanging).await;
+    a_service.stop().await;
+    let mut tries = destination_at(dir.path(), true).await;
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    tried(&mut tries).await;
+    removable_again(&a).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

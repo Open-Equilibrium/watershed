@@ -28,7 +28,11 @@ pub(super) fn once_departed(
     let task = tokio::spawn({
         let shared = shared.clone();
         async move {
-            if let Err(error) = depart(&shared, &thread, &handoff, started, tries).await {
+            let departed = depart(&shared, &thread, &handoff, started, tries).await;
+            if tries == Tries::Once {
+                agents::retried(&shared, thread.id());
+            }
+            if let Err(error) = departed {
                 eprintln!(
                     "meta: the agent of thread {} did not move with it: {error}",
                     thread.id()
@@ -87,7 +91,7 @@ async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Resu
         .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
         let tries = if crate::agents::move_failed(&shared.store.db(), &agent.id)?.is_some() {
-            agents::retry_move(shared, &agent.id).await?;
+            agents::retry_move(shared, &agent.thread).await;
             Tries::Once
         } else {
             Tries::UntilArrived
