@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::review_guide::ReviewGuideState;
-use super::{Git, LineCount, count, text};
+use super::{Git, LineCount, count, problem_of, text};
 
 const FINDING_LIMIT: usize = 20;
 const DIFF_PAGE_LIMIT: usize = 20;
@@ -506,15 +506,7 @@ impl Git {
                         .as_array()
                         .into_iter()
                         .flatten()
-                        .map(|error| {
-                            let title = text(&error["projectTitle"]);
-                            let message = text(&error["message"]);
-                            if title.is_empty() {
-                                message
-                            } else {
-                                format!("{title}: {message}")
-                            }
-                        }),
+                        .map(problem_of),
                 )
                 .collect(),
         })
