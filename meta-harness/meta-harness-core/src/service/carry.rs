@@ -225,11 +225,7 @@ async fn carry(
     let mut stopping = shared.stopping.clone();
     let mut wait = FIRST_RETRY;
     loop {
-        let delivered = match deliver(shared, thread, handoff, departed_as).await {
-            Err(Failure::Passing(error)) if tries == Tries::Once => Err(Failure::Lasting(error)),
-            delivered => delivered,
-        };
-        match delivered {
+        match deliver(shared, thread, handoff, departed_as, tries).await {
             Ok(()) => break,
             Err(Failure::Lasting(error)) => {
                 return match agents::stay(shared, thread, handoff.handoff_id()).await {
@@ -264,6 +260,7 @@ async fn deliver(
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
+    tries: Tries,
 ) -> Result<(), Failure> {
     let Some(mut carried) = agents::carry(shared, thread)
         .await
@@ -279,7 +276,10 @@ async fn deliver(
         })?;
     let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name)
         .await
-        .map_err(answered)?;
+        .map_err(|error| match tries {
+            Tries::Once => Failure::Lasting(error),
+            Tries::UntilArrived => answered(error),
+        })?;
     other
         .adopt_agent(departed_as, carried)
         .await
