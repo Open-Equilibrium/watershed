@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
+import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
 import '../settings_file.dart';
+import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
+import '../workspace/workspaces.dart';
 
 const thisMacName = 'This Mac';
 
@@ -15,6 +18,7 @@ class SavedAgentHost {
     required this.address,
     required this.client,
     this.active = false,
+    this.follows,
   });
 
   static SavedAgentHost? fromJson(Object? json) {
@@ -30,6 +34,11 @@ class SavedAgentHost {
       address: address,
       client: client,
       active: json['active'] == true,
+      follows: switch (json['follows']) {
+        {'workspace': final String workspace, 'name': final String name} =>
+          BridgeFollows(workspace: workspace, name: name),
+        _ => null,
+      },
     );
   }
 
@@ -40,18 +49,24 @@ class SavedAgentHost {
 
   final bool active;
 
-  SavedAgentHost copyWith({required bool active}) => SavedAgentHost(
-    name: name,
-    address: address,
-    client: client,
-    active: active,
-  );
+  final BridgeFollows? follows;
+
+  SavedAgentHost copyWith({bool? active, BridgeFollows? follows}) =>
+      SavedAgentHost(
+        name: name,
+        address: address,
+        client: client,
+        active: active ?? this.active,
+        follows: follows ?? this.follows,
+      );
 
   Map<String, Object?> toJson() => {
     'name': name,
     'address': address,
     'client': client,
     'active': active,
+    if (follows case final follows?)
+      'follows': {'workspace': follows.workspace, 'name': follows.name},
   };
 }
 
@@ -86,6 +101,12 @@ class AgentHostsSettings {
   AgentHostsSettings withActive(String? address) => AgentHostsSettings([
     for (final host in hosts) host.copyWith(active: host.address == address),
   ]);
+
+  AgentHostsSettings withFollows(String address, BridgeFollows follows) =>
+      AgentHostsSettings([
+        for (final host in hosts)
+          host.address == address ? host.copyWith(follows: follows) : host,
+      ]);
 
   Map<String, Object?> toJson() => {
     'hosts': [for (final host in hosts) host.toJson()],
@@ -140,8 +161,46 @@ String hostProblem(String? address, Object error) => address == null
     ? messageOf(error)
     : 'Liquid could not connect to the agent host $address: ${messageOf(error)}';
 
+typedef FollowableWorkspaces = ({
+  List<BridgeFollows> all,
+  BridgeFollows current,
+});
+
+FollowableWorkspaces followable(Workspaces workspaces) {
+  final all = [
+    for (final entry in workspaces.entries)
+      BridgeFollows(
+        workspace: entry.dir,
+        name: entry.name.isEmpty ? unnamedWorkspace : entry.name,
+      ),
+  ];
+  return (all: all, current: all[workspaces.at]);
+}
+
+@immutable
+class CapabilitiesResult {
+  const CapabilitiesResult(
+    this.text, {
+    this.failed = false,
+    this.message,
+    this.retry,
+  });
+
+  final String text;
+
+  final bool failed;
+
+  final String? message;
+
+  final VoidCallback? retry;
+}
+
 abstract interface class AgentHostLinks {
   Future<void> connect(String? address);
+
+  Future<BridgeFollows?> follows(String? address);
+
+  Future<void> follow(String? address, BridgeFollows follows);
 
   void disconnect(String address);
 
@@ -154,6 +213,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
     required this.bridge,
     required this.save,
     required this.links,
+    required this.workspaces,
   }) : super(settings);
 
   final AgentHostBridge bridge;
@@ -161,6 +221,16 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
   final Future<void> Function(AgentHostsSettings settings) save;
 
   final AgentHostLinks links;
+
+  final FollowableWorkspaces Function() workspaces;
+
+  final capabilitiesResults = ValueNotifier<Map<String?, CapabilitiesResult>>(
+    const {},
+  );
+
+  BridgeFollows? _thisMacFollows;
+
+  int _followChoices = 0;
 
   int _choices = 0;
 
@@ -210,6 +280,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
       name: paired.host,
       address: address,
       client: paired.client,
+      follows: workspaces().current,
     );
     var registered = false;
     try {
@@ -239,7 +310,59 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
         'Could not add the agent host. $kept ${messageOf(error)}',
       );
     }
-    return host;
+    try {
+      await refreshFollows(address);
+    } on Object catch (_) {}
+    return value.hosts.firstWhere((saved) => saved.address == address);
+  }
+
+  BridgeFollows? followsOf(String? address) => address == null
+      ? _thisMacFollows
+      : value.hosts
+            .where((host) => host.address == address)
+            .firstOrNull
+            ?.follows;
+
+  Future<void> refreshFollows(String? address) async {
+    final choices = _followChoices;
+    final reported = await links.follows(address);
+    if (choices != _followChoices) return;
+    if (reported != null) return _remember(address, reported);
+    final fallback = followsOf(address) ?? workspaces().current;
+    await links.follow(address, fallback);
+    await _remember(address, fallback);
+  }
+
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows,
+  ) => _change(() async {
+    _followChoices++;
+    final name = _nameOf(address, value);
+    await _step(
+      'Could not make $name follow ${follows.name}; nothing changed.',
+      () => links.follow(address, follows),
+    );
+    await _step(
+      '$name follows ${follows.name} now, but this device could not keep that.',
+      () => _remember(address, follows),
+    );
+  });
+
+  Future<void> _remember(String? address, BridgeFollows follows) async {
+    if (followsOf(address) == follows) return;
+    if (address == null) {
+      _thisMacFollows = follows;
+      notifyListeners();
+      return;
+    }
+    await _write((current) => current.withFollows(address, follows));
+  }
+
+  @override
+  void dispose() {
+    capabilitiesResults.dispose();
+    super.dispose();
   }
 
   Future<void> remove(SavedAgentHost host) => _change(() async {

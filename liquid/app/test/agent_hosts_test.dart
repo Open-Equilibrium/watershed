@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,10 +10,13 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -20,16 +24,23 @@ import 'fake_host.dart';
 
 const remote = 'ws://studio.local:3774';
 const client = 'liquid-studio-s-mac';
+const hiring = BridgeFollows(workspace: 'Workspace', name: 'Hiring team');
+const studio = BridgeFollows(
+  workspace: 'Workspace-00000000000000000000000000000001',
+  name: 'Studio North',
+);
 const mini = SavedAgentHost(
   name: 'Studio mini',
   address: remote,
   client: client,
+  follows: hiring,
 );
 const miniActive = SavedAgentHost(
   name: 'Studio mini',
   address: remote,
   client: client,
   active: true,
+  follows: hiring,
 );
 
 class FakeAgentHosts implements AgentHostBridge {
@@ -62,10 +73,37 @@ class FakeAgentHosts implements AgentHostBridge {
 }
 
 class FakeLinks implements AgentHostLinks {
-  FakeLinks(this.started, {this.startFailure, this.starting});
+  FakeLinks(
+    this.started, {
+    this.startFailure,
+    this.starting,
+    Map<String?, BridgeFollows>? hostFollows,
+    List<(String?, BridgeFollows)>? followed,
+    this.reading,
+  }) : hostFollows = hostFollows ?? {},
+       followed = followed ?? [];
+
+  final Future<void> Function()? reading;
 
   final List<String?> started;
   final String? startFailure;
+
+  final Map<String?, BridgeFollows> hostFollows;
+
+  final List<(String?, BridgeFollows)> followed;
+
+  @override
+  Future<BridgeFollows?> follows(String? address) async {
+    final reported = hostFollows[address];
+    await reading?.call();
+    return reported;
+  }
+
+  @override
+  Future<void> follow(String? address, BridgeFollows follows) async {
+    followed.add((address, follows));
+    hostFollows[address] = follows;
+  }
 
   final Future<String?> Function(String? address)? starting;
 
@@ -95,6 +133,9 @@ void main() {
   late FakeAgentHosts bridge;
   late List<AgentHostsSettings> saved;
   late List<String?> switched;
+  late Map<String?, BridgeFollows> hostFollows;
+  late List<(String?, BridgeFollows)> followed;
+  Future<void> Function()? reading;
 
   AgentHostsController controller({
     AgentHostsSettings settings = const AgentHostsSettings(),
@@ -105,7 +146,15 @@ void main() {
     settings: settings,
     bridge: bridge,
     save: save ?? (next) async => saved.add(next),
-    links: FakeLinks(switched, startFailure: switchFailure, starting: starting),
+    links: FakeLinks(
+      switched,
+      startFailure: switchFailure,
+      starting: starting,
+      hostFollows: hostFollows,
+      followed: followed,
+      reading: reading,
+    ),
+    workspaces: () => (all: const [hiring, studio], current: hiring),
   );
 
   setUp(() {
@@ -114,6 +163,9 @@ void main() {
       ..reaches[remote] = BridgeReach.connected;
     saved = [];
     switched = [];
+    hostFollows = {null: studio, remote: hiring};
+    followed = [];
+    reading = null;
   });
 
   Future<void> openAgentHosts(WidgetTester tester) async {
@@ -419,6 +471,7 @@ void main() {
       bridge: bridge,
       save: (next) async => saved.add(next),
       links: _UnreachableLinks(switched),
+      workspaces: () => (all: const [hiring], current: hiring),
     );
 
     await expectLater(
@@ -428,5 +481,160 @@ void main() {
     expect(hosts.value.hosts, isEmpty);
     expect(saved.last.hosts, isEmpty);
     expect(bridge.calls.last, 'forget $remote');
+  });
+
+  Finder inMenu(String text) =>
+      find.descendant(of: find.byType(Menu), matching: find.text(text));
+
+  Finder follows(String? address) => find.descendant(
+    of: find.byKey(ValueKey<String?>(address)),
+    matching: find.byKey(const Key('follows')),
+  );
+
+  testWidgets('the Follows menu lists this device’s Workspaces with a check on '
+      'the followed one, and a change asks first', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester, controller(settings: const AgentHostsSettings([mini])));
+
+    expectOne(find.bySemanticsLabel('Studio mini follows Hiring team'));
+    expectOne(find.bySemanticsLabel('This Mac follows Studio North'));
+    await tap(tester, follows(remote));
+    expectOne(find.text('Follow the Capabilities of'));
+    expect(
+      find.descendant(
+        of: find
+            .ancestor(
+              of: find.byIcon(LucideIcons.check),
+              matching: find.byType(Row),
+            )
+            .first,
+        matching: find.text('Hiring team'),
+      ),
+      findsOneWidget,
+    );
+
+    await tap(tester, inMenu('Studio North'));
+    expectOne(find.text('Make Studio mini follow Studio North?'));
+    expectOne(
+      find.text(
+        'Studio mini gets Studio North’s instructions, skills and MCP servers in place of Hiring team’s. Hiring team keeps its Capabilities. Values under env and headers stay on Studio mini.',
+      ),
+    );
+    expect(followed, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.text('Make Studio mini follow Studio North?'));
+    expect(followed, isEmpty);
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel('Studio mini follows Hiring team'),
+      ),
+      isSemantics(isFocused: true),
+    );
+
+    await tap(tester, follows(remote));
+    await tap(tester, inMenu('Studio North'));
+    await tap(
+      tester,
+      find.widgetWithText(PrimaryButton, 'Follow Studio North'),
+    );
+
+    expect(followed, [(remote, studio)]);
+    expectOne(find.bySemanticsLabel('Studio mini follows Studio North'));
+    expect(saved.last.hosts.single.follows, studio);
+    semantics.dispose();
+  });
+
+  testWidgets('an offline host shows the Workspace it last followed and cannot '
+      'change it; one this device lacks shows the host’s name for it', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    bridge.reaches[remote] = BridgeReach.offline;
+    hostFollows[null] = const BridgeFollows(workspace: 'ops', name: 'Ops team');
+    await show(tester, controller(settings: const AgentHostsSettings([mini])));
+
+    expectOne(find.bySemanticsLabel('This Mac follows Ops team'));
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel('Studio mini follows Hiring team'),
+      ),
+      isSemantics(isEnabled: false),
+    );
+    await tap(tester, follows(remote));
+    expectNone(find.text('Follow the Capabilities of'));
+    expect(followed, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('a row shows the Capabilities result it is given, with the '
+      'host’s message and Retry', (tester) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    var retried = 0;
+    await show(tester, hosts);
+    expectNone(find.textContaining('Capabilities failed'));
+
+    hosts.capabilitiesResults.value = {
+      remote: CapabilitiesResult(
+        'Capabilities failed 11:20',
+        failed: true,
+        message: 'permission denied (os error 13)',
+        retry: () => retried++,
+      ),
+    };
+    await tester.pumpAndSettle();
+
+    expectOne(find.textContaining('Capabilities failed 11:20'));
+    expectOne(find.text('permission denied (os error 13)'));
+    await tap(tester, find.widgetWithText(SecondaryButton, 'Retry'));
+    expect(retried, 1);
+  });
+
+  test('a paired host that follows no Workspace follows the one it was paired '
+      'from; one that follows a Workspace keeps it', () async {
+    final hosts = controller();
+    hostFollows
+      ..remove(remote)
+      ..['ws://lab:3774'] = studio;
+
+    await hosts.pair(remote, 'AAAA-AAAA');
+    await hosts.pair('ws://lab:3774', 'BBBB-BBBB');
+
+    expect(followed, [(remote, hiring)]);
+    expect(hosts.value.hosts.map((host) => host.follows), [hiring, studio]);
+    expect(
+      AgentHostsSettings.fromJson(saved.last.toJson()).hosts
+          .map((host) => host.follows),
+      [hiring, studio],
+    );
+  });
+
+  test('a connected host that follows none is set to the Workspace it last '
+      'followed, and This Mac to the current Workspace', () async {
+    final hosts = controller(
+      settings: AgentHostsSettings([mini.copyWith(follows: studio)]),
+    );
+    hostFollows.clear();
+
+    await hosts.refreshFollows(remote);
+    await hosts.refreshFollows(null);
+
+    expect(followed, [(remote, studio), (null, hiring)]);
+    expect(hosts.followsOf(null), hiring);
+  });
+
+  test('a Workspace chosen while the host is being read is not replaced by '
+      'the older answer', () async {
+    final answered = Completer<void>();
+    reading = () => answered.future;
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+
+    final read = hosts.refreshFollows(remote);
+    await hosts.follow(remote, studio);
+    answered.complete();
+    await read;
+
+    expect(hosts.followsOf(remote), studio);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -599,6 +600,17 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<String> environmentMachine() async => 'server';
+
+  BridgeFollows? follows;
+
+  @override
+  Future<BridgeFollows?> capabilitiesFollows() async => follows;
+
+  @override
+  Future<void> capabilitiesFollow(BridgeFollows follows) async {
+    calls.add('follow ${follows.workspace}');
+    this.follows = follows;
+  }
 
   List<String> hostEditors = ['vscode'];
 

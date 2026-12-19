@@ -151,6 +151,7 @@ Future<void> main() async {
         ),
         save: (next) => agentHostsFile.save(next.toJson()),
         links: links,
+        workspaces: () => followable(workspaces),
       ),
     ),
   );

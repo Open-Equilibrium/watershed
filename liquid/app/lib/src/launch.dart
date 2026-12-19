@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
+import 'rust/api/capabilities.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
@@ -166,6 +167,20 @@ class RustAgentHostLinks implements AgentHostLinks {
     }
     return null;
   }
+
+  HostBackend _connected(String? address) =>
+      _state.hostOf(address) ??
+      (throw AgentHostsError(
+        'Liquid is not connected to ${address ?? thisMacName}.',
+      ));
+
+  @override
+  Future<BridgeFollows?> follows(String? address) async =>
+      _connected(address).capabilitiesFollows();
+
+  @override
+  Future<void> follow(String? address, BridgeFollows follows) async =>
+      _connected(address).capabilitiesFollow(follows);
 
   @override
   void disconnect(String address) {

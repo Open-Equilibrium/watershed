@@ -6,6 +6,7 @@ import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
+import '../rust/api/capabilities.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -138,6 +139,9 @@ abstract interface class HostBackend {
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
   Future<String> environmentMachine();
+
+  Future<BridgeFollows?> capabilitiesFollows();
+  Future<void> capabilitiesFollow(BridgeFollows follows);
 
   Future<List<BridgeAgent>> agents();
   Future<BridgeAgent> agentStart(
@@ -511,6 +515,13 @@ class RustHostBackend implements HostBackend {
 
   @override
   Future<String> environmentMachine() => _host.environmentMachine();
+
+  @override
+  Future<BridgeFollows?> capabilitiesFollows() => _host.capabilitiesFollows();
+
+  @override
+  Future<void> capabilitiesFollow(BridgeFollows follows) =>
+      _host.capabilitiesFollow(follows: follows);
 
   @override
   Future<List<String>> editors() => _host.editors();
