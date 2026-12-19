@@ -369,6 +369,8 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
         "{\"command\": \"gh\", \"env\": {\"PORT\": 8080}}",
         "{\"command\": \"gh\", \"env\": \"ghp_s3cret\"}",
         "{\"url\": \"https://x\", \"headers\": {\"Authorization\": [\"ghp_s3cret\"]}}",
+        "{\"command\": \"gh\", \"\\u0065nv\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
+        "[\"gh\", [], {\"GITHUB_TOKEN\": \"ghp_s3cret\"}]",
     ] {
         let refused = set_text(&mut workspace, &github, leaking).unwrap_err();
         assert!(!format!("{refused:?}").contains("s3cret"), "{refused:?}");
