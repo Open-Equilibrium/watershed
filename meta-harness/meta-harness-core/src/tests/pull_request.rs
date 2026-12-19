@@ -551,6 +551,38 @@ async fn a_workspace_beyond_one_query_of_projects_lists_the_most_recent_across_b
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_project_given_twice_is_asked_for_once() {
+    let shell = many_projects(100);
+    let (fake, git) = checkout_in(
+        move |tag, _payload, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell.clone()])],
+            "pullRequests.list" => vec![ok(
+                id,
+                json!({"viewers": {}, "providers": [], "truncated": false,
+                    "nextCursors": {}, "entries": [], "errors": []}),
+            )],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    git.pull_requests(&PullRequestQuery {
+        state: "open".to_owned(),
+        involvement: "all".to_owned(),
+        projects: [roots(100), roots(100)].concat(),
+        ..PullRequestQuery::default()
+    })
+    .await
+    .unwrap();
+    let batches: Vec<usize> = fake
+        .payloads("pullRequests.list")
+        .iter()
+        .map(|payload| payload["projectIds"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(batches, [100]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_requirement_that_blocks_every_batch_is_listed_once() {
     let requirement = "GitHub has no working credential for this host. Run `gh auth login`.";
     let cause = json!([{"_tag": "Fail", "error": {

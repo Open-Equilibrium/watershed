@@ -445,11 +445,16 @@ impl Git {
         let scopes = if query.projects.is_empty() {
             vec![json!({"projectId": self.pull_request_project_in(&shell)?.0})]
         } else {
-            let ids: Vec<Value> = query
+            let mut ids: Vec<Value> = Vec::new();
+            for id in query
                 .projects
                 .iter()
                 .filter_map(|root| super::project_at(projects, root))
-                .collect();
+            {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
             if ids.is_empty() {
                 return Ok(PullRequestListing::default());
             }
