@@ -4,7 +4,9 @@ use liquid_core::{
     BlockId, CapabilityEdit, CapabilityRef, CapabilitySet, Error, McpConnects, Mutation, PageId,
 };
 
-use super::capabilities::{BridgeBlockReport, BridgeCapabilities, BridgeSkill, texts};
+use super::capabilities::{
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeSkill, texts,
+};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
@@ -310,6 +312,9 @@ impl LiquidWorkspace {
         host: String,
         block: BridgeBlockReport,
     ) -> Result<(), String> {
+        if block.state != BridgeBlockState::Differs {
+            return Err("Only a host version that differs can be taken over.".into());
+        }
         let (mut instructions, mut skills, mut mcp_servers) =
             (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         match block.kind {
