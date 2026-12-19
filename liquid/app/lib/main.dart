@@ -18,12 +18,10 @@ import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
-import 'src/agent/liquid_skills.dart';
 import 'src/launch.dart';
 import 'src/session/git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
-import 'src/rust/api/skills.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
@@ -66,7 +64,6 @@ Future<void> main() async {
     gitHosts: gitHosts,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
-  unawaited(installLiquidSkills(launch.state, install: liquidSkillsInstall));
   final links = RustAgentHostLinks(launch.state, Platform.environment);
   unawaited(links.connect(null));
   for (final host in agentHosts.hosts) {

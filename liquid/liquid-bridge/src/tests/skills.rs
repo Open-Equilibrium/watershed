@@ -1,14 +1,11 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{Action, Change, Service, ServiceConfig};
+use meta_harness_core::{Change, Service, ServiceConfig};
 
-use crate::api::session::{AgentHost, RUNTIME, run};
-use crate::api::skills::{install_with, skills};
+use crate::api::session::{AgentHost, RUNTIME};
+use crate::api::skills::skills;
 
 const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
-const MOVED: &str = "/Users/someone/Applications/Liquid/bin/liq";
-const MOVED_AGAIN: &str = "/Volumes/Work/Liquid/bin/liq";
 
 pub(super) struct Home(pub(super) PathBuf);
 
@@ -41,58 +38,24 @@ pub(super) fn start(home: &Path) -> (Service, AgentHost) {
 }
 
 #[test]
-fn missing_skills_are_installed_at_start_and_a_second_install_changes_nothing() {
-    let home = Home::new("missing");
-    let (service, host) = start(&home.0);
-    install_with(&host, LIQ).unwrap();
-    let installed = run(host.host.config()).unwrap().blocks;
-    assert_eq!(
-        installed.skills.keys().collect::<Vec<_>>(),
-        ["liquid-apps", "liquid-tables", "liquid-workspace"]
-    );
-    assert!(installed.skills["liquid-apps"]["SKILL.md"].contains(LIQ));
-    assert!(!installed.skills["liquid-apps"]["SKILL.md"].contains("{{LIQ}}"));
-    install_with(&host, LIQ).unwrap();
-    assert!(run(host.host.pending()).unwrap().is_empty());
-    assert_eq!(
-        run(host.host.config()).unwrap().blocks.skills,
-        installed.skills
-    );
-    RUNTIME.block_on(service.stop());
-}
-
-#[test]
-fn an_outdated_install_is_updated_and_an_older_pending_proposal_is_withdrawn() {
-    let home = Home::new("outdated");
-    let (service, host) = start(&home.0);
-    install_with(&host, MOVED).unwrap();
-    let stale = vec![Change::Skill {
-        name: "liquid-apps".to_owned(),
-        files: Some(BTreeMap::from([(
-            "SKILL.md".to_owned(),
-            "stale".to_owned(),
-        )])),
-    }];
-    run(host.host.propose("Update Liquid's agent skills", stale)).unwrap();
-    assert_eq!(run(host.host.pending()).unwrap().len(), 1);
-    install_with(&host, MOVED_AGAIN).unwrap();
-    assert!(run(host.host.pending()).unwrap().is_empty());
-    let installed = run(host.host.config()).unwrap().blocks;
-    assert!(installed.skills["liquid-apps"]["SKILL.md"].contains(MOVED_AGAIN));
-    RUNTIME.block_on(service.stop());
-}
-
-#[test]
-fn an_identical_proposal_filed_by_another_installer_is_approved_not_rejected() {
-    let home = Home::new("shared");
-    let (service, host) = start(&home.0);
-    let other = run(host.host.propose("Add Liquid's agent skills", skills(LIQ))).unwrap();
-    install_with(&host, LIQ).unwrap();
-    assert!(run(host.host.pending()).unwrap().is_empty());
-    let log = run(host.host.log()).unwrap();
-    assert!(
-        log.iter()
-            .any(|entry| entry.proposal == other && entry.action == Action::Approved)
-    );
-    RUNTIME.block_on(service.stop());
+fn liquids_skills_name_the_liq_command_where_it_is_installed() {
+    let found = skills(LIQ);
+    let names: Vec<&str> = found
+        .iter()
+        .filter_map(|change| match change {
+            Change::Skill { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["liquid-workspace", "liquid-tables", "liquid-apps"]);
+    for change in &found {
+        let Change::Skill {
+            files: Some(files), ..
+        } = change
+        else {
+            panic!("a skill with files");
+        };
+        assert!(files["SKILL.md"].contains(LIQ));
+        assert!(!files["SKILL.md"].contains("{{LIQ}}"));
+    }
 }

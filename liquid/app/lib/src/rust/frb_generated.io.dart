@@ -28,7 +28,6 @@ import 'api/replica.dart';
 import 'api/role.dart';
 import 'api/section.dart';
 import 'api/session.dart';
-import 'api/skills.dart';
 import 'api/source.dart';
 import 'api/terminal.dart';
 import 'api/thread.dart';
