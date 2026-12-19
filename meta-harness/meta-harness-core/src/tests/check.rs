@@ -55,6 +55,16 @@ async fn scripts_are_checked_by_their_interpreter_which_names_the_place() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_javascript_error_names_nodes_message_not_the_echoed_source_line() {
+    let SyntaxCheck::Checked(found) = check("tool.js", "const a = 1;\nTypeError: a = ;\n").await
+    else {
+        panic!("tool.js was not checked");
+    };
+    assert_eq!(found[0].message, "SyntaxError: Unexpected token ';'");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn a_check_never_runs_the_code() {
     let dir = Dir::new();
     let ran = dir.join("ran");

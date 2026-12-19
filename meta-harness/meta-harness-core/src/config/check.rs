@@ -267,8 +267,9 @@ fn node(stderr: &str) -> Vec<Diagnostic> {
         .get(at + 2)
         .and_then(|caret| caret.find('^'))
         .and_then(|index| u32::try_from(index + 1).ok());
-    let message = lines[at..]
+    let message = lines
         .iter()
+        .skip(at + 3)
         .find(|text| {
             text.split_once(": ")
                 .is_some_and(|(name, _)| name.ends_with("Error") && !name.contains(' '))
