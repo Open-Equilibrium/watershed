@@ -8,7 +8,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
-import 'capabilities_fake.dart';
+import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -210,6 +210,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Take over'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Take over from This Mac'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Take over from Build server'),
+      findsOneWidget,
+    );
     expect(
       find.text('Liquid’s own skills are already here and are not counted.'),
       findsOneWidget,

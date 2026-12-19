@@ -76,6 +76,9 @@ void main() {
       'Set on This Mac and Build server · not set on Laptop',
     );
     expect(partly.semantics, 'value on 2 of 3 agent hosts, not set on Laptop');
+    expect(partly.unset, ['Laptop']);
+    expect(everywhere.opens, isFalse);
+    expect(partly.opens, isTrue);
 
     final nowhere = of([]);
     expect(nowhere.label, 'not set');

@@ -19,6 +19,7 @@ import '../workspace/code_block.dart';
 import '../workspace/formula_text.dart' show chipMark;
 import '../workspace/workspace_state.dart';
 import 'check.dart';
+import 'sync_report.dart';
 import 'tide_fix.dart';
 import 'value_chips.dart';
 
@@ -250,10 +251,6 @@ class _CodeEditorState extends State<CodeEditor> {
   Timer? _pause;
   int? _open;
   Future<void> _writing = Future.value();
-
-  String get _server => widget.fileName.endsWith('.json')
-      ? widget.fileName.substring(0, widget.fileName.length - 5)
-      : widget.fileName;
 
   @override
   void initState() {
@@ -497,11 +494,11 @@ class _CodeEditorState extends State<CodeEditor> {
       key: _chipKey(ordinal),
       status: chipStatus(
         widget.values?.value ?? const [],
-        server: _server,
+        server: serverName(widget.fileName),
         section: slot.section,
         key: slot.key,
       ),
-      server: _server,
+      server: serverName(widget.fileName),
       slot: slot,
     );
   }

@@ -7,7 +7,7 @@ import 'package:liquid/src/capabilities/host_part.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/controls.dart';
 
-import 'capabilities_fakes.dart';
+import 'capabilities_host_fake.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -193,6 +193,7 @@ void main() {
 
     await tap(tester, button('Differs on Build'));
     expectOne(find.text('Build has a different github.json'));
+    expectOne(find.bySemanticsLabel('Take over from Build'));
     expectOne(find.text('− Workspace'));
     expectOne(find.text('+ Build'));
     expect(find.textContaining('"gh2"'), findsOneWidget);

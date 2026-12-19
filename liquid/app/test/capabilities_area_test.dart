@@ -7,7 +7,7 @@ import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
-import 'capabilities_fake.dart';
+import 'capabilities_workspace_fake.dart';
 
 Finder _inSidebar(String text) => find.descendant(
   of: find.byType(CapabilitiesSidebar),

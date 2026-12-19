@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 
@@ -98,6 +99,7 @@ class FakeHostLinks implements AgentHostLinks {
   final followed = <(String?, String)>[];
   final applied = <String?>[];
   Completer<void>? stall;
+  final stallCompare = <String?, Completer<void>>{};
 
   @override
   final ValueNotifier<int> connections = ValueNotifier(0);
@@ -148,7 +150,10 @@ class FakeHostLinks implements AgentHostLinks {
     String? address,
     String workspace,
     BridgeCapabilities desired,
-  ) async => hosts[address]!.plan(versionsOf(desired), {}, write: false);
+  ) async {
+    await stallCompare[address]?.future;
+    return hosts[address]!.plan(versionsOf(desired), {}, write: false);
+  }
 
   @override
   Future<BridgeCapabilities> current(String? address) async {
@@ -186,6 +191,9 @@ class FakeArea implements CapabilitiesModel {
   Map<CapabilityBlock, Object> config;
   final log = <String>[];
   final files = <CapabilityBlock, Map<String, String>>{};
+  Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
+  String Function(String text) taken = (text) => text;
+  Completer<void>? stallExport;
 
   static String idOf(CapabilityBlock block) => 'id-${block.name}';
 
@@ -199,14 +207,25 @@ class FakeArea implements CapabilitiesModel {
           block,
           shownName(block),
           files: files[block] ?? const {},
+          code: {if (block.kind == BridgeConfigKind.mcpServer) idOf(block)},
         ),
     ],
     liquidSkills: const [liquidSkill],
   );
 
   @override
-  Future<BridgeCapabilities> export() async =>
-      capabilitiesOf({...config, ...versionsOf(_liquid)});
+  Future<BridgeCapabilities> export() async {
+    final read = capabilitiesOf({...config, ...versionsOf(_liquid)});
+    final stall = stallExport;
+    stallExport = null;
+    await stall?.future;
+    return read;
+  }
+
+  @override
+  Future<List<BridgeCodeReview>> codeReviews() => reviews();
+
+  Object _taken(Object version) => version is String ? taken(version) : version;
 
   static const _liquid = BridgeCapabilities(
     instructions: [],
@@ -219,13 +238,14 @@ class FakeArea implements CapabilitiesModel {
     log.add('take over ${block.name} from $host');
     final version = hostVersion(block);
     final at = blockOf(block);
-    version == null ? config.remove(at) : config[at] = version;
+    version == null ? config.remove(at) : config[at] = _taken(version);
   }
 
   @override
   Future<void> import(String host, BridgeCapabilities desired) async {
     log.add('import from $host');
-    config = versionsOf(desired);
+    config = versionsOf(desired)
+        .map((block, version) => MapEntry(block, _taken(version)));
   }
 }
 

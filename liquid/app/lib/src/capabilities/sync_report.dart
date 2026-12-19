@@ -11,12 +11,19 @@ CapabilityBlock blockOf(BridgeBlockReport report) =>
 
 @immutable
 class AreaItem {
-  const AreaItem(this.id, this.block, this.name, {this.files = const {}});
+  const AreaItem(
+    this.id,
+    this.block,
+    this.name, {
+    this.files = const {},
+    this.code = const {},
+  });
 
   final String id;
   final CapabilityBlock block;
   final String name;
   final Map<String, String> files;
+  final Set<String> code;
 }
 
 @immutable
@@ -197,6 +204,10 @@ String shownName(CapabilityBlock block) => switch (block.kind) {
   BridgeConfigKind.instruction || BridgeConfigKind.skill => block.name,
 };
 
+String serverName(String fileName) => fileName.endsWith('.json')
+    ? fileName.substring(0, fileName.length - '.json'.length)
+    : fileName;
+
 const _hostOnly = 'host-only:';
 
 String hostOnlyId(CapabilityBlock block) =>
@@ -264,9 +275,11 @@ String countsText(ConfigCounts counts) {
     if (counts.skills > 0) plural(counts.skills, 'skill'),
     if (counts.mcpServers > 0) plural(counts.mcpServers, 'MCP server'),
   ];
-  return switch (parts) {
-    [] => 'nothing',
-    [final only] => only,
-    [...final first, final last] => '${first.join(', ')} and $last',
-  };
+  return parts.isEmpty ? 'nothing' : listed(parts);
 }
+
+String listed(List<String> names) => switch (names) {
+  [] => '',
+  [final only] => only,
+  [...final first, final last] => '${first.join(', ')} and $last',
+};

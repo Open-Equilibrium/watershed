@@ -329,15 +329,26 @@ void main() {
     );
   });
 
-  testWidgets('a header value gets the set-header command; ⏎ opens it', (
-    tester,
-  ) async {
+  testWidgets('⏎ on a partly set header opens the set-header command and '
+      'names the hosts that lack it', (tester) async {
     await show(
       tester,
       text: '{\n  "url": "https://x",\n  "headers": {\n    "Authorization": null\n  }\n}',
       fileName: 'linear.json',
       mcpServer: true,
+      hosts: const [
+        HostValueKeys('This Mac', [
+          BridgeValueKeys(
+            server: 'linear',
+            env: [],
+            headers: ['Authorization'],
+          ),
+        ]),
+        HostValueKeys('Laptop', []),
+        HostValueKeys('Build server', []),
+      ],
     );
+    expect(find.text('on 1 of 3 hosts'), findsOneWidget);
     await tester.tap(code);
     controller(tester).selection = TextSelection.collapsed(
       offset: controller(tester).text.indexOf(chipMark),
@@ -345,6 +356,10 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
+    expect(
+      find.text('Authorization has no value on Laptop and Build server'),
+      findsOneWidget,
+    );
     expect(
       find.text('meta config mcp set-header linear Authorization'),
       findsOneWidget,

@@ -53,6 +53,17 @@ void main() {
     expect(checks.holdReason('f1'), isNull);
   });
 
+  test('an answer after the checks are gone is dropped', () async {
+    final answer = Completer<BridgeCheck>();
+    final checks = CodeChecks(
+      hosts: () => [CheckHost('This Mac', (_, _, _) => answer.future)],
+    );
+    final checking = checks.check('f1', 'a.py', 'x', mcpServer: false);
+    checks.dispose();
+    answer.complete(passing);
+    await checking;
+  });
+
   test('an older answer never replaces the newer one', () async {
     final answers = <String, Completer<BridgeCheck>>{};
     final checks = CodeChecks(

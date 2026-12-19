@@ -84,8 +84,16 @@ class FirstOpenScreen extends StatelessWidget {
           ),
           if (take != null)
             host.primary
-                ? PrimaryButton(label: 'Take over', onPressed: take)
-                : SecondaryButton(label: 'Take over', onPressed: take),
+                ? PrimaryButton(
+                    label: 'Take over',
+                    semanticsLabel: 'Take over from ${host.name}',
+                    onPressed: take,
+                  )
+                : SecondaryButton(
+                    label: 'Take over',
+                    semanticsLabel: 'Take over from ${host.name}',
+                    onPressed: take,
+                  ),
         ],
       ),
     );

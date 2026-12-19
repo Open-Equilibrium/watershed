@@ -98,7 +98,7 @@ class _LiquidAppState extends State<LiquidApp> {
           builder: (context, child) =>
               UiScale(scale: chosen.textSize.scale, child: child!),
           home: ListenableBuilder(
-            listenable: widget.workspaces ?? const _Still(),
+            listenable: widget.workspaces ?? const Quiet(),
             builder: (context, _) => widget.workspaces?.switching ?? false
                 ? const SizedBox.shrink()
                 : _WorkspaceCapabilities(
@@ -192,14 +192,4 @@ class _WorkspaceCapabilitiesState extends State<_WorkspaceCapabilities> {
   @override
   Widget build(BuildContext context) =>
       widget.builder(_connected?.state ?? _plain);
-}
-
-class _Still implements Listenable {
-  const _Still();
-
-  @override
-  void addListener(VoidCallback listener) {}
-
-  @override
-  void removeListener(VoidCallback listener) {}
 }

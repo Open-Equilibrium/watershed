@@ -10,8 +10,8 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'capabilities_fake.dart';
-import 'capabilities_fakes.dart';
+import 'capabilities_workspace_fake.dart';
+import 'capabilities_host_fake.dart';
 import 'fake_workspace.dart';
 
 const mine = BridgeFollows(workspace: capsArea, name: 'Studio North');

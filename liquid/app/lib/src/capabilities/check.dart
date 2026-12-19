@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -13,6 +15,8 @@ typedef CheckText = Future<BridgeCheck> Function(
   String text,
   bool mcpServer,
 );
+
+typedef CodeFile = ({String item, String file, String text, bool mcpServer});
 
 class CheckHost {
   const CheckHost(this.name, this.check);
@@ -40,6 +44,8 @@ class CodeChecks extends ChangeNotifier {
   final _results = <String, BridgeCheck>{};
   final _revisions = <String, int>{};
   final _answered = <String, int>{};
+  final _texts = <String, String>{};
+  bool _disposed = false;
 
   BridgeCheck? of(String item) => _results[item];
 
@@ -66,6 +72,15 @@ class CodeChecks extends ChangeNotifier {
     notifyListeners();
   }
 
+  void checkAll(Iterable<CodeFile> files) {
+    for (final file in files) {
+      if (_texts[file.item] == file.text) continue;
+      unawaited(
+        check(file.item, file.file, file.text, mcpServer: file.mcpServer),
+      );
+    }
+  }
+
   Future<void> check(
     String item,
     String file,
@@ -74,6 +89,7 @@ class CodeChecks extends ChangeNotifier {
   }) async {
     final revision = (_revisions[item] ?? 0) + 1;
     _revisions[item] = revision;
+    _texts[item] = text;
     var result = noHost;
     for (final host in hosts()) {
       try {
@@ -83,7 +99,7 @@ class CodeChecks extends ChangeNotifier {
         continue;
       }
     }
-    if (_revisions[item] != revision) return;
+    if (_disposed || _revisions[item] != revision) return;
     _answered[item] = revision;
     _results[item] = result;
     notifyListeners();
@@ -96,6 +112,7 @@ class CodeChecks extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     unkept?.removeListener(notifyListeners);
     opened.dispose();
     super.dispose();
