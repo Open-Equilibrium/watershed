@@ -171,6 +171,7 @@ class _FlowSlotState extends State<FlowSlot> {
         () => _views.state.history.value = (
           block: _view.block,
           name: _view.title.isEmpty ? _kindName(_view.kind) : _view.title,
+          page: null,
         ),
       ),
     ),

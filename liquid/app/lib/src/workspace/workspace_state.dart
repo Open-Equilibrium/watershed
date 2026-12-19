@@ -34,7 +34,7 @@ typedef NoticeSink = void Function(
   VoidCallback? open,
 });
 
-typedef HistoryShown = ({String? block, String name});
+typedef HistoryShown = ({String? block, String name, String? page});
 
 String newId() => randomHex(16);
 
@@ -1113,6 +1113,12 @@ class WorkspaceState {
   Future<void> readPages(String area) {
     _treeStale.add(area);
     return _treeReads[area]?.call() ?? Future.value();
+  }
+
+  void followArea(String area) {
+    if (_treeReads.containsKey(area) || _disposed) return;
+    pages(area);
+    _listenPages(area);
   }
 
   void _listen(BridgeResource resource, _Reread reread) {

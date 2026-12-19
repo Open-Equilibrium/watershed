@@ -127,6 +127,7 @@ class Sidebar extends StatelessWidget {
     this.workspaceProblem,
     this.workspaces,
     this.agentProblem,
+    this.capabilities,
     this.onPullRequests,
     this.onIssues,
     this.onUsage,
@@ -149,6 +150,8 @@ class Sidebar extends StatelessWidget {
   final Workspaces? workspaces;
 
   final String? agentProblem;
+
+  final Widget? capabilities;
 
   final VoidCallback? onPullRequests;
   final VoidCallback? onIssues;
@@ -190,7 +193,11 @@ class Sidebar extends StatelessWidget {
             index: section.index,
             sizing: StackFit.expand,
             clipBehavior: Clip.none,
-            children: [_library(context), _messages(context)],
+            children: [
+              _library(context),
+              _messages(context),
+              capabilities ?? const SizedBox.shrink(),
+            ],
           ),
         ),
       ],

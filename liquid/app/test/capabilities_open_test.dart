@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/capabilities/first_open.dart';
+import 'package:liquid/src/capabilities/sidebar.dart';
+
+import 'capabilities_fake.dart';
+import 'focus_kit.dart';
+
+Finder _bar() => find.byKey(const Key('command center'));
+
+Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  await tester.pumpAndSettle();
+  if (typed.isEmpty) return;
+  await tester.enterText(
+    find.descendant(of: _bar(), matching: find.byType(TextField)),
+    typed,
+  );
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final kit = CapsKit();
+
+  testWidgets('the Command Center lists Capabilities under Open', (
+    tester,
+  ) async {
+    await kit.show(tester, open: false);
+    await _commandCenter(tester);
+    expect(
+      find.descendant(of: _bar(), matching: find.text('Open')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: _bar(), matching: find.text('Capabilities')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
+  });
+
+  testWidgets('the Command Center finds each instruction, skill and MCP '
+      'server by name', (tester) async {
+    await kit.show(tester, open: false);
+    await _commandCenter(tester, 'github');
+    expect(
+      find.descendant(of: _bar(), matching: find.text('github.json')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('capability header')),
+        matching: find.text('github.json'),
+      ),
+      findsOneWidget,
+    );
+
+    await _commandCenter(tester, 'budget');
+    expect(
+      find.descendant(of: _bar(), matching: find.text('budget-check')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await _commandCenter(tester, 'writing');
+    expect(
+      find.descendant(of: _bar(), matching: find.text('Writing style')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the first-open screen lists each host with its Take over', (
+    tester,
+  ) async {
+    final taken = <String>[];
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: FirstOpenScreen(
+          workspace: 'Studio North',
+          hosts: [
+            FirstOpenHost(
+              name: 'This Mac',
+              icon: 'laptop',
+              usedForThreads: true,
+              instructions: 3,
+              skills: 2,
+              mcpServers: 2,
+              onTakeOver: () => taken.add('This Mac'),
+            ),
+            FirstOpenHost(
+              name: 'Build server',
+              icon: 'server',
+              instructions: 3,
+              skills: 2,
+              mcpServers: 3,
+              differs: 2,
+              onTakeOver: () => taken.add('Build server'),
+            ),
+            const FirstOpenHost(
+              name: 'Laptop',
+              icon: 'laptop',
+              offlineSince: '09:10',
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('Capabilities'), findsWidgets);
+    expect(
+      find.text('Studio North · followed by This Mac, Build server and Laptop'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Used for threads · 3 instructions · 2 skills · 2 MCP servers'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        '3 instructions · 2 skills · 3 MCP servers · differs from This Mac '
+        'in 2',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Offline since 09:10 · compared when it is back'),
+      findsOneWidget,
+    );
+    expect(find.text('Take over'), findsNWidgets(2));
+    expect(
+      find.text('Liquid’s own skills are already here and are not counted.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Take over').last);
+    expect(taken, ['Build server']);
+  });
+}

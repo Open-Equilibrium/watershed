@@ -14,6 +14,9 @@ import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_webkit.dart';
 import '../browser/server_tabs.dart';
+import '../capabilities/area_state.dart';
+import '../capabilities/area_view.dart';
+import '../capabilities/sidebar.dart';
 import 'right_panel.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
@@ -59,6 +62,7 @@ import '../shortcuts/shortcut_store.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../theme/tumbled.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
@@ -103,6 +107,7 @@ class AgentShell extends StatefulWidget {
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
+    this.capabilities,
     this.settings,
     this.parseDiff = parsePatchInBackground,
     this.browserEngine,
@@ -133,6 +138,7 @@ class AgentShell extends StatefulWidget {
 
   final AgentHostsController? agentHosts;
 
+  final CapabilitiesState? capabilities;
 
   final ValueNotifier<SettingsSection?>? settings;
 
@@ -232,6 +238,7 @@ class _AgentShellState extends State<AgentShell> {
       other.addListener(_overlaid);
     }
     _lifecycle;
+    if (widget.capabilities case final caps?) unawaited(caps.load());
     _diffSettings.addListener(_hideWhitespace);
     _hideWhitespace();
     if (widget.state case final state?) {
@@ -828,6 +835,7 @@ class _AgentShellState extends State<AgentShell> {
   late final _railItems = [
     if (widget.workspace != null) RailItem.library,
     if (widget.state != null) RailItem.messages,
+    if (widget.capabilities != null) RailItem.capabilities,
   ];
 
   late var _rail = _railItems.contains(_layout.value.rail)
@@ -864,6 +872,41 @@ class _AgentShellState extends State<AgentShell> {
   );
 
   final _commandCenter = ValueNotifier(false);
+
+  List<CommandOpen> _capabilityOpens() {
+    final caps = widget.capabilities;
+    final tree = caps?.tree.value;
+    if (caps == null) return const [];
+    CommandOpen open(Object icon, String label, String detail, String id) => (
+      id: id,
+      icon: icon,
+      label: label,
+      detail: detail,
+      always: false,
+      run: () async {
+        caps.select(id);
+        _pickSection(RailItem.capabilities);
+      },
+    );
+    return [
+      (
+        id: null,
+        icon: TumbledGlyph.capabilities,
+        label: 'Capabilities',
+        detail: null,
+        always: true,
+        run: () async => _pickSection(RailItem.capabilities),
+      ),
+      if (tree != null) ...[
+        for (final entry in tree.instructions)
+          open(LucideIcons.fileText, entry.name, 'Instruction', entry.id),
+        for (final skill in tree.skills)
+          open(LucideIcons.folder, skill.name, 'Skill', skill.id),
+        for (final entry in tree.mcpServers)
+          open(LucideIcons.code, entry.name, 'MCP server', entry.id),
+      ],
+    ];
+  }
 
   final _automations = ValueNotifier(false);
 
@@ -1053,6 +1096,10 @@ class _AgentShellState extends State<AgentShell> {
     workspaceProblem: widget.workspaceProblem,
     workspaces: widget.workspaces,
     agentProblem: widget.agentProblem,
+    capabilities: switch (widget.capabilities) {
+      final caps? => CapabilitiesSidebar(caps: caps),
+      null => null,
+    },
     onPullRequests: widget.state == null
         ? null
         : () => _showPage(AgentPage.pullRequests),
@@ -1064,7 +1111,11 @@ class _AgentShellState extends State<AgentShell> {
     onAutomations: widget.workspace == null ? null : _showAutomations,
     onHistory: widget.workspace == null
         ? null
-        : () => widget.workspace!.history.value = (block: null, name: ''),
+        : () => widget.workspace!.history.value = (
+            block: null,
+            name: '',
+            page: null,
+          ),
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
@@ -1139,8 +1190,13 @@ class _AgentShellState extends State<AgentShell> {
 
   Widget _surface(Widget? agent) {
     final open = widget.workspace?.open.value;
+    final caps = widget.capabilities;
     return IndexedStack(
-      index: open == null ? 0 : 1,
+      index: caps != null && _section == RailItem.capabilities
+          ? 2
+          : open == null
+          ? 0
+          : 1,
       sizing: StackFit.expand,
       children: [
         agent ?? const SizedBox.shrink(),
@@ -1177,6 +1233,11 @@ class _AgentShellState extends State<AgentShell> {
           )
         else
           const SizedBox.shrink(),
+        if (caps != null)
+          CapabilitiesContent(
+            caps: caps,
+            agents: widget.state?.agents.list.value ?? const [],
+          ),
       ],
     );
   }
@@ -1309,6 +1370,7 @@ class _AgentShellState extends State<AgentShell> {
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
                 actions: _doActions,
+                opens: _capabilityOpens,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))

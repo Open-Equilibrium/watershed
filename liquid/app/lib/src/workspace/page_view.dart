@@ -49,7 +49,14 @@ class WorkspacePage extends StatefulWidget {
     this.marks,
     this.shownElsewhere = const {},
     this.agents = const [],
+    this.header,
+    this.meta,
+    this.rename,
   });
+
+  final Widget? header;
+  final Widget? meta;
+  final Future<void> Function(String title)? rename;
 
   final bool version;
   final BridgeVersionMarks? marks;
@@ -66,7 +73,9 @@ class WorkspacePage extends StatefulWidget {
 class _WorkspacePageState extends State<WorkspacePage> {
   late final _title = StoredName(
     _page?.title ?? '',
-    rename: (title) => widget.state.rename(widget.open.page, title),
+    rename: (title) =>
+        widget.rename?.call(title) ??
+        widget.state.rename(widget.open.page, title),
     restore: () async {
       if (!mounted) return null;
       try {
@@ -121,7 +130,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
     widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _titleFocus.requestFocus();
+        if (!mounted) return;
+        _titleFocus.requestFocus();
+        final title = _title.controller;
+        title.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: title.text.length,
+        );
       });
     }
   }
@@ -615,11 +630,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
             valueListenable: _views.arranging,
             builder: (context, arranging, _) => arranging
                 ? ArrangeBar(views: _views, title: _title.controller.text)
-                : _Breadcrumb(
-                    state: widget.state,
-                    open: widget.open,
-                    onArrange: _views.startArranging,
-                  ),
+                : widget.header ??
+                      _Breadcrumb(
+                        state: widget.state,
+                        open: widget.open,
+                        onArrange: _views.startArranging,
+                      ),
           ),
         if (_review case final review?) ReviewBanner(review: review),
         ValueListenableBuilder(
@@ -692,7 +708,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         ),
                       ),
                     ),
-                    if (!widget.version)
+                    if (widget.meta case final meta?)
+                      meta
+                    else if (!widget.version)
                       PageEdited(
                         views: _views,
                         area: widget.open.area,

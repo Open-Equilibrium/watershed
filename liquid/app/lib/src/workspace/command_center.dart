@@ -9,6 +9,7 @@ import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
 import '../shortcuts/keymap.dart';
 import 'explorer.dart' show untitled;
@@ -77,6 +78,17 @@ List<CommandThread> _noThreads() => const [];
 
 List<CommandAction> _noActions() => const [];
 
+typedef CommandOpen = ({
+  String? id,
+  Object icon,
+  String label,
+  String? detail,
+  bool always,
+  Future<void> Function() run,
+});
+
+List<CommandOpen> _noOpens() => const [];
+
 typedef AskAgent = ({
   String name,
   String? slug,
@@ -95,6 +107,7 @@ class CommandCenter extends StatefulWidget {
     this.agents = const [],
     this.threads = _noThreads,
     this.actions = _noActions,
+    this.opens = _noOpens,
   });
 
   final WorkspaceState state;
@@ -105,6 +118,7 @@ class CommandCenter extends StatefulWidget {
   final List<AskAgent> agents;
   final List<CommandThread> Function() threads;
   final List<CommandAction> Function() actions;
+  final List<CommandOpen> Function() opens;
 
   @override
   State<CommandCenter> createState() => _CommandCenterState();
@@ -309,7 +323,8 @@ class _CommandCenterState extends State<CommandCenter> {
         label: 'History',
         detail: null,
         keys: null,
-        run: () async => _state.history.value = (block: null, name: ''),
+        run: () async =>
+            _state.history.value = (block: null, name: '', page: null),
       ),
       _Item(
         group: 'Workspace',
@@ -530,6 +545,21 @@ class _CommandCenterState extends State<CommandCenter> {
     ..._threads(needle),
   ];
 
+  List<_Item> _opens(String? needle) => [
+    for (final open in widget.opens())
+      if (needle == null
+          ? open.always
+          : open.label.toLowerCase().contains(needle))
+        _Item(
+          group: 'Open',
+          icon: open.icon,
+          label: open.label,
+          detail: open.detail,
+          keys: null,
+          run: open.run,
+        ),
+  ];
+
   List<_Item> _items() {
     final typed = _text.text;
     if (typed.startsWith('@')) {
@@ -571,88 +601,91 @@ class _CommandCenterState extends State<CommandCenter> {
     if (typed.trim().isNotEmpty) {
       final tables = {for (final table in _state.tables.value) table.id: table};
       final needle = typed.trim().toLowerCase();
+      final opened = {for (final open in widget.opens()) ?open.id};
       return [
+        ..._opens(needle),
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
-          switch (hit.found) {
-            BridgeFound.page => _Item(
-              group: 'Pages',
-              icon: _state.iconOf(hit.id),
-              label: hit.text.isEmpty ? untitled : hit.text,
-              detail: _nameOf(_state.areaOfPage(hit.id)),
-              keys: null,
-              run: () => _openPage(hit.id),
-            ),
-            BridgeFound.table => _Item(
-              group: 'Tables',
-              icon: switch (tables[hit.id]?.icon) {
-                final icon? when icon.isNotEmpty => icon,
-                _ => LucideIcons.table,
-              },
-              label: hit.text.isEmpty ? untitled : hit.text,
-              detail: 'Table',
-              keys: null,
-              run: () async {
-                if (tables.containsKey(hit.id)) _state.openTable(hit.id);
-              },
-            ),
-            BridgeFound.source => _Item(
-              group: 'Sources',
-              icon: sourceIcon(
-                hit.text,
-                folder:
-                    _sourceOf(hit.id)?.source.kind == BridgeSourceKind.folder,
+          if (!(hit.found == BridgeFound.page && opened.contains(hit.id)))
+            switch (hit.found) {
+              BridgeFound.page => _Item(
+                group: 'Pages',
+                icon: _state.iconOf(hit.id),
+                label: hit.text.isEmpty ? untitled : hit.text,
+                detail: _nameOf(_state.areaOfPage(hit.id)),
+                keys: null,
+                run: () => _openPage(hit.id),
               ),
-              label: hit.text,
-              detail: _nameOf(_sourceOf(hit.id)?.area),
-              keys: null,
-              run: () async {
-                if (_sourceOf(hit.id) case final found?) {
-                  _state.open.value = OpenPage.source(found.area, hit.id);
-                }
-              },
-            ),
-            BridgeFound.text => _Item(
-              group: 'Text',
-              icon: LucideIcons.text,
-              label: hit.text,
-              detail: hit.page == null ? null : _titleOf(hit.page!),
-              keys: null,
-              run: () async {
-                if (hit.page case final page?) {
-                  _state.reveal.value = _state.openPageById(page)
-                      ? (page: page, block: hit.id, caret: true)
-                      : null;
-                }
-              },
-            ),
-            BridgeFound.row => _Item(
-              group: 'Rows',
-              icon: LucideIcons.table,
-              label: hit.text,
-              detail: 'Row in ${_tableNameOf(hit.id)}',
-              keys: null,
-              run: () async {
-                final [table, row] = hit.id.split('/');
-                if (tables.containsKey(table)) {
-                  _state.openTable(table, row: row);
-                }
-              },
-            ),
-            BridgeFound.media => _Item(
-              group: 'Media',
-              icon: LucideIcons.image,
-              label: hit.text,
-              detail: hit.page == null ? null : _titleOf(hit.page!),
-              keys: null,
-              run: () async {
-                if (hit.page case final page?) {
-                  _state.reveal.value = _state.openPageById(page)
-                      ? (page: page, block: hit.id, caret: false)
-                      : null;
-                }
-              },
-            ),
-          },
+              BridgeFound.table => _Item(
+                group: 'Tables',
+                icon: switch (tables[hit.id]?.icon) {
+                  final icon? when icon.isNotEmpty => icon,
+                  _ => LucideIcons.table,
+                },
+                label: hit.text.isEmpty ? untitled : hit.text,
+                detail: 'Table',
+                keys: null,
+                run: () async {
+                  if (tables.containsKey(hit.id)) _state.openTable(hit.id);
+                },
+              ),
+              BridgeFound.source => _Item(
+                group: 'Sources',
+                icon: sourceIcon(
+                  hit.text,
+                  folder:
+                      _sourceOf(hit.id)?.source.kind == BridgeSourceKind.folder,
+                ),
+                label: hit.text,
+                detail: _nameOf(_sourceOf(hit.id)?.area),
+                keys: null,
+                run: () async {
+                  if (_sourceOf(hit.id) case final found?) {
+                    _state.open.value = OpenPage.source(found.area, hit.id);
+                  }
+                },
+              ),
+              BridgeFound.text => _Item(
+                group: 'Text',
+                icon: LucideIcons.text,
+                label: hit.text,
+                detail: hit.page == null ? null : _titleOf(hit.page!),
+                keys: null,
+                run: () async {
+                  if (hit.page case final page?) {
+                    _state.reveal.value = _state.openPageById(page)
+                        ? (page: page, block: hit.id, caret: true)
+                        : null;
+                  }
+                },
+              ),
+              BridgeFound.row => _Item(
+                group: 'Rows',
+                icon: LucideIcons.table,
+                label: hit.text,
+                detail: 'Row in ${_tableNameOf(hit.id)}',
+                keys: null,
+                run: () async {
+                  final [table, row] = hit.id.split('/');
+                  if (tables.containsKey(table)) {
+                    _state.openTable(table, row: row);
+                  }
+                },
+              ),
+              BridgeFound.media => _Item(
+                group: 'Media',
+                icon: LucideIcons.image,
+                label: hit.text,
+                detail: hit.page == null ? null : _titleOf(hit.page!),
+                keys: null,
+                run: () async {
+                  if (hit.page case final page?) {
+                    _state.reveal.value = _state.openPageById(page)
+                        ? (page: page, block: hit.id, caret: false)
+                        : null;
+                  }
+                },
+              ),
+            },
         ..._threads(needle),
       ];
     }
@@ -669,6 +702,7 @@ class _CommandCenterState extends State<CommandCenter> {
           keys: null,
           run: () => _openPage(page),
         ),
+      ..._opens(null),
       ..._actions(''),
     ];
   }
@@ -695,6 +729,11 @@ class _CommandCenterState extends State<CommandCenter> {
 
   Widget _icon(Object icon, Color color) => switch (icon) {
     final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),
+    final TumbledGlyph glyph => Tumbled(
+      glyph,
+      size: WsMetrics.iconMd,
+      color: color,
+    ),
     final icon => SizedBox(
       width: WsMetrics.iconMd,
       child: Center(

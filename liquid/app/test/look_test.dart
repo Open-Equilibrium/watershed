@@ -178,7 +178,7 @@ void main() {
     Finder glassIn(String key) =>
         find.descendant(of: find.byKey(Key(key)), matching: find.byType(Glass));
     await kit.show(tester, const [TextPart('Hello')]);
-    kit.workspace.history.value = (block: null, name: '');
+    kit.workspace.history.value = (block: null, name: '', page: null);
     await tester.pumpAndSettle();
     expect(glassIn('history'), findsOneWidget);
     kit.workspace.history.value = null;
