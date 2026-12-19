@@ -7,7 +7,7 @@ import 'package:liquid/src/capabilities/host_part.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/controls.dart';
 
-import 'capabilities_fakes.dart';
+import 'capabilities_host_fake.dart';
 import 'focus_kit.dart';
 
 void main() {

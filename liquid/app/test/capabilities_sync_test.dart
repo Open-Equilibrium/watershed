@@ -6,7 +6,7 @@ import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 
-import 'capabilities_fakes.dart';
+import 'capabilities_host_fake.dart';
 
 void main() {
   late FakeHostLinks links;

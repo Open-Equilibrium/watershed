@@ -8,7 +8,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
-import 'capabilities_fake.dart';
+import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 

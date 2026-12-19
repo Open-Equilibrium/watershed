@@ -6,7 +6,7 @@ import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 
-import 'capabilities_fake.dart';
+import 'capabilities_workspace_fake.dart';
 
 Finder _inSidebar(String text) => find.descendant(
   of: find.byType(CapabilitiesSidebar),
