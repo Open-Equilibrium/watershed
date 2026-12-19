@@ -121,22 +121,6 @@ void main() {
     expect(find.bySemanticsLabel('Show GITHUB_TOKEN'), findsOneWidget);
   });
 
-  testWidgets('Enter in a field saves once every value is filled', (
-    tester,
-  ) async {
-    final session = FakeSession();
-    final request = _request('s1');
-    final state = await _open(tester, session, [request]);
-    await _card(tester, state, request);
-
-    await tester.tap(find.byType(TextField));
-    await _type(tester, find.byType(TextField), 'ghp_secret');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    expect(session.calls, contains('answerSecret s1 GITHUB_TOKEN=ghp_secret'));
-  });
-
   testWidgets(
     'a failed answer shows the alert and keeps the value in the field',
     (tester) async {
@@ -250,7 +234,8 @@ void main() {
       );
 
       await _type(tester, find.byType(EditableText).last, 'hunter2');
-      await tap(tester, find.text('Save securely'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
       expect(
         session.calls,
         contains('answerSecret s2 DB_USER=dbuser DB_PASSWORD=hunter2'),

@@ -123,14 +123,18 @@ void main() {
     final writing = kit.api.idOf('Writing style');
     await tester.tap(_inSidebar('Writing style'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.byTooltip('More actions'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _pick(tester, 'Delete instruction…');
+    Future<void> deleteInstruction() async {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('capability header')),
+          matching: find.byTooltip('More actions'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _pick(tester, 'Delete instruction…');
+    }
+
+    await deleteInstruction();
     expect(
       find.text('Delete the instruction “Writing style”?'),
       findsOneWidget,
@@ -146,14 +150,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.api.calls, isEmpty);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.byTooltip('More actions'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _pick(tester, 'Delete instruction…');
+    await deleteInstruction();
     await tester.tap(find.widgetWithText(DangerButton, 'Delete instruction'));
     await tester.pumpAndSettle();
     expect(kit.api.calls, ['delete $writing']);

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
+import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -30,9 +31,24 @@ Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
 void main() {
   final kit = CapsKit();
 
-  testWidgets('the Command Center lists Capabilities under Open', (
-    tester,
+  Future<String> inThread(
+    WidgetTester tester,
+    List<BridgeTranscriptItem> Function(String github) transcript,
   ) async {
+    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
+    final session = SessionState(host);
+    await session.loadStart();
+    await kit.show(tester, open: false, session: session);
+    final github = kit.api.idOf('github.json');
+    host.session.current = snapshotOf(transcript: transcript(github));
+    await session.openThread('thread-1', root: acmeRoot);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    return github;
+  }
+
+  testWidgets('the Command Center lists Capabilities under Open and finds '
+      'each instruction, skill and MCP server by name', (tester) async {
     await kit.show(tester, open: false);
     await _commandCenter(tester);
     expect(
@@ -44,11 +60,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-  });
-
-  testWidgets('the Command Center finds each instruction, skill and MCP '
-      'server by name', (tester) async {
-    await kit.show(tester, open: false);
     await _commandCenter(tester, 'github');
     expect(
       find.descendant(of: _bar(), matching: find.text('github.json')),
@@ -81,22 +92,15 @@ void main() {
 
   testWidgets('a code link in a sent message shows as the file and opens it '
       'in Capabilities', (tester) async {
-    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
-    final session = SessionState(host);
-    await session.loadStart();
-    await kit.show(tester, open: false, session: session);
-    final github = kit.api.idOf('github.json');
-    host.session.current = snapshotOf(
-      transcript: [
+    final github = await inThread(
+      tester,
+      (github) => [
         userMessage(
           1,
           "[github.json](liquid://code/$github) line 1: expected '}'",
         ),
       ],
     );
-    await session.openThread('thread-1', root: acmeRoot);
-    kit.workspace.open.value = null;
-    await tester.pumpAndSettle();
 
     final message = find.text(
       "github.json line 1: expected '}'",
@@ -124,20 +128,13 @@ void main() {
     final read = ChatMarkdown.read;
     addTearDown(() => ChatMarkdown.read = read);
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
-    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
-    final session = SessionState(host);
-    await session.loadStart();
-    await kit.show(tester, open: false, session: session);
-    final github = kit.api.idOf('github.json');
-    host.session.current = snapshotOf(
-      transcript: [
+    final github = await inThread(
+      tester,
+      (github) => [
         userMessage(1, 'Fix it'),
         reply(1, '[github.json](liquid://code/$github)'),
       ],
     );
-    await session.openThread('thread-1', root: acmeRoot);
-    kit.workspace.open.value = null;
-    await tester.pumpAndSettle();
 
     final link = find.text('github.json', findRichText: true);
     expect(link, findsOneWidget);

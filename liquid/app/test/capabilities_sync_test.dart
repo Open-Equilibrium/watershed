@@ -174,35 +174,6 @@ void main() {
     );
   });
 
-  testWidgets('an item held back keeps the version each host has, while the '
-      'rest goes out', (tester) async {
-    var held = false;
-    final s = start(
-      saved: [saved('Laptop', laptop)],
-      heldBack: (id) => held && id == FakeArea.idOf(codeReview),
-    );
-    await s.start();
-    await settle(tester);
-
-    held = true;
-    model.config[codeReview] = 'Broken';
-    model.config[github] = '{"command":"gh2"}';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
-
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
-    expect(s.resultOf(codeReview).states, isEmpty);
-
-    held = false;
-    model.config[codeReview] = 'Fixed';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Fixed');
-  });
-
   testWidgets('after a restart an item held back keeps each host’s version '
       'and a host’s own change still differs, while the rest goes out', (
     tester,

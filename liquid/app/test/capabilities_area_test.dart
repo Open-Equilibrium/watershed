@@ -228,34 +228,11 @@ void main() {
       'Instruction · 1st of 3 in CLAUDE.md and AGENTS.md · '
       'edited 11:20 by Mara',
     );
-    expect(
-      tester
-          .widget<EditableText>(
-            find.descendant(
-              of: find.byKey(const Key('page-title')),
-              matching: find.byType(EditableText),
-            ),
-          )
-          .controller
-          .text,
-      'Code review',
-    );
+    expect(_titleText(tester), 'Code review');
 
     await tester.tap(_inSidebar('Writing style'));
     await tester.pumpAndSettle();
     expect(_meta(tester), startsWith('Instruction · 3rd of 3 in'));
-  });
-
-  testWidgets('the title renames the instruction through Capabilities', (
-    tester,
-  ) async {
-    await kit.show(tester);
-    await tester.tap(_inSidebar('General'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
-    await tester.pumpAndSettle();
-    expect(kit.api.calls, contains('rename ${kit.api.idOf('Basics')} Basics'));
-    expect(_inSidebar('Basics'), findsOneWidget);
   });
 
   testWidgets('a title the model refuses stays as typed, with the reason under '
@@ -272,6 +249,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
     await tester.pumpAndSettle();
     expect(find.text('Another instruction has that name.'), findsNothing);
+    expect(kit.api.calls.last, 'rename ${kit.api.idOf('Basics')} Basics');
     expect(_inSidebar('Basics'), findsOneWidget);
   });
 
