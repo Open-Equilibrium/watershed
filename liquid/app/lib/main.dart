@@ -116,6 +116,16 @@ Future<void> main() async {
     ..saveTo = draftsSaved.change;
   browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
+  late final AgentHostsController hosts;
+  hosts = AgentHostsController(
+    settings: agentHosts,
+    bridge: RustAgentHostBridge(
+      home: Platform.environment['META_HARNESS_HOME'],
+    ),
+    save: (next) => agentHostsFile.save(next.toJson()),
+    links: links,
+    workspaces: () => followable(workspaces, hosts.value.areas),
+  );
   runApp(
     LiquidApp(
       launch: surface,
@@ -144,15 +154,7 @@ Future<void> main() async {
         draftsSaved,
         gitHosts,
       ],
-      agentHosts: AgentHostsController(
-        settings: agentHosts,
-        bridge: RustAgentHostBridge(
-          home: Platform.environment['META_HARNESS_HOME'],
-        ),
-        save: (next) => agentHostsFile.save(next.toJson()),
-        links: links,
-        workspaces: () => followable(workspaces),
-      ),
+      agentHosts: hosts,
     ),
   );
 }

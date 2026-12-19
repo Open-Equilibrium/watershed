@@ -612,6 +612,19 @@ class FakeAgentHost with CallHooks implements HostBackend {
     this.follows = follows;
   }
 
+  @override
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
+
+  @override
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
+
   List<String> hostEditors = ['vscode'];
 
   @override

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'rust/api/capabilities.dart';
@@ -181,6 +183,27 @@ class RustAgentHostLinks implements AgentHostLinks {
   @override
   Future<void> follow(String? address, BridgeFollows follows) async =>
       _connected(address).capabilitiesFollow(follows);
+
+  @override
+  Listenable get connections => _state.hostProblems;
+
+  @override
+  bool online(String? address) => _state.answers(address);
+
+  @override
+  Future<BridgeApplyReport> apply(
+    String? address,
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async => _connected(address).capabilitiesApply(follows, desired, overwrite);
+
+  @override
+  Future<BridgeApplyReport> compare(
+    String? address,
+    String workspace,
+    BridgeCapabilities desired,
+  ) async => _connected(address).capabilitiesCompare(workspace, desired);
 
   @override
   void disconnect(String address) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -72,14 +73,22 @@ class SavedAgentHost {
 
 @immutable
 class AgentHostsSettings {
-  const AgentHostsSettings([this.hosts = const []]);
+  const AgentHostsSettings([this.hosts = const [], this.areas = const {}]);
 
   factory AgentHostsSettings.fromJson(Map<String, Object?> json) {
     final hosts = json['hosts'];
-    return AgentHostsSettings([
-      if (hosts is List)
-        for (final host in hosts) ?SavedAgentHost.fromJson(host),
-    ]);
+    final areas = json['areas'];
+    return AgentHostsSettings(
+      [
+        if (hosts is List)
+          for (final host in hosts) ?SavedAgentHost.fromJson(host),
+      ],
+      {
+        if (areas is Map<String, Object?>)
+          for (final MapEntry(:key, :value) in areas.entries)
+            if (value is String) key: value,
+      },
+    );
   }
 
   static Future<AgentHostsSettings> load(SettingsFile file) async =>
@@ -87,29 +96,35 @@ class AgentHostsSettings {
 
   final List<SavedAgentHost> hosts;
 
+  final Map<String, String> areas;
+
   String? get activeAddress =>
       hosts.where((host) => host.active).firstOrNull?.address;
 
   AgentHostsSettings added(SavedAgentHost host) =>
-      AgentHostsSettings([...hosts, host]);
+      AgentHostsSettings([...hosts, host], areas);
 
   AgentHostsSettings without(String address) => AgentHostsSettings([
     for (final host in hosts)
       if (host.address != address) host,
-  ]);
+  ], areas);
 
   AgentHostsSettings withActive(String? address) => AgentHostsSettings([
     for (final host in hosts) host.copyWith(active: host.address == address),
-  ]);
+  ], areas);
 
   AgentHostsSettings withFollows(String address, BridgeFollows follows) =>
       AgentHostsSettings([
         for (final host in hosts)
           host.address == address ? host.copyWith(follows: follows) : host,
-      ]);
+      ], areas);
+
+  AgentHostsSettings withArea(String dir, String area) =>
+      AgentHostsSettings(hosts, {...areas, dir: area});
 
   Map<String, Object?> toJson() => {
     'hosts': [for (final host in hosts) host.toJson()],
+    if (areas.isNotEmpty) 'areas': areas,
   };
 }
 
@@ -166,11 +181,14 @@ typedef FollowableWorkspaces = ({
   BridgeFollows current,
 });
 
-FollowableWorkspaces followable(Workspaces workspaces) {
+FollowableWorkspaces followable(
+  Workspaces workspaces,
+  Map<String, String> areas,
+) {
   final all = [
     for (final entry in workspaces.entries)
       BridgeFollows(
-        workspace: entry.dir,
+        workspace: areas[entry.dir] ?? entry.dir,
         name: entry.name.isEmpty ? unnamedWorkspace : entry.name,
       ),
   ];
@@ -198,9 +216,26 @@ class CapabilitiesResult {
 abstract interface class AgentHostLinks {
   Future<void> connect(String? address);
 
+  Listenable get connections;
+
+  bool online(String? address);
+
   Future<BridgeFollows?> follows(String? address);
 
   Future<void> follow(String? address, BridgeFollows follows);
+
+  Future<BridgeApplyReport> apply(
+    String? address,
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  );
+
+  Future<BridgeApplyReport> compare(
+    String? address,
+    String workspace,
+    BridgeCapabilities desired,
+  );
 
   void disconnect(String address);
 
@@ -214,7 +249,10 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
     required this.save,
     required this.links,
     required this.workspaces,
-  }) : super(settings);
+  }) : super(settings) {
+    links.connections.addListener(_connectionsChanged);
+    _connectionsChanged();
+  }
 
   final AgentHostBridge bridge;
 
@@ -229,6 +267,8 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
   );
 
   BridgeFollows? _thisMacFollows;
+
+  final _online = <String?>{};
 
   int _followChoices = 0;
 
@@ -316,6 +356,26 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
     return value.hosts.firstWhere((saved) => saved.address == address);
   }
 
+  List<String?> get addresses => [
+    null,
+    for (final host in value.hosts) host.address,
+  ];
+
+  void _connectionsChanged() {
+    for (final address in addresses) {
+      if (!links.online(address)) {
+        _online.remove(address);
+      } else if (_online.add(address)) {
+        unawaited(refreshFollows(address).catchError((Object _) {}));
+      }
+    }
+  }
+
+  Future<void> rememberArea(String dir, String area) async {
+    if (value.areas[dir] == area) return;
+    await _write((current) => current.withArea(dir, area));
+  }
+
   BridgeFollows? followsOf(String? address) => address == null
       ? _thisMacFollows
       : value.hosts
@@ -361,6 +421,7 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
 
   @override
   void dispose() {
+    links.connections.removeListener(_connectionsChanged);
     capabilitiesResults.dispose();
     super.dispose();
   }
