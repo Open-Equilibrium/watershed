@@ -185,6 +185,8 @@ fn arguments(name: &str, flags: &Flags) -> Result<Value, Failure> {
         "page read" => json!({"page": operand(0)}),
         "page new" => json!({"title": operand(0), "under": flags.one("under")}),
         "page import" => json!({"paths": flags.positional, "under": flags.one("under")}),
+        "code read" => json!({"code": operand(0)}),
+        "code set" => json!({"code": operand(0), "text": text_input(flags)?}),
         "table read" => json!({"table": operand(0)}),
         "table rows" => json!({
             "table": operand(0),
