@@ -11,12 +11,19 @@ CapabilityBlock blockOf(BridgeBlockReport report) =>
 
 @immutable
 class AreaItem {
-  const AreaItem(this.id, this.block, this.name, {this.files = const {}});
+  const AreaItem(
+    this.id,
+    this.block,
+    this.name, {
+    this.files = const {},
+    this.code = const {},
+  });
 
   final String id;
   final CapabilityBlock block;
   final String name;
   final Map<String, String> files;
+  final Set<String> code;
 }
 
 @immutable

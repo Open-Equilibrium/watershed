@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
+import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
@@ -19,7 +20,7 @@ void main() {
   CapabilitiesSync start({
     List<SavedAgentHost> saved = const [],
     String? active,
-    bool Function(String itemId)? heldBack,
+    CodeChecks? checks,
   }) {
     hosts = agentHosts(links, hosts: saved, active: active);
     final made = CapabilitiesSync(
@@ -27,9 +28,9 @@ void main() {
       model: model,
       folder: folder,
       notice: notices.add,
+      checks: checks,
       clock: () => now,
     );
-    if (heldBack != null) made.heldBack = heldBack;
     return sync = made;
   }
 
@@ -174,30 +175,95 @@ void main() {
     );
   });
 
-  testWidgets('after a restart an item held back keeps each host’s version '
-      'and a host’s own change still differs, while the rest goes out', (
-    tester,
-  ) async {
+  testWidgets('after a restart a script whose check has not answered or '
+      'fails keeps each host’s version and a host’s own change still '
+      'differs, while the rest goes out', (tester) async {
     final written = {codeReview: 'Review', github: '{"command":"gh"}'};
     links
       ..following[build] = studio
       ..hosts[laptop] = (FakeHost({...written})..baseline = {...written})
-      ..hosts[build] = (FakeHost({...written, codeReview: 'Review by hand'})
+      ..hosts[build] = (FakeHost({...written, github: '{"command":"mine"}'})
         ..baseline = {...written});
-    model.config[codeReview] = 'Broken';
-    model.config[github] = '{"command":"gh2"}';
+    model.config[codeReview] = 'Review twice';
+    model.config[github] = '{"command":"gh" oops';
+    final answer = Completer<void>();
+    final checks = CodeChecks(
+      hosts: () => [
+        CheckHost(thisMacName, (file, text, mcpServer) async {
+          await answer.future;
+          return text.contains('oops')
+              ? const BridgeCheck(
+                  checked: true,
+                  diagnostics: [BridgeDiagnostic(line: 1, message: 'bad')],
+                )
+              : const BridgeCheck(checked: true, diagnostics: []);
+        }),
+      ],
+    );
     final s = start(
       saved: [saved('Laptop', laptop), saved('Build', build)],
-      heldBack: (id) => id == FakeArea.idOf(codeReview),
+      checks: checks,
     );
     await s.start();
     await settle(tester);
 
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-    expect(links.hosts[build]!.blocks[codeReview], 'Review by hand');
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review twice');
+    expect(links.hosts[build]!.blocks[codeReview], 'Review twice');
+
+    answer.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(checks.errorsOf(FakeArea.idOf(github)), isNotEmpty);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    expect(links.hosts[build]!.blocks[github], '{"command":"mine"}');
+    expect(s.resultOf(github).differs.single.name, 'Build');
+
+    model.config[github] = '{"command":"gh2"}';
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
-    expect(links.hosts[build]!.blocks[github], '{"command":"gh2"}');
-    expect(s.resultOf(codeReview).differs.single.name, 'Build');
+    s.dispose();
+    sync = null;
+    checks.dispose();
+  });
+
+  testWidgets('an agent’s unkept change waits for the review read and the '
+      'kept version goes out; a failed read holds all code', (tester) async {
+    final written = {codeReview: 'Review', github: '{"command":"gh"}'};
+    links.hosts[laptop] = FakeHost({...written})..baseline = {...written};
+    model.config[codeReview] = 'Review twice';
+    model.config[github] = '{"command":"agent"}';
+    final read = Completer<List<BridgeCodeReview>>();
+    model.reviews = () => read.future;
+    final s = start(saved: [saved('Laptop', laptop)]);
+    unawaited(s.start());
+    await settle(tester);
+    expect(links.applied, isEmpty);
+
+    read.complete([
+      BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
+    ]);
+    await settle(tester);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review twice');
+
+    model.reviews = () async => throw StateError('locked');
+    model.config[codeReview] = 'Review three times';
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review three times');
+
+    model.reviews = () async => const [];
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"agent"}');
   });
 
   testWidgets('a host’s own change differs until it is taken over, which '
@@ -293,6 +359,11 @@ void main() {
       'github.json',
     ]);
     expect(items.items[1].files, {'c1': 'scripts/check.py'});
+    expect(items.items.map((item) => item.code), [
+      <String>{},
+      {'c1'},
+      {'m1'},
+    ]);
     expect(items.liquidSkills, [liquidSkill]);
   });
 

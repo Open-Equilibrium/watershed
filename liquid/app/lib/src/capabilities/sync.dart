@@ -8,6 +8,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/replica.dart';
+import 'check.dart';
 import 'sync_report.dart';
 
 export 'sync_report.dart';
@@ -19,6 +20,8 @@ abstract interface class CapabilitiesModel {
   Future<AreaItems> items();
 
   Future<BridgeCapabilities> export();
+
+  Future<List<BridgeCodeReview>> codeReviews();
 
   Future<void> takeOver(String host, BridgeBlockReport block);
 
@@ -39,27 +42,38 @@ AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
         (kind: BridgeConfigKind.skill, name: skill.name),
         skill.name,
         files: {for (final file in skill.files) file.id: file.name},
+        code: {
+          for (final file in skill.files)
+            if (file.kind == BridgeCapabilityKind.skillCode) file.id,
+        },
       ),
     for (final entry in tree.mcpServers)
-      AreaItem(entry.id, (
-        kind: BridgeConfigKind.mcpServer,
-        name: serverName(entry.name),
-      ), entry.name),
+      AreaItem(
+        entry.id,
+        (kind: BridgeConfigKind.mcpServer, name: serverName(entry.name)),
+        entry.name,
+        code: {entry.id},
+      ),
   ],
   liquidSkills: tree.liquidSkills,
 );
 
 class LiquidCapabilities implements CapabilitiesModel {
-  const LiquidCapabilities(this.workspace);
+  const LiquidCapabilities(this.workspace, {this.tree});
 
   final LiquidWorkspace workspace;
+  final BridgeCapabilityTree? Function()? tree;
 
   @override
   Future<AreaItems> items() async =>
-      areaItemsOf(await workspace.capabilities());
+      areaItemsOf(tree?.call() ?? await workspace.capabilities());
 
   @override
   Future<BridgeCapabilities> export() => workspace.capabilitiesExport();
+
+  @override
+  Future<List<BridgeCodeReview>> codeReviews() =>
+      workspace.capabilitiesCodeReviews();
 
   @override
   Future<void> takeOver(String host, BridgeBlockReport block) =>
@@ -94,26 +108,26 @@ class CapabilitiesSync extends ChangeNotifier {
     required this.hosts,
     required this.model,
     required this.folder,
-    this.heldBack = _never,
+    this.checks,
     this.notice,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
     hosts.addListener(_hostsChanged);
     hosts.links.connections.addListener(_hostsChanged);
+    checks?.addListener(edited);
   }
-
-  static bool _never(String itemId) => false;
 
   final AgentHostsController hosts;
   final CapabilitiesModel model;
   final String folder;
-  bool Function(String itemId) heldBack;
+  final CodeChecks? checks;
   final void Function(String text)? notice;
   final DateTime Function() _clock;
 
   AreaItems? _items;
   Map<CapabilityBlock, Object> _desired = const {};
   final _hosts = <String?, _Host>{};
+  Set<String>? _unkept;
   Timer? _edit;
   FirstOpen? _firstOpen;
   bool _checking = false;
@@ -186,10 +200,18 @@ class CapabilitiesSync extends ChangeNotifier {
     final desired = items.items.isEmpty
         ? _liquidOnly(items)
         : versionsOf(await model.export());
+    Set<String>? unkept;
+    try {
+      unkept = {for (final review in await model.codeReviews()) review.code};
+    } on Object {
+      unkept = null;
+    }
     if (_disposed) return;
     final first = _items == null;
     _items = items;
     _desired = desired;
+    _unkept = unkept;
+    checks?.checkAll(_codeFiles(items));
     unawaited(hosts.rememberArea(folder, items.area).catchError((Object _) {}));
     if (first) {
       for (final address in hosts.addresses) {
@@ -201,6 +223,23 @@ class CapabilitiesSync extends ChangeNotifier {
     notifyListeners();
     _publish();
   }
+
+  List<CodeFile> _codeFiles(AreaItems items) => [
+    for (final item in items.items)
+      for (final id in item.code)
+        if (switch (_desired[item.block]) {
+              final String text => text,
+              final Map<String, String> files => files[item.files[id]],
+              _ => null,
+            }
+            case final text?)
+          (
+            item: id,
+            file: (item.files[id] ?? item.name).split('/').last,
+            text: text,
+            mcpServer: item.block.kind == BridgeConfigKind.mcpServer,
+          ),
+  ];
 
   Map<CapabilityBlock, Object> _liquidOnly(AreaItems items) => versionsOf(
     BridgeCapabilities(
@@ -252,17 +291,27 @@ class CapabilitiesSync extends ChangeNotifier {
   Set<CapabilityBlock> _heldBlocks() {
     final items = _items;
     if (items == null) return const {};
+    final listed = {
+      for (final item in items.items) item.block,
+      for (final skill in items.liquidSkills)
+        (kind: BridgeConfigKind.skill, name: skill.name),
+    };
     return {
       for (final item in items.items)
-        if (heldBack(item.id) || item.files.keys.any(heldBack)) item.block,
+        if (item.code.any(_heldCode)) item.block,
+      for (final block in _desired.keys)
+        if (!listed.contains(block)) block,
     };
   }
+
+  bool _heldCode(String id) =>
+      (_unkept?.contains(id) ?? true) || (checks?.isHeldBack(id) ?? false);
 
   Future<Map<CapabilityBlock, Object>> _forHost(
     String? address,
     _Host host,
+    Set<CapabilityBlock> held,
   ) async {
-    final held = _heldBlocks();
     if (held.isEmpty) return _desired;
     final kept = host.known ?? await _keptOn(address, held);
     return {
@@ -317,8 +366,10 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
+    final held = _heldBlocks();
     final overwrite = {
-      ...host.overwrite,
+      for (final block in host.overwrite)
+        if (!held.contains(block)) block,
       for (final skill in _items?.liquidSkills ?? const <BridgeSkill>[])
         (kind: BridgeConfigKind.skill, name: skill.name),
     };
@@ -334,7 +385,7 @@ class CapabilitiesSync extends ChangeNotifier {
       });
     try {
       if (_followingFolder(address)) await hosts.follow(address, follows);
-      final send = await _forHost(address, host);
+      final send = await _forHost(address, host, held);
       final report = await hosts.links.apply(
         address,
         follows,
@@ -747,6 +798,7 @@ class CapabilitiesSync extends ChangeNotifier {
     }
     hosts.removeListener(_hostsChanged);
     hosts.links.connections.removeListener(_hostsChanged);
+    checks?.removeListener(edited);
     super.dispose();
   }
 }

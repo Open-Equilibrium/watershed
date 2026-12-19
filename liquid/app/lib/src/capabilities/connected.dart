@@ -31,9 +31,9 @@ class ConnectedCapabilities {
     checks = CodeChecks(hosts: _checkHosts, unkept: unkept);
     sync = CapabilitiesSync(
       hosts: hosts,
-      model: LiquidCapabilities(this.api),
+      model: LiquidCapabilities(this.api, tree: () => state.tree.value),
       folder: folder,
-      heldBack: checks.isHeldBack,
+      checks: checks,
       notice: (text) => state.statusNotice(text),
     );
     state = CapabilitiesState(
@@ -72,7 +72,6 @@ class ConnectedCapabilities {
     );
     sync.addListener(_valuesChanged);
     state.tree.addListener(sync.edited);
-    checks.addListener(sync.edited);
     unawaited(sync.start().catchError(_failed));
   }
 
@@ -121,7 +120,6 @@ class ConnectedCapabilities {
   );
 
   void dispose() {
-    checks.removeListener(sync.edited);
     state.tree.removeListener(sync.edited);
     sync
       ..removeListener(_valuesChanged)

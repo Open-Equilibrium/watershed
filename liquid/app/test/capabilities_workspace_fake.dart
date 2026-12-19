@@ -270,6 +270,10 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
+  Future<List<BridgeCodeReview>> capabilitiesCodeReviews() =>
+      fake.capabilitiesCodeReviews();
+
+  @override
   Future<String> capabilitiesCodeText({required String code}) async =>
       this.code[code]!;
 
