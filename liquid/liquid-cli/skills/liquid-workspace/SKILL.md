@@ -1,6 +1,6 @@
 ---
 name: liquid-workspace
-description: For any work in the person's Liquid Workspace (Pages, text, access, grants), and for a liquid://page link in a message.
+description: For any work in the person's Liquid Workspace (Pages, Code documents, text, access, grants), and for a liquid://page or liquid://code link in a message.
 ---
 
 # Liquid Workspace
@@ -10,4 +10,5 @@ Work in the Workspace with Liquid's command line, `liq`. Run each command as `"{
 - Start with `"{{LIQ}}" status`. It names the Workspace, your Role and your Area; act only within them.
 - Read `"{{LIQ}}" help --agent` (or one topic: `workspace`, `tables`, `apps`) before a command you have not used.
 - A link `[<title>](liquid://page/<page>)` in a message names a Page: read it with `"{{LIQ}}" page read <page>`.
+- A link `[<name>](liquid://code/<code>)` names a Code document, such as a skill's file or an MCP server's config: read it with `"{{LIQ}}" code read <code>`, and change it with `"{{LIQ}}" code set <code>`, giving its whole new text on stdin.
 - Report a failure's `error` message as it is and do not guess ids.

@@ -187,6 +187,8 @@ fn an_invalid_change_is_refused_with_its_reason() {
         (instruction("a\nb", "x"), "name"),
         (instruction("a/b", "x"), "name"),
         (instruction("a\\b", "x"), "name"),
+        (instruction("a\u{200B}b", "x"), "name"),
+        (instruction("a\u{202E}b", "x"), "name"),
         (instruction(&"n".repeat(65), "x"), "name"),
         (skill("a b"), "name"),
         (instruction("a", &big), "too large"),

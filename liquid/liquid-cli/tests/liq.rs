@@ -726,3 +726,58 @@ fn a_page_import_carries_its_markdown_images_through_the_channel() {
     let imported = ok(&home, &["page", "import", trip.to_str().unwrap()]);
     assert!(imported["page"].is_string(), "{imported}");
 }
+
+#[test]
+fn code_read_and_code_set_go_through_the_channel_and_set_reads_the_new_text_from_stdin() {
+    let folder = Folder::new("code");
+    let home = folder.0.join("home");
+    let host = Host::open(&home, &folder.0.join("replica")).unwrap();
+    created(&host, Mutation::CreateCapabilities { id: None });
+    let Created::Page(skill) = created(
+        &host,
+        Mutation::NewSkill {
+            name: "budget".into(),
+            description: "Checks a budget.".into(),
+            id: None,
+        },
+    ) else {
+        panic!("a Page")
+    };
+    let Created::Code(code) = created(
+        &host,
+        Mutation::AddSkillFile {
+            skill,
+            path: "budget_check.py".into(),
+            page: None,
+            code: None,
+        },
+    ) else {
+        panic!("a Code document")
+    };
+    host.apply(Mutation::SetCodeText {
+        code: code.clone(),
+        text: "print(1)\n".into(),
+    })
+    .unwrap();
+    host.remember(THREAD, "scribe");
+    host.apply(Mutation::AllowAgentGrant {
+        thread: THREAD.into(),
+        profile: AgentProfileId::new("scribe"),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    })
+    .unwrap();
+
+    let read = ok(&home, &["code", "read", &code.to_string()]);
+    assert_eq!(read["name"], "budget_check.py");
+    assert_eq!(read["text"], "print(1)\n");
+
+    let changed = ok_with_input(&home, &["code", "set", &code.to_string()], "print(2)\n");
+    assert!(changed["action"].is_string(), "{changed}");
+    let reference = format!("liquid://code/{code}");
+    assert_eq!(
+        ok(&home, &["code", "read", &reference])["text"],
+        "print(2)\n"
+    );
+}
