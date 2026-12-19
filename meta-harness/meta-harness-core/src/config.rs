@@ -26,7 +26,7 @@ pub struct Blocks {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(try_from = "keys::McpFile", into = "keys::McpFile")]
+#[serde(try_from = "keys::McpObject", into = "keys::McpFile")]
 pub enum McpServer {
     Command {
         command: String,
