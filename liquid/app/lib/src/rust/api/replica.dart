@@ -6,9 +6,12 @@
 import '../frb_generated.dart';
 import 'automation.dart';
 import 'calculation.dart';
+import 'capabilities.dart';
+import 'capabilities_area.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'handoff.dart';
 import 'history.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -63,6 +66,56 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> approve({required String proposal});
 
   String builtInAgent();
+
+  Future<BridgeCapabilityTree> capabilities();
+
+  Future<String> capabilitiesAddSkillFile({
+    required String skill,
+    required String path,
+    String? id,
+  });
+
+  Future<String> capabilitiesCodeText({required String code});
+
+  Future<void> capabilitiesDelete({required String item});
+
+  Future<BridgeCapabilities> capabilitiesExport();
+
+  Future<void> capabilitiesImport({
+    required String host,
+    required BridgeCapabilities desired,
+  });
+
+  Future<String> capabilitiesNewInstruction({String? id});
+
+  Future<String> capabilitiesNewMcpServer({
+    required String name,
+    required bool url,
+    String? id,
+  });
+
+  Future<String> capabilitiesNewSkill({
+    required String name,
+    required String description,
+    String? id,
+  });
+
+  Future<void> capabilitiesRename({required String item, required String name});
+
+  Future<void> capabilitiesSetCodeText({
+    required String code,
+    required String text,
+  });
+
+  Future<void> capabilitiesSetDescription({
+    required String skill,
+    required String description,
+  });
+
+  Future<void> capabilitiesTakeOver({
+    required String host,
+    required BridgeBlockReport block,
+  });
 
   Future<String?> channelNotice();
 

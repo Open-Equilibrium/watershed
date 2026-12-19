@@ -20,7 +20,7 @@ pub fn liquid_skills_install() -> Result<(), String> {
     install_with(&host, &liq_path()?)
 }
 
-fn liq_path() -> Result<String, String> {
+pub(crate) fn liq_path() -> Result<String, String> {
     liquid_channel::liq_link().map(|link| link.to_string_lossy().into_owned())
 }
 

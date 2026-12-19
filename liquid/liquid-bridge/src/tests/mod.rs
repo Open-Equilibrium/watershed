@@ -9,6 +9,7 @@ mod automation;
 mod browser;
 mod calculation;
 mod capabilities;
+mod capabilities_area;
 mod channel;
 mod convert;
 mod database;
