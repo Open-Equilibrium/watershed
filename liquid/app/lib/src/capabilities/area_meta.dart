@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../highlight.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/code_block.dart' show languageLabel;
 import '../workspace/history_dialog.dart' show actorName, agentName;
 import '../workspace/page_edited.dart' show editedWhen;
 import 'area_state.dart';
@@ -22,31 +24,13 @@ String ordinal(int n) {
   return '$n$suffix';
 }
 
-String languageOf(String path) {
-  final dot = path.lastIndexOf('.');
-  final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-  return switch (extension) {
-    'py' => 'Python',
-    'sh' || 'bash' || 'zsh' => 'Shell',
-    'js' || 'mjs' || 'cjs' => 'JavaScript',
-    'ts' => 'TypeScript',
-    'json' => 'JSON',
-    'rb' => 'Ruby',
-    'toml' => 'TOML',
-    'yaml' || 'yml' => 'YAML',
-    'md' => 'Markdown',
-    '' || 'txt' => 'Text',
-    _ => extension.toUpperCase(),
-  };
-}
-
 List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   if (item.liquid case final liquid?) {
     return item.kind == BridgeCapabilityKind.skill
         ? ['Liquid’s skill', 'SKILL.md', 'read-only']
         : [
             '${item.name} in ${liquid.name}',
-            languageOf(item.name),
+            languageLabel(languageOf(item.name)),
             'read-only',
           ];
   }
@@ -59,7 +43,10 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
     ],
     BridgeCapabilityKind.skill => ['Skill', 'SKILL.md'],
     BridgeCapabilityKind.mcpServer => ['MCP server', 'Claude Code and Codex'],
-    _ => ['${item.name} in ${item.skill?.name}', languageOf(item.name)],
+    _ => [
+      '${item.name} in ${item.skill?.name}',
+      languageLabel(languageOf(item.name)),
+    ],
   };
 }
 
