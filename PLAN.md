@@ -92,6 +92,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Git only where it applies ([mockup](docs/design/mockups/liquid-git-where-it-applies.html)): review requests and assigned issues arrive in the Inbox; a card's branch after git init waits for T3, which keeps a listed thread's branch empty after git init (0.1.16, pinned by a contract test).
 - GitHub repositories as Sources: a repository's pull requests, issues and branches as Tables in the Workspace, with parameters for agents (ADR-0360).
 - Left from Capabilities (ADR-0360, ADR-0362): scripts and MCP servers appear on Pages only as synced Views ([look](docs/design/mockups/liquid-look.html)); each agent's memory as Pages, `{{name}}` parameters, secrets in an MCP server's configuration and its tool list; agents' Page edits in the Area held like their Code Block edits (grants); instruction names beyond ASCII once Page titles allow them; a per-host live feed of thread requests, so the status bar names a secret, question or approval request in a thread out of view, and the secret card can say it waits in the thread on another device.
+- Capabilities code workload: a fixed, report-only observation of typing in a 256 KiB Capabilities Code Block until it settles, then SetCodeText, tree reload, host check and an apply round for each following host ([PERFORMANCE.md](PERFORMANCE.md#liquid)). Not observed yet, so it stays open work here rather than in an evidence file, whose scope is the Workspace core and replica.
 
 #### M3a — Local Workspace foundation
 
