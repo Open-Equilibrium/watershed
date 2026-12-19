@@ -51,6 +51,7 @@ class _EditorText extends CodeText {
     : super.fromValue(TextEditingValue.empty, () => language);
 
   List<TextRange> errors = const [];
+  TextRange? changed;
   Widget? Function(int offset)? chip;
 
   @override
@@ -64,19 +65,29 @@ class _EditorText extends CodeText {
       style: style,
       withComposing: withComposing,
     );
-    if (errors.isEmpty && !text.contains(chipMark)) return base;
+    final changed = this.changed;
+    if (errors.isEmpty && changed == null && !text.contains(chipMark)) {
+      return base;
+    }
+    final ws = context.ws;
     final wavy = TextStyle(
       decoration: TextDecoration.underline,
       decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: context.ws.danger,
+      decorationColor: ws.danger,
       decorationThickness: 1.5,
+    );
+    final tide = TextStyle(
+      backgroundColor: ws.tideUnder,
+      decoration: TextDecoration.underline,
+      decorationColor: ws.tide,
+      decorationThickness: 2,
     );
     var offset = 0;
     List<InlineSpan> split(String part) {
       final start = offset;
       offset += part.length;
       final cuts = <int>{0, part.length};
-      for (final error in errors) {
+      for (final error in [...errors, ?changed]) {
         for (final edge in [error.start - start, error.end - start]) {
           if (edge > 0 && edge < part.length) cuts.add(edge);
         }
@@ -94,13 +105,16 @@ class _EditorText extends CodeText {
         final from = start + sorted[i];
         final piece = part.substring(sorted[i], sorted[i + 1]);
         final shown = piece == chipMark ? chip?.call(from) : null;
-        final wrong = errors.any(
-          (error) => from >= error.start && from < error.end,
-        );
+        bool inside(TextRange range) => from >= range.start && from < range.end;
+        final style = errors.any(inside)
+            ? wavy
+            : changed != null && inside(changed)
+            ? tide
+            : null;
         spans.add(
           shown != null
               ? WidgetSpan(alignment: PlaceholderAlignment.middle, child: shown)
-              : TextSpan(text: piece, style: wrong ? wavy : null),
+              : TextSpan(text: piece, style: style),
         );
       }
       return spans;
@@ -139,17 +153,21 @@ int _lineStart(String text, int line) {
   return at;
 }
 
+TextRange lineRange(String text, int number) {
+  final start = _lineStart(text, number);
+  final lineEnd = text.indexOf('\n', start);
+  final line = text.substring(start, lineEnd < 0 ? text.length : lineEnd);
+  final trimmed = line.trimLeft();
+  final from = start + line.length - trimmed.length;
+  return TextRange(start: from, end: from + trimmed.trimRight().length);
+}
+
 TextRange errorRange(String text, BridgeDiagnostic error) {
+  final column = error.column;
+  if (column == null) return lineRange(text, error.line);
   final start = _lineStart(text, error.line);
   final lineEnd = text.indexOf('\n', start);
   final end = lineEnd < 0 ? text.length : lineEnd;
-  final line = text.substring(start, end);
-  final column = error.column;
-  if (column == null) {
-    final trimmed = line.trimLeft();
-    final from = start + line.length - trimmed.length;
-    return TextRange(start: from, end: from + trimmed.trimRight().length);
-  }
   var at = (start + column - 1).clamp(start, end);
   if ((at == end || !_word(text[at])) && at > start && _word(text[at - 1])) {
     at--;
@@ -649,6 +667,10 @@ class _CodeEditorState extends State<CodeEditor> {
       listenable: Listenable.merge([_text, ?widget.values]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
+          _text.changed = switch (_review?.line) {
+            final line? => lineRange(_text.text, line),
+            null => null,
+          };
           final width = measureText(
             _text.text,
             mono,
