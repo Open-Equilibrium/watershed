@@ -688,6 +688,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeChecksState dco_decode_bridge_checks_state(dynamic raw);
 
   @protected
+  BridgeCodeReview dco_decode_bridge_code_review(dynamic raw);
+
+  @protected
   BridgeColumn dco_decode_bridge_column(dynamic raw);
 
   @protected
@@ -1588,6 +1591,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeChartPoint> dco_decode_list_bridge_chart_point(dynamic raw);
+
+  @protected
+  List<BridgeCodeReview> dco_decode_list_bridge_code_review(dynamic raw);
 
   @protected
   List<BridgeColumn> dco_decode_list_bridge_column(dynamic raw);
@@ -3058,6 +3064,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeCodeReview sse_decode_bridge_code_review(SseDeserializer deserializer);
+
+  @protected
   BridgeColumn sse_decode_bridge_column(SseDeserializer deserializer);
 
   @protected
@@ -4220,6 +4229,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeChartPoint> sse_decode_list_bridge_chart_point(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeCodeReview> sse_decode_list_bridge_code_review(
     SseDeserializer deserializer,
   );
 
@@ -6171,6 +6185,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_code_review(
+    BridgeCodeReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_column(BridgeColumn self, SseSerializer serializer);
 
   @protected
@@ -7736,6 +7756,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_chart_point(
     List<BridgeChartPoint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_code_review(
+    List<BridgeCodeReview> self,
     SseSerializer serializer,
   );
 
