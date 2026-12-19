@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS log (
 INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
+const VERSION: i64 = 1;
+
 const TABLES: [&str; 3] = ["revision", "proposal", "log"];
 
 pub(crate) struct Store {
@@ -51,7 +53,14 @@ impl Store {
         ))
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;
-        values::migrate(&tx)?;
+        let version: i64 = tx
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(failed)?;
+        if version < VERSION {
+            values::migrate(&tx)?;
+            tx.pragma_update(None, "user_version", VERSION)
+                .map_err(failed)?;
+        }
         tx.execute_batch(&triggers).map_err(failed)?;
         tx.commit().map_err(failed)?;
         Ok(Self {
