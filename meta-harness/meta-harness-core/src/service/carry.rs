@@ -240,7 +240,7 @@ async fn deliver(
 ) -> Result<(), Failure> {
     let Some(mut carried) = agents::carry(shared, thread)
         .await
-        .map_err(Failure::Passing)?
+        .map_err(Failure::Lasting)?
     else {
         return Ok(());
     };

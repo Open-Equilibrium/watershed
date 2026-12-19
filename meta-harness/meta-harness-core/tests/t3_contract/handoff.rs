@@ -590,6 +590,32 @@ async fn an_agent_whose_carry_the_destination_refused_can_be_changed_and_removed
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_agent_whose_memory_is_too_large_to_carry_can_be_changed_again() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let memory = link.a.1.agents().await.unwrap()[0].memory.clone();
+    std::fs::File::create(memory.join("archive.md"))
+        .unwrap()
+        .set_len(100 * 1024 * 1024 + 1)
+        .unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    wait(&thread, |s| departed(s).is_some()).await;
+
+    settle(
+        &link.a.1,
+        "the agent is changeable again",
+        |host| async move {
+            host.agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+                .await
+                .ok()
+        },
+    )
+    .await;
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrives() {
     let dir = tempdir::Dir::new();
     let (link, thread) = departing_bot(dir.path()).await;
