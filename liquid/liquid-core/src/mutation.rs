@@ -734,12 +734,68 @@ pub enum Mutation {
     RevokeAgentGrant {
         thread: String,
     },
+    CreateCapabilities {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<AreaId>,
+    },
+    NewInstruction {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
+    },
+    NewSkill {
+        name: String,
+        description: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
+    },
+    AddSkillFile {
+        skill: PageId,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<PageId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<BlockId>,
+    },
+    NewMcpServer {
+        name: String,
+        connects: crate::McpConnects,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<BlockId>,
+    },
+    RenameCapability {
+        item: crate::CapabilityRef,
+        name: String,
+    },
+    DeleteCapability {
+        item: crate::CapabilityRef,
+    },
+    SetCodeText {
+        code: BlockId,
+        text: String,
+    },
+    SetSkillDescription {
+        skill: PageId,
+        description: String,
+    },
+    TakeOver {
+        host: String,
+        instructions: BTreeMap<String, Option<String>>,
+        skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
+        mcp_servers: BTreeMap<String, Option<String>>,
+    },
 }
 
 fn unread(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
     files
         .into_keys()
         .map(|path| (path, String::new()))
+        .collect()
+}
+
+fn unread_items(items: BTreeMap<String, Option<String>>) -> BTreeMap<String, Option<String>> {
+    items
+        .into_iter()
+        .map(|(name, text)| (name, text.map(|_| String::new())))
         .collect()
 }
 
@@ -847,6 +903,24 @@ impl Mutation {
                 path,
                 text: String::new(),
             },
+            Self::SetCodeText { code, .. } => Self::SetCodeText {
+                code,
+                text: String::new(),
+            },
+            Self::TakeOver {
+                host,
+                instructions,
+                skills,
+                mcp_servers,
+            } => Self::TakeOver {
+                host,
+                instructions: unread_items(instructions),
+                skills: skills
+                    .into_iter()
+                    .map(|(name, files)| (name, files.map(unread)))
+                    .collect(),
+                mcp_servers: unread_items(mcp_servers),
+            },
             other => other,
         }
     }
@@ -875,6 +949,7 @@ pub enum Created {
     Role(crate::RoleId),
     Source(crate::SourceId),
     Proposal(crate::ProposalId),
+    Code(BlockId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -893,6 +968,7 @@ pub enum Changed {
     Roles,
     Proposals,
     Reviews,
+    Capabilities,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

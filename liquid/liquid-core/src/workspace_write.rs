@@ -634,6 +634,34 @@ impl<S: Store> Workspace<S> {
                 self.end_unlive_checks();
                 Ok(written)
             }
+            Mutation::CreateCapabilities { id } => self.write_create_capabilities(id.as_ref()),
+            Mutation::NewInstruction { id } => self.write_new_instruction(None, id.as_ref()),
+            Mutation::NewSkill {
+                name,
+                description,
+                id,
+            } => self.write_new_skill(name, description, id.as_ref(), true),
+            Mutation::AddSkillFile {
+                skill,
+                path,
+                page,
+                code,
+            } => self.write_add_skill_file(skill, path, page.as_ref(), code.as_ref()),
+            Mutation::NewMcpServer { name, connects, id } => {
+                self.write_new_mcp_seed(name, *connects, id.as_ref())
+            }
+            Mutation::RenameCapability { item, name } => self.write_rename_capability(item, name),
+            Mutation::DeleteCapability { item } => self.write_delete_capability(item),
+            Mutation::SetCodeText { code, text } => self.write_code_text(code, text),
+            Mutation::SetSkillDescription { skill, description } => {
+                self.write_skill_description(skill, description)
+            }
+            Mutation::TakeOver {
+                instructions,
+                skills,
+                mcp_servers,
+                ..
+            } => self.write_take_over(instructions, skills, mcp_servers),
         }
     }
 

@@ -15,6 +15,15 @@ use crate::{
 
 impl<S: Store> Workspace<S> {
     pub fn areas(&mut self) -> Result<Vec<Area>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let fixed = crate::capability::fixed_areas(doc);
+        Ok(model::areas(doc)
+            .into_iter()
+            .filter(|area| !fixed.contains(&area.id))
+            .collect())
+    }
+
+    pub(crate) fn all_areas(&mut self) -> Result<Vec<Area>, Error> {
         Ok(model::areas(self.doc(&Document::Workspace)?))
     }
 
