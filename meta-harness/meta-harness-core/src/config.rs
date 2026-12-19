@@ -201,12 +201,12 @@ pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
         && name.trim() == name
         && name
             .chars()
-            .all(|c| !c.is_control() && c != '/' && c != '\\');
+            .all(|c| !crate::visible::hides_in_name(c) && c != '/' && c != '\\');
     if fine {
         Ok(())
     } else {
         Err(format!(
-            "The instruction name {name:?} must be 1 to {MAX_NAME} bytes without control characters, / or \\, or leading or trailing spaces."
+            "The instruction name {name:?} must be 1 to {MAX_NAME} bytes without control or format characters, / or \\, or leading or trailing spaces."
         ))
     }
 }
