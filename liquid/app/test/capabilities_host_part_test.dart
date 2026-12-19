@@ -40,7 +40,7 @@ void main() {
   Future<CapabilitiesSync> show(
     WidgetTester tester, {
     List<SavedAgentHost> saved = const [],
-    String item = 'id-Code-review',
+    String item = 'id-Code review',
   }) async {
     final made = sync = CapabilitiesSync(
       hosts: agentHosts(links, hosts: saved),
@@ -145,7 +145,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expectOne(find.text('Laptop could not write Code-review'));
+    expectOne(find.text('Laptop could not write Code review'));
     expectOne(find.text('Nothing changed there. This Mac has it.'));
     expectOne(find.text('permission denied (os error 13)'));
     expect(
@@ -157,7 +157,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expectNone(find.text('Laptop could not write Code-review'));
+    expectNone(find.text('Laptop could not write Code review'));
     expect(
       FocusManager.instance.primaryFocus?.context
           ?.findAncestorWidgetOfExactType<ChromeButton>()
@@ -174,7 +174,7 @@ void main() {
     await tap(tester, find.widgetWithText(PrimaryButton, 'Retry'));
     await tester.pumpAndSettle();
     expectNone(find.text('Failed on Laptop'));
-    expectOne(find.bySemanticsLabel('Code-review: on all agent hosts'));
+    expectOne(find.bySemanticsLabel('Code review: on all agent hosts'));
     expect(s.foot, isEmpty);
     semantics.dispose();
   });

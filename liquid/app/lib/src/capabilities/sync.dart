@@ -31,7 +31,7 @@ AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
     for (final entry in tree.instructions)
       AreaItem(entry.id, (
         kind: BridgeConfigKind.instruction,
-        name: entry.name.replaceAll(' ', '-'),
+        name: entry.name,
       ), entry.name),
     for (final skill in tree.skills)
       AreaItem(

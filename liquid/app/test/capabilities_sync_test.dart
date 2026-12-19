@@ -292,7 +292,7 @@ void main() {
   });
 
   test('Area items carry the names the hosts use: an instruction’s title '
-      'with hyphens, a server without .json, a skill file under its skill', () {
+      'as written, a server without .json, a skill file under its skill', () {
     BridgeCapabilityEntry entry(
       String id,
       BridgeCapabilityKind kind,

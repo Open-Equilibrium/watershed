@@ -21,7 +21,7 @@ CapabilityBlock server(String name) =>
 CapabilityBlock skill(String name) =>
     (kind: BridgeConfigKind.skill, name: name);
 
-final codeReview = instruction('Code-review');
+final codeReview = instruction('Code review');
 final github = server('github');
 final deploy = server('deploy');
 
