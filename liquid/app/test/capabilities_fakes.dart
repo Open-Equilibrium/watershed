@@ -149,6 +149,20 @@ class FakeHostLinks implements AgentHostLinks {
     BridgeCapabilities desired,
   ) async => hosts[address]!.plan(versionsOf(desired), {}, write: false);
 
+  BridgeCheck Function(String text) answer = (_) =>
+      const BridgeCheck(checked: true, diagnostics: []);
+
+  @override
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) async {
+    if (!up.contains(address)) throw StateError('not connected');
+    return answer(text);
+  }
+
   @override
   Future<void> connect(String? address) async {}
 

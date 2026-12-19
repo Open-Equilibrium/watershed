@@ -206,6 +206,15 @@ class RustAgentHostLinks implements AgentHostLinks {
   ) async => _connected(address).capabilitiesCompare(workspace, desired);
 
   @override
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) async =>
+      _connected(address).capabilitiesCheck(file, text, mcpServer: mcpServer);
+
+  @override
   void disconnect(String address) {
     _attempts.remove(address);
     _retries.remove(address)?.cancel();

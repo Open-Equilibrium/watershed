@@ -137,6 +137,14 @@ class FakeLinks implements AgentHostLinks {
   ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) => throw UnimplementedError();
+
+  @override
   Future<void> connect(String? address) async {}
 
   @override
