@@ -4,14 +4,21 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../workspace/section/section_links.dart';
 
-final _pageLinks = RegExp(r'\[([^\]\n]+)\]\((liquid://page/[^\s)]+)\)');
+final _links = RegExp(r'\[([^\]\n]+)\]\((liquid://(?:page|code)/[^\s)]+)\)');
 
 class SentText extends StatefulWidget {
-  const SentText(this.text, {super.key, this.style, this.openPage});
+  const SentText(
+    this.text, {
+    super.key,
+    this.style,
+    this.openPage,
+    this.openCode,
+  });
 
   final String text;
   final TextStyle? style;
   final void Function(String page)? openPage;
+  final void Function(String code)? openCode;
 
   @override
   State<SentText> createState() => _SentTextState();
@@ -36,16 +43,27 @@ class _SentTextState extends State<SentText> {
   @override
   Widget build(BuildContext context) {
     _drop();
-    final open = widget.openPage;
-    if (open == null) return Text(widget.text, style: widget.style);
+    final openPage = widget.openPage;
+    final openCode = widget.openCode;
+    if (openPage == null && openCode == null) {
+      return Text(widget.text, style: widget.style);
+    }
     final text = widget.text;
     final spans = <InlineSpan>[];
     var at = 0;
-    for (final match in _pageLinks.allMatches(text)) {
-      final page = liquidReference(match[2]!)?.page;
-      if (page == null) continue;
+    for (final match in _links.allMatches(text)) {
+      final url = match[2]!;
+      final VoidCallback? open = switch ((
+        liquidReference(url)?.page,
+        codeReference(url),
+      )) {
+        (final page?, _) when openPage != null => () => openPage(page),
+        (_, final code?) when openCode != null => () => openCode(code),
+        _ => null,
+      };
+      if (open == null) continue;
       spans.add(TextSpan(text: text.substring(at, match.start)));
-      final tap = TapGestureRecognizer()..onTap = () => open(page);
+      final tap = TapGestureRecognizer()..onTap = open;
       _taps.add(tap);
       spans.add(
         TextSpan(

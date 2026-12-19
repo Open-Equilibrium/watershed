@@ -887,6 +887,17 @@ class _AgentShellState extends State<AgentShell> {
 
   final _commandCenter = ValueNotifier(false);
 
+  void _openCapability(String id) {
+    final caps = widget.capabilities;
+    if (caps == null) return;
+    if (caps.find(id) == null) {
+      widget.workspace?.report('This file is no longer in the Capabilities.');
+      return;
+    }
+    caps.select(id);
+    _pickSection(RailItem.capabilities);
+  }
+
   List<CommandOpen> _capabilityOpens() {
     final caps = widget.capabilities;
     final tree = caps?.tree.value;
@@ -897,10 +908,7 @@ class _AgentShellState extends State<AgentShell> {
       label: label,
       detail: detail,
       always: false,
-      run: () async {
-        caps.select(id);
-        _pickSection(RailItem.capabilities);
-      },
+      run: () async => _openCapability(id),
     );
     return [
       (
@@ -1610,6 +1618,9 @@ class _AgentShellState extends State<AgentShell> {
                         finding: _finding,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                         chatSettings: _chatSettings,
+                        openCode: widget.capabilities == null
+                            ? null
+                            : _openCapability,
                       ),
                     );
                   },
