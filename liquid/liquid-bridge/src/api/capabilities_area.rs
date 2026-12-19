@@ -3,11 +3,8 @@ use std::collections::BTreeMap;
 use liquid_core::{
     BlockId, CapabilityEdit, CapabilityRef, CapabilitySet, Error, McpConnects, Mutation, PageId,
 };
-use meta_harness_core::Change;
 
-use super::capabilities::{
-    BridgeBlockReport, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
-};
+use super::capabilities::{BridgeBlockReport, BridgeCapabilities, BridgeSkill, texts};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
@@ -70,28 +67,9 @@ fn edit(edited: Option<CapabilityEdit>) -> Option<BridgeCapabilityEdit> {
 }
 
 fn liquid_skills() -> Result<Vec<BridgeSkill>, String> {
-    let mut found: Vec<BridgeSkill> = skills(&liq_path()?)
-        .into_iter()
-        .filter_map(|change| match change {
-            Change::Skill {
-                name,
-                files: Some(files),
-            } => Some(BridgeSkill {
-                name,
-                files: texts(files),
-            }),
-            _ => None,
-        })
-        .collect();
+    let mut found = skills(&liq_path()?);
     found.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(found)
-}
-
-fn texts(files: BTreeMap<String, String>) -> Vec<BridgeCapabilityText> {
-    files
-        .into_iter()
-        .map(|(name, text)| BridgeCapabilityText { name, text })
-        .collect()
 }
 
 fn not_ours(name: &str) -> Result<(), String> {

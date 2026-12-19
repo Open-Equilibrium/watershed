@@ -4,6 +4,8 @@ use crate::Error;
 
 const VALUES_STAY: &str = "A value under env or headers stays on each agent host: write null here and set it there with meta config mcp set-env or set-header.";
 
+const NOT_AN_OBJECT: &str = "An MCP server is a JSON object.";
+
 const GUARDED: [&str; 2] = ["env", "headers"];
 
 enum Token {
@@ -65,6 +67,25 @@ struct Frame {
 }
 
 pub(crate) fn refuse_values(text: &str) -> Result<(), Error> {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(server)) => {
+            let kept = GUARDED.iter().all(|key| match server.get(*key) {
+                None | Some(Value::Null) => true,
+                Some(Value::Object(values)) => values.values().all(Value::is_null),
+                Some(_) => false,
+            });
+            if kept {
+                Ok(())
+            } else {
+                Err(Error::Refused(VALUES_STAY.into()))
+            }
+        }
+        Ok(_) => Err(Error::Refused(NOT_AN_OBJECT.into())),
+        Err(_) => refuse_typed_values(text),
+    }
+}
+
+fn refuse_typed_values(text: &str) -> Result<(), Error> {
     let found = tokens(text);
     let last = found.len().saturating_sub(1);
     let mut stack: Vec<Frame> = Vec::new();
@@ -140,7 +161,7 @@ pub(crate) fn without_values(text: &str) -> Result<String, Error> {
     let mut value: Value = serde_json::from_str(text)
         .map_err(|_| Error::Refused("The MCP server's text is not valid JSON.".into()))?;
     let Value::Object(server) = &mut value else {
-        return Err(Error::Refused("An MCP server is a JSON object.".into()));
+        return Err(Error::Refused(NOT_AN_OBJECT.into()));
     };
     for key in GUARDED {
         match server.get_mut(key) {

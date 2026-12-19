@@ -101,6 +101,7 @@ async fn an_mcp_server_file_is_checked_for_its_shape_and_for_values() {
             "{\"command\": \"x\", \"env\": {\"BAD KEY\": null}}",
             "variable",
         ),
+        ("[\"x\", [], {\"GITHUB_TOKEN\": null}]", "object"),
     ] {
         let SyntaxCheck::Checked(found) = checker().check("x.json", text, true).await else {
             panic!("not checked");

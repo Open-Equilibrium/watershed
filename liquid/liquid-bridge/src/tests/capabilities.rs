@@ -104,13 +104,36 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         "github",
         "{\"command\": \"gh-mcp\", \"env\": {\"GITHUB_TOKEN\": \"ghp-123\"}}",
     )];
-    let error = host
-        .capabilities_apply(north(), leaked, Vec::new())
-        .unwrap_err();
-    assert!(
-        error.contains("github") && !error.contains("ghp-123"),
-        "{error}"
-    );
+    let servers = run(host.host.config()).unwrap().blocks.mcp_servers;
+    for report in [
+        host.capabilities_compare("ws-north".to_owned(), leaked.clone())
+            .unwrap(),
+        host.capabilities_apply(north(), leaked, Vec::new())
+            .unwrap(),
+    ] {
+        let github = report
+            .blocks
+            .iter()
+            .find(|block| block.name == "github")
+            .unwrap();
+        assert_eq!(github.state, BridgeBlockState::Failed);
+        let error = github.error.as_deref().unwrap();
+        assert!(
+            error.contains("set-env") && !error.contains("ghp-123"),
+            "{error}"
+        );
+        assert!(
+            report
+                .blocks
+                .iter()
+                .filter(|block| block.name != "github")
+                .all(|block| block.state != BridgeBlockState::Failed),
+            "{report:?}"
+        );
+    }
+    let blocks = run(host.host.config()).unwrap().blocks;
+    assert_eq!(blocks.mcp_servers, servers);
+    assert_eq!(blocks.instructions["rules"], "x");
 
     let other = BridgeFollows {
         workspace: "ws-home".to_owned(),

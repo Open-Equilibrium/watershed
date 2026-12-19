@@ -1,6 +1,4 @@
-use std::collections::BTreeMap;
-
-use meta_harness_core::Change;
+use super::capabilities::{BridgeCapabilityText, BridgeSkill};
 
 const LIQ: &str = "{{LIQ}}";
 const TEMPLATES: [&str; 3] = [
@@ -23,17 +21,17 @@ fn front_matter<'a>(text: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
 }
 
-pub(crate) fn skills(liq: &str) -> Vec<Change> {
+pub(crate) fn skills(liq: &str) -> Vec<BridgeSkill> {
     TEMPLATES
         .iter()
-        .map(|template| Change::Skill {
+        .map(|template| BridgeSkill {
             name: front_matter(template, "name")
                 .unwrap_or_default()
                 .to_owned(),
-            files: Some(BTreeMap::from([(
-                "SKILL.md".to_owned(),
-                template.replace(LIQ, liq),
-            )])),
+            files: vec![BridgeCapabilityText {
+                name: "SKILL.md".to_owned(),
+                text: template.replace(LIQ, liq),
+            }],
         })
         .collect()
 }

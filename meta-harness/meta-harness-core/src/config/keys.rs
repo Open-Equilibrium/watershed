@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::de::{self, MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
 use super::McpServer;
 
@@ -25,10 +26,30 @@ pub(crate) struct McpFile {
     headers: Option<Keys>,
 }
 
-impl TryFrom<McpFile> for McpServer {
+pub(crate) struct McpObject(McpFile);
+
+impl<'de> Deserialize<'de> for McpObject {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor;
+        impl<'de> Visitor<'de> for ObjectVisitor {
+            type Value = McpFile;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<McpFile, A::Error> {
+                McpFile::deserialize(MapAccessDeserializer::new(map))
+            }
+        }
+        deserializer.deserialize_map(ObjectVisitor).map(Self)
+    }
+}
+
+impl TryFrom<McpObject> for McpServer {
     type Error = &'static str;
 
-    fn try_from(file: McpFile) -> Result<Self, Self::Error> {
+    fn try_from(McpObject(file): McpObject) -> Result<Self, Self::Error> {
         match file {
             McpFile {
                 command: Some(command),
@@ -89,124 +110,12 @@ impl Serialize for Keys {
 
 impl<'de> Deserialize<'de> for Keys {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct KeysVisitor;
-        impl<'de> Visitor<'de> for KeysVisitor {
-            type Value = Keys;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("an object of names, each set to null")
+        match Value::deserialize(deserializer)? {
+            Value::Object(values) if values.values().all(Value::is_null) => {
+                Ok(Self(values.into_iter().map(|(key, _)| key).collect()))
             }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Keys, A::Error> {
-                let mut keys = BTreeSet::new();
-                while let Some((key, Placeholder)) = map.next_entry::<String, Placeholder>()? {
-                    keys.insert(key);
-                }
-                Ok(Keys(keys))
-            }
-
-            fn visit_str<E: de::Error>(self, _: &str) -> Result<Keys, E> {
-                Err(E::custom(KEYS_ONLY))
-            }
-
-            fn visit_bytes<E: de::Error>(self, _: &[u8]) -> Result<Keys, E> {
-                Err(E::custom(KEYS_ONLY))
-            }
-
-            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Keys, E> {
-                Err(E::custom(KEYS_ONLY))
-            }
-
-            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Keys, E> {
-                Err(E::custom(KEYS_ONLY))
-            }
-
-            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Keys, E> {
-                Err(E::custom(KEYS_ONLY))
-            }
+            Value::Object(_) => Err(de::Error::custom(VALUE_STAYS)),
+            _ => Err(de::Error::custom(KEYS_ONLY)),
         }
-        deserializer.deserialize_any(KeysVisitor)
-    }
-}
-
-struct Placeholder;
-
-impl<'de> Deserialize<'de> for Placeholder {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_any(PlaceholderVisitor)
-    }
-}
-
-struct PlaceholderVisitor;
-
-fn refused<E: de::Error>() -> Result<Placeholder, E> {
-    Err(E::custom(VALUE_STAYS))
-}
-
-impl<'de> Visitor<'de> for PlaceholderVisitor {
-    type Value = Placeholder;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("null")
-    }
-
-    fn visit_unit<E: de::Error>(self) -> Result<Placeholder, E> {
-        Ok(Placeholder)
-    }
-
-    fn visit_none<E: de::Error>(self) -> Result<Placeholder, E> {
-        Ok(Placeholder)
-    }
-
-    fn visit_bool<E: de::Error>(self, _: bool) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_i64<E: de::Error>(self, _: i64) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_i128<E: de::Error>(self, _: i128) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_u64<E: de::Error>(self, _: u64) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_u128<E: de::Error>(self, _: u128) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_f64<E: de::Error>(self, _: f64) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_char<E: de::Error>(self, _: char) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_str<E: de::Error>(self, _: &str) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_bytes<E: de::Error>(self, _: &[u8]) -> Result<Placeholder, E> {
-        refused()
-    }
-
-    fn visit_some<D: Deserializer<'de>>(self, _: D) -> Result<Placeholder, D::Error> {
-        refused()
-    }
-
-    fn visit_newtype_struct<D: Deserializer<'de>>(self, _: D) -> Result<Placeholder, D::Error> {
-        refused()
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, _: A) -> Result<Placeholder, A::Error> {
-        refused()
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, _: A) -> Result<Placeholder, A::Error> {
-        refused()
     }
 }

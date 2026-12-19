@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::capability::{
-    self, CapabilityRef, Content, FRONT_MATTER, SKILL_FILE, check_description, check_host_name,
+    self, CapabilityRef, FRONT_MATTER, SKILL_FILE, check_description, check_host_name,
     check_instruction, check_path, check_text, is_page_path,
 };
 use crate::skill_file;
@@ -150,7 +150,7 @@ impl<S: Store> Workspace<S> {
         let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Capabilities);
         for (name, text) in instructions {
-            let content = self.content_now()?;
+            let content = self.content()?;
             let found = content.instruction_named(name).map(|page| page.id.clone());
             match (found, text) {
                 (Some(page), Some(text)) => {
@@ -168,7 +168,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (name, files) in skills {
-            let content = self.content_now()?;
+            let content = self.content()?;
             let found = content.skill_named(name).map(|page| page.id.clone());
             match (found, files) {
                 (found, Some(files)) => {
@@ -198,7 +198,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (name, text) in mcp {
-            let content = self.content_now()?;
+            let content = self.content()?;
             let found = content.mcp_named(name).map(|code| code.id.clone());
             match (found, text) {
                 (Some(code), Some(text)) => {
@@ -219,10 +219,6 @@ impl<S: Store> Workspace<S> {
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
-    }
-
-    fn content_now(&mut self) -> Result<Content, Error> {
-        self.capability_content()?.ok_or(Error::NotFound)
     }
 
     fn keep_new(&mut self, mut made: Written, written: &mut Written) -> Option<Created> {
@@ -248,7 +244,7 @@ impl<S: Store> Workspace<S> {
         files: &BTreeMap<String, String>,
         written: &mut Written,
     ) -> Result<(), Error> {
-        let content = self.content_now()?;
+        let content = self.content()?;
         let held: Vec<(CapabilityRef, String)> = content
             .files(skill)
             .into_iter()

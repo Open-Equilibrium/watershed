@@ -194,6 +194,7 @@ fn a_value_inside_a_change_is_refused_without_repeating_it() {
 fn opening_a_store_moves_stored_values_to_the_host_and_strips_them_from_its_history() {
     let fixture = Fixture::new();
     let raw = fixture.raw();
+    raw.pragma_update(None, "user_version", 0).unwrap();
     let old = |token: &str| {
         format!(
             r#"{{"mcp_servers":{{"docs":{{"command":{{"command":"d","args":["-v"],"env":{{"TOKEN":"{token}"}}}}}},"wiki":{{"url":{{"url":"https://wiki"}}}}}}}}"#
@@ -267,4 +268,19 @@ fn opening_a_store_moves_stored_values_to_the_host_and_strips_them_from_its_hist
         .unwrap();
     assert_eq!(rendered.into_inner().as_deref(), Some("pending-value"));
     drop(fixture.reopen());
+}
+
+#[test]
+fn a_store_moves_stored_values_only_when_it_is_first_opened() {
+    let fixture = Fixture::new();
+    fixture
+        .raw()
+        .execute(
+            "INSERT INTO revision (number, blocks) VALUES (1, ?1)",
+            [r#"{"mcp_servers":{"docs":{"command":{"command":"d","env":{"TOKEN":"late-value"}}}}}"#],
+        )
+        .unwrap();
+
+    drop(fixture.reopen());
+    assert!(dump(&fixture.raw()).contains("late-value"));
 }
