@@ -131,7 +131,7 @@ class _PageEditedState extends State<PageEdited> {
     return Text.rich(
       key: const Key('page edited'),
       TextSpan(
-        text: 'Edited ${_when(last.at.toInt())} by ',
+        text: 'Edited ${editedWhen(last.at.toInt())} by ',
         children: [
           TextSpan(
             text: name,
@@ -150,7 +150,7 @@ class _PageEditedState extends State<PageEdited> {
   }
 }
 
-String _when(int at) {
+String editedWhen(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
   final day = dayOf(time, DateTime.now());
   final clock = DateFormat.Hm('en_US').format(time);

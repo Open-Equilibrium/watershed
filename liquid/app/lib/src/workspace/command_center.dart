@@ -309,7 +309,8 @@ class _CommandCenterState extends State<CommandCenter> {
         label: 'History',
         detail: null,
         keys: null,
-        run: () async => _state.history.value = (block: null, name: ''),
+        run: () async =>
+            _state.history.value = (block: null, name: '', page: null),
       ),
       _Item(
         group: 'Workspace',

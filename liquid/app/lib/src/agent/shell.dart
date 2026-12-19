@@ -1064,7 +1064,11 @@ class _AgentShellState extends State<AgentShell> {
     onAutomations: widget.workspace == null ? null : _showAutomations,
     onHistory: widget.workspace == null
         ? null
-        : () => widget.workspace!.history.value = (block: null, name: ''),
+        : () => widget.workspace!.history.value = (
+            block: null,
+            name: '',
+            page: null,
+          ),
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
