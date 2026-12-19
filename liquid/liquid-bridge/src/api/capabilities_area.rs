@@ -47,6 +47,13 @@ pub struct BridgeSkillEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCodeReview {
+    pub code: String,
+    pub action: String,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeCapabilityTree {
     pub area: String,
     pub instructions: Vec<BridgeCapabilityEntry>,
@@ -273,6 +280,18 @@ impl LiquidWorkspace {
             Err(error) if error == message(Error::NoChange) => Ok(()),
             Err(error) => Err(error),
         }
+    }
+
+    pub fn capabilities_code_reviews(&self) -> Result<Vec<BridgeCodeReview>, String> {
+        let found = self.state()?.workspace.code_reviews().map_err(message)?;
+        Ok(found
+            .into_iter()
+            .map(|review| BridgeCodeReview {
+                code: review.code.to_string(),
+                action: review.action.to_string(),
+                line: review.line,
+            })
+            .collect())
     }
 
     pub fn capabilities_set_description(

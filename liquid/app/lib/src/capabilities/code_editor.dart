@@ -10,19 +10,36 @@ import '../controls.dart';
 import '../highlight.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/replica.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
 import '../workspace/formula_text.dart' show chipMark;
+import '../workspace/workspace_state.dart';
 import 'check.dart';
+import 'tide_fix.dart';
 import 'value_chips.dart';
 
 abstract interface class CodeDocuments {
   Future<String> codeText(String code);
 
   Future<void> setCodeText(String code, String text);
+}
+
+class WorkspaceCodeDocuments implements CodeDocuments {
+  const WorkspaceCodeDocuments(this.workspace);
+
+  final LiquidWorkspace workspace;
+
+  @override
+  Future<String> codeText(String code) =>
+      workspace.capabilitiesCodeText(code: code);
+
+  @override
+  Future<void> setCodeText(String code, String text) =>
+      workspace.capabilitiesSetCodeText(code: code, text: text);
 }
 
 const checkPause = Duration(milliseconds: 500);
@@ -169,6 +186,8 @@ class CodeEditor extends StatefulWidget {
     this.mcpServer = false,
     this.values,
     this.statusNotice,
+    this.workspace,
+    this.askTide,
   });
 
   final CodeDocuments documents;
@@ -178,6 +197,8 @@ class CodeEditor extends StatefulWidget {
   final bool mcpServer;
   final ValueListenable<List<HostValueKeys>>? values;
   final void Function(String text)? statusNotice;
+  final WorkspaceState? workspace;
+  final AskTide? askTide;
 
   @override
   State<CodeEditor> createState() => _CodeEditorState();
@@ -195,6 +216,13 @@ class _CodeEditorState extends State<CodeEditor> {
   final _chipKeys = <GlobalKey<ValueChipState>>[];
   final _popups = <OverlayPortalController>[];
   final _markers = <FocusNode>[];
+  final _fix = FocusNode(debugLabel: 'Fix with Tide');
+  final _keep = FocusNode(debugLabel: 'Keep Tide’s change');
+  late final _review = switch (widget.workspace) {
+    final state? => CodeReview(state, widget.code),
+    null => null,
+  };
+  String? _arrived;
 
   String? _stored;
   String _last = '';
@@ -214,6 +242,7 @@ class _CodeEditorState extends State<CodeEditor> {
     _focus.addListener(_left);
     widget.checks.addListener(_checked);
     widget.checks.opened.addListener(_openRequested);
+    _review?.addListener(_reviewed);
     unawaited(_load());
   }
 
@@ -225,8 +254,12 @@ class _CodeEditorState extends State<CodeEditor> {
     }
     widget.checks.removeListener(_checked);
     widget.checks.opened.removeListener(_openRequested);
+    _review?.removeListener(_reviewed);
+    _review?.dispose();
     _text.dispose();
     _focus.dispose();
+    _fix.dispose();
+    _keep.dispose();
     for (final marker in _markers) {
       marker.dispose();
     }
@@ -251,6 +284,70 @@ class _CodeEditorState extends State<CodeEditor> {
     setState(() => _stored = stored);
     _checked();
     unawaited(_check());
+  }
+
+  void _reviewed() {
+    final shown = _review?.shown?.action;
+    if (shown == _arrived) {
+      setState(() {});
+      return;
+    }
+    _arrived = shown;
+    unawaited(_reload(focusKeep: shown != null));
+  }
+
+  Future<void> _reload({required bool focusKeep}) async {
+    final String stored;
+    try {
+      stored = await widget.documents.codeText(widget.code);
+    } on Object catch (error) {
+      widget.statusNotice?.call('Could not open ${widget.fileName}. $error');
+      return;
+    }
+    if (!mounted) return;
+    if (stored != _stored) {
+      final shown = widget.mcpServer ? displayOf(stored) : stored;
+      _stored = stored;
+      _last = shown;
+      final at = _text.selection.baseOffset.clamp(0, shown.length);
+      _text.value = TextEditingValue(
+        text: shown,
+        selection: TextSelection.collapsed(offset: at),
+      );
+      _checked();
+      unawaited(_check());
+    }
+    setState(() {});
+    if (focusKeep) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _keep.requestFocus();
+      });
+    }
+  }
+
+  Future<void> _keepChange(String action) async {
+    final view = View.of(context);
+    final direction = Directionality.of(context);
+    await widget.workspace!.keep([action]);
+    if (!mounted) return;
+    _focus.requestFocus();
+    await _check();
+    if (widget.checks.errorsOf(widget.code).isNotEmpty) return;
+    await SemanticsService.sendAnnouncement(
+      view,
+      sentNotice(widget.fileName),
+      direction,
+    );
+  }
+
+  Future<void> _revertChange(String action) async {
+    await widget.workspace!.revertChanges([action]);
+    if (mounted) _focus.requestFocus();
+  }
+
+  Future<void> _fixWithTide(BridgeDiagnostic error) async {
+    _closePopup();
+    await widget.askTide!(fixRequest(widget.fileName, _stored ?? '', error));
   }
 
   void _typed() {
@@ -338,7 +435,14 @@ class _CodeEditorState extends State<CodeEditor> {
       _open = index;
       _popups[index].show();
     });
-    if (focusMarker) _markers[index].requestFocus();
+    if (!focusMarker) return;
+    if (widget.askTide == null) {
+      _markers[index].requestFocus();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fix.requestFocus();
+      });
+    }
   }
 
   void _closePopup({bool back = false}) {
@@ -470,7 +574,13 @@ class _CodeEditorState extends State<CodeEditor> {
           const SingleActivator(LogicalKeyboardKey.escape): () =>
               _closePopup(back: true),
         },
-        child: _ErrorPopup(error: error),
+        child: _ErrorPopup(
+          error: error,
+          fixFocus: _fix,
+          onFix: widget.askTide == null
+              ? null
+              : () => unawaited(_fixWithTide(error)),
+        ),
       ),
       child: Semantics(
         button: true,
@@ -572,12 +682,27 @@ class _CodeEditorState extends State<CodeEditor> {
         },
       ),
     );
+    final review = _review;
+    final changed = review?.line;
     return Stack(
+      clipBehavior: Clip.none,
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.only(start: _lane),
           child: field,
         ),
+        if (review != null && changed != null)
+          PositionedDirectional(
+            start: _lane,
+            top: changed * line + WsMetrics.space1,
+            child: CodeReviewBar(
+              key: const Key('code review'),
+              review: review,
+              keepFocus: _keep,
+              keep: _keepChange,
+              revert: _revertChange,
+            ),
+          ),
         for (final (index, error) in errors.indexed)
           PositionedDirectional(
             start: 0,
@@ -590,9 +715,11 @@ class _CodeEditorState extends State<CodeEditor> {
 }
 
 class _ErrorPopup extends StatelessWidget {
-  const _ErrorPopup({required this.error});
+  const _ErrorPopup({required this.error, required this.fixFocus, this.onFix});
 
   final BridgeDiagnostic error;
+  final FocusNode fixFocus;
+  final VoidCallback? onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -623,6 +750,19 @@ class _ErrorPopup extends StatelessWidget {
               error.message,
               style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
             ),
+            if (onFix case final fix?) ...[
+              SizedBox(
+                height: WsMetrics.space5,
+                child: VerticalDivider(width: 1, color: ws.border),
+              ),
+              GhostButton(
+                key: const Key('fix with tide'),
+                icon: LucideIcons.sparkles,
+                label: 'Fix with Tide',
+                focusNode: fixFocus,
+                onPressed: fix,
+              ),
+            ],
           ],
         ),
       ),

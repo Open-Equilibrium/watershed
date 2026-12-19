@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart' show focusRing;
 import '../rust/api/capabilities.dart';
+import '../rust/api/capabilities_area.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -26,9 +28,12 @@ const noHost = BridgeCheck(
 );
 
 class CodeChecks extends ChangeNotifier {
-  CodeChecks({required this.hosts});
+  CodeChecks({required this.hosts, this.unkept}) {
+    unkept?.addListener(notifyListeners);
+  }
 
   final List<CheckHost> Function() hosts;
+  final ValueListenable<List<BridgeCodeReview>>? unkept;
 
   final opened = ValueNotifier<(String, int)?>(null);
 
@@ -44,10 +49,17 @@ class CodeChecks extends ChangeNotifier {
   bool _pending(String item) =>
       (_revisions[item] ?? 0) != (_answered[item] ?? 0);
 
-  bool isHeldBack(String item) => _pending(item) || errorsOf(item).isNotEmpty;
+  bool _unkept(String item) =>
+      unkept?.value.any((review) => review.code == item) ?? false;
 
-  String? holdReason(String item) =>
-      errorsOf(item).isNotEmpty ? 'Not sent until the error is fixed' : null;
+  bool isHeldBack(String item) =>
+      _pending(item) || _unkept(item) || errorsOf(item).isNotEmpty;
+
+  String? holdReason(String item) => _unkept(item)
+      ? 'Not sent until kept'
+      : errorsOf(item).isNotEmpty
+      ? 'Not sent until the error is fixed'
+      : null;
 
   void edited(String item) {
     _revisions[item] = (_revisions[item] ?? 0) + 1;
@@ -84,6 +96,7 @@ class CodeChecks extends ChangeNotifier {
 
   @override
   void dispose() {
+    unkept?.removeListener(notifyListeners);
     opened.dispose();
     super.dispose();
   }

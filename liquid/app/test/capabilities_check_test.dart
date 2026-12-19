@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/capabilities_area.dart';
 
 import 'focus_kit.dart';
 
@@ -49,6 +50,24 @@ void main() {
     await checks.check('f1', 'a.py', 'x', mcpServer: false);
     expect(checks.of('f1')!.checked, isFalse);
     expect(checks.of('f1')!.reason, 'No agent host reachable');
+    expect(checks.isHeldBack('f1'), isFalse);
+    expect(checks.holdReason('f1'), isNull);
+  });
+
+  test('an unkept change holds its item back until it is kept', () async {
+    final unkept = ValueNotifier<List<BridgeCodeReview>>([
+      const BridgeCodeReview(code: 'f1', action: 'a1', line: 6),
+    ]);
+    final checks = CodeChecks(hosts: () => const [], unkept: unkept);
+    await checks.check('f1', 'a.py', 'x', mcpServer: false);
+    expect(checks.isHeldBack('f1'), isTrue);
+    expect(checks.holdReason('f1'), 'Not sent until kept');
+    expect(checks.isHeldBack('f2'), isFalse);
+
+    var told = 0;
+    checks.addListener(() => told++);
+    unkept.value = const [];
+    expect(told, 1);
     expect(checks.isHeldBack('f1'), isFalse);
     expect(checks.holdReason('f1'), isNull);
   });

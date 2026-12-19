@@ -75,6 +75,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? id,
   });
 
+  Future<List<BridgeCodeReview>> capabilitiesCodeReviews();
+
   Future<String> capabilitiesCodeText({required String code});
 
   Future<void> capabilitiesDelete({required String item});

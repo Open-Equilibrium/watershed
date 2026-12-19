@@ -622,7 +622,7 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
-        let Some(scope) = scope_of(mutation) else {
+        let Some(scope) = self.scope_of(mutation)? else {
             let gate = self.app_gate(permission, mutation)?;
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
@@ -649,6 +649,13 @@ impl<S: Store> Workspace<S> {
         } else {
             Gate::Propose
         })
+    }
+
+    pub(crate) fn scope_of(&mut self, mutation: &Mutation) -> Result<Option<Scope>, Error> {
+        if let Mutation::SetCodeText { .. } = mutation {
+            return Ok(self.capabilities_area()?.map(Scope::Area));
+        }
+        Ok(scope_of(mutation))
     }
 
     fn check_derived_reads(

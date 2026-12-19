@@ -313,7 +313,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         self.permit(approver)?;
         if !matches!(by, Permission::Owner) {
-            let scope = scope_of(mutation).ok_or(Error::NotAllowed)?;
+            let scope = self.scope_of(mutation)?.ok_or(Error::NotAllowed)?;
             if !self.permission_allows(by, &scope)?.approve {
                 return Err(Error::Denied {
                     capability: Capability::Approve,

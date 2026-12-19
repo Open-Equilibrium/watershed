@@ -10,7 +10,7 @@ import 'history.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `created`, `edit`, `id_of`, `item`, `liquid_skills`, `not_ours`, `nothing`, `texts`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityEdit {
   final BridgeActor actor;
@@ -99,6 +99,30 @@ class BridgeCapabilityTree {
           skills == other.skills &&
           mcpServers == other.mcpServers &&
           liquidSkills == other.liquidSkills;
+}
+
+class BridgeCodeReview {
+  final String code;
+  final String action;
+  final int line;
+
+  const BridgeCodeReview({
+    required this.code,
+    required this.action,
+    required this.line,
+  });
+
+  @override
+  int get hashCode => code.hashCode ^ action.hashCode ^ line.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCodeReview &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          action == other.action &&
+          line == other.line;
 }
 
 class BridgeSkillEntry {
