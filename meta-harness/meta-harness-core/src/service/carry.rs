@@ -12,11 +12,23 @@ use crate::hosts;
 use crate::remote;
 use crate::thread::Thread;
 
-pub(super) fn once_departed(shared: Arc<Shared>, thread: Thread, handoff: Handoff, started: bool) {
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Tries {
+    UntilArrived,
+    Once,
+}
+
+pub(super) fn once_departed(
+    shared: Arc<Shared>,
+    thread: Thread,
+    handoff: Handoff,
+    started: bool,
+    tries: Tries,
+) {
     let task = tokio::spawn({
         let shared = shared.clone();
         async move {
-            if let Err(error) = depart(&shared, &thread, &handoff, started).await {
+            if let Err(error) = depart(&shared, &thread, &handoff, started, tries).await {
                 eprintln!(
                     "meta: the agent of thread {} did not move with it: {error}",
                     thread.id()
@@ -74,10 +86,13 @@ async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Resu
         .handoff
         .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
-        if crate::agents::move_failed(&shared.store.db(), &agent.id)?.is_some() {
+        let tries = if crate::agents::move_failed(&shared.store.db(), &agent.id)?.is_some() {
             agents::retry_move(shared, &agent.id).await?;
-        }
-        once_departed(shared.clone(), thread, handoff, true);
+            Tries::Once
+        } else {
+            Tries::UntilArrived
+        };
+        once_departed(shared.clone(), thread, handoff, true, tries);
     }
     Ok(())
 }
@@ -147,9 +162,10 @@ async fn depart(
     thread: &Thread,
     handoff: &Handoff,
     started: bool,
+    tries: Tries,
 ) -> Result<(), String> {
     match settle(thread, handoff, started).await? {
-        Settled::Departed(departed_as) => carry(shared, thread, handoff, &departed_as).await,
+        Settled::Departed(departed_as) => carry(shared, thread, handoff, &departed_as, tries).await,
         Settled::Failed | Settled::Over => Ok(()),
     }
 }
@@ -200,11 +216,16 @@ async fn carry(
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
+    tries: Tries,
 ) -> Result<(), String> {
     let mut stopping = shared.stopping.clone();
     let mut wait = FIRST_RETRY;
     loop {
-        match deliver(shared, thread, handoff, departed_as).await {
+        let delivered = match deliver(shared, thread, handoff, departed_as).await {
+            Err(Failure::Passing(error)) if tries == Tries::Once => Err(Failure::Lasting(error)),
+            delivered => delivered,
+        };
+        match delivered {
             Ok(()) => break,
             Err(Failure::Lasting(error)) => {
                 return match agents::stay(shared, thread, handoff.handoff_id()).await {
