@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, Changed, Created, McpConnects, Mutation, RoleId,
-    Template,
+    Actor, AgentProfileId, Allows, AreaId, BlockId, Changed, Created, Grant, McpConnects, Mutation,
+    RoleId, RoleSetup, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -179,12 +179,10 @@ fn a_role_that_cannot_apply_to_the_capabilities_reads_but_cannot_set_code() {
     assert!(workspace.code_reviews().unwrap().is_empty());
 }
 
-#[test]
-fn a_code_set_cannot_put_a_value_under_an_mcp_server_env() {
-    let mut workspace = workspace();
-    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+fn mcp_server(workspace: &mut Workspace) -> BlockId {
+    created(workspace, Mutation::CreateCapabilities { id: None });
     let Created::Code(github) = created(
-        &mut workspace,
+        workspace,
         Mutation::NewMcpServer {
             name: "github".into(),
             connects: McpConnects::Command,
@@ -193,6 +191,13 @@ fn a_code_set_cannot_put_a_value_under_an_mcp_server_env() {
     ) else {
         panic!("a Code document")
     };
+    github
+}
+
+#[test]
+fn a_code_set_cannot_put_a_value_under_an_mcp_server_env() {
+    let mut workspace = workspace();
+    let github = mcp_server(&mut workspace);
     let tide = agent(&mut workspace, "tide", Template::CanEdit.id(), None);
 
     let failure = workspace
@@ -208,4 +213,53 @@ fn a_code_set_cannot_put_a_value_under_an_mcp_server_env() {
     assert_eq!(failure.code, "refused");
     assert!(!failure.error.contains("ghp_s3cret"));
     assert!(!workspace.code_text(&github).unwrap().contains("ghp_s3cret"));
+}
+
+#[test]
+fn a_proposed_code_set_cannot_keep_a_value_under_an_mcp_server_env() {
+    let mut workspace = workspace();
+    let github = mcp_server(&mut workspace);
+    let Created::Role(suggest) = created(
+        &mut workspace,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Suggest".into(),
+                grants: vec![Grant {
+                    target: Target::Workspace,
+                    allows: Allows {
+                        read: true,
+                        propose: true,
+                        apply: false,
+                        approve: false,
+                        manage: false,
+                    },
+                }],
+                sensitive: Sensitive::ALL.to_vec(),
+            },
+        },
+    ) else {
+        panic!("a Role")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role: suggest.clone(),
+        },
+    )
+    .unwrap();
+    let scribe = agent(&mut workspace, "scribe", suggest, None);
+
+    let failure = workspace
+        .cli(
+            scribe,
+            "code set",
+            set(
+                &github,
+                "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
+            ),
+        )
+        .unwrap_err();
+    assert_eq!(failure.code, "refused");
+    assert!(workspace.proposals().unwrap().is_empty());
 }

@@ -827,13 +827,18 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn write_code_text(&mut self, code: &BlockId, text: &str) -> Result<Written, Error> {
+    pub(crate) fn check_code_text(&mut self, code: &BlockId, text: &str) -> Result<(), Error> {
         let content = self.content()?;
         let entry = content.code(code).ok_or(Error::NotFound)?;
         check_text(text)?;
         if entry.parent.is_none() {
             mcp_value::refuse_values(text)?;
         }
+        Ok(())
+    }
+
+    pub(crate) fn write_code_text(&mut self, code: &BlockId, text: &str) -> Result<Written, Error> {
+        self.check_code_text(code, text)?;
         let doc = self.doc(&Document::Code(code.clone()))?;
         let body = model::child(doc, &ROOT, TEXT).ok_or(Error::NotFound)?;
         doc.update_text(&body, text)?;
