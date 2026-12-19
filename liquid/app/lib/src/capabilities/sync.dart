@@ -260,15 +260,37 @@ class CapabilitiesSync extends ChangeNotifier {
     };
   }
 
-  Map<CapabilityBlock, Object>? _forHost(_Host host) {
+  Future<Map<CapabilityBlock, Object>> _forHost(
+    String? address,
+    _Host host,
+  ) async {
     final held = _heldBlocks();
     if (held.isEmpty) return _desired;
-    final known = host.known;
-    if (known == null) return null;
+    final kept = host.known ?? await _keptOn(address, held);
     return {
       for (final MapEntry(:key, :value) in _desired.entries)
         if (!held.contains(key)) key: value,
-      for (final block in held) block: ?known[block],
+      for (final block in held) block: ?kept[block],
+    };
+  }
+
+  Future<Map<CapabilityBlock, Object>> _keptOn(
+    String? address,
+    Set<CapabilityBlock> held,
+  ) async {
+    final compared = await hosts.links.compare(
+      address,
+      _items!.area,
+      capabilitiesOf(_desired),
+    );
+    final current = versionsOf(await hosts.links.current(address));
+    final differs = {
+      for (final entry in compared.blocks)
+        if (entry.state == BridgeBlockState.differs) blockOf(entry),
+    };
+    return {
+      for (final block in held)
+        block: ?(differs.contains(block) ? _desired[block] : current[block]),
     };
   }
 
@@ -286,9 +308,7 @@ class CapabilitiesSync extends ChangeNotifier {
     try {
       do {
         host.again = false;
-        final send = _forHost(host);
-        if (send == null) break;
-        await _send(address, host, follows, send);
+        await _send(address, host, follows);
       } while (host.again && !_disposed);
     } finally {
       host.running = false;
@@ -298,12 +318,7 @@ class CapabilitiesSync extends ChangeNotifier {
     _publish();
   }
 
-  Future<void> _send(
-    String? address,
-    _Host host,
-    BridgeFollows follows,
-    Map<CapabilityBlock, Object> send,
-  ) async {
+  Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
     final overwrite = {
       ...host.overwrite,
       for (final skill in _items?.liquidSkills ?? const <BridgeSkill>[])
@@ -321,6 +336,7 @@ class CapabilitiesSync extends ChangeNotifier {
       });
     try {
       if (_followingFolder(address)) await hosts.follow(address, follows);
+      final send = await _forHost(address, host);
       final report = await hosts.links.apply(
         address,
         follows,

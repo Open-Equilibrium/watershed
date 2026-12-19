@@ -206,6 +206,10 @@ class RustAgentHostLinks implements AgentHostLinks {
   ) async => _connected(address).capabilitiesCompare(workspace, desired);
 
   @override
+  Future<BridgeCapabilities> current(String? address) async =>
+      _connected(address).capabilitiesCurrent();
+
+  @override
   Future<BridgeCheck> check(
     String? address,
     String file,
