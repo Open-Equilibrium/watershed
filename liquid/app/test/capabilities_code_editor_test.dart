@@ -198,16 +198,18 @@ void main() {
     'Laptop': ['GITHUB_TOKEN'],
   });
 
+  Future<void> showGithub(WidgetTester tester) => show(
+    tester,
+    text: github,
+    fileName: 'github.json',
+    mcpServer: true,
+    hosts: threeHosts,
+  );
+
   testWidgets('values show as chips that say which hosts have them', (
     tester,
   ) async {
-    await show(
-      tester,
-      text: github,
-      fileName: 'github.json',
-      mcpServer: true,
-      hosts: threeHosts,
-    );
+    await showGithub(tester);
     expect(controller(tester).text, isNot(contains('null')));
     expect(find.text('on host'), findsOneWidget);
     expect(find.text('on 2 of 3 hosts'), findsOneWidget);
@@ -225,13 +227,7 @@ void main() {
   testWidgets('⌫ on a chip selects its key, a second ⌫ removes the entry', (
     tester,
   ) async {
-    await show(
-      tester,
-      text: github,
-      fileName: 'github.json',
-      mcpServer: true,
-      hosts: threeHosts,
-    );
+    await showGithub(tester);
     await tester.tap(code);
     final shown = controller(tester).text;
     final after = shown.indexOf(chipMark) + 1;
@@ -255,13 +251,7 @@ void main() {
   });
 
   testWidgets('a new key and its colon get a "not set" chip', (tester) async {
-    await show(
-      tester,
-      text: github,
-      fileName: 'github.json',
-      mcpServer: true,
-      hosts: threeHosts,
-    );
+    await showGithub(tester);
     await tester.tap(code);
     final shown = controller(tester).text;
     final end = shown.lastIndexOf(chipMark) + 1;
@@ -283,13 +273,7 @@ void main() {
   testWidgets('a pasted value never reaches the Workspace or the editor', (
     tester,
   ) async {
-    await show(
-      tester,
-      text: github,
-      fileName: 'github.json',
-      mcpServer: true,
-      hosts: threeHosts,
-    );
+    await showGithub(tester);
     await tester.tap(code);
     final seen = <String>[];
     controller(tester).addListener(() => seen.add(controller(tester).text));
@@ -317,13 +301,7 @@ void main() {
     final writing = writeClipboard;
     writeClipboard = (text) async => copied.add(text);
     addTearDown(() => writeClipboard = writing);
-    await show(
-      tester,
-      text: github,
-      fileName: 'github.json',
-      mcpServer: true,
-      hosts: threeHosts,
-    );
+    await showGithub(tester);
     await tester.tap(find.text('not set'));
     await tester.pumpAndSettle();
     expect(

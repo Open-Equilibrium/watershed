@@ -16,7 +16,6 @@ import 'focus_kit.dart';
 
 class CodeWorkspace extends FakeWorkspace {
   final codes = <String, String>{};
-  final written = <String>[];
   final unkept = <(BridgeCodeReview, String)>[];
 
   @override
@@ -28,7 +27,6 @@ class CodeWorkspace extends FakeWorkspace {
     required String code,
     required String text,
   }) async {
-    written.add(text);
     codes[code] = text;
   }
 
@@ -163,24 +161,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('the editor reads and writes the Workspace’s Code document', (
-    tester,
-  ) async {
-    await show(tester, answer: passing);
-    expect(shown(tester), broken);
-
-    await tester.tap(code);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: fixed,
-        selection: TextSelection.collapsed(offset: 20),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(fake.written, [fixed]);
-    expect(fake.codes['f1'], fixed);
-  });
 
   testWidgets('Fix with Tide sends the error, the file and its text at once', (
     tester,

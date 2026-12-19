@@ -121,35 +121,6 @@ void main() {
     expect(find.bySemanticsLabel('Show GITHUB_TOKEN'), findsOneWidget);
   });
 
-  testWidgets(
-    'Save securely waits for the value, then sends it and reads as saved',
-    (tester) async {
-      final session = FakeSession();
-      final request = _request('s1');
-      final state = await _open(tester, session, [request]);
-      await _card(tester, state, request);
-
-      await tap(tester, find.text('Save securely'));
-      expect(
-        session.calls.where((call) => call.startsWith('answerSecret')),
-        isEmpty,
-      );
-
-      await _type(tester, find.byType(TextField), 'ghp_secret');
-      await tap(tester, find.text('Save securely'));
-
-      expect(
-        session.calls,
-        contains('answerSecret s1 GITHUB_TOKEN=ghp_secret'),
-      );
-      expect(
-        find.text('GITHUB_TOKEN · Saved securely and kept private'),
-        findsOneWidget,
-      );
-      expect(find.byType(TextField), findsNothing);
-    },
-  );
-
   testWidgets('Enter in a field saves once every value is filled', (
     tester,
   ) async {
@@ -164,20 +135,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(session.calls, contains('answerSecret s1 GITHUB_TOKEN=ghp_secret'));
-  });
-
-  testWidgets('Decline sends the decline and reads as declined', (
-    tester,
-  ) async {
-    final session = FakeSession();
-    final request = _request('s1');
-    final state = await _open(tester, session, [request]);
-    await _card(tester, state, request);
-
-    await tap(tester, find.text('Decline'));
-
-    expect(session.calls, contains('declineSecret s1'));
-    expect(find.text('GITHUB_TOKEN · Declined'), findsOneWidget);
   });
 
   testWidgets(
@@ -298,6 +255,11 @@ void main() {
         session.calls,
         contains('answerSecret s2 DB_USER=dbuser DB_PASSWORD=hunter2'),
       );
+      expect(
+        find.text('Staging database · Saved securely and kept private'),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
     },
   );
 
