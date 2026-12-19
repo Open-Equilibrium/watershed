@@ -11,7 +11,8 @@ const double railWidth = 68;
 
 enum RailItem {
   library('Library', TumbledGlyph.library),
-  messages('Messages', TumbledGlyph.messages);
+  messages('Messages', TumbledGlyph.messages),
+  capabilities('Capabilities', TumbledGlyph.capabilities);
 
   const RailItem(this.label, this.glyph);
 
@@ -46,13 +47,22 @@ class Rail extends StatelessWidget {
             child: LiquidMark(size: 26),
           ),
           for (final item in items)
-            _RailButton(
-              glyph: item.glyph,
-              label: item.label,
-              selected: item == selected,
-              onPressed: () => onSelect(item),
-            ),
+            if (item != RailItem.capabilities)
+              _RailButton(
+                glyph: item.glyph,
+                label: item.label,
+                selected: item == selected,
+                onPressed: () => onSelect(item),
+              ),
           const Spacer(),
+          if (items.contains(RailItem.capabilities))
+            _RailButton(
+              glyph: TumbledGlyph.capabilities,
+              label: RailItem.capabilities.label,
+              shown: false,
+              selected: selected == RailItem.capabilities,
+              onPressed: () => onSelect(RailItem.capabilities),
+            ),
           _RailButton(
             glyph: TumbledGlyph.settings,
             label: 'Settings',
@@ -90,7 +100,7 @@ class _RailButton extends StatelessWidget {
     return ChromeButton(
       label: label,
       tooltip: shown ? null : label,
-      selected: shown ? selected : null,
+      selected: shown || selected ? selected : null,
       onPressed: onPressed,
       builder: (context, hovered, focused) => CustomPaint(
         painter: selected ? _PoolPainter(ws.pool) : null,
