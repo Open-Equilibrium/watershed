@@ -313,6 +313,10 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     std::fs::set_permissions(&notes, unreadable).unwrap();
     thread.handoff_start(&environment, None).await.unwrap();
     let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+    settle(&dir.path(), "the carry fails for good", |dir| async move {
+        move_failed(dir, "moving-bot").map(|_| ())
+    })
+    .await;
 
     let Hosts {
         a: (stopped, _), b, ..
@@ -431,6 +435,16 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
 
 fn source_store(dir: &Path) -> rusqlite::Connection {
     rusqlite::Connection::open(dir.join("a").join("meta-harness.sqlite")).unwrap()
+}
+
+fn move_failed(dir: &Path, name: &str) -> Option<String> {
+    source_store(dir)
+        .query_row(
+            "SELECT move_failed FROM agent_profile WHERE name = ?1",
+            [name],
+            |row| row.get(0),
+        )
+        .unwrap()
 }
 
 async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
@@ -575,16 +589,22 @@ async fn an_agent_whose_carry_the_destination_refused_can_be_changed_and_removed
     } = link;
     stopped.stop().await;
     let (_a_service, a) = start_service(&dir.path().join("a")).await;
-    a.agent_update(
-        "news-bot",
-        None,
-        Some("lucide:newspaper".to_owned()),
-        None,
-        None,
-    )
-    .await
-    .unwrap();
-    a.agent_remove("news-bot").await.unwrap();
+    settle(&a, "the retried carry fails again", |host| async move {
+        host.agent_update(
+            "news-bot",
+            None,
+            Some("lucide:newspaper".to_owned()),
+            None,
+            None,
+        )
+        .await
+        .ok()
+    })
+    .await;
+    settle(&a, "the agent is removable again", |host| async move {
+        host.agent_remove("news-bot").await.ok()
+    })
+    .await;
     assert!(a.agents().await.unwrap().is_empty());
     assert!(b.1.agents().await.unwrap().is_empty());
 }

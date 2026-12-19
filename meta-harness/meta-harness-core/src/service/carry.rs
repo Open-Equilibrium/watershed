@@ -69,12 +69,14 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
 async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Result<(), String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = project.open(&agent.thread).await?;
-    let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
     let resume = thread
         .snapshot()
         .handoff
-        .filter(|handoff| moving(Some(handoff), failed.clone()).is_some());
+        .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
+        if crate::agents::move_failed(&shared.store.db(), &agent.id)?.is_some() {
+            agents::retry_move(shared, &agent.id).await?;
+        }
         once_departed(shared.clone(), thread, handoff, true);
     }
     Ok(())
