@@ -45,8 +45,6 @@ import 'shell_menus.dart';
 import 'side_pages.dart';
 import '../settings_file.dart';
 import '../session/backend.dart';
-import '../settings/agents_pane.dart';
-import '../settings/central_config.dart';
 import '../settings/host_pages.dart';
 import '../settings/worktrees_pane.dart';
 import '../settings/client_pages.dart';
@@ -105,7 +103,6 @@ class AgentShell extends StatefulWidget {
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
-    this.centralConfig,
     this.settings,
     this.parseDiff = parsePatchInBackground,
     this.browserEngine,
@@ -136,7 +133,6 @@ class AgentShell extends StatefulWidget {
 
   final AgentHostsController? agentHosts;
 
-  final CentralConfig? centralConfig;
 
   final ValueNotifier<SettingsSection?>? settings;
 
@@ -1205,10 +1201,6 @@ class _AgentShellState extends State<AgentShell> {
                 onDismissSaveFailure: () => _saveFailure.value = null,
                 chat: ChatPane(settings: _chatSettings, state: widget.state),
                 diffs: DiffsPane(settings: _diffSettings),
-                agents: switch (widget.centralConfig) {
-                  final config? => AgentsPane(config: config),
-                  null => null,
-                },
                 providers: host == null ? null : ProvidersPane(host: host),
                 threads: host == null
                     ? null

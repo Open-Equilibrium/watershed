@@ -26,7 +26,6 @@ enum SettingsSection {
   chat('Chat'),
   diffs('Diffs & pull requests'),
   shortcuts('Shortcuts'),
-  agents('Agents'),
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
@@ -56,7 +55,6 @@ const _groups = [
   (
     'Agents',
     [
-      SettingsSection.agents,
       SettingsSection.providers,
       SettingsSection.threads,
       SettingsSection.roles,
@@ -97,7 +95,6 @@ class SettingsPage extends StatefulWidget {
     this.appearance,
     this.cardSettings,
     this.general,
-    this.agents,
     this.providers,
     this.threads,
     this.chat,
@@ -125,7 +122,6 @@ class SettingsPage extends StatefulWidget {
   final SessionCardSettingsController? cardSettings;
 
   final Widget? general;
-  final Widget? agents;
   final Widget? providers;
   final Widget? threads;
   final Widget? chat;
@@ -179,7 +175,6 @@ class _SettingsPageState extends State<SettingsPage> {
       null => null,
     },
     SettingsSection.shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
-    SettingsSection.agents => widget.agents,
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,

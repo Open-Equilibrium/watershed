@@ -23,7 +23,6 @@ import 'src/launch.dart';
 import 'src/session/git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
-import 'src/settings/central_config.dart';
 import 'src/rust/api/skills.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
@@ -121,7 +120,6 @@ Future<void> main() async {
     LiquidApp(
       launch: surface,
       workspaces: workspaces,
-      centralConfig: const RustCentralConfig(),
       shortcuts: await ShortcutController.load(
         ShortcutStore(File('$settings/shortcuts.json')),
         const ChannelLiquidKeyHost(),
