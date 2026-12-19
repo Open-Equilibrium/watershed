@@ -176,6 +176,30 @@ fn a_host_version_is_imported_once_and_taken_over_by_item() {
 }
 
 #[test]
+fn only_a_skill_cannot_take_the_name_of_liquids_own_skill() {
+    let (_folder, workspace) = open("capabilities-rename");
+    workspace.capabilities().unwrap();
+    let page = workspace.capabilities_new_instruction(None).unwrap();
+    let server = workspace
+        .capabilities_new_mcp_server("github".into(), false, None)
+        .unwrap();
+    let skill = workspace
+        .capabilities_new_skill("notes".into(), "Notes.".into(), None)
+        .unwrap();
+    workspace
+        .capabilities_rename(page, "liquid-apps".into())
+        .unwrap();
+    workspace
+        .capabilities_rename(server, "liquid-tables".into())
+        .unwrap();
+    assert!(
+        workspace
+            .capabilities_rename(skill, "liquid-apps".into())
+            .is_err()
+    );
+}
+
+#[test]
 fn only_a_differing_host_version_is_taken_over() {
     let (_folder, workspace) = open("capabilities-take-over-state");
     workspace.capabilities().unwrap();
