@@ -959,6 +959,7 @@ class ItemTile extends StatelessWidget {
               link: link,
             ),
       openPage: _openPage,
+      openCode: openCode,
     );
   }
 

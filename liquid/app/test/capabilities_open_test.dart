@@ -5,6 +5,7 @@ import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'capabilities_fake.dart';
 import 'fake_backend.dart';
@@ -115,6 +116,36 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a code link in a reply opens the file in Capabilities', (
+    tester,
+  ) async {
+    final read = ChatMarkdown.read;
+    addTearDown(() => ChatMarkdown.read = read);
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
+    final session = SessionState(host);
+    await session.loadStart();
+    await kit.show(tester, open: false, session: session);
+    final github = kit.api.idOf('github.json');
+    host.session.current = snapshotOf(
+      transcript: [
+        userMessage(1, 'Fix it'),
+        reply(1, '[github.json](liquid://code/$github)'),
+      ],
+    );
+    await session.openThread('thread-1', root: acmeRoot);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+
+    final link = find.text('github.json', findRichText: true);
+    expect(link, findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(link) + const Offset(4, 8));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
+    expect(kit.caps.selected.value, github);
   });
 
   testWidgets('the first-open screen lists each host with its Take over', (
