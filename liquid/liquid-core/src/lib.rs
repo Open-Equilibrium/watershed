@@ -10,6 +10,8 @@ mod app_tables;
 mod attachment;
 mod automation;
 mod calculation;
+mod capability;
+mod capability_transfer;
 mod chart;
 mod cli;
 mod connection;
@@ -21,6 +23,7 @@ mod history;
 mod id;
 mod link_index;
 mod markdown;
+mod mcp_value;
 mod model;
 mod mutation;
 mod order;
@@ -75,6 +78,11 @@ pub use automation::{
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
 };
+pub use capability::{
+    CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
+    SkillEntry, SkillFile,
+};
+pub use capability_transfer::CapabilitySet;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };

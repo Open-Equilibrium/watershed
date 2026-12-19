@@ -61,7 +61,9 @@ pub struct Version {
 
 fn typing(action: &Action) -> Option<&BlockId> {
     match &action.operation {
-        Operation::Mutation(Mutation::EditText { block, .. }) => Some(block),
+        Operation::Mutation(
+            Mutation::EditText { block, .. } | Mutation::SetCodeText { code: block, .. },
+        ) => Some(block),
         Operation::Mutation(Mutation::EditSection { block, edits, .. })
             if edits.iter().all(crate::SectionEdit::typing) =>
         {
@@ -640,13 +642,27 @@ impl<S: Store> Workspace<S> {
                 Mutation::AllowAgentGrant { .. } => "Allowed an agent thread".into(),
                 Mutation::DenyAgentGrant { .. } => "Denied an agent thread's access".into(),
                 Mutation::RevokeAgentGrant { .. } => "Revoked an agent thread's access".into(),
+                Mutation::CreateCapabilities { .. }
+                | Mutation::NewInstruction { .. }
+                | Mutation::NewSkill { .. }
+                | Mutation::AddSkillFile { .. }
+                | Mutation::NewMcpServer { .. }
+                | Mutation::RenameCapability { .. }
+                | Mutation::DeleteCapability { .. }
+                | Mutation::SetCodeText { .. }
+                | Mutation::SetSkillDescription { .. }
+                | Mutation::TakeOver { .. } => {
+                    let label = crate::capability_transfer::item_of(mutation)
+                        .and_then(|item| self.capability_label(&item));
+                    crate::capability_transfer::title(label, mutation)
+                }
             },
         }
     }
 
     pub(crate) fn page_titles(&mut self) -> Result<HashMap<PageId, String>, Error> {
         let mut titles = HashMap::new();
-        for area in self.areas()? {
+        for area in self.all_areas()? {
             for page in self.pages(&area.id)? {
                 titles.insert(page.id, page.title);
             }
@@ -766,7 +782,7 @@ impl<S: Store> Workspace<S> {
                     ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
-                Document::App(_) | Document::Source(_) => {}
+                Document::App(_) | Document::Source(_) | Document::Code(_) => {}
                 Document::Workspace => {
                     for table in self.tables()? {
                         ids.push((crate::Found::Table, table.id.to_string()));
@@ -791,6 +807,9 @@ impl<S: Store> Workspace<S> {
                 loaded.databases.clear();
             }
             self.changes_of(document, &mut changed, &mut index)?;
+        }
+        if self.touches_capabilities(documents) {
+            changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents)?;
         for (found, id) in &before {
@@ -860,6 +879,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),
+            Document::Code(_) => {}
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));
