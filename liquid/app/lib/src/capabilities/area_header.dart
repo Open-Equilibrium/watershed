@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../rust/api/capabilities_area.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart' show pageLink;
-import 'area_api.dart';
 import 'area_state.dart';
 import 'dialogs.dart';
 

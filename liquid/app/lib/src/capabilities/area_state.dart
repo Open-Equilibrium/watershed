@@ -1,12 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/capabilities.dart';
+import '../rust/api/capabilities_area.dart';
+import '../rust/api/replica.dart';
+import '../rust/api/workspace.dart';
 import '../session/session_state.dart' show NoticeLevel;
+import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
-import 'area_api.dart';
 
 Widget? _noPart(String _) => null;
 
@@ -74,21 +76,27 @@ class CapabilitiesState {
     this.api,
     this.workspace, {
     this.seams = const CapabilitySeams(),
-  });
+  }) {
+    _changes = follow(
+      api,
+      const BridgeResource(kind: BridgeResourceKind.capabilities),
+    ).listen((_) => unawaited(load()), onError: workspace.readFailed);
+  }
 
-  final CapabilitiesApi api;
+  final LiquidWorkspace api;
   final WorkspaceState workspace;
   final CapabilitySeams seams;
 
   final tree = ValueNotifier<BridgeCapabilityTree?>(null);
   final selected = ValueNotifier<String?>(null);
   final expanded = ValueNotifier<Set<String>>(const {});
+  final titleRefusal = ValueNotifier<({String item, String text})?>(null);
   String? fresh;
 
+  late final StreamSubscription<BridgeChange> _changes;
   bool _loading = false;
   bool _again = false;
   bool _disposed = false;
-  ValueListenable<Object?>? _pages;
 
   void statusNotice(String text, {VoidCallback? open}) =>
       workspace.notify?.call(NoticeLevel.info, text, open: open);
@@ -105,7 +113,7 @@ class CapabilitiesState {
         final read = await api.capabilities();
         if (_disposed) return;
         tree.value = read;
-        _follow(read.area);
+        workspace.followArea(read.area);
       } while (_again);
       if (selected.value == null || find(selected.value!) == null) {
         selected.value = _first;
@@ -116,14 +124,6 @@ class CapabilitiesState {
       _loading = false;
     }
   }
-
-  void _follow(String area) {
-    if (_pages != null) return;
-    workspace.followArea(area);
-    _pages = workspace.pages(area)..addListener(_changed);
-  }
-
-  void _changed() => unawaited(load());
 
   String? get _first {
     final read = tree.value;
@@ -196,6 +196,7 @@ class CapabilitiesState {
   );
 
   void select(String id) {
+    if (id != selected.value) titleRefusal.value = null;
     final item = find(id);
     if (item?.skill case final skill?
         when item!.kind != BridgeCapabilityKind.skill) {
@@ -269,6 +270,17 @@ class CapabilitiesState {
     await load();
   }
 
+  Future<void> retitle(String id, String name) async {
+    String? refused;
+    try {
+      await rename(id, name);
+    } on Object catch (error) {
+      refused = '$error';
+    }
+    if (_disposed) return;
+    titleRefusal.value = refused == null ? null : (item: id, text: refused);
+  }
+
   Future<void> renameAsked(String id, String name) async {
     try {
       await rename(id, name);
@@ -312,9 +324,10 @@ class CapabilitiesState {
 
   void dispose() {
     _disposed = true;
-    _pages?.removeListener(_changed);
+    unawaited(_changes.cancel());
     tree.dispose();
     selected.dispose();
     expanded.dispose();
+    titleRefusal.dispose();
   }
 }
