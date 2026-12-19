@@ -181,11 +181,7 @@ impl Content {
         match item {
             CapabilityRef::Page(id) => {
                 let page = self.page(id)?;
-                Some(match page.kind.as_deref() {
-                    Some(INSTRUCTION) => Kind::Instruction,
-                    Some(SKILL) => Kind::Skill,
-                    _ => Kind::File,
-                })
+                Some(page_kind(page.kind.as_deref()))
             }
             CapabilityRef::Code(id) => Some(match self.code(id)?.parent {
                 Some(_) => Kind::File,
@@ -289,6 +285,14 @@ pub(crate) fn check_description(text: &str) -> Result<(), Error> {
     }
 }
 
+fn page_kind(kind: Option<&str>) -> Kind {
+    match kind {
+        Some(INSTRUCTION) => Kind::Instruction,
+        Some(SKILL) => Kind::Skill,
+        _ => Kind::File,
+    }
+}
+
 pub(crate) fn check_text(text: &str) -> Result<(), Error> {
     if text.len() > MAX_TEXT || text.contains('\0') {
         Err(Error::TooLarge)
@@ -351,7 +355,7 @@ fn codes_map(doc: &mut AutoCommit) -> Result<automerge::ObjId, Error> {
 impl<S: Store> Workspace<S> {
     pub fn capabilities_area(&mut self) -> Result<Option<AreaId>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(fixed_area(doc))
+        Ok(fixed_areas(doc).into_iter().next())
     }
 
     pub(crate) fn capability_content(&mut self) -> Result<Option<Content>, Error> {
@@ -388,7 +392,7 @@ impl<S: Store> Workspace<S> {
         Ok(Some(Content { area, pages, codes }))
     }
 
-    fn content(&mut self) -> Result<Content, Error> {
+    pub(crate) fn content(&mut self) -> Result<Content, Error> {
         self.capability_content()?.ok_or(Error::NotFound)
     }
 
@@ -479,11 +483,7 @@ impl<S: Store> Workspace<S> {
             CapabilityRef::Page(page) => {
                 let map = model::child(doc, &ROOT, PAGES)?;
                 let entry = model::child(doc, &map, page.as_str())?;
-                let kind = match model::string(doc, &entry, CAPABILITY).as_deref() {
-                    Some(INSTRUCTION) => Kind::Instruction,
-                    Some(SKILL) => Kind::Skill,
-                    _ => Kind::File,
-                };
+                let kind = page_kind(model::string(doc, &entry, CAPABILITY).as_deref());
                 Some((kind, model::string(doc, &entry, TITLE).unwrap_or_default()))
             }
             CapabilityRef::Code(code) => {
@@ -860,13 +860,6 @@ impl<S: Store> Workspace<S> {
         }
         self.write_page_field(skill, DESCRIPTION, description)
     }
-}
-
-fn fixed_area(doc: &AutoCommit) -> Option<AreaId> {
-    model::sorted(doc, AREAS)
-        .into_iter()
-        .find(|entry| entry.get(KIND) == Some(CAPABILITIES))
-        .map(|entry| AreaId::stored(&entry.id))
 }
 
 pub(crate) fn fixed_areas(doc: &AutoCommit) -> Vec<AreaId> {

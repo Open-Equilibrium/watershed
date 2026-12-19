@@ -237,7 +237,9 @@ fn blocks_of(desired: BridgeCapabilities) -> (Blocks, BTreeMap<String, String>) 
     (blocks, invalid)
 }
 
-fn texts(entries: impl IntoIterator<Item = (String, String)>) -> Vec<BridgeCapabilityText> {
+pub(crate) fn texts(
+    entries: impl IntoIterator<Item = (String, String)>,
+) -> Vec<BridgeCapabilityText> {
     entries
         .into_iter()
         .map(|(name, text)| BridgeCapabilityText { name, text })

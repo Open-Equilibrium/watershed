@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{Change, Service, ServiceConfig};
+use meta_harness_core::{Service, ServiceConfig};
 
 use crate::api::session::{AgentHost, RUNTIME};
 use crate::api::skills::skills;
@@ -40,22 +40,14 @@ pub(super) fn start(home: &Path) -> (Service, AgentHost) {
 #[test]
 fn liquids_skills_name_the_liq_command_where_it_is_installed() {
     let found = skills(LIQ);
-    let names: Vec<&str> = found
-        .iter()
-        .filter_map(|change| match change {
-            Change::Skill { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+    let names: Vec<&str> = found.iter().map(|skill| skill.name.as_str()).collect();
     assert_eq!(names, ["liquid-workspace", "liquid-tables", "liquid-apps"]);
-    for change in &found {
-        let Change::Skill {
-            files: Some(files), ..
-        } = change
-        else {
-            panic!("a skill with files");
+    for skill in &found {
+        let [file] = skill.files.as_slice() else {
+            panic!("one file in {}", skill.name);
         };
-        assert!(files["SKILL.md"].contains(LIQ));
-        assert!(!files["SKILL.md"].contains("{{LIQ}}"));
+        assert_eq!(file.name, "SKILL.md");
+        assert!(file.text.contains(LIQ));
+        assert!(!file.text.contains("{{LIQ}}"));
     }
 }

@@ -131,7 +131,6 @@ impl Store {
     }
 
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
-        check_text("The summary", summary, MAX_SUMMARY)?;
         let mut db = self.db();
         let base = current(&db)?;
         let next = match &proposed {
