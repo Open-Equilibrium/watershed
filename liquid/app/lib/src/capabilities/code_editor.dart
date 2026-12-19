@@ -243,6 +243,7 @@ class _CodeEditorState extends State<CodeEditor> {
     null => null,
   };
   String? _arrived;
+  final _read = ValueNotifier<_Read?>(null);
 
   String? _stored;
   String _last = '';
@@ -263,14 +264,15 @@ class _CodeEditorState extends State<CodeEditor> {
     widget.checks.addListener(_checked);
     widget.checks.opened.addListener(_openRequested);
     _review?.addListener(_reviewed);
-    unawaited(_load());
+    _read.addListener(_showRead);
+    unawaited(_reload());
   }
 
   @override
   void didUpdateWidget(CodeEditor old) {
     super.didUpdateWidget(old);
     if (widget.revision != old.revision && _stored != null) {
-      unawaited(_reload(focusKeep: false));
+      unawaited(_reload());
     }
   }
 
@@ -284,6 +286,9 @@ class _CodeEditorState extends State<CodeEditor> {
     widget.checks.opened.removeListener(_openRequested);
     _review?.removeListener(_reviewed);
     _review?.dispose();
+    _read
+      ..removeListener(_showRead)
+      ..dispose();
     _text.dispose();
     _focus.dispose();
     _fix.dispose();
@@ -294,73 +299,57 @@ class _CodeEditorState extends State<CodeEditor> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final String stored;
-    try {
-      stored = await widget.documents.codeText(widget.code);
-    } on Object catch (error) {
-      widget.statusNotice?.call('Could not open ${widget.fileName}. $error');
-      return;
-    }
-    if (!mounted) return;
-    final shown = widget.mcpServer ? displayOf(stored) : stored;
-    _last = shown;
-    _text.value = TextEditingValue(
-      text: shown,
-      selection: const TextSelection.collapsed(offset: 0),
-    );
-    setState(() => _stored = stored);
-    _checked();
-    unawaited(_check());
-  }
-
   void _reviewed() {
     final shown = _review?.shown?.action;
-    if (shown == _arrived) {
-      setState(() {});
-      return;
-    }
+    setState(() {});
+    if (shown == _arrived) return;
     _arrived = shown;
-    unawaited(_reload(focusKeep: shown != null));
+    if (shown != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _keep.requestFocus();
+      });
+    }
+    unawaited(_reload());
   }
 
-  Future<void> _reload({required bool focusKeep}) async {
+  Future<void> _reload() async {
+    final code = widget.code;
     await _writing;
     final typed = _stored;
     final String stored;
     try {
-      stored = await widget.documents.codeText(widget.code);
+      stored = await widget.documents.codeText(code);
     } on Object catch (error) {
       widget.statusNotice?.call('Could not open ${widget.fileName}. $error');
       return;
     }
-    if (!mounted) return;
-    if (stored != _stored && typed == _stored) {
-      final shown = widget.mcpServer ? displayOf(stored) : stored;
-      _stored = stored;
+    if (mounted) _read.value = _Read(code, typed, stored);
+  }
+
+  void _showRead() {
+    final read = _read.value;
+    if (read == null || read.code != widget.code) return;
+    if (read.stored != _stored && read.typed == _stored) {
+      final shown = widget.mcpServer ? displayOf(read.stored) : read.stored;
+      final at = _stored == null ? 0 : _text.selection.baseOffset;
+      _stored = read.stored;
       _last = shown;
-      final at = _text.selection.baseOffset.clamp(0, shown.length);
       _text.value = TextEditingValue(
         text: shown,
-        selection: TextSelection.collapsed(offset: at),
+        selection: TextSelection.collapsed(offset: at.clamp(0, shown.length)),
       );
       _checked();
       unawaited(_check());
     }
     setState(() {});
-    if (focusKeep) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _keep.requestFocus();
-      });
-    }
   }
 
   Future<void> _keepChange(String action) async {
     final view = View.of(context);
     final direction = Directionality.of(context);
+    _focus.requestFocus();
     await widget.workspace!.keep([action]);
     if (!mounted) return;
-    _focus.requestFocus();
     await _check();
     if (widget.checks.errorsOf(widget.code).isNotEmpty) return;
     await SemanticsService.sendAnnouncement(
@@ -371,8 +360,8 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   Future<void> _revertChange(String action) async {
+    _focus.requestFocus();
     await widget.workspace!.revertChanges([action]);
-    if (mounted) _focus.requestFocus();
   }
 
   Future<void> _fixWithTide(BridgeDiagnostic error) async {
@@ -748,6 +737,14 @@ class _CodeEditorState extends State<CodeEditor> {
       ],
     );
   }
+}
+
+class _Read {
+  _Read(this.code, this.typed, this.stored);
+
+  final String code;
+  final String? typed;
+  final String stored;
 }
 
 class _ErrorPopup extends StatelessWidget {
