@@ -17,6 +17,7 @@ const CAPABILITY: &str = "capability";
 const INSTRUCTION: &str = "instruction";
 const SKILL: &str = "skill";
 pub(crate) const DESCRIPTION: &str = "description";
+pub(crate) const FRONT_MATTER: &str = "front-matter";
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
 const UNTITLED: &str = "Untitled";
 const MAX_NAME: usize = 64;
@@ -106,6 +107,7 @@ pub(crate) struct Page {
     pub(crate) title: String,
     pub(crate) kind: Option<String>,
     pub(crate) description: String,
+    pub(crate) front_matter: String,
 }
 
 pub(crate) struct Code {
@@ -365,6 +367,7 @@ impl<S: Store> Workspace<S> {
                 title: entry.get(TITLE).unwrap_or_default().to_string(),
                 kind: entry.get(CAPABILITY).map(str::to_string),
                 description: entry.get(DESCRIPTION).unwrap_or_default().to_string(),
+                front_matter: entry.get(FRONT_MATTER).unwrap_or_default().to_string(),
             })
             .collect();
         let placed: Vec<(BlockId, Option<PageId>)> = model::sorted(doc, CODES)

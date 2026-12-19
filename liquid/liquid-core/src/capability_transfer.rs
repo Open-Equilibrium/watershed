@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::capability::{
-    self, CapabilityRef, Content, SKILL_FILE, check_description, check_host_name,
+    self, CapabilityRef, Content, FRONT_MATTER, SKILL_FILE, check_description, check_host_name,
     check_instruction, check_path, check_text, is_page_path,
 };
+use crate::skill_file;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{Changed, Created, Document, Error, Mutation, PageId, mcp_value};
@@ -19,70 +20,6 @@ pub struct CapabilitySet {
 
 pub(crate) type Items = BTreeMap<String, Option<String>>;
 pub(crate) type Skills = BTreeMap<String, Option<BTreeMap<String, String>>>;
-
-fn yaml(text: &str) -> String {
-    let special = ["true", "false", "null", "~", "yes", "no", "on", "off"];
-    let plain = !text.is_empty()
-        && text.trim() == text
-        && !text.starts_with(|c: char| "-?:,[]{}#&*!|>'\"%@`".contains(c))
-        && !text.contains(": ")
-        && !text.contains(" #")
-        && !text.ends_with(':')
-        && !special.contains(&text.to_ascii_lowercase().as_str())
-        && text.parse::<f64>().is_err();
-    if plain {
-        text.to_string()
-    } else {
-        serde_json::to_string(text).unwrap_or_default()
-    }
-}
-
-fn unyaml(text: &str) -> String {
-    let text = text.trim();
-    if text.starts_with('"') {
-        return serde_json::from_str(text).unwrap_or_else(|_| text.trim_matches('"').to_string());
-    }
-    match text
-        .strip_prefix('\'')
-        .and_then(|inner| inner.strip_suffix('\''))
-    {
-        Some(inner) => inner.replace("''", "'"),
-        None => text.to_string(),
-    }
-}
-
-fn skill_file(name: &str, description: &str, body: &str) -> String {
-    let head = format!(
-        "---\nname: {name}\ndescription: {}\n---\n",
-        yaml(description)
-    );
-    if body.is_empty() {
-        head
-    } else {
-        format!("{head}\n{body}")
-    }
-}
-
-fn front_matter(text: &str) -> (String, &str) {
-    let Some(rest) = text.strip_prefix("---\n") else {
-        return (String::new(), text);
-    };
-    let Some(end) = rest
-        .find("\n---\n")
-        .map(|at| at + 1)
-        .or_else(|| rest.strip_suffix("\n---").map(|head| head.len() + 1))
-    else {
-        return (String::new(), text);
-    };
-    let description = rest[..end]
-        .lines()
-        .find_map(|line| line.strip_prefix("description:"))
-        .map(unyaml)
-        .unwrap_or_default();
-    let body = rest[end..].strip_prefix("---").unwrap_or_default();
-    let body = body.strip_prefix('\n').unwrap_or(body);
-    (description, body.strip_prefix('\n').unwrap_or(body))
-}
 
 fn plural(count: usize, one: &str, many: &str) -> String {
     match count {
@@ -137,7 +74,8 @@ fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result
         let Some(skill) = files.get(SKILL_FILE) else {
             return Err(Error::Refused("A skill needs a SKILL.md.".into()));
         };
-        check_description(&front_matter(skill).0)?;
+        check_text(skill)?;
+        check_description(&skill_file::parse(skill).description)?;
         let mut seen: Vec<&str> = Vec::new();
         for (path, text) in files.iter().filter(|(path, _)| *path != SKILL_FILE) {
             check_path(path, seen.iter().copied())?;
@@ -170,7 +108,7 @@ impl<S: Store> Workspace<S> {
             let body = self.page_markdown(&page.id)?;
             files.insert(
                 SKILL_FILE.to_string(),
-                skill_file(&page.title, &page.description, &body),
+                skill_file::render(&page.title, &page.description, &page.front_matter, &body),
             );
             for (item, path) in content.files(&page.id) {
                 let text = match &item {
@@ -234,18 +172,23 @@ impl<S: Store> Workspace<S> {
             let found = content.skill_named(name).map(|page| page.id.clone());
             match (found, files) {
                 (found, Some(files)) => {
-                    let (description, body) = front_matter(&files[SKILL_FILE]);
+                    let md = skill_file::parse(&files[SKILL_FILE]);
                     let skill = match found {
                         Some(skill) => {
-                            written.absorb(self.write_skill_description(&skill, &description)?);
+                            written.absorb(self.write_skill_description(&skill, &md.description)?);
                             skill
                         }
                         None => {
-                            let made = self.write_new_skill(name, &description, None, false)?;
+                            let made = self.write_new_skill(name, &md.description, None, false)?;
                             self.created_page(made, &mut written)?
                         }
                     };
-                    written.absorb(self.write_markdown_body(&skill, body)?);
+                    written.absorb(self.write_page_field(
+                        &skill,
+                        FRONT_MATTER,
+                        &md.front_matter,
+                    )?);
+                    written.absorb(self.write_markdown_body(&skill, &md.body)?);
                     self.replace_files(&skill, files, &mut written)?;
                 }
                 (Some(skill), None) => {
