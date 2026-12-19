@@ -150,6 +150,8 @@ pub struct AgentCarry {
     pub permissions: Permissions,
     pub files: Vec<CarriedFile>,
     pub routines: Vec<Value>,
+    #[serde(default)]
+    pub handoff: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -255,6 +257,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         permissions: agent.permissions,
         files,
         routines,
+        handoff: String::new(),
     })
 }
 
@@ -416,6 +419,14 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             "icon",
             "ALTER TABLE agent_profile ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
         ),
+        (
+            "carried",
+            "ALTER TABLE agent_profile ADD COLUMN carried TEXT",
+        ),
+        (
+            "move_failed",
+            "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT",
+        ),
     ] {
         if !columns.iter().any(|existing| existing == column) {
             db.execute(ddl, []).map_err(failed)?;
@@ -557,6 +568,42 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+pub(crate) fn carried(db: &Connection, id: &str) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT carried FROM agent_profile WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+pub(crate) fn set_carried(db: &Connection, id: &str, handoff: &str) -> Result<(), String> {
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET carried = ?2 WHERE id = ?1",
+        params![id, handoff],
+    )
+}
+
+pub(crate) fn move_failed(db: &Connection, id: &str) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT move_failed FROM agent_profile WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+pub(crate) fn set_move_failed(db: &Connection, id: &str, handoff: &str) -> Result<(), String> {
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET move_failed = ?2 WHERE id = ?1",
+        params![id, handoff],
+    )
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
