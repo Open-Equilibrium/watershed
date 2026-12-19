@@ -221,7 +221,7 @@ async fn carry(
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
-    tries: Tries,
+    mut tries: Tries,
 ) -> Result<(), String> {
     let mut stopping = shared.stopping.clone();
     let mut wait = FIRST_RETRY;
@@ -234,10 +234,13 @@ async fn carry(
                     Err(kept) => Err(format!("{error}; {kept}")),
                 };
             }
-            Err(Failure::Passing(error)) => eprintln!(
-                "meta: the agent of thread {} waits to move: {error}",
-                thread.id()
-            ),
+            Err(Failure::Passing(error)) => {
+                tries = Tries::UntilArrived;
+                eprintln!(
+                    "meta: the agent of thread {} waits to move: {error}",
+                    thread.id()
+                );
+            }
         }
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
