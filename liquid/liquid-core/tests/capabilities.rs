@@ -204,7 +204,7 @@ fn instructions_start_untitled_and_list_in_the_order_hosts_join_them() {
         .instructions
         .into_keys()
         .collect();
-    assert_eq!(exported, ["Code-review", "Untitled", "Untitled-2"]);
+    assert_eq!(exported, ["Code review", "Untitled", "Untitled 2"]);
 }
 
 #[test]
@@ -237,15 +237,28 @@ fn names_follow_the_agent_hosts_rules() {
     assert!(rename(&mut workspace, CapabilityRef::Page(budget), "Budget").is_err());
 
     let page = instruction(&mut workspace);
-    assert!(rename(&mut workspace, CapabilityRef::Page(page.clone()), "a/b").is_err());
+    for bad in [" Code", "Code ", "Code/review", "Code\\review"] {
+        assert!(
+            rename(&mut workspace, CapabilityRef::Page(page.clone()), bad).is_err(),
+            "{bad:?}"
+        );
+    }
     rename(
         &mut workspace,
         CapabilityRef::Page(page.clone()),
-        "Code-review",
+        "Code review",
     )
     .unwrap();
     let twin = instruction(&mut workspace);
-    assert!(rename(&mut workspace, CapabilityRef::Page(twin), "Code review").is_err());
+    assert!(
+        rename(
+            &mut workspace,
+            CapabilityRef::Page(twin.clone()),
+            "Code review"
+        )
+        .is_err()
+    );
+    rename(&mut workspace, CapabilityRef::Page(twin), "Code-review").unwrap();
 
     assert!(
         apply(
@@ -387,6 +400,24 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
 }
 
 #[test]
+fn a_host_instruction_keeps_its_name_with_spaces() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[("Code review", Some("Review.\n"))],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    assert_eq!(tree.instructions[0].name, "Code review");
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(exported.instructions["Code review"], "Review.\n");
+}
+
+#[test]
 fn export_and_take_over_round_trip_markdown_and_front_matter() {
     let mut workspace = workspace();
     capabilities(&mut workspace);
@@ -426,6 +457,180 @@ fn export_and_take_over_round_trip_markdown_and_front_matter() {
     assert_eq!(files["reference.md"], reference);
     assert_eq!(files["scripts/check.py"], script);
     assert_eq!(exported.mcp_servers["github"], server);
+}
+
+#[test]
+fn a_skill_keeps_its_other_front_matter_keys_on_export() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let skill_md = "---\nname: review\ndescription: Reviews code.\nlicense: MIT\nallowed-tools: Read Grep\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\n\nRun the checks.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", skill_md)]))],
+        &[],
+    )
+    .unwrap();
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(exported.skills["review"]["SKILL.md"], skill_md);
+}
+
+#[test]
+fn a_folded_or_quoted_description_is_read_in_full_and_exported_as_written() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let folded = "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\nlicense: MIT\n---\n\nRun the checks.\n";
+    let quoted = "---\nname: lint\ndescription: 'It''s a lint.'\n---\n\nRun the linter.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[
+            ("review", Some(&[("SKILL.md", folded)])),
+            ("lint", Some(&[("SKILL.md", quoted)])),
+        ],
+        &[],
+    )
+    .unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    let description = |name: &str| {
+        tree.skills
+            .iter()
+            .find(|skill| skill.name == name)
+            .unwrap()
+            .description
+            .clone()
+    };
+    assert_eq!(description("review"), "Reviews code in pull requests.");
+    assert_eq!(description("lint"), "It's a lint.");
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(exported.skills["review"]["SKILL.md"], folded);
+    assert_eq!(exported.skills["lint"]["SKILL.md"], quoted);
+}
+
+#[test]
+fn a_comment_in_the_front_matter_is_not_part_of_the_description() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let commented = "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n";
+    let trailing =
+        "---\nname: lint\ndescription: Lints code. # short form\n---\n\nRun the linter.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[
+            ("review", Some(&[("SKILL.md", commented)])),
+            ("lint", Some(&[("SKILL.md", trailing)])),
+        ],
+        &[],
+    )
+    .unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    let description = |name: &str| {
+        tree.skills
+            .iter()
+            .find(|skill| skill.name == name)
+            .unwrap()
+            .description
+            .clone()
+    };
+    assert_eq!(description("review"), "Reviews code.");
+    assert_eq!(description("lint"), "Lints code.");
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(exported.skills["review"]["SKILL.md"], commented);
+    assert_eq!(exported.skills["lint"]["SKILL.md"], trailing);
+}
+
+#[test]
+fn a_quoted_front_matter_key_is_the_key_it_names() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let skill_md = "---\n\"name\": review\ndescription: Reviews code.\n---\n\nRun the checks.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", skill_md)]))],
+        &[],
+    )
+    .unwrap();
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(
+        exported.skills["review"]["SKILL.md"],
+        "---\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n"
+    );
+}
+
+#[test]
+fn an_edited_description_replaces_its_line_and_keeps_the_other_keys() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let skill_md = "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", skill_md)]))],
+        &[],
+    )
+    .unwrap();
+    let skill = workspace.capabilities().unwrap().unwrap().skills[0]
+        .page
+        .clone();
+    apply(
+        &mut workspace,
+        Mutation::SetSkillDescription {
+            skill,
+            description: "Reviews code.".into(),
+        },
+    )
+    .unwrap();
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(
+        exported.skills["review"]["SKILL.md"],
+        "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n"
+    );
+}
+
+#[test]
+fn front_matter_comes_back_with_name_and_description_first() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let skill_md =
+        "---\nlicense: MIT\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", skill_md)]))],
+        &[],
+    )
+    .unwrap();
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(
+        exported.skills["review"]["SKILL.md"],
+        "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n"
+    );
+}
+
+#[test]
+fn a_skill_md_too_large_to_hold_is_refused_whatever_its_body() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let big = format!(
+        "---\nname: review\ndescription: Reviews.\nnotes: {}\n---\n\nRun.\n",
+        "x".repeat(300 * 1024)
+    );
+    let refused = take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", big.as_str())]))],
+        &[],
+    );
+    assert!(matches!(refused, Err(Error::TooLarge)), "{refused:?}");
 }
 
 #[test]

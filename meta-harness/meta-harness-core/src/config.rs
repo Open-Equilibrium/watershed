@@ -180,7 +180,7 @@ const MAX_TOTAL: usize = 8 * 1024 * 1024;
 pub(crate) fn check_change(change: &Change) -> Result<(), String> {
     match change {
         Change::Instruction { name, text } => {
-            check_name(name)?;
+            check_instruction_name(name)?;
             text.as_deref()
                 .map_or(Ok(()), |t| check_text("An instruction", t, MAX_TEXT))
         }
@@ -192,6 +192,22 @@ pub(crate) fn check_change(change: &Change) -> Result<(), String> {
             check_name(name)?;
             server.as_ref().map_or(Ok(()), check_server)
         }
+    }
+}
+
+pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
+    let fine = !name.is_empty()
+        && name.len() <= MAX_NAME
+        && name.trim() == name
+        && name
+            .chars()
+            .all(|c| !c.is_control() && c != '/' && c != '\\');
+    if fine {
+        Ok(())
+    } else {
+        Err(format!(
+            "The instruction name {name:?} must be 1 to {MAX_NAME} bytes without control characters, / or \\, or leading or trailing spaces."
+        ))
     }
 }
 

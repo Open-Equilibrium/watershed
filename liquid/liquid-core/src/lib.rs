@@ -40,6 +40,7 @@ mod row_json;
 mod search;
 mod section;
 mod section_value;
+mod skill_file;
 mod sort_key;
 mod source;
 mod store;

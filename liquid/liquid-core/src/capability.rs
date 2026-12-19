@@ -17,6 +17,7 @@ const CAPABILITY: &str = "capability";
 const INSTRUCTION: &str = "instruction";
 const SKILL: &str = "skill";
 pub(crate) const DESCRIPTION: &str = "description";
+pub(crate) const FRONT_MATTER: &str = "front-matter";
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
 const UNTITLED: &str = "Untitled";
 const MAX_NAME: usize = 64;
@@ -106,6 +107,7 @@ pub(crate) struct Page {
     pub(crate) title: String,
     pub(crate) kind: Option<String>,
     pub(crate) description: String,
+    pub(crate) front_matter: String,
 }
 
 pub(crate) struct Code {
@@ -127,7 +129,7 @@ impl Content {
             .iter()
             .filter(|page| page.kind.as_deref() == Some(INSTRUCTION))
             .collect();
-        found.sort_by_key(|page| host_name(&page.title));
+        found.sort_by(|a, b| a.title.cmp(&b.title));
         found
     }
 
@@ -199,7 +201,7 @@ impl Content {
     pub(crate) fn instruction_named(&self, name: &str) -> Option<&Page> {
         self.instructions()
             .into_iter()
-            .find(|page| host_name(&page.title) == name)
+            .find(|page| page.title == name)
     }
 
     pub(crate) fn mcp_named(&self, name: &str) -> Option<&Code> {
@@ -212,10 +214,10 @@ impl Content {
     fn taken(&self, kind: Kind, name: &str, except: Option<&CapabilityRef>) -> bool {
         let other = |item: CapabilityRef| except != Some(&item);
         match kind {
-            Kind::Instruction => self.instructions().iter().any(|page| {
-                host_name(&page.title) == host_name(name)
-                    && other(CapabilityRef::Page(page.id.clone()))
-            }),
+            Kind::Instruction => self
+                .instructions()
+                .iter()
+                .any(|page| page.title == name && other(CapabilityRef::Page(page.id.clone()))),
             Kind::Skill => self
                 .skills()
                 .iter()
@@ -229,15 +231,11 @@ impl Content {
     }
 }
 
-pub(crate) fn host_name(title: &str) -> String {
-    title.replace(' ', "-")
-}
-
 fn refused(text: &str) -> Error {
     Error::Refused(text.into())
 }
 
-fn check_instruction(name: &str) -> Result<(), Error> {
+pub(crate) fn check_instruction(name: &str) -> Result<(), Error> {
     let fine = !name.is_empty()
         && name.len() <= MAX_NAME
         && name.trim() == name
@@ -369,6 +367,7 @@ impl<S: Store> Workspace<S> {
                 title: entry.get(TITLE).unwrap_or_default().to_string(),
                 kind: entry.get(CAPABILITY).map(str::to_string),
                 description: entry.get(DESCRIPTION).unwrap_or_default().to_string(),
+                front_matter: entry.get(FRONT_MATTER).unwrap_or_default().to_string(),
             })
             .collect();
         let placed: Vec<(BlockId, Option<PageId>)> = model::sorted(doc, CODES)
