@@ -554,6 +554,7 @@ class CapabilitiesSync extends ChangeNotifier {
     await model.takeOver(nameOf(address), report);
     _hosts[address]?.reports.remove(block);
     await _read();
+    _hosts[address]?.overwrite.add(block);
     final waiting = [
       for (final other in followers)
         if (other != address && !online(other)) nameOf(other),
@@ -763,6 +764,9 @@ class CapabilitiesSync extends ChangeNotifier {
     await model.import(name, capabilitiesOf(config));
     _setFirstOpen(null);
     await _read();
+    for (final taken in agreed?.keys ?? [address]) {
+      _hosts.putIfAbsent(taken, _Host.new).overwrite.addAll(config.keys);
+    }
     final same = [
       for (final other in agreed?.keys ?? const <String?>[])
         if (other != address) nameOf(other),

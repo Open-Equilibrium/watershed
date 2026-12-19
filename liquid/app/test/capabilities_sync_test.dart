@@ -274,6 +274,7 @@ void main() {
     await settle(tester);
     links.hosts[build]!.blocks[github] = '{"command":"gh","args":["stdio"]}';
     links.reach(laptop, online: false);
+    model.taken = (text) => '$text\n';
 
     model.config[codeReview] = 'Review twice';
     s.edited();
@@ -289,11 +290,10 @@ void main() {
     await settle(tester);
 
     expect(model.log, ['take over github from Build']);
-    expect(model.config[github], '{"command":"gh","args":["stdio"]}');
-    expect(
-      links.hosts[null]!.blocks[github],
-      '{"command":"gh","args":["stdio"]}',
-    );
+    const taken = '{"command":"gh","args":["stdio"]}\n';
+    expect(model.config[github], taken);
+    expect(links.hosts[null]!.blocks[github], taken);
+    expect(links.hosts[build]!.blocks[github], taken);
     expect(s.resultOf(github).differs, isEmpty);
     expect(
       notices.single,
@@ -382,6 +382,7 @@ void main() {
       links.hosts[build] = FakeHost({...mine});
       links.following[build] = studio;
       links.up.remove(laptop);
+      model.taken = (text) => '$text\n';
       final s = start(saved: [saved('Laptop', laptop), saved('Build', build)]);
       await s.start();
       await settle(tester);
@@ -394,7 +395,10 @@ void main() {
         'Took over 1 instruction and 1 MCP server from This Mac. Build has '
         'the same; Laptop is compared when it is back.',
       );
-      expect(links.hosts[build]!.blocks[codeReview], 'Review');
+      expect(links.hosts[build]!.blocks[codeReview], 'Review\n');
+      expect(links.hosts[null]!.blocks[codeReview], 'Review\n');
+      expect(s.resultOf(codeReview).differs, isEmpty);
+      expect(s.resultOf(github).differs, isEmpty);
       expect(links.hosts[null]!.blocks[skill('liquid-apps')], {
         'SKILL.md': 'liquid',
       });
