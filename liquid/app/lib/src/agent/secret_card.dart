@@ -308,29 +308,32 @@ class _SecretCardState extends State<SecretCard> {
                     ? WsMetrics.space3
                     : WsMetrics.space2,
               ),
-              child: TextField(
-                controller: input.controller,
-                focusNode: input.focus,
-                obscureText: obscured,
-                enableSuggestions: !field.secret,
-                autocorrect: false,
-                textInputAction: TextInputAction.done,
-                style: TextStyle(color: ws.text, fontSize: WsMetrics.fsUi),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText:
-                      field.placeholder ??
-                      (field.secret ? 'Paste the secret' : null),
-                  hintStyle: TextStyle(
-                    color: ws.textPlaceholder,
-                    fontSize: WsMetrics.fsUi,
+              child: Semantics(
+                label: field.label,
+                child: TextField(
+                  controller: input.controller,
+                  focusNode: input.focus,
+                  obscureText: obscured,
+                  enableSuggestions: !field.secret,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.done,
+                  style: TextStyle(color: ws.text, fontSize: WsMetrics.fsUi),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText:
+                        field.placeholder ??
+                        (field.secret ? 'Paste the secret' : null),
+                    hintStyle: TextStyle(
+                      color: ws.textPlaceholder,
+                      fontSize: WsMetrics.fsUi,
+                    ),
                   ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) {
+                    if (_ready) unawaited(_answer());
+                  },
                 ),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) {
-                  if (_ready) unawaited(_answer());
-                },
               ),
             ),
           ),

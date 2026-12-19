@@ -225,6 +225,14 @@ void main() {
       expect(find.text(_delivered), findsOneWidget);
       expect(find.bySemanticsLabel('Show Password'), findsOneWidget);
       expect(find.bySemanticsLabel('Show User'), findsNothing);
+      expect(
+        tester.getSemantics(find.byType(EditableText).first),
+        isSemantics(label: 'User', isTextField: true),
+      );
+      expect(
+        tester.getSemantics(find.byType(EditableText).last),
+        isSemantics(label: 'Password\nPaste the secret', isTextField: true),
+      );
 
       await _type(tester, find.byType(EditableText).first, 'dbuser');
       await tap(tester, find.text('Save securely'));
