@@ -43,9 +43,7 @@ AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
     for (final entry in tree.mcpServers)
       AreaItem(entry.id, (
         kind: BridgeConfigKind.mcpServer,
-        name: entry.name.endsWith('.json')
-            ? entry.name.substring(0, entry.name.length - 5)
-            : entry.name,
+        name: serverName(entry.name),
       ), entry.name),
   ],
   liquidSkills: tree.liquidSkills,
@@ -651,17 +649,17 @@ class CapabilitiesSync extends ChangeNotifier {
         (version) => sameConfig(version, versions.first),
       );
       if (agree) {
-        final from = _threadsFirst(holding.keys.toList()).first;
+        final from = threadsFirst(holding.keys.toList()).first;
         await _import(from, holding[from]!, agreed: holding);
         return;
       }
-      _setFirstOpen(_firstOpenOf(held, _threadsFirst(held.keys.toList())));
+      _setFirstOpen(_firstOpenOf(held, threadsFirst(held.keys.toList())));
     } finally {
       _checking = false;
     }
   }
 
-  List<String?> _threadsFirst(List<String?> addresses) {
+  List<String?> threadsFirst(List<String?> addresses) {
     final threads = hosts.value.activeAddress;
     return [
       if (addresses.contains(threads)) threads,
@@ -755,9 +753,3 @@ class CapabilitiesSync extends ChangeNotifier {
 
 String changesWait(int count) =>
     count == 1 ? '1 change waits' : '$count changes wait';
-
-String listed(List<String> names) => switch (names) {
-  [] => '',
-  [final only] => only,
-  [...final first, final last] => '${first.join(', ')} and $last',
-};

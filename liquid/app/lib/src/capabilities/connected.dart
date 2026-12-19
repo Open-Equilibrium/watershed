@@ -90,23 +90,15 @@ class ConnectedCapabilities {
   void _failed(Object error) =>
       workspace.report('Liquid could not send the Capabilities: $error');
 
-  List<CheckHost> _checkHosts() {
-    final threads = hosts.value.activeAddress;
-    final following = sync.followers;
-    return [
-      for (final address in [
-        if (following.contains(threads)) threads,
-        for (final other in following)
-          if (other != threads) other,
-      ])
-        if (sync.online(address))
-          CheckHost(
-            sync.nameOf(address),
-            (file, text, mcpServer) =>
-                hosts.links.check(address, file, text, mcpServer: mcpServer),
-          ),
-    ];
-  }
+  List<CheckHost> _checkHosts() => [
+    for (final address in sync.threadsFirst(sync.followers))
+      if (sync.online(address))
+        CheckHost(
+          sync.nameOf(address),
+          (file, text, mcpServer) =>
+              hosts.links.check(address, file, text, mcpServer: mcpServer),
+        ),
+  ];
 
   void _valuesChanged() => values.value = [
     for (final address in sync.followers)

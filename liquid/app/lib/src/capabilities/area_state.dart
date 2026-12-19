@@ -22,8 +22,8 @@ List<String> _noHosts() => const [];
 
 List<AreaItem> _noItems() => const [];
 
-class _Quiet implements Listenable {
-  const _Quiet();
+class Quiet implements Listenable {
+  const Quiet();
 
   @override
   void addListener(VoidCallback listener) {}
@@ -42,7 +42,7 @@ class CapabilitySeams {
     this.checkSlot = _noPart,
     this.hosts = _noHosts,
     this.hostOnly = _noItems,
-    this.changes = const _Quiet(),
+    this.changes = const Quiet(),
   });
 
   final Widget? Function(String itemId) hostPart;

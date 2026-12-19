@@ -7,6 +7,7 @@ import '../rust/api/capabilities_area.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'area_state.dart';
+import 'sync_report.dart';
 
 final _skillName = RegExp(r'^[a-z0-9-]{1,64}$');
 
@@ -260,9 +261,8 @@ Future<void> addFileAsked(
   if (added == true) await caps.addFile(skill.id, path.text.trim());
 }
 
-String _bare(CapabilityItem item) =>
-    item.kind == BridgeCapabilityKind.mcpServer && item.name.endsWith('.json')
-    ? item.name.substring(0, item.name.length - '.json'.length)
+String _bare(CapabilityItem item) => item.kind == BridgeCapabilityKind.mcpServer
+    ? serverName(item.name)
     : item.name;
 
 Future<void> renameAsked(
