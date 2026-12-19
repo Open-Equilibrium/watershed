@@ -91,7 +91,7 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
     let number = propose(
         store,
         vec![
-            instruction("rules", "Run the tests."),
+            instruction("Code review", "Run the tests."),
             skill("review"),
             server("docs"),
         ],
@@ -102,7 +102,7 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
 
     let current = store.approve("liquid", number, |_, _| Ok(())).unwrap();
     assert_eq!(current.revision, 1);
-    assert_eq!(current.blocks.instructions["rules"], "Run the tests.");
+    assert_eq!(current.blocks.instructions["Code review"], "Run the tests.");
     assert!(current.blocks.skills["review"].contains_key("SKILL.md"));
     assert!(current.blocks.mcp_servers.contains_key("docs"));
     assert!(store.pending().unwrap().is_empty());
@@ -160,20 +160,6 @@ fn the_log_and_revisions_refuse_changes_in_place() {
     ] {
         assert!(raw.execute(statement, []).is_err(), "{statement}");
     }
-}
-
-#[test]
-fn an_instruction_name_keeps_its_inner_spaces_as_written() {
-    let fixture = Fixture::new();
-    let number = propose(
-        &fixture.store,
-        vec![instruction("Code review", "Review the diff.")],
-    );
-    let current = fixture.store.approve("cli", number, |_, _| Ok(())).unwrap();
-    assert_eq!(
-        current.blocks.instructions["Code review"],
-        "Review the diff."
-    );
 }
 
 #[test]
