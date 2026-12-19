@@ -597,11 +597,7 @@ pub(crate) fn move_failed(db: &Connection, id: &str) -> Result<Option<String>, S
     .map_err(failed)
 }
 
-pub(crate) fn set_move_failed(
-    db: &Connection,
-    id: &str,
-    handoff: Option<&str>,
-) -> Result<(), String> {
+pub(crate) fn set_move_failed(db: &Connection, id: &str, handoff: &str) -> Result<(), String> {
     update(
         db,
         id,

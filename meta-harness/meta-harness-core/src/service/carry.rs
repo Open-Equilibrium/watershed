@@ -90,7 +90,8 @@ async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Resu
         .handoff
         .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
-        let tries = if crate::agents::move_failed(&shared.store.db(), &agent.id)?.is_some() {
+        let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
+        let tries = if failed.as_deref() == Some(handoff.handoff_id()) {
             agents::retry_move(shared, &agent.thread).await;
             Tries::Once
         } else {
