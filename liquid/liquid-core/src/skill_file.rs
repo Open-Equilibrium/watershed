@@ -9,6 +9,7 @@ pub(crate) struct SkillMd {
 }
 
 pub(crate) fn parse(text: &str) -> SkillMd {
+    let text = &text.replace("\r\n", "\n");
     let Some((block, body)) = split(text) else {
         return SkillMd {
             description: String::new(),
@@ -60,13 +61,15 @@ pub(crate) fn render(name: &str, description: &str, front_matter: &str, body: &s
 
 fn split(text: &str) -> Option<(&str, &str)> {
     let rest = text.strip_prefix("---\n")?;
-    let end = rest
-        .find("\n---\n")
-        .map(|at| at + 1)
-        .or_else(|| rest.strip_suffix("\n---").map(|head| head.len() + 1))?;
-    let body = rest[end..].strip_prefix("---").unwrap_or_default();
-    let body = body.strip_prefix('\n').unwrap_or(body);
-    Some((&rest[..end], body.strip_prefix('\n').unwrap_or(body)))
+    let mut end = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end_matches('\n') == "---" {
+            let body = &rest[end + line.len()..];
+            return Some((&rest[..end], body.strip_prefix('\n').unwrap_or(body)));
+        }
+        end += line.len();
+    }
+    None
 }
 
 fn entries(block: &str) -> Vec<(&str, &str)> {

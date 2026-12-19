@@ -484,6 +484,18 @@ fn front_matter_keeps_its_other_keys_and_reads_the_description_as_yaml() {
                 "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
             ),
         ),
+        (
+            "---\r\nname: review\r\ndescription: Reviews code.\r\nlicense: MIT\r\n---\r\n\r\nRun the checks.\r\n",
+            "Reviews code.",
+            Some(
+                "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
+            ),
+        ),
+        (
+            "---\n---\n\nRun the checks.\n\n---\n\nThen merge.\n",
+            "",
+            Some("---\nname: review\ndescription: \"\"\n---\n\nRun the checks.\n\n---\n\nThen merge.\n"),
+        ),
     ];
     for (skill_md, description, exported) in cases {
         let mut workspace = workspace();
