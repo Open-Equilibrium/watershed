@@ -30,6 +30,7 @@ import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'plan_card.dart';
 import 'new_agent_page.dart';
+import 'secret_card.dart';
 import 'sent_text.dart';
 import 'start_page.dart';
 import 'task_list_row.dart';
@@ -70,6 +71,8 @@ class _ChatViewState extends State<ChatView> {
 
   final _itemKeys = <int, GlobalKey>{};
 
+  final _secrets = <BridgeRequest>[];
+
   var _query = '';
   var _hits = const <ItemView>[];
   var _hit = 0;
@@ -106,6 +109,8 @@ class _ChatViewState extends State<ChatView> {
     super.initState();
     widget.state.scrollChatTo.addListener(_scrollRequested);
     widget.state.thread.items.addListener(_pruneItemKeys);
+    widget.state.thread.secretRequest.addListener(_secretAsked);
+    _secretAsked();
     _scroll.addListener(_scrolled);
   }
 
@@ -113,10 +118,18 @@ class _ChatViewState extends State<ChatView> {
   void dispose() {
     widget.state.scrollChatTo.removeListener(_scrollRequested);
     widget.state.thread.items.removeListener(_pruneItemKeys);
+    widget.state.thread.secretRequest.removeListener(_secretAsked);
     _scroll.removeListener(_scrolled);
     _scroll.dispose();
     _away.dispose();
     super.dispose();
+  }
+
+  void _secretAsked() {
+    final request = widget.state.thread.secretRequest.value;
+    if (request != null && _secrets.every((known) => known.id != request.id)) {
+      _secrets.add(request);
+    }
   }
 
   void _scrolled() => _away.value = _scroll.hasClients && _scroll.offset > 1;
@@ -183,6 +196,7 @@ class _ChatViewState extends State<ChatView> {
           state.thread.starting,
           state.thread.request,
           state.thread.requests,
+          state.thread.secretRequest,
           state.agents.mentions,
           state.agents.composing,
           state.thread.turns,
@@ -229,10 +243,23 @@ class _ChatViewState extends State<ChatView> {
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
           final above = [
+            if (_secrets.isNotEmpty)
+              Column(
+                spacing: WsMetrics.space4,
+                children: [
+                  for (final request in _secrets)
+                    SecretCard(
+                      key: ValueKey(request.id),
+                      state: state,
+                      request: request,
+                    ),
+                ],
+              ),
             if (working != null)
               WorkingRow(
                 startedMs: working.startedMs?.toInt(),
-                awaiting: switch (state.thread.request.value) {
+                awaiting: switch (state.thread.request.value ??
+                    state.thread.secretRequest.value) {
                   null => null,
                   final request when request.approval != null =>
                     'Waiting for approval',
