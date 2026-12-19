@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, CapabilityRef, Created, EntryQuery, Error, McpConnects, Mutation, PageId,
+    Actor, AgentProfileId, AreaId, BlockId, CapabilityRef, CodeReview, Created, EntryQuery, Error,
+    McpConnects, Mutation, Origin, PageId, PersonId, Request, Template,
 };
 
 fn capabilities(workspace: &mut Workspace) -> AreaId {
@@ -520,4 +521,151 @@ fn take_over_is_one_history_entry_that_undo_brings_back() {
         3
     );
     assert!(!workspace.code_text(&github).unwrap().contains("gh-mcp"));
+}
+
+fn agent(workspace: &mut Workspace, thread: &str, area: Option<AreaId>) -> Actor {
+    apply(
+        workspace,
+        Mutation::AllowAgentGrant {
+            thread: thread.into(),
+            profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+            role: Template::CanEdit.id(),
+            area,
+            expires: None,
+        },
+    )
+    .unwrap();
+    Actor::Agent {
+        profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+        for_person: PersonId::new("benni"),
+        thread: thread.into(),
+    }
+}
+
+fn act(workspace: &mut Workspace, actor: &Actor, mutation: Mutation) -> Result<(), Error> {
+    workspace
+        .apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        })
+        .map(|_| ())
+}
+
+fn script(workspace: &mut Workspace) -> BlockId {
+    capabilities(workspace);
+    let budget = skill(workspace, "budget");
+    let Created::Code(code) = add_file(workspace, &budget, "budget_check.py").unwrap() else {
+        panic!("a Code document")
+    };
+    set_text(workspace, &code, "import sys\n\ndef main()\n    return 0\n").unwrap();
+    code
+}
+
+#[test]
+fn an_agents_code_text_waits_for_review_and_revert_restores_it() {
+    let mut workspace = workspace();
+    let code = script(&mut workspace);
+    let tide = agent(&mut workspace, "tide", None);
+    let fixed = "import sys\n\ndef main():\n    return 0\n";
+
+    act(
+        &mut workspace,
+        &tide,
+        Mutation::SetCodeText {
+            code: code.clone(),
+            text: fixed.into(),
+        },
+    )
+    .unwrap();
+    let reviews = workspace.code_reviews().unwrap();
+    let [
+        CodeReview {
+            code: held,
+            line,
+            action,
+        },
+    ] = reviews.as_slice()
+    else {
+        panic!("one review change, got {reviews:?}")
+    };
+    assert_eq!((held, *line), (&code, 3));
+    assert_eq!(workspace.code_text(&code).unwrap(), fixed);
+
+    workspace
+        .revert(&owner(), std::slice::from_ref(action))
+        .unwrap();
+    assert!(workspace.code_reviews().unwrap().is_empty());
+    assert_eq!(
+        workspace.code_text(&code).unwrap(),
+        "import sys\n\ndef main()\n    return 0\n"
+    );
+
+    act(
+        &mut workspace,
+        &tide,
+        Mutation::SetCodeText {
+            code: code.clone(),
+            text: fixed.into(),
+        },
+    )
+    .unwrap();
+    let kept = workspace.code_reviews().unwrap()[0].action.clone();
+    workspace.keep(&owner(), &[kept]).unwrap();
+    assert!(workspace.code_reviews().unwrap().is_empty());
+    assert_eq!(workspace.code_text(&code).unwrap(), fixed);
+}
+
+#[test]
+fn a_persons_code_text_applies_without_review() {
+    let mut workspace = workspace();
+    let code = script(&mut workspace);
+    set_text(&mut workspace, &code, "print(1)\n").unwrap();
+    assert!(workspace.code_reviews().unwrap().is_empty());
+    assert_eq!(workspace.code_text(&code).unwrap(), "print(1)\n");
+}
+
+#[test]
+fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
+    let mut workspace = workspace();
+    let code = script(&mut workspace);
+    let skill = workspace.capabilities().unwrap().unwrap().skills[0]
+        .page
+        .clone();
+    let tide = agent(&mut workspace, "tide", None);
+    for mutation in [
+        Mutation::NewInstruction { id: None },
+        Mutation::NewMcpServer {
+            name: "github".into(),
+            connects: McpConnects::Url,
+            id: None,
+        },
+        Mutation::RenameCapability {
+            item: CapabilityRef::Code(code.clone()),
+            name: "other.py".into(),
+        },
+        Mutation::SetSkillDescription {
+            skill,
+            description: "Other.".into(),
+        },
+        Mutation::DeleteCapability {
+            item: CapabilityRef::Code(code.clone()),
+        },
+    ] {
+        assert_eq!(act(&mut workspace, &tide, mutation), Err(Error::NotAllowed));
+    }
+
+    let library = area(&mut workspace, "Library");
+    let elsewhere = agent(&mut workspace, "library", Some(library));
+    assert!(matches!(
+        act(
+            &mut workspace,
+            &elsewhere,
+            Mutation::SetCodeText {
+                code,
+                text: "print(1)\n".into(),
+            },
+        ),
+        Err(Error::Denied { .. })
+    ));
 }
