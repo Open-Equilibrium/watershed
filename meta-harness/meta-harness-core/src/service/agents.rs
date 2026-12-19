@@ -458,7 +458,16 @@ pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Res
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
-        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, handoff),
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, Some(handoff)),
+        None => Ok(()),
+    }
+}
+
+pub(super) async fn answer_lost(shared: &Shared, thread: &Thread) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, None),
         None => Ok(()),
     }
 }

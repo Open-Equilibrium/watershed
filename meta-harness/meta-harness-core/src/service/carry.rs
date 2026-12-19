@@ -235,7 +235,15 @@ async fn carry(
                 };
             }
             Err(Failure::Passing(error)) => {
-                tries = Tries::UntilArrived;
+                if tries == Tries::Once {
+                    tries = Tries::UntilArrived;
+                    if let Err(kept) = agents::answer_lost(shared, thread).await {
+                        eprintln!(
+                            "meta: the agent of thread {} keeps its failed move: {kept}",
+                            thread.id()
+                        );
+                    }
+                }
                 eprintln!(
                     "meta: the agent of thread {} waits to move: {error}",
                     thread.id()
