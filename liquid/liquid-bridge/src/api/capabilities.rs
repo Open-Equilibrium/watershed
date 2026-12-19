@@ -120,6 +120,31 @@ impl AgentHost {
         report_of(run(self.host.compare(&workspace, blocks_of(desired)?))?)
     }
 
+    pub fn capabilities_current(&self) -> Result<BridgeCapabilities, String> {
+        let blocks = run(self.host.config())?.blocks;
+        Ok(BridgeCapabilities {
+            instructions: texts(blocks.instructions),
+            skills: blocks
+                .skills
+                .into_iter()
+                .map(|(name, files)| BridgeSkill {
+                    name,
+                    files: texts(files),
+                })
+                .collect(),
+            mcp_servers: blocks
+                .mcp_servers
+                .into_iter()
+                .map(|(name, server)| {
+                    Ok(BridgeCapabilityText {
+                        name,
+                        text: server_text(&server)?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        })
+    }
+
     pub fn capabilities_check(
         &self,
         file: String,
@@ -186,6 +211,17 @@ fn blocks_of(desired: BridgeCapabilities) -> Result<Blocks, String> {
     Ok(blocks)
 }
 
+fn texts(entries: impl IntoIterator<Item = (String, String)>) -> Vec<BridgeCapabilityText> {
+    entries
+        .into_iter()
+        .map(|(name, text)| BridgeCapabilityText { name, text })
+        .collect()
+}
+
+fn server_text(server: &McpServer) -> Result<String, String> {
+    serde_json::to_string_pretty(server).map_err(|e| e.to_string())
+}
+
 fn report_of(report: ApplyReport) -> Result<BridgeApplyReport, String> {
     let mut blocks = Vec::new();
     for entry in report.blocks {
@@ -197,22 +233,10 @@ fn report_of(report: ApplyReport) -> Result<BridgeApplyReport, String> {
         };
         let (host_text, host_files) = match host {
             Some(Change::Instruction { text, .. }) => (text, None),
-            Some(Change::McpServer { server, .. }) => (
-                server
-                    .map(|server| serde_json::to_string_pretty(&server))
-                    .transpose()
-                    .map_err(|e| e.to_string())?,
-                None,
-            ),
-            Some(Change::Skill { files, .. }) => (
-                None,
-                files.map(|files| {
-                    files
-                        .into_iter()
-                        .map(|(name, text)| BridgeCapabilityText { name, text })
-                        .collect()
-                }),
-            ),
+            Some(Change::McpServer { server, .. }) => {
+                (server.as_ref().map(server_text).transpose()?, None)
+            }
+            Some(Change::Skill { files, .. }) => (None, files.map(texts)),
             None => (None, None),
         };
         blocks.push(BridgeBlockReport {

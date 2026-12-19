@@ -237,6 +237,8 @@ abstract interface class AgentHostLinks {
     BridgeCapabilities desired,
   );
 
+  Future<BridgeCapabilities> current(String? address);
+
   Future<BridgeCheck> check(
     String? address,
     String file,

@@ -44,9 +44,12 @@ class ChatView extends StatefulWidget {
     this.cards,
     this.finding,
     this.chatSettings,
+    this.openCode,
   });
 
   final SessionState state;
+
+  final ValueChanged<String>? openCode;
 
   final ChatSettingsController? chatSettings;
 
@@ -367,6 +370,7 @@ class _ChatViewState extends State<ChatView> {
                                           item: item,
                                           state: state,
                                           workspace: widget.cards?.workspace,
+                                          openCode: widget.openCode,
                                           replyPlace: replies[item.id],
                                           continuesSteer: continuesSteer,
                                         ),
@@ -871,6 +875,7 @@ class ItemTile extends StatelessWidget {
     required this.item,
     required this.state,
     this.workspace,
+    this.openCode,
     this.replyPlace,
     this.continuesSteer = false,
   });
@@ -878,6 +883,7 @@ class ItemTile extends StatelessWidget {
   final ItemView item;
   final SessionState state;
   final WorkspaceState? workspace;
+  final ValueChanged<String>? openCode;
   final ({bool last, bool alwaysVisible})? replyPlace;
   final bool continuesSteer;
 
@@ -918,7 +924,12 @@ class ItemTile extends StatelessWidget {
             ),
           ),
         if (split.body.isNotEmpty)
-          SentText(split.body, style: prose, openPage: _openPage),
+          SentText(
+            split.body,
+            style: prose,
+            openPage: _openPage,
+            openCode: openCode,
+          ),
       ],
     );
   }

@@ -64,6 +64,19 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
     }];
     let number = run(host.host.propose("Edited on the host", edited)).unwrap();
     run(host.host.approve(number)).unwrap();
+    let current = host.capabilities_current().unwrap();
+    assert_eq!(current.instructions, vec![text("rules", "Run all tests.")]);
+    assert_eq!(current.skills, desired("x").skills);
+    assert_eq!(current.mcp_servers[0].name, "github");
+    let mut reapplied = desired("Run all tests.");
+    reapplied.mcp_servers = current.mcp_servers;
+    assert!(
+        host.capabilities_compare("ws-north".to_owned(), reapplied)
+            .unwrap()
+            .blocks
+            .iter()
+            .all(|block| block.state == BridgeBlockState::Applied)
+    );
     let compared = host
         .capabilities_compare("ws-north".to_owned(), desired("Run the tests first."))
         .unwrap();

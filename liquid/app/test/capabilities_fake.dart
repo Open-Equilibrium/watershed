@@ -349,6 +349,7 @@ class CapsKit {
     CapabilitySeams seams = const CapabilitySeams(),
     bool seed = true,
     bool open = true,
+    SessionState? session,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     fake = FakeWorkspace();
@@ -361,7 +362,7 @@ class CapsKit {
       MaterialApp(
         theme: liquidTheme(Brightness.light),
         home: AgentShell(
-          state: SessionState(null),
+          state: session ?? SessionState(null),
           workspace: workspace,
           capabilities: caps,
         ),

@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'capabilities_fake.dart';
+import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 Finder _bar() => find.byKey(const Key('command center'));
@@ -72,6 +74,45 @@ void main() {
     await _commandCenter(tester, 'writing');
     expect(
       find.descendant(of: _bar(), matching: find.text('Writing style')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a code link in a sent message shows as the file and opens it '
+      'in Capabilities', (tester) async {
+    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
+    final session = SessionState(host);
+    await session.loadStart();
+    await kit.show(tester, open: false, session: session);
+    final github = kit.api.idOf('github.json');
+    host.session.current = snapshotOf(
+      transcript: [
+        userMessage(
+          1,
+          "[github.json](liquid://code/$github) line 1: expected '}'",
+        ),
+      ],
+    );
+    await session.openThread('thread-1', root: acmeRoot);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+
+    final message = find.text(
+      "github.json line 1: expected '}'",
+      findRichText: true,
+    );
+    expect(message, findsOneWidget);
+    expect(find.textContaining('liquid://', findRichText: true), findsNothing);
+    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
+    expect(kit.caps.selected.value, github);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('capability header')),
+        matching: find.text('github.json'),
+      ),
       findsOneWidget,
     );
   });

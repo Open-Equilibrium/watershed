@@ -184,7 +184,12 @@ class _HostPartState extends State<HostPart> {
     final item = widget.sync.nameOfBlock(block);
     final ours = widget.sync.desired[block];
     final confirmed = ours == null
-        ? await confirmRemove(context, item: item, host: host.name)
+        ? await confirmRemove(
+            context,
+            item: item,
+            host: host.name,
+            returnTo: back,
+          )
         : await confirmOverwrite(
             context,
             item: item,
@@ -193,8 +198,8 @@ class _HostPartState extends State<HostPart> {
               hostVersion((host.state as Differs).report),
               ours,
             ),
+            returnTo: back,
           );
-    if (back != null && back.context != null) back.requestFocus();
     if (!confirmed) return;
     await _act(
       () => widget.sync.overwrite(host.address, block),

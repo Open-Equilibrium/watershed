@@ -203,6 +203,32 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Fixed');
   });
 
+  testWidgets('after a restart an item held back keeps each host’s version '
+      'and a host’s own change still differs, while the rest goes out', (
+    tester,
+  ) async {
+    final written = {codeReview: 'Review', github: '{"command":"gh"}'};
+    links
+      ..following[build] = studio
+      ..hosts[laptop] = (FakeHost({...written})..baseline = {...written})
+      ..hosts[build] = (FakeHost({...written, codeReview: 'Review by hand'})
+        ..baseline = {...written});
+    model.config[codeReview] = 'Broken';
+    model.config[github] = '{"command":"gh2"}';
+    final s = start(
+      saved: [saved('Laptop', laptop), saved('Build', build)],
+      heldBack: (id) => id == FakeArea.idOf(codeReview),
+    );
+    await s.start();
+    await settle(tester);
+
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
+    expect(links.hosts[build]!.blocks[codeReview], 'Review by hand');
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
+    expect(links.hosts[build]!.blocks[github], '{"command":"gh2"}');
+    expect(s.resultOf(codeReview).differs.single.name, 'Build');
+  });
+
   testWidgets('a host’s own change differs until it is taken over, which '
       'sends it to the other hosts', (tester) async {
     links.following[build] = studio;

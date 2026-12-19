@@ -469,39 +469,49 @@ Future<bool> confirmOverwrite(
   required String item,
   required String host,
   required List<DiffLine> lines,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Overwrite $item on $host?',
-        action: 'Overwrite $host',
-        children: [
-          Text(
-            '$host’s change is not kept. It gets the Workspace’s version again:',
-            style: DangerDialog.text(context),
-          ),
-          CompactDiff(lines: lines, host: host),
-        ],
+  FocusNode? returnTo,
+}) => _confirm(
+  context,
+  returnTo,
+  (context) => DangerDialog(
+    title: 'Overwrite $item on $host?',
+    action: 'Overwrite $host',
+    children: [
+      Text(
+        '$host’s change is not kept. It gets the Workspace’s version again:',
+        style: DangerDialog.text(context),
       ),
-    ) ??
-    false;
+      CompactDiff(lines: lines, host: host),
+    ],
+  ),
+);
 
 Future<bool> confirmRemove(
   BuildContext context, {
   required String item,
   required String host,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove $item from $host?',
-        action: 'Remove from $host',
-        children: [
-          Text(
-            '$host’s Claude Code and Codex stop using it. The Workspace never had it, so History cannot bring it back.',
-            style: DangerDialog.text(context),
-          ),
-        ],
+  FocusNode? returnTo,
+}) => _confirm(
+  context,
+  returnTo,
+  (context) => DangerDialog(
+    title: 'Remove $item from $host?',
+    action: 'Remove from $host',
+    children: [
+      Text(
+        '$host’s Claude Code and Codex stop using it. The Workspace never had it, so History cannot bring it back.',
+        style: DangerDialog.text(context),
       ),
-    ) ??
-    false;
+    ],
+  ),
+);
+
+Future<bool> _confirm(
+  BuildContext context,
+  FocusNode? returnTo,
+  WidgetBuilder dialog,
+) async {
+  final confirmed = await showDialog<bool>(context: context, builder: dialog);
+  if (returnTo != null && returnTo.context != null) returnTo.requestFocus();
+  return confirmed ?? false;
+}

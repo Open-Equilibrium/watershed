@@ -151,6 +151,7 @@ abstract interface class HostBackend {
     String workspace,
     BridgeCapabilities desired,
   );
+  Future<BridgeCapabilities> capabilitiesCurrent();
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -553,6 +554,10 @@ class RustHostBackend implements HostBackend {
     String workspace,
     BridgeCapabilities desired,
   ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
+
+  @override
+  Future<BridgeCapabilities> capabilitiesCurrent() =>
+      _host.capabilitiesCurrent();
 
   @override
   Future<BridgeCheck> capabilitiesCheck(
