@@ -175,7 +175,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(asked, [
-      "budget_check.py line 3: expected ':'\n\n```\n$broken\n```",
+      "[budget_check.py](liquid://code/f1) line 3: expected ':'\n\n```\n$broken\n```",
     ]);
     expect(find.byKey(const Key('error popup')), findsNothing);
   });

@@ -347,7 +347,9 @@ class _CodeEditorState extends State<CodeEditor> {
 
   Future<void> _fixWithTide(BridgeDiagnostic error) async {
     _closePopup();
-    await widget.askTide!(fixRequest(widget.fileName, _stored ?? '', error));
+    await widget.askTide!(
+      fixRequest(widget.code, widget.fileName, _stored ?? '', error),
+    );
   }
 
   void _typed() {

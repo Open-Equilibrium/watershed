@@ -11,8 +11,13 @@ import '../workspace/workspace_state.dart';
 
 typedef AskTide = Future<void> Function(String request);
 
-String fixRequest(String fileName, String text, BridgeDiagnostic error) =>
-    '$fileName line ${error.line}: ${error.message}\n\n'
+String fixRequest(
+  String code,
+  String fileName,
+  String text,
+  BridgeDiagnostic error,
+) =>
+    '[$fileName](liquid://code/$code) line ${error.line}: ${error.message}\n\n'
     '```\n$text\n```';
 
 String sentNotice(String fileName) => '$fileName: sent to agent hosts';
