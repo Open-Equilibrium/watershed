@@ -36,9 +36,8 @@ pub(super) fn resume(shared: &Arc<Shared>) {
     detached.push(task.abort_handle());
 }
 
-pub(crate) fn resumable(handoff: &Handoff) -> bool {
-    !matches!(handoff, Handoff::Failed { .. })
-}
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(300);
 
 async fn rearm(shared: Arc<Shared>) {
     let mut stopping = shared.stopping.clone();
@@ -70,7 +69,11 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
 async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Result<(), String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = project.open(&agent.thread).await?;
-    let resume = thread.snapshot().handoff.filter(resumable);
+    let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
+    let resume = thread
+        .snapshot()
+        .handoff
+        .filter(|handoff| moving(Some(handoff), failed.clone()).is_some());
     if let Some(handoff) = resume {
         once_departed(shared.clone(), thread, handoff, true);
     }
@@ -97,8 +100,12 @@ pub(crate) async fn retry_until_resumed<F, Fut>(
     }
 }
 
-pub(super) fn moving(handoff: Option<&Handoff>) -> Option<&str> {
-    match handoff? {
+pub(super) fn moving(handoff: Option<&Handoff>, failed: Option<String>) -> Option<&str> {
+    let handoff = handoff?;
+    if failed.as_deref() == Some(handoff.handoff_id()) {
+        return None;
+    }
+    match handoff {
         Handoff::Pending { label, .. }
         | Handoff::Departing { label, .. }
         | Handoff::Departed { label, .. } => Some(label),
@@ -173,26 +180,83 @@ pub(crate) async fn settle(
     }
 }
 
+enum Failure {
+    Passing(String),
+    Lasting(String),
+}
+
+fn answered(error: String) -> Failure {
+    if remote::connection_lost(&error) {
+        Failure::Passing(error)
+    } else {
+        Failure::Lasting(error)
+    }
+}
+
 async fn carry(
     shared: &Arc<Shared>,
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
 ) -> Result<(), String> {
-    let Some(mut carried) = agents::carry(shared, thread).await? else {
-        return Ok(());
-    };
-    carried.handoff = handoff.handoff_id().to_owned();
-    let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())?
-        .ok_or("The host the thread moved to is not linked here.")?;
-    let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name).await?;
-    other.adopt_agent(departed_as, carried).await?;
     let mut stopping = shared.stopping.clone();
+    let mut wait = FIRST_RETRY;
+    loop {
+        match deliver(shared, thread, handoff, departed_as).await {
+            Ok(()) => break,
+            Err(Failure::Lasting(error)) => {
+                return match agents::stay(shared, thread, handoff.handoff_id()).await {
+                    Ok(()) => Err(error),
+                    Err(kept) => Err(format!("{error}; {kept}")),
+                };
+            }
+            Err(Failure::Passing(error)) => eprintln!(
+                "meta: the agent of thread {} waits to move: {error}",
+                thread.id()
+            ),
+        }
+        tokio::select! {
+            () = tokio::time::sleep(wait) => {}
+            _ = stopping.wait_for(|stop| *stop) => return Ok(()),
+        }
+        let current = thread.snapshot().handoff;
+        if current.is_none_or(|current| current.handoff_id() != handoff.handoff_id()) {
+            return Ok(());
+        }
+        wait = (wait * 2).min(LAST_RETRY);
+    }
     retry_until_resumed(&mut stopping, agents::RETRY, || {
         agents::moved_away(shared, thread)
     })
     .await;
     Ok(())
+}
+
+async fn deliver(
+    shared: &Arc<Shared>,
+    thread: &Thread,
+    handoff: &Handoff,
+    departed_as: &str,
+) -> Result<(), Failure> {
+    let Some(mut carried) = agents::carry(shared, thread)
+        .await
+        .map_err(Failure::Passing)?
+    else {
+        return Ok(());
+    };
+    carried.handoff = handoff.handoff_id().to_owned();
+    let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
+        .map_err(Failure::Passing)?
+        .ok_or_else(|| {
+            Failure::Lasting("The host the thread moved to is not linked here.".to_owned())
+        })?;
+    let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name)
+        .await
+        .map_err(answered)?;
+    other
+        .adopt_agent(departed_as, carried)
+        .await
+        .map_err(answered)
 }
 
 #[cfg(test)]
@@ -276,27 +340,25 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_resumes_a_move_that_is_pending_or_departed_but_not_a_failed_one() {
-        assert!(resumable(&pending("mine")));
-        assert!(resumable(&departed("mine", "thread:import:1")));
-        assert!(!resumable(&failed()));
-    }
-
-    #[test]
-    fn an_agent_is_moving_while_its_move_is_pending_departing_or_departed() {
+    fn an_agent_is_moving_while_its_move_is_pending_departing_or_departed_and_its_carry_not_failed()
+    {
         let departing = Handoff::Departing {
             handoff_id: "mine".to_owned(),
             environment_id: "env-b".to_owned(),
             label: "B".to_owned(),
             project_id: None,
         };
-        assert_eq!(moving(Some(&pending("mine"))), Some("B"));
-        assert_eq!(moving(Some(&departing)), Some("B"));
+        let departed = departed("mine", "thread:import:1");
+        assert_eq!(moving(Some(&pending("mine")), None), Some("B"));
+        assert_eq!(moving(Some(&departing), None), Some("B"));
+        assert_eq!(moving(Some(&departed), None), Some("B"));
+        assert_eq!(moving(Some(&departed), Some("other".to_owned())), Some("B"));
+        assert_eq!(moving(Some(&departed), Some("mine".to_owned())), None);
+        assert_eq!(moving(Some(&failed()), None), None);
         assert_eq!(
-            moving(Some(&departed("mine", "thread:import:1"))),
-            Some("B")
+            moving(None, None),
+            None,
+            "a cancelled move leaves no handoff"
         );
-        assert_eq!(moving(Some(&failed())), None);
-        assert_eq!(moving(None), None, "a cancelled move leaves no handoff");
     }
 }

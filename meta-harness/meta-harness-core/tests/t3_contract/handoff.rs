@@ -387,7 +387,7 @@ async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joi
         .expect("the announcement stream stays open");
 }
 
-async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String) {
+async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
     let (origin, url) = shared_remote(dir);
     let repo_a = clone_project(dir, &origin, &url, "repo-a");
     let repo_b = clone_project(dir, &origin, &url, "repo-b");
@@ -404,6 +404,11 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
         .unwrap();
     wait(&thread, completed(1)).await;
     link.b.1.project(&repo_b).await.unwrap();
+    (link, thread)
+}
+
+async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String) {
+    let (link, thread) = departing_bot(dir).await;
     source_store(dir)
         .execute_batch(
             "CREATE TABLE kept (at INTEGER);
@@ -538,4 +543,80 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
         b.1.agent_instructions("news-bot").await.unwrap(),
         "# news-bot\nKeep it brief."
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_whose_carry_the_destination_refused_can_be_changed_and_removed_again() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    wait(&thread, |s| departed(s).is_some()).await;
+
+    settle(
+        &link.a.1,
+        "the agent is changeable again",
+        |host| async move {
+            host.agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+                .await
+                .ok()
+        },
+    )
+    .await;
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    a.agent_update(
+        "news-bot",
+        None,
+        Some("lucide:newspaper".to_owned()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    a.agent_remove("news-bot").await.unwrap();
+    assert!(a.agents().await.unwrap().is_empty());
+    assert!(b.1.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrives() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let unreachable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let store = source_store(dir.path());
+    let address: String = store
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap();
+    store
+        .execute(
+            "UPDATE host_link SET address = ?1",
+            [format!("ws://{}", unreachable.local_addr().unwrap())],
+        )
+        .unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+
+    let (dropped, _) = tokio::time::timeout(Duration::from_secs(60), unreachable.accept())
+        .await
+        .expect("the source tries to reach the destination")
+        .unwrap();
+    drop(dropped);
+    drop(unreachable);
+    store
+        .execute("UPDATE host_link SET address = ?1", [address])
+        .unwrap();
+
+    moved_once(&link.a.1, &link.b.1, &id).await;
 }

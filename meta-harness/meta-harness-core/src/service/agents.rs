@@ -446,6 +446,15 @@ async fn discard(
     }
 }
 
+pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, handoff),
+        None => Ok(()),
+    }
+}
+
 pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
@@ -484,8 +493,9 @@ fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
 
 async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
     let agent = named(shared, name)?;
+    let failed = agents::move_failed(&shared.store.db(), &agent.id)?;
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
-        && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref())
+        && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref(), failed)
     {
         return Err(format!(
             "{} is moving to {host}; change it there once the move is done.",
