@@ -637,4 +637,23 @@ void main() {
 
     expect(hosts.followsOf(remote), studio);
   });
+
+  testWidgets('the Settings nav is 200 px wide and shows every page without '
+      'scrolling', (tester) async {
+    await show(tester, controller());
+    final nav = find.ancestor(
+      of: find.byKey(const Key('settings-search')),
+      matching: find.byKey(const Key('settings-nav')),
+    );
+    expect(tester.getSize(nav).width, 200);
+    expect(
+      tester
+          .state<ScrollableState>(
+            find.descendant(of: nav, matching: find.byType(Scrollable)).last,
+          )
+          .position
+          .maxScrollExtent,
+      0,
+    );
+  });
 }

@@ -76,15 +76,19 @@ class _TokenState extends State<Token> {
                   Icon(LucideIcons.plus, size: 14, color: color),
                   const SizedBox(width: WsMetrics.space1),
                 ],
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsUi,
-                    color: color,
-                    fontWeight: widget.reference ? WsMetrics.fwMedium : null,
-                    decoration: widget.danger
-                        ? TextDecoration.lineThrough
-                        : null,
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WsMetrics.fsUi,
+                      color: color,
+                      fontWeight: widget.reference ? WsMetrics.fwMedium : null,
+                      decoration: widget.danger
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
                   ),
                 ),
               ],

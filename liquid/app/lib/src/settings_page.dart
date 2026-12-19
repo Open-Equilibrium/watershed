@@ -54,11 +54,7 @@ const _groups = [
   ),
   (
     'Agents',
-    [
-      SettingsSection.providers,
-      SettingsSection.threads,
-      SettingsSection.roles,
-    ],
+    [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
   ),
   (
     'Code',
@@ -311,7 +307,8 @@ class _SettingsPageState extends State<SettingsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 150,
+              key: const Key('settings-nav'),
+              width: 200,
               padding: const EdgeInsets.all(WsMetrics.space4),
               decoration: BoxDecoration(
                 color: ws.subtle,
