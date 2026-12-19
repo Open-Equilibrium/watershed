@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../rust/api/capabilities_area.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'area_api.dart';
 import 'area_state.dart';
 
 final _skillName = RegExp(r'^[a-z0-9-]{1,64}$');

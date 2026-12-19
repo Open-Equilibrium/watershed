@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_fake.dart';
@@ -245,6 +246,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.api.calls, contains('rename ${kit.api.idOf('Basics')} Basics'));
     expect(_inSidebar('Basics'), findsOneWidget);
+  });
+
+  testWidgets('the list reads again when the model announces a Capabilities '
+      'change', (tester) async {
+    await kit.show(tester);
+    kit.api.mcp['deploy'] = 'deploy.json';
+    kit.fake.announce(
+      const BridgeResource(kind: BridgeResourceKind.capabilities),
+    );
+    await tester.pumpAndSettle();
+    expect(_inSidebar('deploy.json'), findsOneWidget);
   });
 
   testWidgets('New instruction adds Untitled in name order with its title '

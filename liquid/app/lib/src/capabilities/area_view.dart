@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/page_view.dart';
 import '../workspace/workspace_state.dart';
-import 'area_api.dart';
 import 'area_header.dart';
 import 'area_meta.dart';
 import 'area_state.dart';

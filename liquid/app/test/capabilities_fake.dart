@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/capabilities/area_api.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -34,10 +35,23 @@ class _Skill {
   final files = <String, String>{};
 }
 
-class FakeCapabilities implements CapabilitiesApi {
+class FakeCapabilities implements LiquidWorkspace {
   FakeCapabilities(this.fake) {
     fake.pages[capsArea] = [];
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Stream<BridgeChange> subscribe({
+    required int subscription,
+    required BridgeResource resource,
+  }) => fake.subscribe(subscription: subscription, resource: resource);
+
+  @override
+  Future<void> close({required int subscription}) =>
+      fake.close(subscription: subscription);
 
   final FakeWorkspace fake;
   final calls = <String>[];

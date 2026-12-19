@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../rust/api/capabilities_area.dart';
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/history_dialog.dart' show actorName, agentName;
 import '../workspace/page_edited.dart' show editedWhen;
-import 'area_api.dart';
 import 'area_state.dart';
 
 String ordinal(int n) {
