@@ -21,6 +21,16 @@ String _meta(WidgetTester tester) => tester
     .textSpan!
     .toPlainText();
 
+String _titleText(WidgetTester tester) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.byKey(const Key('page-title')),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .controller
+    .text;
+
 Future<void> _focusRow(WidgetTester tester, String name) async {
   await tester.tap(_inSidebar(name));
   await tester.pumpAndSettle();
@@ -245,6 +255,23 @@ void main() {
     await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
     await tester.pumpAndSettle();
     expect(kit.api.calls, contains('rename ${kit.api.idOf('Basics')} Basics'));
+    expect(_inSidebar('Basics'), findsOneWidget);
+  });
+
+  testWidgets('a title the model refuses stays as typed, with the reason under '
+      'it until a name is accepted', (tester) async {
+    await kit.show(tester);
+    await tester.tap(_inSidebar('General'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('page-title')), 'Code review');
+    await tester.pumpAndSettle();
+    expect(_titleText(tester), 'Code review');
+    expect(find.text('Another instruction has that name.'), findsOneWidget);
+    expect(_inSidebar('General'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
+    await tester.pumpAndSettle();
+    expect(find.text('Another instruction has that name.'), findsNothing);
     expect(_inSidebar('Basics'), findsOneWidget);
   });
 

@@ -47,6 +47,7 @@ class CapabilitiesContent extends StatelessWidget {
         meta: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _TitleRefusal(caps: caps, item: item),
             AreaMeta(caps: caps, item: item, agents: agents),
             if (item.kind == BridgeCapabilityKind.skill)
               _Description(
@@ -56,7 +57,35 @@ class CapabilitiesContent extends StatelessWidget {
               ),
           ],
         ),
-        rename: (name) => caps.rename(item.id, name),
+        rename: (name) => caps.retitle(item.id, name),
+      );
+    },
+  );
+}
+
+class _TitleRefusal extends StatelessWidget {
+  const _TitleRefusal({required this.caps, required this.item});
+
+  final CapabilitiesState caps;
+  final CapabilityItem item;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: caps.titleRefusal,
+    builder: (context, refusal, _) {
+      if (refusal == null || refusal.item != item.id) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: WsMetrics.space2),
+        child: Text(
+          refusal.text,
+          key: const Key('title refusal'),
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            color: context.ws.danger,
+          ),
+        ),
       );
     },
   );

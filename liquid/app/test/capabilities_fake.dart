@@ -244,6 +244,11 @@ class FakeCapabilities implements LiquidWorkspace {
       }
       return;
     }
+    if (_pages.any(
+      (page) => page.id != item && page.parent == null && page.title == name,
+    )) {
+      throw 'Another instruction has that name.';
+    }
     await fake.apply(
       mutation: mutation(BridgeMutationKind.renamePage, page: item, text: name),
     );

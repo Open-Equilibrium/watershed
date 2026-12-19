@@ -90,6 +90,7 @@ class CapabilitiesState {
   final tree = ValueNotifier<BridgeCapabilityTree?>(null);
   final selected = ValueNotifier<String?>(null);
   final expanded = ValueNotifier<Set<String>>(const {});
+  final titleRefusal = ValueNotifier<({String item, String text})?>(null);
   String? fresh;
 
   late final StreamSubscription<BridgeChange> _changes;
@@ -195,6 +196,7 @@ class CapabilitiesState {
   );
 
   void select(String id) {
+    if (id != selected.value) titleRefusal.value = null;
     final item = find(id);
     if (item?.skill case final skill?
         when item!.kind != BridgeCapabilityKind.skill) {
@@ -268,6 +270,17 @@ class CapabilitiesState {
     await load();
   }
 
+  Future<void> retitle(String id, String name) async {
+    String? refused;
+    try {
+      await rename(id, name);
+    } on Object catch (error) {
+      refused = '$error';
+    }
+    if (_disposed) return;
+    titleRefusal.value = refused == null ? null : (item: id, text: refused);
+  }
+
   Future<void> renameAsked(String id, String name) async {
     try {
       await rename(id, name);
@@ -315,5 +328,6 @@ class CapabilitiesState {
     tree.dispose();
     selected.dispose();
     expanded.dispose();
+    titleRefusal.dispose();
   }
 }
