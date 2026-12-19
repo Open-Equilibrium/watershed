@@ -3,10 +3,12 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::review_guide::ReviewGuideState;
-use super::{Git, LineCount, count, text};
+use super::{Git, LineCount, count, problem_of, text};
 
 const FINDING_LIMIT: usize = 20;
 const DIFF_PAGE_LIMIT: usize = 20;
+const PROJECT_IDS_PER_LIST: usize = 100;
+const PULL_REQUEST_LIST_LIMIT: usize = 50;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
@@ -440,18 +442,25 @@ impl Git {
     ) -> Result<PullRequestListing, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
         let projects = super::projects_of(&shell);
-        let scope = if query.projects.is_empty() {
-            json!({"projectId": self.pull_request_project_in(&shell)?.0})
+        let scopes = if query.projects.is_empty() {
+            vec![json!({"projectId": self.pull_request_project_in(&shell)?.0})]
         } else {
-            let ids: Vec<Value> = query
+            let mut ids: Vec<Value> = Vec::new();
+            for id in query
                 .projects
                 .iter()
                 .filter_map(|root| super::project_at(projects, root))
-                .collect();
+            {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
             if ids.is_empty() {
                 return Ok(PullRequestListing::default());
             }
-            json!({"projectIds": ids})
+            ids.chunks(PROJECT_IDS_PER_LIST)
+                .map(|batch| json!({"projectIds": batch}))
+                .collect()
         };
         let mut filters = serde_json::Map::new();
         for (name, value) in [
@@ -463,61 +472,65 @@ impl Git {
                 filters.insert(name.to_owned(), json!(value));
             }
         }
-        let mut payload = scope;
-        payload["state"] = json!(query.state);
-        payload["involvement"] = json!(query.involvement);
-        payload["limit"] = json!(50);
-        payload["filters"] = json!(filters);
-        if let Some(search) = query
-            .query
-            .as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-        {
-            payload["query"] = json!(search);
-        }
-        let (result, unavailable) = match self.client.call("pullRequests.list", payload).await {
-            Ok(result) => (result, None),
-            Err(error) => {
-                let cause = serde_json::from_str::<Value>(&error).unwrap_or_default();
-                let unavailable = &cause[0]["error"];
-                if unavailable["_tag"] != "PullRequestUnavailableError"
-                    || !unavailable["listResult"].is_object()
-                {
-                    return Err(error);
-                }
-                (
-                    unavailable["listResult"].clone(),
-                    Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
-                )
+        let batched = scopes.len() > 1;
+        let mut listing = PullRequestListing::default();
+        for scope in scopes {
+            let mut payload = scope;
+            payload["state"] = json!(query.state);
+            payload["involvement"] = json!(query.involvement);
+            payload["limit"] = json!(PULL_REQUEST_LIST_LIMIT);
+            payload["filters"] = json!(filters);
+            if let Some(search) = query
+                .query
+                .as_deref()
+                .map(str::trim)
+                .filter(|q| !q.is_empty())
+            {
+                payload["query"] = json!(search);
             }
-        };
-        Ok(PullRequestListing {
-            pull_requests: result["entries"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|entry| summary(entry, projects))
-                .collect(),
-            problems: unavailable
-                .into_iter()
-                .chain(
-                    result["errors"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|error| {
-                            let title = text(&error["projectTitle"]);
-                            let message = text(&error["message"]);
-                            if title.is_empty() {
-                                message
-                            } else {
-                                format!("{title}: {message}")
-                            }
-                        }),
-                )
-                .collect(),
-        })
+            let (result, unavailable) = match self.client.call("pullRequests.list", payload).await {
+                Ok(result) => (result, None),
+                Err(error) => {
+                    let cause = serde_json::from_str::<Value>(&error).unwrap_or_default();
+                    let unavailable = &cause[0]["error"];
+                    if unavailable["_tag"] != "PullRequestUnavailableError"
+                        || !unavailable["listResult"].is_object()
+                    {
+                        return Err(error);
+                    }
+                    (
+                        unavailable["listResult"].clone(),
+                        Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
+                    )
+                }
+            };
+            listing.pull_requests.extend(
+                result["entries"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| summary(entry, projects)),
+            );
+            if let Some(requirement) =
+                unavailable.filter(|requirement| !listing.problems.contains(requirement))
+            {
+                listing.problems.push(requirement);
+            }
+            listing.problems.extend(
+                result["errors"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(problem_of),
+            );
+        }
+        if batched {
+            listing
+                .pull_requests
+                .sort_by(|a, b| b.updated.cmp(&a.updated));
+            listing.pull_requests.truncate(PULL_REQUEST_LIST_LIMIT);
+        }
+        Ok(listing)
     }
 
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {

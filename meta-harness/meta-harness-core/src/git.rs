@@ -501,6 +501,16 @@ pub(crate) fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
 
+pub(crate) fn problem_of(error: &Value) -> String {
+    let title = text(&error["projectTitle"]);
+    let message = text(&error["message"]);
+    if title.is_empty() {
+        message
+    } else {
+        format!("{title}: {message}")
+    }
+}
+
 pub(crate) fn count(value: &Value) -> u32 {
     value
         .as_u64()

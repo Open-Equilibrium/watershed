@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Git, text};
+use super::{Git, problem_of, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct IssueQuery {
@@ -270,7 +270,7 @@ pub(crate) fn listing_of(result: &Value, projects: Vec<(String, String)>) -> Iss
         .as_array()
         .into_iter()
         .flatten()
-        .map(|error| text(&error["message"]))
+        .map(problem_of)
         .chain(
             result["trackers"]
                 .as_array()
