@@ -4,6 +4,7 @@ pub mod automation;
 pub mod browser;
 pub mod calculation;
 pub mod capabilities;
+pub mod capabilities_area;
 pub mod chart;
 pub mod database;
 pub mod details;

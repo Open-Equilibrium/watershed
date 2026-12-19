@@ -141,7 +141,17 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RequestAgentGrant { .. }
         | Mutation::AllowAgentGrant { .. }
         | Mutation::DenyAgentGrant { .. }
-        | Mutation::RevokeAgentGrant { .. } => return None,
+        | Mutation::RevokeAgentGrant { .. }
+        | Mutation::CreateCapabilities { .. }
+        | Mutation::NewInstruction { .. }
+        | Mutation::NewSkill { .. }
+        | Mutation::AddSkillFile { .. }
+        | Mutation::NewMcpServer { .. }
+        | Mutation::RenameCapability { .. }
+        | Mutation::DeleteCapability { .. }
+        | Mutation::SetCodeText { .. }
+        | Mutation::SetSkillDescription { .. }
+        | Mutation::TakeOver { .. } => return None,
     })
 }
 

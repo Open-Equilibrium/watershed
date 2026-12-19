@@ -82,6 +82,7 @@ pub enum Document {
     Table(BlockId),
     App(BlockId),
     Source(SourceId),
+    Code(BlockId),
 }
 
 impl Document {
@@ -93,6 +94,7 @@ impl Document {
             Self::Table(table) => format!("table/{table}"),
             Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
+            Self::Code(code) => format!("code/{code}"),
         }
     }
 }

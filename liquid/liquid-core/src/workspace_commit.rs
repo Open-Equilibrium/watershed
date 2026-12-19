@@ -104,6 +104,10 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
+        if let Err(error) = self.refuse_fixed(&mutation) {
+            self.rollback();
+            return Err(error);
+        }
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {
@@ -114,6 +118,11 @@ impl<S: Store> Workspace<S> {
             }
         };
         written.absorb(prelude);
+        if !written.changed.contains(&crate::Changed::Capabilities)
+            && self.touches_capabilities(&written.touched)
+        {
+            written.changed.push(crate::Changed::Capabilities);
+        }
         match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {

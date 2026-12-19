@@ -746,6 +746,7 @@ pub enum BridgeResourceKind {
     Roles,
     Proposals,
     Reviews,
+    Capabilities,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1468,7 +1469,8 @@ impl BridgeResource {
             | BridgeResourceKind::Automations
             | BridgeResourceKind::Roles
             | BridgeResourceKind::Proposals
-            | BridgeResourceKind::Reviews => (None, None, None),
+            | BridgeResourceKind::Reviews
+            | BridgeResourceKind::Capabilities => (None, None, None),
             BridgeResourceKind::Table | BridgeResourceKind::App => (None, None, block()?),
         };
         Ok(Self {
@@ -1513,6 +1515,7 @@ impl BridgeResource {
             Changed::Roles => (BridgeResourceKind::Roles, None, None, None),
             Changed::Proposals => (BridgeResourceKind::Proposals, None, None, None),
             Changed::Reviews => (BridgeResourceKind::Reviews, None, None, None),
+            Changed::Capabilities => (BridgeResourceKind::Capabilities, None, None, None),
             Changed::Table(block) => (
                 BridgeResourceKind::Table,
                 None,
