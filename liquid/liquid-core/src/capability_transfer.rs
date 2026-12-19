@@ -120,7 +120,7 @@ impl<S: Store> Workspace<S> {
             for (item, path) in content.files(&page.id) {
                 let text = match &item {
                     CapabilityRef::Page(id) => self.page_markdown(id)?,
-                    CapabilityRef::Code(id) => self.code_text(id)?,
+                    CapabilityRef::Code(id) => self.stored_code_text(id)?,
                 };
                 files.insert(path.to_string(), text);
             }
@@ -129,7 +129,7 @@ impl<S: Store> Workspace<S> {
         for code in content.mcp_servers() {
             let name = code.name.strip_suffix(".json").unwrap_or(&code.name);
             set.mcp_servers
-                .insert(name.to_string(), self.code_text(&code.id)?);
+                .insert(name.to_string(), self.stored_code_text(&code.id)?);
         }
         let texts = set
             .instructions
