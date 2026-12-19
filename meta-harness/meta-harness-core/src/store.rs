@@ -199,6 +199,10 @@ impl Store {
         desired::follow(&tx, workspace)?;
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if plan.target == base.blocks {
+            if !self.reconciled() {
+                values::load(&tx).and_then(|values| write(&base.blocks, &values))?;
+                self.set_reconciled(true);
+            }
             tx.commit().map_err(failed)?;
             return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
         }
