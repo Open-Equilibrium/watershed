@@ -1,0 +1,745 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../agent_hosts/agent_hosts.dart';
+import '../format.dart';
+import '../rust/api/capabilities.dart';
+import '../rust/api/capabilities_area.dart';
+import '../rust/api/handoff.dart';
+import '../rust/api/replica.dart';
+import 'sync_report.dart';
+
+export 'sync_report.dart';
+
+const answerWithin = Duration(seconds: 10);
+const _settle = Duration(milliseconds: 500);
+
+abstract interface class CapabilitiesModel {
+  Future<AreaItems> items();
+
+  Future<BridgeCapabilities> export();
+
+  Future<void> takeOver(String host, BridgeBlockReport block);
+
+  Future<void> import(String host, BridgeCapabilities desired);
+}
+
+AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
+  area: tree.area,
+  items: [
+    for (final entry in tree.instructions)
+      AreaItem(entry.id, (
+        kind: BridgeConfigKind.instruction,
+        name: entry.name.replaceAll(' ', '-'),
+      ), entry.name),
+    for (final skill in tree.skills)
+      AreaItem(
+        skill.id,
+        (kind: BridgeConfigKind.skill, name: skill.name),
+        skill.name,
+        files: {for (final file in skill.files) file.id: file.name},
+      ),
+    for (final entry in tree.mcpServers)
+      AreaItem(entry.id, (
+        kind: BridgeConfigKind.mcpServer,
+        name: entry.name.endsWith('.json')
+            ? entry.name.substring(0, entry.name.length - 5)
+            : entry.name,
+      ), entry.name),
+  ],
+  liquidSkills: tree.liquidSkills,
+);
+
+class LiquidCapabilities implements CapabilitiesModel {
+  const LiquidCapabilities(this.workspace);
+
+  final LiquidWorkspace workspace;
+
+  @override
+  Future<AreaItems> items() async =>
+      areaItemsOf(await workspace.capabilities());
+
+  @override
+  Future<BridgeCapabilities> export() => workspace.capabilitiesExport();
+
+  @override
+  Future<void> takeOver(String host, BridgeBlockReport block) =>
+      workspace.capabilitiesTakeOver(host: host, block: block);
+
+  @override
+  Future<void> import(String host, BridgeCapabilities desired) =>
+      workspace.capabilitiesImport(host: host, desired: desired);
+}
+
+class _Host {
+  Map<CapabilityBlock, Object>? known;
+  Map<CapabilityBlock, Object>? assumed;
+  final reports = <CapabilityBlock, BridgeBlockReport>{};
+  final overwrite = <CapabilityBlock>{};
+  String? failure;
+  DateTime? failedAt;
+  DateTime? appliedAt;
+  DateTime? offlineSince;
+  DateTime? sentAt;
+  bool late = false;
+  bool running = false;
+  bool again = false;
+  Timer? answer;
+  List<BridgeValueKeys> values = const [];
+
+  Map<CapabilityBlock, Object>? get base => known ?? assumed;
+}
+
+class CapabilitiesSync extends ChangeNotifier {
+  CapabilitiesSync({
+    required this.hosts,
+    required this.model,
+    required this.folder,
+    this.heldBack = _never,
+    this.notice,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now {
+    hosts.addListener(_hostsChanged);
+    hosts.links.connections.addListener(_hostsChanged);
+  }
+
+  static bool _never(String itemId) => false;
+
+  final AgentHostsController hosts;
+  final CapabilitiesModel model;
+  final String folder;
+  bool Function(String itemId) heldBack;
+  final void Function(String text)? notice;
+  final DateTime Function() _clock;
+
+  AreaItems? _items;
+  Map<CapabilityBlock, Object> _desired = const {};
+  final _hosts = <String?, _Host>{};
+  Timer? _edit;
+  FirstOpen? _firstOpen;
+  bool _checking = false;
+  bool _disposed = false;
+
+  AreaItems? get items => _items;
+
+  FirstOpen? get firstOpen => _firstOpen;
+
+  Map<CapabilityBlock, Object> get desired => _desired;
+
+  BridgeFollows? get _follows => switch (_items) {
+    final items? => BridgeFollows(
+      workspace: items.area,
+      name: hosts.workspaces().current.name,
+    ),
+    null => null,
+  };
+
+  String nameOf(String? address) => address == null
+      ? thisMacName
+      : hosts.value.hosts
+                .where((host) => host.address == address)
+                .firstOrNull
+                ?.name ??
+            address;
+
+  bool _followingFolder(String? address) =>
+      hosts.followsOf(address)?.workspace == folder;
+
+  bool following(String? address) {
+    final followed = hosts.followsOf(address)?.workspace;
+    return followed != null && (followed == _items?.area || followed == folder);
+  }
+
+  List<String?> get followers => [
+    for (final address in hosts.addresses)
+      if (following(address)) address,
+  ];
+
+  bool online(String? address) => hosts.links.online(address);
+
+  List<BridgeValueKeys> valuesOn(String? address) =>
+      _hosts[address]?.values ?? const [];
+
+  Future<void> start() async {
+    await _read();
+    await _round();
+  }
+
+  void edited() {
+    _edit?.cancel();
+    _edit = Timer(_settle, () => unawaited(_editSettled()));
+  }
+
+  Future<void> _editSettled() async {
+    await _read();
+    await _round();
+  }
+
+  Future<void> retry([String? address]) async {
+    if (address == null || _items?.items.isEmpty != false) return _round();
+    await _apply(address);
+  }
+
+  Future<void> _read() async {
+    final items = await model.items();
+    final desired = items.items.isEmpty
+        ? _liquidOnly(items)
+        : versionsOf(await model.export());
+    if (_disposed) return;
+    final first = _items == null;
+    _items = items;
+    _desired = desired;
+    unawaited(hosts.rememberArea(folder, items.area).catchError((Object _) {}));
+    if (first) {
+      for (final address in hosts.addresses) {
+        final host = _hosts.putIfAbsent(address, _Host.new);
+        if (!online(address)) host.offlineSince ??= _clock();
+        if (host.known == null) host.assumed ??= {...desired};
+      }
+    }
+    notifyListeners();
+    _publish();
+  }
+
+  Map<CapabilityBlock, Object> _liquidOnly(AreaItems items) => versionsOf(
+    BridgeCapabilities(
+      instructions: const [],
+      skills: items.liquidSkills,
+      mcpServers: const [],
+    ),
+  );
+
+  Future<void> _round() async {
+    if (_items == null) return;
+    if (_items!.items.isEmpty) return _checkFirstOpen();
+    await Future.wait([for (final address in followers) _apply(address)]);
+  }
+
+  void _hostsChanged() {
+    if (_disposed || _items == null) return;
+    var changed = false;
+    for (final address in hosts.addresses) {
+      final host = _hosts.putIfAbsent(address, _Host.new);
+      final up = online(address);
+      if (!up && host.offlineSince == null) {
+        host.offlineSince = _clock();
+        changed = true;
+      } else if (up && host.offlineSince != null) {
+        host.offlineSince = null;
+        changed = true;
+        if (following(address)) {
+          if (_items!.items.isEmpty) {
+            unawaited(_checkFirstOpen());
+          } else {
+            unawaited(_apply(address));
+          }
+        }
+      } else if (up && following(address) && host.known == null) {
+        if (_items!.items.isNotEmpty && !host.running) {
+          unawaited(_apply(address));
+        } else if (_items!.items.isEmpty) {
+          unawaited(_checkFirstOpen());
+        }
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      _publish();
+    }
+  }
+
+  Set<CapabilityBlock> _heldBlocks() {
+    final items = _items;
+    if (items == null) return const {};
+    return {
+      for (final item in items.items)
+        if (heldBack(item.id) || item.files.keys.any(heldBack)) item.block,
+    };
+  }
+
+  Map<CapabilityBlock, Object>? _forHost(_Host host) {
+    final held = _heldBlocks();
+    if (held.isEmpty) return _desired;
+    final known = host.known;
+    if (known == null) return null;
+    return {
+      for (final MapEntry(:key, :value) in _desired.entries)
+        if (!held.contains(key)) key: value,
+      for (final block in held) block: ?known[block],
+    };
+  }
+
+  Future<void> _apply(String? address, {bool empty = false}) async {
+    final follows = _follows;
+    if (follows == null || _firstOpen != null) return;
+    if (_items!.items.isEmpty && !empty) return;
+    if (!following(address) || !online(address)) return;
+    final host = _hosts.putIfAbsent(address, _Host.new);
+    if (host.running) {
+      host.again = true;
+      return;
+    }
+    host.running = true;
+    try {
+      do {
+        host.again = false;
+        final send = _forHost(host);
+        if (send == null) break;
+        await _send(address, host, follows, send);
+      } while (host.again && !_disposed);
+    } finally {
+      host.running = false;
+    }
+    if (_disposed) return;
+    notifyListeners();
+    _publish();
+  }
+
+  Future<void> _send(
+    String? address,
+    _Host host,
+    BridgeFollows follows,
+    Map<CapabilityBlock, Object> send,
+  ) async {
+    final overwrite = {
+      ...host.overwrite,
+      for (final skill in _items?.liquidSkills ?? const <BridgeSkill>[])
+        (kind: BridgeConfigKind.skill, name: skill.name),
+    };
+    host
+      ..sentAt = _clock()
+      ..late = false
+      ..answer?.cancel()
+      ..answer = Timer(answerWithin, () {
+        host.late = true;
+        if (_disposed) return;
+        notifyListeners();
+        _publish();
+      });
+    try {
+      if (_followingFolder(address)) await hosts.follow(address, follows);
+      final report = await hosts.links.apply(
+        address,
+        follows,
+        capabilitiesOf(send),
+        [
+          for (final block in overwrite)
+            BridgeBlock(kind: block.kind, name: block.name),
+        ],
+      );
+      _record(host, send, report);
+      host.overwrite.removeAll(overwrite);
+    } on Object catch (error) {
+      if (online(address)) {
+        host
+          ..failure = messageOf(error)
+          ..failedAt = _clock();
+      }
+    } finally {
+      host
+        ..answer?.cancel()
+        ..answer = null
+        ..sentAt = null
+        ..late = false;
+    }
+  }
+
+  void _record(
+    _Host host,
+    Map<CapabilityBlock, Object> sent,
+    BridgeApplyReport report,
+  ) {
+    final known = {...?host.known};
+    host.reports.clear();
+    var failed = false;
+    for (final entry in report.blocks) {
+      final block = blockOf(entry);
+      switch (entry.state) {
+        case BridgeBlockState.applied:
+          if (sent[block] case final version?) {
+            known[block] = version;
+          } else {
+            known.remove(block);
+          }
+        case BridgeBlockState.differs:
+          host.reports[block] = entry;
+        case BridgeBlockState.failed:
+          failed = true;
+          host.reports[block] = entry;
+        case BridgeBlockState.pending:
+          break;
+      }
+    }
+    final reported = {for (final entry in report.blocks) blockOf(entry)};
+    known.removeWhere((block, _) => !reported.contains(block));
+    host
+      ..known = known
+      ..assumed = null
+      ..failure = null
+      ..values = report.values;
+    if (failed) {
+      host.failedAt = _clock();
+    } else {
+      host.appliedAt = _clock();
+    }
+  }
+
+  ItemOnHost? stateOf(String? address, CapabilityBlock block) {
+    final host = _hosts.putIfAbsent(address, _Host.new);
+    if (host.reports[block] case final report?) {
+      return report.state == BridgeBlockState.failed
+          ? Failed(report.error ?? host.failure ?? '')
+          : Differs(report);
+    }
+    if (!_changed(host, block)) return null;
+    if (host.failure case final failure? when online(address)) {
+      return Failed(failure);
+    }
+    if (!online(address)) {
+      return Waiting(since: host.offlineSince, offline: true);
+    }
+    if (host.late) return Waiting(since: host.sentAt, offline: false);
+    return null;
+  }
+
+  bool _changed(_Host host, CapabilityBlock block) {
+    if (_heldBlocks().contains(block)) return false;
+    final base = host.base ?? (host.assumed = {..._desired});
+    return !sameVersion(_desired[block], base[block]);
+  }
+
+  HostResult resultOf(CapabilityBlock block) => HostResult([
+    for (final address in followers)
+      if (stateOf(address, block) case final state?)
+        (address: address, name: nameOf(address), state: state),
+  ], followers.length);
+
+  CapabilityBlock? blockOfItem(String itemId) {
+    if (hostOnlyBlock(itemId) case final block?) return block;
+    for (final item in _items?.items ?? const <AreaItem>[]) {
+      if (item.id == itemId || item.files.containsKey(itemId)) {
+        return item.block;
+      }
+    }
+    return null;
+  }
+
+  String displayName(String itemId) {
+    for (final item in _items?.items ?? const <AreaItem>[]) {
+      if (item.id == itemId) return item.name;
+      if (item.files[itemId] case final path?) return path;
+    }
+    return switch (hostOnlyBlock(itemId)) {
+      final block? => shownName(block),
+      null => itemId,
+    };
+  }
+
+  String nameOfBlock(CapabilityBlock block) =>
+      _items?.items.where((item) => item.block == block).firstOrNull?.name ??
+      shownName(block);
+
+  String? rowMark(String itemId) {
+    final block = blockOfItem(itemId);
+    if (block == null) return null;
+    final differs = resultOf(block).differs;
+    if (differs.isEmpty) return null;
+    final path = _items?.items
+        .where((item) => item.files.containsKey(itemId))
+        .firstOrNull
+        ?.files[itemId];
+    if (path == null) return 'Differs';
+    final ours = _desired[block];
+    for (final (address: _, name: _, :state) in differs) {
+      final theirs = hostVersion((state as Differs).report);
+      final mine = ours is Map<String, String> ? ours[path] : null;
+      final their = theirs is Map<String, String> ? theirs[path] : null;
+      if (mine != their) return 'Differs';
+    }
+    return null;
+  }
+
+  List<AreaItem> get hostOnly {
+    final found = <CapabilityBlock>{};
+    for (final address in followers) {
+      for (final report
+          in _hosts[address]?.reports.values ?? const <BridgeBlockReport>[]) {
+        final block = blockOf(report);
+        if (report.state == BridgeBlockState.differs &&
+            _desired[block] == null &&
+            hostVersion(report) != null &&
+            !(_items?.items.any((item) => item.block == block) ?? false)) {
+          found.add(block);
+        }
+      }
+    }
+    return [
+      for (final block in found)
+        AreaItem(hostOnlyId(block), block, shownName(block)),
+    ];
+  }
+
+  Future<void> takeOver(String? address, CapabilityBlock block) async {
+    final report = _hosts[address]?.reports[block];
+    if (report == null) return;
+    final name = nameOfBlock(block);
+    await model.takeOver(nameOf(address), report);
+    _hosts[address]?.reports.remove(block);
+    await _read();
+    final waiting = [
+      for (final other in followers)
+        if (other != address && !online(other)) nameOf(other),
+    ];
+    notice?.call(
+      [
+        'Took over $name from ${nameOf(address)}.',
+        if (waiting.isNotEmpty)
+          '${listed(waiting)} ${waiting.length == 1 ? 'gets' : 'get'} it when ${waiting.length == 1 ? 'it is' : 'they are'} back.',
+      ].join(' '),
+    );
+    await _round();
+  }
+
+  Future<void> overwrite(String? address, CapabilityBlock block) async {
+    final host = _hosts.putIfAbsent(address, _Host.new);
+    host.overwrite.add(block);
+    await _apply(address);
+  }
+
+  List<FootRow> get foot {
+    final following = followers;
+    if (_items == null) return const [];
+    if (following.isEmpty) {
+      return const [
+        FootRow(
+          address: null,
+          name: 'None',
+          text: 'Edits wait in the Workspace',
+          kind: FootKind.none,
+        ),
+      ];
+    }
+    final blocks = {..._desired.keys};
+    return [for (final address in following) ?_footOf(address, blocks)];
+  }
+
+  FootRow? _footOf(String? address, Set<CapabilityBlock> blocks) {
+    var failed = 0;
+    var waiting = 0;
+    for (final block in {...blocks, ...?_hosts[address]?.reports.keys}) {
+      switch (stateOf(address, block)) {
+        case Failed():
+          failed++;
+        case Waiting(offline: true):
+          waiting++;
+        default:
+      }
+    }
+    if (failed > 0) {
+      return FootRow(
+        address: address,
+        name: nameOf(address),
+        text: 'Can’t write · $failed failed',
+        kind: FootKind.failed,
+      );
+    }
+    if (waiting > 0 && !online(address)) {
+      return FootRow(
+        address: address,
+        name: nameOf(address),
+        text: 'Offline · ${changesWait(waiting)}',
+        kind: FootKind.offline,
+      );
+    }
+    return null;
+  }
+
+  void _publish() {
+    if (_disposed) return;
+    final blocks = {..._desired.keys};
+    hosts.capabilitiesResults.value = {
+      for (final address in followers) address: ?_resultOf(address, blocks),
+    };
+  }
+
+  CapabilitiesResult? _resultOf(String? address, Set<CapabilityBlock> blocks) {
+    final host = _hosts[address];
+    var waiting = 0;
+    String? message;
+    for (final block in {...blocks, ...?host?.reports.keys}) {
+      switch (stateOf(address, block)) {
+        case Failed(message: final text) when text.isNotEmpty:
+          message = text;
+        case Failed():
+          message ??= '';
+        case Waiting():
+          waiting++;
+        default:
+      }
+    }
+    if (message != null) {
+      return CapabilitiesResult(
+        'Capabilities failed ${formatClock(host?.failedAt ?? _clock())}',
+        failed: true,
+        message: message.isEmpty ? null : message,
+        retry: () => unawaited(retry(address)),
+      );
+    }
+    if (waiting > 0) return CapabilitiesResult(changesWait(waiting));
+    if (host?.appliedAt case final at?) {
+      return CapabilitiesResult('Capabilities applied ${formatClock(at)}');
+    }
+    return null;
+  }
+
+  Future<void> _checkFirstOpen() async {
+    final items = _items;
+    final follows = _follows;
+    if (items == null || follows == null || _checking) return;
+    _checking = true;
+    try {
+      final held = <String?, Map<CapabilityBlock, Object>>{};
+      for (final address in followers) {
+        if (!online(address)) continue;
+        try {
+          if (_followingFolder(address)) await hosts.follow(address, follows);
+          final report = await hosts.links.compare(
+            address,
+            items.area,
+            capabilitiesOf(_desired),
+          );
+          held[address] = configOf(report, items);
+        } on Object catch (error) {
+          _hosts.putIfAbsent(address, _Host.new)
+            ..failure = messageOf(error)
+            ..failedAt = _clock();
+        }
+      }
+      if (_disposed || _items?.items.isNotEmpty == true) return;
+      final holding = {
+        for (final MapEntry(:key, :value) in held.entries)
+          if (value.isNotEmpty) key: value,
+      };
+      if (holding.isEmpty) {
+        _setFirstOpen(null);
+        await Future.wait([
+          for (final address in held.keys) _apply(address, empty: true),
+        ]);
+        return;
+      }
+      final versions = holding.values.toList();
+      final agree = versions.every(
+        (version) => sameConfig(version, versions.first),
+      );
+      if (agree) {
+        final from = _threadsFirst(holding.keys.toList()).first;
+        await _import(from, holding[from]!, agreed: holding);
+        return;
+      }
+      _setFirstOpen(_firstOpenOf(held, _threadsFirst(held.keys.toList())));
+    } finally {
+      _checking = false;
+    }
+  }
+
+  List<String?> _threadsFirst(List<String?> addresses) {
+    final threads = hosts.value.activeAddress;
+    return [
+      if (addresses.contains(threads)) threads,
+      for (final address in hosts.addresses)
+        if (address != threads && addresses.contains(address)) address,
+    ];
+  }
+
+  FirstOpen _firstOpenOf(
+    Map<String?, Map<CapabilityBlock, Object>> held,
+    List<String?> order,
+  ) {
+    final primary = order.first;
+    return FirstOpen(
+      area: _follows?.name ?? '',
+      followers: [for (final address in followers) nameOf(address)],
+      hosts: [
+        for (final address in order)
+          FirstOpenHost(
+            address: address,
+            name: nameOf(address),
+            threads: address == hosts.value.activeAddress,
+            primary: address == primary,
+            counts: countsOf(held[address]!),
+            differs: address == primary
+                ? null
+                : differenceCount(held[address]!, held[primary]!),
+            differsFrom: nameOf(primary),
+            takeOver: () => _import(address, held[address]!, agreed: null),
+          ),
+        for (final address in followers)
+          if (!held.containsKey(address))
+            FirstOpenHost(
+              address: address,
+              name: nameOf(address),
+              threads: address == hosts.value.activeAddress,
+              primary: false,
+              offlineSince: _hosts[address]?.offlineSince ?? _clock(),
+            ),
+      ],
+    );
+  }
+
+  Future<void> _import(
+    String? address,
+    Map<CapabilityBlock, Object> config, {
+    required Map<String?, Map<CapabilityBlock, Object>>? agreed,
+  }) async {
+    final name = nameOf(address);
+    await model.import(name, capabilitiesOf(config));
+    _setFirstOpen(null);
+    await _read();
+    final same = [
+      for (final other in agreed?.keys ?? const <String?>[])
+        if (other != address) nameOf(other),
+    ];
+    final later = [
+      for (final other in followers)
+        if (other != address && !online(other)) nameOf(other),
+    ];
+    notice?.call(
+      [
+        'Took over ${countsText(countsOf(config))} from $name.',
+        if (same.isNotEmpty)
+          '${listed(same)} ${same.length == 1 ? 'has' : 'have'} the same${later.isEmpty ? '.' : ';'}',
+        if (later.isNotEmpty)
+          '${listed(later)} ${later.length == 1 ? 'is' : 'are'} compared when ${later.length == 1 ? 'it is' : 'they are'} back.',
+      ].join(' '),
+    );
+    await _round();
+  }
+
+  void _setFirstOpen(FirstOpen? next) {
+    if (_firstOpen == null && next == null) return;
+    _firstOpen = next;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _edit?.cancel();
+    for (final host in _hosts.values) {
+      host.answer?.cancel();
+    }
+    hosts.removeListener(_hostsChanged);
+    hosts.links.connections.removeListener(_hostsChanged);
+    super.dispose();
+  }
+}
+
+String changesWait(int count) =>
+    count == 1 ? '1 change waits' : '$count changes wait';
+
+String listed(List<String> names) => switch (names) {
+  [] => '',
+  [final only] => only,
+  [...final first, final last] => '${first.join(', ')} and $last',
+};
