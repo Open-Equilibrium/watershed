@@ -545,6 +545,8 @@ class WorkspaceState {
 
   void Function(String draft)? askLiquid;
 
+  Future<void> Function(String request)? askTide;
+
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};

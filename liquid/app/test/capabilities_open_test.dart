@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
+import 'package:liquid/src/capabilities/sync.dart';
 
 import 'capabilities_fake.dart';
 import 'focus_kit.dart';
@@ -83,32 +84,38 @@ void main() {
       tester,
       Scaffold(
         body: FirstOpenScreen(
-          workspace: 'Studio North',
-          hosts: [
-            FirstOpenHost(
-              name: 'This Mac',
-              icon: 'laptop',
-              usedForThreads: true,
-              instructions: 3,
-              skills: 2,
-              mcpServers: 2,
-              onTakeOver: () => taken.add('This Mac'),
-            ),
-            FirstOpenHost(
-              name: 'Build server',
-              icon: 'server',
-              instructions: 3,
-              skills: 2,
-              mcpServers: 3,
-              differs: 2,
-              onTakeOver: () => taken.add('Build server'),
-            ),
-            const FirstOpenHost(
-              name: 'Laptop',
-              icon: 'laptop',
-              offlineSince: '09:10',
-            ),
-          ],
+          machineOf: (address) => address == null ? 'laptop' : 'server',
+          page: FirstOpen(
+            area: 'Studio North',
+            followers: const ['This Mac', 'Build server', 'Laptop'],
+            hosts: [
+              FirstOpenHost(
+                address: null,
+                name: 'This Mac',
+                threads: true,
+                primary: true,
+                counts: (instructions: 3, skills: 2, mcpServers: 2),
+                takeOver: () async => taken.add('This Mac'),
+              ),
+              FirstOpenHost(
+                address: 'ws://build:3774',
+                name: 'Build server',
+                threads: false,
+                primary: false,
+                counts: (instructions: 3, skills: 2, mcpServers: 3),
+                differs: 2,
+                differsFrom: 'This Mac',
+                takeOver: () async => taken.add('Build server'),
+              ),
+              FirstOpenHost(
+                address: 'ws://laptop:3774',
+                name: 'Laptop',
+                threads: false,
+                primary: false,
+                offlineSince: DateTime(2026, 12, 19, 9, 10),
+              ),
+            ],
+          ),
         ),
       ),
     );

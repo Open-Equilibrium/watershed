@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
@@ -95,6 +96,23 @@ void main() {
   final code = find.byKey(const Key('capability code'));
   String shown(WidgetTester tester) =>
       tester.widget<TextField>(code).controller!.text;
+  String markedForTide(WidgetTester tester) {
+    final context = tester.element(code);
+    final marked = StringBuffer();
+    tester
+        .widget<TextField>(code)
+        .controller!
+        .buildTextSpan(context: context, withComposing: false)
+        .visitChildren((span) {
+          if (span is TextSpan &&
+              span.text != null &&
+              span.style?.decorationColor == context.ws.tide) {
+            marked.write(span.text);
+          }
+          return true;
+        });
+    return marked.toString();
+  }
 
   late CodeWorkspace fake;
   late WorkspaceState state;
@@ -189,6 +207,7 @@ void main() {
     fake.changeByTide('f1', fixed, 3);
     await tester.pumpAndSettle();
     expect(shown(tester), fixed);
+    expect(markedForTide(tester), 'def main():');
     expect(checks.isHeldBack('f1'), isTrue);
     expect(checks.holdReason('f1'), 'Not sent until kept');
     expect(
@@ -215,10 +234,10 @@ void main() {
     expect(checks.isHeldBack('f1'), isFalse);
     expect(checks.holdReason('f1'), isNull);
     expect(find.byKey(const Key('code review')), findsNothing);
-    expect(
-      tester.takeAnnouncements().map((said) => said.message),
-      ['budget_check.py: sent to agent hosts'],
-    );
+    expect(markedForTide(tester), isEmpty);
+    expect(tester.takeAnnouncements().map((said) => said.message), [
+      'budget_check.py: sent to agent hosts',
+    ]);
   });
 
   testWidgets('⌫ reverts Tide’s change and restores the text', (tester) async {

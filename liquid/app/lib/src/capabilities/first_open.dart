@@ -1,56 +1,35 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../agent_hosts/agent_hosts.dart' show messageOf;
 import '../controls.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-
-class FirstOpenHost {
-  const FirstOpenHost({
-    required this.name,
-    required this.icon,
-    this.usedForThreads = false,
-    this.instructions = 0,
-    this.skills = 0,
-    this.mcpServers = 0,
-    this.differs = 0,
-    this.offlineSince,
-    this.onTakeOver,
-  });
-
-  final String name;
-  final String icon;
-  final bool usedForThreads;
-  final int instructions;
-  final int skills;
-  final int mcpServers;
-  final int differs;
-  final String? offlineSince;
-  final VoidCallback? onTakeOver;
-}
-
-String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
-
-String _names(List<String> names) => switch (names) {
-  [] => '',
-  [final one] => one,
-  [...final rest, final last] => '${rest.join(', ')} and $last',
-};
+import 'sync.dart';
 
 class FirstOpenScreen extends StatelessWidget {
   const FirstOpenScreen({
     super.key,
-    required this.workspace,
-    required this.hosts,
+    required this.page,
+    this.machineOf,
+    this.notice,
   });
 
-  final String workspace;
-  final List<FirstOpenHost> hosts;
+  final FirstOpen page;
+  final String Function(String? address)? machineOf;
+  final void Function(String text)? notice;
 
-  String get _primary =>
-      hosts.where((host) => host.usedForThreads).firstOrNull?.name ??
-      hosts.firstOrNull?.name ??
-      '';
+  Future<void> _takeOver(FirstOpenHost host) async {
+    try {
+      await host.takeOver!();
+    } on Object catch (error) {
+      notice?.call(
+        'Could not take over ${host.name}’s configuration. ${messageOf(error)}',
+      );
+    }
+  }
 
   Widget _host(BuildContext context, FirstOpenHost host) {
     final ws = context.ws;
@@ -59,35 +38,35 @@ class FirstOpenScreen extends StatelessWidget {
       height: WsMetrics.lhCompact / WsMetrics.fsCompact,
       color: ws.textMuted,
     );
-    final status = switch (host.offlineSince) {
-      final since? => TextSpan(
-        text: 'Offline since $since · compared when it is back',
-      ),
-      null => TextSpan(
-        children: [
-          TextSpan(
-            text: [
-              if (host.usedForThreads) 'Used for threads',
-              _count(host.instructions, 'instruction', 'instructions'),
-              _count(host.skills, 'skill', 'skills'),
-              _count(host.mcpServers, 'MCP server', 'MCP servers'),
-            ].join(' · '),
-          ),
-          if (host.differs > 0)
-            TextSpan(
-              text: ' · differs from $_primary in ${host.differs}',
-              style: TextStyle(color: ws.warning),
-            ),
-        ],
-      ),
-    };
-    final take = host.onTakeOver;
+    final differs = host.differs ?? 0;
+    final status = host.offlineSince != null || differs == 0
+        ? TextSpan(text: host.summary)
+        : TextSpan(
+            children: [
+              TextSpan(
+                text: [
+                  if (host.threads) 'Used for threads',
+                  ...countParts(host.counts!),
+                ].join(' · '),
+              ),
+              TextSpan(
+                text: ' · differs from ${host.differsFrom} in $differs',
+                style: TextStyle(color: ws.warning),
+              ),
+            ],
+          );
+    final take = host.takeOver == null
+        ? null
+        : () => unawaited(_takeOver(host));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          MachineIcon(host.icon, name: host.name),
+          MachineIcon(
+            machineOf?.call(host.address) ?? 'server',
+            name: host.name,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,7 +83,7 @@ class FirstOpenScreen extends StatelessWidget {
             ),
           ),
           if (take != null)
-            host.usedForThreads
+            host.primary
                 ? PrimaryButton(label: 'Take over', onPressed: take)
                 : SecondaryButton(label: 'Take over', onPressed: take),
         ],
@@ -152,8 +131,7 @@ class FirstOpenScreen extends StatelessWidget {
                       style: Theme.of(context).textTheme.displaySmall,
                     ),
                     Text(
-                      '$workspace · followed by '
-                      '${_names([for (final host in hosts) host.name])}',
+                      '${page.area} · followed by ${listed(page.followers)}',
                       style: faint,
                     ),
                     Text(
@@ -176,7 +154,7 @@ class FirstOpenScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final host in hosts) _host(context, host),
+                          for (final host in page.hosts) _host(context, host),
                         ],
                       ),
                     ),

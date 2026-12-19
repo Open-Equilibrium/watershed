@@ -151,6 +151,11 @@ abstract interface class HostBackend {
     String workspace,
     BridgeCapabilities desired,
   );
+  Future<BridgeCheck> capabilitiesCheck(
+    String file,
+    String text, {
+    required bool mcpServer,
+  });
 
   Future<List<BridgeAgent>> agents();
   Future<BridgeAgent> agentStart(
@@ -548,6 +553,13 @@ class RustHostBackend implements HostBackend {
     String workspace,
     BridgeCapabilities desired,
   ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
+
+  @override
+  Future<BridgeCheck> capabilitiesCheck(
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) => _host.capabilitiesCheck(file: file, text: text, mcpServer: mcpServer);
 
   @override
   Future<List<String>> editors() => _host.editors();

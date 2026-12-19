@@ -9,6 +9,7 @@ import 'agent/shell.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
 import 'capabilities/area_state.dart';
+import 'capabilities/connected.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
 import 'settings_file.dart';
@@ -103,6 +104,16 @@ class _LiquidAppState extends State<LiquidApp> {
                 : _WorkspaceCapabilities(
                     key: ValueKey((current, widget.workspaces?.current)),
                     workspace: widget.workspaces?.current ?? widget.workspace,
+                    hosts: widget.agentHosts,
+                    folder: switch (widget.workspaces) {
+                      final workspaces? =>
+                        workspaces.entries[workspaces.at].dir,
+                      null => 'Workspace',
+                    },
+                    openAgentHosts: () =>
+                        _settings.value = SettingsSection.agentHosts,
+                    machineOf: (address) =>
+                        current.state.machineOf(address) ?? 'server',
                     builder: (capabilities) => AgentShell(
                       state: current.state,
                       workspace: widget.workspaces?.current ?? widget.workspace,
@@ -133,10 +144,18 @@ class _WorkspaceCapabilities extends StatefulWidget {
   const _WorkspaceCapabilities({
     super.key,
     required this.workspace,
+    required this.hosts,
+    required this.folder,
+    required this.openAgentHosts,
+    required this.machineOf,
     required this.builder,
   });
 
   final WorkspaceState? workspace;
+  final AgentHostsController? hosts;
+  final String folder;
+  final VoidCallback openAgentHosts;
+  final String Function(String? address) machineOf;
   final Widget Function(CapabilitiesState? capabilities) builder;
 
   @override
@@ -144,19 +163,35 @@ class _WorkspaceCapabilities extends StatefulWidget {
 }
 
 class _WorkspaceCapabilitiesState extends State<_WorkspaceCapabilities> {
-  late final _capabilities = switch (widget.workspace) {
-    final workspace? => CapabilitiesState(workspace.workspace, workspace),
-    null => null,
+  late final _connected = switch ((widget.workspace, widget.hosts)) {
+    (final workspace?, final hosts?) => ConnectedCapabilities(
+      workspace: workspace,
+      hosts: hosts,
+      folder: widget.folder,
+      openAgentHosts: widget.openAgentHosts,
+      machineOf: widget.machineOf,
+    ),
+    _ => null,
+  };
+
+  late final _plain = switch ((_connected, widget.workspace)) {
+    (null, final workspace?) => CapabilitiesState(
+      workspace.workspace,
+      workspace,
+    ),
+    _ => null,
   };
 
   @override
   void dispose() {
-    _capabilities?.dispose();
+    _connected?.dispose();
+    _plain?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_capabilities);
+  Widget build(BuildContext context) =>
+      widget.builder(_connected?.state ?? _plain);
 }
 
 class _Still implements Listenable {

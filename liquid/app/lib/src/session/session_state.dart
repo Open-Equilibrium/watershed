@@ -140,6 +140,8 @@ class SessionState {
 
   String hostNameOf(String? address) => _agents.nameOf(address);
 
+  String? machineOf(String? address) => _agents.machineOf(address);
+
   HostOpener? openHost;
 
   DateTime Function() clock = DateTime.now;

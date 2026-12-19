@@ -36,6 +36,7 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   }
   final tree = caps.tree.value;
   return switch (item.kind) {
+    BridgeCapabilityKind.instruction when item.hostOnly => ['Instruction'],
     BridgeCapabilityKind.instruction => [
       'Instruction',
       '${ordinal((tree?.instructions.indexWhere((entry) => entry.id == item.id) ?? 0) + 1)} '
@@ -87,7 +88,7 @@ class AreaMeta extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: parts.join(dot)),
-          if (item.liquid == null)
+          if (item.liquid == null && !item.hostOnly)
             if (by case (final name, final color)) ...[
               TextSpan(text: '${dot}edited ${editedWhen(edited!.at)} by '),
               TextSpan(

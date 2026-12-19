@@ -262,6 +262,9 @@ class _AgentShellState extends State<AgentShell> {
         ? null
         : (draft) =>
               unawaited(_chooseThread(askState, builtIn: true, draft: draft));
+    widget.workspace?.askTide = askState == null
+        ? null
+        : (request) => _askTideNow(askState, request);
     for (final settings in _saved.nonNulls) {
       void report(String problem) => widget.state != null
           ? widget.state!.notify(NoticeLevel.error, problem)
@@ -385,6 +388,7 @@ class _AgentShellState extends State<AgentShell> {
     widget.workspace?.history.removeListener(_overlaid);
     widget.workspace?.pageHistory.removeListener(_overlaid);
     widget.workspace?.askLiquid = null;
+    widget.workspace?.askTide = null;
     _commandCenter.dispose();
     _automations.dispose();
     _filePicker.dispose();
@@ -760,6 +764,16 @@ class _AgentShellState extends State<AgentShell> {
       }
     },
   );
+
+  Future<void> _askTideNow(SessionState state, String request) async {
+    state.newSession(
+      builtIn: true,
+      start: (address: state.startAddress, root: null),
+    );
+    final draft = state.thread;
+    await state.loadStart();
+    await draft.send(request);
+  }
 
   Future<void> _askAgent(
     SessionState state,

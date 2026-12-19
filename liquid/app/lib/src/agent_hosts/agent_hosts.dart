@@ -237,6 +237,13 @@ abstract interface class AgentHostLinks {
     BridgeCapabilities desired,
   );
 
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  });
+
   void disconnect(String address);
 
   Future<String?> startOn(String? address);
