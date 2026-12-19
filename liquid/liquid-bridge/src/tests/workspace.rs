@@ -402,6 +402,41 @@ fn adopting_a_file_at_the_old_staging_path_keeps_it_and_its_log() {
     );
 }
 
+#[test]
+fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the_replica() {
+    let (folder, keys) = seeded("adopt-crashed");
+    let session = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    let stale = folder
+        .0
+        .join(format!("replica.db.chosen-{}", "0f".repeat(16)));
+    let unlike = folder
+        .0
+        .join(format!("replica.db.chosen-{}", "0f".repeat(15)));
+    let left = || {
+        for dir in [&stale, &unlike] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::copy(folder.0.join("replica.db"), dir.join("replica.db")).unwrap();
+        }
+    };
+    left();
+
+    assert!(LiquidWorkspace::open_with(&folder.0, &keys).is_err());
+    assert!(
+        stale.exists(),
+        "a session holding the replica may be adopting"
+    );
+    drop(session);
+    drop(LiquidWorkspace::open_with(&folder.0, &keys).unwrap());
+    assert!(!stale.exists());
+
+    left();
+    let picked = folder.0.join("picked.db");
+    std::fs::rename(folder.0.join("replica.db"), &picked).unwrap();
+    LiquidWorkspace::adopt_with(&folder.0, &picked, &keys).unwrap();
+    assert!(!stale.exists());
+    assert!(unlike.join("replica.db").exists());
+}
+
 fn seeded(name: &str) -> (Folder, Memory) {
     let folder = Folder::new(name);
     let keys = Memory::default();
