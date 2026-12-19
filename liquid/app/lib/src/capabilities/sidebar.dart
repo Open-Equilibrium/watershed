@@ -8,6 +8,7 @@ import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
 import '../rust/api/capabilities_area.dart';
+import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -29,6 +30,7 @@ class _Row {
     this.open = false,
     this.parent,
     this.liquid = false,
+    this.pale = false,
     this.skill,
   });
 
@@ -41,6 +43,7 @@ class _Row {
   final bool open;
   final String? parent;
   final bool liquid;
+  final bool pale;
   final BridgeSkillEntry? skill;
 }
 
@@ -140,6 +143,18 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
         label: _marked(entry.id, entry.name),
         icon: icon,
       ),
+  ];
+
+  List<_Row> _hostOnly(BridgeConfigKind kind, IconData? icon) => [
+    for (final item in _caps.seams.hostOnly())
+      if (item.block.kind == kind)
+        _Row(
+          id: item.id,
+          name: item.name,
+          label: '${_marked(item.id, item.name)}, only on an agent host',
+          icon: icon,
+          pale: true,
+        ),
   ];
 
   void _move(List<_Row> rows, _Row row, int by) {
@@ -249,13 +264,23 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
         _caps.tree,
         _caps.selected,
         _caps.expanded,
+        _caps.seams.changes,
       ]),
       builder: (context, _) {
         final tree = _caps.tree.value;
         if (tree == null) return const SizedBox.shrink();
-        final instructions = _plain(tree.instructions, LucideIcons.fileText);
-        final skills = _skills(tree);
-        final servers = _plain(tree.mcpServers, LucideIcons.code);
+        final instructions = [
+          ..._plain(tree.instructions, LucideIcons.fileText),
+          ..._hostOnly(BridgeConfigKind.instruction, LucideIcons.fileText),
+        ];
+        final skills = [
+          ..._skills(tree),
+          ..._hostOnly(BridgeConfigKind.skill, null),
+        ];
+        final servers = [
+          ..._plain(tree.mcpServers, LucideIcons.code),
+          ..._hostOnly(BridgeConfigKind.mcpServer, LucideIcons.code),
+        ];
         final rows = [...instructions, ...skills, ...servers];
         final foot = _caps.seams.sidebarFoot();
         return Column(
@@ -349,7 +374,11 @@ class _CapRow extends StatelessWidget {
     final ws = context.ws;
     final controls = menu == null ? 0.0 : WsMetrics.rowMenu;
     final text = TextStyle(
-      color: selected ? ws.text : ws.textMuted,
+      color: row.pale
+          ? ws.textFaint
+          : selected
+          ? ws.text
+          : ws.textMuted,
       fontSize: WsMetrics.fsSide,
       height: WsMetrics.lhSide / WsMetrics.fsSide,
       fontWeight: selected ? WsMetrics.fwSemibold : null,

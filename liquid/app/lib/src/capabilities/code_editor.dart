@@ -206,6 +206,7 @@ class CodeEditor extends StatefulWidget {
     this.statusNotice,
     this.workspace,
     this.askTide,
+    this.revision,
   });
 
   final CodeDocuments documents;
@@ -217,6 +218,7 @@ class CodeEditor extends StatefulWidget {
   final void Function(String text)? statusNotice;
   final WorkspaceState? workspace;
   final AskTide? askTide;
+  final Object? revision;
 
   @override
   State<CodeEditor> createState() => _CodeEditorState();
@@ -262,6 +264,14 @@ class _CodeEditorState extends State<CodeEditor> {
     widget.checks.opened.addListener(_openRequested);
     _review?.addListener(_reviewed);
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(CodeEditor old) {
+    super.didUpdateWidget(old);
+    if (widget.revision != old.revision && _stored != null) {
+      unawaited(_reload(focusKeep: false));
+    }
   }
 
   @override
@@ -315,6 +325,8 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   Future<void> _reload({required bool focusKeep}) async {
+    await _writing;
+    final typed = _stored;
     final String stored;
     try {
       stored = await widget.documents.codeText(widget.code);
@@ -323,7 +335,7 @@ class _CodeEditorState extends State<CodeEditor> {
       return;
     }
     if (!mounted) return;
-    if (stored != _stored) {
+    if (stored != _stored && typed == _stored) {
       final shown = widget.mcpServer ? displayOf(stored) : stored;
       _stored = stored;
       _last = shown;

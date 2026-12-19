@@ -4,11 +4,13 @@ import 'package:flutter/widgets.dart';
 
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
+import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart' show NoticeLevel;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
+import 'sync_report.dart';
 
 Widget? _noPart(String _) => null;
 
@@ -17,6 +19,18 @@ String? _noMark(String _) => null;
 Widget? _nothing() => null;
 
 List<String> _noHosts() => const [];
+
+List<AreaItem> _noItems() => const [];
+
+class _Quiet implements Listenable {
+  const _Quiet();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
 
 class CapabilitySeams {
   const CapabilitySeams({
@@ -27,6 +41,8 @@ class CapabilitySeams {
     this.codeEditor,
     this.checkSlot = _noPart,
     this.hosts = _noHosts,
+    this.hostOnly = _noItems,
+    this.changes = const _Quiet(),
   });
 
   final Widget? Function(String itemId) hostPart;
@@ -36,6 +52,8 @@ class CapabilitySeams {
   final Widget Function(String codeId, String fileName)? codeEditor;
   final Widget? Function(String codeId) checkSlot;
   final List<String> Function() hosts;
+  final List<AreaItem> Function() hostOnly;
+  final Listenable changes;
 }
 
 const liquidPrefix = 'liquid:';
@@ -49,6 +67,7 @@ class CapabilityItem {
     this.skill,
     this.liquid,
     this.text,
+    this.hostOnly = false,
   });
 
   final String id;
@@ -58,9 +77,11 @@ class CapabilityItem {
   final BridgeSkillEntry? skill;
   final BridgeSkill? liquid;
   final String? text;
+  final bool hostOnly;
 
   bool get page =>
       liquid == null &&
+      !hostOnly &&
       (kind == BridgeCapabilityKind.instruction ||
           kind == BridgeCapabilityKind.skill ||
           kind == BridgeCapabilityKind.skillPage);
@@ -176,6 +197,20 @@ class CapabilitiesState {
             text: file.text,
           );
         }
+      }
+    }
+    for (final item in seams.hostOnly()) {
+      if (item.id == id) {
+        return CapabilityItem(
+          id: id,
+          kind: switch (item.block.kind) {
+            BridgeConfigKind.instruction => BridgeCapabilityKind.instruction,
+            BridgeConfigKind.skill => BridgeCapabilityKind.skill,
+            BridgeConfigKind.mcpServer => BridgeCapabilityKind.mcpServer,
+          },
+          name: item.name,
+          hostOnly: true,
+        );
       }
     }
     return null;

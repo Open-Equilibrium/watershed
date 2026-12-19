@@ -158,8 +158,10 @@ class CapabilitiesSync extends ChangeNotifier {
 
   bool online(String? address) => hosts.links.online(address);
 
-  List<BridgeValueKeys> valuesOn(String? address) =>
-      _hosts[address]?.values ?? const [];
+  List<BridgeValueKeys>? valuesOn(String? address) => switch (_hosts[address]) {
+    final host? when host.known != null => host.values,
+    _ => null,
+  };
 
   Future<void> start() async {
     await _read();

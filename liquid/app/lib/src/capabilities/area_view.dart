@@ -27,7 +27,11 @@ class CapabilitiesContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([caps.tree, caps.selected]),
+    listenable: Listenable.merge([
+      caps.tree,
+      caps.selected,
+      caps.seams.changes,
+    ]),
     builder: (context, _) {
       if (caps.seams.firstOpen() case final screen?) return screen;
       final tree = caps.tree.value;
@@ -175,6 +179,7 @@ class _CodeSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final body = switch ((item.liquid, caps.seams.codeEditor)) {
+      _ when item.hostOnly => const SizedBox.shrink(),
       (final _?, _) => SelectableText(
         item.text ?? '',
         style: codeStyle(context).copyWith(color: ws.text),
@@ -207,7 +212,9 @@ class _CodeSurface extends StatelessWidget {
                   children: [
                     Text(
                       item.fileName,
-                      style: Theme.of(context).textTheme.displaySmall,
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        color: item.hostOnly ? ws.textMuted : null,
+                      ),
                     ),
                     AreaMeta(caps: caps, item: item, agents: agents),
                     const SizedBox(height: WsMetrics.space4),

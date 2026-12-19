@@ -36,6 +36,7 @@ class FakeHost {
   Map<CapabilityBlock, Object> blocks;
   Map<CapabilityBlock, Object> baseline = {};
   String? writeError;
+  List<BridgeValueKeys> values = const [];
 
   BridgeApplyReport plan(
     Map<CapabilityBlock, Object> desired,
@@ -86,7 +87,7 @@ class FakeHost {
       blocks = target;
       baseline = next;
     }
-    return BridgeApplyReport(blocks: reports, values: const []);
+    return BridgeApplyReport(blocks: reports, values: values);
   }
 }
 

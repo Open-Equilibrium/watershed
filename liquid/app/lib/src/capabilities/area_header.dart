@@ -24,7 +24,7 @@ List<ItemAction?> itemActions(
   CapabilitiesState caps,
   CapabilityItem item,
 ) {
-  if (item.liquid != null) return const [];
+  if (item.liquid != null || item.hostOnly) return const [];
   final noun = switch (item.kind) {
     BridgeCapabilityKind.instruction => 'instruction',
     BridgeCapabilityKind.skill => 'skill',
@@ -96,7 +96,7 @@ class AreaHeader extends StatelessWidget {
     final ws = context.ws;
     final crumbs = crumbsOf(item);
     final actions = itemActions(context, caps, item);
-    final slot = item.page || item.liquid != null
+    final slot = item.page || item.liquid != null || item.hostOnly
         ? null
         : caps.seams.checkSlot(item.id);
     return Container(
@@ -133,7 +133,9 @@ class AreaHeader extends StatelessWidget {
             ],
             const Spacer(),
             ?slot,
-            if (item.liquid == null && caps.workspace.askLiquid != null)
+            if (item.liquid == null &&
+                !item.hostOnly &&
+                caps.workspace.askLiquid != null)
               GhostButton(
                 icon: LucideIcons.sparkles,
                 label: 'Ask Tide',

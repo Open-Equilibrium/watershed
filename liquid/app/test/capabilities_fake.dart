@@ -285,6 +285,50 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
+  Future<BridgeCapabilities> capabilitiesExport() async => BridgeCapabilities(
+    instructions: [
+      for (final page in _pages)
+        if (page.parent == null && !skills.containsKey(page.id))
+          BridgeCapabilityText(name: page.title, text: ''),
+    ],
+    skills: [
+      for (final MapEntry(key: id, value: skill) in skills.entries)
+        BridgeSkill(
+          name: _title(id),
+          files: [
+            BridgeCapabilityText(name: 'SKILL.md', text: skill.description),
+            for (final MapEntry(key: file, value: path) in skill.files.entries)
+              if (code[file] case final text?)
+                BridgeCapabilityText(name: path, text: text),
+          ],
+        ),
+    ],
+    mcpServers: [
+      for (final MapEntry(key: id, value: name) in mcp.entries)
+        BridgeCapabilityText(
+          name: name.substring(0, name.length - 5),
+          text: code[id]!,
+        ),
+    ],
+  );
+
+  @override
+  Future<void> capabilitiesTakeOver({
+    required String host,
+    required BridgeBlockReport block,
+  }) async {
+    calls.add('take over ${block.name} from $host');
+    final name = '${block.name}.json';
+    final id =
+        mcp.entries.where((entry) => entry.value == name).firstOrNull?.key ??
+        _id();
+    mcp[id] = name;
+    code[id] = block.hostText!;
+    edited[id] = byMara(DateTime.now().millisecondsSinceEpoch);
+    fake.announce(const BridgeResource(kind: BridgeResourceKind.capabilities));
+  }
+
+  @override
   Future<void> capabilitiesSetDescription({
     required String skill,
     required String description,
