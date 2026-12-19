@@ -146,12 +146,14 @@ class PopupKey extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.focusNode,
+    this.semanticsLabel,
     this.primary = false,
   });
 
   final String label;
   final VoidCallback onPressed;
   final FocusNode? focusNode;
+  final String? semanticsLabel;
   final bool primary;
 
   @override
@@ -174,11 +176,13 @@ class _PopupKeyState extends State<PopupKey> {
         ? PrimaryButton(
             label: widget.label,
             focusNode: focus,
+            semanticsLabel: widget.semanticsLabel,
             onPressed: widget.onPressed,
           )
         : SecondaryButton(
             label: widget.label,
             focusNode: focus,
+            semanticsLabel: widget.semanticsLabel,
             color: context.ws.text,
             onPressed: widget.onPressed,
           );
@@ -358,6 +362,7 @@ class DiffersPopup extends StatelessWidget {
           children: [
             PopupKey(
               label: 'Take over',
+              semanticsLabel: 'Take over from ${host.name}',
               focusNode: first,
               onPressed: () => onTakeOver(host),
             ),

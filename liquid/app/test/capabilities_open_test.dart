@@ -210,6 +210,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Take over'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Take over from This Mac'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Take over from Build server'),
+      findsOneWidget,
+    );
     expect(
       find.text('Liquid’s own skills are already here and are not counted.'),
       findsOneWidget,

@@ -193,6 +193,7 @@ void main() {
 
     await tap(tester, button('Differs on Build'));
     expectOne(find.text('Build has a different github.json'));
+    expectOne(find.bySemanticsLabel('Take over from Build'));
     expectOne(find.text('− Workspace'));
     expectOne(find.text('+ Build'));
     expect(find.textContaining('"gh2"'), findsOneWidget);
