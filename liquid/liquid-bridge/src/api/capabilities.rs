@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use meta_harness_core::{
-    ApplyReport, Block, BlockKind, BlockState, Blocks, Change, Follows, McpServer, SyntaxCheck,
+    ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Follows, McpServer,
+    SyntaxCheck,
 };
 
 use crate::api::handoff::BridgeConfigKind;
@@ -99,17 +102,32 @@ impl AgentHost {
         desired: BridgeCapabilities,
         overwrite: Vec<BridgeBlock>,
     ) -> Result<BridgeApplyReport, String> {
+        let (mut blocks, invalid) = blocks_of(desired);
         let overwrite = overwrite
             .into_iter()
             .map(|block| Block {
                 kind: kind_of(block.kind),
                 name: block.name,
             })
+            .filter(|block| {
+                block.kind != BlockKind::McpServer || !invalid.contains_key(&block.name)
+            })
             .collect();
-        let report = run(self
-            .host
-            .apply(follows_of(follows), blocks_of(desired)?, overwrite))?;
-        report_of(report)
+        if !invalid.is_empty() {
+            let compared = run(self.host.compare(&follows.workspace, blocks.clone()))?;
+            let mut current = run(self.host.config())?.blocks.mcp_servers;
+            for entry in compared.blocks {
+                if entry.block.kind == BlockKind::McpServer
+                    && invalid.contains_key(&entry.block.name)
+                    && entry.state == BlockState::Pending
+                    && let Some(server) = current.remove(&entry.block.name)
+                {
+                    blocks.mcp_servers.insert(entry.block.name, server);
+                }
+            }
+        }
+        let report = run(self.host.apply(follows_of(follows), blocks, overwrite))?;
+        report_of(report, invalid)
     }
 
     pub fn capabilities_compare(
@@ -117,7 +135,8 @@ impl AgentHost {
         workspace: String,
         desired: BridgeCapabilities,
     ) -> Result<BridgeApplyReport, String> {
-        report_of(run(self.host.compare(&workspace, blocks_of(desired)?))?)
+        let (blocks, invalid) = blocks_of(desired);
+        report_of(run(self.host.compare(&workspace, blocks))?, invalid)
     }
 
     pub fn capabilities_current(&self) -> Result<BridgeCapabilities, String> {
@@ -188,7 +207,7 @@ fn kind_of(kind: BridgeConfigKind) -> BlockKind {
     }
 }
 
-fn blocks_of(desired: BridgeCapabilities) -> Result<Blocks, String> {
+fn blocks_of(desired: BridgeCapabilities) -> (Blocks, BTreeMap<String, String>) {
     let mut blocks = Blocks::default();
     for instruction in desired.instructions {
         blocks
@@ -203,12 +222,19 @@ fn blocks_of(desired: BridgeCapabilities) -> Result<Blocks, String> {
             .collect();
         blocks.skills.insert(skill.name, files);
     }
+    let mut invalid = BTreeMap::new();
     for server in desired.mcp_servers {
-        let parsed: McpServer = serde_json::from_str(&server.text)
-            .map_err(|e| format!("The MCP server {} is not valid: {e}", server.name))?;
-        blocks.mcp_servers.insert(server.name, parsed);
+        match serde_json::from_str::<McpServer>(&server.text) {
+            Ok(parsed) => {
+                blocks.mcp_servers.insert(server.name, parsed);
+            }
+            Err(e) => {
+                let error = format!("The MCP server {} is not valid: {e}", server.name);
+                invalid.insert(server.name, error);
+            }
+        }
     }
-    Ok(blocks)
+    (blocks, invalid)
 }
 
 fn texts(entries: impl IntoIterator<Item = (String, String)>) -> Vec<BridgeCapabilityText> {
@@ -222,7 +248,26 @@ fn server_text(server: &McpServer) -> Result<String, String> {
     serde_json::to_string_pretty(server).map_err(|e| e.to_string())
 }
 
-fn report_of(report: ApplyReport) -> Result<BridgeApplyReport, String> {
+fn report_of(
+    mut report: ApplyReport,
+    mut invalid: BTreeMap<String, String>,
+) -> Result<BridgeApplyReport, String> {
+    for entry in &mut report.blocks {
+        if entry.block.kind == BlockKind::McpServer
+            && let Some(error) = invalid.remove(&entry.block.name)
+        {
+            entry.state = BlockState::Failed(error);
+        }
+    }
+    report
+        .blocks
+        .extend(invalid.into_iter().map(|(name, error)| BlockReport {
+            block: Block {
+                kind: BlockKind::McpServer,
+                name,
+            },
+            state: BlockState::Failed(error),
+        }));
     let mut blocks = Vec::new();
     for entry in report.blocks {
         let (state, error, host) = match entry.state {
