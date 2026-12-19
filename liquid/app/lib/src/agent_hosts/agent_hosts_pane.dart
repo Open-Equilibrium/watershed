@@ -142,7 +142,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
         workspaces
             .where((workspace) => workspace.workspace == follows.workspace)
             .firstOrNull ??
-        follows;
+        BridgeFollows(workspace: follows.workspace, name: _anotherWorkspace);
     final connected = _checks[address]?.reach == BridgeReach.connected;
     return _FollowsButton(
       key: const Key('follows'),
@@ -462,7 +462,10 @@ class _FollowDialogState extends State<_FollowDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final (host, from, to) = (widget.host, widget.from.name, widget.to.name);
+    final (host, to) = (widget.host, widget.to.name);
+    final known = widget.from.name != _anotherWorkspace;
+    final from = known ? '${widget.from.name}’s' : 'another Workspace’s';
+    final keeps = known ? widget.from.name : 'That Workspace';
     return ActionDialog(
       title: 'Make $host follow $to?',
       cancelled: false,
@@ -475,10 +478,12 @@ class _FollowDialogState extends State<_FollowDialog> {
       ],
       children: [
         Text(
-          '$host gets $to’s instructions, skills and MCP servers in place of $from’s. $from keeps its Capabilities. Values under env and headers stay on $host.',
+          '$host gets $to’s instructions, skills and MCP servers in place of $from. $keeps keeps its Capabilities. Values under env and headers stay on $host.',
           style: DangerDialog.text(context),
         ),
       ],
     );
   }
 }
+
+const _anotherWorkspace = 'another Workspace';

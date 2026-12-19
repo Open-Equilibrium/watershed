@@ -547,7 +547,7 @@ void main() {
   });
 
   testWidgets('an offline host shows the Workspace it last followed and cannot '
-      'change it; one this device lacks shows the host’s name for it', (
+      'change it; one this device lacks reads “another Workspace”', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -555,7 +555,8 @@ void main() {
     hostFollows[null] = const BridgeFollows(workspace: 'ops', name: 'Ops team');
     await show(tester, controller(settings: const AgentHostsSettings([mini])));
 
-    expectOne(find.bySemanticsLabel('This Mac follows Ops team'));
+    expectOne(find.bySemanticsLabel('This Mac follows another Workspace'));
+    expectNone(find.text('Ops team'));
     expect(
       tester.getSemantics(
         find.bySemanticsLabel('Studio mini follows Hiring team'),
