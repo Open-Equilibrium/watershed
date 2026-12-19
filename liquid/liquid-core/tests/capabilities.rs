@@ -753,6 +753,12 @@ fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
         Mutation::DeleteCapability {
             item: CapabilityRef::Code(code.clone()),
         },
+        Mutation::TakeOver {
+            host: "This Mac".into(),
+            instructions: BTreeMap::from([("General".into(), Some("Be brief.\n".into()))]),
+            skills: BTreeMap::new(),
+            mcp_servers: BTreeMap::new(),
+        },
     ] {
         assert_eq!(act(&mut workspace, &tide, mutation), Err(Error::NotAllowed));
     }
