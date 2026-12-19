@@ -95,7 +95,7 @@ fn key_of(line: &str) -> Option<&str> {
         return None;
     }
     let (key, rest) = line.split_once(':')?;
-    let key = key.trim_end();
+    let key = key.trim_end().trim_matches(['"', '\'']);
     (!key.is_empty() && rest.starts_with(char::is_whitespace)).then_some(key)
 }
 

@@ -544,6 +544,26 @@ fn a_comment_in_the_front_matter_is_not_part_of_the_description() {
 }
 
 #[test]
+fn a_quoted_front_matter_key_is_the_key_it_names() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let skill_md = "---\n\"name\": review\ndescription: Reviews code.\n---\n\nRun the checks.\n";
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[],
+        &[("review", Some(&[("SKILL.md", skill_md)]))],
+        &[],
+    )
+    .unwrap();
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(
+        exported.skills["review"]["SKILL.md"],
+        "---\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n"
+    );
+}
+
+#[test]
 fn an_edited_description_replaces_its_line_and_keeps_the_other_keys() {
     let mut workspace = workspace();
     capabilities(&mut workspace);
