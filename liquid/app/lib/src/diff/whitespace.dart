@@ -23,20 +23,27 @@ List<DiffLine> ignoringWhitespace(List<DiffLine> lines) {
       );
       index++;
     }
-    shown.addAll(_matched(removed, added));
+    shown.addAll(matchedLines(removed, added, key: _bare));
   }
   return shown;
 }
 
-List<DiffLine> _matched(List<DiffLine> removed, List<DiffLine> added) {
+String _bare(String text) => text.replaceAll(_space, '');
+
+List<DiffLine> matchedLines(
+  List<DiffLine> removed,
+  List<DiffLine> added, {
+  String Function(String text)? key,
+}) {
   if (removed.isEmpty ||
       added.isEmpty ||
       removed.length * added.length > _pairLimit) {
     return [...removed, ...added];
   }
-  String bare(DiffLine line) => line.text.replaceAll(_space, '');
-  final before = removed.map(bare).toList();
-  final after = added.map(bare).toList();
+  final before = [
+    for (final line in removed) key?.call(line.text) ?? line.text,
+  ];
+  final after = [for (final line in added) key?.call(line.text) ?? line.text];
   final width = after.length + 1;
   final common = List.filled((before.length + 1) * width, 0);
   for (var i = before.length - 1; i >= 0; i--) {
