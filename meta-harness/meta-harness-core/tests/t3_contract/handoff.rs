@@ -111,6 +111,7 @@ fn carried(
             bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(instructions),
         }],
         routines,
+        handoff: String::new(),
     }
 }
 
@@ -384,4 +385,89 @@ async fn a_moved_agent_is_announced_on_the_host_it_leaves_and_on_the_host_it_joi
         .await
         .expect("the host the agent joined announces the change")
         .expect("the announcement stream stays open");
+}
+
+async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String) {
+    let (origin, url) = shared_remote(dir);
+    let repo_a = clone_project(dir, &origin, &url, "repo-a");
+    let repo_b = clone_project(dir, &origin, &url, "repo-b");
+    let (link, _name) = linked(dir).await;
+    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
+    let thread = link
+        .a
+        .1
+        .project(&repo_a)
+        .await
+        .unwrap()
+        .open(&created.thread)
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    link.b.1.project(&repo_b).await.unwrap();
+    source_store(dir)
+        .execute_batch(
+            "CREATE TABLE kept (at INTEGER);
+             CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile
+             BEGIN INSERT INTO kept VALUES (1); SELECT RAISE(FAIL, 'kept'); END;",
+        )
+        .unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+    settle(&dir, "the source's cleanup fails", |dir| async move {
+        let kept: i64 = source_store(dir)
+            .query_row("SELECT count(*) FROM kept", [], |row| row.get(0))
+            .unwrap();
+        (kept > 0).then_some(())
+    })
+    .await;
+    (link, id)
+}
+
+fn source_store(dir: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open(dir.join("a").join("meta-harness.sqlite")).unwrap()
+}
+
+async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
+    settle(a, "the agent leaves the source", |host| async move {
+        host.agents().await.ok().filter(Vec::is_empty)
+    })
+    .await;
+    let arrived = b.agents().await.unwrap();
+    assert_eq!(
+        arrived
+            .iter()
+            .map(|agent| agent.thread.as_str())
+            .collect::<Vec<_>>(),
+        [id]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_whose_source_cleanup_failed_retries_the_cleanup() {
+    let dir = tempdir::Dir::new();
+    let (link, id) = adopted_while_the_source_keeps_its_agent(dir.path()).await;
+
+    source_store(dir.path())
+        .execute_batch("DROP TRIGGER keep_agent")
+        .unwrap();
+
+    moved_once(&link.a.1, &link.b.1, &id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_finishes_a_carry_the_destination_already_adopted() {
+    let dir = tempdir::Dir::new();
+    let (link, id) = adopted_while_the_source_keeps_its_agent(dir.path()).await;
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    source_store(dir.path())
+        .execute_batch("DROP TRIGGER keep_agent")
+        .unwrap();
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+
+    moved_once(&a, &b.1, &id).await;
 }

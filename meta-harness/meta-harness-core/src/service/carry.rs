@@ -131,9 +131,7 @@ async fn depart(
     started: bool,
 ) -> Result<(), String> {
     match settle(thread, handoff, started).await? {
-        Settled::Departed(departed_as) => {
-            carry(shared, thread, handoff.environment_id(), &departed_as).await
-        }
+        Settled::Departed(departed_as) => carry(shared, thread, handoff, &departed_as).await,
         Settled::Failed | Settled::Over => Ok(()),
     }
 }
@@ -169,17 +167,23 @@ pub(crate) async fn settle(
 async fn carry(
     shared: &Arc<Shared>,
     thread: &Thread,
-    environment: &str,
+    handoff: &Handoff,
     departed_as: &str,
 ) -> Result<(), String> {
-    let Some(carried) = agents::carry(shared, thread).await? else {
+    let Some(mut carried) = agents::carry(shared, thread).await? else {
         return Ok(());
     };
-    let linked = hosts::linked_environment(&shared.store.db(), environment)?
+    carried.handoff = handoff.handoff_id().to_owned();
+    let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())?
         .ok_or("The host the thread moved to is not linked here.")?;
     let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name).await?;
     other.adopt_agent(departed_as, carried).await?;
-    agents::moved_away(shared, thread).await
+    let mut stopping = shared.stopping.clone();
+    retry_until_resumed(&mut stopping, agents::RETRY, || {
+        agents::moved_away(shared, thread)
+    })
+    .await;
+    Ok(())
 }
 
 #[cfg(test)]

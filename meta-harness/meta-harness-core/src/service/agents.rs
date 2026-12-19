@@ -323,8 +323,16 @@ pub(super) async fn adopt(
     caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
-    if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
-        return Err("This thread already has an agent.".to_owned());
+    let existing = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    if let Some(existing) = existing {
+        let replayed = !carry.handoff.is_empty()
+            && agents::carried(&shared.store.db(), &existing.id)?.as_deref()
+                == Some(carry.handoff.as_str());
+        return if replayed {
+            Ok(())
+        } else {
+            Err("This thread already has an agent.".to_owned())
+        };
     }
     if carry.named && !carry.title.is_empty() {
         agents::check_title(&carry.title)?;
@@ -415,7 +423,8 @@ async fn place(
             &opening,
             false,
         )
-        .await
+        .await?;
+    agents::set_carried(&shared.store.db(), &agent.id, &carry.handoff)
 }
 
 async fn discard(
