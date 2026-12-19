@@ -772,7 +772,9 @@ void main() {
           await state.thread.answerSecret(asked, {'user': 'octocat'}),
           isFalse,
         );
-        expectNotice('Could not save the secret: T3 refused the answer.');
+        session.failures['declineSecret s1'] = 'T3 refused the decline.';
+        expect(await state.thread.declineSecret(asked), isFalse);
+        expect(state.notice.value, isNull);
       },
     );
   });
