@@ -184,23 +184,10 @@ fn a_value_inside_a_change_is_refused_without_repeating_it() {
         assert!(error.contains(kind) && error.contains("null"), "{error}");
     }
     let keys_only: Change = serde_json::from_str(
-        r#"{"mcp_server":{"name":"docs","server":{"url":"https://x","headers":{"Authorization":null}}}}"#,
+        r#"{"mcp_server":{"name":"m","server":{"url":"https://x","headers":{"Authorization":null}}}}"#,
     )
     .unwrap();
-    assert_eq!(
-        keys_only,
-        url_server_named("docs", "https://x", &["Authorization"])
-    );
-}
-
-fn url_server_named(name: &str, url: &str, headers: &[&str]) -> Change {
-    Change::McpServer {
-        name: name.to_owned(),
-        server: Some(McpServer::Url {
-            url: url.to_owned(),
-            headers: keys(headers),
-        }),
-    }
+    assert_eq!(keys_only, url_server("https://x", &["Authorization"]));
 }
 
 #[test]

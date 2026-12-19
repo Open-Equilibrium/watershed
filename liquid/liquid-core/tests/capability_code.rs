@@ -120,6 +120,7 @@ fn a_code_document_the_agent_cannot_read_is_not_found() {
 fn an_agents_code_set_is_a_review_change_the_person_keeps_or_reverts() {
     let mut workspace = workspace();
     let code = script(&mut workspace);
+    assert!(workspace.code_reviews().unwrap().is_empty());
     let tide = agent(&mut workspace, "tide", Template::CanEdit.id(), None);
 
     let (answer, changed) = workspace

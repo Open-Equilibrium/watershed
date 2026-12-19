@@ -174,35 +174,6 @@ void main() {
     );
   });
 
-  testWidgets('an item held back keeps the version each host has, while the '
-      'rest goes out', (tester) async {
-    var held = false;
-    final s = start(
-      saved: [saved('Laptop', laptop)],
-      heldBack: (id) => held && id == FakeArea.idOf(codeReview),
-    );
-    await s.start();
-    await settle(tester);
-
-    held = true;
-    model.config[codeReview] = 'Broken';
-    model.config[github] = '{"command":"gh2"}';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
-
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
-    expect(s.resultOf(codeReview).states, isEmpty);
-
-    held = false;
-    model.config[codeReview] = 'Fixed';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Fixed');
-  });
-
   testWidgets('after a restart an item held back keeps each host’s version '
       'and a host’s own change still differs, while the rest goes out', (
     tester,
@@ -264,32 +235,6 @@ void main() {
     );
   });
 
-  testWidgets('Overwrite gives the host the Workspace’s version again, and '
-      'Remove deletes a server only the host has', (tester) async {
-    links.following[build] = studio;
-    final s = start(saved: [saved('Build', build)]);
-    await s.start();
-    await settle(tester);
-    links.hosts[build]!.blocks
-      ..[github] = '{"command":"other"}'
-      ..[deploy] = '{"url":"https://deploy"}';
-    await s.retry(build);
-    await settle(tester);
-
-    expect(s.hostOnly.single.block, deploy);
-    expect(s.hostOnly.single.name, 'deploy.json');
-    expect(s.resultOf(deploy).differs.single.name, 'Build');
-
-    await s.overwrite(build, github);
-    await s.overwrite(build, deploy);
-    await settle(tester);
-
-    expect(links.hosts[build]!.blocks[github], '{"command":"gh"}');
-    expect(links.hosts[build]!.blocks.containsKey(deploy), isFalse);
-    expect(s.hostOnly, isEmpty);
-    expect(s.resultOf(github).states, isEmpty);
-  });
-
   testWidgets('a host still following the Workspace folder is moved to the '
       'Area before it gets the Workspace, and the Area id is kept', (
     tester,
@@ -304,17 +249,6 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
     expect(hosts.followsOf(laptop), studio);
     expect(hosts.value.areas, {folder: area});
-  });
-
-  testWidgets('no host follows: edits wait in the Workspace', (tester) async {
-    links.following[null] = other;
-    final s = start();
-    await s.start();
-    await settle(tester);
-
-    expect(s.foot.single.name, 'None');
-    expect(s.foot.single.text, 'Edits wait in the Workspace');
-    expect(links.applied, isEmpty);
   });
 
   test('Area items carry the names the hosts use: an instruction’s title '

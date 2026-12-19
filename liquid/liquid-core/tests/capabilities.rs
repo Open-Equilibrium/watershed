@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, CapabilityRef, CodeReview, Created, EntryQuery, Error,
-    McpConnects, Mutation, Origin, PageId, PersonId, Request, Template,
+    Actor, AgentProfileId, AreaId, BlockId, CapabilityRef, Created, EntryQuery, Error, McpConnects,
+    Mutation, Origin, PageId, PersonId, Request, Template,
 };
 
 fn capabilities(workspace: &mut Workspace) -> AreaId {
@@ -401,24 +401,6 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
 }
 
 #[test]
-fn a_host_instruction_keeps_its_name_with_spaces() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[("Code review", Some("Review.\n"))],
-        &[],
-        &[],
-    )
-    .unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    assert_eq!(tree.instructions[0].name, "Code review");
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.instructions["Code review"], "Review.\n");
-}
-
-#[test]
 fn export_and_take_over_round_trip_markdown_and_front_matter() {
     let mut workspace = workspace();
     capabilities(&mut workspace);
@@ -430,7 +412,7 @@ fn export_and_take_over_round_trip_markdown_and_front_matter() {
     take_over(
         &mut workspace,
         "This Mac",
-        &[("Code-review", Some(review))],
+        &[("Code review", Some(review))],
         &[(
             "budget-check",
             Some(&[
@@ -444,7 +426,7 @@ fn export_and_take_over_round_trip_markdown_and_front_matter() {
     .unwrap();
 
     let tree = workspace.capabilities().unwrap().unwrap();
-    assert_eq!(tree.instructions[0].name, "Code-review");
+    assert_eq!(tree.instructions[0].name, "Code review");
     assert_eq!(
         tree.skills[0].description,
         "Checks a budget: totals and limits."
@@ -452,7 +434,7 @@ fn export_and_take_over_round_trip_markdown_and_front_matter() {
     assert_eq!(tree.mcp_servers[0].name, "github.json");
 
     let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.instructions["Code-review"], review);
+    assert_eq!(exported.instructions["Code review"], review);
     let files = &exported.skills["budget-check"];
     assert_eq!(files["SKILL.md"], skill_md);
     assert_eq!(files["reference.md"], reference);
@@ -461,107 +443,65 @@ fn export_and_take_over_round_trip_markdown_and_front_matter() {
 }
 
 #[test]
-fn a_skill_keeps_its_other_front_matter_keys_on_export() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let skill_md = "---\nname: review\ndescription: Reviews code.\nlicense: MIT\nallowed-tools: Read Grep\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\n\nRun the checks.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[("review", Some(&[("SKILL.md", skill_md)]))],
-        &[],
-    )
-    .unwrap();
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.skills["review"]["SKILL.md"], skill_md);
-}
-
-#[test]
-fn a_folded_or_quoted_description_is_read_in_full_and_exported_as_written() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let folded = "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\nlicense: MIT\n---\n\nRun the checks.\n";
-    let quoted = "---\nname: lint\ndescription: 'It''s a lint.'\n---\n\nRun the linter.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[
-            ("review", Some(&[("SKILL.md", folded)])),
-            ("lint", Some(&[("SKILL.md", quoted)])),
-        ],
-        &[],
-    )
-    .unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    let description = |name: &str| {
-        tree.skills
-            .iter()
-            .find(|skill| skill.name == name)
-            .unwrap()
-            .description
-            .clone()
-    };
-    assert_eq!(description("review"), "Reviews code in pull requests.");
-    assert_eq!(description("lint"), "It's a lint.");
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.skills["review"]["SKILL.md"], folded);
-    assert_eq!(exported.skills["lint"]["SKILL.md"], quoted);
-}
-
-#[test]
-fn a_comment_in_the_front_matter_is_not_part_of_the_description() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let commented = "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n";
-    let trailing =
-        "---\nname: lint\ndescription: Lints code. # short form\n---\n\nRun the linter.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[
-            ("review", Some(&[("SKILL.md", commented)])),
-            ("lint", Some(&[("SKILL.md", trailing)])),
-        ],
-        &[],
-    )
-    .unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    let description = |name: &str| {
-        tree.skills
-            .iter()
-            .find(|skill| skill.name == name)
-            .unwrap()
-            .description
-            .clone()
-    };
-    assert_eq!(description("review"), "Reviews code.");
-    assert_eq!(description("lint"), "Lints code.");
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.skills["review"]["SKILL.md"], commented);
-    assert_eq!(exported.skills["lint"]["SKILL.md"], trailing);
-}
-
-#[test]
-fn a_quoted_front_matter_key_is_the_key_it_names() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let skill_md = "---\n\"name\": review\ndescription: Reviews code.\n---\n\nRun the checks.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[("review", Some(&[("SKILL.md", skill_md)]))],
-        &[],
-    )
-    .unwrap();
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(
-        exported.skills["review"]["SKILL.md"],
-        "---\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n"
-    );
+fn front_matter_keeps_its_other_keys_and_reads_the_description_as_yaml() {
+    let cases = [
+        (
+            "---\nname: review\ndescription: Reviews code.\nlicense: MIT\nallowed-tools: Read Grep\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\n\nRun the checks.\n",
+            "Reviews code.",
+            None,
+        ),
+        (
+            "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\nlicense: MIT\n---\n\nRun the checks.\n",
+            "Reviews code in pull requests.",
+            None,
+        ),
+        (
+            "---\nname: review\ndescription: 'It''s a lint.'\n---\n\nRun the linter.\n",
+            "It's a lint.",
+            None,
+        ),
+        (
+            "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n",
+            "Reviews code.",
+            None,
+        ),
+        (
+            "---\nname: review\ndescription: Lints code. # short form\n---\n\nRun the linter.\n",
+            "Lints code.",
+            None,
+        ),
+        (
+            "---\n\"name\": review\ndescription: Reviews code.\n---\n\nRun the checks.\n",
+            "Reviews code.",
+            Some("---\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n"),
+        ),
+        (
+            "---\nlicense: MIT\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n",
+            "Reviews code.",
+            Some(
+                "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
+            ),
+        ),
+    ];
+    for (skill_md, description, exported) in cases {
+        let mut workspace = workspace();
+        capabilities(&mut workspace);
+        take_over(
+            &mut workspace,
+            "This Mac",
+            &[],
+            &[("review", Some(&[("SKILL.md", skill_md)]))],
+            &[],
+        )
+        .unwrap();
+        let tree = workspace.capabilities().unwrap().unwrap();
+        assert_eq!(tree.skills[0].description, description, "{skill_md}");
+        let back = workspace.export_capabilities().unwrap();
+        assert_eq!(
+            back.skills["review"]["SKILL.md"],
+            exported.unwrap_or(skill_md)
+        );
+    }
 }
 
 #[test]
@@ -592,27 +532,6 @@ fn an_edited_description_replaces_its_line_and_keeps_the_other_keys() {
     assert_eq!(
         exported.skills["review"]["SKILL.md"],
         "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n"
-    );
-}
-
-#[test]
-fn front_matter_comes_back_with_name_and_description_first() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let skill_md =
-        "---\nlicense: MIT\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[("review", Some(&[("SKILL.md", skill_md)]))],
-        &[],
-    )
-    .unwrap();
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(
-        exported.skills["review"]["SKILL.md"],
-        "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n"
     );
 }
 
@@ -765,69 +684,6 @@ fn script(workspace: &mut Workspace) -> BlockId {
     };
     set_text(workspace, &code, "import sys\n\ndef main()\n    return 0\n").unwrap();
     code
-}
-
-#[test]
-fn an_agents_code_text_waits_for_review_and_revert_restores_it() {
-    let mut workspace = workspace();
-    let code = script(&mut workspace);
-    let tide = agent(&mut workspace, "tide", None);
-    let fixed = "import sys\n\ndef main():\n    return 0\n";
-
-    act(
-        &mut workspace,
-        &tide,
-        Mutation::SetCodeText {
-            code: code.clone(),
-            text: fixed.into(),
-        },
-    )
-    .unwrap();
-    let reviews = workspace.code_reviews().unwrap();
-    let [
-        CodeReview {
-            code: held,
-            line,
-            action,
-        },
-    ] = reviews.as_slice()
-    else {
-        panic!("one review change, got {reviews:?}")
-    };
-    assert_eq!((held, *line), (&code, 3));
-    assert_eq!(workspace.code_text(&code).unwrap(), fixed);
-
-    workspace
-        .revert(&owner(), std::slice::from_ref(action))
-        .unwrap();
-    assert!(workspace.code_reviews().unwrap().is_empty());
-    assert_eq!(
-        workspace.code_text(&code).unwrap(),
-        "import sys\n\ndef main()\n    return 0\n"
-    );
-
-    act(
-        &mut workspace,
-        &tide,
-        Mutation::SetCodeText {
-            code: code.clone(),
-            text: fixed.into(),
-        },
-    )
-    .unwrap();
-    let kept = workspace.code_reviews().unwrap()[0].action.clone();
-    workspace.keep(&owner(), &[kept]).unwrap();
-    assert!(workspace.code_reviews().unwrap().is_empty());
-    assert_eq!(workspace.code_text(&code).unwrap(), fixed);
-}
-
-#[test]
-fn a_persons_code_text_applies_without_review() {
-    let mut workspace = workspace();
-    let code = script(&mut workspace);
-    set_text(&mut workspace, &code, "print(1)\n").unwrap();
-    assert!(workspace.code_reviews().unwrap().is_empty());
-    assert_eq!(workspace.code_text(&code).unwrap(), "print(1)\n");
 }
 
 #[test]

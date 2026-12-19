@@ -15,8 +15,6 @@ import 'fake_workspace.dart';
 
 const capsArea = 'capsarea00000000';
 
-final elevenTwenty = DateTime(2026, 12, 19, 11, 20).millisecondsSinceEpoch;
-
 BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
   actor: const BridgeActor(
     kind: BridgeActorKind.person,

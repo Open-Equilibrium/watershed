@@ -158,29 +158,6 @@ fn a_change_made_on_the_host_differs_until_the_workspace_takes_it_over_or_overwr
 }
 
 #[test]
-fn an_item_only_on_the_host_differs_and_overwriting_it_removes_it() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    store.apply(&north(), &rules("x"), &[], ok).unwrap();
-    approve(store, vec![skill("local")]);
-
-    let report = store.apply(&north(), &rules("x"), &[], ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Skill, "local"),
-        BlockState::Differs(skill("local"))
-    );
-    assert!(store.current().unwrap().blocks.skills.contains_key("local"));
-
-    let overwrite = [block(BlockKind::Skill, "local")];
-    let report = store.apply(&north(), &rules("x"), &overwrite, ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Skill, "local"),
-        BlockState::Applied
-    );
-    assert_eq!(store.current().unwrap().blocks, rules("x"));
-}
-
-#[test]
 fn only_different_mcp_keys_differ_and_a_compare_writes_nothing() {
     let fixture = Fixture::new();
     let store = &fixture.store;
@@ -236,7 +213,7 @@ fn only_different_mcp_keys_differ_and_a_compare_writes_nothing() {
 }
 
 #[test]
-fn a_failed_write_reports_each_changed_item_and_leaves_the_host_as_it_was() {
+fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_removes_it() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     store.apply(&north(), &rules("x"), &[], ok).unwrap();
@@ -270,9 +247,15 @@ fn a_failed_write_reports_each_changed_item_and_leaves_the_host_as_it_was() {
     assert_eq!(store.current().unwrap(), before);
     assert_eq!(store.log().unwrap().len(), entries);
 
-    let report = store.apply(&north(), &desired, &[], ok).unwrap();
+    let overwrite = [block(BlockKind::Skill, "local")];
+    let report = store.apply(&north(), &desired, &overwrite, ok).unwrap();
     assert_eq!(
         state(&report, BlockKind::Instruction, "rules"),
         BlockState::Applied
     );
+    assert_eq!(
+        state(&report, BlockKind::Skill, "local"),
+        BlockState::Applied
+    );
+    assert_eq!(store.current().unwrap().blocks, desired);
 }

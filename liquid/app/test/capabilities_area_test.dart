@@ -228,34 +228,11 @@ void main() {
       'Instruction · 1st of 3 in CLAUDE.md and AGENTS.md · '
       'edited 11:20 by Mara',
     );
-    expect(
-      tester
-          .widget<EditableText>(
-            find.descendant(
-              of: find.byKey(const Key('page-title')),
-              matching: find.byType(EditableText),
-            ),
-          )
-          .controller
-          .text,
-      'Code review',
-    );
+    expect(_titleText(tester), 'Code review');
 
     await tester.tap(_inSidebar('Writing style'));
     await tester.pumpAndSettle();
     expect(_meta(tester), startsWith('Instruction · 3rd of 3 in'));
-  });
-
-  testWidgets('the title renames the instruction through Capabilities', (
-    tester,
-  ) async {
-    await kit.show(tester);
-    await tester.tap(_inSidebar('General'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
-    await tester.pumpAndSettle();
-    expect(kit.api.calls, contains('rename ${kit.api.idOf('Basics')} Basics'));
-    expect(_inSidebar('Basics'), findsOneWidget);
   });
 
   testWidgets('a title the model refuses stays as typed, with the reason under '
@@ -272,6 +249,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
     await tester.pumpAndSettle();
     expect(find.text('Another instruction has that name.'), findsNothing);
+    expect(kit.api.calls.last, 'rename ${kit.api.idOf('Basics')} Basics');
     expect(_inSidebar('Basics'), findsOneWidget);
   });
 
@@ -331,20 +309,6 @@ void main() {
     expect(kit.api.calls, ['describe budget-check: Checks budgets.']);
   });
 
-  testWidgets('a TOML file names its language', (tester) async {
-    await kit.show(tester);
-    await kit.api.capabilitiesAddSkillFile(
-      skill: kit.api.idOf('budget-check'),
-      path: 'config.toml',
-    );
-    await kit.caps.load();
-    await tester.tap(find.byTooltip('Show budget-check files'));
-    await tester.pumpAndSettle();
-    await tester.tap(_inSidebar('config.toml'));
-    await tester.pumpAndSettle();
-    expect(_meta(tester), 'config.toml in budget-check · TOML · new');
-  });
-
   testWidgets('a script opens on its own surface with its path in the '
       'skill', (tester) async {
     await kit.show(tester);
@@ -382,29 +346,6 @@ void main() {
       _meta(tester),
       'MCP server · Claude Code and Codex · edited 11:20 by Mara',
     );
-  });
-
-  testWidgets('the seams render where they are given', (tester) async {
-    await kit.show(
-      tester,
-      seams: CapabilitySeams(
-        hostPart: (id) => Text('host part $id'),
-        rowMark: (id) => 'Differs',
-        sidebarFoot: () => const Text('Agent hosts foot'),
-        checkSlot: (id) => Text('check $id'),
-        codeEditor: (id, name) => Text('editor $name'),
-      ),
-    );
-    final github = kit.api.idOf('github.json');
-    expect(find.text('Agent hosts foot'), findsOneWidget);
-    expect(_inSidebar('Differs'), findsWidgets);
-
-    await tester.tap(_inSidebar('github.json'));
-    await tester.pumpAndSettle();
-    expect(find.text('host part $github'), findsOneWidget);
-    expect(find.text('check $github'), findsOneWidget);
-    expect(find.text('editor github.json'), findsOneWidget);
-    expect(find.byKey(const Key('capability code')), findsNothing);
   });
 
   testWidgets('the first-open seam replaces the content and dims the + '

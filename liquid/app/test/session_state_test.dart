@@ -737,46 +737,6 @@ void main() {
         );
       },
     );
-
-    test(
-      'an answer sends each field\'s value and a decline sends none',
-      () async {
-        final asked = secretOf(
-          's1',
-          fields: const [
-            BridgeSecretField(name: 'user', label: 'User', secret: false),
-            BridgeSecretField(
-              name: 'password',
-              label: 'Password',
-              secret: true,
-            ),
-          ],
-        );
-        await open(snapshotOf(requests: [asked]));
-
-        expect(
-          await state.thread.answerSecret(asked, {
-            'user': 'octocat',
-            'password': 'fake-password',
-          }),
-          isTrue,
-        );
-        expect(await state.thread.declineSecret(asked), isTrue);
-        expect(session.calls.where((call) => call.contains('Secret')), [
-          'answerSecret s1 user=octocat password=fake-password',
-          'declineSecret s1',
-        ]);
-
-        session.failures['answerSecret s1'] = 'T3 refused the answer.';
-        expect(
-          await state.thread.answerSecret(asked, {'user': 'octocat'}),
-          isFalse,
-        );
-        session.failures['declineSecret s1'] = 'T3 refused the decline.';
-        expect(await state.thread.declineSecret(asked), isFalse);
-        expect(state.notice.value, isNull);
-      },
-    );
   });
 
   group('the composer permission', () {

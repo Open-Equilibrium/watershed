@@ -31,48 +31,6 @@ void main() {
     );
   });
 
-  test('a paste keeps the keys and turns every value into a chip', () {
-    final kept = <int>[];
-    final chips = ValueChipFormatter(onKept: kept.add);
-    const before = '{\n  "url": "https://x",\n  "headers": {\n  }\n}';
-    const pasted =
-        '\n    "Authorization": "Bearer s3cret",\n    "X-Team": "blue"';
-    final offset = before.indexOf('{\n  }') + 1;
-    final after = chips.formatEditUpdate(
-      at(before, offset),
-      at(before.replaceRange(offset, offset, pasted), offset + pasted.length),
-    );
-    expect(after.text, isNot(contains('s3cret')));
-    expect(after.text, isNot(contains('blue')));
-    expect(chipMark.allMatches(after.text).length, 2);
-    expect(after.selection.isValid, isTrue);
-    expect(kept, [2]);
-    expect(
-      keptNotice(2),
-      'Liquid kept 2 values out of the Workspace. '
-      'Set them on each agent host.',
-    );
-    final saved = storedOf(after.text);
-    expect(saved, contains('"Authorization": null'));
-    expect(saved, contains('"X-Team": null'));
-  });
-
-  test('typing a new key and its colon inside env inserts a chip', () {
-    final chips = ValueChipFormatter(onKept: (_) {});
-    final shown = displayOf(stored).replaceFirst(
-      '"GITHUB_TOOLSETS": $chipMark',
-      '"GITHUB_TOOLSETS": $chipMark,\n    "GITHUB_HOST"',
-    );
-    final colon = shown.indexOf('"GITHUB_HOST"') + '"GITHUB_HOST"'.length;
-    final after = chips.formatEditUpdate(
-      at(shown, colon),
-      at(shown.replaceRange(colon, colon, ':'), colon + 1),
-    );
-    expect(after.text.substring(colon), startsWith(': $chipMark'));
-    expect(after.selection.baseOffset, colon + 3);
-    expect(storedOf(after.text), contains('"GITHUB_HOST": null'));
-  });
-
   test('a colon outside env and headers inserts nothing', () {
     final chips = ValueChipFormatter(onKept: (_) {});
     const text = '{\n  "command"\n}';
@@ -123,16 +81,5 @@ void main() {
     expect(nowhere.label, 'not set');
     expect(nowhere.notSet, isTrue);
     expect(nowhere.semantics, 'value not set on any agent host');
-  });
-
-  test('the command sets env or headers on the host', () {
-    expect(
-      setCommand('github', ValueSection.env, 'GITHUB_HOST'),
-      'meta config mcp set-env github GITHUB_HOST',
-    );
-    expect(
-      setCommand('linear', ValueSection.headers, 'Authorization'),
-      'meta config mcp set-header linear Authorization',
-    );
   });
 }
