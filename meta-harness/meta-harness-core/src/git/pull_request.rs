@@ -8,6 +8,7 @@ use super::{Git, LineCount, count, problem_of, text};
 const FINDING_LIMIT: usize = 20;
 const DIFF_PAGE_LIMIT: usize = 20;
 const PROJECT_IDS_PER_LIST: usize = 100;
+const PULL_REQUEST_LIST_LIMIT: usize = 50;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
@@ -466,12 +467,13 @@ impl Git {
                 filters.insert(name.to_owned(), json!(value));
             }
         }
+        let batched = scopes.len() > 1;
         let mut listing = PullRequestListing::default();
         for scope in scopes {
             let mut payload = scope;
             payload["state"] = json!(query.state);
             payload["involvement"] = json!(query.involvement);
-            payload["limit"] = json!(50);
+            payload["limit"] = json!(PULL_REQUEST_LIST_LIMIT);
             payload["filters"] = json!(filters);
             if let Some(search) = query
                 .query
@@ -516,6 +518,12 @@ impl Git {
                     .flatten()
                     .map(problem_of),
             );
+        }
+        if batched {
+            listing
+                .pull_requests
+                .sort_by(|a, b| b.updated.cmp(&a.updated));
+            listing.pull_requests.truncate(PULL_REQUEST_LIST_LIMIT);
         }
         Ok(listing)
     }

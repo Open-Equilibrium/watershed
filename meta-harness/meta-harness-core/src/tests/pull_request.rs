@@ -482,7 +482,7 @@ fn roots(count: usize) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_workspace_beyond_one_query_of_projects_lists_every_project_in_batches() {
+async fn a_workspace_beyond_one_query_of_projects_lists_the_most_recent_across_batches() {
     let shell = many_projects(101);
     let (fake, git) = checkout_in(
         move |tag, payload, id| match tag {
@@ -503,7 +503,8 @@ async fn a_workspace_beyond_one_query_of_projects_lists_every_project_in_batches
                         json!({"projectId": project, "number": number(project), "title": "Add it",
                             "url": URL, "state": "open", "isDraft": false, "headBranch": "feature",
                             "baseBranch": "main", "author": null,
-                            "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": null,
+                            "updatedAt": format!("2026-11-16T10:{:02}:{:02}.000Z", number(project) / 60, number(project) % 60),
+                            "checksState": null,
                             "reviewDecision": null})
                     })
                     .collect();
@@ -535,7 +536,7 @@ async fn a_workspace_beyond_one_query_of_projects_lists_every_project_in_batches
             .iter()
             .map(|pull| pull.number)
             .collect::<Vec<_>>(),
-        (0..101).collect::<Vec<u64>>()
+        (51..101).rev().collect::<Vec<u64>>()
     );
     assert_eq!(
         listed.problems,
