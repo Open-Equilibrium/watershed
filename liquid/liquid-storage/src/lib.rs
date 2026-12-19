@@ -6,7 +6,7 @@ use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, PageId,
     SourceId, Store, Write, is_chunk_of,
 };
-use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, params};
 
 const VERSION: i64 = 5;
 
@@ -101,14 +101,9 @@ fn held() -> Error {
 impl Sqlite {
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
         let mut connection = Connection::open(path).map_err(failed)?;
-        let mut hex = String::with_capacity(64);
-        for byte in key {
-            let _ = write!(hex, "{byte:02x}");
-        }
+        keyed(&connection, key)?;
         connection
-            .execute_batch(&format!(
-                "PRAGMA key = \"x'{hex}'\"; PRAGMA locking_mode = EXCLUSIVE;"
-            ))
+            .execute_batch("PRAGMA locking_mode = EXCLUSIVE;")
             .map_err(failed)?;
         let version: i64 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
@@ -168,6 +163,35 @@ impl Sqlite {
         transaction.commit().map_err(failed)?;
         Ok(Self { connection })
     }
+
+    pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
+        let connection = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(failed)?;
+        keyed(&connection, key)?;
+        let target = target
+            .to_str()
+            .ok_or_else(|| Error::Storage("the snapshot path is not UTF-8".into()))?;
+        connection
+            .execute("VACUUM INTO ?1", [target])
+            .map(drop)
+            .map_err(|error| match error.sqlite_error_code() {
+                Some(ErrorCode::DatabaseBusy) => held(),
+                Some(ErrorCode::NotADatabase) => {
+                    Error::Storage("wrong key, or not a Liquid database".into())
+                }
+                _ => failed(error),
+            })
+    }
+}
+
+fn keyed(connection: &Connection, key: &[u8; 32]) -> Result<(), Error> {
+    let mut hex = String::with_capacity(64);
+    for byte in key {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    connection
+        .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
+        .map_err(failed)
 }
 
 fn forget(transaction: &rusqlite::Transaction<'_>, attachment: &AttachmentId) -> Result<(), Error> {

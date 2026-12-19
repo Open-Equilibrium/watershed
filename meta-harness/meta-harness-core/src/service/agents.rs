@@ -111,7 +111,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             }
         }
         AgentsCall::AddRoutine { name, routine } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
             let added = thread.add_routine(&agent, &routine).await?;
             let task = thread
@@ -124,7 +124,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(added)
         }
         AgentsCall::RemoveRoutine { name, id } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             let thread = existing(shared, &agent.root, &agent.thread)
                 .await?
                 .ok_or_else(|| format!("Agent {name} has no routine {id}."))?;
@@ -153,7 +153,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         } => update_agent(shared, &name, rename, icon, model, permissions).await,
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             set_instructions(shared, &agent, &text).await?;
             to(())
         }
@@ -162,13 +162,13 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(agents::changes(&shared.store.db(), &agent.id)?)
         }
         AgentsCall::Undo { name, change } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             undo(shared, &agent, change).await?;
             announce(shared);
             to(())
         }
         AgentsCall::Apply { name, change } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             apply(shared, &agent, change).await?;
             announce(shared);
             to(())
@@ -184,7 +184,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
 }
 
 async fn remove_agent(shared: &Shared, name: &str) -> Result<Value, String> {
-    let agent = named(shared, name)?;
+    let agent = staying(shared, name).await?;
     for id in [Some(&agent.thread), agent.previous.as_ref()]
         .into_iter()
         .flatten()
@@ -209,7 +209,7 @@ async fn update_agent(
     model: Option<crate::ModelChoice>,
     permissions: Option<crate::Permissions>,
 ) -> Result<Value, String> {
-    let agent = named(shared, name)?;
+    let agent = staying(shared, name).await?;
     if let Some(rename) = &rename {
         agents::check_title(rename)?;
     }
@@ -323,8 +323,16 @@ pub(super) async fn adopt(
     caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
-    if agents::of_thread(&shared.store.db(), &shared.home, thread.id())?.is_some() {
-        return Err("This thread already has an agent.".to_owned());
+    let existing = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    if let Some(existing) = existing {
+        let replayed = !carry.handoff.is_empty()
+            && agents::carried(&shared.store.db(), &existing.id)?.as_deref()
+                == Some(carry.handoff.as_str());
+        return if replayed {
+            Ok(())
+        } else {
+            Err("This thread already has an agent.".to_owned())
+        };
     }
     if carry.named && !carry.title.is_empty() {
         agents::check_title(&carry.title)?;
@@ -415,7 +423,8 @@ async fn place(
             &opening,
             false,
         )
-        .await
+        .await?;
+    agents::set_carried(&shared.store.db(), &agent.id, &carry.handoff)
 }
 
 async fn discard(
@@ -424,15 +433,31 @@ async fn discard(
     agent: &Agent,
     routines: &[Value],
 ) -> Result<(), String> {
-    agents::remove(&shared.store.db(), &agent.id)?;
+    let mut failures = Vec::new();
+    failures.extend(agents::remove(&shared.store.db(), &agent.id).err());
     for routine in routines {
-        thread
-            .remove_routine(routine["id"].as_str().unwrap_or_default())
-            .await?;
+        let id = routine["id"].as_str().unwrap_or_default();
+        failures.extend(thread.remove_routine(id).await.err());
     }
-    match agent.memory.parent() {
-        Some(folder) => std::fs::remove_dir_all(folder)
-            .map_err(|e| format!("Could not remove {}: {e}", folder.display())),
+    if let Some(folder) = agent.memory.parent() {
+        failures.extend(
+            std::fs::remove_dir_all(folder)
+                .err()
+                .map(|e| format!("Could not remove {}: {e}", folder.display())),
+        );
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, handoff),
         None => Ok(()),
     }
 }
@@ -471,6 +496,20 @@ fn label(title: &str) -> String {
 fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
     agents::get(&shared.store.db(), &shared.home, name)?
         .ok_or_else(|| format!("No agent is named {name}."))
+}
+
+async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
+    let agent = named(shared, name)?;
+    let failed = agents::move_failed(&shared.store.db(), &agent.id)?;
+    if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
+        && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref(), failed)
+    {
+        return Err(format!(
+            "{} is moving to {host}; change it there once the move is done.",
+            agent.title
+        ));
+    }
+    Ok(agent)
 }
 
 async fn configured(shared: &Shared, model: &crate::ModelChoice) -> Result<(), String> {

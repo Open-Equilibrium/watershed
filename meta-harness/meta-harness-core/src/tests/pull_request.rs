@@ -467,6 +467,155 @@ async fn a_host_without_a_github_credential_lists_why_beside_the_projects_t3_cou
     );
 }
 
+fn many_projects(count: usize) -> Value {
+    let projects: Vec<Value> = (0..count)
+        .map(|n| {
+            json!({"id": format!("project-{n}"), "workspaceRoot": format!("/repo/{n}"),
+                "deletedAt": null, "repositoryIdentity": github()})
+        })
+        .collect();
+    json!({"snapshot": {"projects": projects, "threads": []}})
+}
+
+fn roots(count: usize) -> Vec<String> {
+    (0..count).map(|n| format!("/repo/{n}")).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workspace_beyond_one_query_of_projects_lists_the_most_recent_across_batches() {
+    let shell = many_projects(101);
+    let (fake, git) = checkout_in(
+        move |tag, payload, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell.clone()])],
+            "pullRequests.list" => {
+                let ids = payload["projectIds"].as_array().unwrap().clone();
+                if ids.len() > 100 {
+                    return vec![fail(id, json!("projectIds takes at most 100 items"))];
+                }
+                let number = |project: &Value| {
+                    project.as_str().unwrap()["project-".len()..]
+                        .parse::<u64>()
+                        .unwrap()
+                };
+                let entries: Vec<Value> = ids
+                    .iter()
+                    .map(|project| {
+                        json!({"projectId": project, "number": number(project), "title": "Add it",
+                            "url": URL, "state": "open", "isDraft": false, "headBranch": "feature",
+                            "baseBranch": "main", "author": null,
+                            "updatedAt": format!("2026-11-16T10:{:02}:{:02}.000Z", number(project) / 60, number(project) % 60),
+                            "checksState": null,
+                            "reviewDecision": null})
+                    })
+                    .collect();
+                let errors = json!([{"projectId": ids.last(), "projectTitle": ids.last(),
+                    "message": "No token."}]);
+                vec![ok(
+                    id,
+                    json!({"viewers": {}, "providers": [], "truncated": false,
+                    "nextCursors": {}, "entries": entries, "errors": errors}),
+                )]
+            }
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: roots(101),
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        listed
+            .pull_requests
+            .iter()
+            .map(|pull| pull.number)
+            .collect::<Vec<_>>(),
+        (51..101).rev().collect::<Vec<u64>>()
+    );
+    assert_eq!(
+        listed.problems,
+        ["project-99: No token.", "project-100: No token."]
+    );
+    let batches: Vec<usize> = fake
+        .payloads("pullRequests.list")
+        .iter()
+        .map(|payload| payload["projectIds"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(batches, [100, 1]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_given_twice_is_asked_for_once() {
+    let shell = many_projects(100);
+    let (fake, git) = checkout_in(
+        move |tag, _payload, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell.clone()])],
+            "pullRequests.list" => vec![ok(
+                id,
+                json!({"viewers": {}, "providers": [], "truncated": false,
+                    "nextCursors": {}, "entries": [], "errors": []}),
+            )],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    git.pull_requests(&PullRequestQuery {
+        state: "open".to_owned(),
+        involvement: "all".to_owned(),
+        projects: [roots(100), roots(100)].concat(),
+        ..PullRequestQuery::default()
+    })
+    .await
+    .unwrap();
+    let batches: Vec<usize> = fake
+        .payloads("pullRequests.list")
+        .iter()
+        .map(|payload| payload["projectIds"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(batches, [100]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_requirement_that_blocks_every_batch_is_listed_once() {
+    let requirement = "GitHub has no working credential for this host. Run `gh auth login`.";
+    let cause = json!([{"_tag": "Fail", "error": {
+        "_tag": "PullRequestUnavailableError", "reason": "cli-unauthenticated",
+        "provider": "github", "requirement": requirement,
+        "listResult": {
+            "viewers": {}, "providers": [], "truncated": false, "nextCursors": {}, "entries": [],
+            "errors": [],
+        },
+    }}]);
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![many_projects(101)])],
+            "pullRequests.list" => vec![fail(id, cause.clone())],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: roots(101),
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    assert!(listed.pull_requests.is_empty());
+    assert_eq!(listed.problems, [requirement]);
+    assert_eq!(fake.payloads("pullRequests.list").len(), 2);
+}
+
 #[test]
 fn a_diff_file_keeps_the_name_git_gave_it() {
     for (header, path) in [

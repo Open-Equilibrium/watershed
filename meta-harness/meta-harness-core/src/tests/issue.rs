@@ -128,7 +128,10 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
     assert_eq!(first.assignees, ["ana"]);
     assert_eq!(first.labels, ["bug"]);
     assert_eq!(first.comments, 3);
-    assert_eq!(listed.problems, ["No token.", "Linear is not signed in."]);
+    assert_eq!(
+        listed.problems,
+        ["other: No token.", "Linear is not signed in."]
+    );
     assert_eq!(
         listed
             .trackers
@@ -333,6 +336,29 @@ async fn the_issue_list_keeps_its_issues_when_the_projects_cannot_be_read() {
     assert_eq!(listed.issues.len(), 1);
     assert!(listed.projects.is_empty());
     assert_eq!(listed.problems.len(), 1, "{:?}", listed.problems);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_that_fails_is_named_beside_the_issues_of_the_others() {
+    let mut entry = issue();
+    entry["projectId"] = json!("project-1");
+    entry["projectTitle"] = json!("repo");
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {},
+        "entries": [entry],
+        "errors": [{"projectId": "project-2", "projectTitle": "other", "message": "No token."}],
+        "scopes": []});
+    let (_, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git.issues(&IssueQuery::default()).await.unwrap();
+    assert_eq!(listed.issues.len(), 1);
+    assert_eq!(listed.problems, ["other: No token."]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
