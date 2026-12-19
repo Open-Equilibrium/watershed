@@ -41,6 +41,7 @@ const codeLanguages = [
   ('rust', 'Rust'),
   ('sql', 'SQL'),
   ('swift', 'Swift'),
+  ('toml', 'TOML'),
   ('typescript', 'TypeScript'),
   ('yaml', 'YAML'),
 ];

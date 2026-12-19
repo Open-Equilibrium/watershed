@@ -331,6 +331,20 @@ void main() {
     expect(kit.api.calls, ['describe budget-check: Checks budgets.']);
   });
 
+  testWidgets('a TOML file names its language', (tester) async {
+    await kit.show(tester);
+    await kit.api.capabilitiesAddSkillFile(
+      skill: kit.api.idOf('budget-check'),
+      path: 'config.toml',
+    );
+    await kit.caps.load();
+    await tester.tap(find.byTooltip('Show budget-check files'));
+    await tester.pumpAndSettle();
+    await tester.tap(_inSidebar('config.toml'));
+    await tester.pumpAndSettle();
+    expect(_meta(tester), 'config.toml in budget-check · TOML · new');
+  });
+
   testWidgets('a script opens on its own surface with its path in the '
       'skill', (tester) async {
     await kit.show(tester);
