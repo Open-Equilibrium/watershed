@@ -127,7 +127,7 @@ impl Content {
             .iter()
             .filter(|page| page.kind.as_deref() == Some(INSTRUCTION))
             .collect();
-        found.sort_by_key(|page| host_name(&page.title));
+        found.sort_by(|a, b| a.title.cmp(&b.title));
         found
     }
 
@@ -199,7 +199,7 @@ impl Content {
     pub(crate) fn instruction_named(&self, name: &str) -> Option<&Page> {
         self.instructions()
             .into_iter()
-            .find(|page| host_name(&page.title) == name)
+            .find(|page| page.title == name)
     }
 
     pub(crate) fn mcp_named(&self, name: &str) -> Option<&Code> {
@@ -212,10 +212,10 @@ impl Content {
     fn taken(&self, kind: Kind, name: &str, except: Option<&CapabilityRef>) -> bool {
         let other = |item: CapabilityRef| except != Some(&item);
         match kind {
-            Kind::Instruction => self.instructions().iter().any(|page| {
-                host_name(&page.title) == host_name(name)
-                    && other(CapabilityRef::Page(page.id.clone()))
-            }),
+            Kind::Instruction => self
+                .instructions()
+                .iter()
+                .any(|page| page.title == name && other(CapabilityRef::Page(page.id.clone()))),
             Kind::Skill => self
                 .skills()
                 .iter()
@@ -229,15 +229,11 @@ impl Content {
     }
 }
 
-pub(crate) fn host_name(title: &str) -> String {
-    title.replace(' ', "-")
-}
-
 fn refused(text: &str) -> Error {
     Error::Refused(text.into())
 }
 
-fn check_instruction(name: &str) -> Result<(), Error> {
+pub(crate) fn check_instruction(name: &str) -> Result<(), Error> {
     let fine = !name.is_empty()
         && name.len() <= MAX_NAME
         && name.trim() == name

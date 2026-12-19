@@ -163,13 +163,32 @@ fn the_log_and_revisions_refuse_changes_in_place() {
 }
 
 #[test]
+fn an_instruction_name_keeps_its_inner_spaces_as_written() {
+    let fixture = Fixture::new();
+    let number = propose(
+        &fixture.store,
+        vec![instruction("Code review", "Review the diff.")],
+    );
+    let current = fixture.store.approve("cli", number, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        current.blocks.instructions["Code review"],
+        "Review the diff."
+    );
+}
+
+#[test]
 fn an_invalid_change_is_refused_with_its_reason() {
     let fixture = Fixture::new();
     let big = "x".repeat(300 * 1024);
     let cases = [
         (instruction("", "x"), "name"),
-        (instruction("a b", "x"), "name"),
+        (instruction(" a", "x"), "name"),
+        (instruction("a ", "x"), "name"),
+        (instruction("a\nb", "x"), "name"),
+        (instruction("a/b", "x"), "name"),
+        (instruction("a\\b", "x"), "name"),
         (instruction(&"n".repeat(65), "x"), "name"),
+        (skill("a b"), "name"),
         (instruction("a", &big), "too large"),
         (skill_files("s", &[("README.md", "x")]), "SKILL.md"),
         (

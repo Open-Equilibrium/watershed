@@ -204,7 +204,7 @@ fn instructions_start_untitled_and_list_in_the_order_hosts_join_them() {
         .instructions
         .into_keys()
         .collect();
-    assert_eq!(exported, ["Code-review", "Untitled", "Untitled-2"]);
+    assert_eq!(exported, ["Code review", "Untitled", "Untitled 2"]);
 }
 
 #[test]
@@ -237,15 +237,28 @@ fn names_follow_the_agent_hosts_rules() {
     assert!(rename(&mut workspace, CapabilityRef::Page(budget), "Budget").is_err());
 
     let page = instruction(&mut workspace);
-    assert!(rename(&mut workspace, CapabilityRef::Page(page.clone()), "a/b").is_err());
+    for bad in [" Code", "Code ", "Code/review", "Code\\review"] {
+        assert!(
+            rename(&mut workspace, CapabilityRef::Page(page.clone()), bad).is_err(),
+            "{bad:?}"
+        );
+    }
     rename(
         &mut workspace,
         CapabilityRef::Page(page.clone()),
-        "Code-review",
+        "Code review",
     )
     .unwrap();
     let twin = instruction(&mut workspace);
-    assert!(rename(&mut workspace, CapabilityRef::Page(twin), "Code review").is_err());
+    assert!(
+        rename(
+            &mut workspace,
+            CapabilityRef::Page(twin.clone()),
+            "Code review"
+        )
+        .is_err()
+    );
+    rename(&mut workspace, CapabilityRef::Page(twin), "Code-review").unwrap();
 
     assert!(
         apply(
@@ -384,6 +397,24 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
     let text = workspace.code_text(&github).unwrap();
     assert!(!text.contains("s3cret"));
     assert!(text.contains("\"GITHUB_TOKEN\": null"));
+}
+
+#[test]
+fn a_host_instruction_keeps_its_name_with_spaces() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[("Code review", Some("Review.\n"))],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    assert_eq!(tree.instructions[0].name, "Code review");
+    let exported = workspace.export_capabilities().unwrap();
+    assert_eq!(exported.instructions["Code review"], "Review.\n");
 }
 
 #[test]

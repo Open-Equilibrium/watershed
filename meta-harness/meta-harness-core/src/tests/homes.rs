@@ -136,6 +136,26 @@ fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
 }
 
 #[test]
+fn instructions_join_in_name_order_and_their_names_never_become_paths() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let instructions = Blocks {
+        instructions: BTreeMap::from([
+            ("Untitled 2".to_owned(), "Two.".to_owned()),
+            ("Code review".to_owned(), "Review.".to_owned()),
+            ("Untitled".to_owned(), "One.".to_owned()),
+        ]),
+        ..Blocks::default()
+    };
+    write(&homes, &instructions, &dir);
+    assert_eq!(
+        std::fs::read_to_string(homes.claude.join("CLAUDE.md")).unwrap(),
+        "Review.\n\nOne.\n\nTwo.\n"
+    );
+    assert!(!homes.claude.join("Code review").exists());
+}
+
+#[test]
 fn a_tampered_skill_list_never_removes_folders_outside_the_skills() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));

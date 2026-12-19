@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::capability::{
-    self, CapabilityRef, Content, SKILL_FILE, check_description, check_host_name, check_path,
-    check_text, host_name, is_page_path,
+    self, CapabilityRef, Content, SKILL_FILE, check_description, check_host_name,
+    check_instruction, check_path, check_text, is_page_path,
 };
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -128,7 +128,7 @@ fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result
         return Err(Error::NoChange);
     }
     for (name, text) in instructions {
-        check_host_name(name)?;
+        check_instruction(name)?;
         text.as_deref().map_or(Ok(()), check_text)?;
     }
     for (name, files) in skills {
@@ -163,7 +163,7 @@ impl<S: Store> Workspace<S> {
         };
         for page in content.instructions() {
             let text = self.page_markdown(&page.id)?;
-            set.instructions.insert(host_name(&page.title), text);
+            set.instructions.insert(page.title.clone(), text);
         }
         for page in content.skills() {
             let mut files = BTreeMap::new();
