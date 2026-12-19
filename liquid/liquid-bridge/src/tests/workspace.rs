@@ -344,6 +344,64 @@ fn a_chosen_file_of_another_replica_is_refused_and_the_folder_stays_missing() {
     );
 }
 
+#[test]
+fn a_chosen_file_another_session_holds_is_refused_until_it_closes() {
+    let (folder, keys) = seeded("adopt-live");
+    let live = Folder::new("adopt-live-source");
+    std::fs::create_dir_all(&live.0).unwrap();
+    for name in ["replica.db", KEY_NAME_FILE] {
+        std::fs::copy(folder.0.join(name), live.0.join(name)).unwrap();
+    }
+    std::fs::remove_file(folder.0.join("replica.db")).unwrap();
+    let session = LiquidWorkspace::open_with(&live.0, &keys).unwrap();
+
+    let chosen = live.0.join("replica.db");
+    assert!(LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).is_err());
+    assert!(!folder.0.join("replica.db").exists());
+
+    drop(session);
+    LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap();
+    assert_eq!(
+        areas(&LiquidWorkspace::open_with(&folder.0, &keys).unwrap()),
+        1
+    );
+}
+
+#[test]
+fn adopting_a_file_at_the_old_staging_path_keeps_it_and_its_log() {
+    let folder = Folder::new("adopt-staged");
+    let keys = Memory::default();
+    let session = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    lisbon(&session);
+    let chosen = folder.0.join("replica.db.chosen");
+    let log = folder.0.join("replica.db.chosen-wal");
+    std::fs::copy(folder.0.join("replica.db"), &chosen).unwrap();
+    std::fs::copy(folder.0.join("replica.db-wal"), &log).unwrap();
+    drop(session);
+    for name in ["replica.db", "replica.db-wal", "replica.db-shm"] {
+        let _ = std::fs::remove_file(folder.0.join(name));
+    }
+    let before = (
+        std::fs::read(&chosen).unwrap(),
+        std::fs::read(&log).unwrap(),
+    );
+    assert!(!before.1.is_empty());
+
+    LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap();
+
+    assert_eq!(
+        (
+            std::fs::read(&chosen).unwrap(),
+            std::fs::read(&log).unwrap()
+        ),
+        before
+    );
+    assert_eq!(
+        areas(&LiquidWorkspace::open_with(&folder.0, &keys).unwrap()),
+        1
+    );
+}
+
 fn seeded(name: &str) -> (Folder, Memory) {
     let folder = Folder::new(name);
     let keys = Memory::default();

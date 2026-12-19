@@ -325,31 +325,28 @@ impl LiquidWorkspace {
         }
         let key = held_key(dir, keys)?
             .ok_or_else(|| "the keychain holds no key for this Workspace".to_string())?;
-        let staged = dir.join(format!("{DATABASE_FILE}.chosen"));
-        let staged_wal = sidecar(&staged, "-wal");
-        let _ = std::fs::remove_file(&staged_wal);
-        std::fs::copy(file, &staged)
-            .map_err(|error| format!("the chosen file {}: {error}", file.display()))?;
-        if sidecar(file, "-wal").is_file() {
-            std::fs::copy(sidecar(file, "-wal"), &staged_wal)
-                .map_err(|error| format!("the chosen file's log: {error}"))?;
-        }
-        let verified = Sqlite::open(&staged, &key)
+        let staging = dir.join(format!("{DATABASE_FILE}.chosen-{}", random_hex()?));
+        std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
+        let adopted = Self::stage(&staging, file, &key, &path);
+        let _ = std::fs::remove_dir_all(&staging);
+        adopted
+    }
+
+    fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(), String> {
+        let staged = staging.join(DATABASE_FILE);
+        Sqlite::snapshot(file, key, &staged)
+            .map_err(|error| format!("the chosen file {}: {}", file.display(), message(error)))?;
+        Sqlite::open(&staged, key)
             .map_err(message)
             .and_then(|disk| {
                 Workspace::open(Replica::Disk(disk))
                     .map(drop)
                     .map_err(message)
-            });
-        if let Err(error) = verified {
-            let _ = std::fs::remove_file(&staged);
-            let _ = std::fs::remove_file(&staged_wal);
-            return Err(format!("the chosen file is not this Workspace's: {error}"));
-        }
-        let _ = std::fs::remove_file(sidecar(&path, "-wal"));
-        let _ = std::fs::remove_file(sidecar(&path, "-shm"));
-        std::fs::rename(&staged, &path).map_err(|error| error.to_string())?;
-        Ok(())
+            })
+            .map_err(|error| format!("the chosen file is not this Workspace's: {error}"))?;
+        let _ = std::fs::remove_file(sidecar(path, "-wal"));
+        let _ = std::fs::remove_file(sidecar(path, "-shm"));
+        std::fs::rename(&staged, path).map_err(|error| error.to_string())
     }
 
     #[flutter_rust_bridge::frb(ignore)]
