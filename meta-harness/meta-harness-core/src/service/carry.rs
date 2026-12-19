@@ -97,6 +97,15 @@ pub(crate) async fn retry_until_resumed<F, Fut>(
     }
 }
 
+pub(super) fn moving(handoff: Option<&Handoff>) -> Option<&str> {
+    match handoff? {
+        Handoff::Pending { label, .. }
+        | Handoff::Departing { label, .. }
+        | Handoff::Departed { label, .. } => Some(label),
+        Handoff::Failed { .. } => None,
+    }
+}
+
 pub(crate) enum Settled {
     Departed(String),
     Failed,
@@ -209,6 +218,15 @@ mod tests {
         }
     }
 
+    fn failed() -> Handoff {
+        Handoff::Failed {
+            handoff_id: "mine".to_owned(),
+            environment_id: "env-b".to_owned(),
+            label: "B".to_owned(),
+            last_error: "refused".to_owned(),
+        }
+    }
+
     #[test]
     fn another_moves_outcome_is_ignored_while_this_move_is_pending() {
         let mut seen = false;
@@ -233,15 +251,9 @@ mod tests {
 
     #[test]
     fn a_failed_move_ends_its_watch_without_a_carry() {
-        let failed = Handoff::Failed {
-            handoff_id: "mine".to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            last_error: "refused".to_owned(),
-        };
         let mut seen = false;
         assert!(matches!(
-            settled(Some(&failed), "mine", &mut seen, false),
+            settled(Some(&failed()), "mine", &mut seen, false),
             Some(Settled::Failed)
         ));
     }
@@ -267,12 +279,24 @@ mod tests {
     fn a_restart_resumes_a_move_that_is_pending_or_departed_but_not_a_failed_one() {
         assert!(resumable(&pending("mine")));
         assert!(resumable(&departed("mine", "thread:import:1")));
-        let failed = Handoff::Failed {
+        assert!(!resumable(&failed()));
+    }
+
+    #[test]
+    fn an_agent_is_moving_while_its_move_is_pending_departing_or_departed() {
+        let departing = Handoff::Departing {
             handoff_id: "mine".to_owned(),
             environment_id: "env-b".to_owned(),
             label: "B".to_owned(),
-            last_error: "refused".to_owned(),
+            project_id: None,
         };
-        assert!(!resumable(&failed));
+        assert_eq!(moving(Some(&pending("mine"))), Some("B"));
+        assert_eq!(moving(Some(&departing)), Some("B"));
+        assert_eq!(
+            moving(Some(&departed("mine", "thread:import:1"))),
+            Some("B")
+        );
+        assert_eq!(moving(Some(&failed())), None);
+        assert_eq!(moving(None), None, "a cancelled move leaves no handoff");
     }
 }

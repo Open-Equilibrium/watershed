@@ -471,3 +471,71 @@ async fn a_restart_finishes_a_carry_the_destination_already_adopted() {
 
     moved_once(&a, &b.1, &id).await;
 }
+
+fn held_instructions(dir: &Path) -> i64 {
+    let store = source_store(dir);
+    store
+        .execute(
+            "INSERT INTO agent_change (agent, thread, turn, kind, before, after, created_ms, held)
+             SELECT id, thread, 1, '\"Instructions\"', 'Keep the news page current.',
+                    'Keep it brief.', 0, 1
+             FROM agent_profile WHERE name = 'news-bot'",
+            [],
+        )
+        .unwrap();
+    store.last_insert_rowid()
+}
+
+const MOVING: &str = "news-bot is moving to ";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_finishes() {
+    let dir = tempdir::Dir::new();
+    let (link, id) = adopted_while_the_source_keeps_its_agent(dir.path()).await;
+    let held = held_instructions(dir.path());
+    let a = &link.a.1;
+    let before = a.agent_instructions("news-bot").await.unwrap();
+
+    assert_refused(
+        a.agent_set_instructions("news-bot", "Keep it brief.").await,
+        MOVING,
+    );
+    assert_refused(a.agent_apply("news-bot", held).await, MOVING);
+    assert_refused(a.agent_undo("news-bot", held).await, MOVING);
+    assert_refused(
+        a.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
+            .await,
+        MOVING,
+    );
+    assert_refused(
+        a.agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
+            .await,
+        MOVING,
+    );
+    assert_refused(a.agent_routine_remove("news-bot", "any").await, MOVING);
+    assert_refused(a.agent_remove("news-bot").await, MOVING);
+    assert_eq!(a.agent_instructions("news-bot").await.unwrap(), before);
+    assert!(a.agent_changes("news-bot").await.unwrap()[0].held);
+
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    assert_refused(
+        a.agent_set_instructions("news-bot", "Keep it brief.").await,
+        MOVING,
+    );
+
+    source_store(dir.path())
+        .execute_batch("DROP TRIGGER keep_agent")
+        .unwrap();
+    moved_once(&a, &b.1, &id).await;
+    b.1.agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+        .await
+        .unwrap();
+    assert_eq!(
+        b.1.agent_instructions("news-bot").await.unwrap(),
+        "# news-bot\nKeep it brief."
+    );
+}

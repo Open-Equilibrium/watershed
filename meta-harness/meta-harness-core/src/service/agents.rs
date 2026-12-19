@@ -111,7 +111,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             }
         }
         AgentsCall::AddRoutine { name, routine } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
             let added = thread.add_routine(&agent, &routine).await?;
             let task = thread
@@ -124,7 +124,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(added)
         }
         AgentsCall::RemoveRoutine { name, id } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             let thread = existing(shared, &agent.root, &agent.thread)
                 .await?
                 .ok_or_else(|| format!("Agent {name} has no routine {id}."))?;
@@ -153,7 +153,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         } => update_agent(shared, &name, rename, icon, model, permissions).await,
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             set_instructions(shared, &agent, &text).await?;
             to(())
         }
@@ -162,13 +162,13 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(agents::changes(&shared.store.db(), &agent.id)?)
         }
         AgentsCall::Undo { name, change } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             undo(shared, &agent, change).await?;
             announce(shared);
             to(())
         }
         AgentsCall::Apply { name, change } => {
-            let agent = named(shared, &name)?;
+            let agent = staying(shared, &name).await?;
             apply(shared, &agent, change).await?;
             announce(shared);
             to(())
@@ -184,7 +184,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
 }
 
 async fn remove_agent(shared: &Shared, name: &str) -> Result<Value, String> {
-    let agent = named(shared, name)?;
+    let agent = staying(shared, name).await?;
     for id in [Some(&agent.thread), agent.previous.as_ref()]
         .into_iter()
         .flatten()
@@ -209,7 +209,7 @@ async fn update_agent(
     model: Option<crate::ModelChoice>,
     permissions: Option<crate::Permissions>,
 ) -> Result<Value, String> {
-    let agent = named(shared, name)?;
+    let agent = staying(shared, name).await?;
     if let Some(rename) = &rename {
         agents::check_title(rename)?;
     }
@@ -480,6 +480,19 @@ fn label(title: &str) -> String {
 fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
     agents::get(&shared.store.db(), &shared.home, name)?
         .ok_or_else(|| format!("No agent is named {name}."))
+}
+
+async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
+    let agent = named(shared, name)?;
+    if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
+        && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref())
+    {
+        return Err(format!(
+            "{} is moving to {host}; change it there once the move is done.",
+            agent.title
+        ));
+    }
+    Ok(agent)
 }
 
 async fn configured(shared: &Shared, model: &crate::ModelChoice) -> Result<(), String> {
