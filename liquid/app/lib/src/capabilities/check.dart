@@ -45,6 +45,7 @@ class CodeChecks extends ChangeNotifier {
   final _revisions = <String, int>{};
   final _answered = <String, int>{};
   final _texts = <String, String>{};
+  bool _disposed = false;
 
   BridgeCheck? of(String item) => _results[item];
 
@@ -98,7 +99,7 @@ class CodeChecks extends ChangeNotifier {
         continue;
       }
     }
-    if (_revisions[item] != revision) return;
+    if (_disposed || _revisions[item] != revision) return;
     _answered[item] = revision;
     _results[item] = result;
     notifyListeners();
@@ -111,6 +112,7 @@ class CodeChecks extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     unkept?.removeListener(notifyListeners);
     opened.dispose();
     super.dispose();

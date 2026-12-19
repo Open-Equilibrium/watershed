@@ -266,6 +266,25 @@ void main() {
     expect(links.hosts[laptop]!.blocks[github], '{"command":"agent"}');
   });
 
+  testWidgets('a slow read that started first never sends its older '
+      'Workspace last', (tester) async {
+    final s = start(saved: [saved('Laptop', laptop)]);
+    await s.start();
+    await settle(tester);
+    model.config[codeReview] = 'Review twice';
+    final slow = model.stallExport = Completer();
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    model.config[codeReview] = 'Review three times';
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+
+    slow.complete();
+    await settle(tester);
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review three times');
+  });
+
   testWidgets('a host’s own change differs until it is taken over, which '
       'sends it to the other hosts', (tester) async {
     links.following[build] = studio;
@@ -451,6 +470,30 @@ void main() {
       expect(s.resultOf(github).differs.single.name, 'Build');
       expect(s.resultOf(deploy).differs.single.name, 'Build');
       expect(links.hosts[null]!.blocks[codeReview], 'Review');
+    });
+
+    testWidgets('a host that connects while the hosts are compared is '
+        'compared too', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine});
+      links.hosts[build] = FakeHost({...mine, deploy: '{"url":"x"}'});
+      links.following[build] = studio;
+      links.up.remove(laptop);
+      final stall = links.stallCompare[build] = Completer();
+      final s = start(saved: [saved('Laptop', laptop), saved('Build', build)]);
+      unawaited(s.start());
+      await settle(tester);
+      links.reach(laptop);
+      await settle(tester);
+
+      stall.complete();
+      await settle(tester);
+      expect(s.firstOpen!.hosts.map((host) => (host.name, host.differs)), [
+        (thisMacName, null),
+        ('Laptop', 0),
+        ('Build', 1),
+      ]);
     });
   });
 }

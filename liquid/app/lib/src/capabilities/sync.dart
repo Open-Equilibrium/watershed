@@ -129,8 +129,11 @@ class CapabilitiesSync extends ChangeNotifier {
   final _hosts = <String?, _Host>{};
   Set<String>? _unkept;
   Timer? _edit;
+  Future<void>? _reading;
+  bool _readAgain = false;
   FirstOpen? _firstOpen;
   bool _checking = false;
+  bool _recheck = false;
   bool _disposed = false;
 
   AreaItems? get items => _items;
@@ -195,7 +198,22 @@ class CapabilitiesSync extends ChangeNotifier {
     await _apply(address);
   }
 
-  Future<void> _read() async {
+  Future<void> _read() {
+    if (_reading case final reading?) {
+      _readAgain = true;
+      return reading;
+    }
+    return _reading = _readUntilCurrent().whenComplete(() => _reading = null);
+  }
+
+  Future<void> _readUntilCurrent() async {
+    do {
+      _readAgain = false;
+      await _readOnce();
+    } while (_readAgain && !_disposed);
+  }
+
+  Future<void> _readOnce() async {
     final items = await model.items();
     final desired = items.items.isEmpty
         ? _liquidOnly(items)
@@ -662,53 +680,64 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _checkFirstOpen() async {
-    final items = _items;
-    final follows = _follows;
-    if (items == null || follows == null || _checking) return;
+    if (_checking) {
+      _recheck = true;
+      return;
+    }
     _checking = true;
     try {
-      final held = <String?, Map<CapabilityBlock, Object>>{};
-      for (final address in followers) {
-        if (!online(address)) continue;
-        try {
-          if (_followingFolder(address)) await hosts.follow(address, follows);
-          final report = await hosts.links.compare(
-            address,
-            items.area,
-            capabilitiesOf(_desired),
-          );
-          held[address] = configOf(report, items);
-        } on Object catch (error) {
-          _hosts.putIfAbsent(address, _Host.new)
-            ..failure = messageOf(error)
-            ..failedAt = _clock();
-        }
-      }
-      if (_disposed || _items?.items.isNotEmpty == true) return;
-      final holding = {
-        for (final MapEntry(:key, :value) in held.entries)
-          if (value.isNotEmpty) key: value,
-      };
-      if (holding.isEmpty) {
-        _setFirstOpen(null);
-        await Future.wait([
-          for (final address in held.keys) _apply(address, empty: true),
-        ]);
-        return;
-      }
-      final versions = holding.values.toList();
-      final agree = versions.every(
-        (version) => sameConfig(version, versions.first),
-      );
-      if (agree) {
-        final from = threadsFirst(holding.keys.toList()).first;
-        await _import(from, holding[from]!, agreed: holding);
-        return;
-      }
-      _setFirstOpen(_firstOpenOf(held, threadsFirst(held.keys.toList())));
+      do {
+        _recheck = false;
+        await _compareFirstOpen();
+      } while (_recheck && !_disposed);
     } finally {
       _checking = false;
     }
+  }
+
+  Future<void> _compareFirstOpen() async {
+    final items = _items;
+    final follows = _follows;
+    if (items == null || follows == null || items.items.isNotEmpty) return;
+    final held = <String?, Map<CapabilityBlock, Object>>{};
+    for (final address in followers) {
+      if (!online(address)) continue;
+      try {
+        if (_followingFolder(address)) await hosts.follow(address, follows);
+        final report = await hosts.links.compare(
+          address,
+          items.area,
+          capabilitiesOf(_desired),
+        );
+        held[address] = configOf(report, items);
+      } on Object catch (error) {
+        _hosts.putIfAbsent(address, _Host.new)
+          ..failure = messageOf(error)
+          ..failedAt = _clock();
+      }
+    }
+    if (_disposed || _items?.items.isNotEmpty == true) return;
+    final holding = {
+      for (final MapEntry(:key, :value) in held.entries)
+        if (value.isNotEmpty) key: value,
+    };
+    if (holding.isEmpty) {
+      _setFirstOpen(null);
+      await Future.wait([
+        for (final address in held.keys) _apply(address, empty: true),
+      ]);
+      return;
+    }
+    final versions = holding.values.toList();
+    final agree = versions.every(
+      (version) => sameConfig(version, versions.first),
+    );
+    if (agree) {
+      final from = threadsFirst(holding.keys.toList()).first;
+      await _import(from, holding[from]!, agreed: holding);
+      return;
+    }
+    _setFirstOpen(_firstOpenOf(held, threadsFirst(held.keys.toList())));
   }
 
   List<String?> threadsFirst(List<String?> addresses) {
@@ -788,7 +817,7 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   void _setFirstOpen(FirstOpen? next) {
-    if (_firstOpen == null && next == null) return;
+    if (_disposed || (_firstOpen == null && next == null)) return;
     _firstOpen = next;
     notifyListeners();
   }
