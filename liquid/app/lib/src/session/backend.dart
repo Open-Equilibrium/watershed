@@ -142,6 +142,15 @@ abstract interface class HostBackend {
 
   Future<BridgeFollows?> capabilitiesFollows();
   Future<void> capabilitiesFollow(BridgeFollows follows);
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  );
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  );
 
   Future<List<BridgeAgent>> agents();
   Future<BridgeAgent> agentStart(
@@ -522,6 +531,23 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> capabilitiesFollow(BridgeFollows follows) =>
       _host.capabilitiesFollow(follows: follows);
+
+  @override
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) => _host.capabilitiesApply(
+    follows: follows,
+    desired: desired,
+    overwrite: overwrite,
+  );
+
+  @override
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
 
   @override
   Future<List<String>> editors() => _host.editors();

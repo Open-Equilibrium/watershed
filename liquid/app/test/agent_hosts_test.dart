@@ -17,6 +17,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -106,6 +107,34 @@ class FakeLinks implements AgentHostLinks {
   }
 
   final Future<String?> Function(String? address)? starting;
+
+  final reachable = <String?>{};
+
+  @override
+  final ValueNotifier<int> connections = ValueNotifier(0);
+
+  @override
+  bool online(String? address) => reachable.contains(address);
+
+  void reach(String? address) {
+    reachable.add(address);
+    connections.value++;
+  }
+
+  @override
+  Future<BridgeApplyReport> apply(
+    String? address,
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
+
+  @override
+  Future<BridgeApplyReport> compare(
+    String? address,
+    String workspace,
+    BridgeCapabilities desired,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
   Future<void> connect(String? address) async {}
@@ -637,6 +666,54 @@ void main() {
     await read;
 
     expect(hosts.followsOf(remote), studio);
+  });
+
+  test('a host follows the Capabilities Area of a Workspace, and one this '
+      'device has not opened yet by its folder', () async {
+    final workspaces = await Workspaces.load(
+      '/workspaces',
+      (dir) async => (state: null, problem: null, missing: null),
+    );
+    await workspaces.create();
+
+    final listed = followable(workspaces, const {'Workspace': 'area-1'});
+
+    expect(listed.all.map((follows) => follows.workspace), [
+      'area-1',
+      workspaces.entries.last.dir,
+    ]);
+    expect(listed.current.workspace, workspaces.entries.last.dir);
+  });
+
+  test('the Area id of a Workspace is kept on this device', () async {
+    final hosts = controller();
+
+    await hosts.rememberArea('Workspace', 'area-1');
+    await hosts.rememberArea('Workspace', 'area-1');
+
+    expect(saved, hasLength(1));
+    expect(AgentHostsSettings.fromJson(saved.last.toJson()).areas, {
+      'Workspace': 'area-1',
+    });
+  });
+
+  test('a host that connects is asked which Workspace it follows', () async {
+    final links = FakeLinks(switched, hostFollows: hostFollows);
+    final hosts = AgentHostsController(
+      settings: const AgentHostsSettings([mini]),
+      bridge: bridge,
+      save: (next) async => saved.add(next),
+      links: links,
+      workspaces: () => (all: const [hiring, studio], current: hiring),
+    );
+    hostFollows[remote] = studio;
+
+    links.reach(remote);
+    await pumpEventQueue();
+
+    expect(hosts.followsOf(remote), studio);
+    expect(hosts.followsOf(null), isNull);
+    hosts.dispose();
   });
 
   testWidgets('the Settings nav is 200 px wide and shows every page without '
