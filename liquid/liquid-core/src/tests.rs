@@ -2596,34 +2596,6 @@ fn breaking_a_section_under_a_given_id_makes_that_view() {
 }
 
 #[test]
-fn a_repository_source_starts_each_list_with_the_columns_it_hides() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
-    let Created::Sources(added) = created(
-        &mut workspace,
-        Mutation::AddRepositories {
-            area,
-            parent: None,
-            repositories: vec![crate::Repository {
-                owner: "Open-Equilibrium".into(),
-                name: "watershed".into(),
-            }],
-        },
-    ) else {
-        panic!("Sources")
-    };
-    for tab in workspace.source_tabs(&added[0]).unwrap() {
-        let expected: &[&str] = match tab.list {
-            crate::SourceList::PullRequests => &["branch", "labels", "created"],
-            crate::SourceList::Issues => &["created", "closed"],
-            crate::SourceList::Branches => &[],
-        };
-        let hidden: Vec<&str> = tab.setup.hidden.iter().map(String::as_str).collect();
-        assert_eq!(hidden, expected, "{}", tab.name);
-    }
-}
-
-#[test]
 fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut workspace);

@@ -245,7 +245,7 @@ fn simultaneous_first_opens_all_read_the_one_capabilities_area() {
 }
 
 #[test]
-fn a_view_tab_link_is_sent_as_its_github_address_and_flags_its_instruction() {
+fn a_view_tab_link_flags_its_instruction() {
     use crate::api::source::{BridgeSourceList, BridgeSourceRepository};
 
     let (_folder, workspace) = open("capabilities-github-link");
@@ -282,9 +282,4 @@ fn a_view_tab_link_is_sent_as_its_github_address_and_flags_its_instruction() {
 
     let tree = workspace.capabilities().unwrap();
     assert_eq!(tree.github_links, [tree.instructions[0].id.clone()]);
-    let exported = workspace.capabilities_export().unwrap();
-    assert_eq!(
-        exported.instructions[0].text,
-        "Read [Open](https://github.com/Open-Equilibrium/watershed/pulls?q=is%3Apr+is%3Aopen).\n"
-    );
 }

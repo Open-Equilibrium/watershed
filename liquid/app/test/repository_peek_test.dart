@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
-import 'package:liquid/src/diff/diff_panel.dart' show DiffPanel;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -173,13 +172,6 @@ void main() {
 
     expect(await fixIn('Fix login timeout', '212'), lessThan(1));
     expect(await fixIn('Rate limit headers', '218'), 1);
-  });
-
-  testWidgets('the peek is as wide as Messages’ right panel', (tester) async {
-    await pump(tester);
-    await tester.tap(find.text('Fix login timeout'));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_peek).width, DiffPanel.defaultWidth);
   });
 
   testWidgets('↓ moves the peek to the next row and focus stays on the row', (

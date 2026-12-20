@@ -171,14 +171,17 @@ fn a_repository_source_starts_with_the_view_tabs_of_its_three_lists() {
         ["All", "With pull request", "Without"]
     );
     let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
-    let tab = workspace
-        .source_tabs(&source)
-        .unwrap()
-        .into_iter()
-        .find(|tab| tab.id == open)
-        .unwrap();
-    assert_eq!(tab.setup.filters, filters(&[("state", "open")]).filters);
-    assert_eq!(tab.setup.hidden, ["branch", "labels", "created"]);
+    for tab in workspace.source_tabs(&source).unwrap() {
+        let hidden: &[&str] = match tab.list {
+            SourceList::PullRequests => &["branch", "labels", "created"],
+            SourceList::Issues => &["created", "closed"],
+            SourceList::Branches => &[],
+        };
+        assert_eq!(tab.setup.hidden, hidden, "{}", tab.name);
+        if tab.id == open {
+            assert_eq!(tab.setup.filters, filters(&[("state", "open")]).filters);
+        }
+    }
 }
 
 #[test]
