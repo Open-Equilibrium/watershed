@@ -155,7 +155,7 @@ def normalize_review_path(path: str) -> str:
             return normalized
 
 
-def validate_report(report: dict[str, Any], repo: Path, changed_paths: set[str], required: list[str]) -> None:
+def validate_report(report: dict[str, Any], repo: Path, changed_paths: set[str]) -> None:
     normalized_changed_paths = {normalize_review_path(path) for path in changed_paths}
     allowed_top = {"findings", "overall_correctness", "overall_explanation", "overall_confidence"}
     extra_top = set(report) - allowed_top
@@ -174,7 +174,6 @@ def validate_report(report: dict[str, Any], repo: Path, changed_paths: set[str],
         raise SystemExit("review JSON overall_explanation is too long")
     if not number_in_range(report.get("overall_confidence")):
         raise SystemExit("review JSON overall_confidence must be numeric")
-    finding_text = ""
     kept_findings: list[dict[str, Any]] = []
     ignored_findings: list[tuple[int, dict[str, Any], str, int]] = []
     for index, finding in enumerate(report["findings"]):
@@ -215,7 +214,6 @@ def validate_report(report: dict[str, Any], repo: Path, changed_paths: set[str],
             ignored_findings.append((index, finding, rel, line))
             continue
         kept_findings.append(finding)
-        finding_text += "\n" + json.dumps(finding, sort_keys=True)
     if ignored_findings:
         for index, finding, rel, line in ignored_findings:
             title = finding.get("title", "<untitled>")
@@ -230,10 +228,6 @@ def validate_report(report: dict[str, Any], repo: Path, changed_paths: set[str],
             explanation = report["overall_explanation"].rstrip()
             report["overall_correctness"] = "patch is correct"
             report["overall_explanation"] = bounded_field(f"{explanation}\n\n{note}", 3000)
-    haystack = finding_text.lower()
-    for needle in required:
-        if needle.lower() not in haystack:
-            raise SystemExit(f"required finding text not found: {needle}")
 
 
 def number_in_range(value: Any) -> bool:

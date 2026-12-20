@@ -1,17 +1,8 @@
 #!/usr/bin/env python3
-"""PreToolUse(Bash) guard: DENY clearly destructive or protected-path Bash
-commands; WARN on risky ones.
-
-Defense-in-depth ONLY. Codex PreToolUse currently intercepts just simple Bash
-calls and fails open (the model can bypass by writing a script and running it).
-This is a guardrail, NOT a security boundary. Protects .git, .clawpatch and
-secrets, as .gitignore does. See AGENTS.md, Repository agent setup.
-"""
 import json
 import re
 import sys
 
-# Clear-danger patterns -> deny the Bash call.
 DENY = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*(?:/|~|\*|\.)\s*$"),
      "Refusing rm targeting root / home / '*' / '.'."),
@@ -27,7 +18,6 @@ DENY = [
      "Refusing to pipe network content into a shell (injection/exfiltration risk)."),
 ]
 
-# Risky-but-sometimes-legitimate -> allow, but surface a warning.
 WARN = [
     (re.compile(r"\bgit\s+reset\s+--hard\b"), "git reset --hard can discard work."),
     (re.compile(r"\bgit\s+clean\s+-[a-z]*f"), "git clean -f deletes untracked files."),
@@ -39,7 +29,7 @@ def main() -> int:
     try:
         data = json.load(sys.stdin)
     except Exception:
-        return 0  # cannot parse -> fail open (guard is advisory only)
+        return 0
 
     if not isinstance(data, dict):
         return 0
@@ -69,7 +59,7 @@ def main() -> int:
             json.dump({"systemMessage": "Watershed guard: " + msg}, sys.stdout)
             return 0
 
-    return 0  # allow
+    return 0
 
 
 if __name__ == "__main__":

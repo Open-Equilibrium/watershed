@@ -1,18 +1,10 @@
-# Codex project config for trusted Watershed checkouts.
-# Canonical repo rules live in AGENTS.md; security details live in SECURITY.md.
-# Codex CLI alone parses and loads this repository-only setup. AGENTS.md defines
-# its live-session verification and excludes it from Watershed review gates.
-
 model = "gpt-6.2-sol"
 model_reasoning_effort = "xhigh"
 service_tier = "priority"
 model_verbosity = "low"
 personality = "pragmatic"
 
-# Keep big logs and diagnostics out of future turns.
 tool_output_token_limit = 6000
-
-# Compact before context becomes crowded.
 model_auto_compact_token_limit = 150000
 
 approval_policy = "never"

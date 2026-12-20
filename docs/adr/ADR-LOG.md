@@ -2,7 +2,7 @@
 
 Agent-facing index of accepted decisions that still constrain further work and that intuition would likely get wrong. Each entry names the decision and why it is deliberate; detail lives in the linked canonical docs. Trivial or superseded decisions are not listed, and no ID is reused.
 
-Policy: entry length ([rule 10](../../AGENTS.md#documentation-policy)), decision flow and hygiene rules live in [AGENTS.md](../../AGENTS.md#decision-flow).
+Policy: entry length, decision flow and hygiene rules live in [AGENTS.md](../../AGENTS.md#decision-flow).
 
 Format: `ID | date | status | decision — canonical context`
 
