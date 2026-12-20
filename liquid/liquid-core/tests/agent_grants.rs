@@ -260,6 +260,27 @@ fn a_thread_allowed_for_one_profile_is_refused_for_another_and_keeps_its_grant()
 }
 
 #[test]
+fn an_expired_grant_gives_its_own_profile_no_access() {
+    let (mut workspace, area, _) = private_page("Budget");
+    table(&mut workspace, &area, "Expenses");
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanEdit.id(),
+        Some(area),
+        Some(1),
+    );
+    let refused = call(
+        &mut workspace,
+        "t1",
+        "row add",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_grant");
+}
+
+#[test]
 fn a_cap_of_denials_refuses_a_new_request_and_keeps_every_denial() {
     let (mut workspace, _, _) = private_page("Budget");
     let scribe = AgentProfileId::new("scribe");
