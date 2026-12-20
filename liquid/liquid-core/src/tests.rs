@@ -126,6 +126,18 @@ impl Store for Flaky {
         self.inner.history_of(documents, before, limit)
     }
 
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        match documents {
+            None => self.inner.history(before, limit),
+            Some(documents) => self.history_of(documents, before, limit),
+        }
+    }
+
     fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
         self.inner.unreadable_after(actions)
     }

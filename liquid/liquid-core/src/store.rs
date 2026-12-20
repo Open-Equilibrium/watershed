@@ -46,12 +46,7 @@ pub trait Store {
         documents: Option<&[Document]>,
         before: Option<&ActionId>,
         limit: usize,
-    ) -> Result<Vec<Action>, Error> {
-        match documents {
-            None => self.history(before, limit),
-            Some(documents) => self.history_of(documents, before, limit),
-        }
-    }
+    ) -> Result<Vec<Action>, Error>;
     fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error>;
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error>;
     fn finish_upload(
@@ -236,6 +231,18 @@ impl Store for MemoryStore {
                 .iter()
                 .any(|(document, _)| documents.contains(document))
         })
+    }
+
+    fn history_strict(
+        &mut self,
+        documents: Option<&[Document]>,
+        before: Option<&ActionId>,
+        limit: usize,
+    ) -> Result<Vec<Action>, Error> {
+        match documents {
+            None => self.history(before, limit),
+            Some(documents) => self.history_of(documents, before, limit),
+        }
     }
 
     fn unreadable_after(&mut self, _: &[ActionId]) -> Result<bool, Error> {
