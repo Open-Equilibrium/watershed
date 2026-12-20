@@ -235,7 +235,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
         let mut pages = Vec::new();
-        for area in self.areas()? {
+        for area in self.all_areas()? {
             for page in self.pages(&area.id)? {
                 pages.push(page.id);
             }

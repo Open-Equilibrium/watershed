@@ -10,6 +10,8 @@ mod app_tables;
 mod attachment;
 mod automation;
 mod calculation;
+mod capability;
+mod capability_transfer;
 mod chart;
 mod cli;
 mod connection;
@@ -21,6 +23,7 @@ mod history;
 mod id;
 mod link_index;
 mod markdown;
+mod mcp_value;
 mod model;
 mod mutation;
 mod order;
@@ -37,6 +40,7 @@ mod row_json;
 mod search;
 mod section;
 mod section_value;
+mod skill_file;
 mod sort_key;
 mod source;
 mod store;
@@ -75,6 +79,11 @@ pub use automation::{
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
 };
+pub use capability::{
+    CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
+    SkillEntry, SkillFile,
+};
+pub use capability_transfer::CapabilitySet;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
@@ -110,7 +119,9 @@ pub use mutation::{
     Request, TextStyle,
 };
 pub use proposal::Proposal;
-pub use review::{Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled};
+pub use review::{
+    CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
+};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
 pub use role::{

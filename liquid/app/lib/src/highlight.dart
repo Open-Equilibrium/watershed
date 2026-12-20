@@ -191,6 +191,16 @@ final _lexers = <String, ({RegExp pattern, List<_Tone> tones})>{
     ),
     (_digits, _Tone.number),
   ]),
+  'toml': _lexer([
+    (_hash, _Tone.comment),
+    (_triple, _Tone.string),
+    (_double, _Tone.string),
+    (_single, _Tone.string),
+    (r'^\s*\[{1,2}[^\]\n]*\]{1,2}', _Tone.keyword),
+    (r'^\s*[\w.-]+(?=\s*=)', _Tone.keyword),
+    _words('true false inf nan'),
+    (_digits, _Tone.number),
+  ]),
   'typescript': _lexer([
     ..._javascript,
     _words(
@@ -235,6 +245,7 @@ const _extensions = {
   'sh': 'bash',
   'sql': 'sql',
   'swift': 'swift',
+  'toml': 'toml',
   'ts': 'typescript',
   'tsx': 'typescript',
   'yaml': 'yaml',

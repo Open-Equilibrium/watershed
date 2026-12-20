@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
+import 'rust/api/capabilities.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
@@ -166,6 +169,54 @@ class RustAgentHostLinks implements AgentHostLinks {
     }
     return null;
   }
+
+  HostBackend _connected(String? address) =>
+      _state.hostOf(address) ??
+      (throw AgentHostsError(
+        'Liquid is not connected to ${address ?? thisMacName}.',
+      ));
+
+  @override
+  Future<BridgeFollows?> follows(String? address) async =>
+      _connected(address).capabilitiesFollows();
+
+  @override
+  Future<void> follow(String? address, BridgeFollows follows) async =>
+      _connected(address).capabilitiesFollow(follows);
+
+  @override
+  Listenable get connections => _state.hostProblems;
+
+  @override
+  bool online(String? address) => _state.answers(address);
+
+  @override
+  Future<BridgeApplyReport> apply(
+    String? address,
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async => _connected(address).capabilitiesApply(follows, desired, overwrite);
+
+  @override
+  Future<BridgeApplyReport> compare(
+    String? address,
+    String workspace,
+    BridgeCapabilities desired,
+  ) async => _connected(address).capabilitiesCompare(workspace, desired);
+
+  @override
+  Future<BridgeCapabilities> current(String? address) async =>
+      _connected(address).capabilitiesCurrent();
+
+  @override
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) async =>
+      _connected(address).capabilitiesCheck(file, text, mcpServer: mcpServer);
 
   @override
   void disconnect(String address) {

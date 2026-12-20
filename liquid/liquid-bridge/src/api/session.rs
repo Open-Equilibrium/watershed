@@ -347,6 +347,19 @@ pub struct BridgeQuestionAnswer {
     pub typed: bool,
 }
 
+pub struct BridgeSecretValue {
+    pub field: String,
+    pub value: String,
+}
+
+impl std::fmt::Debug for BridgeSecretValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BridgeSecretValue")
+            .field("field", &self.field)
+            .finish_non_exhaustive()
+    }
+}
+
 pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
     match tokio::runtime::Handle::try_current() {
         Ok(current) if current.runtime_flavor() == RuntimeFlavor::MultiThread => {
@@ -1163,6 +1176,26 @@ impl AgentSession {
 
     pub fn dismiss(&self, request: String) -> Result<(), String> {
         run(self.thread.dismiss(&meta_harness_core::RequestId(request)))
+    }
+
+    pub fn answer_secret(
+        &self,
+        request: String,
+        values: Vec<BridgeSecretValue>,
+    ) -> Result<(), String> {
+        let values = values
+            .into_iter()
+            .map(|v| (v.field, meta_harness_core::Secret::from(v.value)))
+            .collect();
+        run(self
+            .thread
+            .answer_secret(&meta_harness_core::RequestId(request), values))
+    }
+
+    pub fn decline_secret(&self, request: String) -> Result<(), String> {
+        run(self
+            .thread
+            .decline_secret(&meta_harness_core::RequestId(request)))
     }
 
     pub fn statistics(&self) -> Result<BridgeStatistics, String> {

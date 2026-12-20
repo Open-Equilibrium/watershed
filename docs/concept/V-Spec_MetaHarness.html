@@ -148,6 +148,7 @@ meta config propose FILE [SUMMARY]
 meta config approve N
 meta config reject N
 meta config revert N
+meta config mcp set-env | set-header SERVER KEY
 meta remote on | off | status
 meta invite --device | --host
 meta host add ADDRESS CODE
@@ -162,17 +163,17 @@ meta service install
 meta service uninstall
 meta uninstall
 meta help</code></pre>
-          <p class="muted">Implemented (ADR-0296, ADR-0299); <code>meta help</code> describes each command, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>; the config commands other than <code>reject</code> print JSON. Target, not yet built: <code>meta sessions</code>, <code>attach</code>, <code>run</code>, <code>schedule</code>, <code>metrics</code>.</p></div>
+          <p class="muted">Implemented (ADR-0296, ADR-0299); <code>meta help</code> describes each command, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>; the config commands other than <code>reject</code> and <code>mcp</code> print JSON. Target, not yet built: <code>meta sessions</code>, <code>attach</code>, <code>run</code>, <code>schedule</code>, <code>metrics</code>.</p></div>
         <div class="card"><h3>API / protocol surface</h3><ul>
           <li>session registry;</li>
           <li>live event stream;</li>
           <li>transcript stream;</li>
           <li>artifact/log/handoff queries;</li>
-          <li>config read/write proposals;</li>
+          <li>config read/write proposals, Capabilities apply and checks;</li>
           <li>agent schedule and trigger control;</li>
           <li>AgentPulse metric queries;</li>
           <li>BYOA command surface;</li>
-          <li>answers to a harness's own approvals and questions;</li>
+          <li>answers to a harness's own approvals, questions and secret requests;</li>
           <li>approval, rejection and revert of configuration-change proposals.</li>
         </ul></div>
       </div>
@@ -234,12 +235,12 @@ meta help</code></pre>
     </div></section>
 
     <section id="config" class="section"><h2>8. Central config</h2><div class="body">
-      <p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex: a revision holds three kinds of configuration blocks, each named with letters, digits, <code>-</code> and <code>_</code>, and Meta-Harness writes the current one into a home per harness it owns, which T3 starts each harness with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>, through T3's provider settings).</p>
+      <p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex: a revision holds three kinds of configuration blocks: a skill or MCP server is named with letters, digits, <code>-</code> and <code>_</code> (its folder or key), an instruction with printable characters, inner spaces included, except <code>/</code> and <code>\</code>, without a leading or trailing space (it is never a file name), and Meta-Harness writes the current one into a home per harness it owns, which T3 starts each harness with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>, through T3's provider settings).</p>
       <table style="width:100%;table-layout:fixed;overflow-wrap:anywhere">
         <tr><th>Block</th><th>Claude Code home</th><th>Codex home</th></tr>
         <tr><td>Instructions, joined in name order</td><td><code>CLAUDE.md</code></td><td><code>AGENTS.md</code></td></tr>
         <tr><td>Skills: a folder of text files with a <code>SKILL.md</code></td><td><code>skills/&lt;name&gt;/</code></td><td><code>skills/&lt;name&gt;/</code></td></tr>
-        <tr><td>MCP servers: a command, or an http(s) address</td><td><code>mcp.json</code>, passed with <code>--mcp-config</code></td><td><code>config.toml</code></td></tr>
+        <tr><td>MCP servers: a command with <code>env</code> keys, or an http(s) address with <code>headers</code> keys</td><td><code>mcp.json</code>, passed with <code>--mcp-config</code></td><td><code>config.toml</code></td></tr>
       </table>
       <p>The person's own <code>~/.claude</code> and <code>~/.codex</code> stay unchanged and do not configure these sessions; both harnesses keep the person's login (<a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>). Files a harness keeps in its home, and skills Meta-Harness did not write, stay; Meta-Harness replaces only what it wrote. A change is a list of configuration blocks to set or remove:</p>
       <pre><code>meta config propose change.json "Test first"
@@ -248,12 +249,14 @@ meta help</code></pre>
  {"skill": {"name": "review",
    "files": {"SKILL.md": "# Review"}}},
  {"mcp_server": {"name": "docs",
-   "server": {"command": {"command": "docs-mcp",
-     "args": ["--stdio"]}}}},
+   "server": {"command": "docs-mcp", "args": ["--stdio"],
+     "env": {"DOCS_TOKEN": null}}}},
  {"mcp_server": {"name": "wiki",
-   "server": {"url": {"url": "https://example.com/mcp"}}}}]</code></pre>
-      <p>A skill needs a <code>SKILL.md</code> and relative file paths; a proposal holds at most 256 changes.</p>
-      <p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host and changes through <code>meta config</code>, the API and Liquid's Settings › Agents (to become Capabilities, ADR-0360), which edits this Mac's instructions and skills and approves its own proposal (ADR-0358, trust: <a href="../../SECURITY.md#liquid-workspace-access--external-agent-edits">SECURITY.md</a>); Liquid will send each change to every linked host. Flow Agent joins with ACP and needs a public way to replace a home's configuration; its target stays global-only, with project behavior as explicit Flows in its global authority (<a href="../../PROTOCOL.md">PROTOCOL.md</a>). A host's Runtime binding stays device-local and is not copied into shared configuration. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and Flow Agent uses its device-local Runtime binding.</p>
+   "server": {"url": "https://example.com/mcp",
+     "headers": {"Authorization": null}}}}]</code></pre>
+      <p>A skill needs a <code>SKILL.md</code> and relative file paths; a proposal holds at most 256 changes. An MCP server has Claude Code's and Codex's file shape, with <code>null</code> for each value: <code>env</code> and <code>headers</code> name keys only. Each host keeps its own values apart (<a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>) and fills them in when it writes <code>mcp.json</code> and <code>config.toml</code>, leaving out a key without one; <code>meta config mcp set-env SERVER KEY</code> and <code>set-header</code> set one from standard input, removing a key drops its value, and <code>meta config show</code> names the keys that have one here. Different values on two hosts are no difference between them.</p>
+      <p id="capabilities"><strong>Capabilities (ADR-0360):</strong> a Liquid Workspace's Capabilities are the desired state of every agent host that follows it (<a href="../../GLOSSARY.md">GLOSSARY.md</a>). A host follows one Workspace, kept on the host: the first that applies when none is set, until a client chooses another; it refuses an apply or compare from any other. An apply carries the Workspace's blocks and the blocks to overwrite, and the host remembers per Workspace what it last applied from it. A block the host still holds as last applied takes the Workspace's version; one changed on the host since (through <code>meta config</code>) or held only on the host keeps the host's version and is reported as differing with it, unless named to overwrite, which sets the Workspace's version or removes a host-only block. The rest is reported applied, or failed with the home's error, in which case the host stays as it was. The whole apply is one revision, logged for the Workspace and checked in the same transaction; a compare reports the same, with pending for what would change, and writes nothing. A check parses text a Workspace has not sent yet (Python, JavaScript, shell, PowerShell where installed, JSON, an MCP server file) and never runs it (trust: <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>).</p>
+      <p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host and changes through <code>meta config</code>, the API and Capabilities applies. Flow Agent joins with ACP and needs a public way to replace a home's configuration; its target stays global-only, with project behavior as explicit Flows in its global authority (<a href="../../PROTOCOL.md">PROTOCOL.md</a>). A host's Runtime binding stays device-local and is not copied into shared configuration. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and Flow Agent uses its device-local Runtime binding.</p>
       <p id="policy-gate"><strong>Approval and log (ADR-0298):</strong> a change from any client is a proposal (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) that takes effect only once approved through the CLI or the API. Proposals, revisions and the log only grow: the log keeps each proposal, approval and rejection with its time and the client's own name for itself, and a revert proposes an earlier revision's blocks, approved like any change. Harness sessions started after an approval use the new revision. An approval counts only once both homes took the new revision; otherwise nothing changes. If the homes cannot even be restored, or did not take the current revision at start, they count as not reconciled until an approval's write succeeds, and <code>meta status</code> says so. A service whose homes cannot take its current revision still starts, so a revert stays possible. Trust limits: <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>. An area may later be kept to local models, which Meta-Harness checks before a session starts (ADR-0225).</p>
     </div></section>
 

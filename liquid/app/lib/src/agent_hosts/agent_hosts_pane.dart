@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../menu.dart';
+import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -69,7 +71,11 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
           onError: (Object error) => (reach: null, error: messageOf(error)),
         );
     _checking.remove(address);
-    if (mounted) setState(() => _checks[address] = check);
+    if (!mounted) return;
+    setState(() => _checks[address] = check);
+    if (check.reach == BridgeReach.connected) {
+      unawaited(widget.hosts.refreshFollows(address).catchError((Object _) {}));
+    }
   }
 
   Future<void> _add() async {
@@ -111,6 +117,45 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     );
     if (confirmed != true || !mounted) return;
     await _report(() => widget.hosts.remove(host));
+  }
+
+  Future<void> _follow(
+    String? address,
+    String host,
+    BridgeFollows from,
+    BridgeFollows to,
+  ) async {
+    if (to.workspace == from.workspace) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FollowDialog(host: host, from: from, to: to),
+    );
+    if (confirmed != true || !mounted) return;
+    await _report(() => widget.hosts.follow(address, to));
+  }
+
+  Widget? _follows(String? address, String name) {
+    final follows = widget.hosts.followsOf(address);
+    if (follows == null) return null;
+    final workspaces = widget.hosts.workspaces().all;
+    final shown =
+        workspaces
+            .where((workspace) => workspace.workspace == follows.workspace)
+            .firstOrNull ??
+        BridgeFollows(workspace: follows.workspace, name: _anotherWorkspace);
+    final connected = _checks[address]?.reach == BridgeReach.connected;
+    return _FollowsButton(
+      key: const Key('follows'),
+      host: name,
+      follows: shown,
+      workspaces: workspaces,
+      disabledReason: !connected
+          ? '$name is offline'
+          : widget.hosts.changing
+          ? 'Wait until the change is done'
+          : null,
+      onChoose: (to) => _follow(address, name, shown, to),
+    );
   }
 
   String _status(String? address) => switch (_checks[address]) {
@@ -166,13 +211,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                       fontWeight: WsMetrics.fwMedium,
                     ),
                   ),
-                  Text(
-                    [?address, _status(address)].join(' · '),
-                    style: TextStyle(
-                      color: failed ? ws.danger : ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
-                  ),
+                  _statusLine(context, address, failed),
                 ],
               ),
             ),
@@ -195,6 +234,9 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                   ),
                 ),
               ),
+            ?_retry(address),
+            ?_follows(address, name),
+            const SizedBox(width: WsMetrics.space2),
             menu,
           ],
         ),
@@ -202,10 +244,60 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     );
   }
 
+  Widget _statusLine(BuildContext context, String? address, bool failed) {
+    final ws = context.ws;
+    final result = widget.hosts.capabilitiesResults.value[address];
+    final style = TextStyle(
+      color: failed ? ws.danger : ws.textMuted,
+      fontSize: WsMetrics.fsSmall,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: [?address, _status(address)].join(' · '),
+            children: [
+              if (result != null)
+                TextSpan(
+                  text: ' · ${result.text}',
+                  style: result.failed ? TextStyle(color: ws.danger) : null,
+                ),
+            ],
+          ),
+          style: style,
+        ),
+        if (result?.message case final message?)
+          Text(
+            message,
+            style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsSmall),
+          ),
+      ],
+    );
+  }
+
+  Widget? _retry(String? address) =>
+      switch (widget.hosts.capabilitiesResults.value[address]?.retry) {
+        final retry? => Padding(
+          padding: const EdgeInsets.only(right: WsMetrics.space3),
+          child: SecondaryButton(
+            label: 'Retry',
+            icon: LucideIcons.rotateCcw,
+            color: context.ws.text,
+            onPressed: retry,
+          ),
+        ),
+        null => null,
+      };
+
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: widget.hosts,
-    builder: (context, settings, _) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.hosts,
+      widget.hosts.capabilitiesResults,
+    ]),
+    builder: (context, _) {
+      final settings = widget.hosts.value;
       final active = settings.activeAddress;
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -234,6 +326,10 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                 ),
               ],
             ),
+            Text(
+              'Each agent host follows one Workspace’s Capabilities: its instructions, skills and MCP servers. The host keeps this choice, so every device sees the same.',
+              style: DangerDialog.text(context),
+            ),
             _row(
               context,
               address: null,
@@ -256,3 +352,138 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     },
   );
 }
+
+class _FollowsButton extends StatefulWidget {
+  const _FollowsButton({
+    super.key,
+    required this.host,
+    required this.follows,
+    required this.workspaces,
+    required this.disabledReason,
+    required this.onChoose,
+  });
+
+  final String host;
+  final BridgeFollows follows;
+  final List<BridgeFollows> workspaces;
+  final String? disabledReason;
+  final Future<void> Function(BridgeFollows to) onChoose;
+
+  @override
+  State<_FollowsButton> createState() => _FollowsButtonState();
+}
+
+class _FollowsButtonState extends State<_FollowsButton> {
+  final _focus = FocusNode(debugLabel: 'Follows');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _choose(BridgeFollows to) {
+    _focus.requestFocus();
+    unawaited(widget.onChoose(to));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final enabled = widget.disabledReason == null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: WsMetrics.space2,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            'Follows',
+            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+          ),
+        ),
+        MenuButton<BridgeFollows>(
+          enabled: enabled,
+          end: true,
+          entries: (choose) => [
+            const MenuHeading('Follow the Capabilities of'),
+            for (final workspace in widget.workspaces)
+              MenuRow(
+                label: workspace.name,
+                checked: workspace.workspace == widget.follows.workspace,
+                onTap: () => choose(workspace),
+              ),
+          ],
+          onSelected: _choose,
+          trigger: (open) => SecondaryButton(
+            label: widget.follows.name,
+            color: ws.text,
+            focusNode: _focus,
+            semanticsLabel: '${widget.host} follows ${widget.follows.name}',
+            onPressed: open,
+            disabledReason: widget.disabledReason,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FollowDialog extends StatefulWidget {
+  const _FollowDialog({
+    required this.host,
+    required this.from,
+    required this.to,
+  });
+
+  final String host;
+  final BridgeFollows from;
+  final BridgeFollows to;
+
+  @override
+  State<_FollowDialog> createState() => _FollowDialogState();
+}
+
+class _FollowDialogState extends State<_FollowDialog> {
+  final _main = FocusNode(debugLabel: 'Follow');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _main.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _main.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (host, to) = (widget.host, widget.to.name);
+    final known = widget.from.name != _anotherWorkspace;
+    final from = known ? '${widget.from.name}’s' : 'another Workspace’s';
+    final keeps = known ? widget.from.name : 'That Workspace';
+    return ActionDialog(
+      title: 'Make $host follow $to?',
+      cancelled: false,
+      actions: [
+        PrimaryButton(
+          label: 'Follow $to',
+          focusNode: _main,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+      children: [
+        Text(
+          '$host gets $to’s instructions, skills and MCP servers in place of $from. $keeps keeps its Capabilities. Values under env and headers stay on $host.',
+          style: DangerDialog.text(context),
+        ),
+      ],
+    );
+  }
+}
+
+const _anotherWorkspace = 'another Workspace';

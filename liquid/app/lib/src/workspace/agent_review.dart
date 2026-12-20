@@ -30,9 +30,15 @@ class PageReview extends ChangeNotifier {
 
   List<BridgePending> get steps => [
     for (final pending in state.reviews.value)
-      if (pending.pages.contains(page) && pending.action != marks.created)
-        pending,
+      if (shows(pending) && pending.action != marks.created) pending,
   ];
+
+  @protected
+  bool shows(BridgePending pending) => pending.pages.contains(page);
+
+  @protected
+  Future<BridgeReviewMarks> readMarks() =>
+      state.workspace.reviewMarks(page: page);
 
   BridgePending? get created => state.reviews.value
       .where((pending) => pending.action == marks.created)
@@ -60,7 +66,7 @@ class PageReview extends ChangeNotifier {
   Future<void> _read() async {
     final read = ++_reads;
     try {
-      final found = await state.workspace.reviewMarks(page: page);
+      final found = await readMarks();
       if (_disposed || read != _reads) return;
       marks = found;
       notifyListeners();
@@ -561,9 +567,20 @@ const double _overhang = 10;
 const double _popupRoom = 48;
 
 class ReviewBar extends StatelessWidget {
-  const ReviewBar({super.key, required this.review});
+  const ReviewBar({
+    super.key,
+    required this.review,
+    this.keepFocus,
+    this.onPage = true,
+    this.keep,
+    this.revert,
+  });
 
   final PageReview review;
+  final FocusNode? keepFocus;
+  final bool onPage;
+  final Future<void> Function(String action)? keep;
+  final Future<void> Function(String action)? revert;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -631,39 +648,47 @@ class ReviewBar extends StatelessWidget {
                   ),
                 ),
               ),
-              rule(),
-              LiquidIconButton(
-                key: const Key('review previous'),
-                icon: LucideIcons.arrowUp,
-                tooltip: 'Previous change',
-                onPressed: count > 1 ? () => review.step(-1) : null,
-                disabledReason: 'This is the only change',
-              ),
-              LiquidIconButton(
-                key: const Key('review next'),
-                icon: LucideIcons.arrowDown,
-                tooltip: 'Next change',
-                onPressed: count > 1 ? () => review.step(1) : null,
-                disabledReason: 'This is the only change',
-              ),
+              if (onPage) ...[
+                rule(),
+                LiquidIconButton(
+                  key: const Key('review previous'),
+                  icon: LucideIcons.arrowUp,
+                  tooltip: 'Previous change',
+                  onPressed: count > 1 ? () => review.step(-1) : null,
+                  disabledReason: 'This is the only change',
+                ),
+                LiquidIconButton(
+                  key: const Key('review next'),
+                  icon: LucideIcons.arrowDown,
+                  tooltip: 'Next change',
+                  onPressed: count > 1 ? () => review.step(1) : null,
+                  disabledReason: 'This is the only change',
+                ),
+              ],
               rule(),
               GhostButton(
                 key: const Key('review revert'),
                 icon: LucideIcons.undo2,
                 label: 'Revert',
-                onPressed: () =>
-                    unawaited(review.state.revertChanges([shown.action])),
+                onPressed: () => unawaited(
+                  revert?.call(shown.action) ??
+                      review.state.revertChanges([shown.action]),
+                ),
               ),
               PrimaryButton(
                 key: const Key('review keep'),
                 label: 'Keep',
-                onPressed: () => unawaited(review.state.keep([shown.action])),
+                focusNode: keepFocus,
+                onPressed: () => unawaited(
+                  keep?.call(shown.action) ?? review.state.keep([shown.action]),
+                ),
               ),
-              GhostButton(
-                key: const Key('review keep all'),
-                label: 'Keep all on Page',
-                onPressed: () => unawaited(review.state.keep(actions)),
-              ),
+              if (onPage)
+                GhostButton(
+                  key: const Key('review keep all'),
+                  label: 'Keep all on Page',
+                  onPressed: () => unawaited(review.state.keep(actions)),
+                ),
             ],
           ),
         ),

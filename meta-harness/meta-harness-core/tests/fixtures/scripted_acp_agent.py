@@ -4,11 +4,13 @@ import os
 import re
 import sys
 import threading
+import urllib.request
 
 sessions = {}
 cancelled = {}
 replies = {}
 instructions = {}
+servers = {}
 
 
 def send(message):
@@ -22,6 +24,28 @@ def update(sid, body):
 
 def say(sid, text):
     update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+
+
+def ask_secret(sid, arguments):
+    env = {e["name"]: e["value"] for e in servers[sid][0]["env"]}
+    headers = {"Authorization": env["T3_ACP_MCP_AUTHORIZATION"], "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+
+    def post(body):
+        request = urllib.request.Request(env["T3_ACP_MCP_ENDPOINT"], json.dumps(body).encode(), headers)
+        with urllib.request.urlopen(request, timeout=120) as response:
+            session = response.headers.get("mcp-session-id")
+            if session:
+                headers["mcp-session-id"] = session
+            return response.read().decode()
+
+    post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted", "version": "0.0.1"}}})
+    post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    reply = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                  "params": {"name": "request_secret", "arguments": arguments}})
+    data = [line[len("data: "):] for line in reply.splitlines() if line.startswith("data: ")]
+    return json.loads(data[-1] if data else reply)["result"]["structuredContent"]["status"]
 
 
 def prompt(mid, sid, script):
@@ -72,6 +96,11 @@ def prompt(mid, sid, script):
     elif script == "fill":
         update(sid, {"sessionUpdate": "usage_update", "used": 900, "size": 1000})
         say(sid, "Full.")
+    elif script == "secret":
+        say(sid, ask_secret(sid, {"label": "API token", "reason": "To call the API", "placeholder": "tok_"}))
+    elif script == "secrets":
+        say(sid, ask_secret(sid, {"label": "Login", "reason": "To sign in", "fields": [
+            {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"}]}))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"
@@ -95,6 +124,7 @@ for raw in sys.stdin:
     elif method == "session/new":
         sid = f"s{os.getpid()}-{len(sessions) + 1}"
         sessions[sid] = params.get("cwd") or os.getcwd()
+        servers[sid] = params.get("mcpServers") or []
         cancelled[sid] = threading.Event()
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": sid}})
     elif method == "session/prompt":
@@ -106,7 +136,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

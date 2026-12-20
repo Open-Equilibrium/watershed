@@ -1,0 +1,160 @@
+use meta_harness_core::Change;
+
+use crate::api::capabilities::{
+    BridgeBlock, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
+    BridgeSkill,
+};
+use crate::api::handoff::BridgeConfigKind;
+use crate::api::session::{RUNTIME, run};
+
+use super::skills::{Home, start};
+
+fn text(name: &str, text: &str) -> BridgeCapabilityText {
+    BridgeCapabilityText {
+        name: name.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+fn north() -> BridgeFollows {
+    BridgeFollows {
+        workspace: "ws-north".to_owned(),
+        name: "Studio North".to_owned(),
+    }
+}
+
+fn desired(rules: &str) -> BridgeCapabilities {
+    BridgeCapabilities {
+        instructions: vec![text("rules", rules)],
+        skills: vec![BridgeSkill {
+            name: "review".to_owned(),
+            files: vec![text("SKILL.md", "---\nname: review\n---\n")],
+        }],
+        mcp_servers: vec![text(
+            "github",
+            "{\"command\": \"gh-mcp\", \"args\": [], \"env\": {\"GITHUB_TOKEN\": null}}",
+        )],
+    }
+}
+
+#[test]
+fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
+    let home = Home::new("capabilities");
+    let (service, host) = start(&home.0);
+    assert_eq!(host.capabilities_follows().unwrap(), None);
+
+    let report = host
+        .capabilities_apply(north(), desired("Run the tests."), Vec::new())
+        .unwrap();
+    assert!(
+        report
+            .blocks
+            .iter()
+            .all(|block| block.state == BridgeBlockState::Applied),
+        "{report:?}"
+    );
+    assert_eq!(report.blocks.len(), 3);
+    assert_eq!(host.capabilities_follows().unwrap(), Some(north()));
+    let current = run(host.host.config()).unwrap().blocks;
+    assert!(current.mcp_servers.contains_key("github"));
+
+    let edited = vec![Change::Instruction {
+        name: "rules".to_owned(),
+        text: Some("Run all tests.".to_owned()),
+    }];
+    let number = run(host.host.propose("Edited on the host", edited)).unwrap();
+    run(host.host.approve(number)).unwrap();
+    let current = host.capabilities_current().unwrap();
+    assert_eq!(current.instructions, vec![text("rules", "Run all tests.")]);
+    assert_eq!(current.skills, desired("x").skills);
+    assert_eq!(current.mcp_servers[0].name, "github");
+    let mut reapplied = desired("Run all tests.");
+    reapplied.mcp_servers = current.mcp_servers;
+    assert!(
+        host.capabilities_compare("ws-north".to_owned(), reapplied)
+            .unwrap()
+            .blocks
+            .iter()
+            .all(|block| block.state == BridgeBlockState::Applied)
+    );
+    let compared = host
+        .capabilities_compare("ws-north".to_owned(), desired("Run the tests first."))
+        .unwrap();
+    let rules = compared
+        .blocks
+        .iter()
+        .find(|block| block.name == "rules")
+        .unwrap();
+    assert_eq!(rules.state, BridgeBlockState::Differs);
+    assert_eq!(rules.host_text.as_deref(), Some("Run all tests."));
+
+    let overwrite = vec![BridgeBlock {
+        kind: BridgeConfigKind::Instruction,
+        name: "rules".to_owned(),
+    }];
+    host.capabilities_apply(north(), desired("Run the tests first."), overwrite)
+        .unwrap();
+    assert_eq!(
+        run(host.host.config()).unwrap().blocks.instructions["rules"],
+        "Run the tests first."
+    );
+
+    let mut leaked = desired("x");
+    leaked.mcp_servers = vec![text(
+        "github",
+        "{\"command\": \"gh-mcp\", \"env\": {\"GITHUB_TOKEN\": \"ghp-123\"}}",
+    )];
+    let servers = run(host.host.config()).unwrap().blocks.mcp_servers;
+    for report in [
+        host.capabilities_compare("ws-north".to_owned(), leaked.clone())
+            .unwrap(),
+        host.capabilities_apply(north(), leaked, Vec::new())
+            .unwrap(),
+    ] {
+        let github = report
+            .blocks
+            .iter()
+            .find(|block| block.name == "github")
+            .unwrap();
+        assert_eq!(github.state, BridgeBlockState::Failed);
+        let error = github.error.as_deref().unwrap();
+        assert!(
+            error.contains("set-env") && !error.contains("ghp-123"),
+            "{error}"
+        );
+        assert!(
+            report
+                .blocks
+                .iter()
+                .filter(|block| block.name != "github")
+                .all(|block| block.state != BridgeBlockState::Failed),
+            "{report:?}"
+        );
+    }
+    let blocks = run(host.host.config()).unwrap().blocks;
+    assert_eq!(blocks.mcp_servers, servers);
+    assert_eq!(blocks.instructions["rules"], "x");
+
+    let other = BridgeFollows {
+        workspace: "ws-home".to_owned(),
+        name: "Home".to_owned(),
+    };
+    assert!(
+        host.capabilities_apply(other.clone(), desired("x"), Vec::new())
+            .unwrap_err()
+            .contains("Studio North")
+    );
+    host.capabilities_follow(other.clone()).unwrap();
+    assert_eq!(host.capabilities_follows().unwrap(), Some(other));
+
+    let check = host
+        .capabilities_check("check.json".to_owned(), "{\"a\": }".to_owned(), false)
+        .unwrap();
+    assert!(check.checked && check.reason.is_none());
+    assert_eq!(check.diagnostics[0].line, 1);
+    let check = host
+        .capabilities_check("notes.txt".to_owned(), "x".to_owned(), false)
+        .unwrap();
+    assert!(!check.checked && check.reason.is_some());
+    RUNTIME.block_on(service.stop());
+}

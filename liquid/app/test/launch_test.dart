@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/session.dart' show BridgeHostThread;
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/projects.dart';
@@ -104,6 +106,19 @@ void main() {
       expect(await links.startOn(studio), isNull);
       expect(launch.state.startAddress, studio);
       expect(sessionIds(launch), ['studio']);
+    });
+
+    test('Follows is read and set on the connected host, and refused for one that is not', () async {
+      final local = FakeAgentHost();
+      final (:launch, :links) = windowFor(environment, answers: {null: local});
+      await links.connect(null);
+      const north = BridgeFollows(workspace: 'Workspace', name: 'North');
+
+      await links.follow(null, north);
+
+      expect(await links.follows(null), north);
+      expect(local.calls, contains('follow Workspace'));
+      await expectLater(links.follows(studio), throwsA(isA<AgentHostsError>()));
     });
 
     test('remembered projects are written to projects.json and listed after LIQUID_PROJECT', () async {

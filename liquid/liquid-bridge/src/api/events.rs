@@ -120,6 +120,24 @@ pub struct BridgeRequest {
     pub turn: i64,
     pub approval: Option<BridgeApproval>,
     pub questions: Vec<BridgeQuestion>,
+    pub secret: Option<BridgeSecretRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSecretRequest {
+    pub label: String,
+    pub reason: String,
+    pub url: Option<String>,
+    pub file: bool,
+    pub fields: Vec<BridgeSecretField>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSecretField {
+    pub name: String,
+    pub label: String,
+    pub placeholder: Option<String>,
+    pub secret: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'svg_path.dart';
 
-enum TumbledGlyph { library, messages, settings, sidebar }
+enum TumbledGlyph { library, messages, capabilities, settings, sidebar }
 
 class Tumbled extends StatelessWidget {
   const Tumbled(
@@ -93,6 +93,17 @@ final Map<TumbledGlyph, _Drawing> _drawings = {
       behind: [_Part(_Ink.body, back), _Part(_Ink.line, back)],
       cut: front,
     );
+  }(),
+  TumbledGlyph.capabilities: () {
+    final head = svgPath(
+      'M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z',
+    );
+    return _Drawing([
+      _Part(_Ink.body, head),
+      _Part(_Ink.line, head),
+      _Part(_Ink.body, svgPath('M10.6 9.3H14v10.5a1.7 1.7 0 0 1-3.4 0Z')),
+      _Part(_Ink.line, svgPath('M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3')),
+    ]);
   }(),
   TumbledGlyph.settings: () {
     final gear =

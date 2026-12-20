@@ -117,7 +117,7 @@ impl Service {
             .map(PathBuf::from)
             .or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
             .ok_or("The home folder is unknown.")?;
-        let written = homes.write(&store.current()?.blocks, &person_codex);
+        let written = homes.write(&store.current()?.blocks, &store.values()?, &person_codex);
         if let Err(error) = &written {
             eprintln!("meta: {error}");
         }
@@ -573,7 +573,7 @@ impl Session {
             Call::Project { root, call } => self.project_call(&root, call).await,
             Call::Thread { root, id, call } => self.thread_request(&root, &id, call).await,
             Call::Git { checkout, call } => git_call(&self.git(&checkout).await?, call).await,
-            Call::Config(call) => self.config_call(call),
+            Call::Config(call) => self.config_call(call).await,
             Call::Agents(call) => agents::call(&self.shared, call).await,
             Call::Remote(call) => listener::call(&self.shared, call).await,
             Call::Invite { kind, access } => to(hosts::invite(
@@ -781,7 +781,7 @@ impl Session {
         }
     }
 
-    fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
+    async fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
         let (store, client) = (&self.shared.store, self.client.as_str());
         match call {
             ConfigCall::Current => to(store.current()?),
@@ -796,12 +796,47 @@ impl Session {
             ConfigCall::Pending => to(store.pending()?),
             ConfigCall::Approve(number) => {
                 let shared = &self.shared;
-                to(store.approve(client, number, |blocks| {
-                    shared.homes.write(blocks, &shared.person_codex)
+                to(store.approve(client, number, |blocks, values| {
+                    shared.homes.write(blocks, values, &shared.person_codex)
                 })?)
             }
             ConfigCall::Reject(number) => to(store.reject(client, number)?),
             ConfigCall::Log => to(store.log()?),
+            ConfigCall::SetValue {
+                server,
+                kind,
+                key,
+                value,
+            } => {
+                let shared = &self.shared;
+                to(
+                    store.set_value(&server, kind, &key, value.text(), |blocks, values| {
+                        shared.homes.write(blocks, values, &shared.person_codex)
+                    })?,
+                )
+            }
+            ConfigCall::Follows => to(store.follows()?),
+            ConfigCall::Follow(follows) => to(store.follow(&follows)?),
+            ConfigCall::Apply {
+                workspace,
+                blocks,
+                overwrite,
+            } => {
+                let shared = &self.shared;
+                to(
+                    store.apply(&workspace, &blocks, &overwrite, |blocks, values| {
+                        shared.homes.write(blocks, values, &shared.person_codex)
+                    })?,
+                )
+            }
+            ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
+            ConfigCall::Check {
+                file,
+                text,
+                mcp_server,
+            } => to(crate::config::Checker::from_env()
+                .check(&file, &text, mcp_server)
+                .await),
         }
     }
 
@@ -1019,6 +1054,12 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             to(thread.answer(&RequestId(request), &answers).await?)
         }
         ThreadCall::Dismiss(request) => to(thread.dismiss(&RequestId(request)).await?),
+        ThreadCall::AnswerSecret { request, values } => {
+            to(thread.answer_secret(&RequestId(request), values).await?)
+        }
+        ThreadCall::DeclineSecret(request) => {
+            to(thread.decline_secret(&RequestId(request)).await?)
+        }
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),

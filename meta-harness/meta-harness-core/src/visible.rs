@@ -73,7 +73,7 @@ fn push_written_out(shown: &mut String, text: &str, marked: impl Fn(char) -> boo
     }
 }
 
-fn hides_in_name(character: char) -> bool {
+pub(crate) fn hides_in_name(character: char) -> bool {
     character == '\n' || character == '\t' || hides(character)
 }
 

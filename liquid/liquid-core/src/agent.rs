@@ -141,7 +141,17 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RequestAgentGrant { .. }
         | Mutation::AllowAgentGrant { .. }
         | Mutation::DenyAgentGrant { .. }
-        | Mutation::RevokeAgentGrant { .. } => return None,
+        | Mutation::RevokeAgentGrant { .. }
+        | Mutation::CreateCapabilities { .. }
+        | Mutation::NewInstruction { .. }
+        | Mutation::NewSkill { .. }
+        | Mutation::AddSkillFile { .. }
+        | Mutation::NewMcpServer { .. }
+        | Mutation::RenameCapability { .. }
+        | Mutation::DeleteCapability { .. }
+        | Mutation::SetCodeText { .. }
+        | Mutation::SetSkillDescription { .. }
+        | Mutation::TakeOver { .. } => return None,
     })
 }
 
@@ -612,7 +622,7 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
-        let Some(scope) = scope_of(mutation) else {
+        let Some(scope) = self.scope_of(mutation)? else {
             let gate = self.app_gate(permission, mutation)?;
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
@@ -639,6 +649,13 @@ impl<S: Store> Workspace<S> {
         } else {
             Gate::Propose
         })
+    }
+
+    pub(crate) fn scope_of(&mut self, mutation: &Mutation) -> Result<Option<Scope>, Error> {
+        if let Mutation::SetCodeText { .. } = mutation {
+            return Ok(self.capabilities_area()?.map(Scope::Area));
+        }
+        Ok(scope_of(mutation))
     }
 
     fn check_derived_reads(
@@ -717,7 +734,7 @@ impl<S: Store> Workspace<S> {
                 model::string(doc, &ROOT, NAME).unwrap_or_default()
             }
             Scope::Area(area) => self
-                .areas()?
+                .all_areas()?
                 .into_iter()
                 .find(|known| known.id == *area)
                 .map_or_else(String::new, |known| known.name),

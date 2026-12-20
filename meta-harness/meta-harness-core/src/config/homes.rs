@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{Blocks, McpServer};
+use super::{Blocks, HostValues, McpServer, ValueKind};
 
 const MANAGED: &str = ".meta-harness-skills.json";
 
@@ -28,7 +28,12 @@ impl Homes {
         self.claude.join("mcp.json")
     }
 
-    pub fn write(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
+    pub fn write(
+        &self,
+        blocks: &Blocks,
+        values: &HostValues,
+        person_codex: &Path,
+    ) -> Result<(), String> {
         let instructions = (!blocks.instructions.is_empty()).then(|| {
             let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
             format!("{}\n", texts.join("\n\n"))
@@ -42,10 +47,10 @@ impl Homes {
             }
             write_skills(home, &blocks.skills)?;
         }
-        write(&self.claude_mcp(), &claude_mcp(&blocks.mcp_servers))?;
+        write(&self.claude_mcp(), &claude_mcp(&blocks.mcp_servers, values))?;
         write(
             &self.codex.join("config.toml"),
-            &codex_config(&blocks.mcp_servers),
+            &codex_config(&blocks.mcp_servers, values),
         )?;
         for name in CODEX_LOGIN {
             link(&self.codex.join(name), &person_codex.join(name))?;
@@ -146,15 +151,34 @@ fn write_skills(
     )
 }
 
-fn claude_mcp(servers: &BTreeMap<String, McpServer>) -> String {
+fn filled<'a>(
+    values: &'a HostValues,
+    server: &str,
+    kind: ValueKind,
+    keys: &'a std::collections::BTreeSet<String>,
+) -> BTreeMap<&'a str, &'a str> {
+    keys.iter()
+        .filter_map(|key| Some((key.as_str(), values.get(server, kind, key)?)))
+        .collect()
+}
+
+fn claude_mcp(servers: &BTreeMap<String, McpServer>, values: &HostValues) -> String {
     let servers: serde_json::Map<String, Value> = servers
         .iter()
         .map(|(name, server)| {
             let value = match server {
                 McpServer::Command { command, args, env } => {
+                    let env = filled(values, name, ValueKind::Env, env);
                     json!({"type": "stdio", "command": command, "args": args, "env": env})
                 }
-                McpServer::Url { url } => json!({"type": "http", "url": url}),
+                McpServer::Url { url, headers } => {
+                    let headers = filled(values, name, ValueKind::Header, headers);
+                    if headers.is_empty() {
+                        json!({"type": "http", "url": url})
+                    } else {
+                        json!({"type": "http", "url": url, "headers": headers})
+                    }
+                }
             };
             (name.clone(), value)
         })
@@ -162,10 +186,20 @@ fn claude_mcp(servers: &BTreeMap<String, McpServer>) -> String {
     json!({"mcpServers": servers}).to_string()
 }
 
-fn codex_config(servers: &BTreeMap<String, McpServer>) -> String {
+fn codex_config(servers: &BTreeMap<String, McpServer>, values: &HostValues) -> String {
     let mut text = String::from(
         "# Written by Meta-Harness from its central configuration; edits here are replaced.\n",
     );
+    let table = |field: &str, filled: BTreeMap<&str, &str>| {
+        if filled.is_empty() {
+            return String::new();
+        }
+        let pairs: Vec<String> = filled
+            .into_iter()
+            .map(|(k, v)| format!("{} = {}", toml_string(k), toml_string(v)))
+            .collect();
+        format!("{field} = {{ {} }}\n", pairs.join(", "))
+    };
     for (name, server) in servers {
         text.push_str(&format!("\n[mcp_servers.{name}]\n"));
         match server {
@@ -175,15 +209,15 @@ fn codex_config(servers: &BTreeMap<String, McpServer>) -> String {
                     let args: Vec<String> = args.iter().map(|a| toml_string(a)).collect();
                     text.push_str(&format!("args = [{}]\n", args.join(", ")));
                 }
-                if !env.is_empty() {
-                    let env: Vec<String> = env
-                        .iter()
-                        .map(|(k, v)| format!("{k} = {}", toml_string(v)))
-                        .collect();
-                    text.push_str(&format!("env = {{ {} }}\n", env.join(", ")));
-                }
+                text.push_str(&table("env", filled(values, name, ValueKind::Env, env)));
             }
-            McpServer::Url { url } => text.push_str(&format!("url = {}\n", toml_string(url))),
+            McpServer::Url { url, headers } => {
+                text.push_str(&format!("url = {}\n", toml_string(url)));
+                text.push_str(&table(
+                    "http_headers",
+                    filled(values, name, ValueKind::Header, headers),
+                ));
+            }
         }
     }
     text

@@ -8,9 +8,10 @@ import 'agent/session_card_settings.dart';
 import 'agent/shell.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
+import 'capabilities/area_state.dart';
+import 'capabilities/connected.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
-import 'settings/central_config.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -34,7 +35,6 @@ class LiquidApp extends StatefulWidget {
     this.otherSettings = const [],
     this.appearance,
     this.agentHosts,
-    this.centralConfig,
     this.workspace,
     this.workspaceProblem,
     this.workspaces,
@@ -57,8 +57,6 @@ class LiquidApp extends StatefulWidget {
   final AppearanceController? appearance;
 
   final AgentHostsController? agentHosts;
-
-  final CentralConfig? centralConfig;
 
   @override
   State<LiquidApp> createState() => _LiquidAppState();
@@ -100,27 +98,40 @@ class _LiquidAppState extends State<LiquidApp> {
           builder: (context, child) =>
               UiScale(scale: chosen.textSize.scale, child: child!),
           home: ListenableBuilder(
-            listenable: widget.workspaces ?? const _Still(),
+            listenable: widget.workspaces ?? const Quiet(),
             builder: (context, _) => widget.workspaces?.switching ?? false
                 ? const SizedBox.shrink()
-                : AgentShell(
+                : _WorkspaceCapabilities(
                     key: ValueKey((current, widget.workspaces?.current)),
-                    state: current.state,
                     workspace: widget.workspaces?.current ?? widget.workspace,
-                    workspaceProblem:
-                        widget.workspaces?.problem ?? widget.workspaceProblem,
-                    workspaces: widget.workspaces,
-                    agentProblem: current.problem,
-                    shortcuts: widget.shortcuts,
-                    diffSettings: widget.diffSettings,
-                    chatSettings: widget.chatSettings,
-                    cardSettings: widget.cardSettings,
-                    layout: widget.layout,
-                    otherSettings: widget.otherSettings,
-                    appearance: appearance,
-                    agentHosts: widget.agentHosts,
-                    centralConfig: widget.centralConfig,
-                    settings: _settings,
+                    hosts: widget.agentHosts,
+                    folder: switch (widget.workspaces) {
+                      final workspaces? =>
+                        workspaces.entries[workspaces.at].dir,
+                      null => 'Workspace',
+                    },
+                    openAgentHosts: () =>
+                        _settings.value = SettingsSection.agentHosts,
+                    machineOf: (address) =>
+                        current.state.machineOf(address) ?? 'server',
+                    builder: (capabilities) => AgentShell(
+                      state: current.state,
+                      workspace: widget.workspaces?.current ?? widget.workspace,
+                      workspaceProblem:
+                          widget.workspaces?.problem ?? widget.workspaceProblem,
+                      workspaces: widget.workspaces,
+                      agentProblem: current.problem,
+                      shortcuts: widget.shortcuts,
+                      diffSettings: widget.diffSettings,
+                      chatSettings: widget.chatSettings,
+                      cardSettings: widget.cardSettings,
+                      layout: widget.layout,
+                      otherSettings: widget.otherSettings,
+                      appearance: appearance,
+                      agentHosts: widget.agentHosts,
+                      capabilities: capabilities,
+                      settings: _settings,
+                    ),
                   ),
           ),
         ),
@@ -129,12 +140,56 @@ class _LiquidAppState extends State<LiquidApp> {
   }
 }
 
-class _Still implements Listenable {
-  const _Still();
+class _WorkspaceCapabilities extends StatefulWidget {
+  const _WorkspaceCapabilities({
+    super.key,
+    required this.workspace,
+    required this.hosts,
+    required this.folder,
+    required this.openAgentHosts,
+    required this.machineOf,
+    required this.builder,
+  });
+
+  final WorkspaceState? workspace;
+  final AgentHostsController? hosts;
+  final String folder;
+  final VoidCallback openAgentHosts;
+  final String Function(String? address) machineOf;
+  final Widget Function(CapabilitiesState? capabilities) builder;
 
   @override
-  void addListener(VoidCallback listener) {}
+  State<_WorkspaceCapabilities> createState() => _WorkspaceCapabilitiesState();
+}
+
+class _WorkspaceCapabilitiesState extends State<_WorkspaceCapabilities> {
+  late final _connected = switch ((widget.workspace, widget.hosts)) {
+    (final workspace?, final hosts?) => ConnectedCapabilities(
+      workspace: workspace,
+      hosts: hosts,
+      folder: widget.folder,
+      openAgentHosts: widget.openAgentHosts,
+      machineOf: widget.machineOf,
+    ),
+    _ => null,
+  };
+
+  late final _plain = switch ((_connected, widget.workspace)) {
+    (null, final workspace?) => CapabilitiesState(
+      workspace.workspace,
+      workspace,
+    ),
+    _ => null,
+  };
 
   @override
-  void removeListener(VoidCallback listener) {}
+  void dispose() {
+    _connected?.dispose();
+    _plain?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(_connected?.state ?? _plain);
 }

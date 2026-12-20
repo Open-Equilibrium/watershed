@@ -232,8 +232,11 @@ runOpener = Process.run;
 Future<void> openInFileManager(SessionState state, String path) =>
     _openWithSystem(state, path);
 
+bool canOpenInBrowser(String url) =>
+    url.startsWith('https://') || _isLoopbackHttp(url);
+
 Future<void> openInBrowser(SessionState state, String url) async {
-  if (!url.startsWith('https://') && !_isLoopbackHttp(url)) {
+  if (!canOpenInBrowser(url)) {
     state.notify(NoticeLevel.error, 'Could not open $url: not an HTTPS page.');
     return;
   }

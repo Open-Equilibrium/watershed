@@ -1,4 +1,4 @@
-use liquid_channel::{Failure, HISTORY_DEFAULT, HISTORY_MAX, ROWS_DEFAULT, ROWS_MAX};
+use liquid_channel::{CODE_LINK, Failure, HISTORY_DEFAULT, HISTORY_MAX, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::{Gate, OTHER_AGENTS};
@@ -11,9 +11,9 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Actor, AgentProfileId, Applied, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
-    FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request, Row, RowId,
-    Workspace,
+    Actor, AgentProfileId, Applied, AreaId, BlockId, CapabilityRef, Cell, Changed, Created,
+    EntryQuery, Error, FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request,
+    Row, RowId, Workspace,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -254,6 +254,8 @@ impl<S: Store> Workspace<S> {
             "pages" => self.pages_listed(&permission)?,
             "page read" => self.page_read(&permission, &args)?,
             "page new" => self.page_new(&actor, &permission, &args, changed)?,
+            "code read" => self.code_read(&permission, &args)?,
+            "code set" => self.code_set(&actor, &permission, &args, changed)?,
             "tables" => self.tables_listed(&permission)?,
             "table rows" => self.table_listed_rows(&permission, &args)?,
             "table read" => self.table_read(&permission, &args)?,
@@ -422,6 +424,59 @@ impl<S: Store> Workspace<S> {
             }
             _ => answer(&applied),
         })
+    }
+
+    fn readable_codes(
+        &mut self,
+        permission: &Permission,
+    ) -> Result<Vec<(BlockId, String)>, Failure> {
+        let Some(content) = self.capability_content()? else {
+            return Ok(Vec::new());
+        };
+        if !self
+            .permission_allows(permission, &Scope::Area(content.area.clone()))?
+            .read
+        {
+            return Ok(Vec::new());
+        }
+        Ok(content
+            .codes
+            .into_iter()
+            .map(|code| (code.id, code.name))
+            .collect())
+    }
+
+    fn code_id(&mut self, permission: &Permission, given: &str) -> Result<BlockId, Failure> {
+        let given = given.strip_prefix(CODE_LINK).unwrap_or(given);
+        let found: Vec<(String, String)> = self
+            .readable_codes(permission)?
+            .into_iter()
+            .map(|(id, name)| (id.to_string(), name))
+            .collect();
+        let chosen = pick(given, "Code document", &found)?;
+        BlockId::parse(&chosen).ok_or_else(|| Failure::new("not_found", "No such Code document."))
+    }
+
+    fn code_read(&mut self, permission: &Permission, args: &Value) -> Result<Value, Failure> {
+        let code = self.code_id(permission, required(args, "code")?)?;
+        let text = self.code_text(&code)?;
+        let (_, name) = self
+            .capability_label(&CapabilityRef::Code(code.clone()))
+            .ok_or(Error::NotFound)?;
+        Ok(json!({"code": code.to_string(), "name": name, "text": text}))
+    }
+
+    fn code_set(
+        &mut self,
+        actor: &Actor,
+        permission: &Permission,
+        args: &Value,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Value, Failure> {
+        let code = self.code_id(permission, required(args, "code")?)?;
+        let text = required(args, "text")?.to_owned();
+        let applied = self.write_as(actor, Mutation::SetCodeText { code, text }, changed)?;
+        Ok(answer(&applied))
     }
 
     pub(crate) fn placement(

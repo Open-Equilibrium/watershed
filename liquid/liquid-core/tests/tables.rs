@@ -98,6 +98,52 @@ fn a_table_outlives_its_last_view_until_it_is_deleted_with_all_its_views() {
 }
 
 #[test]
+fn a_chart_on_a_capabilities_page_is_listed_as_a_dependent_of_its_table() {
+    let (mut workspace, _, page) = private_page("Household budget");
+    let (expenses, _) = table(&mut workspace, &page, "Expenses");
+    apply(&mut workspace, Mutation::CreateCapabilities { id: None }).unwrap();
+    let Created::Page(instruction) = created(&mut workspace, Mutation::NewInstruction { id: None })
+    else {
+        panic!("a Page")
+    };
+    let (chart, view) = block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            id: None,
+            page: instruction.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: instruction.clone(),
+            view,
+            title: "Spending".into(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::SetChart {
+            page: instruction,
+            block: chart,
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(expenses.clone())),
+                group: None,
+                value: ChartValue::Count,
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        workspace.table_dependents(&expenses).unwrap(),
+        vec![Dependent::Chart("Spending".into())]
+    );
+}
+
+#[test]
 fn a_table_lists_its_charts_calculations_and_automations_and_revert_brings_them_back() {
     let (mut workspace, _, page) = private_page("Household budget");
     let (expenses, _) = table(&mut workspace, &page, "Expenses");

@@ -1,7 +1,10 @@
 use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
-use crate::config::{Change, Current, LogEntry, Proposal};
+use crate::config::{
+    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SyntaxCheck,
+    ValueKind,
+};
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
@@ -260,6 +263,66 @@ impl Host {
 
     pub async fn log(&self) -> Result<Vec<LogEntry>, String> {
         self.call(Call::Config(ConfigCall::Log)).await
+    }
+
+    pub async fn set_value(
+        &self,
+        server: &str,
+        kind: ValueKind,
+        key: &str,
+        value: crate::Secret,
+    ) -> Result<(), String> {
+        self.call(Call::Config(ConfigCall::SetValue {
+            server: server.to_owned(),
+            kind,
+            key: key.to_owned(),
+            value,
+        }))
+        .await
+    }
+
+    pub async fn follows(&self) -> Result<Option<Follows>, String> {
+        self.call(Call::Config(ConfigCall::Follows)).await
+    }
+
+    pub async fn follow(&self, follows: Follows) -> Result<(), String> {
+        self.call(Call::Config(ConfigCall::Follow(follows))).await
+    }
+
+    pub async fn apply(
+        &self,
+        workspace: Follows,
+        blocks: Blocks,
+        overwrite: Vec<Block>,
+    ) -> Result<ApplyReport, String> {
+        self.call(Call::Config(ConfigCall::Apply {
+            workspace,
+            blocks,
+            overwrite,
+        }))
+        .await
+    }
+
+    pub async fn check(
+        &self,
+        file: &str,
+        text: &str,
+        mcp_server: bool,
+    ) -> Result<SyntaxCheck, String> {
+        self.call(Call::Config(ConfigCall::Check {
+            file: file.to_owned(),
+            text: text.to_owned(),
+            mcp_server,
+        }))
+        .await
+    }
+
+    pub async fn compare(&self, workspace: &str, blocks: Blocks) -> Result<ApplyReport, String> {
+        self.call(Call::Config(ConfigCall::Compare {
+            workspace: workspace.to_owned(),
+            blocks,
+        }))
+        .await
     }
 
     pub async fn remote_on(&self, port: u16) -> Result<RemoteStatus, String> {

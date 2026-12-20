@@ -966,6 +966,37 @@ fn a_create_page_step_needs_read_on_its_template_s_area() {
 }
 
 #[test]
+fn a_create_page_step_names_the_capabilities_area_its_template_is_in() {
+    let mut budget = Budget::new();
+    let private = budget.workspace.areas().unwrap().remove(0).id;
+    created(
+        &mut budget.workspace,
+        Mutation::CreateCapabilities { id: None },
+    );
+    let Created::Page(template) =
+        created(&mut budget.workspace, Mutation::NewInstruction { id: None })
+    else {
+        panic!("a Page")
+    };
+    let role = writer(
+        &mut budget,
+        vec![Grant {
+            target: Target::Area(private.clone()),
+            allows: EDIT,
+        }],
+    );
+
+    let run = new_month_as(&mut budget, role, template, private.clone());
+    assert_eq!(
+        run.ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Read,
+            table: "Capabilities".into(),
+        })
+    );
+}
+
+#[test]
 fn a_create_page_step_needs_apply_on_every_table_its_template_shows() {
     let mut budget = Budget::new();
     let private = budget.workspace.areas().unwrap().remove(0).id;

@@ -18,7 +18,8 @@ use crate::api::details::{
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
     BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
+    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -201,7 +202,7 @@ pub(crate) fn answer_values(
 }
 
 pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
-    let (approval, questions) = match pending.request {
+    let (approval, questions, secret) = match pending.request {
         Request::Approval {
             kind,
             prompt,
@@ -222,6 +223,7 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
                     .collect(),
             }),
             Vec::new(),
+            None,
         ),
         Request::Questions(questions) => (
             None,
@@ -241,6 +243,27 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
                     custom: q.custom,
                 })
                 .collect(),
+            None,
+        ),
+        Request::Secret(asked) => (
+            None,
+            Vec::new(),
+            Some(BridgeSecretRequest {
+                label: visible_name(&asked.label),
+                reason: visible(&asked.reason),
+                url: asked.url,
+                file: asked.file,
+                fields: asked
+                    .fields
+                    .into_iter()
+                    .map(|f| BridgeSecretField {
+                        name: f.name,
+                        label: visible_name(&f.label),
+                        placeholder: f.placeholder.map(|p| visible_name(&p)),
+                        secret: f.secret,
+                    })
+                    .collect(),
+            }),
         ),
     };
     BridgeRequest {
@@ -248,6 +271,7 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
         turn: int(pending.turn.0),
         approval,
         questions,
+        secret,
     }
 }
 

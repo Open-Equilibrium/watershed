@@ -26,6 +26,14 @@ const pageLink = 'liquid://page/';
   };
 }
 
+const codeLink = 'liquid://code/';
+
+String? codeReference(String url) {
+  if (!url.startsWith(codeLink)) return null;
+  final code = url.substring(codeLink.length);
+  return code.isEmpty || code.contains('/') ? null : code;
+}
+
 final _whitespace = RegExp(r'\s');
 
 String? pastedAddress(String text) {

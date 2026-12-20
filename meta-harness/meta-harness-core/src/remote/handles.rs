@@ -369,6 +369,23 @@ impl Thread {
         self.call(ThreadCall::Dismiss(request.0.clone())).await
     }
 
+    pub async fn answer_secret(
+        &self,
+        request: &RequestId,
+        values: Vec<(String, crate::Secret)>,
+    ) -> Result<(), String> {
+        self.call(ThreadCall::AnswerSecret {
+            request: request.0.clone(),
+            values,
+        })
+        .await
+    }
+
+    pub async fn decline_secret(&self, request: &RequestId) -> Result<(), String> {
+        self.call(ThreadCall::DeclineSecret(request.0.clone()))
+            .await
+    }
+
     pub async fn set_branch(&self, branch: &str, worktree: Option<&Path>) -> Result<(), String> {
         self.call(ThreadCall::SetBranch {
             branch: branch.to_owned(),

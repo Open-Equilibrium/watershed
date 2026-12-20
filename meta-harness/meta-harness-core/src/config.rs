@@ -1,10 +1,19 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+mod check;
+pub(crate) mod desired;
 mod homes;
+mod keys;
+pub(crate) mod values;
 
+pub(crate) use check::Checker;
+pub use check::{Diagnostic, SyntaxCheck};
+pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
+pub(crate) use values::HostValues;
+pub use values::{ValueKeys, ValueKind};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct Blocks {
@@ -17,17 +26,16 @@ pub struct Blocks {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[serde(try_from = "keys::McpObject", into = "keys::McpFile")]
 pub enum McpServer {
     Command {
         command: String,
-        #[serde(default)]
         args: Vec<String>,
-        #[serde(default)]
-        env: BTreeMap<String, String>,
+        env: BTreeSet<String>,
     },
     Url {
         url: String,
+        headers: BTreeSet<String>,
     },
 }
 
@@ -86,6 +94,8 @@ pub struct LogEntry {
 pub struct Current {
     pub revision: u64,
     pub blocks: Blocks,
+    #[serde(default)]
+    pub values: BTreeMap<String, ValueKeys>,
 }
 
 pub(crate) fn apply(blocks: &mut Blocks, change: Change) {
@@ -170,7 +180,7 @@ const MAX_TOTAL: usize = 8 * 1024 * 1024;
 pub(crate) fn check_change(change: &Change) -> Result<(), String> {
     match change {
         Change::Instruction { name, text } => {
-            check_name(name)?;
+            check_instruction_name(name)?;
             text.as_deref()
                 .map_or(Ok(()), |t| check_text("An instruction", t, MAX_TEXT))
         }
@@ -182,6 +192,22 @@ pub(crate) fn check_change(change: &Change) -> Result<(), String> {
             check_name(name)?;
             server.as_ref().map_or(Ok(()), check_server)
         }
+    }
+}
+
+pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
+    let fine = !name.is_empty()
+        && name.len() <= MAX_NAME
+        && name.trim() == name
+        && name
+            .chars()
+            .all(|c| !crate::visible::hides_in_name(c) && c != '/' && c != '\\');
+    if fine {
+        Ok(())
+    } else {
+        Err(format!(
+            "The instruction name {name:?} must be 1 to {MAX_NAME} bytes without control or format characters, / or \\, or leading or trailing spaces."
+        ))
     }
 }
 
@@ -252,7 +278,7 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
-fn check_server(server: &McpServer) -> Result<(), String> {
+pub(crate) fn check_server(server: &McpServer) -> Result<(), String> {
     match server {
         McpServer::Command { command, args, env } => {
             if command.is_empty() {
@@ -263,32 +289,70 @@ fn check_server(server: &McpServer) -> Result<(), String> {
                     "An MCP server has at most {MAX_ENTRIES} arguments and variables."
                 ));
             }
-            for text in std::iter::once(command).chain(args).chain(env.values()) {
+            for text in std::iter::once(command).chain(args) {
                 check_text("An MCP server field", text, MAX_FIELD)?;
             }
-            for key in env.keys() {
-                let fine = key.len() <= MAX_NAME
-                    && key.bytes().next().is_some_and(|b| !b.is_ascii_digit())
-                    && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-                if !fine {
-                    return Err(format!(
-                        "The variable name {key:?} must be letters, digits and _."
-                    ));
-                }
-            }
-            Ok(())
+            env.iter()
+                .try_for_each(|key| check_key(ValueKind::Env, key))
         }
-        McpServer::Url { url } => {
+        McpServer::Url { url, headers } => {
             check_text("An MCP server address", url, MAX_FIELD)?;
-            if url.starts_with("https://") || url.starts_with("http://") {
-                Ok(())
-            } else {
-                Err(format!(
+            if !(url.starts_with("https://") || url.starts_with("http://")) {
+                return Err(format!(
                     "The MCP server address {url:?} must use http or https."
-                ))
+                ));
             }
+            if headers.len() > MAX_ENTRIES {
+                return Err(format!("An MCP server has at most {MAX_ENTRIES} headers."));
+            }
+            headers
+                .iter()
+                .try_for_each(|key| check_key(ValueKind::Header, key))
         }
     }
+}
+
+pub(crate) fn check_key(kind: ValueKind, key: &str) -> Result<(), String> {
+    let fine = !key.is_empty()
+        && key.len() <= MAX_NAME
+        && match kind {
+            ValueKind::Env => {
+                !key.as_bytes()[0].is_ascii_digit()
+                    && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            }
+            ValueKind::Header => key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        };
+    match (fine, kind) {
+        (true, _) => Ok(()),
+        (false, ValueKind::Env) => Err(format!(
+            "The variable name {key:?} must be letters, digits and _."
+        )),
+        (false, ValueKind::Header) => Err(format!(
+            "The header name {key:?} must be letters, digits, - and _."
+        )),
+    }
+}
+
+pub(crate) fn check_value(kind: ValueKind, value: &str) -> Result<(), String> {
+    if value.len() > MAX_FIELD || value.contains('\0') {
+        return Err(format!(
+            "A value is too large or holds a NUL character (at most {MAX_FIELD} bytes)."
+        ));
+    }
+    if kind == ValueKind::Header && value.contains(['\r', '\n']) {
+        return Err("A header value cannot hold a line break.".to_owned());
+    }
+    Ok(())
+}
+
+pub(crate) fn check_blocks(blocks: &Blocks) -> Result<(), String> {
+    check_size(blocks)?;
+    let changes = diff_blocks(blocks, &Blocks::default());
+    changes
+        .iter()
+        .try_for_each(|difference| check_change(&difference.change))
 }
 
 pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {

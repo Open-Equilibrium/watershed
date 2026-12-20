@@ -558,6 +558,36 @@ impl<S: Store> Workspace<S> {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn page_markdown(&mut self, page: &PageId) -> Result<String, Error> {
+        let items = self.page_items(page, &Permission::Owner, &mut Vec::new())?;
+        Ok(markdown::write(None, &items, &|url| url.to_string()))
+    }
+
+    pub(crate) fn write_markdown_body(
+        &mut self,
+        page: &PageId,
+        text: &str,
+    ) -> Result<Written, Error> {
+        let mut import = Import {
+            written: Written::views(page),
+            pages: HashMap::new(),
+            images: HashMap::new(),
+        };
+        let views = self.views(page, 0, usize::MAX)?;
+        if let (Some(first), Some(last)) = (views.first(), views.last()) {
+            self.step(
+                &Mutation::RemoveViews {
+                    page: page.clone(),
+                    first: first.id.clone(),
+                    last: last.id.clone(),
+                },
+                &mut import.written,
+            )?;
+        }
+        self.fill_page(page, "", None, markdown::parse(text), &mut import)?;
+        Ok(import.written)
+    }
+
     pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
         self.export_markdown_as(&Permission::Owner, page, subpages)
     }

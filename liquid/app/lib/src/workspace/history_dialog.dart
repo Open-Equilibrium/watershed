@@ -100,7 +100,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
   BridgeEntry? _chosen;
   List<BridgeObjectChange> _changes = const [];
   int _changing = 0;
-  String? _page;
+  late String? _page = widget.block?.page;
   String? _automation;
   bool _agents = false;
   bool _toReview = false;

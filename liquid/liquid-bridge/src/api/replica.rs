@@ -547,7 +547,9 @@ impl LiquidWorkspace {
                 answer.block = Some(block.to_string());
                 answer.view = Some(view.to_string());
             }
-            Some(Created::Table(table)) => answer.block = Some(table.to_string()),
+            Some(Created::Table(table) | Created::Code(table)) => {
+                answer.block = Some(table.to_string());
+            }
             Some(Created::Field(field)) => answer.field = Some(field.to_string()),
             Some(Created::Row(row)) => answer.row = Some(row.to_string()),
             Some(Created::Option(option)) => answer.option = Some(option.to_string()),

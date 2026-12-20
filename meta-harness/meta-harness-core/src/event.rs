@@ -83,6 +83,50 @@ pub enum Request {
         options: Vec<ApprovalOption>,
     },
     Questions(Vec<Question>),
+    Secret(SecretRequest),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SecretRequest {
+    pub label: String,
+    pub reason: String,
+    pub url: Option<String>,
+    pub file: bool,
+    pub fields: Vec<SecretField>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SecretField {
+    pub name: String,
+    pub label: String,
+    pub placeholder: Option<String>,
+    pub secret: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub(crate) fn trimmed(&self) -> &str {
+        self.0.trim()
+    }
+
+    pub(crate) fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for Secret {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

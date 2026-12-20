@@ -26,6 +26,28 @@ fn mode(path: &std::path::Path) -> u32 {
     std::os::unix::fs::PermissionsExt::mode(&path.metadata().unwrap().permissions()) & 0o777
 }
 
+fn tree(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let name = path
+                    .strip_prefix(folder)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                found.push((name, std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 #[test]
 fn routine_changes_are_found_by_what_the_person_sees() {
     let task = |id: &str, title: &str, model: &str| {
@@ -93,6 +115,7 @@ fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
     assert_eq!(std::fs::read(target.join("days/raw.bin")).unwrap(), bytes);
     #[cfg(unix)]
     assert_eq!(mode(&target.join("days/raw.bin")), 0o600);
+    let kept = tree(&target);
 
     let carried = |path: &str| agents::CarriedFile {
         path: path.to_owned(),
@@ -104,11 +127,15 @@ fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
             "{unsafe_path:?} is refused"
         );
     }
+    assert_eq!(tree(&target), kept);
     let twice = carried("days/raw.bin");
+    let absent = home.join("twice");
     assert!(
-        agents::unpack(&home.join("twice"), &[twice.clone(), twice]).is_err(),
+        agents::unpack(&absent, &[twice.clone(), twice]).is_err(),
         "a path listed twice is refused"
     );
+    assert!(!absent.exists());
+    assert_eq!(tree(&target), kept);
     assert!(!home.join("escape.md").exists());
     assert!(agents::too_large(agents::MAX_MEMORY_BYTES).is_none());
     assert!(
@@ -127,13 +154,13 @@ fn carried_memory_files_that_share_one_destination_file_are_refused_whole() {
         path: path.to_owned(),
         bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
     };
+    let colliding = [file("notes.md", "first"), file("NOTES.md", "second")];
     let folder = home.join("arrived");
-    let outcome = agents::unpack(
-        &folder,
-        &[file("notes.md", "first"), file("NOTES.md", "second")],
-    );
+    let outcome = agents::unpack(&folder, &colliding);
     assert_eq!(outcome.is_err(), case_insensitive, "{outcome:?}");
-    if !case_insensitive {
+    if case_insensitive {
+        assert!(!folder.exists());
+    } else {
         assert_eq!(
             std::fs::read_to_string(folder.join("notes.md")).unwrap(),
             "first"
@@ -142,6 +169,16 @@ fn carried_memory_files_that_share_one_destination_file_are_refused_whole() {
             std::fs::read_to_string(folder.join("NOTES.md")).unwrap(),
             "second"
         );
+    }
+
+    let existing = home.join("existing");
+    std::fs::create_dir_all(&existing).unwrap();
+    std::fs::write(existing.join("notes.md"), "old").unwrap();
+    let kept = tree(&existing);
+    let outcome = agents::unpack(&existing, &colliding);
+    if case_insensitive {
+        assert!(outcome.is_err());
+        assert_eq!(tree(&existing), kept);
     }
 }
 
@@ -159,13 +196,147 @@ fn a_memory_name_that_is_not_utf8_is_refused_instead_of_carried_under_a_changed_
 }
 
 #[test]
+fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.md"), "old").unwrap();
+    std::fs::write(folder.join("days"), "a file where a carried folder goes").unwrap();
+    std::fs::write(folder.join("only-here.md"), "local").unwrap();
+    let file = |path: &str, text: &str| agents::CarriedFile {
+        path: path.to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
+    };
+    assert!(
+        agents::unpack(
+            &folder,
+            &[file("notes.md", "new"), file("../escape.md", "x")]
+        )
+        .is_err()
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "old"
+    );
+    assert!(folder.join("only-here.md").exists());
+
+    agents::unpack(
+        &folder,
+        &[file("notes.md", "new"), file("days/raw.md", "raw")],
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "new"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("days/raw.md")).unwrap(),
+        "raw"
+    );
+    assert!(!folder.join("only-here.md").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_replacement_that_cannot_be_made_durable_leaves_the_previous_memory_active() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.md"), "old").unwrap();
+    let file = agents::CarriedFile {
+        path: "notes.md".to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("new"),
+    };
+    std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let outcome = agents::unpack(&folder, &[file]);
+    std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(outcome.is_err());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "old"
+    );
+}
+
+#[test]
+fn memory_left_aside_by_an_interrupted_unpack_is_put_back_before_the_next() {
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    let aside = folder.with_extension("replaced");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::write(aside.join("notes.md"), "kept").unwrap();
+    let bad = agents::CarriedFile {
+        path: "../escape.md".to_owned(),
+        bytes: String::new(),
+    };
+
+    assert!(agents::unpack(&folder, &[bad]).is_err());
+
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "kept"
+    );
+}
+
+#[test]
 fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
     let home = Dir::new();
     let file = home.join("grown.md");
     std::fs::write(&file, "0123456789").unwrap();
-    assert_eq!(agents::read_within(&file, 0).unwrap(), b"0123456789");
-    assert!(agents::read_within(&file, agents::MAX_MEMORY_BYTES - 10).is_ok());
-    assert!(agents::read_within(&file, agents::MAX_MEMORY_BYTES - 9).is_err());
+    let root = home.canonicalize().unwrap();
+    assert_eq!(agents::read_within(&root, &file, 0).unwrap(), b"0123456789");
+    assert!(agents::read_within(&root, &file, agents::MAX_MEMORY_BYTES - 10).is_ok());
+    assert!(agents::read_within(&root, &file, agents::MAX_MEMORY_BYTES - 9).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_memory_file_swapped_for_a_link_after_listing_is_refused_not_read_through() {
+    let home = Dir::new();
+    let outside = home.join("outside.md");
+    std::fs::write(&outside, "secret").unwrap();
+    let link = home.join("grown.md");
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let root = home.canonicalize().unwrap();
+    assert!(agents::read_within(&root, &link, 0).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_memory_file_swapped_for_a_pipe_after_listing_is_refused_without_waiting() {
+    let home = Dir::new();
+    let pipe = home.join("grown.md");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let root = home.canonicalize().unwrap();
+    let (sent, outcome) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(agents::read_within(&root, &pipe, 0).is_err()));
+    assert_eq!(outcome.recv_timeout(WAIT), Ok(true));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_memory_subfolder_swapped_for_a_link_after_listing_is_not_read_through() {
+    let home = Dir::new();
+    let folder = home.join("memory");
+    std::fs::create_dir_all(folder.join("days")).unwrap();
+    std::fs::write(folder.join("days/raw.md"), "inside").unwrap();
+    let listed = agents::memory_files(&folder).unwrap();
+    let outside = home.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("raw.md"), "secret").unwrap();
+    std::fs::rename(folder.join("days"), home.join("days-aside")).unwrap();
+    std::os::unix::fs::symlink(&outside, folder.join("days")).unwrap();
+
+    let (path, full, _) = &listed[0];
+    assert_eq!(path, "days/raw.md");
+    assert!(agents::read_within(&folder.canonicalize().unwrap(), full, 0).is_err());
 }
 
 #[test]
@@ -206,6 +377,24 @@ fn saving_instructions_leaves_a_memory_file_named_like_its_temporary_file_alone(
     agents::write_instructions(&agent, "# news-bot\nNew.").unwrap();
     assert_eq!(std::fs::read_to_string(&kept).unwrap(), "kept");
     assert_eq!(agents::instructions(&agent).unwrap(), "# news-bot\nNew.");
+}
+
+#[test]
+fn an_unnamed_agent_keeps_the_instructions_it_was_created_with() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let mut new = new_agent("news-bot");
+    new.name = None;
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    assert!(!agent.named);
+    assert_eq!(
+        agents::instructions(&agent).unwrap(),
+        "Keep the news page current."
+    );
+    assert_eq!(
+        agents::seen(&store.db(), &agent.id).unwrap().instructions,
+        "Keep the news page current."
+    );
 }
 
 #[test]

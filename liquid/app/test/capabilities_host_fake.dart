@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:liquid/src/agent_hosts/agent_hosts.dart';
+import 'package:liquid/src/capabilities/sync.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/hosts.dart';
+
+const laptop = 'ws://laptop:3774';
+const build = 'ws://build:3774';
+const area = 'area-1';
+const folder = 'Workspace';
+const studio = BridgeFollows(workspace: area, name: 'Studio North');
+const other = BridgeFollows(workspace: 'area-2', name: 'Hiring team');
+
+CapabilityBlock instruction(String name) =>
+    (kind: BridgeConfigKind.instruction, name: name);
+CapabilityBlock server(String name) =>
+    (kind: BridgeConfigKind.mcpServer, name: name);
+CapabilityBlock skill(String name) =>
+    (kind: BridgeConfigKind.skill, name: name);
+
+final codeReview = instruction('Code review');
+final github = server('github');
+final deploy = server('deploy');
+
+const liquidSkill = BridgeSkill(
+  name: 'liquid-apps',
+  files: [BridgeCapabilityText(name: 'SKILL.md', text: 'liquid')],
+);
+
+class FakeHost {
+  FakeHost([Map<CapabilityBlock, Object>? blocks]) : blocks = blocks ?? {};
+
+  Map<CapabilityBlock, Object> blocks;
+  Map<CapabilityBlock, Object> baseline = {};
+  String? writeError;
+  List<BridgeValueKeys> values = const [];
+
+  BridgeApplyReport plan(
+    Map<CapabilityBlock, Object> desired,
+    Set<CapabilityBlock> overwrite, {
+    required bool write,
+  }) {
+    final target = {...blocks};
+    final next = {...baseline};
+    final reports = <BridgeBlockReport>[];
+    void put(Map<CapabilityBlock, Object> map, CapabilityBlock at, Object? v) =>
+        v == null ? map.remove(at) : map[at] = v;
+    for (final block in {...blocks.keys, ...baseline.keys, ...desired.keys}) {
+      final (h, b, d) = (blocks[block], baseline[block], desired[block]);
+      final BridgeBlockState state;
+      if (sameVersion(h, d)) {
+        put(next, block, d);
+        state = BridgeBlockState.applied;
+      } else if (sameVersion(h, b) || overwrite.contains(block)) {
+        put(target, block, d);
+        put(next, block, d);
+        state = !write
+            ? BridgeBlockState.pending
+            : writeError == null
+            ? BridgeBlockState.applied
+            : BridgeBlockState.failed;
+      } else {
+        state = BridgeBlockState.differs;
+      }
+      if (h == null && d == null) continue;
+      reports.add(
+        BridgeBlockReport(
+          kind: block.kind,
+          name: block.name,
+          state: state,
+          error: state == BridgeBlockState.failed ? writeError : null,
+          hostText: state == BridgeBlockState.differs && h is String ? h : null,
+          hostFiles:
+              state == BridgeBlockState.differs && h is Map<String, String>
+              ? [
+                  for (final MapEntry(:key, :value) in h.entries)
+                    BridgeCapabilityText(name: key, text: value),
+                ]
+              : null,
+        ),
+      );
+    }
+    if (write && writeError == null) {
+      blocks = target;
+      baseline = next;
+    }
+    return BridgeApplyReport(blocks: reports, values: values);
+  }
+}
+
+class FakeHostLinks implements AgentHostLinks {
+  final hosts = <String?, FakeHost>{};
+  final up = <String?>{};
+  final following = <String?, BridgeFollows>{};
+  final followed = <(String?, String)>[];
+  final applied = <String?>[];
+  Completer<void>? stall;
+  final stallCompare = <String?, Completer<void>>{};
+  final stallFollow = <String?, Completer<void>>{};
+
+  @override
+  final ValueNotifier<int> connections = ValueNotifier(0);
+
+  void reach(String? address, {bool online = true}) {
+    if (online) {
+      up.add(address);
+    } else {
+      up.remove(address);
+    }
+    connections.value++;
+  }
+
+  @override
+  bool online(String? address) => up.contains(address);
+
+  @override
+  Future<BridgeFollows?> follows(String? address) async => following[address];
+
+  @override
+  Future<void> follow(String? address, BridgeFollows follows) async {
+    await stallFollow[address]?.future;
+    followed.add((address, follows.workspace));
+    following[address] = follows;
+  }
+
+  @override
+  Future<BridgeApplyReport> apply(
+    String? address,
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async {
+    if (!up.contains(address)) throw StateError('not connected');
+    final followed = following[address]?.workspace;
+    if (followed != null && followed != follows.workspace) {
+      throw StateError('This agent host follows another Workspace');
+    }
+    applied.add(address);
+    await stall?.future;
+    following[address] = follows;
+    return hosts[address]!.plan(versionsOf(desired), {
+      for (final block in overwrite) (kind: block.kind, name: block.name),
+    }, write: true);
+  }
+
+  @override
+  Future<BridgeApplyReport> compare(
+    String? address,
+    String workspace,
+    BridgeCapabilities desired,
+  ) async {
+    await stallCompare[address]?.future;
+    return hosts[address]!.plan(versionsOf(desired), {}, write: false);
+  }
+
+  @override
+  Future<BridgeCapabilities> current(String? address) async {
+    if (!up.contains(address)) throw StateError('not connected');
+    return capabilitiesOf(hosts[address]!.blocks);
+  }
+
+  BridgeCheck Function(String text) answer = (_) =>
+      const BridgeCheck(checked: true, diagnostics: []);
+
+  @override
+  Future<BridgeCheck> check(
+    String? address,
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) async {
+    if (!up.contains(address)) throw StateError('not connected');
+    return answer(text);
+  }
+
+  @override
+  Future<void> connect(String? address) async {}
+
+  @override
+  void disconnect(String address) {}
+
+  @override
+  Future<String?> startOn(String? address) async => null;
+}
+
+class FakeArea implements CapabilitiesModel {
+  FakeArea([Map<CapabilityBlock, Object>? config]) : config = config ?? {};
+
+  Map<CapabilityBlock, Object> config;
+  final log = <String>[];
+  final files = <CapabilityBlock, Map<String, String>>{};
+  Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
+  String Function(String text) taken = (text) => text;
+  Completer<void>? stallExport;
+  Object? readError;
+  Object? importError;
+
+  static String idOf(CapabilityBlock block) => 'id-${block.name}';
+
+  @override
+  Future<AreaItems> items({bool fresh = false}) async {
+    if (readError case final error?) throw error;
+    return AreaItems(
+      area: area,
+      items: [
+        for (final block in config.keys)
+          AreaItem(
+            idOf(block),
+            block,
+            shownName(block),
+            files: files[block] ?? const {},
+            code: {if (block.kind == BridgeConfigKind.mcpServer) idOf(block)},
+          ),
+      ],
+      liquidSkills: const [liquidSkill],
+    );
+  }
+
+  @override
+  Future<BridgeCapabilities> export() async {
+    final read = capabilitiesOf({...config, ...versionsOf(_liquid)});
+    final stall = stallExport;
+    stallExport = null;
+    await stall?.future;
+    return read;
+  }
+
+  @override
+  Future<List<BridgeCodeReview>> codeReviews() => reviews();
+
+  Object _taken(Object version) => version is String ? taken(version) : version;
+
+  static const _liquid = BridgeCapabilities(
+    instructions: [],
+    skills: [liquidSkill],
+    mcpServers: [],
+  );
+
+  @override
+  Future<void> takeOver(String host, BridgeBlockReport block) async {
+    log.add('take over ${block.name} from $host');
+    final version = hostVersion(block);
+    final at = blockOf(block);
+    version == null ? config.remove(at) : config[at] = _taken(version);
+  }
+
+  @override
+  Future<void> import(String host, BridgeCapabilities desired) async {
+    log.add('import from $host');
+    if (importError case final error?) throw error;
+    config = versionsOf(desired)
+        .map((block, version) => MapEntry(block, _taken(version)));
+  }
+}
+
+class FakeBridge implements AgentHostBridge {
+  @override
+  Future<void> forget(String address) async {}
+
+  @override
+  Future<BridgePairing> pair(String address, String code) =>
+      throw UnimplementedError();
+
+  @override
+  Future<BridgeReach> reach(String? address) async => BridgeReach.connected;
+}
+
+SavedAgentHost saved(String name, String address, {BridgeFollows? follows}) =>
+    SavedAgentHost(
+      name: name,
+      address: address,
+      client: 'liquid',
+      follows: follows ?? studio,
+    );
+
+AgentHostsController agentHosts(
+  FakeHostLinks links, {
+  List<SavedAgentHost> hosts = const [],
+  String? active,
+}) => AgentHostsController(
+  settings: AgentHostsSettings([
+    for (final host in hosts) host.copyWith(active: host.address == active),
+  ]),
+  bridge: FakeBridge(),
+  save: (_) async {},
+  links: links,
+  workspaces: () => (all: const [studio, other], current: studio),
+);

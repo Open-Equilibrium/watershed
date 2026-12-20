@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{BLOCKS, DELETED, PAGES};
+use automerge::{AutoCommit, ROOT, ReadDoc};
+
+use crate::model::{self, BLOCKS, DELETED, PAGES, TEXT};
 use crate::revision_changes::{object, paths};
 
 const ROWS: &str = "rows";
@@ -33,6 +35,29 @@ pub struct ReviewMarks {
     pub rows: Vec<(BlockId, RowId, ActionId)>,
     pub cells: Vec<(BlockId, RowId, FieldId, ActionId)>,
     pub removed: Vec<(BlockId, ActionId)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeReview {
+    pub code: BlockId,
+    pub action: ActionId,
+    pub line: u32,
+}
+
+fn code_text(doc: &AutoCommit) -> String {
+    model::child(doc, &ROOT, TEXT)
+        .and_then(|text| doc.text(&text).ok())
+        .unwrap_or_default()
+}
+
+fn changed_line(before: &str, after: &str) -> u32 {
+    let lines = after.split('\n').count();
+    let same = before
+        .split('\n')
+        .zip(after.split('\n'))
+        .take_while(|(old, new)| old == new)
+        .count();
+    u32::try_from(same.min(lines.saturating_sub(1)) + 1).unwrap_or(u32::MAX)
 }
 
 pub fn by_agent(actor: &Actor) -> bool {
@@ -194,6 +219,30 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(marks)
+    }
+
+    pub fn code_reviews(&mut self) -> Result<Vec<CodeReview>, Error> {
+        let mut found = Vec::new();
+        for action in self.store.reviews()? {
+            for (document, hash) in &action.changes {
+                let Document::Code(code) = document else {
+                    continue;
+                };
+                let doc = self.doc(document)?;
+                let Some(change) = doc.get_change_by_hash(hash) else {
+                    continue;
+                };
+                let deps = change.deps().to_vec();
+                let before = code_text(&doc.fork_at(&deps)?);
+                let after = code_text(&doc.fork_at(&[*hash])?);
+                found.push(CodeReview {
+                    code: code.clone(),
+                    action: action.id.clone(),
+                    line: changed_line(&before, &after),
+                });
+            }
+        }
+        Ok(found)
     }
 
     pub fn keep(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<crate::Applied, Error> {

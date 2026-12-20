@@ -71,7 +71,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotFound);
         }
         let mut found = Vec::new();
-        for area in self.areas()? {
+        for area in self.all_areas()? {
             for page in self.pages(&area.id)? {
                 for view in self.views(&page.id, 0, usize::MAX)? {
                     let doc = self.page_doc(&page.id)?;

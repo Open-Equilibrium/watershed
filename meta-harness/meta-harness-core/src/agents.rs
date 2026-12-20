@@ -223,13 +223,44 @@ pub(crate) fn too_large(bytes: u64) -> Option<String> {
     })
 }
 
-pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> {
+fn root_of(folder: &Path) -> Result<PathBuf, String> {
+    match std::fs::canonicalize(folder) {
+        Ok(root) => Ok(root),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(folder.to_path_buf()),
+        Err(error) => Err(format!("Could not read {}: {error}", folder.display())),
+    }
+}
+
+pub(crate) fn read_within(root: &Path, path: &Path, carried: u64) -> Result<Vec<u8>, String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+    );
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
+    let file = options
+        .open(path)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+        return Err(format!(
+            "{} is no plain file, so a move cannot carry it.",
+            path.display()
+        ));
+    }
+    let opened =
+        opened_path(&file).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if !opened.starts_with(root) {
+        return Err(format!(
+            "{} lies outside the agent's memory folder, so a move cannot carry it.",
+            path.display()
+        ));
+    }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|file| {
-            file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
-                .read_to_end(&mut bytes)
-        })
+    file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
+        .read_to_end(&mut bytes)
         .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     match too_large(carried + bytes.len() as u64) {
         Some(reason) => Err(reason),
@@ -237,11 +268,56 @@ pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> 
     }
 }
 
+#[cfg(target_os = "linux")]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+
+#[cfg(target_os = "macos")]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = rustix::fs::getpath(file)?;
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(path.as_bytes())))
+}
+
+#[cfg(windows)]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+    let mut wide = vec![0u16; 260];
+    loop {
+        let length = unsafe {
+            GetFinalPathNameByHandleW(
+                file.as_raw_handle(),
+                wide.as_mut_ptr(),
+                wide.len() as u32,
+                0,
+            )
+        } as usize;
+        if length == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if length < wide.len() {
+            wide.truncate(length);
+            return Ok(PathBuf::from(std::ffi::OsString::from_wide(&wide)));
+        }
+        wide.resize(length + 1, 0);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn opened_path(_file: &std::fs::File) -> std::io::Result<PathBuf> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
+    let root = root_of(&agent.memory)?;
     let mut carried = 0;
     let mut files = Vec::new();
     for (path, full, _) in memory_files(&agent.memory)? {
-        let bytes = read_within(&full, carried)?;
+        let bytes = read_within(&root, &full, carried)?;
         carried += bytes.len() as u64;
         files.push(CarriedFile {
             path,
@@ -262,17 +338,22 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
 }
 
 pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
+    let previous = folder.with_extension("replaced");
+    if previous.exists() && !folder.exists() {
+        std::fs::rename(&previous, folder)
+            .map_err(|error| format!("Could not restore {}: {error}", folder.display()))?;
+    }
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::service::create_private_dir(&staging)?;
-    let placed =
-        stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| place(&staging, folder, files));
+    let placed = stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder));
     let _ = std::fs::remove_dir_all(&staging);
     placed
 }
 
 pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
     let mut listed = std::collections::HashSet::new();
+    let mut folders = std::collections::BTreeSet::new();
     let mut left = limit;
     for file in files {
         let relative = Path::new(&file.path);
@@ -303,25 +384,55 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
         if let Some(parent) = target.parent() {
             crate::service::create_private_dir(parent)?;
         }
-        std::fs::OpenOptions::new()
+        folders.extend(
+            target
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| dir.starts_with(staging))
+                .map(Path::to_path_buf),
+        );
+        let mut out = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&target)
-            .and_then(|mut out| out.write_all(&bytes))
             .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
+        out.write_all(&bytes)
+            .and_then(|()| out.sync_all())
+            .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
+        crate::platform::owner_only(&target, false)?;
+    }
+    for folder in &folders {
+        crate::platform::sync_dir(folder)
+            .map_err(|e| format!("Could not write {}: {e}", folder.display()))?;
     }
     Ok(())
 }
 
-fn place(staging: &Path, folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
-    for file in files {
-        let target = folder.join(&file.path);
-        if let Some(parent) = target.parent() {
-            crate::service::create_private_dir(parent)?;
+fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
+    let previous = folder.with_extension("replaced");
+    let _ = std::fs::remove_dir_all(&previous);
+    let moved = match std::fs::rename(folder, &previous) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(format!("Could not replace {}: {error}", folder.display())),
+    };
+    if let Err(error) = std::fs::rename(staging, folder) {
+        if moved {
+            let _ = std::fs::rename(&previous, folder);
         }
-        std::fs::rename(staging.join(&file.path), &target)
-            .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
-        crate::platform::owner_only(&target, false)?;
+        return Err(format!("Could not write {}: {error}", folder.display()));
+    }
+    if let Err(error) = crate::platform::sync_folder(folder) {
+        if moved
+            && std::fs::rename(folder, staging).is_ok()
+            && std::fs::rename(&previous, folder).is_err()
+        {
+            let _ = std::fs::rename(staging, folder);
+        }
+        return Err(format!("Could not write {}: {error}", folder.display()));
+    }
+    if moved {
+        let _ = std::fs::remove_dir_all(&previous);
     }
     Ok(())
 }
@@ -455,7 +566,7 @@ pub(crate) fn create(
     let text = if named {
         with_heading(&format!("\n{}\n", new.instructions.trim()), &name)
     } else {
-        String::new()
+        new.instructions.trim().to_owned()
     };
     crate::service::write_private(&memory.join(INSTRUCTIONS), &text)?;
     db.execute(

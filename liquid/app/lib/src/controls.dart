@@ -358,6 +358,7 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.shortcut,
     this.focusNode,
+    this.semanticsLabel,
     this.disabledReason,
   });
 
@@ -366,6 +367,7 @@ class PrimaryButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
+  final String? semanticsLabel;
   final String? disabledReason;
 
   @override
@@ -374,6 +376,7 @@ class PrimaryButton extends StatelessWidget {
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,
+    semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
     foreground: context.ws.onKey,
     background: context.ws.key,

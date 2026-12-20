@@ -691,6 +691,54 @@ void main() {
     });
   });
 
+  group('a secret request', () {
+    test(
+      'waits for the person apart from the approvals and questions',
+      () async {
+        await open(snapshotOf(requests: [approvalOf('a1'), secretOf('s1')]));
+        expect(
+          (
+            state.thread.request.value?.id,
+            state.thread.requests.value.map((r) => r.id).join(),
+            state.thread.secretRequest.value?.id,
+            state.thread.status.value,
+          ),
+          ('a1', 'a1', 's1', RunStatus.waitingForYou),
+        );
+
+        session.emit(
+          event(BridgeEventKind.requestResolved, 2, requestId: 'a1'),
+        );
+        await pumpEventQueue();
+        expect(
+          (state.thread.request.value, state.thread.status.value),
+          (null, RunStatus.waitingForYou),
+        );
+
+        session.emit(
+          event(BridgeEventKind.requestResolved, 3, requestId: 's1'),
+        );
+        await pumpEventQueue();
+        expect(
+          (state.thread.secretRequest.value, state.thread.status.value),
+          (null, RunStatus.idle),
+        );
+
+        session.emit(
+          event(BridgeEventKind.requestOpened, 4, request: secretOf('s2')),
+        );
+        await pumpEventQueue();
+        expect(
+          (
+            state.thread.secretRequest.value?.id,
+            state.thread.requests.value.length,
+          ),
+          ('s2', 0),
+        );
+      },
+    );
+  });
+
   group('the composer permission', () {
     test('the first composer starts with the saved permission setting', () {
       final fresh = SessionState(
