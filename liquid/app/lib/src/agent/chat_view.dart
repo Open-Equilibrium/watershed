@@ -14,11 +14,15 @@ import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
+import '../rust/api/markdown.dart';
+import '../rust/api/section.dart';
+import '../theme/glass.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/section/section_links.dart';
+import '../workspace/section/section_paragraph.dart' show markedStyle;
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
 import 'app_embed.dart';
@@ -76,6 +80,8 @@ class _ChatViewState extends State<ChatView> {
   final _itemKeys = <int, GlobalKey>{};
 
   final _secrets = <BridgeRequest>[];
+
+  final _unfolded = <int>{};
 
   var _query = '';
   var _hits = const <ItemView>[];
@@ -191,15 +197,21 @@ class _ChatViewState extends State<ChatView> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final pill = ValueListenableBuilder(
+      valueListenable: _away,
+      builder: (context, away, _) => away
+          ? _ScrollToEnd(state: state, onPressed: _scrollToEnd)
+          : const SizedBox.shrink(),
+    );
     return InputLane(
       input: widget.input,
+      above: widget.input == null ? null : pill,
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.thread.items,
           state.thread.readingChat,
           state.thread.starting,
           state.thread.request,
-          state.thread.requests,
           state.thread.secretRequest,
           state.agents.mentions,
           state.agents.composing,
@@ -208,18 +220,13 @@ class _ChatViewState extends State<ChatView> {
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final pending = {
-            for (final request in state.thread.requests.value) request.id,
-          };
           final items = [
             for (final item in _shown(
               state.thread.items.value,
               widget.chatSettings?.value.toolCalls ??
                   ToolCallVisibility.showAll,
             ))
-              if (item.kind != BridgeItemKind.approvalRequest ||
-                  pending.contains(item.requestId))
-                item,
+              if (item.kind != BridgeItemKind.approvalRequest) item,
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
@@ -242,7 +249,12 @@ class _ChatViewState extends State<ChatView> {
             for (final turn in state.thread.turns.value)
               if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
           });
-          final rows = _rows(items, extras);
+          final (:rows, :folds) = _folded(
+            _rows(items, extras),
+            extras,
+            state.thread.turns.value,
+            _unfolded,
+          );
           final working = state.thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
@@ -285,8 +297,10 @@ class _ChatViewState extends State<ChatView> {
                     padding: EdgeInsets.only(
                       top: WsMetrics.space5,
                       bottom:
-                          WsMetrics.space5 +
-                          (widget.input == null ? 0 : inputClearance),
+                          (widget.input == null ? 0 : inputClearance) +
+                          WsMetrics.space1 +
+                          _ScrollToEnd.height +
+                          WsMetrics.space5,
                     ),
                     itemCount: rows.length + offset,
                     itemBuilder: (context, index) {
@@ -313,6 +327,7 @@ class _ChatViewState extends State<ChatView> {
                           before.first.kind == BridgeItemKind.userMessage &&
                           before.first.steer.value != null &&
                           item.steer.value != null;
+                      final fold = folds[item.id];
                       return Center(
                         key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
@@ -325,7 +340,19 @@ class _ChatViewState extends State<ChatView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (row.length > 1) ...[
+                                  if (fold != null)
+                                    TurnFold(
+                                      label: fold.label,
+                                      open: fold.open,
+                                      onToggle: () => setState(
+                                        () => fold.open
+                                            ? _unfolded.remove(item.turn)
+                                            : _unfolded.add(item.turn),
+                                      ),
+                                    ),
+                                  if (fold != null && !fold.open)
+                                    const SizedBox.shrink()
+                                  else if (row.length > 1) ...[
                                     WorkGroup(items: row),
                                     if (extras.lastOfTurn.contains(row.last.id))
                                       AgentTurnLines(
@@ -399,25 +426,13 @@ class _ChatViewState extends State<ChatView> {
                     },
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: widget.input == null
-                      ? WsMetrics.space4
-                      : inputClearance,
-                  child: ValueListenableBuilder(
-                    valueListenable: _away,
-                    builder: (context, away, _) => away
-                        ? Center(
-                            child: SecondaryButton(
-                              label: 'Scroll to end',
-                              icon: LucideIcons.chevronDown,
-                              onPressed: _scrollToEnd,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
+                if (widget.input == null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: WsMetrics.space1,
+                    child: Center(child: pill),
                   ),
-                ),
                 Positioned(
                   top: WsMetrics.space5,
                   bottom: widget.input == null
@@ -461,6 +476,76 @@ class _ChatViewState extends State<ChatView> {
 }
 
 final _never = ValueNotifier(false);
+
+class _ScrollToEnd extends StatelessWidget {
+  const _ScrollToEnd({required this.state, required this.onPressed});
+
+  static const height = 28.0;
+
+  final SessionState state;
+  final VoidCallback onPressed;
+
+  String? _waiting() {
+    final thread = state.thread;
+    final request = thread.request.value ?? thread.secretRequest.value;
+    final queued = thread.queued.value.length;
+    final parts = [
+      if (request != null)
+        request.approval != null ? 'Waiting for approval' : 'Waiting for input',
+      if (queued > 0) '$queued queued',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final style = TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        state.thread.request,
+        state.thread.secretRequest,
+        state.thread.queued,
+      ]),
+      builder: (context, _) {
+        final waiting = _waiting();
+        return Glass(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const Key('scroll to end'),
+              onTap: onPressed,
+              child: Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space4,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    Icon(
+                      LucideIcons.chevronDown,
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
+                    Text('Scroll to end', style: style),
+                    if (waiting != null)
+                      Text(
+                        '· $waiting',
+                        style: style.copyWith(color: ws.textMuted),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 const _minimapGutter = 48.0;
 const _minimapMarkHeight = 2 + WsMetrics.space3;
 
@@ -584,6 +669,141 @@ List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   return rows;
 }
 
+typedef _Fold = ({String label, bool open});
+
+({List<List<ItemView>> rows, Map<int, _Fold> folds}) _folded(
+  List<List<ItemView>> rows,
+  AgentExtras extras,
+  List<BridgeTurn> turns,
+  Set<int> unfolded,
+) {
+  final finished = {
+    for (final turn in turns)
+      if (turn.status == BridgeTurnStatus.completed ||
+          turn.status == BridgeTurnStatus.aborted)
+        turn.number.toInt(): turn,
+  };
+  final lastReply = <int, int>{
+    for (final row in rows)
+      for (final item in row)
+        if (item.kind == BridgeItemKind.assistantMessage &&
+            item.turnEnd == null)
+          item.turn: item.id,
+  };
+  bool work(ItemView item) =>
+      _isToolCall(item) || item.kind == BridgeItemKind.reasoning;
+  bool hidden(List<ItemView> row) {
+    final item = row.first;
+    final last = row.last;
+    return finished.containsKey(item.turn) &&
+        item.marker == null &&
+        item.turnEnd == null &&
+        item.routine == null &&
+        !extras.divider.contains(item.id) &&
+        !extras.lastOfTurn.contains(last.id) &&
+        (extras.mentionsAfter[last.id]?.isEmpty ?? true) &&
+        (work(item) ||
+            (item.kind == BridgeItemKind.assistantMessage &&
+                lastReply[item.turn] != item.id));
+  }
+
+  final working = {
+    for (final row in rows)
+      if (hidden(row) && row.any(work)) row.first.turn,
+  };
+  final folds = <int, _Fold>{};
+  final kept = <List<ItemView>>[];
+  final started = <int>{};
+  for (final row in rows) {
+    final turn = row.first.turn;
+    if (!working.contains(turn) || !hidden(row)) {
+      kept.add(row);
+    } else if (started.add(turn)) {
+      folds[row.first.id] = (
+        label: _foldLabel(finished[turn]!),
+        open: unfolded.contains(turn),
+      );
+      kept.add(row);
+    } else if (unfolded.contains(turn)) {
+      kept.add(row);
+    }
+  }
+  return (rows: kept, folds: folds);
+}
+
+String _foldLabel(BridgeTurn turn) {
+  final started = turn.startedMs;
+  final ended = turn.endedMs;
+  final elapsed = started == null || ended == null
+      ? null
+      : formatElapsed((ended - started).toInt());
+  return switch ((turn.status == BridgeTurnStatus.aborted, elapsed)) {
+    (true, null) => 'You stopped this response',
+    (true, final time?) => 'You stopped after $time',
+    (false, null) => 'Worked',
+    (false, final time?) => 'Worked for $time',
+  };
+}
+
+class TurnFold extends StatelessWidget {
+  const TurnFold({
+    super.key,
+    required this.label,
+    required this.open,
+    required this.onToggle,
+  });
+
+  final String label;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      margin: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const EdgeInsets.only(
+        top: WsMetrics.space1,
+        bottom: WsMetrics.space2,
+      ),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ws.border)),
+      ),
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        expanded: open,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space1,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: ws.textMuted,
+                    fontSize: WsMetrics.fsCompact,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Icon(
+                  open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                  size: 14,
+                  color: ws.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
     switch (visibility) {
       ToolCallVisibility.showAll => items,
@@ -614,7 +834,6 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
       BridgeItemKind.reasoning ||
-      BridgeItemKind.approvalRequest ||
       BridgeItemKind.error ||
       BridgeItemKind.systemNotice ||
       BridgeItemKind.taskList ||
@@ -632,7 +851,28 @@ class WorkGroup extends StatefulWidget {
 }
 
 class _WorkGroupState extends State<WorkGroup> {
+  static const _areaHeight = 288.0;
+
   var _open = false;
+
+  final _area = ScrollController();
+
+  @override
+  void didUpdateWidget(WorkGroup old) {
+    super.didUpdateWidget(old);
+    if (widget.items.length <= old.items.length || !_area.hasClients) return;
+    final position = _area.position;
+    if (position.maxScrollExtent - position.pixels > 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_area.hasClients) _area.jumpTo(_area.position.maxScrollExtent);
+    });
+  }
+
+  @override
+  void dispose() {
+    _area.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -656,8 +896,8 @@ class _WorkGroupState extends State<WorkGroup> {
             .where((item) => item.outcome.value == null)
             .length;
         final latest = thoughts
-            .map((thought) => _firstLine(thought.text.value))
-            .where((line) => line.isNotEmpty)
+            .map((thought) => thought.text.value)
+            .where((text) => text.trim().isNotEmpty)
             .lastOrNull;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -666,23 +906,19 @@ class _WorkGroupState extends State<WorkGroup> {
               key: const Key('tool group'),
               borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => setState(() => _open = !_open),
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space4,
-                ),
-                decoration: BoxDecoration(
-                  color: ws.subtle,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+              child: SizedBox(
+                height: _rowHeight,
                 child: Row(
                   children: [
-                    Icon(
-                      _open
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronRight,
-                      size: 14,
-                      color: ws.textMuted,
+                    SizedBox(
+                      width: WsMetrics.iconMd,
+                      child: Icon(
+                        _open
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 12,
+                        color: ws.textFaint,
+                      ),
                     ),
                     const SizedBox(width: WsMetrics.space3),
                     Text('${tools.length} tool calls', style: style),
@@ -696,13 +932,33 @@ class _WorkGroupState extends State<WorkGroup> {
             ),
             if (!_open && latest != null) ReasoningRow(text: latest),
             if (_open)
-              for (final item in widget.items)
-                Padding(
-                  padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: item.kind == BridgeItemKind.reasoning
-                      ? ReasoningRow(item: item)
-                      : ToolRow(item: item),
+              Semantics(
+                label: 'Tool calls',
+                container: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.min(
+                      _areaHeight,
+                      MediaQuery.sizeOf(context).height / 2,
+                    ),
+                  ),
+                  child: ListView.builder(
+                    controller: _area,
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: widget.items.length,
+                    itemBuilder: (context, index) {
+                      final item = widget.items[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(top: WsMetrics.space2),
+                        child: item.kind == BridgeItemKind.reasoning
+                            ? ReasoningRow(item: item)
+                            : ToolRow(item: item),
+                      );
+                    },
+                  ),
                 ),
+              ),
           ],
         );
       },
@@ -753,122 +1009,6 @@ class TurnChanges extends StatelessWidget {
     );
   }
 }
-
-class ApprovalRow extends StatelessWidget {
-  const ApprovalRow({
-    super.key,
-    required this.state,
-    required this.request,
-    required this.approval,
-  });
-
-  final SessionState state;
-  final BridgeRequest request;
-  final BridgeApproval approval;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final options = approval.options.isEmpty
-        ? _defaultOptions
-        : approval.options;
-    final primary = [
-      for (final option in options)
-        if (option.decision == 'decline' || option.decision == 'accept') option,
-    ];
-    final more = [
-      for (final option in options)
-        if (option.decision != 'decline' && option.decision != 'accept') option,
-    ];
-    void answer(BridgeApprovalOption option) =>
-        unawaited(state.thread.respond(request, option.decision));
-    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
-    return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: WsMetrics.space2,
-        children: [
-          Text(
-            _approvalTitle(approval.kind),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 160),
-            child: SingleChildScrollView(
-              child: SelectableText(approval.prompt, style: monoStyle(context)),
-            ),
-          ),
-          if (approval.reason case final reason?) Text(reason, style: small),
-          Row(
-            spacing: WsMetrics.space3,
-            children: [
-              Icon(LucideIcons.shield, size: 12, color: ws.warning),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
-              ),
-              const Spacer(),
-              for (final option in primary) _answerButton(option, answer),
-              if (more.isNotEmpty)
-                MenuButton<BridgeApprovalOption>(
-                  tooltip: 'More approval options',
-                  onSelected: answer,
-                  entries: (choose) => [
-                    for (final option in more)
-                      MenuRow(label: option.label, onTap: () => choose(option)),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    child: Text('More', style: small),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _answerButton(
-    BridgeApprovalOption option,
-    void Function(BridgeApprovalOption) answer,
-  ) {
-    final button = option.decision == 'accept'
-        ? PrimaryButton(label: option.label, onPressed: () => answer(option))
-        : SecondaryButton(label: option.label, onPressed: () => answer(option));
-    final warning = option.warning;
-    return warning == null ? button : Tooltip(message: warning, child: button);
-  }
-}
-
-const _defaultOptions = [
-  BridgeApprovalOption(decision: 'cancel', label: 'Cancel'),
-  BridgeApprovalOption(decision: 'decline', label: 'Decline'),
-  BridgeApprovalOption(
-    decision: 'acceptForSession',
-    label: 'Always allow this thread',
-  ),
-  BridgeApprovalOption(decision: 'accept', label: 'Approve'),
-];
-
-String _approvalTitle(String kind) => switch (kind) {
-  'command' => 'Command approval',
-  'file_change' || 'file-change' => 'File change approval',
-  'file_read' || 'file-read' => 'File read approval',
-  'permission' => 'App permission approval',
-  'mcp-elicitation' => 'App access approval',
-  _ => 'Approval',
-};
 
 class ItemTile extends StatelessWidget {
   const ItemTile({
@@ -1101,22 +1241,6 @@ class ItemTile extends StatelessWidget {
             ),
           },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
-          BridgeItemKind.approvalRequest => ValueListenableBuilder(
-            valueListenable: state.thread.requests,
-            builder: (context, requests, _) {
-              final request = requests
-                  .where((request) => request.id == item.requestId)
-                  .firstOrNull;
-              final approval = request?.approval;
-              return approval != null
-                  ? ApprovalRow(
-                      state: state,
-                      request: request!,
-                      approval: approval,
-                    )
-                  : const SizedBox.shrink();
-            },
-          ),
           BridgeItemKind.systemNotice => WarningNotice(
             text,
             info: !item.warning,
@@ -1131,9 +1255,34 @@ class ItemTile extends StatelessWidget {
   }
 }
 
-String _firstLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+const _rowHeight = 28.0;
 
-class ReasoningRow extends StatelessWidget {
+List<InlineSpan> _inlineMarkdown(String text, TextStyle base, WsPalette ws) {
+  final spans = <InlineSpan>[];
+  for (final block in ChatMarkdown.read(text)) {
+    final runs = block.kind == BridgePastedKind.paragraph
+        ? [
+            for (final run in block.paragraph.runs)
+              (run.text, {for (final mark in run.marks) mark.kind: mark}),
+          ]
+        : [(block.text, const <BridgeMarkKind, BridgeMark>{})];
+    var first = true;
+    for (final (text, marks) in runs) {
+      final flat = text.replaceAll(RegExp(r'\s+'), ' ');
+      if (flat.trim().isEmpty) continue;
+      spans.add(
+        TextSpan(
+          text: first && spans.isNotEmpty ? ' ${flat.trimLeft()}' : flat,
+          style: markedStyle(base, marks, ws),
+        ),
+      );
+      first = false;
+    }
+  }
+  return spans;
+}
+
+class ReasoningRow extends StatefulWidget {
   const ReasoningRow({super.key, this.item, this.text});
 
   final ItemView? item;
@@ -1141,32 +1290,57 @@ class ReasoningRow extends StatelessWidget {
   final String? text;
 
   @override
+  State<ReasoningRow> createState() => _ReasoningRowState();
+}
+
+class _ReasoningRowState extends State<ReasoningRow> {
+  var _open = false;
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final thought = item;
-    Widget row(String line) => Row(
-      children: [
-        Icon(LucideIcons.brain, size: 14, color: ws.textMuted),
-        const SizedBox(width: WsMetrics.space3),
-        Expanded(
-          child: Text(
-            line,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
-          ),
-        ),
-      ],
+    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    Widget row(Widget label) => SizedBox(
+      height: _rowHeight,
+      child: Row(
+        children: [
+          Icon(LucideIcons.brain, size: WsMetrics.iconMd, color: ws.textMuted),
+          const SizedBox(width: WsMetrics.space3),
+          Expanded(child: label),
+        ],
+      ),
     );
-    if (thought == null) return row(text ?? '');
+    Widget summary(String text) => Text.rich(
+      TextSpan(children: _inlineMarkdown(text, muted, ws)),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final thought = widget.item;
+    if (thought == null) return row(summary(widget.text ?? ''));
     return ValueListenableBuilder(
       valueListenable: thought.text,
       builder: (context, value, _) {
-        final line = _firstLine(value);
-        return line.isEmpty ? const SizedBox.shrink() : row(line);
+        if (value.trim().isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              onTap: () => setState(() => _open = !_open),
+              child: row(
+                _open ? Text('Thought', style: muted) : summary(value),
+              ),
+            ),
+            if (_open)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: WsMetrics.iconMd + WsMetrics.space3,
+                  bottom: WsMetrics.space2,
+                ),
+                child: MarkdownView(text: value, chat: true),
+              ),
+          ],
+        );
       },
     );
   }
@@ -1356,14 +1530,23 @@ class _ErrorRow extends StatelessWidget {
   }
 }
 
-class ToolRow extends StatelessWidget {
+class ToolRow extends StatefulWidget {
   const ToolRow({super.key, required this.item});
 
   final ItemView item;
 
   @override
+  State<ToolRow> createState() => _ToolRowState();
+}
+
+class _ToolRowState extends State<ToolRow> {
+  var _open = false;
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final item = widget.item;
+    final target = item.target ?? '';
     return ValueListenableBuilder(
       valueListenable: item.outcome,
       builder: (context, outcome, _) {
@@ -1383,53 +1566,93 @@ class ToolRow extends StatelessWidget {
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
-        return Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
-          child: Row(
-            children: [
-              Icon(mark, size: 14, color: markColor),
-              const SizedBox(width: WsMetrics.space3),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
+        final muted = TextStyle(
+          color: ws.textMuted,
+          fontSize: WsMetrics.fsSmall,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                onTap: () => setState(() => _open = !_open),
+                child: SizedBox(
+                  height: _rowHeight,
+                  child: Row(
                     children: [
-                      TextSpan(
-                        text: outcome?.stopped == true
-                            ? 'Stopped'
-                            : item.tool ?? '',
-                        style: TextStyle(
-                          color: ws.textMuted,
-                          fontSize: WsMetrics.fsCompact,
+                      SizedBox(
+                        width: WsMetrics.iconMd,
+                        child: Icon(mark, size: 14, color: markColor),
+                      ),
+                      const SizedBox(width: WsMetrics.space3),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: outcome?.stopped == true
+                                    ? 'Stopped'
+                                    : item.tool ?? '',
+                                style: TextStyle(
+                                  color: ws.textMuted,
+                                  fontSize: WsMetrics.fsCompact,
+                                ),
+                              ),
+                              const WidgetSpan(
+                                child: SizedBox(width: WsMetrics.space3),
+                              ),
+                              TextSpan(text: target, style: monoStyle(context)),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const WidgetSpan(
-                        child: SizedBox(width: WsMetrics.space3),
-                      ),
-                      TextSpan(
-                        text: item.target ?? '',
-                        style: monoStyle(context),
-                      ),
+                      if (duration != null)
+                        Text(formatDuration(duration), style: muted),
                     ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (duration != null)
-                Text(
-                  formatDuration(duration),
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
+            ),
+            if (_open)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: WsMetrics.iconMd + WsMetrics.space3,
+                  top: WsMetrics.space1,
+                  bottom: WsMetrics.space3,
+                ),
+                child: ValueListenableBuilder(
+                  valueListenable: item.text,
+                  builder: (context, output, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: WsMetrics.space2,
+                    children: [
+                      if (target.isNotEmpty)
+                        Text(
+                          item.kind == BridgeItemKind.commandExecution
+                              ? '\$ $target'
+                              : target,
+                          style: monoStyle(context),
+                        ),
+                      if (output.trim().isNotEmpty)
+                        Text(
+                          output.trimRight(),
+                          style: monoStyle(context, color: ws.textMuted),
+                        )
+                      else if (outcome != null)
+                        Text(
+                          'No output.',
+                          style: muted.copyWith(fontStyle: FontStyle.italic),
+                        ),
+                    ],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         );
       },
     );

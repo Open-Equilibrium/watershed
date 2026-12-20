@@ -316,6 +316,18 @@ extension ThreadActions on ThreadSession {
         }
         if (_left) return false;
         if (mention) return await _state.agents.mention(text);
+        final mode = permissions.value;
+        final applied = await session.permissions();
+        if (applied != null &&
+            applied != mode &&
+            !await _state._act(
+              () => session.setPermissions(mode),
+              'change the permissions',
+            )) {
+          return false;
+        }
+        _state._pendingPermissions.remove(key);
+        if (_left) return false;
         final uploaded = await _state._withShots(
           attachments,
           previewAnnotations,
@@ -646,14 +658,8 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> setPermissions(BridgePermissions next) async {
-    if (_session case final session?) {
-      await _state._act(() async {
-        await session.setPermissions(next);
-        if (!_left) permissions.value = next;
-      }, 'change the permissions');
-    } else {
-      permissions.value = next;
-    }
+    permissions.value = next;
+    if (!draft) _state._pendingPermissions[key] = next;
   }
 
   Future<void> toggleOpenPin() => _changeOpen(

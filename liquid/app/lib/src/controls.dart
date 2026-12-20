@@ -930,12 +930,14 @@ class InputCard extends StatelessWidget {
     super.key,
     this.ring,
     this.rim = GlassRim.neutral,
+    this.composer = false,
     required this.padding,
     required this.child,
   });
 
   final Color? ring;
   final GlassRim rim;
+  final bool composer;
   final EdgeInsetsGeometry padding;
   final Widget child;
 
@@ -949,6 +951,7 @@ class InputCard extends StatelessWidget {
     ),
     child: Glass(
       rim: rim,
+      composer: composer,
       child: Padding(
         padding: padding,
         child: Material(type: MaterialType.transparency, child: child),

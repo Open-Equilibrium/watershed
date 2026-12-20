@@ -76,17 +76,23 @@ impl Host {
     }
 
     pub async fn usage_limits(&self, fresh: bool) -> Result<Vec<ProviderLimits>, String> {
-        if fresh {
-            self.client
-                .call(
-                    "server.refreshProviders",
-                    json!({"limitsOnly": true, "fresh": true}),
-                )
-                .await?;
-        }
-        let config = self.client.call("server.getConfig", json!({})).await?;
-        Ok(host_limits(&config, now_ms()))
+        read_limits(&self.client, fresh, now_ms()).await
     }
+}
+
+pub(crate) async fn read_limits(
+    client: &Client,
+    fresh: bool,
+    now_ms: u64,
+) -> Result<Vec<ProviderLimits>, String> {
+    client
+        .call(
+            "server.refreshProviders",
+            json!({"limitsOnly": true, "fresh": fresh}),
+        )
+        .await?;
+    let config = client.call("server.getConfig", json!({})).await?;
+    Ok(host_limits(&config, now_ms))
 }
 
 pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {

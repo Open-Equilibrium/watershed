@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/action_area.dart';
+import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
@@ -29,9 +30,13 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/glass.dart';
@@ -518,8 +523,8 @@ void main() {
     expect(find.byIcon(LucideIcons.loader), findsNothing);
   });
 
-  testWidgets('an approval sits where the agent asked, between the replies '
-      'before and after it', (tester) async {
+  testWidgets('an approval waits above the composer, not among the replies, '
+      'and the reply order stays', (tester) async {
     await show(
       tester,
       transcript: [
@@ -540,37 +545,44 @@ void main() {
           'After',
         ),
       ],
+      turns: [running(1)],
       requests: [approvalOf('a1')],
     );
-    final before = tester.getBottomLeft(find.text('Before')).dy;
-    final approval = tester.getTopLeft(find.text('Command approval')).dy;
-    final after = tester.getTopLeft(find.text('After')).dy;
-    expect(approval, greaterThan(before));
-    expect(approval, lessThan(after));
+    expectOne(find.byType(ApprovalRow));
+    expect(
+      tester.getBottomLeft(find.byType(ApprovalRow)).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byKey(const Key('composer'))).dy,
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('After')).dy,
+      lessThan(tester.getTopLeft(find.byType(ApprovalRow)).dy),
+    );
   });
 
-  testWidgets('every pending approval shows inline in its own turn, not only '
-      'the first', (tester) async {
+  testWidgets('one pending approval shows above the composer, the oldest '
+      'first, and the next appears once it is answered', (tester) async {
     await show(
       tester,
-      transcript: [
-        chatItem(
-          item(21, BridgeItemKind.approvalRequest, requestId: 'a1'),
-          1,
-          'First',
-        ),
-        chatItem(
-          item(22, BridgeItemKind.approvalRequest, requestId: 'a2'),
-          1,
-          'Second',
-        ),
-      ],
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
       requests: [
         approvalOf('a1', prompt: 'rm one'),
         approvalOf('a2', prompt: 'rm two'),
       ],
     );
-    expect(find.byType(ApprovalRow), findsNWidgets(2));
+    expectOne(find.byType(ApprovalRow));
+    expectOne(find.text('rm one'));
+    expectNone(find.text('rm two'));
+    await tap(tester, find.text('Approve'));
+    expect(actions(), ['respond a1 accept']);
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.requestResolved, seq, requestId: 'a1'),
+    );
+    expectNone(find.text('rm one'));
+    expectOne(find.text('rm two'));
   });
 
   testWidgets('a steer reads Steer · waiting to be read until the agent reads '
@@ -973,7 +985,12 @@ void main() {
         ],
         requests: [request],
       );
-      expectOne(find.text(label));
+      expectOne(
+        find.descendant(
+          of: find.byType(WorkingRow),
+          matching: find.text(label),
+        ),
+      );
       expectNone(find.textContaining('Working for'));
     }
   });
@@ -1006,6 +1023,152 @@ void main() {
     expectOne(find.byKey(const Key('tool group')));
     expectOne(find.byIcon(LucideIcons.brain));
     expectOne(find.text('Plan the change'));
+  });
+
+  BridgeTranscriptItem command(int id, int turn, String line, String out) =>
+      chatItem(
+        item(
+          id,
+          BridgeItemKind.commandExecution,
+          tool: 'bash',
+          target: line,
+          ended: true,
+        ),
+        turn,
+        out,
+      );
+
+  testWidgets('a finished turn folds its work into "Worked for" its time, and '
+      'the fold opens to the work; a stopped turn says so', (tester) async {
+    const started = 1000000;
+    for (final (status, label) in [
+      (BridgeTurnStatus.completed, 'Worked for 12s'),
+      (BridgeTurnStatus.aborted, 'You stopped after 12s'),
+    ]) {
+      await show(
+        tester,
+        transcript: [
+          userMessage(1, 'Fix it'),
+          command(43, 1, 'npm test', ''),
+          command(44, 1, 'npm run lint', ''),
+          reply(1, 'Done'),
+        ],
+        turns: [
+          turnOf(
+            1,
+            status: status,
+            startedMs: started,
+            endedMs: started + 12000,
+          ),
+        ],
+      );
+      expectOne(find.text('Done'));
+      expectNone(find.byKey(const Key('tool group')));
+      await tap(tester, find.text(label));
+      expectOne(find.byKey(const Key('tool group')));
+    }
+  });
+
+  testWidgets('a tool row opens to its command and its output', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        command(43, 1, 'npm test', 'All 12 passed'),
+        command(44, 1, 'npm run lint', ''),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('tool group')));
+    expectNone(find.text('All 12 passed'));
+    await tap(
+      tester,
+      find.textContaining('npm test', findRichText: true).first,
+    );
+    expectOne(find.text('All 12 passed'));
+    expectOne(find.text('\$ npm test'));
+  });
+
+  testWidgets('an opened tool group scrolls within T3\'s 18 rem area', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        for (var n = 0; n < 30; n++) command(50 + n, 1, 'step $n', ''),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('tool group')));
+    final area = find.bySemanticsLabel('Tool calls');
+    expectOne(area);
+    expect(tester.getSize(area).height, lessThanOrEqualTo(288));
+  });
+
+  testWidgets('reasoning reads as Markdown: a bold summary shows without '
+      'asterisks, and opening it shows the whole thought', (tester) async {
+    ChatMarkdown.read = (text) => [
+      for (final paragraph in text.split('\n\n'))
+        BridgePasted(
+          kind: BridgePastedKind.paragraph,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: BridgeTextStyle.paragraph,
+            indent: 0,
+            runs: [
+              for (final (index, part) in paragraph.split('**').indexed)
+                if (part.isNotEmpty)
+                  BridgeRun(
+                    text: part,
+                    marks: [
+                      if (index.isOdd)
+                        const BridgeMark(kind: BridgeMarkKind.bold),
+                    ],
+                  ),
+            ],
+          ),
+          language: '',
+          text: '',
+        ),
+    ];
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Chart it'),
+        chatItem(
+          item(41, BridgeItemKind.reasoning, ended: true),
+          1,
+          '**Designing native chart UI**\n\nCompare the bars first.',
+        ),
+        chatItem(
+          item(
+            42,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    final chat = find.byType(ChatView);
+    expectNone(find.descendant(of: chat, matching: find.textContaining('**')));
+    final summary = find.descendant(
+      of: chat,
+      matching: find.text('Designing native chart UI Compare the bars first.'),
+    );
+    expectOne(summary);
+
+    await tap(tester, find.byKey(const Key('tool group')));
+    await tap(tester, find.byIcon(LucideIcons.brain));
+    expectOne(
+      find.descendant(
+        of: find.descendant(of: chat, matching: find.byType(MarkdownView)),
+        matching: find.text('Compare the bars first.', findRichText: true),
+      ),
+    );
+    expectNone(find.descendant(of: chat, matching: find.textContaining('**')));
   });
 
   testWidgets('the final reply of a finished turn offers Copy, Fork and Reply '
@@ -1145,8 +1308,8 @@ void main() {
     expectNone(find.byType(Menu));
   });
 
-  testWidgets('an approval whose request id arrives after the request opens '
-      'shows its controls', (tester) async {
+  testWidgets('an approval shows once its request opens, even before its '
+      'transcript item names the request', (tester) async {
     await show(
       tester,
       transcript: [userMessage(1, 'Run the build')],
@@ -1166,7 +1329,7 @@ void main() {
       (seq) =>
           event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
     );
-    expectNone(find.text('Command approval'));
+    expectOne(find.text('Command approval'));
     await emit(
       tester,
       (seq) => event(
@@ -1177,6 +1340,42 @@ void main() {
       ),
     );
     expectOne(find.text('Command approval'));
+  });
+
+  testWidgets('a new approval leaves Settings open', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    await chord(tester, LogicalKeyboardKey.comma);
+    expectOne(find.byType(SettingsDialog));
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectOne(find.byType(SettingsDialog));
+  });
+
+  testWidgets('a new approval leaves a page pushed over the chat open', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    Navigator.of(
+      tester.element(find.byType(AgentShell)),
+    ).push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed page')));
+    await tester.pumpAndSettle();
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectOne(find.text('Pushed page'));
   });
 
   testWidgets('an approval names its kind and warning, Approve answers it, '
@@ -1342,6 +1541,103 @@ void main() {
     expectNone(find.text('Scroll to end'));
   });
 
+  testWidgets('Scroll to end, shown once scrolled up a little, covers none of '
+      'the newest rows, even above a tall composer', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        for (var n = 1; n <= 30; n++) userMessage(n, 'Message $n'),
+        for (var n = 0; n < 3; n++)
+          chatItem(
+            item(
+              90 + n,
+              BridgeItemKind.commandExecution,
+              tool: 'bash',
+              target: 'npm test $n',
+              ended: true,
+            ),
+            30,
+            '',
+          ),
+      ],
+    );
+    await typeInComposer(tester, List.filled(12, 'line').join('\n'));
+    final list = find
+        .descendant(
+          of: find.byType(ChatView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: tester.getCenter(list),
+        scrollDelta: const Offset(0, -12),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('scroll to end'));
+    expectOne(button);
+    final tools = find.byKey(const Key('tool group'));
+    expect(tester.getRect(button).overlaps(tester.getRect(tools)), isFalse);
+  });
+
+  Future<void> scrollUp(WidgetTester tester) async {
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ChatView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Scroll to end floats 4 points above the composer, whatever '
+      'its height', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+    );
+    await scrollUp(tester);
+    final button = find.byKey(const Key('scroll to end'));
+    final composer = find.byType(InputCard);
+    expect(
+      tester.getRect(composer).top - tester.getRect(button).bottom,
+      moreOrLessEquals(4),
+    );
+
+    await typeInComposer(tester, List.filled(12, 'line').join('\n'));
+    expect(
+      tester.getRect(composer).top - tester.getRect(button).bottom,
+      moreOrLessEquals(4),
+    );
+  });
+
+  testWidgets('Scroll to end adds what the thread waits on as T3\'s '
+      'secondary text', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+      turns: [
+        turnOf(
+          40,
+          status: BridgeTurnStatus.running,
+          startedMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      ],
+      requests: [approvalOf('a1')],
+    );
+    await scrollUp(tester);
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('scroll to end')),
+        matching: find.text('· Waiting for approval'),
+      ),
+    );
+  });
+
   testWidgets('the header reads Project › Thread, and a menu after the title '
       'renames it', (tester) async {
     await show(tester);
@@ -1366,6 +1662,22 @@ void main() {
     await tap(tester, find.byTooltip('Thread menu'));
     await tap(tester, find.text('Initialize Git'));
     expect(project.session.gitBackend.calls, contains('init'));
+  });
+
+  testWidgets('the permission menu of a running thread says a change '
+      'applies from the next message', (tester) async {
+    await show(tester);
+    state.thread.permissions.value = BridgePermissions.autoAcceptEdits;
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Auto-accept edits'));
+    expectNone(find.text('Applies from your next message'));
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    state.thread.status.value = RunStatus.running;
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Auto-accept edits'));
+    expectOne(find.text('Applies from your next message'));
   });
 
   testWidgets('Initialize Git does nothing while the thread runs', (

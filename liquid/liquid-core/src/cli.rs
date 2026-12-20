@@ -174,6 +174,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         thread: &str,
         profile: Option<&AgentProfileId>,
+        changed: &mut Vec<Changed>,
     ) -> Result<Actor, Failure> {
         let profile = profile
             .cloned()
@@ -186,22 +187,24 @@ impl<S: Store> Workspace<S> {
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
             Err(Error::NoGrant) => {
-                self.request_agent_grant(&actor)?;
+                if self.request_agent_grant(&actor)? {
+                    changed.push(Changed::Workspace);
+                }
                 Err(no_grant())
             }
             Err(error) => Err(error.into()),
         }
     }
 
-    fn request_agent_grant(&mut self, actor: &Actor) -> Result<(), Failure> {
+    fn request_agent_grant(&mut self, actor: &Actor) -> Result<bool, Failure> {
         let Actor::Agent {
             profile, thread, ..
         } = actor
         else {
-            return Ok(());
+            return Ok(false);
         };
         match self.agent_grant(thread)?.map(|grant| grant.state) {
-            Some(GrantState::Requested) => return Ok(()),
+            Some(GrantState::Requested) => return Ok(false),
             Some(GrantState::Denied) => {
                 return Err(Failure::new("denied", "The person denied this thread."));
             }
@@ -220,7 +223,7 @@ impl<S: Store> Workspace<S> {
             mutation,
             prelude: Written::default(),
         })?;
-        Ok(())
+        Ok(true)
     }
 
     pub fn cli(

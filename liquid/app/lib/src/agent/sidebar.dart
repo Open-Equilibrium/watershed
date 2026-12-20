@@ -584,7 +584,7 @@ class _ThreadListState extends State<_ThreadList> {
         for (final listed in shelf(ThreadSection.snoozed, list.snoozed))
           _dragSource(listed, card(listed)),
       ],
-      if (list.working.isEmpty && list.snoozed.isEmpty) const Spacer(),
+      const Spacer(),
       DragTarget<HostThread>(
         onWillAcceptWithDetails: (details) =>
             !details.data.thread.placement.settled,

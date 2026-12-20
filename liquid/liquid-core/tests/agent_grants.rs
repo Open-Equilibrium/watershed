@@ -16,7 +16,11 @@ fn call(
     command: &str,
     args: Value,
 ) -> Result<Value, Failure> {
-    let actor = workspace.agent_actor(thread, Some(&AgentProfileId::new("scribe")))?;
+    let actor = workspace.agent_actor(
+        thread,
+        Some(&AgentProfileId::new("scribe")),
+        &mut Vec::new(),
+    )?;
     workspace.cli(actor, command, args).map(|(value, _)| value)
 }
 
@@ -76,7 +80,9 @@ fn titles(value: &Value) -> Vec<String> {
 #[test]
 fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents_with_its_own_role() {
     let (mut workspace, _, _) = private_page("Budget");
-    let failure = workspace.agent_actor("ghost", None).unwrap_err();
+    let failure = workspace
+        .agent_actor("ghost", None, &mut Vec::new())
+        .unwrap_err();
     assert_eq!(failure.code, "no_grant");
     let grants = workspace.agent_grants().unwrap();
     assert_eq!(grants[0].profile, AgentProfileId::new(OTHER_AGENTS));
@@ -229,6 +235,60 @@ fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
 }
 
 #[test]
+fn a_thread_allowed_for_one_profile_is_refused_for_another_and_keeps_its_grant() {
+    let (mut workspace, area, _) = private_page("Budget");
+    let expenses = table(&mut workspace, &area, "Expenses");
+    let expires = 4_102_444_800_000;
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanEdit.id(),
+        Some(area.clone()),
+        Some(expires),
+    );
+    let refused = workspace
+        .agent_actor("t1", None, &mut Vec::new())
+        .unwrap_err();
+    assert_eq!(refused.code, "not_allowed");
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].profile, AgentProfileId::new("scribe"));
+    assert_eq!(grants[0].state, GrantState::Allowed);
+    assert_eq!(grants[0].role, Some(Template::CanEdit.id()));
+    assert_eq!(grants[0].area, Some(area));
+    assert_eq!(grants[0].expires, Some(expires));
+    call(
+        &mut workspace,
+        "t1",
+        "row add",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(rows(&mut workspace, &expenses), 1);
+}
+
+#[test]
+fn an_expired_grant_gives_its_own_profile_no_access() {
+    let (mut workspace, area, _) = private_page("Budget");
+    table(&mut workspace, &area, "Expenses");
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanEdit.id(),
+        Some(area),
+        Some(1),
+    );
+    let refused = call(
+        &mut workspace,
+        "t1",
+        "row add",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_grant");
+}
+
+#[test]
 fn a_cap_of_denials_refuses_a_new_request_and_keeps_every_denial() {
     let (mut workspace, _, _) = private_page("Budget");
     let scribe = AgentProfileId::new("scribe");
@@ -261,7 +321,7 @@ fn liq_has_no_command_that_undoes_restores_purges_or_applies_a_version() {
     let (mut workspace, _, _) = private_page("Budget");
     allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
     let actor = workspace
-        .agent_actor("t1", Some(&AgentProfileId::new("scribe")))
+        .agent_actor("t1", Some(&AgentProfileId::new("scribe")), &mut Vec::new())
         .unwrap();
     for command in [
         "undo",

@@ -649,7 +649,12 @@ impl<S: Store> Workspace<S> {
                 role,
                 area,
                 expires,
-            } => self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires),
+            } => {
+                let written =
+                    self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires)?;
+                self.end_thread_checks(thread);
+                Ok(written)
+            }
             Mutation::DenyAgentGrant { thread } => {
                 let written = self.write_agent_grant_state(thread, GrantState::Denied)?;
                 self.end_unlive_checks();

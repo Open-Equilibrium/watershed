@@ -326,7 +326,11 @@ class _TitleIconButtonState extends State<TitleIconButton> {
                   minimumSize: const Size(0, 28),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                icon: Icon(LucideIcons.sparkles, size: 14, color: ws.textFaint),
+                icon: Icon(
+                  LucideIcons.faceSlightlySmilingPlus,
+                  size: 14,
+                  color: ws.textFaint,
+                ),
                 label: Text(
                   'Add icon',
                   style: TextStyle(

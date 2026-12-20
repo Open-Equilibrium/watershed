@@ -618,6 +618,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Settled stays at the bottom of the sidebar while a thread works or '
+    'snoozes',
+    (tester) async {
+      await showThreads(tester, [
+        threadOf(
+          'one',
+          title: 'Fix login',
+          placement: placementOf(settled: true),
+        ),
+        threadOf(
+          'two',
+          title: 'Add tests',
+          state: BridgeThreadState.working,
+          placement: placementOf(working: true),
+        ),
+        threadOf(
+          'three',
+          title: 'Ship it',
+          placement: placementOf(snoozedUntilMs: 4102444800000),
+        ),
+      ]);
+      final sidebar = tester.getRect(find.byType(Sidebar));
+      final settled = tester.getRect(find.byKey(const Key('shelf-settled')));
+      expect(settled.top, greaterThan(sidebar.top + sidebar.height * 0.6));
+    },
+  );
+
   testWidgets('a pinned thread dragged above another takes the place between '
       'them, and an active one dropped on Settled settles', (tester) async {
     final host = await showThreads(tester, [

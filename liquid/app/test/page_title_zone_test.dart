@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'agent_review_test.dart' show announce, liquidAi;
 import 'history_test.dart' show entry;
@@ -16,13 +18,13 @@ void main() {
       tester.getTopLeft(find.byKey(const Key('page-header'))).dy;
 
   testWidgets('under its title a Page says when and by whom it was last '
-      'edited, and its first Block starts 120 px below the header top', (
+      'edited, and its first Block starts 148 px below the header top', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Groceries')]);
     final first = find.byKey(ValueKey(kit.fake.views[kit.page]![0].id));
     expect(find.textContaining('Edited'), findsNothing);
-    expect(fromHeader(tester, first), 100);
+    expect(fromHeader(tester, first), 128);
 
     final today = DateTime.now();
     final at = DateTime(today.year, today.month, today.day, 9, 5);
@@ -49,8 +51,8 @@ void main() {
       findsOneWidget,
     );
     expect(tester.getSize(find.byKey(const Key('page-header'))).height, 44);
-    expect(fromHeader(tester, find.byKey(const Key('page-title'))), 50);
-    expect(fromHeader(tester, first), 120);
+    expect(fromHeader(tester, find.byKey(const Key('page-title'))), 78);
+    expect(fromHeader(tester, first), 148);
 
     kit.fake.entries.insert(0, entry('e2', 'Edited text', page: kit.page));
     await announce(tester, kit);
@@ -122,12 +124,33 @@ void main() {
     expect(kit.fake.historyAsked.length, before + 1);
   });
 
-  testWidgets('the Add icon button lays over the title row instead of adding '
-      'height above it', (tester) async {
+  testWidgets('Add icon sits above the title with a neutral glyph, shows on '
+      'hover, and the title does not move', (tester) async {
     await kit.show(tester, const [TextPart('Groceries')]);
+    await tester.tap(find.byKey(const Key('page-title')));
+    await typeIn(tester, 'Groceries');
+    await tester.pumpAndSettle();
     final title = tester.getRect(find.byKey(const Key('page-title')));
-    final add = tester.getRect(find.byKey(const Key('add page icon')));
-    expect(add.top, greaterThanOrEqualTo(title.top));
-    expect(add.bottom, lessThanOrEqualTo(title.bottom));
+    final add = find.byKey(const Key('add page icon'));
+    expect(tester.getRect(add).bottom, lessThanOrEqualTo(title.top));
+    expect(
+      tester
+          .widget<Icon>(find.descendant(of: add, matching: find.byType(Icon)))
+          .icon,
+      isNot(LucideIcons.sparkles),
+    );
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: add, matching: find.byType(AnimatedOpacity)).first,
+        )
+        .opacity;
+    expect(shown(), 0);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.byKey(const Key('page-title'))));
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+    expect(tester.getRect(find.byKey(const Key('page-title'))), title);
   });
 }

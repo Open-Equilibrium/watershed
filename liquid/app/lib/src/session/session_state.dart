@@ -148,6 +148,7 @@ class SessionState {
   final _gitProjectReads = <String?, int>{};
 
   final _drafts = <ThreadSession>[];
+  final _pendingPermissions = <ThreadKey, BridgePermissions>{};
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 

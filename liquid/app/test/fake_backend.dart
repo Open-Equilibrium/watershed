@@ -1092,6 +1092,7 @@ class FakeSession with CallHooks implements SessionBackend {
     await hook('setPermissions');
     calls.add('permissions ${permissions.name}');
     if (permissionsError case final error?) throw error;
+    mode = permissions;
   }
 
   @override

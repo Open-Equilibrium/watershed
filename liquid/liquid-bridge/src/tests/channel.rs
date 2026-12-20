@@ -1,6 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use liquid_channel::{MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response};
 use liquid_core::{
@@ -8,9 +9,9 @@ use liquid_core::{
 };
 use serde_json::json;
 
-use super::workspace::{Folder, Memory, query};
+use super::workspace::{Folder, Memory, query, resource};
 use crate::api::replica::{LiquidWorkspace, state_of};
-use crate::api::workspace::BridgeQueryKind;
+use crate::api::workspace::{BridgeQueryKind, BridgeResourceKind};
 use crate::channel::{answer, link_liq};
 use crate::threads;
 
@@ -34,6 +35,26 @@ fn ask(path: &Path, line: &[u8]) -> Response {
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer).unwrap();
     serde_json::from_str(&answer).unwrap()
+}
+
+fn allow_scribe(workspace: &LiquidWorkspace, path: &Path, thread: &str) {
+    let mut inner = state_of(&workspace.inner).unwrap();
+    let owner = inner.workspace.owner().clone();
+    inner
+        .workspace
+        .apply(Request {
+            actor: Actor::Person(owner),
+            origin: Origin::Ui,
+            mutation: Mutation::AllowAgentGrant {
+                thread: thread.into(),
+                profile: AgentProfileId::new("scribe"),
+                role: Template::CanEdit.id(),
+                area: None,
+                expires: None,
+            },
+        })
+        .unwrap();
+    threads::remember(&threads::folder_of(path), thread, "scribe").unwrap();
 }
 
 #[test]
@@ -113,25 +134,8 @@ fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
         LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
             .unwrap();
     workspace.serve(&path).unwrap();
-    let scribe = AgentProfileId::new("scribe");
     for thread in ["gone", "kept"] {
-        let mut inner = state_of(&workspace.inner).unwrap();
-        let owner = inner.workspace.owner().clone();
-        inner
-            .workspace
-            .apply(Request {
-                actor: Actor::Person(owner),
-                origin: Origin::Ui,
-                mutation: Mutation::AllowAgentGrant {
-                    thread: thread.into(),
-                    profile: scribe.clone(),
-                    role: Template::CanEdit.id(),
-                    area: None,
-                    expires: None,
-                },
-            })
-            .unwrap();
-        threads::remember(&threads::folder_of(&path), thread, "scribe").unwrap();
+        allow_scribe(&workspace, &path, thread);
     }
     threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
     let ended = ask(
@@ -144,6 +148,38 @@ fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
         br#"{"thread":"kept","command":"status","args":null}"#,
     );
     assert!(kept.ok);
+}
+
+#[test]
+fn an_ended_grant_is_announced_to_the_workspace_s_watchers() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let folder = short("ended-announced");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    for thread in ["gone", "kept"] {
+        allow_scribe(&workspace, &path, thread);
+    }
+    let seen = Arc::new(Mutex::new(0));
+    let sink = Arc::clone(&seen);
+    workspace
+        .watch(1, resource(BridgeResourceKind::Workspace), move |_| {
+            *sink.lock().unwrap() += 1;
+            true
+        })
+        .unwrap();
+    let before = *seen.lock().unwrap();
+    threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
+    let kept = ask(
+        &path,
+        br#"{"thread":"kept","command":"status","args":null}"#,
+    );
+    assert!(kept.ok);
+    assert!(*seen.lock().unwrap() > before);
 }
 
 #[test]
@@ -179,6 +215,53 @@ fn a_call_before_its_thread_is_registered_takes_the_registered_profile_once_allo
         br#"{"thread":"early","command":"status","args":null}"#,
     );
     assert_eq!(granted.result.unwrap()["agent"], LIQUID_AI);
+}
+
+#[test]
+fn a_thread_s_request_for_access_is_announced_to_the_workspace_s_watchers() {
+    let folder = short("announced");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let seen = Arc::new(Mutex::new(0));
+    let sink = Arc::clone(&seen);
+    workspace
+        .watch(1, resource(BridgeResourceKind::Workspace), move |_| {
+            *sink.lock().unwrap() += 1;
+            true
+        })
+        .unwrap();
+    let asked = ask(
+        &path,
+        br#"{"thread":"waiting","command":"status","args":null}"#,
+    );
+    assert_eq!(asked.error.unwrap().code, "no_grant");
+    assert_eq!(*seen.lock().unwrap(), 2);
+}
+
+#[test]
+fn a_repeated_request_for_access_is_not_announced_again() {
+    let folder = short("announced-once");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let seen = Arc::new(Mutex::new(0));
+    let sink = Arc::clone(&seen);
+    workspace
+        .watch(1, resource(BridgeResourceKind::Workspace), move |_| {
+            *sink.lock().unwrap() += 1;
+            true
+        })
+        .unwrap();
+    let line = br#"{"thread":"waiting","command":"status","args":null}"#;
+    assert_eq!(ask(&path, line).error.unwrap().code, "no_grant");
+    let announced = *seen.lock().unwrap();
+    assert_eq!(ask(&path, line).error.unwrap().code, "no_grant");
+    assert_eq!(*seen.lock().unwrap(), announced);
 }
 
 #[test]

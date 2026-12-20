@@ -84,18 +84,7 @@ class _UsagePageState extends State<UsagePage> {
   Future<List<BridgeProviderLimits>?> _readLimits({required bool fresh}) {
     final host = widget.state.startHost;
     if (host == null) return Future.value(null);
-    return host
-        .usageLimits(fresh: fresh)
-        .then<List<BridgeProviderLimits>?>(
-          (limits) => limits,
-          onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'Could not read limits. $error',
-            );
-            return null;
-          },
-        );
+    return host.usageLimits(fresh: fresh);
   }
 
   void _refresh() => setState(() {
@@ -258,15 +247,18 @@ class _UsagePageState extends State<UsagePage> {
                   ? FutureBuilder<List<BridgeProviderLimits>?>(
                       future: _limits,
                       builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return _Notice(
+                            'Could not read limits. ${snapshot.error}',
+                          );
+                        }
                         if (snapshot.connectionState != ConnectionState.done) {
                           return const _Notice('Loading…');
                         }
                         final limits = snapshot.data;
                         if (limits == null) {
-                          return _Notice(
-                            widget.state.startHost == null
-                                ? 'No agent host to read limits from.'
-                                : 'Could not read limits.',
+                          return const _Notice(
+                            'No agent host to read limits from.',
                           );
                         }
                         return UsageLimitsView(providers: limits);

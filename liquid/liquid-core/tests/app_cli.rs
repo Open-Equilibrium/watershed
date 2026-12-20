@@ -68,7 +68,11 @@ fn allow(workspace: &mut Workspace, thread: &str, role: RoleId) {
 fn agent(workspace: &mut Workspace, thread: &str) -> Actor {
     allow(workspace, thread, Template::CanManage.id());
     workspace
-        .agent_actor(thread, Some(&AgentProfileId::new("scribe")))
+        .agent_actor(
+            thread,
+            Some(&AgentProfileId::new("scribe")),
+            &mut Vec::new(),
+        )
         .unwrap()
 }
 
@@ -156,6 +160,27 @@ fn a_check_session_ends_when_its_thread_grant_is_revoked() {
         json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
     )
     .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+}
+
+#[test]
+fn a_check_session_ends_when_its_thread_grant_is_allowed_with_a_narrower_role() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    allow(&mut workspace, THREAD, Template::CanView.id());
+    let press = json!({"app": "Habits", "element": format!("#{}", button_id(&check))});
+    let refused = run(&mut workspace, &actor, "app press", press.clone()).unwrap_err();
+    assert_eq!(refused.code, "no_check");
+    allow(&mut workspace, THREAD, Template::CanManage.id());
+    let refused = run(&mut workspace, &actor, "app press", press).unwrap_err();
     assert_eq!(refused.code, "no_check");
 }
 

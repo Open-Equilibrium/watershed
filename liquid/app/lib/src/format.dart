@@ -13,6 +13,19 @@ String formatDuration(int ms) {
   return '${seconds ~/ 60}m ${two(seconds % 60)}s';
 }
 
+String formatElapsed(int ms) {
+  if (ms < 1000) return '${ms < 1 ? 0 : ms}ms';
+  if (ms < 10000) return '${(ms / 100).round() / 10}s';
+  final seconds = (ms / 1000).round();
+  if (seconds < 60) return '${seconds}s';
+  final hours = seconds ~/ 3600;
+  final minutes = seconds % 3600 ~/ 60;
+  final rest = seconds % 60;
+  if (hours == 0) return '${minutes}m ${rest}s';
+  if (minutes > 0) return '${hours}h ${minutes}m ${rest}s';
+  return rest > 0 ? '${hours}h ${rest}s' : '${hours}h';
+}
+
 String formatWorkingDuration(int ms) {
   final seconds = ms < 0 ? 0 : ms ~/ 1000;
   if (seconds < 60) return '${seconds}s';
