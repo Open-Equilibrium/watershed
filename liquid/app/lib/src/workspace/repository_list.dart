@@ -118,6 +118,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   String? _environment;
   List<CheckoutHost>? _checkoutHosts;
   late final StreamSubscription<String> _rereads;
+  String? _renaming;
+  final _name = TextEditingController();
+  final _nameFocus = FocusNode(debugLabel: 'View tab name');
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -220,11 +223,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _rereads = widget.state.rereads.listen((source) {
       if (source == widget.open.source) unawaited(_reread());
     });
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus) _finishRename();
+    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _name.dispose();
+    _nameFocus.dispose();
     widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
     unawaited(_rereads.cancel());
     _list?.watch(false);
@@ -848,26 +856,222 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
-  Future<void> _tabMenu(Offset at, BridgeSourceTab tab) async {
-    final source = _source;
-    if (source == null) return;
-    final chosen = await showContextMenu<VoidCallback>(
-      context,
-      at,
-      (choose) => [
-        MenuRow(
-          label: 'Copy link',
-          onTap: () => choose(
-            () => unawaited(
-              writeClipboard(
-                '[${tab.name}](${sourceLinkOf(source.id, tab.list, tab.id)})',
+  void _copyLink(BridgeSourceTab tab) => unawaited(
+    writeClipboard(
+      '[${tab.name}](${sourceLinkOf(widget.open.source!, tab.list, tab.id)})',
+    ),
+  );
+
+  void _startRename(BridgeSourceTab tab) {
+    setState(() => _renaming = tab.id);
+    _name.value = TextEditingValue(
+      text: tab.name,
+      selection: TextSelection(baseOffset: 0, extentOffset: tab.name.length),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nameFocus.requestFocus();
+    });
+  }
+
+  void _finishRename({bool keep = true}) {
+    final id = _renaming;
+    if (id == null) return;
+    setState(() => _renaming = null);
+    final name = _name.text.trim();
+    final tab = _tabs.where((shown) => shown.id == id).firstOrNull;
+    if (!keep || name.isEmpty || tab == null || name == tab.name) return;
+    unawaited(
+      _tabWrite(
+        'rename',
+        () => widget.state.workspace.updateSourceTab(
+          sourceId: widget.open.source!,
+          tabId: id,
+          name: name,
+          tabSetup: tab.setup,
+        ),
+      ),
+    );
+  }
+
+  void _deleteTab(BridgeSourceTab tab) {
+    final at = _tabs.indexOf(tab);
+    final next = at > 0 ? _tabs[at - 1] : _tabs.elementAtOrNull(at + 1);
+    unawaited(
+      _tabWrite(
+        'delete',
+        () => widget.state.workspace.removeSourceTab(
+          sourceId: widget.open.source!,
+          tabId: tab.id,
+        ),
+        select: identical(tab, _tab) ? next : null,
+      ),
+    );
+  }
+
+  void _dropTab(BridgeSourceTab moved, BridgeSourceTab onto) {
+    if (moved.id == onto.id) return;
+    final from = _tabs.indexWhere((tab) => tab.id == moved.id);
+    final to = _tabs.indexWhere((tab) => tab.id == onto.id);
+    if (from < 0 || to < 0) return;
+    final rest = [
+      for (final tab in _tabs)
+        if (tab.id != moved.id) tab.id,
+    ];
+    final at = rest.indexOf(onto.id) + (from < to ? 1 : 0);
+    unawaited(
+      _tabWrite(
+        'move',
+        () => widget.state.workspace.moveSourceTab(
+          sourceId: widget.open.source!,
+          tabId: moved.id,
+          after: at == 0 ? null : rest[at - 1],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _tabWrite(
+    String verb,
+    Future<void> Function() write, {
+    BridgeSourceTab? select,
+  }) async {
+    try {
+      await write();
+    } on Object catch (error) {
+      widget.state.report('Liquid did not $verb this View tab: $error');
+      return;
+    }
+    if (select != null) return _reloadTabs(select.id);
+    final all = await widget.state.workspace.sourceTabs(
+      sourceId: widget.open.source!,
+    );
+    if (!mounted) return;
+    final tabs = [
+      for (final tab in all)
+        if (tab.list == _kind) tab,
+    ];
+    setState(() {
+      _tabs = tabs;
+      _tab = tabs.where((tab) => tab.id == _tab?.id).firstOrNull ?? _tab;
+    });
+  }
+
+  Widget _viewTab(WsPalette ws, int index, BridgeSourceTab tab) {
+    final on = identical(tab, _tab);
+    final renaming = _renaming == tab.id;
+    return QueryAnchor(
+      anchor: (toggle, open) {
+        void activate() {
+          if (renaming) return;
+          if (on) {
+            toggle();
+          } else {
+            _select(tab);
+          }
+        }
+
+        final shown = Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          decoration: BoxDecoration(
+            color: open ? ws.hover : null,
+            border: Border(
+              bottom: BorderSide(
+                width: 2,
+                color: on ? ws.accent : Colors.transparent,
               ),
             ),
           ),
-        ),
-      ],
+          child: renaming
+              ? SizedBox(
+                  width: 120,
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.escape): () =>
+                          _finishRename(keep: false),
+                    },
+                    child: TextField(
+                      key: const Key('view name'),
+                      controller: _name,
+                      focusNode: _nameFocus,
+                      onSubmitted: (_) => _finishRename(),
+                      style: TextStyle(color: ws.text),
+                      decoration: const InputDecoration.collapsed(hintText: ''),
+                    ),
+                  ),
+                )
+              : Text(
+                  tab.name,
+                  style: TextStyle(
+                    color: on ? ws.text : ws.textMuted,
+                    fontWeight: on ? WsMetrics.fwMedium : null,
+                  ),
+                ),
+        );
+        return DragTarget<BridgeSourceTab>(
+          onAcceptWithDetails: (dropped) => _dropTab(dropped.data, tab),
+          builder: (context, _, _) => Draggable<BridgeSourceTab>(
+            data: tab,
+            axis: Axis.horizontal,
+            feedback: Material(color: Colors.transparent, child: shown),
+            childWhenDragging: Opacity(opacity: 0.4, child: shown),
+            child: Semantics(
+              label:
+                  '${tab.name}, View tab ${index + 1} of ${_tabs.length}${on ? ', selected' : ''}',
+              button: true,
+              selected: on,
+              excludeSemantics: !renaming,
+              onTap: activate,
+              child: GestureDetector(
+                onSecondaryTap: () {
+                  if (!on) _select(tab);
+                  toggle();
+                },
+                child: InkWell(
+                  key: Key('view ${tab.id}'),
+                  onTap: activate,
+                  child: shown,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      menu: (close) => ChoiceMenu(
+        onClose: close,
+        sections: [
+          (
+            label: null,
+            choices: [
+              (
+                icon: LucideIcons.pencil,
+                label: 'Rename',
+                checked: false,
+                onTap: () => _startRename(tab),
+              ),
+              (
+                icon: LucideIcons.link,
+                label: 'Copy link',
+                checked: false,
+                onTap: () => _copyLink(tab),
+              ),
+            ],
+          ),
+          if (_tabs.length > 1)
+            (
+              label: null,
+              choices: [
+                (
+                  icon: LucideIcons.trash,
+                  label: 'Delete tab',
+                  checked: false,
+                  onTap: () => _deleteTab(tab),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
-    chosen?.call();
   }
 
   Widget _tabStrip(WsPalette ws) => Container(
@@ -879,48 +1083,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
-        for (final (index, tab) in _tabs.indexed)
-          Semantics(
-            label:
-                '${tab.name}, View tab ${index + 1} of ${_tabs.length}${identical(tab, _tab) ? ', selected' : ''}',
-            button: true,
-            selected: identical(tab, _tab),
-            excludeSemantics: true,
-            onTap: () => _select(tab),
-            child: GestureDetector(
-              onSecondaryTapUp: (details) =>
-                  unawaited(_tabMenu(details.globalPosition, tab)),
-              child: InkWell(
-                key: Key('view ${tab.id}'),
-                onTap: () => _select(tab),
-                child: Container(
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        width: 2,
-                        color: identical(tab, _tab)
-                            ? ws.accent
-                            : Colors.transparent,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    tab.name,
-                    style: TextStyle(
-                      color: identical(tab, _tab) ? ws.text : ws.textMuted,
-                      fontWeight: identical(tab, _tab)
-                          ? WsMetrics.fwMedium
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        for (final (index, tab) in _tabs.indexed) _viewTab(ws, index, tab),
         if (_savedViews.isNotEmpty) _addViewButton(),
       ],
     ),

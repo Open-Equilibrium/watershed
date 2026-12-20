@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -894,6 +895,74 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('Reviewing, View tab 2 of 3'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the selected View tab opens its menu on a click or as a '
+      'button, and Rename renames it in place', (tester) async {
+    final handle = tester.ensureSemantics();
+    final h = harness(tester);
+    await h.mount();
+    tester.semantics.tap(
+      find.semantics.byLabel('Open, View tab 1 of 3, selected'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Copy link'), findsOneWidget);
+    expect(find.text('Delete tab'), findsOneWidget);
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('view name')), 'Mine');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.name],
+      ['Mine', 'Reviewing', 'Closed'],
+    );
+    expect(find.text('Mine'), findsOneWidget);
+    expect(git.calls.where((call) => call.startsWith('list')), hasLength(1));
+    handle.dispose();
+    await h.unmount();
+  });
+
+  testWidgets('Delete tab removes a View tab and shows its neighbor', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Reviewing'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete tab'));
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      ['open', 'closed'],
+    );
+    expect(
+      find.bySemanticsLabel('Open, View tab 1 of 2, selected'),
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a View tab dragged onto another takes its place', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.timedDrag(
+      find.text('Closed'),
+      tester.getCenter(find.text('Open')) -
+          tester.getCenter(find.text('Closed')),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      ['closed', 'open', 'reviewing'],
+    );
     await h.unmount();
   });
 

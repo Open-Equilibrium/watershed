@@ -680,6 +680,33 @@ class FakeWorkspace implements LiquidWorkspace {
     ];
   }
 
+  @override
+  Future<void> removeSourceTab({
+    required String sourceId,
+    required String tabId,
+  }) async {
+    sourceTabList[sourceId] = [
+      for (final tab in sourceTabList[sourceId] ?? const <BridgeSourceTab>[])
+        if (tab.id != tabId) tab,
+    ];
+  }
+
+  @override
+  Future<void> moveSourceTab({
+    required String sourceId,
+    required String tabId,
+    String? after,
+  }) async {
+    final tabs = [...?sourceTabList[sourceId]];
+    final moved = tabs.firstWhere((tab) => tab.id == tabId);
+    tabs.remove(moved);
+    tabs.insert(
+      after == null ? 0 : tabs.indexWhere((tab) => tab.id == after) + 1,
+      moved,
+    );
+    sourceTabList[sourceId] = tabs;
+  }
+
   final repositoryChanges = <(String, BridgeSourceRepository)>[];
 
   @override
