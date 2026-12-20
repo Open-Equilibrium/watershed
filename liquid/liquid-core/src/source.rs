@@ -24,17 +24,19 @@ pub const MAX_SOURCE_CELLS: usize = 1_000_000;
 pub(crate) const SOURCES: &str = "sources";
 const USED: &str = "used:";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
     File,
     Folder,
+    Repository { owner: String, name: String },
 }
 
 impl SourceKind {
-    fn key(self) -> &'static str {
+    fn key(&self) -> &'static str {
         match self {
             Self::File => "file",
             Self::Folder => "folder",
+            Self::Repository { .. } => "repository",
         }
     }
 }
@@ -543,6 +545,22 @@ impl<S: Store> Workspace<S> {
 
     pub fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
         self.store.source_path(source)
+    }
+
+    pub fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        self.store.read_through(source)
+    }
+
+    pub fn set_read_through(
+        &mut self,
+        actor: &crate::Actor,
+        source: &SourceId,
+        host: Option<&str>,
+    ) -> Result<(), Error> {
+        self.permit(actor)?;
+        self.area_of_source(source)?;
+        let _ = host;
+        Ok(())
     }
 
     pub fn add_source(

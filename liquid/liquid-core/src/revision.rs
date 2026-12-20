@@ -121,7 +121,9 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
-        "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" => "Changed a Source",
+        "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" | "AddRepositories"
+        | "ChangeRepository" | "FollowRepositoryRename" | "AddSourceTab" | "UpdateSourceTab"
+        | "MoveSourceTab" | "RemoveSourceTab" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
         | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         "Proposed" | "Denied" => "Proposal",
@@ -489,6 +491,23 @@ impl<S: Store> Workspace<S> {
                     Some(name) => format!("Moved the Source {}", quoted(&name)),
                     None => "Moved a Source".into(),
                 },
+                Mutation::AddRepositories { repositories, .. } => match repositories.as_slice() {
+                    [repository] => format!(
+                        "Added the GitHub repository {}",
+                        quoted(&format!("{}/{}", repository.owner, repository.name))
+                    ),
+                    repositories => format!("Added {} GitHub repositories", repositories.len()),
+                },
+                Mutation::ChangeRepository { .. } => "Changed a Source's repository".into(),
+                Mutation::FollowRepositoryRename { .. } => "Followed GitHub's rename".into(),
+                Mutation::AddSourceTab { name, .. } => {
+                    format!("Added the View tab {}", quoted(name))
+                }
+                Mutation::UpdateSourceTab { name, .. } => {
+                    format!("Changed the View tab {}", quoted(name))
+                }
+                Mutation::MoveSourceTab { .. } => "Moved a View tab".into(),
+                Mutation::RemoveSourceTab { .. } => "Removed a View tab".into(),
                 Mutation::AddSection { page: on, .. }
                 | Mutation::EditText { page: on, .. }
                 | Mutation::EditSection { page: on, .. }

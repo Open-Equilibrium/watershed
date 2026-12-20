@@ -192,6 +192,14 @@ impl Store for Flaky {
         self.inner.locate(source, path)
     }
 
+    fn read_through(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
+        self.inner.read_through(source)
+    }
+
+    fn set_read_through(&mut self, source: &crate::SourceId, host: Option<&str>) -> Result<(), Error> {
+        self.inner.set_read_through(source, host)
+    }
+
     fn index(&mut self, writes: &[crate::IndexWrite], version: Option<u32>) -> Result<(), Error> {
         if self.index_failing {
             return Err(Error::Storage("disk full".into()));
@@ -2574,4 +2582,72 @@ fn breaking_a_section_under_a_given_id_makes_that_view() {
         panic!("a Section")
     };
     assert_eq!(made, id);
+}
+
+#[test]
+fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let Created::Sources(added) = created(
+        &mut workspace,
+        Mutation::AddRepositories {
+            area: area.clone(),
+            parent: None,
+            repositories: vec![crate::Repository {
+                owner: "Open-Equilibrium".into(),
+                name: "watershed".into(),
+            }],
+        },
+    ) else {
+        panic!("Sources")
+    };
+    let source = added[0].clone();
+    let mut other = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    for document in [
+        Document::Workspace,
+        Document::Area(area.clone()),
+        Document::Source(source.clone()),
+    ] {
+        let bytes = saved(&mut workspace, &document);
+        replica_of(&mut other, &document, &bytes);
+    }
+
+    let tabs = workspace.source_tabs(&source).unwrap();
+    let open = tabs.iter().find(|tab| tab.name == "Open").unwrap().clone();
+    apply(
+        &mut workspace,
+        Mutation::UpdateSourceTab {
+            source: source.clone(),
+            tab: open.id.clone(),
+            name: "Open PRs".into(),
+            setup: open.setup.clone(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut other,
+        Mutation::AddSourceTab {
+            source: source.clone(),
+            after: None,
+            list: crate::SourceList::Issues,
+            name: "Mine".into(),
+            setup: crate::SourceTabSetup::default(),
+        },
+    )
+    .unwrap();
+
+    let mine = saved(&mut workspace, &Document::Source(source.clone()));
+    let theirs = saved(&mut other, &Document::Source(source.clone()));
+    let mut joined = merged(&mine, &theirs);
+    replica_of(&mut workspace, &Document::Source(source.clone()), &joined.save());
+
+    let names: Vec<(crate::SourceList, String)> = workspace
+        .source_tabs(&source)
+        .unwrap()
+        .into_iter()
+        .map(|tab| (tab.list, tab.name))
+        .collect();
+    assert!(names.contains(&(crate::SourceList::PullRequests, "Open PRs".into())));
+    assert!(names.contains(&(crate::SourceList::Issues, "Mine".into())));
+    assert_eq!(names.len(), 12);
 }

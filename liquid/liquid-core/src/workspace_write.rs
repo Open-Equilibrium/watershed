@@ -138,9 +138,35 @@ impl<S: Store> Workspace<S> {
                 parent,
                 name,
                 kind,
-            } => self.write_add_source(area, parent.as_ref(), name, *kind),
+            } => self.write_add_source(area, parent.as_ref(), name, kind.clone()),
             Mutation::RenameSource { source, name } => self.write_source(source, Some(name)),
             Mutation::RemoveSource { source } => self.write_source(source, None),
+            Mutation::AddRepositories {
+                area,
+                parent,
+                repositories,
+            } => self.write_add_repositories(area, parent.as_ref(), repositories),
+            Mutation::ChangeRepository { source, repository }
+            | Mutation::FollowRepositoryRename { source, repository } => {
+                self.write_change_repository(source, repository)
+            }
+            Mutation::AddSourceTab {
+                source,
+                after,
+                list,
+                name,
+                setup,
+            } => self.write_add_source_tab(source, after.as_ref(), *list, name, setup),
+            Mutation::UpdateSourceTab {
+                source,
+                tab,
+                name,
+                setup,
+            } => self.write_update_source_tab(source, tab, name, setup),
+            Mutation::MoveSourceTab { source, tab, place } => {
+                self.write_move_source_tab(source, tab, place.as_ref())
+            }
+            Mutation::RemoveSourceTab { source, tab } => self.write_remove_source_tab(source, tab),
             Mutation::MoveSource {
                 source,
                 parent,

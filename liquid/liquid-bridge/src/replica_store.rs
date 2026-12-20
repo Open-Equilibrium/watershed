@@ -121,6 +121,14 @@ impl Store for Replica {
         each!(self, store => store.locate(source, path))
     }
 
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        each!(self, store => store.read_through(source))
+    }
+
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
+        each!(self, store => store.set_read_through(source, host))
+    }
+
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error> {
         each!(self, store => store.index(writes, version))
     }

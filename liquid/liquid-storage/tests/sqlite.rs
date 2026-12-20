@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use liquid_core::{
     ActionId, Actor, Created, Document, Error, Found, Mutation, Operation, Origin, PageId,
-    PersonId, Purge, Request, SectionEdit, Store, Workspace,
+    PersonId, Purge, Request, SectionEdit, SourceId, Store, Workspace,
 };
 use liquid_storage::Sqlite;
 
@@ -551,4 +551,22 @@ fn the_agent_changes_left_to_review_survive_a_reopen_and_an_older_replica() {
         ))
         .unwrap();
     assert_eq!(pending(&scratch.db()), vec![restored, left]);
+}
+
+#[test]
+fn a_read_through_host_is_kept_on_this_device_across_a_reopen() {
+    let scratch = Scratch::new("read-through");
+    let source = SourceId::parse(&"c".repeat(32)).unwrap();
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    assert_eq!(store.read_through(&source).unwrap(), None);
+    store.set_read_through(&source, Some("build-box")).unwrap();
+    drop(store);
+
+    let mut store = Sqlite::open(&scratch.db(), &KEY).unwrap();
+    assert_eq!(
+        store.read_through(&source).unwrap().as_deref(),
+        Some("build-box")
+    );
+    store.set_read_through(&source, None).unwrap();
+    assert_eq!(store.read_through(&source).unwrap(), None);
 }

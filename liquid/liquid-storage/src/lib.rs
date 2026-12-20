@@ -67,6 +67,10 @@ const DEVICE: &str = "
         source TEXT PRIMARY KEY,
         path TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS source_hosts (
+        source TEXT PRIMARY KEY,
+        host TEXT NOT NULL
+    );
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
         found UNINDEXED,
         id UNINDEXED,
@@ -712,6 +716,33 @@ impl Store for Sqlite {
             ),
             None => self.connection.execute(
                 "DELETE FROM source_paths WHERE source = ?1",
+                [source.as_str()],
+            ),
+        }
+        .map_err(failed)?;
+        Ok(())
+    }
+
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        self.connection
+            .query_row(
+                "SELECT host FROM source_hosts WHERE source = ?1",
+                [source.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed)
+    }
+
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
+        match host {
+            Some(host) => self.connection.execute(
+                "INSERT INTO source_hosts (source, host) VALUES (?1, ?2) \
+                 ON CONFLICT (source) DO UPDATE SET host = excluded.host",
+                [source.as_str(), host],
+            ),
+            None => self.connection.execute(
+                "DELETE FROM source_hosts WHERE source = ?1",
                 [source.as_str()],
             ),
         }
