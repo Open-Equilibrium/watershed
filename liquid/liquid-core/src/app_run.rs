@@ -601,9 +601,8 @@ impl<'a, S: Store> Access<'a, S> {
     fn get(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
-        let (_, index) = self.workspace.table_index(table)?;
-        let cells = index.cells(&row).ok_or(Error::NotFound)?.clone();
-        let shown = self.workspace.shown(table, &row, &cells)?;
+        self.workspace.table_doc(table)?;
+        let shown = self.workspace.calculated_row(table, &row)?;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }

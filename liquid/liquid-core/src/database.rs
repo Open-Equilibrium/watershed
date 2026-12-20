@@ -4,7 +4,6 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::database_query::valid_date;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -680,6 +679,32 @@ pub(crate) fn remove_row(
     model::mark_deleted(doc, &entry)?;
     index.remove(row_id);
     Ok(())
+}
+
+pub(crate) fn valid_date(date: &str) -> bool {
+    let number = |text: &str, digits: usize| {
+        (text.len() == digits && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| text.parse::<u32>().ok())
+            .flatten()
+    };
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(of_month), None) = (
+        parts.next().and_then(|part| number(part, 4)),
+        parts.next().and_then(|part| number(part, 2)),
+        parts.next().and_then(|part| number(part, 2)),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&of_month)
 }
 
 pub(crate) fn check_cell(

@@ -697,6 +697,28 @@ pub(crate) fn used_of(text: &str) -> Option<Used> {
     Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
 }
 
+impl<S: Store> Workspace<S> {
+    pub(crate) fn calculated_row(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<crate::Row, Error> {
+        let (_, index) = self.database_index(table)?;
+        let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let mut shown = crate::Row {
+            id: row.clone(),
+            cells: cells
+                .iter()
+                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
+                .collect(),
+            computed: Vec::new(),
+            links: Vec::new(),
+        };
+        fill(self, table, std::slice::from_mut(&mut shown))?;
+        Ok(shown)
+    }
+}
+
 pub(crate) fn fill<S: Store>(
     workspace: &mut Workspace<S>,
     table: &BlockId,

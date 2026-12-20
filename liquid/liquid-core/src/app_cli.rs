@@ -3,13 +3,12 @@ use std::collections::BTreeMap;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
-use crate::app::AppEntry;
 use crate::app_check::AppCheck;
 use crate::cli::{answer, pick, required};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, BlockId, Changed, Created, Mutation, Origin, Permission};
+use crate::{Actor, AppCall, AppEntry, BlockId, Changed, Created, Mutation, Origin, Permission};
 
 const ENTRY: &str = "app.ts";
 const UI: &str = "ui.tsx";

@@ -726,14 +726,13 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         };
         let (_, index) = self.database_index(trigger.table())?;
-        let Some(cells) = index.cells(row) else {
+        if index.cells(row).is_none() {
             return Ok(false);
-        };
+        }
         if setup.conditions.is_empty() {
             return Ok(true);
         }
-        let cells = cells.clone();
-        let shown = self.shown(trigger.table(), row, &cells)?;
+        let shown = self.calculated_row(trigger.table(), row)?;
         Ok(setup
             .conditions
             .iter()
@@ -743,29 +742,8 @@ impl<S: Store> Workspace<S> {
                     database_query::value_cell(value).as_ref(),
                     &condition.matches,
                 ),
-                None => {
-                    database_query::matches(cells.get(condition.field.as_str()), &condition.matches)
-                }
+                None => database_query::matches(shown.cell(&condition.field), &condition.matches),
             }))
-    }
-
-    pub(crate) fn shown(
-        &mut self,
-        table: &BlockId,
-        row: &RowId,
-        cells: &HashMap<String, Cell>,
-    ) -> Result<crate::Row, Error> {
-        let mut shown = crate::Row {
-            id: row.clone(),
-            cells: cells
-                .iter()
-                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
-                .collect(),
-            computed: Vec::new(),
-            links: Vec::new(),
-        };
-        crate::calculation::fill(self, table, std::slice::from_mut(&mut shown))?;
-        Ok(shown)
     }
 
     pub fn press(
@@ -938,45 +916,39 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         message: &str,
     ) -> Result<String, Error> {
-        if tokens(message).next().is_none() {
+        let mut values: HashMap<_, _> = tokens(message).map(|id| (id, String::new())).collect();
+        if values.is_empty() {
             return Ok(message.to_string());
         }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let hidden = self.hidden_fields(role, table, &database, &[])?;
-        let (_, index) = self.database_index(table)?;
-        let cells = index.cells(row).ok_or(Error::NotFound)?.clone();
-        let mut shown = self.shown(table, row, &cells)?;
+        let mut shown = self.calculated_row(table, row)?;
         self.link_names(table, std::slice::from_mut(&mut shown))?;
-        let values: HashMap<&str, String> = database
-            .fields
-            .iter()
-            .map(|field| {
-                let text = match field.kind {
-                    _ if hidden.contains(&field.id) => "hidden".to_owned(),
-                    FieldKind::Link => shown
-                        .links
-                        .iter()
-                        .find(|(id, _)| *id == field.id)
-                        .map(|(_, linked)| {
-                            linked
-                                .iter()
-                                .map(|(_, name)| name.as_str())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .unwrap_or_default(),
-                    FieldKind::Formula => shown
-                        .computed(&field.id)
-                        .map(ToString::to_string)
-                        .unwrap_or_default(),
-                    _ => cells
-                        .get(field.id.as_str())
-                        .map(|cell| show(cell, field))
-                        .unwrap_or_default(),
-                };
-                (field.id.as_str(), text)
-            })
-            .collect();
+        for field in &database.fields {
+            let Some(text) = values.get_mut(field.id.as_str()) else {
+                continue;
+            };
+            *text = match field.kind {
+                _ if hidden.contains(&field.id) => "hidden".to_owned(),
+                FieldKind::Link => shown
+                    .links
+                    .iter()
+                    .find(|(id, _)| *id == field.id)
+                    .map(|(_, linked)| {
+                        linked
+                            .iter()
+                            .map(|(_, name)| name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default(),
+                FieldKind::Formula => shown
+                    .computed(&field.id)
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                _ => crate::calculation::value_of(shown.cell(&field.id), field).to_string(),
+            };
+        }
         let mut text = String::new();
         let mut rest = message;
         while let Some(at) = rest.find('{') {
@@ -994,27 +966,6 @@ impl<S: Store> Workspace<S> {
         }
         text.push_str(rest);
         Ok(text)
-    }
-}
-
-fn show(cell: &Cell, field: &crate::Field) -> String {
-    match cell {
-        Cell::Empty => String::new(),
-        Cell::Text(text) | Cell::Date(text) => text.clone(),
-        Cell::Number(number) => Value::Number(*number).to_string(),
-        Cell::Checkbox(checked) => Value::Bool(*checked).to_string(),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|known| known.id == *option)
-            .map(|known| known.name.clone())
-            .unwrap_or_default(),
-        Cell::Files(files) => files
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        Cell::Links(_) => String::new(),
     }
 }
 
