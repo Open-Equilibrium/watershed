@@ -63,12 +63,16 @@ fn refusals_and_limits() -> std::io::Result<()> {
     for target in ["old", env!("CARGO_BIN_EXE_liq"), env!("CARGO_BIN_EXE_liq")] {
         liquid_channel::point_liq_link(&link, std::path::Path::new(target)).unwrap();
     }
-    let output = Command::new(link)
+    let output = Command::new(&link)
         .env_remove("T3CODE_THREAD_ID")
         .args(["help", "--agent"])
         .output()?;
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
+    fs::remove_file(&link)?;
+    fs::create_dir(&link)?;
+    assert!(liquid_channel::point_liq_link(&link, &home.0).is_err());
+    assert!(link.is_dir());
     let topics = TOPICS
         .iter()
         .map(|t| topic_reference(t).unwrap())

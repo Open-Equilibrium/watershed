@@ -44,7 +44,17 @@ fn openssl_file_is_readable_and_intact() {
 }
 
 #[test]
-fn encrypted_replica_is_exclusive_and_searchable_after_compaction() {
+fn only_one_session_can_hold_the_replica() {
+    let first = store();
+    assert!(
+        matches!(Sqlite::open(&path(), &KEY), Err(Error::Storage(e)) if e.contains("holds this replica"))
+    );
+    drop(first);
+    drop(store());
+}
+
+#[test]
+fn encrypted_replica_is_searchable_after_compaction() {
     let mut db = create(&path());
     let p = page(&mut db);
     let b = section(&mut db, &p);
@@ -56,9 +66,6 @@ fn encrypted_replica_is_exclusive_and_searchable_after_compaction() {
     sql.remember("recent", Some("p"), 1).unwrap();
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
-    assert!(
-        matches!(Sqlite::open(&path(), &KEY), Err(Error::Storage(e)) if e.contains("holds this replica"))
-    );
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);
