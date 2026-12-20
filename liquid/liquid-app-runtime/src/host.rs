@@ -19,6 +19,7 @@ use std::{
 };
 
 const WORKER: &str = "liquid-app-worker";
+const UNEXPECTED: &str = "the App worker sent an unexpected response";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadReport {
@@ -99,9 +100,10 @@ impl AppWorker {
         entry: &str,
         files: BTreeMap<String, String>,
     ) -> Result<LoadReport, AppError> {
-        self.app = Some((entry.to_owned(), files));
+        let previous = self.app.replace((entry.to_owned(), files));
         self.ready = false;
         self.reload(wall_clock_deadline())
+            .inspect_err(|_| self.app = previous)
     }
 
     pub fn loads(&self, entry: &str, files: &BTreeMap<String, String>) -> bool {
@@ -205,23 +207,23 @@ impl AppWorker {
                     return Err(refused.unwrap_or(self.failed(error)));
                 }
                 Response::Error(error) => return Err(error),
-                Response::Loaded { .. } => return Err(unexpected()),
+                Response::Loaded { .. } => return Err(self.unexpected()),
             }
         }
     }
 
     fn reload(&mut self, deadline: Instant) -> Result<LoadReport, AppError> {
+        let (entry, files) = self.app.clone().ok_or_else(|| worker("no App is loaded"))?;
         if !self.running() {
             self.start()?;
         }
-        let (entry, files) = self.app.clone().ok_or_else(|| worker("no App is loaded"))?;
         match self.exchange(&Request::Load { entry, files }, deadline)? {
             Response::Loaded { declaration } => {
                 self.ready = true;
                 Ok(LoadReport { declaration })
             }
             Response::Error(error) => Err(self.failed(error)),
-            _ => Err(unexpected()),
+            _ => Err(self.unexpected()),
         }
     }
 
@@ -270,28 +272,29 @@ impl AppWorker {
     }
 
     fn try_exchange(&self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
+        if Instant::now() >= deadline {
+            return Err(wall_clock_limit());
+        }
         let frame = frame(request, MAX_WORKER_REQUEST_BYTES)?;
         let stopped = || worker("the App worker stopped");
         let process = self.process.as_ref().ok_or_else(stopped)?;
         process.requests.send(frame).map_err(|_| stopped())?;
-        let payload = match process
-            .responses
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
+        let payload = match process.responses.recv_timeout(deadline - Instant::now()) {
             Ok(received) => received?,
-            Err(RecvTimeoutError::Timeout) => {
-                return Err(limit(format!(
-                    "App ran past the wall-clock limit of {WALL_CLOCK_LIMIT_MS} ms"
-                )));
-            }
+            Err(RecvTimeoutError::Timeout) => return Err(wall_clock_limit()),
             Err(RecvTimeoutError::Disconnected) => return Err(stopped()),
         };
-        serde_json::from_slice(&payload).map_err(|_| unexpected())
+        serde_json::from_slice(&payload).map_err(|_| worker(UNEXPECTED))
     }
 
     fn stop(&mut self) {
         self.process = None;
         self.ready = false;
+    }
+
+    fn unexpected(&mut self) -> AppError {
+        self.stop();
+        worker(UNEXPECTED)
     }
 
     fn failed(&mut self, error: AppError) -> AppError {
@@ -323,8 +326,10 @@ fn wall_clock_deadline() -> Instant {
     Instant::now() + Duration::from_millis(WALL_CLOCK_LIMIT_MS)
 }
 
-fn unexpected() -> AppError {
-    worker("the App worker sent an unexpected response")
+fn wall_clock_limit() -> AppError {
+    limit(format!(
+        "App ran past the wall-clock limit of {WALL_CLOCK_LIMIT_MS} ms"
+    ))
 }
 
 #[cfg(test)]
