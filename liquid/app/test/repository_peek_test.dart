@@ -1,0 +1,289 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/session_menus.dart' show runOpener;
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_list.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+
+import 'fake_backend.dart';
+import 'fake_workspace.dart';
+import 'focus_kit.dart';
+import 'issues_page_test.dart' show detailOf, issueOf;
+import 'repository_list_test.dart' show FakeReads;
+
+const _area = 'area-1';
+const _sourceId = 'source-1';
+const _root = '/work/watershed';
+const _repository = BridgeSourceRepository(
+  owner: 'Open-Equilibrium',
+  name: 'watershed',
+);
+
+BridgeSourceTab _tab(
+  String id,
+  BridgeSourceList list,
+  String name, [
+  List<(String, String)> filters = const [],
+]) => BridgeSourceTab(
+  id: id,
+  list: list,
+  name: name,
+  setup: BridgeSourceTabSetup(
+    filters: [
+      for (final (field, value) in filters)
+        BridgeSourceFilter(field: field, value: value),
+    ],
+    hidden: const [],
+    order: const [],
+  ),
+);
+
+BridgePullRequestSummary _pr(int number, String title) =>
+    BridgePullRequestSummary(
+      number: number,
+      title: title,
+      url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
+      state: 'open',
+      draft: false,
+      base: 'main',
+      head: 'branch-$number',
+      author: 'octo',
+      updated: '2026-11-16T10:00:00.000Z',
+      checksState: 'passing',
+      reviewDecision: 'approved',
+    );
+
+final _peek = find.byKey(const Key('repository peek'));
+
+String? get _focusLabel => FocusManager.instance.primaryFocus?.debugLabel;
+
+void main() {
+  late FakeGit git;
+  late FakeGit hostGit;
+  late FakeReads reads;
+  late SessionState session;
+  late WorkspaceState workspace;
+  final opened = <String>[];
+
+  setUp(() {
+    git = FakeGit()
+      ..listed = [_pr(212, 'Fix login timeout'), _pr(218, 'Rate limit headers')];
+    hostGit = FakeGit();
+    reads = FakeReads(git);
+    opened.clear();
+    runOpener = (program, arguments) async {
+      opened.add(arguments.single);
+      return ProcessResult(0, 0, '', '');
+    };
+  });
+
+  tearDown(() => runOpener = Process.run);
+
+  Future<void> pump(
+    WidgetTester tester, {
+    BridgeSourceList list = BridgeSourceList.pullRequests,
+    List<BridgeSourceTab>? tabs,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    final fake = FakeWorkspace()
+      ..sourceList[_area] = const [
+        BridgeSource(
+          id: _sourceId,
+          name: 'watershed',
+          kind: BridgeSourceKind.repository,
+          repository: _repository,
+          protected: false,
+        ),
+      ]
+      ..sourceTabList[_sourceId] =
+          tabs ??
+          [
+            _tab('open', BridgeSourceList.pullRequests, 'Open', [
+              ('state', 'open'),
+            ]),
+          ];
+    workspace = WorkspaceState(fake);
+    addTearDown(workspace.dispose);
+    session = SessionState(FakeAgentHost(git: hostGit));
+    addTearDown(session.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: RepositoryListPage(
+          state: workspace,
+          open: OpenPage.repository(_area, _sourceId, list),
+          session: session,
+          reads: reads,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a click opens the pull request beside the list, which keeps '
+      'Title, # and the sorted column', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    expect(_peek, findsOneWidget);
+    expect(find.descendant(of: _peek, matching: find.text('#212')), findsOne);
+    final list = find.byKey(const Key('repository list'));
+    expect(find.descendant(of: list, matching: find.text('Title')), findsOne);
+    expect(find.descendant(of: list, matching: find.text('#')), findsOne);
+    expect(
+      find.descendant(of: list, matching: find.text('Updated')),
+      findsOne,
+    );
+    expect(find.descendant(of: list, matching: find.text('Review')), findsNothing);
+    expect(find.descendant(of: list, matching: find.text('Checks')), findsNothing);
+  });
+
+  testWidgets('↓ moves the peek to the next row and focus stays on the row', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
+    expect(_focusLabel, 'repository grid');
+  });
+
+  testWidgets('esc closes the peek and returns focus to its row', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(_peek, findsNothing);
+    expect(_focusLabel, 'repository grid');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
+  });
+
+  testWidgets('F6 moves focus between the list and the peek', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f6);
+    expect(_focusLabel, 'repository peek');
+    await press(tester, LogicalKeyboardKey.f6);
+    expect(_focusLabel, 'repository grid');
+  });
+
+  testWidgets('⌘⏎ and ⌘-click open the row on GitHub', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await press(tester, LogicalKeyboardKey.enter);
+    await tester.tap(find.text('Rate limit headers'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    expect(opened, [
+      'https://github.com/Open-Equilibrium/watershed/pull/212',
+      'https://github.com/Open-Equilibrium/watershed/pull/218',
+    ]);
+  });
+
+  testWidgets('Expand shows the peek at full width and hides the list', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Expand'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('repository list')), findsNothing);
+    expect(_peek, findsOneWidget);
+  });
+
+  testWidgets('⏎ on a branch opens its pull request; a branch without one '
+      'opens its menu', (tester) async {
+    git.remoteBranchList = [
+      const BridgeRemoteBranch(
+        name: 'main',
+        shown: 'main',
+        remote: 'origin',
+        default_: true,
+      ),
+      BridgeRemoteBranch(
+        name: 'feat/rate-limit-headers',
+        shown: 'feat/rate-limit-headers',
+        remote: 'origin',
+        default_: false,
+        pullRequest: _pr(218, 'Rate limit headers'),
+      ),
+    ];
+    await pump(
+      tester,
+      list: BridgeSourceList.branches,
+      tabs: [_tab('all', BridgeSourceList.branches, 'All')],
+    );
+    await tester.tap(find.text('feat/rate-limit-headers'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
+    await tester.tap(find.text('main'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start thread on this branch'), findsOne);
+  });
+
+  testWidgets('Start thread on an issue opens its project’s start page with '
+      'From issue set', (tester) async {
+    final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
+    git.issueListing = BridgeIssueListing(
+      issues: [csv],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    hostGit.issueDetails['97'] = detailOf(summary: csv);
+    await pump(
+      tester,
+      list: BridgeSourceList.issues,
+      tabs: [_tab('all', BridgeSourceList.issues, 'All')],
+    );
+    await tester.tap(find.byKey(const Key('row menu 97')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start thread'));
+    await tester.pumpAndSettle();
+    expect(session.thread.draft, isTrue);
+    expect(session.thread.startRoot.value, _root);
+    expect(session.thread.issue.value?.detail.summary.reference.key, '97');
+  });
+
+  testWidgets('Checkout… on a pull request uses the reading host’s checkout', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('row menu 212')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Checkout…'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Local'));
+    await tester.pumpAndSettle();
+    expect(
+      git.calls,
+      contains(
+        'check out https://github.com/Open-Equilibrium/watershed/pull/212 '
+        'worktree=false',
+      ),
+    );
+    expect(hostGit.calls.where((call) => call.startsWith('check out')), isEmpty);
+  });
+}
