@@ -30,6 +30,7 @@ mod order;
 mod patch;
 mod proposal;
 mod purge;
+mod repository_link;
 mod review;
 mod revision;
 mod revision_changes;
@@ -121,6 +122,7 @@ pub use mutation::{
     Request, TextStyle,
 };
 pub use proposal::Proposal;
+pub use repository_link::{GithubView, Qualifier, github_view, qualifier};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
 };
@@ -145,7 +147,8 @@ pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
-    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
+    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,
+    resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
 
