@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_views.dart';
+import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart';
@@ -962,6 +964,34 @@ void main() {
     expect(
       [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
       ['closed', 'open', 'reviewing'],
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a checks cell shows the rollup glyph the pull request page '
+      'shows', (tester) async {
+    git.listed = [
+      BridgePullRequestSummary(
+        number: 230,
+        title: 'Slow tests',
+        url: 'https://github.com/Open-Equilibrium/watershed/pull/230',
+        state: 'open',
+        draft: false,
+        base: 'main',
+        head: 'branch-230',
+        updated: '2026-11-16T10:00:00.000Z',
+        checksState: 'pending',
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount();
+    final (icon, _) = rollupIcon('pending', WsPalette.light);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('row 230')),
+        matching: find.byIcon(icon),
+      ),
+      findsOneWidget,
     );
     await h.unmount();
   });

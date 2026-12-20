@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 
 import '../agent/session_menus.dart';
 import '../agent/issue_views.dart';
+import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../controls.dart';
 import '../diff/diff_panel.dart';
 import '../format.dart';
@@ -135,16 +136,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         title: 'Draft',
         choices: [('only', 'Drafts only'), ('hide', 'Hide drafts')],
       ),
-      (
-        field: 'review',
-        title: 'Review',
-        choices: [
-          ('approved', 'Approved'),
-          ('changes-requested', 'Changes requested'),
-          ('review-required', 'Review required'),
-          ('none', 'No reviews'),
-        ],
-      ),
+      (field: 'review', title: 'Review', choices: reviewDecisions),
       (
         field: 'checks',
         title: 'Checks',

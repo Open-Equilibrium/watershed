@@ -132,19 +132,22 @@ Widget repositoryCell(
     ),
     (PullRequestRow pr, 'number') => text('#${pr.summary.number}'),
     (PullRequestRow pr, 'author') => text(pr.summary.author ?? '—'),
-    (PullRequestRow pr, 'review') => switch (pr.summary.reviewDecision) {
-      'approved' => glyph(LucideIcons.check, ws.success, 'Approved'),
-      'changes-requested' => glyph(
+    (PullRequestRow pr, 'review') => switch ((
+      pr.summary.reviewDecision,
+      reviewDecisionLabel(pr.summary.reviewDecision),
+    )) {
+      ('approved', final label) => glyph(LucideIcons.check, ws.success, label),
+      ('changes-requested', final label) => glyph(
         LucideIcons.x,
         ws.danger,
-        'Changes requested',
+        label,
       ),
-      'review-required' => glyph(
+      ('review-required', final label) => glyph(
         LucideIcons.eye,
         ws.warning,
-        'Review required',
+        label,
       ),
-      _ => text('No reviews'),
+      (_, final label) => text(label),
     },
     (PullRequestRow pr, 'checks') => _checks(ws, pr.summary.checksState),
     (PullRequestRow pr, 'branch') => text(pr.summary.head),
@@ -191,11 +194,7 @@ Widget _checks(WsPalette ws, String? state) {
   if (state == null) {
     return Text('—', style: TextStyle(color: ws.textFaint));
   }
-  final (icon, color) = checkIcon(switch (state) {
-    'passing' => 'success',
-    'failing' => 'failure',
-    _ => 'pending',
-  }, ws);
+  final (icon, color) = rollupIcon(state, ws);
   final label = switch (state) {
     'passing' => 'Passing',
     'failing' => 'Failing',
@@ -244,9 +243,8 @@ String spokenRow(RepositoryRow row, DateTime now) => switch (row) {
       'review requested from you'
     else
       ?switch (summary.reviewDecision) {
-        'approved' => 'approved',
-        'changes-requested' => 'changes requested',
-        'review-required' => 'review required',
+        'approved' || 'changes-requested' || 'review-required' =>
+          reviewDecisionLabel(summary.reviewDecision).toLowerCase(),
         _ => null,
       },
     ?switch (summary.checksState) {
