@@ -59,17 +59,6 @@ class GitPages {
     return (git: git, root: root);
   }
 
-  Future<BridgeGitHubStatus> githubStatus(String? address) async {
-    final host = _state._agents[address];
-    if (host == null) {
-      return const BridgeGitHubStatus(state: BridgeGitHubState.unknown);
-    }
-    return host.githubStatus();
-  }
-
-  Future<List<BridgeHostThread>> threads(String? address) async =>
-      await _state._agents[address]?.threads() ?? const [];
-
   static BridgeSourceRepository? _remoteRepository(String? remote) {
     final match = RegExp(r'github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')
         .firstMatch(remote?.trim() ?? '');
