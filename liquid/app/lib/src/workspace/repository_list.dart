@@ -1079,59 +1079,45 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget? _problemNotice(WsPalette ws, RepositoryList list) {
     final host = _reads.hostName(_environment);
-    Widget box(List<Widget> children) => Semantics(
+    Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
       key: const Key('repository notice'),
       liveRegion: true,
       container: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.warningSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: WsMetrics.space2,
-          children: children,
-        ),
-      ),
+      child: WarningNotice(text, actions: actions),
     );
-    final body = TextStyle(color: ws.warning, fontSize: WsMetrics.fsCompact);
+    final retry = SecondaryButton(label: 'Retry', onPressed: _askRefresh);
     final checkAgain = SecondaryButton(
       label: 'Check again',
       onPressed: _askRefresh,
     );
     return switch (list.problem) {
       null => null,
-      RepositoryProblem.signedOut => box([
-        Text(
-          'GitHub is not signed in on $host. Sign in from a terminal there:',
-          style: body,
-        ),
-        Text('gh auth login', style: body.copyWith(fontFamily: 'monospace')),
-        checkAgain,
-      ]),
-      RepositoryProblem.unknownAuth => box([
-        Text('Can’t tell if GitHub is signed in on $host.', style: body),
-        checkAgain,
-      ]),
-      RepositoryProblem.cliMissing => box([
-        Text('Install the GitHub CLI (gh) on $host', style: body),
-        checkAgain,
-      ]),
-      RepositoryProblem.rateLimited => box([
-        Text(
-          'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
-          style: body,
-        ),
-      ]),
-      RepositoryProblem.notFound => box([
-        Text(
-          'Not found or no access',
-          style: body.copyWith(fontWeight: WsMetrics.fwSemibold),
-        ),
+      RepositoryProblem.signedOut => notice(
+        'GitHub is not signed in on $host. Sign in from a terminal there:',
+        [
+          SelectableText(
+            'gh auth login',
+            style: TextStyle(
+              color: ws.warning,
+              fontSize: WsMetrics.fsCompact,
+              fontFamily: 'monospace',
+            ),
+          ),
+          checkAgain,
+        ],
+      ),
+      RepositoryProblem.unknownAuth => notice(
+        'Can’t tell if GitHub is signed in on $host.',
+        [checkAgain],
+      ),
+      RepositoryProblem.cliMissing => notice(
+        'Install the GitHub CLI (gh) on $host',
+        [checkAgain],
+      ),
+      RepositoryProblem.rateLimited => notice(
+        'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
+      ),
+      RepositoryProblem.notFound => notice('Not found or no access', [
         SecondaryButton(
           label: 'Change repository…',
           onPressed: widget.onChangeRepository,
@@ -1143,27 +1129,14 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           disabledReason: _unwired,
         ),
       ]),
-      RepositoryProblem.unreachable => box([
-        Text('Can’t reach $host.', style: body),
-        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
-      ]),
-      RepositoryProblem.noCheckout => box([
-        Text(
-          'No checkout here',
-          style: body.copyWith(fontWeight: WsMetrics.fwSemibold),
-        ),
-        Text(
-          'No project on $host has this repository as a remote.',
-          style: body,
-        ),
-      ]),
-      RepositoryProblem.other => box([
-        Text(
-          list.problemText ?? 'GitHub could not list the $_nouns.',
-          style: body,
-        ),
-        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
-      ]),
+      RepositoryProblem.unreachable => notice('Can’t reach $host.', [retry]),
+      RepositoryProblem.noCheckout => notice(
+        'No checkout here. No project on $host has this repository as a remote.',
+      ),
+      RepositoryProblem.other => notice(
+        list.problemText ?? 'GitHub could not list the $_nouns.',
+        [retry],
+      ),
     };
   }
 

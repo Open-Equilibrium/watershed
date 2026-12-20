@@ -378,13 +378,35 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('GitHub’s own message in a notice can be selected to copy it', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.other;
+    git.listProblems = ['HTTP 502 from api.github.com'];
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('repository notice')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SelectableText &&
+              widget.data == 'HTTP 502 from api.github.com',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Retry'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('a host without a checkout of the repository reads nothing', (
     tester,
   ) async {
     reads.hasCheckout = false;
     final h = harness(tester);
     await h.mount();
-    expect(find.text('No checkout here'), findsOneWidget);
+    expect(find.textContaining('No checkout here'), findsOneWidget);
     expect(find.text('Fix login timeout'), findsNothing);
     await h.unmount();
   });
