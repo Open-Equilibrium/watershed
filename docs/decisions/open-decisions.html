@@ -18,6 +18,7 @@
     <p><span class="tag">Rule</span> Hygiene limits and canonical-home rules live in <a href="../../AGENTS.md">AGENTS.md</a>.</p>
     <nav aria-label="Decision links">
       <a href="#release-security">Shared release safeguards</a>
+      <a href="#structure">Code structure</a>
       <a href="#m3">Liquid (M3)</a>
       <a href="#later">Later: AgentPulse</a>
     </nav>
@@ -46,19 +47,41 @@
         <p><strong>Recommendation:</strong> A, sized to the actual team, with narrowly scoped release authority separated from untrusted build work. B is viable only with an equally explicit artifact-check and recovery procedure. Neither option is approved by this entry.</p>
         <p><strong>Acceptance criterion:</strong> Record the selected controls and responsible owner for every question above. Retain non-secret evidence of the actual repository/workflow settings and a release rehearsal tied to one source revision and final bundle set. In a safe test setup, prove an unauthorized publishing attempt is rejected, untrusted build work lacks publication/signing authority, a mismatched artifact is rejected before publication, and the selected correction/withdrawal procedure works. Maintainer approval of that evidence is required before the first release of each affected product; green branch CI or this checklist alone does not close the decision.</p>
       </details>
+    </div>
+  </section>
 
+  <section id="structure">
+    <h2>Watershed - Code Structure</h2>
+    <div class="grid">
       <details id="d-126" class="decision" style="grid-column:1/-1">
         <summary><h3>D-126 - Which Way Modules Inside The Two Big Crates May Depend</h3></summary>
-        <p><strong>Status:</strong> Open. Today a check only stops <em>new circles</em> of modules that use each other (<a href="../architecture.md#boundaries">Boundaries</a>); the circles that already exist are listed and may only shrink.</p>
-        <p><strong>Problem:</strong> <code>meta-harness-core</code> and <code>liquid-core</code> are each one crate of many modules: storage, the data model, the rules that check a change, and the parts that run things. Nothing says which of them may use which. So the data model uses the change pipeline and the pipeline uses the data model; storage calls into agent and host code. A change in one place can then break a distant one, and a new dependency in the wrong direction passes the check as long as it does not close a circle.</p>
+        <p><strong>Status:</strong> Open. A <em>crate</em> is one Rust library, built as a unit; its source files are its <em>modules</em>. Today no check covers modules inside a Rust crate; how such a check reads the code is <a href="#d-127">D-127</a>.</p>
+        <p><strong>Problem:</strong> <code>meta-harness-core</code> and <code>liquid-core</code> are each one crate of many modules: storage, the data model, the rules that check a change, and the parts that run things. Nothing says which of them may use which. So the data model uses the change pipeline and the pipeline uses the data model; storage calls into agent and host code. A change in one place can then break a distant one.</p>
         <p><strong>Question:</strong> Should each module get a fixed layer, so that a module may only use modules in lower layers?</p>
         <ul>
-          <li><strong>A - One layer per module, checked.</strong> For example in <code>liquid-core</code>: ids and ordering, then the object model, then storage, then the change pipeline and Roles, then Workspace reads and writes, then Tables and Blocks, then Apps and the <code>liq</code> commands. Every dependency against that order fails; today's ones are listed and may only shrink. Pro: wrong directions fail before they become circles; one line per module. Con: you fix the order now, and the cleanup of today's back edges is real work.</li>
-          <li><strong>B - Keep only the circle check.</strong> Pro: nothing to decide, no extra work. Con: dependencies in the wrong direction keep entering until they close a circle.</li>
+          <li><strong>A - One layer per module, checked.</strong> For example in <code>liquid-core</code>: ids and ordering, then the object model, then storage, then the change pipeline and Roles, then Workspace reads and writes, then Tables and Blocks, then Apps and the <code>liq</code> commands. Every dependency against the chosen order fails; today's ones are listed and may only shrink. Pro: wrong directions fail before they become circles; one line per module. Con: you fix the order now, and cleaning up today's dependencies against the chosen order is real work.</li>
+          <li><strong>B - Only stop new circles of modules that use each other.</strong> Pro: nothing to order, little extra work. Con: dependencies in the wrong direction keep entering until they close a circle.</li>
           <li><strong>C - Split each big crate into several crates along those layers.</strong> Pro: the compiler enforces the direction. Con: a large move, slower builds, and every crate boundary is harder to change later.</li>
         </ul>
-        <p><strong>Recommendation:</strong> A, proposed against the module graph once the current clean-up of both crates has merged; C only for a layer that later needs its own release or build.</p>
-        <p><strong>Acceptance criterion:</strong> you approve a layer order per crate; the check fails on a new dependency against it and lists the existing ones, which may only shrink.</p>
+        <p><strong>Recommendation:</strong> A, proposed against the module graph once the current clean-up of both crates has merged and D-127 is decided; C only for a layer that later needs its own release or build.</p>
+        <p><strong>Acceptance criterion:</strong> you choose A, B or C and record it in the ADR log; for A an approved layer order per crate, for B the circle rule, for C the crate split, each stated in <a href="../architecture.md#boundaries">Boundaries</a> and enforced in the way D-127 selects.</p>
+      </details>
+
+      <details id="d-127" class="decision" style="grid-column:1/-1">
+        <summary><h3>D-127 - How To Enforce Rust Module-Level Boundaries</h3></summary>
+        <p><strong>Status:</strong> Open. The boundary check covers crates (from Cargo's own workspace data) and the Flutter app's folders; Rust modules inside a crate are unchecked until this is decided (<a href="../architecture.md#boundaries">Boundaries</a>).</p>
+        <p><strong>Affected boundary:</strong> which modules of <code>meta-harness-core</code>, <code>liquid-core</code> and <code>liquid_bridge</code> use which, the basis for the circle rule and for <a href="#d-126">D-126</a>.</p>
+        <p><strong>Problem:</strong> A first check read Rust source as plain text and could never be complete: Rust can name another module in more ways than a text reader can follow. Review found forms it missed silently: a macro that writes a <code>use</code> line, <code>extern crate self as root</code> followed by <code>root::b</code>, a <code>pub use b::*</code> that later makes <code>use crate::F</code> point into <code>b</code>, and the same name re-exported separately for Unix and Windows, where only one of the two was kept. Each fix (chained re-exports, renamed imports, rejecting paths and crate-wide globs it could not follow) made way for the next case, and one input made it loop forever. That check is removed.</p>
+        <p><strong>Question:</strong> How should module dependencies inside a Rust crate be read, so that a passing check means something?</p>
+        <ul>
+          <li><strong>A - A small, written-down Rust subset.</strong> The check accepts only listed ways to refer to another module (for example plain <code>use crate::x</code> and <code>super::</code> paths) and fails, naming file and line, on everything else, macros that name modules included. Pro: predictable cost, fast, every pass is trustworthy. Con: some code must be written in the allowed forms.</li>
+          <li><strong>B - Let the Rust compiler resolve the graph.</strong> Read the dependencies from the compiler for a fixed list of platforms and feature sets. Pro: follows every form Rust allows. Con: one compiler build per platform and feature set in every check, and new tooling to maintain.</li>
+          <li><strong>C - Report only.</strong> List module dependencies as information and never fail. Pro: no restrictions. Con: no guarantee; missed dependencies stay invisible.</li>
+          <li><strong>D - No Rust module rule.</strong> Keep the crate and Flutter checks only. Pro: nothing more to build. Con: drift inside the large crates goes unchecked, and D-126 can only choose crate splits.</li>
+        </ul>
+        <p><strong>Recommendation:</strong> A, the reviewer's recommendation as well; B only if a later need requires full Rust coverage.</p>
+        <p><strong>Decision required:</strong> choose A, B, C or D; for A also approve the accepted forms, for B the platforms and feature sets.</p>
+        <p><strong>Acceptance criterion for resuming:</strong> the accepted forms and configurations are written down; every unsupported way to depend on a module fails with file and line; every reading step consumes input or stops, proven by a time-limited test; and test fixtures show that each accepted form yields the same dependency and that all platform variants of a name are counted together.</p>
       </details>
     </div>
   </section>

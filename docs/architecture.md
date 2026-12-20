@@ -21,7 +21,7 @@ flowchart TD
   LCLI[liquid-cli] --> LCH
 ```
 
-The package manifests are the executable dependency source of truth; `scripts/module_boundaries.py` fails when this graph and theirs differ. Test-only dependencies are omitted.
+The package manifests, as `cargo metadata` resolves them, are the executable dependency source of truth; `scripts/module_boundaries.py` fails when this graph and theirs differ. Test-only dependencies are omitted.
 
 Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md).
 
@@ -29,13 +29,13 @@ Meta-Harness crates: `meta-harness-core` holds the service and its API, the clie
 
 ## Boundaries
 
-`scripts/module_boundaries.py` checks the rules marked *checked* and fails on any syntax it cannot follow, naming the file and line; `--report` lists edge counts, fan-out and the files over 1000 and functions over 100 lines, which are audit signals, never failures (AGENTS.md). Layer order inside a crate: [D-126](decisions/open-decisions.html#d-126).
+`scripts/module_boundaries.py` checks the rules marked *checked* and fails on any syntax it cannot follow, naming the file and line; `--report` lists edge counts, fan-out and the Dart files over 1000 and functions over 100 lines, which are audit signals, never failures (AGENTS.md). Layer order inside a crate: [D-126](decisions/open-decisions.html#d-126).
 
 - **Crates** (*checked*): the graph above lists the allowed edges. Independently of it, Meta-Harness crates use no Liquid crate (ADR-0215, [VISION.md](../VISION.md#topology-and-ownership-invariants)), `liquid-app-runtime` uses no Liquid crate, `liq` only `liquid-channel` (ADR-0346), and no core crate uses `liquid_bridge`.
 - **Engines** (*checked*): only `liquid_bridge` uses flutter_rust_bridge (ADR-0216), only `liquid-app-runtime` QuickJS, and only `liquid-storage` and `meta-harness-core` SQLite ([client architecture](concept/liquid-client-architecture.md#layers)).
 - **Flutter:** Dart reaches Rust only through the generated `lib/src/rust/`; session and feature areas may import it, the shared UI (`theme/`, `controls`, `menu`, `text`, `format`, `highlight`, `shortcuts/`, `settings_file`, `random_hex`) may not (*checked*). Target, moved by the next Flutter slice: the shell (`agent/shell.dart` with `app`, `launch`, `settings_page`, `appearance`) becomes a `shell/` area above the feature areas.
 - **Bridge target:** Bridge types shared by several `api/` files move to `api/types.rs`; helpers depend on it, `api/` files not on each other, and exposed contracts stay.
-- **Modules** (*checked*): the top-level modules of `meta-harness-core`, `liquid-core` and `liquid_bridge` (each `api/` file its own) and the folders and top-level files under `liquid/app/lib/src` form no new cycle. Modules count when declared, across all `cfg` targets; test-only items and generated code (`frb_generated`, `lib/src/rust/`, `*.g.dart`) do not. Existing cycles are listed in `scripts/module_cycles.txt`, which may only shrink against `origin/main`; `--prune` drops fixed ones.
+- **Modules:** the folders and top-level files under `liquid/app/lib/src` form no new cycle (*checked*; generated `lib/src/rust/` and `*.g.dart` do not count, and a local URI must be one plain string). Existing cycles are listed in `scripts/module_cycles.txt`, which may only shrink against `origin/main`; `--prune` drops fixed ones. Rust module-level rules wait on [D-127](decisions/open-decisions.html#d-127).
 
 | Component | Module groups (responsibility) |
 |---|---|
