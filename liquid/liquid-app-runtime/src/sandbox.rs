@@ -1,4 +1,4 @@
-use crate::{AppError, AppErrorKind};
+use crate::{AppError, error::worker};
 use std::{path::Path, process::Command};
 
 pub const SEATBELT_PROFILE: &str = "(version 1)\n(deny default)\n(allow process-exec (literal (param \"WORKER\")))\n(allow sysctl-read)\n(allow file-read* (literal \"/\") (literal (param \"WORKER\")) (subpath \"/System\") (subpath \"/usr/lib\"))\n(allow file-map-executable (subpath \"/System\") (subpath \"/usr/lib\"))\n";
@@ -32,19 +32,15 @@ impl Confinement {
 }
 
 pub(crate) fn command(program: &Path, confinement: Confinement) -> Result<Command, AppError> {
-    let mut command = match confinement {
-        #[cfg(any(test, feature = "unconfined-for-tests"))]
-        Confinement::UnconfinedForTests => Command::new(program),
-        Confinement::Seatbelt => {
-            check_launcher()?;
-            let mut command = Command::new(SANDBOX_EXEC);
-            command
-                .args(["-p", SEATBELT_PROFILE, "-D"])
-                .arg(format!("WORKER={}", program.display()))
-                .arg(program);
-            command
-        }
-    };
+    let mut command = Command::new(program);
+    if confinement == Confinement::Seatbelt {
+        check_launcher()?;
+        command = Command::new(SANDBOX_EXEC);
+        command
+            .args(["-p", SEATBELT_PROFILE, "-D"])
+            .arg(format!("WORKER={}", program.display()))
+            .arg(program);
+    }
     command.arg("--confinement").arg(confinement.token());
     Ok(command)
 }
@@ -52,15 +48,10 @@ pub(crate) fn command(program: &Path, confinement: Confinement) -> Result<Comman
 #[cfg(target_os = "macos")]
 fn check_launcher() -> Result<(), AppError> {
     use std::os::unix::fs::MetadataExt;
-    let metadata = std::fs::symlink_metadata(SANDBOX_EXEC).map_err(|error| {
-        AppError::new(
-            AppErrorKind::Worker,
-            format!("the Seatbelt launcher is unavailable: {error}"),
-        )
-    })?;
+    let metadata = std::fs::symlink_metadata(SANDBOX_EXEC)
+        .map_err(|error| worker(format!("the Seatbelt launcher is unavailable: {error}")))?;
     if !metadata.is_file() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
-        return Err(AppError::new(
-            AppErrorKind::Worker,
+        return Err(worker(
             "the Seatbelt launcher must be a root-owned file that others cannot write",
         ));
     }
@@ -69,8 +60,5 @@ fn check_launcher() -> Result<(), AppError> {
 
 #[cfg(not(target_os = "macos"))]
 fn check_launcher() -> Result<(), AppError> {
-    Err(AppError::new(
-        AppErrorKind::Worker,
-        "Seatbelt confinement exists only on macOS",
-    ))
+    Err(worker("Seatbelt confinement exists only on macOS"))
 }
