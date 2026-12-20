@@ -259,7 +259,16 @@ impl Host {
     }
 
     pub async fn update_host_settings(&self, patch: &HostSettingsPatch) -> Result<(), String> {
-        self.update_settings(patch.to_t3()).await
+        let written = patch.to_t3();
+        if written.get("storageCleanup").is_some()
+            && self.host_settings().await?.worktree_policy_overrides
+        {
+            return Err(
+                "T3's project policy sets worktree cleanup, so its rules cannot be changed here."
+                    .to_owned(),
+            );
+        }
+        self.update_settings(written).await
     }
 
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {

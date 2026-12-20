@@ -607,6 +607,54 @@ void main() {
     expect(project.hostSettingsValue.startFromRemote, isTrue);
   });
 
+  testWidgets('Worktrees shows T3 cleanup rules read-only under a policy', (
+    tester,
+  ) async {
+    await show(tester);
+    project.hostSettingsValue = fakeHostSettings(
+      worktreeOnDelete: true,
+      worktreePolicyOverrides: true,
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Worktrees')));
+    expect(
+      inSettings(
+        find.text(
+          'The T3 project policy applies, so these rules are read-only here.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    final deleteOnDelete = inSettings(
+      find.byKey(const Key('delete-deleted-worktrees')),
+    );
+    expect(
+      find.descendant(of: deleteOnDelete, matching: find.text('On')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: deleteOnDelete, matching: find.byType(Switch)),
+      findsNothing,
+    );
+    expect(
+      inSettings(find.byKey(const Key('inactive-worktree-days'))),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Worktrees cleanup switches save when no policy applies', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, inSettings(find.text('Worktrees')));
+    await tap(
+      tester,
+      inSettings(find.byKey(const Key('delete-deleted-worktrees'))),
+    );
+    expect(project.hostSettingsValue.worktreeOnDelete, isTrue);
+  });
+
   testWidgets(
     'Source control uses a separate writer model when switched on, saved to T3 Code',
     (tester) async {

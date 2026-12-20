@@ -594,7 +594,7 @@ impl LineageChanges {
         let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (woken, done) = (wake.clone(), ended.clone());
         let task = tokio::spawn(async move {
-            while stream.recv().await.is_some() {
+            while let Ok(Some(())) = stream.recv().await {
                 woken.notify_one();
             }
             end(&woken, &done);

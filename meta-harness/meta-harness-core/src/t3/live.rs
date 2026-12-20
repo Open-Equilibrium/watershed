@@ -42,7 +42,7 @@ impl<T: serde::de::DeserializeOwned + Send + Sync + 'static> Watch<T> {
     pub(crate) fn from_stream(first: T, mut stream: crate::remote::Stream<T>) -> Self {
         let (sender, latest) = watch::channel(first);
         let task = tokio::spawn(async move {
-            while let Some(value) = stream.recv().await {
+            while let Ok(Some(value)) = stream.recv().await {
                 if sender.send(value).is_err() {
                     break;
                 }
