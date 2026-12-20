@@ -249,7 +249,8 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Table picker** — The list a Table command or Change Table… uses to choose a Table: New Table first in the commands, then every Table with its icon, searchable.
 - **Home Page** — The Page a Block was made on, whose document stores the Block. A Table has none.
 - **Code Block** — A Block of code with syntax colors that Liquid never runs; a Paragraph turns into one with ``` or the slash command Code (ADR-0302).
-- **Capabilities** — The fixed Workspace Area that holds agent configuration and is the desired state of every agent host that follows it: instructions and skills as Pages, MCP servers and skill scripts as Code Blocks in their own documents that only the agent host checks and runs (ADR-0360, ADR-0362). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
+- **Capabilities** — The fixed Workspace Area that holds agent configuration and is the desired state of every agent host that follows it: instructions and skills as Pages, MCP servers and skill scripts as Code documents that only the agent host checks and runs (ADR-0360, ADR-0362). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
+- **Code document** — The document of one Capabilities script or MCP server, holding one Code Block under its file name; `liq code read|set` reaches it by id, `liquid://code/` reference or file name (ADR-0360).
 - **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
 - **Whiteboard Block** — A Block whose Drawing lies on a canvas without edges, drawn on in place (ADR-0306).
 - **Drawing** — The strokes, shapes, text, sticky notes and pictures of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
