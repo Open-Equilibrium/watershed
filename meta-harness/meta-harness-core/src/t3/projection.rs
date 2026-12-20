@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct Projection {
     pub thread: Value,
     pub runs: Vec<Value>,
@@ -13,10 +14,15 @@ pub(crate) struct Projection {
     pub messages: Vec<Value>,
     pub turn_items: Vec<Value>,
     pub checkpoints: Vec<Value>,
+    #[serde(skip_serializing, rename = "checkpointScopes")]
     pub scopes: Vec<Value>,
+    #[serde(skip_serializing)]
     pub subagents: Vec<Value>,
+    #[serde(skip_serializing)]
     pub provider_sessions: Vec<Value>,
+    #[serde(skip_serializing)]
     pub context_transfers: Vec<Value>,
+    #[serde(skip_serializing, rename = "visibleTurnItems")]
     pub inherited: Vec<Value>,
 }
 
@@ -43,32 +49,21 @@ fn take(value: &mut Value, key: &str) -> Value {
 }
 
 impl Projection {
-    pub fn from_snapshot(mut projection: Value) -> Self {
-        let thread = take(&mut projection, "thread");
-        let mut list = |key: &str| match take(&mut projection, key) {
-            Value::Array(values) => values,
-            _ => Vec::new(),
+    pub fn from_snapshot(mut snapshot: Value) -> Self {
+        let Some(fields) = snapshot.as_object_mut() else {
+            return Self::default();
         };
-        Self {
-            thread,
-            runs: list("runs"),
-            attempts: list("attempts"),
-            provider_threads: list("providerThreads"),
-            provider_turns: list("providerTurns"),
-            runtime_requests: list("runtimeRequests"),
-            messages: list("messages"),
-            turn_items: list("turnItems"),
-            checkpoints: list("checkpoints"),
-            scopes: list("checkpointScopes"),
-            subagents: list("subagents"),
-            provider_sessions: list("providerSessions"),
-            context_transfers: list("contextTransfers"),
-            inherited: list("visibleTurnItems")
-                .into_iter()
-                .filter(|row| row["visibility"] != "local")
-                .map(|mut row| take(&mut row, "item"))
-                .collect(),
-        }
+        fields.retain(|name, value| name == "thread" || value.is_array());
+        let mut projection: Self =
+            serde_json::from_value(snapshot).expect("projection lists contain JSON values");
+        projection.inherited.retain_mut(|row| {
+            if row["visibility"] == "local" {
+                return false;
+            }
+            *row = take(row, "item");
+            true
+        });
+        projection
     }
 
     pub fn apply(&mut self, mut event: Value) -> Change {
@@ -157,20 +152,6 @@ impl Projection {
             Some(other) => *other = link,
             None => list.push(link),
         }
-    }
-
-    pub fn to_json(&self) -> Value {
-        serde_json::json!({
-            "thread": self.thread,
-            "runs": self.runs,
-            "attempts": self.attempts,
-            "providerThreads": self.provider_threads,
-            "providerTurns": self.provider_turns,
-            "runtimeRequests": self.runtime_requests,
-            "messages": self.messages,
-            "turnItems": self.turn_items,
-            "checkpoints": self.checkpoints,
-        })
     }
 
     pub fn prompts(&self) -> HashMap<&str, &str> {

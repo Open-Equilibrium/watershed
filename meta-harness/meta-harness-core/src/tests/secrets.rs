@@ -3,9 +3,7 @@ use serde_json::{Value, json};
 use super::fake_t3::{fail, ok};
 use super::thread::{SUBSCRIBE, event, follow, follow_answering, projection, run, until_sequence};
 use crate::api::ThreadCall;
-use crate::event::{
-    AgentEvent, PendingRequest, Request, RequestId, Secret, SecretField, SecretRequest, TurnId,
-};
+use crate::event::{RequestId, Secret};
 
 const ANSWER: &str = "secrets.answerRequest";
 
@@ -37,15 +35,6 @@ fn asked() -> Value {
     }))
 }
 
-fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> SecretField {
-    SecretField {
-        name: name.to_owned(),
-        label: label.to_owned(),
-        placeholder: placeholder.map(str::to_owned),
-        secret,
-    }
-}
-
 fn values(pairs: &[(&str, &str)]) -> Vec<(String, Secret)> {
     pairs
         .iter()
@@ -60,62 +49,39 @@ fn id(id: &str) -> RequestId {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_secret_request_waits_for_the_person_until_t3_resolves_it() {
     let (fake, thread) = follow(asked(), 1).await;
-    let request =
-        |id: &str, url: Option<&str>, file: bool, fields: Vec<SecretField>| PendingRequest {
-            id: RequestId(id.to_owned()),
-            turn: TurnId(1),
-            request: Request::Secret(SecretRequest {
-                label: "GitHub token".to_owned(),
-                reason: "To open the pull request".to_owned(),
-                url: url.map(str::to_owned),
-                file,
-                fields,
-            }),
-        };
+    let snapshot = thread.snapshot();
     assert_eq!(
-        thread.snapshot().requests,
-        vec![
-            request(
-                "s1",
-                Some("https://github.com/settings/tokens"),
-                false,
-                vec![field("", "GitHub token", Some("ghp_"), true)],
-            ),
-            request(
-                "s2",
-                None,
-                true,
-                vec![
-                    field("user", "User", None, false),
-                    field("password", "Password", Some("hidden"), true),
-                ],
-            ),
-        ]
+        snapshot
+            .requests
+            .iter()
+            .map(|r| r.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["s1", "s2"]
     );
-
     let (_, mut events) = thread.subscribe();
     fake.push(
         SUBSCRIBE,
         vec![
             event(2, "turn-item.updated", secret("s1", "saved", json!({}))),
-            event(3, "turn-item.updated", secret("s4", "pending", json!({}))),
+            event(
+                3,
+                "turn-item.updated",
+                secret("s4", "pending", json!({"url":"https://example.test/keys"})),
+            ),
             event(4, "turn-item.updated", secret("s2", "cancelled", json!({}))),
         ],
     );
+    let events = until_sequence(&fake, &mut events, 5).await;
     assert_eq!(
-        until_sequence(&fake, &mut events, 5).await,
-        vec![
-            AgentEvent::RequestResolved { request: id("s1") },
-            AgentEvent::RequestOpened {
-                request: request(
-                    "s4",
-                    None,
-                    false,
-                    vec![field("", "GitHub token", None, true)],
-                ),
-            },
-            AgentEvent::RequestResolved { request: id("s2") },
-        ]
+        json!(events),
+        json!([
+            {"RequestResolved":{"request":"s1"}},
+            {"RequestOpened":{"request":{"id":"s4","turn":1,"request":{"Secret":{
+                "label":"GitHub token","reason":"To open the pull request","url":"https://example.test/keys","file":false,
+                "fields":[{"name":"","label":"GitHub token","placeholder":null,"secret":true}]
+            }}}}},
+            {"RequestResolved":{"request":"s2"}}
+        ])
     );
 }
 

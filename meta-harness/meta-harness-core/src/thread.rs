@@ -7,11 +7,13 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
-use crate::handoff::{Handoff, HandoffOption};
+use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 pub(crate) mod details;
+pub(crate) mod files;
+mod forward;
 pub(crate) mod lineage;
 pub(crate) mod record;
 pub(crate) mod repositories;
@@ -189,10 +191,6 @@ impl Thread {
         crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
     }
 
-    pub fn files(&self) -> crate::files::Files {
-        crate::files::Files::new(self.client.clone(), self.folder())
-    }
-
     pub async fn set_branch(
         &self,
         branch: &str,
@@ -219,22 +217,25 @@ impl Thread {
         Ok(())
     }
 
-    pub fn worktree(&self) -> Option<PathBuf> {
-        self.state().projection.thread["worktreePath"]
+    fn thread_text(&self, path: &str) -> Option<String> {
+        self.state()
+            .projection
+            .thread
+            .pointer(path)?
             .as_str()
-            .map(PathBuf::from)
+            .map(str::to_owned)
+    }
+
+    pub fn worktree(&self) -> Option<PathBuf> {
+        self.thread_text("/worktreePath").map(PathBuf::from)
     }
 
     pub(crate) fn link_origin_label(&self) -> Option<String> {
-        self.state().projection.thread["linkOrigin"]["label"]
-            .as_str()
-            .map(str::to_owned)
+        self.thread_text("/linkOrigin/label")
     }
 
     pub(crate) fn link_origin_session(&self) -> Option<String> {
-        self.state().projection.thread["linkOrigin"]["sessionId"]
-            .as_str()
-            .map(str::to_owned)
+        self.thread_text("/linkOrigin/sessionId")
     }
 
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
@@ -261,14 +262,6 @@ impl Thread {
         turns(&self.state().projection)
     }
 
-    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
-        let reply = self
-            .client
-            .call("threadHandoff.options", json!({"threadId": self.id}))
-            .await?;
-        decode(reply["options"].clone())
-    }
-
     pub async fn handoff_start(
         &self,
         environment_id: &str,
@@ -279,24 +272,6 @@ impl Thread {
             payload["projectId"] = json!(project);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
-    }
-
-    pub async fn handoff_cancel(&self) -> Result<(), String> {
-        self.client
-            .call("threadHandoff.cancel", json!({"threadId": self.id}))
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn handoff_adopt(&self) -> Result<(), String> {
-        self.client
-            .call("threadHandoff.adopt", json!({"threadId": self.id}))
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, Outgoing::default()).await
     }
 
     pub async fn send_with(
@@ -364,15 +339,6 @@ impl Thread {
         self.post(id, text, false, &[], Some(context)).await
     }
 
-    pub async fn visit(&self) -> Result<(), String> {
-        self.dispatch(json!({
-            "type": "thread.visit",
-            "visitedAt": crate::t3::iso(crate::store::now_ms()),
-            "opened": true,
-        }))
-        .await
-    }
-
     pub(crate) fn reply_to(&self, message: &str) -> Option<(bool, String)> {
         let state = self.state();
         let projection = &state.projection;
@@ -435,14 +401,7 @@ impl Thread {
         let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;
-            let run = projection
-                .runs
-                .iter()
-                .find(|r| {
-                    r["status"] != "rolled_back"
-                        && r["ordinal"].as_u64().unwrap_or_default() == turn
-                })
-                .ok_or_else(|| format!("Turn {turn} is not in this thread."))?;
+            let run = record::run_at(projection, turn)?;
             let ready = checkpoints(projection);
             let checkpoint = ready
                 .get(&predecessor(projection, &ready, turn))
@@ -472,33 +431,27 @@ impl Thread {
     }
 
     pub(crate) fn branch(&self) -> String {
-        self.state().projection.thread["branch"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
+        self.thread_text("/branch").unwrap_or_default()
     }
 
     pub fn title(&self) -> String {
-        self.state().projection.thread["title"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
+        self.thread_text("/title").unwrap_or_default()
     }
 
     pub fn record(&self) -> Value {
-        self.state().projection.to_json()
+        json!(self.state().projection)
+    }
+
+    fn branch_command(&self, kind: &str, target: &str, run: Value) -> Value {
+        json!({"type":kind, "createdBy":"user","creationSource":"web",
+            "sourceThreadId": self.id,"targetThreadId": target,
+            "sourcePoint":{"type":"run","runId":run}})
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
         let (run, title) = {
             let state = self.state();
-            let run = state
-                .projection
-                .runs
-                .iter()
-                .find(|r| r["ordinal"].as_u64() == Some(turn) && r["status"] != "rolled_back")
-                .map(|r| r["id"].clone())
-                .ok_or(format!("Turn {turn} is not in this thread."))?;
+            let run = record::run_at(&state.projection, turn)?["id"].clone();
             (
                 run,
                 state.projection.thread["title"]
@@ -508,20 +461,9 @@ impl Thread {
             )
         };
         let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
-        self.client
-            .command(
-                "orchestration.dispatchCommand",
-                json!({
-                    "type": "thread.fork",
-                    "createdBy": "user",
-                    "creationSource": "web",
-                    "sourceThreadId": self.id,
-                    "targetThreadId": target,
-                    "sourcePoint": {"type": "run", "runId": run},
-                    "title": format!("{title} fork"),
-                }),
-            )
-            .await?;
+        let mut command = self.branch_command("thread.fork", &target, run);
+        command["title"] = json!(format!("{title} fork"));
+        self.client.dispatch(command).await?;
         Ok(target)
     }
 

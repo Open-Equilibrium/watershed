@@ -27,41 +27,32 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
         return None;
     }
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    let request = match kind {
-        "approval_request" => {
-            let mut options: Vec<ApprovalOption> = item["options"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|o| ApprovalOption {
-                    decision: text(&o["decision"]),
-                    label: text(&o["label"]),
-                    warning: o["warning"].as_str().map(str::to_owned),
-                })
-                .collect();
-            if options.is_empty() {
-                options = [
-                    ("cancel", "Cancel"),
-                    ("decline", "Decline"),
-                    ("acceptForSession", "Always allow this session"),
-                    ("accept", "Approve"),
-                ]
-                .into_iter()
-                .map(|(decision, label)| ApprovalOption {
-                    decision: decision.to_owned(),
-                    label: label.to_owned(),
-                    warning: None,
-                })
-                .collect();
-            }
-            Request::Approval {
-                kind: text(&item["requestKind"]),
-                prompt: text(&item["prompt"]),
-                reason: item["reason"].as_str().map(str::to_owned),
-                options,
-            }
+    let request = if kind == "approval_request" {
+        let options = if item["options"].as_array().is_none_or(Vec::is_empty) {
+            [
+                ("cancel", "Cancel"),
+                ("decline", "Decline"),
+                ("acceptForSession", "Always allow this session"),
+                ("accept", "Approve"),
+            ]
+            .into_iter()
+            .map(|(decision, label)| ApprovalOption {
+                decision: decision.to_owned(),
+                label: label.to_owned(),
+                warning: None,
+            })
+            .collect()
+        } else {
+            serde_json::from_value(item["options"].clone()).unwrap_or_default()
+        };
+        Request::Approval {
+            kind: text(&item["requestKind"]),
+            prompt: text(&item["prompt"]),
+            reason: item["reason"].as_str().map(str::to_owned),
+            options,
         }
-        "user_input_request" => Request::Questions(
+    } else {
+        Request::Questions(
             item["questions"]
                 .as_array()
                 .into_iter()
@@ -80,8 +71,7 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
                     custom: q["allowCustomAnswer"].as_bool().unwrap_or_default(),
                 })
                 .collect(),
-        ),
-        _ => return None,
+        )
     };
     Some(PendingRequest {
         id: RequestId(text(id)),
@@ -120,15 +110,6 @@ fn secret(item: &Value) -> SecretRequest {
 }
 
 impl Thread {
-    pub async fn respond(&self, request: &RequestId, decision: &str) -> Result<(), String> {
-        self.dispatch(json!({
-            "type": "runtime-request.respond",
-            "requestId": request.0,
-            "decision": decision,
-        }))
-        .await
-    }
-
     pub async fn answer(
         &self,
         request: &RequestId,
@@ -168,11 +149,6 @@ impl Thread {
             "answers": answers,
         }))
         .await
-    }
-
-    pub async fn dismiss(&self, request: &RequestId) -> Result<(), String> {
-        self.dispatch(json!({"type": "thread.user-input.dismiss", "requestId": request.0}))
-            .await
     }
 
     pub async fn answer_secret(

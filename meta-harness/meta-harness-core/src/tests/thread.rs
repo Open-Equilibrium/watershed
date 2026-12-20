@@ -1,13 +1,11 @@
+use crate::api::ThreadCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
-use crate::event::{
-    AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request,
-    RequestId, TurnId,
-};
+use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::thread::{Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
@@ -180,7 +178,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         json!(seen),
         json!([
             "TurnsChanged",
-            {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
+            {"TurnCompleted":{"turn":1}},
             {"TurnStarted":{"turn":2}},
             "TurnsChanged",
             {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
@@ -202,9 +200,9 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"ModelRequestCompleted":{"turn":2,"usage":{"input":60,"output":20,
                 "cache_read":30,"cache_write":10,"reasoning":5}}},
             "TurnsChanged",
-            {"TurnAborted":{"turn":3,"checkpoint":"3"}},
+            {"TurnAborted":{"turn":3}},
             "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
-            {"TurnCompleted":{"turn":2,"checkpoint":"2"}}
+            {"TurnCompleted":{"turn":2}}
         ])
     );
     assert_eq!(thread.title(), "Renamed");
@@ -244,42 +242,20 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
             ],
         );
         let seen = until_sequence(&fake, &mut events, 5).await;
-        let id = RequestId("q".into());
-        let detail = |request| ItemDetail::Request { request };
-        let mut expected = vec![AgentEvent::ItemStarted {
-            turn: TurnId(2),
-            item: ItemId(1),
-            kind: ItemKind::ApprovalRequest,
-            detail: detail(if late_id {
-                RequestId(String::new())
-            } else {
-                id.clone()
-            }),
-        }];
+        let mut expected = vec![
+            json!({"ItemStarted":{"turn":2,"item":1,"kind":"ApprovalRequest",
+            "detail":{"Request":{"request":if late_id {""} else {"q"}}}}}),
+        ];
         if late_id {
-            expected.push(AgentEvent::ItemUpdated {
-                item: ItemId(1),
-                detail: detail(id.clone()),
-            });
+            expected.push(json!({"ItemUpdated":{"item":1,"detail":{"Request":{"request":"q"}}}}));
         }
-        expected.push(AgentEvent::RequestOpened {
-            request: PendingRequest {
-                id: id.clone(),
-                turn: TurnId(2),
-                request: Request::Approval {
-                    kind: "command".into(),
-                    prompt: "ls".into(),
-                    reason: None,
-                    options: vec![ApprovalOption {
-                        decision: "accept".into(),
-                        label: "Approve".into(),
-                        warning: None,
-                    }],
-                },
-            },
-        });
-        expected.push(AgentEvent::RequestResolved { request: id });
-        assert_eq!(seen, expected);
+        expected.extend([
+            json!({"RequestOpened":{"request":{"id":"q","turn":2,"request":{"Approval":{
+                "kind":"command","prompt":"ls","reason":null,
+                "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}}),
+            json!({"RequestResolved":{"request":"q"}}),
+        ]);
+        assert_eq!(json!(seen), json!(expected));
     }
 }
 
@@ -314,8 +290,6 @@ async fn pending_approval_keeps_its_place_between_messages() {
 
 #[tokio::test]
 async fn stopped_commands_steers_and_notices_match_their_live_updates() {
-    use AgentEvent::*;
-    use ItemKind::*;
     let (fake,thread)=follow(projection(json!({
         "runs":[run("r",2,"running","m")],
         "turnItems":[
@@ -340,45 +314,21 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
         event(3,"turn-item.updated",json!({"id":"i","runId":"r","type":"system_notice","status":"completed","level":"info","message":"Resumed"})),
     ]);
     let seen = until_sequence(&fake, &mut events, 4).await;
-    let turn = TurnId(2);
-    let started = |id, kind, detail| ItemStarted {
-        turn,
-        item: ItemId(id),
-        kind,
-        detail,
-    };
-    let done = |id, kind, text: &str, status| ItemCompleted {
-        turn,
-        item: ItemId(id),
-        kind,
-        text: text.into(),
-        status,
-        duration_ms: None,
+    let done = |item, kind: &str, text: &str, status: &str| {
+        json!({"ItemCompleted":{"turn":2,"item":item,"kind":kind,
+        "text":text,"status":status,"duration_ms":null}})
     };
     assert_eq!(
-        seen,
-        vec![
-            started(
-                4,
-                CommandExecution,
-                ItemDetail::Tool {
-                    name: "bash".into(),
-                    target: "npm test".into()
-                }
-            ),
-            done(4, CommandExecution, "", ItemStatus::Stopped),
-            ItemUpdated {
-                item: ItemId(2),
-                detail: steer(false)
-            },
-            done(2, UserMessage, "Hi", ItemStatus::Completed),
-            started(5, SystemNotice, ItemDetail::Notice { warning: false }),
-            ContentDelta {
-                item: ItemId(5),
-                delta: "Resumed".into()
-            },
-            done(5, SystemNotice, "Resumed", ItemStatus::Completed)
-        ]
+        json!(seen),
+        json!([
+            {"ItemStarted":{"turn":2,"item":4,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test"}}}},
+            done(4,"CommandExecution","","Stopped"),
+            {"ItemUpdated":{"item":2,"detail":steer(false)}},
+            done(2,"UserMessage","Hi","Completed"),
+            {"ItemStarted":{"turn":2,"item":5,"kind":"SystemNotice","detail":{"Notice":{"warning":false}}}},
+            {"ContentDelta":{"item":5,"delta":"Resumed"}},
+            done(5,"SystemNotice","Resumed","Completed")
+        ])
     );
 }
 
@@ -402,14 +352,20 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         1,
     )
     .await;
-    thread.send("later", false).await.unwrap();
+    thread
+        .send_with("later", false, Default::default())
+        .await
+        .unwrap();
     assert_eq!(
         command(&fake),
         json!({"type": "message.dispatch", "threadId": "thread-1", "text": "later",
             "attachments": [], "createdBy": "user", "creationSource": "web",
             "dispatchMode": {"type": "queue_after_active"}})
     );
-    thread.send("now", true).await.unwrap();
+    thread
+        .send_with("now", true, Default::default())
+        .await
+        .unwrap();
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
@@ -420,7 +376,10 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     );
 
     thread
-        .respond(&RequestId("req-1".to_owned()), "accept")
+        .forward(ThreadCall::Respond {
+            request: "req-1".into(),
+            decision: "accept".into(),
+        })
         .await
         .unwrap();
     assert_eq!(
@@ -444,7 +403,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         json!({"scope": "docs", "tags": ["a"], "labels": ["a","b"]})
     );
     thread
-        .dismiss(&RequestId("req-2".to_owned()))
+        .forward(ThreadCall::Dismiss("req-2".into()))
         .await
         .unwrap();
     assert_eq!(
@@ -471,7 +430,10 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         command(&fake),
         json!({"type": "queued-run.start", "threadId": "thread-1", "runId": "r7"})
     );
-    thread.send("go", false).await.unwrap();
+    thread
+        .send_with("go", false, Default::default())
+        .await
+        .unwrap();
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "auto");
@@ -574,13 +536,22 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         hard_reload: true,
         ..Default::default()
     };
-    thread.browser_adjust(&tab, &adjust).await.unwrap();
     thread
-        .browser_resize(&tab, &BrowserViewport::Fill)
+        .forward(ThreadCall::BrowserAdjust {
+            tab: tab.clone(),
+            adjust,
+        })
+        .await
+        .unwrap();
+    thread
+        .forward(ThreadCall::BrowserResize {
+            tab: tab.clone(),
+            viewport: BrowserViewport::Fill,
+        })
         .await
         .unwrap();
     let mut tabs = thread.browser_tabs().await.unwrap();
-    thread.browser_close(&tab).await.unwrap();
+    thread.forward(ThreadCall::BrowserClose(tab)).await.unwrap();
     for (tag, expected) in [
         (
             "preview.open",
@@ -611,4 +582,31 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
 
     let closed = within("the list after T3 failed once", tabs.changed()).await;
     assert_eq!(closed, Some(Vec::new()));
+}
+
+#[tokio::test]
+async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() {
+    use ThreadCall::*;
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
+        if tag != "threadHandoff.options" {
+            return vec![ok(id, json!({}))];
+        }
+        vec![ok(
+            id,
+            json!({"options":[{"environmentId":"b","label":"Desk"}]}),
+        )]
+    })
+    .await;
+    let options = thread.forward(HandoffOptions).await.unwrap();
+    assert_eq!(options[0]["environmentId"], "b");
+    thread.forward(HandoffCancel).await.unwrap();
+    thread.forward(HandoffAdopt).await.unwrap();
+    for tag in [
+        "threadHandoff.options",
+        "threadHandoff.cancel",
+        "threadHandoff.adopt",
+    ] {
+        assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
+    }
+    assert!(thread.forward(PreviewOpen(1234)).await.is_err());
 }

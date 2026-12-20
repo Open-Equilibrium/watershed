@@ -542,14 +542,7 @@ impl Thread {
             (target, run["id"].clone())
         };
         self.client
-            .dispatch(json!({
-                "type": "thread.merge_back",
-                "createdBy": "user",
-                "creationSource": "web",
-                "sourceThreadId": self.id,
-                "targetThreadId": target,
-                "sourcePoint": {"type": "run", "runId": run},
-            }))
+            .dispatch(self.branch_command("thread.merge_back", &target, run))
             .await
     }
 

@@ -1041,13 +1041,9 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::SendQueuedNow(turn) => to(thread.send_queued_now(turn).await?),
         ThreadCall::EditQueued { turn, text } => to(thread.edit_queued(turn, &text).await?),
         ThreadCall::CancelQueued(turn) => to(thread.cancel_queued(turn).await?),
-        ThreadCall::Respond { request, decision } => {
-            to(thread.respond(&RequestId(request), &decision).await?)
-        }
         ThreadCall::Answer { request, answers } => {
             to(thread.answer(&RequestId(request), &answers).await?)
         }
-        ThreadCall::Dismiss(request) => to(thread.dismiss(&RequestId(request)).await?),
         ThreadCall::AnswerSecret { request, values } => {
             to(thread.answer_secret(&RequestId(request), values).await?)
         }
@@ -1057,41 +1053,16 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),
-        ThreadCall::StopServer { pid, port } => to(thread.stop_server(pid, port).await?),
-        ThreadCall::TerminalOpen {
-            terminal,
-            cols,
-            rows,
-        } => to(thread.terminal_open(&terminal, cols, rows).await?),
-        ThreadCall::TerminalWrite { terminal, data } => {
-            to(thread.terminal_write(&terminal, &data).await?)
-        }
-        ThreadCall::TerminalResize {
-            terminal,
-            cols,
-            rows,
-        } => to(thread.terminal_resize(&terminal, cols, rows).await?),
-        ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
-        ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
         ThreadCall::BrowserOpen { url, viewport } => to(thread
             .browser_open(url.as_deref(), viewport.as_ref())
             .await?),
-        ThreadCall::BrowserClose(tab) => to(thread.browser_close(&tab).await?),
-        ThreadCall::BrowserAdjust { tab, adjust } => {
-            to(thread.browser_adjust(&tab, &adjust).await?)
-        }
-        ThreadCall::BrowserResize { tab, viewport } => {
-            to(thread.browser_resize(&tab, &viewport).await?)
-        }
         ThreadCall::PreviewOpen(_)
         | ThreadCall::PreviewWrite { .. }
         | ThreadCall::PreviewClose
         | ThreadCall::BrowserInput { .. } => Err("The service relays previews itself.".to_owned()),
-        ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
-        ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
-        ThreadCall::WriteFile { path, contents } => {
-            to(thread.files().write(&path, &contents).await?)
-        }
+        ThreadCall::ListFiles(directory) => to(thread.list_files(directory.as_deref()).await?),
+        ThreadCall::ReadFile(path) => to(thread.read_file(&path).await?),
+        ThreadCall::WriteFile { path, contents } => to(thread.write_file(&path, &contents).await?),
         ThreadCall::FileShell => to(thread.file_shell().await?),
         ThreadCall::HtmlRenderPage { attachment, title } => {
             to(thread.html_render_page(&attachment, &title).await?)
@@ -1101,27 +1072,17 @@ async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String>
             editor,
             reveal,
         } => to(thread.open_path(&path, &editor, reveal).await?),
-        ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
-        ThreadCall::SearchFiles(query) => to(thread.files().search(&query).await?),
-        ThreadCall::SetAutomationEnabled { id, enabled } => {
-            to(thread.set_automation_enabled(&id, enabled).await?)
-        }
-        ThreadCall::RunAutomationNow(id) => to(thread.run_automation_now(&id).await?),
-        ThreadCall::Visit => to(thread.visit().await?),
+        ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
+        ThreadCall::SearchFiles(query) => to(thread.search_files(&query).await?),
         ThreadCall::UsageLimits => to(thread.usage_limits().await?),
-        ThreadCall::Editors => to(thread.editors().await?),
-        ThreadCall::OpenInEditor(editor) => to(thread.open_in_editor(&editor).await?),
-        ThreadCall::HostResources => to(thread.host_resources().await?),
         ThreadCall::Repositories => to(thread.repositories().await?),
         ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
         ThreadCall::Lineage => to(thread.lineage().await?),
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
-        ThreadCall::HandoffOptions => to(thread.handoff_options().await?),
         ThreadCall::HandoffStart { .. } => Err("The service starts a handoff itself.".to_owned()),
-        ThreadCall::HandoffCancel => to(thread.handoff_cancel().await?),
-        ThreadCall::HandoffAdopt => to(thread.handoff_adopt().await?),
+        call => thread.forward(call).await,
     }
 }
 

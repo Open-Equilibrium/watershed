@@ -18,6 +18,14 @@ pub(super) fn run_id(runs: &[Value], matches: impl Fn(&Value) -> bool) -> Option
     runs.iter().find(|r| matches(r)).map(|r| r["id"].clone())
 }
 
+pub(super) fn run_at(projection: &Projection, turn: u64) -> Result<&Value, String> {
+    projection
+        .runs
+        .iter()
+        .find(|r| r["ordinal"].as_u64() == Some(turn) && r["status"] != "rolled_back")
+        .ok_or_else(|| format!("Turn {turn} is not in this thread."))
+}
+
 pub(super) fn checkpoints(projection: &Projection) -> std::collections::HashMap<u64, &Value> {
     projection
         .checkpoints

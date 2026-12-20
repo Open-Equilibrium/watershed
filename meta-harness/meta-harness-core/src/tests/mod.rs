@@ -10,7 +10,6 @@ mod composer;
 mod config;
 mod details;
 mod fake_t3;
-mod files;
 mod git;
 mod handoff;
 mod homes;

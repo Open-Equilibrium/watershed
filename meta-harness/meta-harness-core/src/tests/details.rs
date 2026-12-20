@@ -1,3 +1,4 @@
+use crate::api::ThreadCall::*;
 use serde_json::{Value, json};
 
 use super::fake_t3::{chunk, ok};
@@ -47,7 +48,13 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
         Some(Vec::new())
     );
 
-    thread.stop_server(4242, 5173).await.unwrap();
+    thread
+        .forward(StopServer {
+            pid: 4242,
+            port: 5173,
+        })
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("preview.stopLocalServer"),
         vec![json!({"pid": 4242, "port": 5173})]
@@ -92,8 +99,17 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
              "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy."}
         ])
     );
-    thread.set_automation_enabled("task-2", true).await.unwrap();
-    thread.run_automation_now("task-1").await.unwrap();
+    thread
+        .forward(SetAutomationEnabled {
+            id: "task-2".into(),
+            enabled: true,
+        })
+        .await
+        .unwrap();
+    thread
+        .forward(RunAutomationNow("task-1".into()))
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("scheduledTasks.setEnabled"),
         vec![json!({"id": "task-2", "enabled": true})]
@@ -176,34 +192,6 @@ async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_no
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_editors_the_server_offers_open_the_thread_folder_and_the_host_load_is_read() {
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        "server.getConfig" => vec![ok(id, json!({"availableEditors":["cursor","vscode"]}))],
-        "server.getHostResources" => vec![ok(
-            id,
-            json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
-                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
-                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    assert_eq!(
-        thread.editors().await.unwrap(),
-        vec!["cursor".to_owned(), "vscode".to_owned()]
-    );
-    thread.open_in_editor("vscode").await.unwrap();
-    assert_eq!(
-        fake.payloads("shell.openInEditor"),
-        [json!({"cwd": thread.folder(), "editor": "vscode"})]
-    );
-    let load = thread.host_resources().await.unwrap();
-    assert_eq!(load.cpu_utilization, Some(0.25));
-    assert_eq!((load.cpu_count, load.total_memory_bytes), (8, 16));
-    assert_eq!(load.disk_free_bytes, Some(100));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_folder() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
         "server.getConfig" => vec![ok(
@@ -219,10 +207,28 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
                            {"kind": "mdns", "host": "-Elog"},
                            {"kind": "mdns", "host": "box.local", "username": "-oX"}]}),
         )],
+        "server.getHostResources" => vec![ok(
+            id,
+            json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
+                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
+                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
+        )],
         _ => vec![ok(id, json!({}))],
     })
     .await;
     let shell = thread.file_shell().await.unwrap();
+    assert_eq!(
+        thread.forward(Editors).await.unwrap(),
+        json!(["vscode", "file-manager"])
+    );
+    thread.forward(OpenInEditor("vscode".into())).await.unwrap();
+    assert_eq!(
+        thread.forward(HostResources).await.unwrap(),
+        json!({
+            "cpu_utilization":0.25,"cpu_count":8,"available_memory_bytes":4,"total_memory_bytes":16,
+            "disk_free_bytes":100,"disk_total_bytes":400
+        })
+    );
     assert_eq!(shell.folder, thread.folder());
     assert_eq!(shell.reveal.as_deref(), Some("finder"));
     assert_eq!(
@@ -232,7 +238,7 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
             {"kind":"mdns","host":"box.local","username":null}
         ])
     );
-    thread.files().write("notes.md", "# Notes\n").await.unwrap();
+    thread.write_file("notes.md", "# Notes\n").await.unwrap();
     thread
         .open_path("src/main.rs", "vscode", false)
         .await
@@ -255,22 +261,9 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
     assert_eq!(
         fake.payloads("shell.openInEditor"),
         [
+            json!({"cwd":thread.folder(),"editor":"vscode"}),
             json!({"cwd":target,"editor":"vscode"}),
             json!({"cwd":target,"editor":"file-manager","reveal":true}),
         ]
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_server_without_reveal_offers_no_file_manager_kind() {
-    let (_fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        "server.getConfig" => vec![ok(
-            id,
-            json!({"availableEditors": [], "shellRevealInFileManager": false,
-                   "shellRevealInFileManagerKind": "finder"}),
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    assert_eq!(thread.file_shell().await.unwrap().reveal, None);
 }

@@ -7,7 +7,6 @@ mod config;
 mod context;
 mod context_record;
 mod event;
-mod files;
 mod git;
 mod handoff;
 mod host;
@@ -44,9 +43,6 @@ pub use event::{
     AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
     TaskStep, TurnId, Usage,
-};
-pub use files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
 };
 pub use git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
@@ -93,12 +89,17 @@ pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
+pub(crate) use thread::Thread;
+pub(crate) use thread::files;
+pub use thread::files::{
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
+};
 pub use thread::{
     Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ChatItem, FileShell, Group,
     HostResources, Lineage, LineageChanges, LineageRow, LocalServer, Pace, ProjectScript, Relation,
     RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, Snapshot, TerminalEvent, Thread, ThreadEvent, Turn, TurnFile,
-    TurnStatus, UsageLimits, UsageWindow,
+    ServerBrowserTabState, Snapshot, TerminalEvent, ThreadEvent, Turn, TurnFile, TurnStatus,
+    UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_state::ThreadState;

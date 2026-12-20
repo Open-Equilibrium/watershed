@@ -50,11 +50,17 @@ pub struct RemoteOpenTarget {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct HostResources {
+    #[serde(default, alias = "cpuUtilization")]
     pub cpu_utilization: Option<f64>,
+    #[serde(default, alias = "cpuCount")]
     pub cpu_count: u64,
+    #[serde(default, alias = "availableMemoryBytes")]
     pub available_memory_bytes: u64,
+    #[serde(default, alias = "totalMemoryBytes")]
     pub total_memory_bytes: u64,
+    #[serde(default, alias = "diskFreeBytes")]
     pub disk_free_bytes: Option<u64>,
+    #[serde(default, alias = "diskTotalBytes")]
     pub disk_total_bytes: Option<u64>,
 }
 
@@ -228,34 +234,30 @@ fn notice(limits: &Value) -> Option<String> {
 fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
     let used = window["usedPercent"].as_f64()?.clamp(0.0, 100.0);
     let resets_at = millis(&window["resetsAt"]);
+    let left = window["windowDurationMins"]
+        .as_u64()
+        .filter(|m| *m > 0)
+        .zip(resets_at)
+        .map(|(minutes, at)| {
+            (at.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0)).min(1.0)
+        });
     Some(UsageWindow {
         label: window["label"].as_str()?.to_owned(),
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),
-        pace: pace(window, used, resets_at, now_ms),
-        window_left_percent: window_left(window, resets_at, now_ms),
+        pace: left.map(|left| pace(used - (1.0 - left) * 100.0)),
+        window_left_percent: left.map(|left| (left * 100.0).round() as i64),
     })
 }
 
-fn window_left(window: &Value, resets_at: Option<u64>, now_ms: u64) -> Option<i64> {
-    let minutes = window["windowDurationMins"].as_u64().filter(|m| *m > 0)?;
-    let left = resets_at?.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0);
-    Some((left.clamp(0.0, 1.0) * 100.0).round() as i64)
-}
-
-fn pace(window: &Value, used: f64, resets_at: Option<u64>, now_ms: u64) -> Option<Pace> {
-    let minutes = window["windowDurationMins"].as_u64().filter(|m| *m > 0)?;
-    let length = minutes as f64 * 60_000.0;
-    let resets_at = resets_at? as f64;
-    let elapsed = ((length - (resets_at - now_ms as f64)) / length).clamp(0.0, 1.0);
-    let gap = used - elapsed * 100.0;
-    Some(if gap > 5.0 {
+fn pace(gap: f64) -> Pace {
+    if gap > 5.0 {
         Pace::Ahead
     } else if gap < -5.0 {
         Pace::Under
     } else {
         Pace::On
-    })
+    }
 }
 
 fn schedule_json(schedule: &Schedule) -> Value {
@@ -284,13 +286,6 @@ impl Thread {
         Watch::follow(stream, move |list| Some(local_servers(list, &thread))).await
     }
 
-    pub async fn stop_server(&self, pid: u32, port: u16) -> Result<(), String> {
-        self.client
-            .call("preview.stopLocalServer", json!({"pid": pid, "port": port}))
-            .await
-            .map(|_| ())
-    }
-
     pub async fn automations(&self) -> Result<Watch<Vec<Automation>>, String> {
         let thread = self.id.clone();
         let stream = self
@@ -298,23 +293,6 @@ impl Thread {
             .stream("scheduledTasks.subscribe", json!({}))
             .await?;
         Watch::follow(stream, move |list| Some(automations(list, &thread))).await
-    }
-
-    pub async fn set_automation_enabled(&self, id: &str, enabled: bool) -> Result<(), String> {
-        self.client
-            .call(
-                "scheduledTasks.setEnabled",
-                json!({"id": id, "enabled": enabled}),
-            )
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn run_automation_now(&self, id: &str) -> Result<(), String> {
-        self.client
-            .call("scheduledTasks.runNow", json!({"id": id}))
-            .await
-            .map(|_| ())
     }
 
     pub(crate) async fn add_routine(
@@ -405,53 +383,21 @@ impl Thread {
         Ok(())
     }
 
-    pub async fn editors(&self) -> Result<Vec<String>, String> {
-        Ok(editor_ids(
-            &self.client.call("server.getConfig", json!({})).await?,
-        ))
-    }
-
-    pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
-        self.client
-            .call(
-                "shell.openInEditor",
-                json!({"cwd": self.folder(), "editor": editor}),
-            )
-            .await
-            .map(|_| ())
-    }
-
     pub async fn html_render_page(&self, attachment: &str, title: &str) -> Result<String, String> {
-        let name: String = title
-            .chars()
-            .map(|c| {
-                if "\\/:*?\"<>|".contains(c) || c.is_control() {
-                    ' '
-                } else {
-                    c
-                }
-            })
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(120)
-            .collect();
+        let clean = crate::util::collapse(
+            &title.replace(|c: char| "\\/:*?\"<>|".contains(c) || c.is_control(), " "),
+        );
+        let name: String = clean.chars().take(120).collect();
         let name = name.trim();
-        let created = self
+        let page = self
             .client
-            .call(
-                "assets.createUrl",
-                json!({"resource": {"_tag": "attachment", "attachmentId": attachment,
-                    "fileName": format!("{}.html", if name.is_empty() { "Page" } else { name }),
-                    "mimeType": "text/html", "disposition": "inline"}}),
+            .asset(
+                "page",
+                json!({"_tag": "attachment", "attachmentId": attachment,
+            "fileName": format!("{}.html", if name.is_empty() { "Page" } else { name }),
+            "mimeType": "text/html", "disposition": "inline"}),
             )
             .await?;
-        let url = created["relativeUrl"]
-            .as_str()
-            .ok_or("T3 gave no address for the page")?;
-        let page = self.client.get(url).await?;
         if !page.mime_type.starts_with("text/html") {
             return Err(format!("T3 sent {} instead of a page", page.mime_type));
         }
@@ -510,27 +456,11 @@ impl Thread {
             .map(|_| ())
     }
 
-    pub async fn host_resources(&self) -> Result<HostResources, String> {
-        let value = self
-            .client
-            .call("server.getHostResources", json!({}))
-            .await?;
-        Ok(HostResources {
-            cpu_utilization: value["cpuUtilization"].as_f64(),
-            cpu_count: value["cpuCount"].as_u64().unwrap_or_default(),
-            available_memory_bytes: value["availableMemoryBytes"].as_u64().unwrap_or_default(),
-            total_memory_bytes: value["totalMemoryBytes"].as_u64().unwrap_or_default(),
-            disk_free_bytes: value["diskFreeBytes"].as_u64(),
-            disk_total_bytes: value["diskTotalBytes"].as_u64(),
-        })
-    }
-
     pub async fn usage_limits(&self) -> Result<Option<UsageLimits>, String> {
         let config = self.client.call("server.getConfig", json!({})).await?;
-        let instance = self.state().projection.thread["modelSelection"]["instanceId"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
+        let instance = self
+            .thread_text("/modelSelection/instanceId")
+            .unwrap_or_default();
         Ok(usage_limits(&config, &instance, now_ms()))
     }
 }

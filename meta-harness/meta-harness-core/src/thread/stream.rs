@@ -68,14 +68,10 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 {
                     vec![AgentEvent::TurnStarted { turn }]
                 }
-                Some("completed") => vec![AgentEvent::TurnCompleted {
-                    turn,
-                    checkpoint: Some(turn.0.to_string()),
-                }],
-                Some("interrupted" | "failed" | "cancelled") => vec![AgentEvent::TurnAborted {
-                    turn,
-                    checkpoint: Some(turn.0.to_string()),
-                }],
+                Some("completed") => vec![AgentEvent::TurnCompleted { turn }],
+                Some("interrupted" | "failed" | "cancelled") => {
+                    vec![AgentEvent::TurnAborted { turn }]
+                }
                 Some("rolled_back") => vec![AgentEvent::RolledBack],
                 _ => vec![AgentEvent::TurnsChanged],
             }

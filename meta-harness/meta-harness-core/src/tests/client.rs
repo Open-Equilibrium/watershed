@@ -1,6 +1,5 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
@@ -57,13 +56,19 @@ async fn frames_without_a_request_and_batches_are_read_and_malformed_ones_skippe
 async fn a_call_waiting_for_t3_fails_when_the_connection_closes_and_later_calls_fail() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;
     let client = fake.client().await;
+    let mut items = client.stream("subscribe", json!({})).await.unwrap();
+    fake.received("subscribe", 1).await;
     let call = spawn_call(&client, "x");
     fake.received("x", 1).await;
     fake.close();
     let answer = within("the call fails", call).await.unwrap();
     assert!(answer.is_err());
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        within("the stream ends after retries fail", items.recv())
+            .await
+            .is_none()
+    );
     let answer = within("the call ends", client.call("x", json!({}))).await;
     assert!(answer.is_err());
     let opened = within(
@@ -131,26 +136,27 @@ async fn closing_a_client_hangs_up_on_a_healthy_t3_and_ends_its_requests() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_client_whose_t3_stays_gone_ends_its_streams_for_good() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    let mut items = client.stream("subscribe", json!({})).await.unwrap();
-    fake.received("subscribe", 1).await;
-    fake.close();
-    assert!(
-        within("the stream ends once the retries failed", items.recv())
-            .await
-            .is_none()
-    );
-    assert!(client.call("x", json!({})).await.is_err());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let serving = tokio::spawn(async move {
+        let mut socket = tokio_tungstenite::accept_async(listener.accept().await.unwrap().0)
+            .await
+            .unwrap();
+        use futures_util::StreamExt;
+        socket.next().await.unwrap().unwrap();
+        drop(socket);
+        let mut next = listener.accept().await.unwrap().0;
+        use tokio::io::AsyncReadExt;
+        assert!(next.read(&mut [0; 4096]).await.unwrap() > 0);
+        next.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+            .await
+            .unwrap();
+    });
     let (issued, probe) = (Arc::new(AtomicUsize::new(0)), Arc::new(()));
     let (counter, weak) = (issued.clone(), Arc::downgrade(&probe));
-    let client = Client::connect(&fake.origin, move || {
+    let client = Client::connect(&origin, move || {
         let first = counter.fetch_add(1, Ordering::SeqCst) == 0;
         let pin = weak.upgrade();
         Box::pin(async move {
@@ -164,8 +170,7 @@ async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
     .await
     .unwrap();
     let mut items = client.stream("subscribe", json!({})).await.unwrap();
-    fake.received("subscribe", 1).await;
-    fake.drop_connection();
+    within("reconnect refused", serving).await.unwrap();
     until("a reconnect".into(), || issued.load(Ordering::SeqCst) >= 2).await;
     client.close();
     assert_eq!(within("the subscription ends", items.recv()).await, None);
@@ -185,7 +190,7 @@ async fn the_http_path_reads_only_t3s_own_api_routes() {
         "/api/../login",
         "/login",
     ] {
-        let error = client.get(address).await.unwrap_err();
+        let error = client.http.get(address).await.unwrap_err();
         assert!(error.contains("own"), "{address}: {error}");
     }
 }

@@ -5,18 +5,17 @@ use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Method, Response, StatusCode, Url};
 use serde_json::Value;
-use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::Response as WsResponse;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::util::TIMEOUT;
 
 pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
 
-pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) use crate::util::Socket;
 
+const ORCHESTRATION_PROTOCOL: u32 = 2;
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const MAX_REFUSAL_BYTES: usize = 4096;
 const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
@@ -78,12 +77,12 @@ impl Http {
         body: Option<&Value>,
     ) -> Result<Response, String> {
         let url = self.route(path)?;
-        let token = self.bearer().await?;
-        let mut response = self.send(&method, &url, body, &token).await?;
-        if response.status() == StatusCode::UNAUTHORIZED {
-            let token = self.bearer_after(&token).await?;
-            response = self.send(&method, &url, body, &token).await?;
-        }
+        let response = self
+            .authenticated(
+                |token| self.send(&method, &url, body, token),
+                |response| response.status() == StatusCode::UNAUTHORIZED,
+            )
+            .await?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
@@ -99,7 +98,7 @@ impl Http {
         method: &Method,
         url: &Url,
         body: Option<&Value>,
-        token: &str,
+        token: String,
     ) -> Result<Response, String> {
         let mut request = self
             .client
@@ -124,6 +123,18 @@ impl Http {
             return Err(refused());
         }
         Ok(url)
+    }
+
+    pub async fn orchestration(&self) -> Result<Socket, String> {
+        let url = self
+            .origin
+            .join(&format!(
+                "/ws?orchestrationProtocol={ORCHESTRATION_PROTOCOL}"
+            ))
+            .map_err(|e| e.to_string())?;
+        self.socket(url)
+            .await?
+            .map_err(|response| format!("T3 refused the connection: {}", response.status()))
     }
 
     pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
@@ -160,21 +171,26 @@ impl Http {
         let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
         url.set_scheme(scheme)
             .map_err(|()| "T3's address cannot carry a WebSocket.".to_owned())?;
-        let token = self.bearer().await?;
-        let opened = open_tunnel(&url, &token).await?;
-        if matches!(&opened, Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED) {
-            let token = self.bearer_after(&token).await?;
-            return open_tunnel(&url, &token).await;
-        }
-        Ok(opened)
+        self.authenticated(
+            |token| open_socket(&url, token),
+            |reply| matches!(reply, Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED),
+        )
+        .await
     }
 
-    async fn bearer_after(&self, refused: &str) -> Result<String, String> {
-        self.token
-            .lock()
-            .await
-            .take_if(|current| current.as_str() == refused);
-        self.bearer().await
+    async fn authenticated<T, F: Future<Output = Result<T, String>> + Send>(
+        &self,
+        send: impl Fn(String) -> F,
+        refused: impl Fn(&T) -> bool,
+    ) -> Result<T, String> {
+        let token = self.bearer().await?;
+        let reply = send(token.clone()).await?;
+        if !refused(&reply) {
+            return Ok(reply);
+        }
+        drop(reply);
+        self.token.lock().await.take_if(|current| *current == token);
+        send(self.bearer().await?).await
     }
 
     async fn bearer(&self) -> Result<String, String> {
@@ -188,14 +204,14 @@ impl Http {
     }
 }
 
-async fn open_tunnel(
+async fn open_socket(
     url: &Url,
-    token: &str,
+    token: String,
 ) -> Result<Result<Socket, Box<WsResponse<Option<Vec<u8>>>>>, String> {
     let mut request = url
         .as_str()
         .into_client_request()
-        .map_err(|e| format!("T3's preview tunnel address is not valid: {e}"))?;
+        .map_err(|e| format!("T3's WebSocket address is not valid: {e}"))?;
     request.headers_mut().insert(
         "authorization",
         format!("Bearer {token}")
@@ -203,10 +219,10 @@ async fn open_tunnel(
             .map_err(|_| "The T3 token is no header value.".to_owned())?,
     );
     match tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request)).await {
-        Err(_) => Err("T3 did not open the preview tunnel in time.".to_owned()),
+        Err(_) => Err("T3 did not open the WebSocket in time.".to_owned()),
         Ok(Ok((socket, _))) => Ok(Ok(socket)),
         Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => Ok(Err(response)),
-        Ok(Err(error)) => Err(format!("T3 did not open the preview tunnel: {error}")),
+        Ok(Err(error)) => Err(format!("T3 did not open the WebSocket: {error}")),
     }
 }
 
@@ -277,6 +293,23 @@ mod tests {
         let read = socket.read(&mut request).await.unwrap();
         let text = String::from_utf8_lossy(&request[..read]).into_owned();
         (socket, text)
+    }
+
+    #[tokio::test]
+    async fn an_asset_redirect_never_leaves_the_api() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let http = Http::new(
+            &format!("http://{}", listener.local_addr().unwrap()),
+            numbered_sessions().1,
+        )
+        .unwrap();
+        let server = async {
+            let (mut client, _) = asked(&listener).await;
+            client.write_all(b"HTTP/1.1 302 Found\r\nLocation: /login\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+            drop(listener);
+        };
+        let (reply, ()) = tokio::join!(http.get("/api/assets/test"), server);
+        assert!(reply.unwrap_err().contains("302"));
     }
 
     #[tokio::test]

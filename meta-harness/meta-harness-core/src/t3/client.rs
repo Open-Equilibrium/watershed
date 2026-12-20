@@ -9,12 +9,9 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-use super::http::{Fetched, Http, Issue, Socket};
-use crate::util::{TIMEOUT, lock};
-
-const ORCHESTRATION_PROTOCOL: u32 = 2;
+use super::http::{Fetched, Http, Socket};
+use crate::util::lock;
 
 const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(200),
@@ -64,7 +61,7 @@ type Link = Arc<Mutex<State>>;
 pub(crate) struct Client {
     link: Link,
     next: Arc<AtomicU64>,
-    http: Arc<Http>,
+    pub(crate) http: Arc<Http>,
 }
 
 struct Waiting {
@@ -124,40 +121,34 @@ impl Client {
         origin: &str,
         issue: impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let issue: Issue = Arc::new(issue);
-        let http = Http::new(origin, issue.clone())?;
-        let socket = open(origin, &issue).await?;
+        let http = Arc::new(Http::new(origin, Arc::new(issue))?);
+        let socket = http.orchestration().await?;
         let link: Link = Arc::default();
         let served = install(&link, socket);
-        let keeper = tokio::spawn(keep(link.clone(), origin.to_owned(), issue, served));
+        let keeper = tokio::spawn(keep(link.clone(), http.clone(), served));
         lock(&link).keeper = Some(keeper.abort_handle());
         Ok(Self {
             link,
             next: Arc::new(AtomicU64::new(1)),
-            http: Arc::new(http),
+            http,
         })
     }
 
-    pub async fn get(&self, path: &str) -> Result<Fetched, String> {
-        self.http.get(path).await
+    pub async fn asset(&self, name: &str, resource: Value) -> Result<Fetched, String> {
+        let created = self
+            .call("assets.createUrl", json!({"resource":resource}))
+            .await?;
+        self.http
+            .get(
+                created["relativeUrl"]
+                    .as_str()
+                    .ok_or_else(|| format!("T3 gave no address for the {name}"))?,
+            )
+            .await
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.http.post(path, body).await
-    }
-
-    pub async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.http.tunnel(port).await
-    }
-
-    pub async fn browser_view(
-        &self,
-        thread: &str,
-        tab: &str,
-        width: u16,
-        height: u16,
-    ) -> Result<Socket, String> {
-        self.http.browser_view(thread, tab, width, height).await
     }
 
     fn request(&self, id: &str, frame: Message, waiter: Waiter) -> Result<(), String> {
@@ -176,6 +167,15 @@ impl Client {
 
     fn next_id(&self) -> String {
         self.next.fetch_add(1, Ordering::Relaxed).to_string()
+    }
+
+    pub async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        tag: &str,
+        payload: Value,
+    ) -> Result<T, String> {
+        serde_json::from_value(self.call(tag, payload).await?)
+            .map_err(|e| format!("T3 answered {tag} unexpectedly: {e}"))
     }
 
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
@@ -253,11 +253,11 @@ impl Client {
     }
 }
 
-async fn keep(link: Link, origin: String, issue: Issue, mut served: JoinHandle<()>) {
+async fn keep(link: Link, http: Arc<Http>, mut served: JoinHandle<()>) {
     loop {
         let _ = served.await;
         disconnect(&mut lock(&link), false);
-        match reconnect(&origin, &issue, &link).await {
+        match reconnect(&http, &link).await {
             Some(socket) => served = install(&link, socket),
             None => {
                 disconnect(&mut lock(&link), true);
@@ -267,13 +267,13 @@ async fn keep(link: Link, origin: String, issue: Issue, mut served: JoinHandle<(
     }
 }
 
-async fn reconnect(origin: &str, issue: &Issue, link: &Link) -> Option<Socket> {
+async fn reconnect(http: &Http, link: &Link) -> Option<Socket> {
     for delay in std::iter::once(Duration::ZERO).chain(RETRY_DELAYS) {
         tokio::time::sleep(delay).await;
         if lock(link).stopping {
             return None;
         }
-        if let Ok(socket) = open(origin, issue).await {
+        if let Ok(socket) = http.orchestration().await {
             return (!lock(link).stopping).then_some(socket);
         }
     }
@@ -401,26 +401,6 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, mut frame: Value)
         }
         _ => {}
     }
-}
-
-async fn open(origin: &str, issue: &Issue) -> Result<Socket, String> {
-    let token = issue().await?;
-    let url = format!(
-        "{}/ws?orchestrationProtocol={ORCHESTRATION_PROTOCOL}",
-        origin.replacen("http", "ws", 1)
-    );
-    let mut request = url.into_client_request().map_err(|e| e.to_string())?;
-    request.headers_mut().insert(
-        "authorization",
-        format!("Bearer {token}")
-            .parse()
-            .map_err(|_| "token is no header value".to_owned())?,
-    );
-    let (socket, _) = tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request))
-        .await
-        .map_err(|_| format!("connect {origin}/ws: it did not answer in time"))?
-        .map_err(|e| format!("connect {origin}/ws: {e}"))?;
-    Ok(socket)
 }
 
 fn cause_text(cause: &Value) -> String {

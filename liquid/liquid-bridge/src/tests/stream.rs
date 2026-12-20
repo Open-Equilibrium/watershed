@@ -33,10 +33,7 @@ fn delta(item: u64, delta: &str) -> ThreadEvent {
 }
 
 fn turn_completed() -> ThreadEvent {
-    ev(AgentEvent::TurnCompleted {
-        turn: TurnId(1),
-        checkpoint: None,
-    })
+    ev(AgentEvent::TurnCompleted { turn: TurnId(1) })
 }
 
 fn delta_at(sequence: u64, text: &str) -> BridgeEvent {
