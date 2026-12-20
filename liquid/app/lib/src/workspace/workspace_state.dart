@@ -752,7 +752,7 @@ class WorkspaceState {
     if (!_disposed) _rereads.add(source);
   }
 
-  Future<void> changeRepository(
+  Future<bool> changeRepository(
     String source,
     BridgeSourceRepository repository,
   ) async {
@@ -763,9 +763,10 @@ class WorkspaceState {
       );
     } on Object catch (error) {
       report('Liquid did not change this Source’s repository: $error');
-      return;
+      return false;
     }
     repositoryLists.drop(source);
+    return true;
   }
 
   Future<void> moveSource(

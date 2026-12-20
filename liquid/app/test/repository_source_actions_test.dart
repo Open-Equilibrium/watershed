@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -135,6 +136,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.repositoryChanges, hasLength(1));
+  });
+
+  testWidgets('Change repository… reads through a host with a checkout of '
+      'the new repository when the current one has none', (tester) async {
+    await session.addHost(
+      'ws://build.local:3774',
+      FakeAgentHost()
+        ..environment = 'env-build'
+        ..hostName = 'Build box'
+        ..gitProjectList = const [
+          BridgeHostProject(
+            root: '/work/brand',
+            title: 'brand',
+            remoteUrl: 'git@github.com:studio-north/brand.git',
+          ),
+        ],
+    );
+    fake.readThroughs[_source.id] = host.environment;
+    await mount(tester, (context) async {
+      await changeRepositoryOf(
+        context,
+        sessions: session,
+        workspace: workspace,
+        open: _open,
+      );
+    });
+    await tester.enterText(find.byType(TextField), 'studio-north/brand');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change repository'));
+    await tester.pumpAndSettle();
+
+    expect(fake.repositoryChanges, hasLength(1));
+    expect(fake.readThroughs[_source.id], 'env-build');
   });
 
   testWidgets('Change repository… to a repository another Source shows is '

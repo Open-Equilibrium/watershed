@@ -27,10 +27,18 @@ Future<void> changeRepositoryOf(
     context: context,
     builder: (_) => _ChangeRepositoryDialog(model: model),
   );
-  model.dispose();
-  if (repository != null) {
-    await workspace.changeRepository(open.source!, repository);
+  final source = open.source!;
+  if (repository != null &&
+      await workspace.changeRepository(source, repository)) {
+    final current =
+        await workspace.workspace.readThrough(sourceId: source) ??
+        sessions.environmentOf(sessions.viewAddress);
+    final host = model.readThroughFor(repository, current);
+    if (host != null && host != current) {
+      await workspace.setReadThrough(source, host);
+    }
   }
+  model.dispose();
 }
 
 typedef CheckoutHost = ({String environment, String name});

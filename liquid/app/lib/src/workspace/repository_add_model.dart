@@ -189,11 +189,24 @@ class RepositoryAddModel extends ChangeNotifier {
 
   RepositoryHost _readThroughOf(
     ProjectRepository project,
-    RepositoryHost chosen,
-  ) => project.hosts.any((host) => host.environment == chosen.environment)
-      ? chosen
-      : project.hosts.where((host) => host.signedIn).firstOrNull ??
-            project.hosts.first;
+    String? environment,
+  ) =>
+      project.hosts
+          .where((host) => host.environment == environment)
+          .firstOrNull ??
+      project.hosts.where((host) => host.signedIn).firstOrNull ??
+      project.hosts.first;
+
+  String? readThroughFor(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) {
+    final key = keyOf(repository);
+    final project = projects.where((project) => project.key == key).firstOrNull;
+    return project == null
+        ? null
+        : _readThroughOf(project, environment).environment;
+  }
 
   String? get blocked {
     if (submitting || cloning.isNotEmpty) return 'Wait until the clone ends';
@@ -300,7 +313,7 @@ class RepositoryAddModel extends ChangeNotifier {
           repositories: [for (final project in chosen) project.repository],
           hosts: [
             for (final project in chosen)
-              _readThroughOf(project, current).environment,
+              _readThroughOf(project, current.environment).environment,
           ],
         );
       }
