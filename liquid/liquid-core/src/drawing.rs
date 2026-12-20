@@ -36,10 +36,11 @@ const BINDING_END_X: &str = "binding-end-x";
 const BINDING_END_Y: &str = "binding-end-y";
 const BINDING_CENTRED_IN: &str = "binding-centred-in";
 
-pub const MAX_ELEMENTS: usize = 10_000;
+const TEST_SCALE: usize = if cfg!(test) { 100 } else { 1 };
+pub const MAX_ELEMENTS: usize = 10_000 / TEST_SCALE;
 pub const MAX_DOC_PAGES: u32 = 2_000;
-pub const MAX_POINTS: usize = 10_000;
-pub const MAX_BOARD_POINTS: usize = 1_000_000;
+pub const MAX_POINTS: usize = 10_000 / TEST_SCALE;
+pub const MAX_BOARD_POINTS: usize = 1_000_000 / TEST_SCALE;
 pub const MAX_DRAWING_ELEMENTS: usize = 10 * MAX_ELEMENTS;
 pub const MAX_DRAWING_POINTS: usize = 10 * MAX_BOARD_POINTS;
 pub const MAX_ELEMENT_TEXT: usize = 10_000;

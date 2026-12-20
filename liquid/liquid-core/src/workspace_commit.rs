@@ -67,8 +67,8 @@ pub(crate) fn trigger(
     }
 }
 
-fn is_oversized(document: &Document, loaded: &Loaded) -> bool {
-    matches!(document, Document::Page(_)) && loaded.bytes > MAX_PAGE_BYTES
+fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
+    matches!(document, Document::Page(_)) && loaded.bytes > cap
 }
 
 impl<S: Store> Workspace<S> {
@@ -232,13 +232,14 @@ impl<S: Store> Workspace<S> {
         let time = elapsed.as_secs() as i64;
         let mut writes = recorded.writes;
         let mut oversized = false;
+        let cap = self.page_bytes;
         let mut merged = Vec::new();
         for (document, hash, chunk) in recorded.merged {
             action.changes.push((document.clone(), hash));
             if let Some(loaded) = self.docs.get_mut(&document) {
                 loaded.chunks += 1;
                 loaded.bytes += chunk.len();
-                oversized |= is_oversized(&document, loaded);
+                oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
             writes.push(Write::Append { document, chunk });
@@ -259,13 +260,13 @@ impl<S: Store> Workspace<S> {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
-                oversized |= is_oversized(&document, loaded);
+                oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
             } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;
-                oversized |= is_oversized(&document, loaded);
+                oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Append { document, chunk });
             }
         }

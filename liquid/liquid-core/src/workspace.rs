@@ -30,6 +30,7 @@ pub struct Workspace<S: Store> {
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
+    pub(crate) page_bytes: usize,
 }
 
 pub(crate) struct Loaded {
@@ -155,6 +156,7 @@ impl<S: Store> Workspace<S> {
             app_hosts: HashMap::new(),
             host_epoch: 0,
             checks: HashMap::new(),
+            page_bytes: crate::MAX_PAGE_BYTES,
         })
     }
 

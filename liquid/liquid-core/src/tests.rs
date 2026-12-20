@@ -2665,3 +2665,166 @@ fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
     ));
 }
 
+fn annotated() -> (Workspace<MemoryStore>, PageId, BlockId, BlockId) {
+    use crate::Mutation::{AddMediaBlock, AddWhiteboardBlock};
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut upload = workspace.begin_upload(&owner, 7).unwrap();
+    workspace.upload(&mut upload, b"%PDF-1.").unwrap();
+    let attachment = workspace.finish_upload(upload).unwrap();
+    let mut add = |mutation| match created(&mut workspace, mutation) {
+        Created::Block { block, .. } => block,
+        other => panic!("{other:?}"),
+    };
+    let pdf = add(AddMediaBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+        name: "Rental agreement.pdf".into(),
+        media_type: "application/pdf".into(),
+        attachment: attachment.id,
+    });
+    let board = add(AddWhiteboardBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+    });
+    (workspace, page, pdf, board)
+}
+
+fn ink(doc_page: u32, content: crate::Content) -> crate::Element {
+    crate::Element {
+        frame: crate::Frame {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+            rotation: 0.0,
+        },
+        color: crate::InkColor::Text,
+        width: 1,
+        doc_page,
+        content,
+        binding: crate::Binding::default(),
+        replaces: None,
+    }
+}
+
+fn box_on(doc_page: u32) -> crate::Element {
+    ink(
+        doc_page,
+        crate::Content::Shape {
+            shape: crate::Shape::Rectangle,
+            seed: 1,
+        },
+    )
+}
+
+fn stroke(doc_page: u32, mut point: impl FnMut(usize) -> [f32; 3]) -> crate::Element {
+    let points = (0..crate::MAX_POINTS)
+        .flat_map(&mut point)
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    ink(
+        doc_page,
+        crate::Content::Stroke {
+            pen: crate::Pen::Fountain,
+            points,
+        },
+    )
+}
+
+fn draw(
+    workspace: &mut Workspace<MemoryStore>,
+    page: &PageId,
+    block: &BlockId,
+    add: Vec<crate::Element>,
+) -> Result<Applied, Error> {
+    apply(
+        workspace,
+        Mutation::EditDrawing {
+            page: page.clone(),
+            block: block.clone(),
+            add,
+            change: Vec::new(),
+            remove: Vec::new(),
+        },
+    )
+}
+
+#[test]
+fn ink_is_capped_per_board_and_document_and_a_read_stays_within_one_board() {
+    use crate::{MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS};
+    let (mut workspace, page, pdf, board) = annotated();
+    draw(&mut workspace, &page, &pdf, vec![box_on(0); MAX_ELEMENTS]).unwrap();
+    assert_eq!(
+        draw(&mut workspace, &page, &pdf, vec![box_on(0)]),
+        Err(Error::TooMany)
+    );
+    assert_eq!(
+        draw(&mut workspace, &page, &pdf, vec![box_on(MAX_DOC_PAGES)]),
+        Err(Error::WrongKind)
+    );
+    assert_eq!(
+        draw(&mut workspace, &page, &board, vec![box_on(1)]),
+        Err(Error::WrongKind)
+    );
+    let (mut workspace, page, pdf, _) = annotated();
+    let boards = (MAX_DRAWING_POINTS / MAX_BOARD_POINTS) as u32;
+    let full = |doc_page| stroke(doc_page, |at| [at as f32, 1.0, 0.5]);
+    for doc_page in 0..boards {
+        draw(
+            &mut workspace,
+            &page,
+            &pdf,
+            vec![full(doc_page); MAX_BOARD_POINTS / MAX_POINTS],
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        draw(&mut workspace, &page, &pdf, vec![full(boards)]),
+        Err(Error::TooMany)
+    );
+    let read = workspace.drawing(&page, &pdf, 0..2).unwrap().unwrap();
+    let points: usize = read
+        .elements
+        .iter()
+        .map(|(_, element)| match &element.content {
+            crate::Content::Stroke { points, .. } => points.len() / 12,
+            _ => 0,
+        })
+        .sum();
+    assert!(points <= MAX_BOARD_POINTS, "{points}");
+}
+
+#[test]
+fn a_page_document_is_refused_past_its_byte_cap_and_keeps_what_it_held() {
+    let (mut workspace, page, pdf, _) = annotated();
+    workspace.page_bytes = 256 * 1024;
+    let mut seed = 7u32;
+    let mut noisy = |doc_page| {
+        stroke(doc_page, |_| {
+            [0; 3].map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                f32::from_bits(seed & 0xBFFF_FFFF)
+            })
+        })
+    };
+    let (refused, error) = (0..100)
+        .find_map(|doc_page| {
+            let add = (0..20).map(|_| noisy(doc_page)).collect();
+            draw(&mut workspace, &page, &pdf, add)
+                .err()
+                .map(|error| (doc_page, error))
+        })
+        .unwrap();
+    assert_eq!((refused > 1, error), (true, Error::TooLarge));
+    workspace.close_page(&page);
+    let mut count = |pages| {
+        let read = workspace.drawing(&page, &pdf, pages).unwrap().unwrap();
+        read.elements.len()
+    };
+    assert_eq!(count(refused - 1..refused), 20);
+    assert_eq!(count(refused..refused + 1), 0);
+}
