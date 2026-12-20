@@ -279,7 +279,7 @@ extension SessionHosts on SessionState {
     ];
     if (!current()) return roots;
     _gitProjects[address] = roots;
-    await gitHosts.mark(address, roots.isNotEmpty);
+    await otherGitHosts.mark(address, roots.isNotEmpty);
     return roots;
   }
 
@@ -323,7 +323,7 @@ extension SessionHosts on SessionState {
     _agents.close(address);
     _setProblem(address, null);
     _gitProjects.remove(address);
-    unawaited(gitHosts.mark(address, false));
+    unawaited(otherGitHosts.mark(address, false));
     _checkoutIfIdle(address);
     await loadStart();
   }

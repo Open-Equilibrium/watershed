@@ -350,11 +350,11 @@ class Sidebar extends StatelessWidget {
       ],
       [
         ValueListenableBuilder(
-          valueListenable: state.gitHosts,
+          valueListenable: state.otherGitHosts,
           builder: (context, _, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (state.gitHosts.any) ...[
+              if (state.otherGitHosts.any) ...[
                 if (onPullRequests case final onPullRequests?)
                   _FootRow(
                     key: const Key('sidebar pull requests'),

@@ -1507,7 +1507,7 @@ class _AgentShellState extends State<AgentShell> {
       run: () async => _showPage(page),
     );
     return [
-      if (state.gitHosts.any) ...[
+      if (state.otherGitHosts.any) ...[
         page(
           LucideIcons.gitPullRequest,
           'Pull requests',

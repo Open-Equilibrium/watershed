@@ -20,7 +20,7 @@ import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
-import 'src/session/git_hosts.dart';
+import 'src/session/other_git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
 import 'src/rust/frb_generated.dart';
@@ -54,7 +54,7 @@ Future<void> main() async {
   final chatSettings = await ChatSettingsController.load(
     SettingsFile(File('$settings/chat.json')),
   );
-  final gitHosts = await GitHosts.load(
+  final otherGitHosts = await OtherGitHosts.load(
     SettingsFile(File('$settings/git_hosts.json')),
   );
   final launch = launchFromEnvironment(
@@ -62,7 +62,7 @@ Future<void> main() async {
     startAddress: agentHosts.activeAddress,
     projects: projects,
     chatSettings: chatSettings,
-    gitHosts: gitHosts,
+    otherGitHosts: otherGitHosts,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
   final links = RustAgentHostLinks(launch.state, Platform.environment);
@@ -160,7 +160,7 @@ Future<void> main() async {
         browserSaved,
         draftsSaved,
         movedRowsSaved,
-        gitHosts,
+        otherGitHosts,
       ],
       agentHosts: hosts,
     ),

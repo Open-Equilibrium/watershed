@@ -11,7 +11,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
-import 'package:liquid/src/session/git_hosts.dart';
+import 'package:liquid/src/session/other_git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
@@ -127,7 +127,10 @@ void main() {
     final disk = _Disk({
       'hosts': ['build-box'],
     });
-    final state = SessionState(null, gitHosts: await GitHosts.load(disk));
+    final state = SessionState(
+      null,
+      otherGitHosts: await OtherGitHosts.load(disk),
+    );
     await pumpApp(
       tester,
       AgentShell(state: state),

@@ -29,7 +29,7 @@ import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
-import 'git_hosts.dart';
+import 'other_git_hosts.dart';
 import 'git_state.dart';
 import 'issue_branch.dart';
 import 'review_drafts.dart';
@@ -103,10 +103,10 @@ class SessionState {
     this.folders,
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
-    GitHosts? gitHosts,
+    OtherGitHosts? otherGitHosts,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
-       gitHosts = gitHosts ?? GitHosts() {
+       otherGitHosts = otherGitHosts ?? OtherGitHosts() {
     _current = _newDraft(address: startsOn, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
@@ -139,7 +139,7 @@ class SessionState {
 
   final ChatSettingsController? chatSettings;
 
-  final GitHosts gitHosts;
+  final OtherGitHosts otherGitHosts;
 
   final githubProjects = ValueNotifier<bool>(false);
 
