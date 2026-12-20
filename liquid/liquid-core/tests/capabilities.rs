@@ -370,6 +370,9 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
         "{\"command\": \"gh\", \"env\": \"ghp_s3cret\"}",
         "{\"url\": \"https://x\", \"headers\": {\"Authorization\": [\"ghp_s3cret\"]}}",
         "{\"command\": \"gh\", \"\\u0065nv\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
+        "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}, \"env\": null}",
+        "{\"command\": \"gh\", \"\\u0065nv\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}, \"env\": null}",
+        "{\"command\": \"gh\", \"\\u12\": 1, \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
         "[\"gh\", [], {\"GITHUB_TOKEN\": \"ghp_s3cret\"}]",
     ] {
         let refused = set_text(&mut workspace, &github, leaking).unwrap_err();
