@@ -193,13 +193,8 @@ pub(crate) fn bind(db: &Connection) -> Result<(), String> {
         )
         .map_err(failed)
         .and_then(|text| parse(&text))?;
-    for (server, mcp) in &blocks.mcp_servers {
-        db.execute(
-            "UPDATE mcp_value SET target = ?2 WHERE server = ?1 AND target IS NULL",
-            params![server, target(mcp)],
-        )
+    db.execute("DELETE FROM mcp_value WHERE target IS NULL", [])
         .map_err(failed)?;
-    }
     retarget(db, &blocks)
 }
 

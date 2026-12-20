@@ -286,7 +286,7 @@ fn a_store_moves_stored_values_only_when_it_is_first_opened() {
 }
 
 #[test]
-fn a_value_stored_before_targets_were_kept_is_bound_to_its_servers_current_target() {
+fn a_value_stored_before_targets_were_kept_is_dropped() {
     let fixture = Fixture::new();
     approve(
         &fixture.store,
@@ -299,24 +299,17 @@ fn a_value_stored_before_targets_were_kept_is_bound_to_its_servers_current_targe
              CREATE TABLE mcp_value (
                  server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
                  PRIMARY KEY (server, kind, key));
-             INSERT INTO mcp_value VALUES ('m', 'header', 'Authorization', 'kept-value');
+             INSERT INTO mcp_value VALUES ('m', 'header', 'Authorization', 'unbound-value');
              PRAGMA user_version = 1;",
         )
         .unwrap();
 
     let store = fixture.reopen();
-    approve(&store, vec![instruction("rules", "x")]);
-    let value = |store: &Store| {
+    assert_eq!(
         store
             .values()
             .unwrap()
-            .get("m", ValueKind::Header, "Authorization")
-            .map(str::to_owned)
-    };
-    assert_eq!(value(&store).as_deref(), Some("kept-value"));
-    approve(
-        &store,
-        vec![url_server("https://elsewhere", &["Authorization"])],
+            .get("m", ValueKind::Header, "Authorization"),
+        None
     );
-    assert_eq!(value(&store), None);
 }
