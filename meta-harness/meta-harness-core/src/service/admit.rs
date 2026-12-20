@@ -2,7 +2,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 
 use super::Shared;
-use crate::api::{self, Call, HostsCall};
+use crate::api::{self, Call, ConfigCall, HostsCall};
 use crate::hosts::{self, Access, ClientKind};
 use crate::store::now_ms;
 
@@ -23,15 +23,16 @@ impl Caller {
     pub(super) fn answers(self, call: &Call) -> bool {
         match self {
             Self::Local => true,
-            Self::Device => matches!(
-                call,
-                Call::Host(_)
-                    | Call::Project { .. }
-                    | Call::Thread { .. }
-                    | Call::Git { .. }
-                    | Call::Config(_)
-                    | Call::Agents(_)
-            ),
+            Self::Device => {
+                matches!(
+                    call,
+                    Call::Host(_)
+                        | Call::Project { .. }
+                        | Call::Thread { .. }
+                        | Call::Git { .. }
+                        | Call::Agents(_)
+                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. }))
+            }
             Self::Host(_) => matches!(
                 call,
                 Call::Hosts(HostsCall::T3Pairing { .. } | HostsCall::Carry { .. })

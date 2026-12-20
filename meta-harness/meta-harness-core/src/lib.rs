@@ -34,13 +34,15 @@ pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
-    Action, Blocks, Change, Current, Difference, Direction, LogEntry, McpServer, Proposal,
-    Proposed, diff_blocks,
+    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current,
+    Diagnostic, Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed,
+    SyntaxCheck, ValueKeys, ValueKind, diff_blocks,
 };
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
-    PendingRequest, Question, Request, RequestId, StepStatus, TaskStep, TurnId, Usage,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, TurnId, Usage,
 };
 pub use files::{
     ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,

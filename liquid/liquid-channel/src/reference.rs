@@ -13,6 +13,7 @@ pub const MAX_SUMMARY_BYTES: usize = 200;
 pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
 pub const MAX_APP_PAGE_ROWS: usize = 500;
+pub const CODE_LINK: &str = "liquid://code/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Command {
@@ -65,6 +66,8 @@ pub const COMMANDS: &[Command] = &[
         &["under"],
         &[],
     ),
+    Command::new("code read", "liq code read <code>", Exactly(1), &[], &[]),
+    Command::new("code set", "liq code set <code>", Exactly(1), &[], &[]),
     Command::new("tables", "liq tables", Exactly(0), &[], &[]),
     Command::new("table read", "liq table read <table>", Exactly(1), &[], &[]),
     Command::new(
@@ -234,7 +237,7 @@ pub const ERROR_CODES: &[(&str, &str)] = &[
 
 const WORKSPACE: &str = "Every command runs through the thread's grant. A failure prints one JSON line with an error code:\n";
 
-const WORKSPACE_RULES: &str = "A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\n";
+const WORKSPACE_RULES: &str = "A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\n";
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.

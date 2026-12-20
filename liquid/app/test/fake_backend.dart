@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -600,6 +601,41 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<String> environmentMachine() async => 'server';
 
+  BridgeFollows? follows;
+
+  @override
+  Future<BridgeFollows?> capabilitiesFollows() async => follows;
+
+  @override
+  Future<void> capabilitiesFollow(BridgeFollows follows) async {
+    calls.add('follow ${follows.workspace}');
+    this.follows = follows;
+  }
+
+  @override
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
+
+  @override
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  ) async => const BridgeApplyReport(blocks: [], values: []);
+
+  @override
+  Future<BridgeCapabilities> capabilitiesCurrent() async =>
+      const BridgeCapabilities(instructions: [], skills: [], mcpServers: []);
+
+  @override
+  Future<BridgeCheck> capabilitiesCheck(
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) async => const BridgeCheck(checked: true, diagnostics: []);
+
   List<String> hostEditors = ['vscode'];
 
   @override
@@ -971,6 +1007,23 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<void> dismiss(String request) async => calls.add('dismiss $request');
+
+  @override
+  Future<void> answerSecret(
+    String request,
+    List<BridgeSecretValue> values,
+  ) async {
+    calls.add(
+      'answerSecret $request ${[for (final v in values) '${v.field}=${v.value}'].join(' ')}',
+    );
+    await hook('answerSecret $request');
+  }
+
+  @override
+  Future<void> declineSecret(String request) async {
+    calls.add('declineSecret $request');
+    await hook('declineSecret $request');
+  }
 
   @override
   Future<BridgeStatistics> statistics() async {
@@ -2117,6 +2170,23 @@ BridgeRequest approvalOf(
 
 BridgeRequest questionsOf(String id, List<BridgeQuestion> questions) =>
     BridgeRequest(id: id, turn: 1, questions: questions);
+
+BridgeRequest secretOf(
+  String id, {
+  List<BridgeSecretField> fields = const [
+    BridgeSecretField(name: '', label: 'API token', secret: true),
+  ],
+}) => BridgeRequest(
+  id: id,
+  turn: 1,
+  questions: const [],
+  secret: BridgeSecretRequest(
+    label: 'API token',
+    reason: 'To call the API',
+    file: false,
+    fields: fields,
+  ),
+);
 
 BridgeQuestion questionOf(
   String id,

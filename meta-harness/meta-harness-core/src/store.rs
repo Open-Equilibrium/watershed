@@ -6,8 +6,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 use crate::config::{
-    Action, Blocks, Current, LogEntry, MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed, apply,
-    check_change, check_size, check_text, json,
+    Action, ApplyReport, Block, BlockState, Blocks, Current, Follows, HostValues, LogEntry,
+    MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed, ValueKind, apply, check_blocks, check_change,
+    check_size, check_text, desired, diff_blocks, json, values,
 };
 
 const SCHEMA: &str = "
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS log (
 INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
+const VERSION: i64 = 2;
+
 const TABLES: [&str; 3] = ["revision", "proposal", "log"];
 
 pub(crate) struct Store {
@@ -30,23 +33,39 @@ pub(crate) struct Store {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let db = Connection::open(path).map_err(failed)?;
-        let mut schema = SCHEMA.to_owned();
+        let mut db = Connection::open(path).map_err(failed)?;
+        let mut triggers = String::new();
         for table in TABLES {
             for verb in ["UPDATE", "DELETE"] {
-                schema.push_str(&format!(
+                triggers.push_str(&format!(
                     "CREATE TRIGGER IF NOT EXISTS {table}_no_{verb} BEFORE {verb} ON {table} \
                      BEGIN SELECT RAISE(ABORT, '{table} rows never change'); END;\n"
                 ));
             }
         }
-        db.execute_batch(&format!(
-            "BEGIN; {schema} {} {} COMMIT;",
+        let tx = db.transaction().map_err(failed)?;
+        tx.execute_batch(&format!(
+            "{SCHEMA} {} {} {} {}",
             crate::hosts::SCHEMA,
-            crate::agents::SCHEMA
+            crate::agents::SCHEMA,
+            values::SCHEMA,
+            desired::SCHEMA
         ))
         .map_err(failed)?;
-        crate::agents::migrate(&db)?;
+        crate::agents::migrate(&tx)?;
+        let version: i64 = tx
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(failed)?;
+        if version < VERSION {
+            if version < 1 {
+                values::migrate(&tx)?;
+            }
+            values::bind(&tx)?;
+            tx.pragma_update(None, "user_version", VERSION)
+                .map_err(failed)?;
+        }
+        tx.execute_batch(&triggers).map_err(failed)?;
+        tx.commit().map_err(failed)?;
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
@@ -69,8 +88,52 @@ impl Store {
         current(&self.db())
     }
 
+    pub fn values(&self) -> Result<HostValues, String> {
+        values::load(&self.db())
+    }
+
+    pub fn set_value(
+        &self,
+        server: &str,
+        kind: ValueKind,
+        key: &str,
+        value: &str,
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        let base = current(&tx)?;
+        let before = values::load(&tx)?;
+        values::set(&tx, &base.blocks, server, kind, key, value)?;
+        let after = values::load(&tx)?;
+        let recorded = write(&base.blocks, &after).and_then(|()| tx.commit().map_err(failed));
+        self.settle(recorded, || write(&base.blocks, &before))
+    }
+
+    fn settle<T>(
+        &self,
+        recorded: Result<T, String>,
+        restore: impl FnOnce() -> Result<(), String>,
+    ) -> Result<T, String> {
+        match recorded {
+            Ok(value) => {
+                self.set_reconciled(true);
+                Ok(value)
+            }
+            Err(error) => Err(match restore() {
+                Ok(()) => {
+                    self.set_reconciled(true);
+                    error
+                }
+                Err(restore) => {
+                    self.set_reconciled(false);
+                    format!("{error}. The harness homes could not be restored: {restore}")
+                }
+            }),
+        }
+    }
+
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
-        check_text("The summary", summary, MAX_SUMMARY)?;
         let mut db = self.db();
         let base = current(&db)?;
         let next = match &proposed {
@@ -96,16 +159,76 @@ impl Store {
             ));
         }
         let tx = db.transaction().map_err(failed)?;
-        let at = now_ms();
-        tx.execute(
-            "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES (?1, ?2, ?3, ?4)",
-            params![summary, json(&proposed), client, sql(at)],
-        )
-        .map_err(failed)?;
-        let number = u64::try_from(tx.last_insert_rowid()).map_err(|e| e.to_string())?;
-        log(&tx, at, client, Action::Proposed, number, None)?;
+        let number = file(&tx, client, summary, &proposed)?;
         tx.commit().map_err(failed)?;
         Ok(number)
+    }
+
+    pub fn follows(&self) -> Result<Option<Follows>, String> {
+        desired::follows(&self.db())
+    }
+
+    pub fn follow(&self, follows: &Follows) -> Result<(), String> {
+        desired::check(follows, &[])?;
+        desired::follow(&self.db(), follows)
+    }
+
+    pub fn compare(&self, workspace: &str, wanted: &Blocks) -> Result<ApplyReport, String> {
+        check_blocks(wanted)?;
+        let db = self.db();
+        desired::followed(&db, workspace)?;
+        let base = current(&db)?;
+        let baseline = desired::baseline(&db, workspace)?;
+        let plan = desired::plan(&base.blocks, &baseline, wanted, &[]);
+        Ok(plan.report(base.revision, base.values, || BlockState::Pending))
+    }
+
+    pub fn apply(
+        &self,
+        workspace: &Follows,
+        wanted: &Blocks,
+        overwrite: &[Block],
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+    ) -> Result<ApplyReport, String> {
+        desired::check(workspace, overwrite)?;
+        check_blocks(wanted)?;
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        desired::followed(&tx, &workspace.workspace)?;
+        let base = current(&tx)?;
+        let baseline = desired::baseline(&tx, &workspace.workspace)?;
+        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite);
+        check_size(&plan.target)?;
+        desired::follow(&tx, workspace)?;
+        desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
+        if plan.target == base.blocks {
+            if !self.reconciled() {
+                values::load(&tx).and_then(|values| write(&base.blocks, &values))?;
+                self.set_reconciled(true);
+            }
+            tx.commit().map_err(failed)?;
+            return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
+        }
+        let client = format!("Workspace {}", workspace.name);
+        let changes = diff_blocks(&plan.target, &base.blocks)
+            .into_iter()
+            .map(|difference| difference.change)
+            .collect();
+        let summary = format!("Apply the Workspace {}", workspace.name);
+        let before = values::load(&tx)?;
+        let recorded = file(&tx, &client, &summary, &Proposed::Changes(changes))
+            .and_then(|number| record(&tx, &client, number, base.revision, &plan.target, &write))
+            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+        Ok(
+            match self.settle(recorded, || write(&base.blocks, &before)) {
+                Ok(current) => {
+                    plan.report(current.revision, current.values, || BlockState::Applied)
+                }
+                Err(error) => plan.report(base.revision, base.values, || {
+                    BlockState::Failed(error.clone())
+                }),
+            },
+        )
     }
 
     pub fn pending(&self) -> Result<Vec<Proposal>, String> {
@@ -145,7 +268,7 @@ impl Store {
         &self,
         client: &str,
         number: u64,
-        write: impl Fn(&Blocks) -> Result<(), String>,
+        write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
     ) -> Result<Current, String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
@@ -164,37 +287,10 @@ impl Store {
                 blocks_of(&tx, revision)?.ok_or("The revision to restore is gone.")?
             }
         };
-        let revision = base.revision + 1;
-        let recorded = write(&blocks).and_then(|()| {
-            tx.execute(
-                "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
-                params![sql(revision), json(&blocks)],
-            )
-            .map_err(failed)?;
-            log(
-                &tx,
-                now_ms(),
-                client,
-                Action::Approved,
-                number,
-                Some(revision),
-            )?;
-            tx.commit().map_err(failed)
-        });
-        if let Err(error) = recorded {
-            return Err(match write(&base.blocks) {
-                Ok(()) => {
-                    self.set_reconciled(true);
-                    error
-                }
-                Err(restore) => {
-                    self.set_reconciled(false);
-                    format!("{error}. The harness homes could not be restored: {restore}")
-                }
-            });
-        }
-        self.set_reconciled(true);
-        Ok(Current { revision, blocks })
+        let before = values::load(&tx)?;
+        let recorded = record(&tx, client, number, base.revision, &blocks, &write)
+            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+        self.settle(recorded, || write(&base.blocks, &before))
     }
 
     pub fn reject(&self, client: &str, number: u64) -> Result<(), String> {
@@ -239,6 +335,51 @@ impl Store {
     }
 }
 
+fn file(tx: &Connection, client: &str, summary: &str, proposed: &Proposed) -> Result<u64, String> {
+    check_text("The summary", summary, MAX_SUMMARY)?;
+    let at = now_ms();
+    tx.execute(
+        "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![summary, json(proposed), client, sql(at)],
+    )
+    .map_err(failed)?;
+    let number = u64::try_from(tx.last_insert_rowid()).map_err(|e| e.to_string())?;
+    log(tx, at, client, Action::Proposed, number, None)?;
+    Ok(number)
+}
+
+fn record(
+    tx: &Connection,
+    client: &str,
+    proposal: u64,
+    base: u64,
+    blocks: &Blocks,
+    write: impl Fn(&Blocks, &HostValues) -> Result<(), String>,
+) -> Result<Current, String> {
+    values::prune(tx, blocks)?;
+    let after = values::load(tx)?;
+    write(blocks, &after)?;
+    let revision = base + 1;
+    tx.execute(
+        "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
+        params![sql(revision), json(blocks)],
+    )
+    .map_err(failed)?;
+    log(
+        tx,
+        now_ms(),
+        client,
+        Action::Approved,
+        proposal,
+        Some(revision),
+    )?;
+    Ok(Current {
+        revision,
+        blocks: blocks.clone(),
+        values: after.keys(blocks),
+    })
+}
+
 fn current(db: &Connection) -> Result<Current, String> {
     let (revision, blocks): (i64, String) = db
         .query_row(
@@ -247,9 +388,11 @@ fn current(db: &Connection) -> Result<Current, String> {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(failed)?;
+    let blocks = parse(&blocks)?;
     Ok(Current {
         revision: count(revision),
-        blocks: parse(&blocks)?,
+        values: values::load(db)?.keys(&blocks),
+        blocks,
     })
 }
 

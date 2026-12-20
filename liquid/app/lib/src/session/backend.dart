@@ -6,6 +6,7 @@ import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
+import '../rust/api/capabilities.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -139,6 +140,24 @@ abstract interface class HostBackend {
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
   Future<String> environmentMachine();
 
+  Future<BridgeFollows?> capabilitiesFollows();
+  Future<void> capabilitiesFollow(BridgeFollows follows);
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  );
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  );
+  Future<BridgeCapabilities> capabilitiesCurrent();
+  Future<BridgeCheck> capabilitiesCheck(
+    String file,
+    String text, {
+    required bool mcpServer,
+  });
+
   Future<List<BridgeAgent>> agents();
   Future<BridgeAgent> agentStart(
     String root,
@@ -214,6 +233,8 @@ abstract interface class SessionBackend {
   Future<void> respond(String request, String decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers);
   Future<void> dismiss(String request);
+  Future<void> answerSecret(String request, List<BridgeSecretValue> values);
+  Future<void> declineSecret(String request);
   Future<BridgeStatistics> statistics();
   Future<BridgeContext?> context();
   Future<BridgeModelChoice?> model();
@@ -509,6 +530,41 @@ class RustHostBackend implements HostBackend {
 
   @override
   Future<String> environmentMachine() => _host.environmentMachine();
+
+  @override
+  Future<BridgeFollows?> capabilitiesFollows() => _host.capabilitiesFollows();
+
+  @override
+  Future<void> capabilitiesFollow(BridgeFollows follows) =>
+      _host.capabilitiesFollow(follows: follows);
+
+  @override
+  Future<BridgeApplyReport> capabilitiesApply(
+    BridgeFollows follows,
+    BridgeCapabilities desired,
+    List<BridgeBlock> overwrite,
+  ) => _host.capabilitiesApply(
+    follows: follows,
+    desired: desired,
+    overwrite: overwrite,
+  );
+
+  @override
+  Future<BridgeApplyReport> capabilitiesCompare(
+    String workspace,
+    BridgeCapabilities desired,
+  ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
+
+  @override
+  Future<BridgeCapabilities> capabilitiesCurrent() =>
+      _host.capabilitiesCurrent();
+
+  @override
+  Future<BridgeCheck> capabilitiesCheck(
+    String file,
+    String text, {
+    required bool mcpServer,
+  }) => _host.capabilitiesCheck(file: file, text: text, mcpServer: mcpServer);
 
   @override
   Future<List<String>> editors() => _host.editors();
@@ -898,6 +954,12 @@ class RustSessionBackend implements SessionBackend {
       _session.answer(request: request, answers: answers);
   @override
   Future<void> dismiss(String request) => _session.dismiss(request: request);
+  @override
+  Future<void> answerSecret(String request, List<BridgeSecretValue> values) =>
+      _session.answerSecret(request: request, values: values);
+  @override
+  Future<void> declineSecret(String request) =>
+      _session.declineSecret(request: request);
   @override
   Future<BridgeStatistics> statistics() => _session.statistics();
   @override

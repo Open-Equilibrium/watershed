@@ -1,0 +1,327 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::{Blocks, McpServer};
+use crate::store::failed;
+
+pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS mcp_value (
+    server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, target TEXT,
+    PRIMARY KEY (server, kind, key));
+";
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum ValueKind {
+    Env,
+    Header,
+}
+
+impl ValueKind {
+    fn column(self) -> &'static str {
+        match self {
+            Self::Env => "env",
+            Self::Header => "header",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct ValueKeys {
+    #[serde(default)]
+    pub env: BTreeSet<String>,
+    #[serde(default)]
+    pub headers: BTreeSet<String>,
+}
+
+#[derive(Default, Clone, PartialEq, Eq)]
+pub(crate) struct HostValues(BTreeMap<(String, ValueKind, String), String>);
+
+impl HostValues {
+    pub fn get(&self, server: &str, kind: ValueKind, key: &str) -> Option<&str> {
+        self.0
+            .get(&(server.to_owned(), kind, key.to_owned()))
+            .map(String::as_str)
+    }
+
+    pub fn insert(&mut self, server: &str, kind: ValueKind, key: &str, value: &str) {
+        self.0
+            .insert((server.to_owned(), kind, key.to_owned()), value.to_owned());
+    }
+
+    pub fn keys(&self, blocks: &Blocks) -> BTreeMap<String, ValueKeys> {
+        let mut keys: BTreeMap<String, ValueKeys> = BTreeMap::new();
+        for (server, kind, key) in self.0.keys() {
+            if !named(blocks, server, *kind, key) {
+                continue;
+            }
+            let entry = keys.entry(server.clone()).or_default();
+            match kind {
+                ValueKind::Env => entry.env.insert(key.clone()),
+                ValueKind::Header => entry.headers.insert(key.clone()),
+            };
+        }
+        keys
+    }
+}
+
+impl std::fmt::Debug for HostValues {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_set().entries(self.0.keys()).finish()
+    }
+}
+
+fn target(server: &McpServer) -> String {
+    match server {
+        McpServer::Command { command, args, .. } => json!({"command": command, "args": args}),
+        McpServer::Url { url, .. } => json!({"url": url}),
+    }
+    .to_string()
+}
+
+fn named(blocks: &Blocks, server: &str, kind: ValueKind, key: &str) -> bool {
+    match (blocks.mcp_servers.get(server), kind) {
+        (Some(McpServer::Command { env, .. }), ValueKind::Env) => env.contains(key),
+        (Some(McpServer::Url { headers, .. }), ValueKind::Header) => headers.contains(key),
+        _ => false,
+    }
+}
+
+pub(crate) fn load(db: &Connection) -> Result<HostValues, String> {
+    let mut statement = db
+        .prepare("SELECT server, kind, key, value FROM mcp_value")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut values = HostValues::default();
+    for row in rows {
+        let (server, kind, key, value) = row.map_err(failed)?;
+        let kind = match kind.as_str() {
+            "env" => ValueKind::Env,
+            _ => ValueKind::Header,
+        };
+        values.insert(&server, kind, &key, &value);
+    }
+    Ok(values)
+}
+
+pub(crate) fn set(
+    db: &Connection,
+    blocks: &Blocks,
+    server: &str,
+    kind: ValueKind,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    if !named(blocks, server, kind, key) {
+        let place = match kind {
+            ValueKind::Env => "env",
+            ValueKind::Header => "headers",
+        };
+        return Err(format!(
+            "The MCP server {server} names no {key} under {place}; add the key in the configuration first."
+        ));
+    }
+    super::check_value(kind, value)?;
+    db.execute(
+        "INSERT OR REPLACE INTO mcp_value (server, kind, key, value, target) \
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            server,
+            kind.column(),
+            key,
+            value,
+            target(&blocks.mcp_servers[server])
+        ],
+    )
+    .map(drop)
+    .map_err(failed)
+}
+
+pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    for (server, kind, key) in load(db)?.0.into_keys() {
+        if !named(blocks, &server, kind, &key) {
+            db.execute(
+                "DELETE FROM mcp_value WHERE server = ?1 AND kind = ?2 AND key = ?3",
+                params![server, kind.column(), key],
+            )
+            .map_err(failed)?;
+        }
+    }
+    retarget(db, blocks)
+}
+
+fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    for (server, mcp) in &blocks.mcp_servers {
+        db.execute(
+            "DELETE FROM mcp_value WHERE server = ?1 AND target IS NOT ?2",
+            params![server, target(mcp)],
+        )
+        .map_err(failed)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn bind(db: &Connection) -> Result<(), String> {
+    let has_target: bool = db
+        .query_row(
+            "SELECT count(*) FROM pragma_table_info('mcp_value') WHERE name = 'target'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    if !has_target {
+        db.execute_batch("ALTER TABLE mcp_value ADD COLUMN target TEXT")
+            .map_err(failed)?;
+    }
+    let blocks: Blocks = db
+        .query_row(
+            "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(failed)
+        .and_then(|text| parse(&text))?;
+    db.execute("DELETE FROM mcp_value WHERE target IS NULL", [])
+        .map_err(failed)?;
+    retarget(db, &blocks)
+}
+
+type Found = BTreeMap<(String, ValueKind, String), (Option<String>, String)>;
+
+pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let mut found = Found::new();
+    let revisions = rows(db, "SELECT number, blocks FROM revision ORDER BY number")?;
+    let mut revised = Vec::new();
+    for (number, text) in revisions {
+        let mut blocks: Value = parse(&text)?;
+        let mut changed = false;
+        if let Some(servers) = blocks.get_mut("mcp_servers").and_then(Value::as_object_mut) {
+            for (name, server) in servers {
+                changed |= migrate_server(name, server, &mut found);
+            }
+        }
+        if changed {
+            revised.push(("revision", "blocks", number, blocks.to_string()));
+        }
+    }
+    let pending = rows(
+        db,
+        "SELECT number, proposed FROM proposal \
+         WHERE number NOT IN (SELECT proposal FROM log WHERE action != 'proposed') ORDER BY number",
+    )?;
+    let decided = rows(
+        db,
+        "SELECT number, proposed FROM proposal \
+         WHERE number IN (SELECT proposal FROM log WHERE action != 'proposed') ORDER BY number",
+    )?;
+    let mut proposed = Found::new();
+    for (rows, keep) in [(pending, true), (decided, false)] {
+        for (number, text) in rows {
+            let mut value: Value = parse(&text)?;
+            let mut changed = false;
+            let mut values = Found::new();
+            for change in value
+                .get_mut("changes")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(entry) = change.get_mut("mcp_server") {
+                    let name = entry["name"].as_str().unwrap_or_default().to_owned();
+                    if let Some(server) = entry.get_mut("server").filter(|s| s.is_object()) {
+                        changed |= migrate_server(&name, server, &mut values);
+                    }
+                }
+            }
+            if keep {
+                proposed.extend(values);
+            }
+            if changed {
+                revised.push(("proposal", "proposed", number, value.to_string()));
+            }
+        }
+    }
+    if revised.is_empty() {
+        return Ok(());
+    }
+    for (key, value) in proposed {
+        found.entry(key).or_insert(value);
+    }
+    db.execute_batch(
+        "DROP TRIGGER IF EXISTS revision_no_UPDATE; DROP TRIGGER IF EXISTS proposal_no_UPDATE;",
+    )
+    .map_err(failed)?;
+    for (table, column, number, text) in revised {
+        db.execute(
+            &format!("UPDATE {table} SET {column} = ?1 WHERE number = ?2"),
+            params![text, number],
+        )
+        .map_err(failed)?;
+    }
+    for ((server, kind, key), (target, value)) in found {
+        db.execute(
+            "INSERT OR IGNORE INTO mcp_value (server, kind, key, value, target) \
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![server, kind.column(), key, value, target],
+        )
+        .map_err(failed)?;
+    }
+    Ok(())
+}
+
+fn migrate_server(name: &str, server: &mut Value, found: &mut Found) -> bool {
+    let old = |field: &str| {
+        server.as_object().is_some_and(|object| {
+            object.len() == 1 && object.get(field).is_some_and(Value::is_object)
+        })
+    };
+    let (field, kind, keys) = if old("command") {
+        ("command", ValueKind::Env, "env")
+    } else if old("url") {
+        ("url", ValueKind::Header, "headers")
+    } else {
+        return false;
+    };
+    let mut inner = server[field].take();
+    let mut texts = Vec::new();
+    if let Some(map) = inner.get_mut(keys).and_then(Value::as_object_mut) {
+        for (key, value) in map.iter_mut() {
+            if let Value::String(text) = value.take() {
+                texts.push((key.clone(), text));
+            }
+        }
+    }
+    let bound = serde_json::from_value(inner.clone())
+        .ok()
+        .map(|mcp: McpServer| target(&mcp));
+    for (key, text) in texts {
+        found.insert((name.to_owned(), kind, key), (bound.clone(), text));
+    }
+    *server = inner;
+    true
+}
+
+fn rows(db: &Connection, query: &str) -> Result<Vec<(i64, String)>, String> {
+    let mut statement = db.prepare(query).map_err(failed)?;
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+fn parse<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
+    serde_json::from_str(text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
+}

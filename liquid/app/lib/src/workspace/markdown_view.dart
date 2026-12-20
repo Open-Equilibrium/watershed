@@ -76,6 +76,7 @@ class MarkdownView extends StatefulWidget {
     this.onTask,
     this.embed,
     this.openPage,
+    this.openCode,
     this.onCite,
   });
 
@@ -86,6 +87,8 @@ class MarkdownView extends StatefulWidget {
   final Widget Function(String page, String block, Widget link)? embed;
 
   final void Function(String page)? openPage;
+
+  final ValueChanged<String>? openCode;
 
   final bool chat;
 
@@ -162,11 +165,15 @@ class _MarkdownViewState extends State<MarkdownView> {
   TapGestureRecognizer? _open(String? url) {
     if (url == null) return null;
     final page = liquidReference(url)?.page;
-    final open = widget.openPage;
+    final code = codeReference(url);
+    final openPage = widget.openPage;
+    final openCode = widget.openCode;
     final tap = TapGestureRecognizer()
-      ..onTap = () => page != null && open != null
-          ? open(page)
-          : unawaited(Links.browse(url));
+      ..onTap = () {
+        if (page != null && openPage != null) return openPage(page);
+        if (code != null && openCode != null) return openCode(code);
+        unawaited(Links.browse(url));
+      };
     _taps.add(tap);
     return tap;
   }

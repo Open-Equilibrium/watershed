@@ -632,6 +632,61 @@ impl Thread {
             .await
     }
 
+    pub async fn answer_secret(
+        &self,
+        request: &RequestId,
+        values: Vec<(String, crate::Secret)>,
+    ) -> Result<(), String> {
+        let fields = self
+            .state()
+            .projection
+            .turn_items
+            .iter()
+            .find(|item| item["id"] == request.0 && item["type"] == "secret_request")
+            .map(|item| item["fields"].is_array())
+            .ok_or("This secret request no longer exists.")?;
+        let values: Vec<(String, &str)> = values
+            .iter()
+            .map(|(name, value)| (name.clone(), value.trimmed()))
+            .collect();
+        if values.iter().any(|(_, value)| value.is_empty()) {
+            return Err("Enter every value.".to_owned());
+        }
+        let answer = match values.as_slice() {
+            _ if fields => {
+                json!({"type": "save", "values": values.iter().cloned().collect::<HashMap<_, _>>()})
+            }
+            [(_, secret)] => json!({"type": "save", "secret": secret}),
+            _ => return Err("This request asks for different values.".to_owned()),
+        };
+        self.answer_request(request, answer).await.map_err(|error| {
+            let echoed = values.iter().any(|(_, value)| {
+                let quoted = json!(value).to_string();
+                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
+            });
+            if echoed {
+                "T3 refused the answer.".to_owned()
+            } else {
+                error
+            }
+        })
+    }
+
+    pub async fn decline_secret(&self, request: &RequestId) -> Result<(), String> {
+        self.answer_request(request, json!({"type": "decline"}))
+            .await
+    }
+
+    async fn answer_request(&self, request: &RequestId, answer: Value) -> Result<(), String> {
+        self.client
+            .call(
+                "secrets.answerRequest",
+                json!({"threadId": self.id, "turnItemId": request.0, "answer": answer}),
+            )
+            .await
+            .map(drop)
+    }
+
     fn multi_select(&self, request: &RequestId, question: &str) -> bool {
         self.snapshot().requests.iter().any(|r| {
             r.id == *request

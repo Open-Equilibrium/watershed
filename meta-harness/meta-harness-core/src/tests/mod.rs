@@ -1,7 +1,10 @@
 mod account;
 mod agents;
+mod apply;
 mod attachments;
+mod capabilities;
 mod carry;
+mod check;
 mod client;
 mod composer;
 mod config;
@@ -22,6 +25,7 @@ mod projection;
 mod pull_request;
 mod remote;
 mod repositories;
+mod secrets;
 mod statistics;
 mod t3_server;
 mod thread;

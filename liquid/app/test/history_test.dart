@@ -328,6 +328,6 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    kit.workspace.history.value = (block: null, name: '');
+    kit.workspace.history.value = (block: null, name: '', page: null);
   });
 }

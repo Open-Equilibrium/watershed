@@ -6,9 +6,12 @@
 import '../frb_generated.dart';
 import 'automation.dart';
 import 'calculation.dart';
+import 'capabilities.dart';
+import 'capabilities_area.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'handoff.dart';
 import 'history.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -20,7 +23,7 @@ import 'section.dart';
 import 'source.dart';
 import 'workspace.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close_replica`, `close`, `complete_rerun`, `confirm_query`, `end_view_driver`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `keep_thread`, `lock_inner`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `point_liq`, `read`, `registered_profile`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `state_of`, `state`, `stop_runner`, `take_lock`, `take_threads`, `take_views`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
+// These functions are ignored because they are not marked as `pub`: `adopt_with`, `app_runtime_beside`, `apply_as`, `apply_core`, `change_maybe`, `change`, `claim_runner`, `close_replica`, `close`, `complete_rerun`, `confirm_query`, `end_view_driver`, `follow_query`, `grant_change`, `has_data`, `installed_app_runtime`, `keep_thread`, `lock_inner`, `missing_with`, `next_rerun`, `notify`, `open_at`, `open_lock`, `open_with`, `owner_call`, `point_liq`, `read`, `registered_profile`, `release_app`, `release_unfollowed`, `reported`, `row_query`, `send_view`, `serve_or_note`, `shared`, `sidecar`, `stage`, `state_of`, `state`, `stop_runner`, `sweep_staging`, `take_lock`, `take_threads`, `take_views`, `version`, `view_driver`, `watch_app_query`, `watch_app_view`, `watch`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `ReplicaLock`, `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref_mut`, `deref`, `drop`, `drop`, `drop`
 
@@ -63,6 +66,58 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> approve({required String proposal});
 
   String builtInAgent();
+
+  Future<BridgeCapabilityTree> capabilities();
+
+  Future<String> capabilitiesAddSkillFile({
+    required String skill,
+    required String path,
+    String? id,
+  });
+
+  Future<List<BridgeCodeReview>> capabilitiesCodeReviews();
+
+  Future<String> capabilitiesCodeText({required String code});
+
+  Future<void> capabilitiesDelete({required String item});
+
+  Future<BridgeCapabilities> capabilitiesExport();
+
+  Future<void> capabilitiesImport({
+    required String host,
+    required BridgeCapabilities desired,
+  });
+
+  Future<String> capabilitiesNewInstruction({String? id});
+
+  Future<String> capabilitiesNewMcpServer({
+    required String name,
+    required bool url,
+    String? id,
+  });
+
+  Future<String> capabilitiesNewSkill({
+    required String name,
+    required String description,
+    String? id,
+  });
+
+  Future<void> capabilitiesRename({required String item, required String name});
+
+  Future<void> capabilitiesSetCodeText({
+    required String code,
+    required String text,
+  });
+
+  Future<void> capabilitiesSetDescription({
+    required String skill,
+    required String description,
+  });
+
+  Future<void> capabilitiesTakeOver({
+    required String host,
+    required BridgeBlockReport block,
+  });
 
   Future<String?> channelNotice();
 

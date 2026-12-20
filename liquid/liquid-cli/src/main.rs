@@ -185,6 +185,8 @@ fn arguments(name: &str, flags: &Flags) -> Result<Value, Failure> {
         "page read" => json!({"page": operand(0)}),
         "page new" => json!({"title": operand(0), "under": flags.one("under")}),
         "page import" => json!({"paths": flags.positional, "under": flags.one("under")}),
+        "code read" => json!({"code": operand(0)}),
+        "code set" => json!({"code": operand(0), "text": text_input(flags)?}),
         "table read" => json!({"table": operand(0)}),
         "table rows" => json!({
             "table": operand(0),
@@ -206,7 +208,7 @@ fn arguments(name: &str, flags: &Flags) -> Result<Value, Failure> {
             json!({"app": operand(0), "action": operand(1), "args": arguments_object(flags)?})
         }
         "app draft write" => {
-            json!({"app": operand(0), "path": operand(1), "text": draft_text(flags)?})
+            json!({"app": operand(0), "path": operand(1), "text": text_input(flags)?})
         }
         "app draft rm" => json!({"app": operand(0), "path": operand(1)}),
         "app draft summary" => json!({"app": operand(0), "summary": operand(1)}),
@@ -231,7 +233,7 @@ fn arguments_object(flags: &Flags) -> Result<Value, Failure> {
     }
 }
 
-fn draft_text(flags: &Flags) -> Result<String, Failure> {
+fn text_input(flags: &Flags) -> Result<String, Failure> {
     match flags.one("file") {
         Some(file) => std::fs::read_to_string(file)
             .map_err(|error| Failure::new("usage", format!("{file}: {error}"))),

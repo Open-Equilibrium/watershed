@@ -94,6 +94,34 @@ async fn a_device_pairs_once_keeps_its_access_across_a_restart_and_ends_with_rem
         !log.is_empty() && log.iter().all(|entry| entry.client == "phone"),
         "{log:?}"
     );
+    let docs = local
+        .propose(
+            "Add docs",
+            vec![Change::McpServer {
+                name: "docs".to_owned(),
+                server: Some(McpServer::Command {
+                    command: "docs-mcp".to_owned(),
+                    args: Vec::new(),
+                    env: ["DOCS_TOKEN".to_owned()].into(),
+                }),
+            }],
+        )
+        .await
+        .unwrap();
+    local.approve(docs).await.unwrap();
+    let value = || Secret::from("s3cret".to_owned());
+    let refused = device
+        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", value())
+        .await
+        .unwrap_err();
+    assert!(!refused.contains("s3cret"), "{refused}");
+    local
+        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", value())
+        .await
+        .unwrap();
+    let current = device.config().await.unwrap();
+    assert!(current.values["docs"].env.contains("DOCS_TOKEN"));
+    assert!(!serde_json::to_string(&current).unwrap().contains("s3cret"));
     assert!(device.remote_status().await.is_err());
     assert!(
         device

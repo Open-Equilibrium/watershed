@@ -5,9 +5,9 @@ use base64::Engine as _;
 use meta_harness_core::{
     Access, AcpAgent, AgentCarry, AgentChange, AgentChangeKind, CONNECTION_FILE, CarriedFile,
     Change, ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail,
-    LineCount, ModelChoice, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict,
-    Schedule, ScheduleKind, Service, ServiceConfig, Snapshot, StartThread, ThreadChange,
-    ThreadSummary, TurnStatus, Workspace, remote, t3_version,
+    LineCount, McpServer, ModelChoice, NewAgent, NewRoutine, Permissions, PullRequestQuery,
+    ReviewVerdict, Schedule, ScheduleKind, Secret, Service, ServiceConfig, Snapshot, StartThread,
+    ThreadChange, ThreadSummary, TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,7 @@ mod projects;
 mod providers;
 mod remote_access;
 mod reviews;
+mod secrets;
 mod service;
 mod support;
 mod terminal;

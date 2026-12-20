@@ -82,6 +82,7 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
         (Document::Page(_), Some(BLOCKS)) => at(1).map(Target::Block),
         (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
         (Document::App(app), _) => Some(Target::Block(app.to_string())),
+        (Document::Code(code), _) => Some(Target::Block(code.to_string())),
         (Document::Table(_), Some(BLOCKS)) => {
             let table = at(1)?;
             match (at(2).as_deref(), at(3)) {

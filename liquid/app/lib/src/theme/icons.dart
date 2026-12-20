@@ -21,6 +21,10 @@ abstract final class LucideIcons {
   static const gripVertical = IconData(0xe0eb, fontFamily: _family);
   static const chevronRight = IconData(0xe06f, fontFamily: _family);
   static const shield = IconData(0xe158, fontFamily: _family);
+  static const shieldCheck = IconData(0xe1ff, fontFamily: _family);
+  static const keyRound = IconData(0xe4a3, fontFamily: _family);
+  static const eye = IconData(0xe0ba, fontFamily: _family);
+  static const eyeOff = IconData(0xe0bb, fontFamily: _family);
   static const triangleAlert = IconData(0xe193, fontFamily: _family);
   static const info = IconData(0xe0f9, fontFamily: _family);
   static const folder = IconData(0xe0d7, fontFamily: _family);

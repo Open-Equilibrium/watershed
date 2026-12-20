@@ -3,7 +3,7 @@ use serde_json::Value;
 use super::{Turn, TurnFile, TurnStatus};
 use crate::event::{
     ApprovalOption, ItemDetail, ItemKind, ItemStatus, PendingRequest, Question, Request, RequestId,
-    StepStatus, TaskStep, TurnId, Usage,
+    SecretField, SecretRequest, StepStatus, TaskStep, TurnId, Usage,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
@@ -86,6 +86,13 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
 }
 
 pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRequest> {
+    if item["type"] == "secret_request" {
+        return (item["secretStatus"] == "pending").then(|| PendingRequest {
+            id: RequestId(item["id"].as_str().unwrap_or_default().to_owned()),
+            turn: turn_of(projection, item),
+            request: Request::Secret(secret(item)),
+        });
+    }
     let id = &item["requestId"];
     let waiting = projection
         .runtime_requests
@@ -155,6 +162,35 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
         turn: turn_of(projection, item),
         request,
     })
+}
+
+fn secret(item: &Value) -> SecretRequest {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let optional = |value: &Value| value.as_str().map(str::to_owned);
+    let fields = match item["fields"].as_array() {
+        Some(fields) => fields
+            .iter()
+            .map(|f| SecretField {
+                name: text(&f["name"]),
+                label: text(&f["label"]),
+                placeholder: optional(&f["placeholder"]),
+                secret: f["secret"] != false,
+            })
+            .collect(),
+        None => vec![SecretField {
+            name: String::new(),
+            label: text(&item["label"]),
+            placeholder: optional(&item["placeholder"]),
+            secret: true,
+        }],
+    };
+    SecretRequest {
+        label: text(&item["label"]),
+        reason: text(&item["reason"]),
+        url: optional(&item["url"]),
+        file: item["delivery"] == "file",
+        fields,
+    }
 }
 
 pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {

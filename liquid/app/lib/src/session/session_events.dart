@@ -17,7 +17,7 @@ extension ThreadEvents on ThreadSession {
     _requestsById
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
-    requests.value = _requestsById.values.toList();
+    requests.value = _asked;
     _setTurns(snapshot.turns);
     _status();
   }
@@ -86,9 +86,17 @@ extension ThreadEvents on ThreadSession {
     items.value = rows;
   }
 
+  List<BridgeRequest> get _asked => [
+    for (final r in _requestsById.values)
+      if (r.secret == null) r,
+  ];
+
   void _status() {
-    request.value = _requestsById.values.firstOrNull;
-    final pending = _requestsById.values.toList();
+    final pending = _asked;
+    request.value = pending.firstOrNull;
+    secretRequest.value = _requestsById.values
+        .where((r) => r.secret != null)
+        .firstOrNull;
     if (!listEquals(
       [for (final r in pending) r.id],
       [for (final r in requests.value) r.id],
