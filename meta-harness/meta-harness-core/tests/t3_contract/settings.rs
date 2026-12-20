@@ -3,18 +3,14 @@ use meta_harness_core::{
     HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch, default_snooze_presets,
 };
 
-#[tokio::test(flavor = "multi_thread")]
-async fn fresh_host_usage_settings_and_workflows_match_t3() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    empty_usage(&host).await;
-    settings(&host, &home).await;
-    project_settings(&host, &home, &repo).await;
-    workflows(&host).await;
-    service.stop().await;
+pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
+    let (_dir, repo, _) = fixture();
+    settings(host, home).await;
+    project_settings(host, home, &repo).await;
+    workflows(host).await;
 }
 
-async fn empty_usage(host: &remote::Host) {
+pub(super) async fn empty_usage(host: &remote::Host) {
     let report = host
         .usage(30, &meta_harness_core::local_time_zone())
         .await
@@ -165,11 +161,12 @@ async fn settings(host: &remote::Host, home: &Path) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_settings() {
-    let (_dir, _repo, home) = fixture();
+    let (_dir, repo, home) = fixture();
     std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
     std::fs::write(
         home.join("t3/userdata/settings.json"),
-        json!({"worktreeCleanup": {"mode": "custom", "rules": {
+        json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
+            "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
             "worktreeKeepWhen": "uncommitted-changes",
             "worktreeAfterDays": null,
             "worktreeSettledAfterDays": null,
@@ -181,6 +178,34 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
     )
     .unwrap();
     let (service, host) = start_service(&home).await;
+    let statuses = host.provider_statuses().await.unwrap();
+    let claude = statuses
+        .iter()
+        .find(|status| status.instance == "claudeAgent")
+        .expect("T3 lists the Claude instance, disabled or not");
+    assert!(!claude.enabled);
+    assert_eq!(
+        claude.status,
+        meta_harness_core::ProviderStatusKey::Disabled
+    );
+    assert_eq!(claude.headline, "Disabled");
+    let thread = host
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview",
+            Workspace::Checkout,
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+    let target = free_port();
+    thread.preview_open(target).await.unwrap();
+    assert_refused(
+        thread.preview_stream("off", target).await,
+        "The preview tunnel is turned off on this T3 Code server.",
+    );
     assert!(host.host_settings().await.unwrap().worktree_on_delete);
     assert_refused(
         host.update_host_settings(&HostSettingsPatch {

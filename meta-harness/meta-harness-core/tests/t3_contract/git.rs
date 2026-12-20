@@ -17,9 +17,8 @@ async fn run(git: &remote::Git, action: GitAction, message: Option<&str>) -> Git
     last.expect("the action reports how it ended")
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3_does() {
-    let (dir, repo, home) = fixture();
+pub(super) async fn project_operations(host: &remote::Host) {
+    let (dir, repo, _) = fixture();
     let origin = dir.path().join("origin.git");
     git(
         dir.path(),
@@ -30,7 +29,6 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
         &["remote", "add", "origin", &origin.to_string_lossy()],
     );
     git(&repo, &["push", "-q", "-u", "origin", "main"]);
-    let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let checkout = project.git();
 
@@ -112,7 +110,6 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
         against_tip.contains("+more") && !against_tip.contains("+branch"),
         "{against_tip}"
     );
-    service.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -214,10 +211,8 @@ exec "$META_HARNESS_T3" "$@"
     service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new_threads_show_it() {
+pub(super) async fn initial_branches(host: &remote::Host) {
     let dir = tempdir::Dir::new();
-    let (service, host) = start_service(&dir.path().join("home")).await;
     for (name, through_t3) in [("agent", false), ("liquid", true)] {
         let folder = dir.path().join(name);
         std::fs::create_dir(&folder).unwrap();
@@ -241,7 +236,10 @@ async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new
         } else {
             git(&folder, &["init", "-q", "-b", "main"]);
         }
-        thread.send("second", false).await.unwrap();
+        thread
+            .send_with("second", false, Default::default())
+            .await
+            .unwrap();
         wait(&thread, ended(2)).await;
         let later = project
             .start(start("third", Workspace::Checkout, Permissions::FullAccess))
@@ -255,5 +253,4 @@ async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new
         assert_eq!(branch(thread.id()), None, "{name}");
         assert_eq!(branch(later.id()), status.branch, "{name}");
     }
-    service.stop().await;
 }

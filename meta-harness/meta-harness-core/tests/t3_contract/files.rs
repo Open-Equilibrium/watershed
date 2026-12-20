@@ -1,13 +1,11 @@
 use super::*;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_reads_and_edits_checkout_files_and_runs_its_terminal() {
-    let (_dir, repo, home) = fixture();
+pub(super) async fn checkout_and_terminal(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
     let pixel = include_bytes!("../fixtures/pixel.png");
     std::fs::write(repo.join("pixel.png"), pixel).unwrap();
     git(&repo, &["add", "pixel.png"]);
     git(&repo, &["commit", "-qm", "Add an image"]);
-    let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("List the files", worktree(), Permissions::FullAccess))
@@ -35,6 +33,27 @@ async fn a_thread_reads_and_edits_checkout_files_and_runs_its_terminal() {
         thread.read_file("README.md").await.unwrap().text,
         "edited in Liquid\n"
     );
+    let search = thread
+        .search_files(meta_harness_core::ContentQuery {
+            query: "Liquid".into(),
+            limit: 10,
+            case_sensitive: true,
+            whole_word: true,
+            regex: false,
+        })
+        .await
+        .unwrap();
+    let found = search
+        .matches
+        .iter()
+        .find(|m| m.path == "README.md")
+        .unwrap();
+    assert_eq!(found.line, 1);
+    assert_eq!(found.text, "edited in Liquid");
+    assert_eq!(
+        found.spans,
+        [meta_harness_core::Span { start: 10, end: 16 }]
+    );
     let shell = thread.file_shell().await.unwrap();
     assert!(
         std::path::Path::new(&shell.folder)
@@ -49,5 +68,4 @@ async fn a_thread_reads_and_edits_checkout_files_and_runs_its_terminal() {
     assert_eq!(image.mime_type, "image/png");
     assert_eq!(image.bytes, pixel);
     super::terminal::check(&thread).await;
-    service.stop().await;
 }

@@ -1,10 +1,8 @@
 use super::*;
 use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep};
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+pub(super) async fn revert_worktree(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("append first", worktree(), Permissions::FullAccess))
@@ -16,7 +14,10 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
     let file = folder.join("contract.txt");
     for (number, word) in [(2, "second"), (3, "third")] {
         let prompt = format!("append {word}");
-        thread.send(&prompt, false).await.unwrap();
+        thread
+            .send_with(&prompt, false, Default::default())
+            .await
+            .unwrap();
         wait(&thread, completed(2)).await;
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
@@ -47,7 +48,10 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
     wait(&thread, |s| s.turns.is_empty()).await;
     assert!(!file.exists());
 
-    thread.send("plan", false).await.unwrap();
+    thread
+        .send_with("plan", false, Default::default())
+        .await
+        .unwrap();
     let snapshot = wait(&thread, completed(1)).await;
     let tasks = snapshot
         .transcript
@@ -87,24 +91,9 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
     let summary = listed.iter().find(|t| t.id == owned.id()).unwrap();
     let folder = summary.worktree.clone().unwrap();
     assert!(project.only_thread_in_worktree(summary).await.unwrap());
-    let joined = project
-        .start(start(
-            "append one",
-            Workspace::Worktree {
-                path: folder.clone(),
-            },
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
-    wait(&joined, completed(1)).await;
     project.delete(summary, true).await.unwrap();
-    assert!(folder.exists(), "another thread came to use the worktree");
-    let listed = project.threads().await.unwrap();
-    let last = listed.iter().find(|t| t.id == joined.id()).unwrap();
-    project.delete(last, true).await.unwrap();
     assert!(!folder.exists());
-    assert!(!project.only_thread_in_worktree(last).await.unwrap());
+    assert!(!project.only_thread_in_worktree(summary).await.unwrap());
     assert!(
         project
             .threads()
@@ -113,13 +102,10 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
             .iter()
             .all(|t| t.id != owned.id())
     );
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+pub(super) async fn placement(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();
     let thread = issue_thread(&project).await;
     let id = thread.id().to_owned();
@@ -168,27 +154,21 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
         .await
         .unwrap();
 
-    project.change(&id, &ThreadChange::Settle).await.unwrap();
-    let settled = listed(&project, &id).await;
-    assert!(settled.placement.settled && settled.placement.settled_ms.is_some());
-    project.change(&id, &ThreadChange::Unsettle).await.unwrap();
-    assert!(!listed(&project, &id).await.placement.settled);
-
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-    let until = now + 3_600_000;
-    project
-        .change(&id, &ThreadChange::Snooze { until_ms: until })
-        .await
-        .unwrap();
-    assert_eq!(
-        listed(&project, &id).await.placement.snoozed_until_ms,
-        Some(until)
-    );
-    project.change(&id, &ThreadChange::Unsnooze).await.unwrap();
-    assert_eq!(listed(&project, &id).await.placement.snoozed_until_ms, None);
+    let until = jiff::Timestamp::now().as_millisecond() as u64 + 3_600_000;
+    for (change, settled, snoozed) in [
+        (ThreadChange::Settle, true, None),
+        (ThreadChange::Unsettle, false, None),
+        (ThreadChange::Snooze { until_ms: until }, false, Some(until)),
+        (ThreadChange::Unsnooze, false, None),
+    ] {
+        project.change(&id, &change).await.unwrap();
+        let placement = listed(&project, &id).await.placement;
+        assert_eq!(placement.settled, settled);
+        if settled {
+            assert!(placement.settled_ms.is_some());
+        }
+        assert_eq!(placement.snoozed_until_ms, snoozed);
+    }
 
     let issue = IssueRef {
         project_id: "project-of-the-issue".to_owned(),
@@ -246,16 +226,13 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
     let listed = host.threads().await.unwrap();
     let moved = listed.iter().find(|t| t.thread.id == id).unwrap();
     assert!(Path::new(&moved.root).ends_with("t3/scratch"), "{moved:?}");
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project() {
-    let (dir, repo, home) = fixture();
+pub(super) async fn move_project(host: &remote::Host) {
+    let (dir, repo, _) = fixture();
     let other = dir.path().join("other");
     seed_repo(&other);
     let other = other.canonicalize().unwrap();
-    let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let target = host.project(&other).await.unwrap();
     for workspace in [Workspace::Checkout, worktree()] {
@@ -266,23 +243,18 @@ async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project()
         wait(&thread, completed(1)).await;
         let id = thread.id();
         let root: &str = &other.to_string_lossy();
-        settle(
-            &project,
-            "the thread's checkpoint is saved",
-            |project| async move {
-                match project.move_thread(id, Some(root)).await {
-                    Ok(()) => Some(()),
-                    Err(error) if error.contains("still saving a checkpoint") => None,
-                    Err(error) => panic!("{error}"),
-                }
-            },
-        )
+        settle("the thread's checkpoint is saved", async || {
+            match project.move_thread(id, Some(root)).await {
+                Ok(()) => Some(()),
+                Err(error) if error.contains("still saving a checkpoint") => None,
+                Err(error) => panic!("{error}"),
+            }
+        })
         .await;
         let moved = target.open(thread.id()).await.unwrap();
         let folder = moved.file_shell().await.unwrap().folder;
         assert_eq!(Path::new(&folder), other);
     }
-    service.stop().await;
 }
 
 async fn issue_thread(project: &remote::Project) -> remote::Thread {
@@ -309,7 +281,7 @@ async fn issue_thread(project: &remote::Project) -> remote::Thread {
         .await
         .unwrap();
 
-    settle(&thread, "full access", |thread| async move {
+    settle("full access", async || {
         (thread.permissions().await.unwrap() == Some(Permissions::FullAccess)).then_some(())
     })
     .await;

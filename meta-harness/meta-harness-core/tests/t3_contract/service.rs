@@ -1,19 +1,10 @@
 use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
-    let (_dir, _repo, home) = fixture();
-    let first = host(&home).await;
-    std::mem::forget(first);
-    let second = host(&home).await;
-    second.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
+async fn service_lifetime_protects_the_home_clients_and_process_tree() {
     use std::os::unix::fs::PermissionsExt;
-    let (dir, _repo, _) = fixture();
-    let home = dir.path().join("meta");
+    let (_dir, repo, home) = fixture();
+    std::mem::forget(host(&home.join("t3")).await);
     let service = Service::start(service_config(&home)).await.unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&home), 0o700);
@@ -43,19 +34,19 @@ async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
     assert!(second.is_err_and(|e| e.contains("Another Meta-Harness service")));
     assert_handshake_cap(service.url.trim_start_matches("ws://")).await;
 
-    service.stop().await;
-    assert!(!home.join(CONNECTION_FILE).exists());
-    assert!(
-        client.status().await.is_err(),
-        "a stopped service answers nothing"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_after_a_restart() {
-    let (dir, repo, _) = fixture();
-    let home = dir.path().join("meta");
-    let (service, client) = start_service(&home).await;
+    check_replies(&service).await;
+    let thread = client
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start("wait", Workspace::Checkout, Permissions::FullAccess))
+        .await
+        .unwrap();
+    until_running(&thread).await;
+    settle("T3 and its agent running", async || {
+        named(&home).then_some(())
+    })
+    .await;
     let mut statuses = client
         .project(&repo)
         .await
@@ -67,6 +58,11 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
     let before = client.status().await.unwrap();
 
     service.stop().await;
+    assert!(!home.join(CONNECTION_FILE).exists());
+    settle("every process under the home ended", async || {
+        (!named(&home)).then_some(())
+    })
+    .await;
     assert!(client.status().await.is_err(), "nothing answers meanwhile");
     let ended = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -113,9 +109,8 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
     .await
     .expect("a dropped service ends its connections and stops listening");
     settle(
-        &home,
         "the folder is still held by the dropped service's stream",
-        |home| async move { Service::start(service_config(home)).await.ok() },
+        async || Service::start(service_config(&home)).await.ok(),
     )
     .await
     .stop()
@@ -159,24 +154,21 @@ async fn disconnected_after_flood(
     .map(|()| started.elapsed())
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_that_stops_reading_is_disconnected_and_one_that_reads_gets_every_reply() {
+async fn check_replies(service: &Service) {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
-    let (dir, _repo, _home) = fixture();
-    let (service, _local) = start_service(&dir.path().join("meta")).await;
     for text in [
         r#"{"id":1,"bogus":true}"#,
         r#"{"id":1,"call":{"host":"status"}}"#,
     ] {
         assert!(
-            disconnected_after_flood(&service, text, Duration::from_secs(8))
+            disconnected_after_flood(service, text, Duration::from_secs(8))
                 .await
                 .is_some(),
             "a client that never reads its replies is disconnected: {text}"
         );
     }
-    let mut socket = open_client(&service).await;
+    let mut socket = open_client(service).await;
     for id in [1u64, 2] {
         let bogus = serde_json::json!({"id": id, "bogus": true});
         socket
@@ -213,33 +205,12 @@ async fn a_client_that_stops_reading_is_disconnected_and_one_that_reads_gets_eve
         assert_eq!(reply["id"], id);
         assert!(reply.get("ok").is_some(), "{reply}");
     }
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn shutdown_stops_t3_and_the_agent_processes_it_started() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("wait", Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
-    until_running(&thread).await;
-    let named = |home: &PathBuf| {
-        let listing = Command::new("ps")
-            .args(["-axww", "-o", "command="])
-            .output();
-        let listing = String::from_utf8_lossy(&listing.unwrap().stdout).into_owned();
-        listing.contains(&*home.to_string_lossy())
-    };
-    settle(&home, "T3 and its agent running", |home| {
-        std::future::ready(named(home).then_some(()))
-    })
-    .await;
-    service.stop().await;
-    settle(&home, "every process under the home ended", |home| {
-        std::future::ready((!named(home)).then_some(()))
-    })
-    .await;
+fn named(home: &Path) -> bool {
+    let listing = Command::new("ps")
+        .args(["-axww", "-o", "command="])
+        .output();
+    let listing = String::from_utf8_lossy(&listing.unwrap().stdout).into_owned();
+    listing.contains(&*home.to_string_lossy())
 }
