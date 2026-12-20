@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::io::{self, BufReader, Read};
 
 use liquid_channel::{
-    CLIENT_WAIT, COMMANDS, Failure, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
-    TOPICS, agent_reference, topic_reference, usage_line,
+    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
+    topic_reference,
 };
 use serde_json::{Value, json};
 
 mod import;
+mod protocol;
+use protocol::{failed, read_response, too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -37,14 +37,6 @@ fn main() {
     std::process::exit(i32::from(!response.ok));
 }
 
-fn usage(text: &str) -> Failure {
-    Failure::new("usage", format!("{text}. {}", usage_line()))
-}
-
-fn failed(error: impl std::fmt::Display) -> Failure {
-    Failure::new("failed", error.to_string())
-}
-
 fn run(words: &[String]) -> Result<Response, Failure> {
     let thread = std::env::var("T3CODE_THREAD_ID")
         .ok()
@@ -58,7 +50,19 @@ fn run(words: &[String]) -> Result<Response, Failure> {
     let (request, paths) = parse(words, thread)?;
     let path = liquid_channel::socket_path().map_err(failed)?;
     let sources = import::gather(&paths)?;
-    send(&path, request, &sources)
+    let stream = protocol::send(&path, request)?;
+    let mut reader = BufReader::new(&stream);
+    if !sources.is_empty() {
+        match import::exchange(&stream, &mut reader, &sources) {
+            Ok(Some(reply)) => return Ok(reply),
+            Ok(None) => (),
+            Err(error) if error.code == "failed" => {
+                return read_response(&mut reader).map_err(|_| error);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    read_response(&mut reader)
 }
 
 fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failure> {
@@ -140,41 +144,6 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
     Ok((request, if import { fields } else { Vec::new() }))
 }
 
-fn send(path: &Path, request: Request, sources: &[import::Source]) -> Result<Response, Failure> {
-    let mut line = serde_json::to_vec(&request).map_err(failed)?;
-    if line.len() > MAX_REQUEST_BYTES {
-        return Err(too_large());
-    }
-    line.push(b'\n');
-    let stream = UnixStream::connect(path).map_err(|error| unreachable(path, &error))?;
-    stream.set_read_timeout(Some(CLIENT_WAIT)).map_err(failed)?;
-    stream
-        .set_write_timeout(Some(CLIENT_WAIT))
-        .map_err(failed)?;
-    let mut reader = BufReader::new(&stream);
-    (&stream).write_all(&line).map_err(failed)?;
-    if !sources.is_empty() {
-        match import::exchange(&stream, &mut reader, sources) {
-            Ok(Some(reply)) => return Ok(reply),
-            Ok(None) => (),
-            Err(error) if error.code == "failed" => {
-                return read_response(&mut reader).map_err(|_| error);
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    read_response(&mut reader)
-}
-
-fn too_large() -> Failure {
-    Failure::limit(
-        "too_large",
-        format!("A request is at most {MAX_REQUEST_BYTES} bytes."),
-        MAX_REQUEST_BYTES,
-        None,
-    )
-}
-
 fn text_input(file: Option<&str>) -> Result<String, Failure> {
     let invalid = |error: io::Error| {
         let path = file.map_or(String::new(), |p| format!("{p}: "));
@@ -190,45 +159,7 @@ fn text_input(file: Option<&str>) -> Result<String, Failure> {
         .read_to_end(&mut bytes)
         .map_err(invalid)?;
     if bytes.len() > MAX_REQUEST_BYTES {
-        return Err(too_large());
+        return Err(too_large("A request", MAX_REQUEST_BYTES));
     }
     String::from_utf8(bytes).map_err(|_| invalid(io::ErrorKind::InvalidData.into()))
-}
-
-fn answer(reader: &mut impl BufRead) -> Result<String, Failure> {
-    let mut line = String::new();
-    reader
-        .take(MAX_RESPONSE_BYTES as u64 + 1)
-        .read_line(&mut line)
-        .map_err(failed)?;
-    if line.len() > MAX_RESPONSE_BYTES {
-        return Err(Failure::limit(
-            "too_large",
-            format!("An answer is at most {MAX_RESPONSE_BYTES} bytes."),
-            MAX_RESPONSE_BYTES,
-            None,
-        ));
-    }
-    Ok(line)
-}
-
-fn read_response(reader: &mut impl BufRead) -> Result<Response, Failure> {
-    serde_json::from_str(&answer(reader)?).map_err(|_| failed("Liquid's answer is no JSON."))
-}
-
-fn unreachable(path: &Path, error: &std::io::Error) -> Failure {
-    if let Ok(reason) = std::fs::read_to_string(liquid_channel::off_path(path)) {
-        return Failure::new("channel_off", reason.trim());
-    }
-    match error.kind() {
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => Failure::new(
-            "not_running",
-            "Liquid is not running; open the Workspace in Liquid first.",
-        ),
-        std::io::ErrorKind::PermissionDenied => Failure::new(
-            "permission_denied",
-            format!("liq may not open Liquid's channel: {error}"),
-        ),
-        _ => Failure::new("failed", error.to_string()),
-    }
 }

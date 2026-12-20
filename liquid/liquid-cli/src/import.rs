@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use liquid_channel::{Failure, MAX_IMPORT_FILES, MAX_IMPORT_TEXT, Response};
 use serde_json::{Value, json};
 
-use crate::{answer, failed, usage};
+use crate::protocol::{answer, failed, usage};
 
 pub(super) struct Source {
     path: String,
