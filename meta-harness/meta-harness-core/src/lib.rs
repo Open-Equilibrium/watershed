@@ -49,16 +49,18 @@ pub use files::{
 };
 pub use git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
-    GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
+    GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
+    ResolvedPullRequest,
 };
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
     IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
     PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
-    PullRequestQuery, PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread,
-    ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
+    PullRequestQuery, PullRequestState, PullRequestSummary, ReadProblem, ReviewPosition,
+    ReviewThread, ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,

@@ -673,6 +673,10 @@ impl Session {
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
+            HostCall::GitHubStatus => to(host.github_status().await?),
+            HostCall::LookupRepository { repository } => {
+                to(host.lookup_repository(&repository).await?)
+            }
             HostCall::Threads => to(host.threads().await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
@@ -1125,6 +1129,11 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             cursor,
             limit,
         } => to(git.refs(&query, cursor, limit).await?),
+        GitCall::RemoteBranches {
+            query,
+            cursor,
+            limit,
+        } => to(git.remote_branches(&query, cursor, limit).await?),
         GitCall::SearchEntries { query, limit } => to(git.search_entries(&query, limit).await?),
         GitCall::Switch(name) => to(git.switch(&name).await?),
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),

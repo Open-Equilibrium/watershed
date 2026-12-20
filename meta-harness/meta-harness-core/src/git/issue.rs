@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Git, problem_of, text};
+use super::{Git, names, problem_of, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct IssueQuery {
@@ -80,7 +80,9 @@ pub struct IssueSummary {
     pub state: String,
     pub state_name: String,
     pub author: Option<String>,
+    pub created: String,
     pub updated: String,
+    pub closed: Option<String>,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub comments: u32,
@@ -228,15 +230,6 @@ pub(crate) fn payload(query: &IssueQuery) -> Value {
     payload
 }
 
-fn names(value: &Value, field: &str) -> Vec<String> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|item| text(&item[field]))
-        .collect()
-}
-
 fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
     IssueSummary {
         reference: IssueRef {
@@ -257,7 +250,9 @@ fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
         state: text(&entry["state"]["category"]),
         state_name: text(&entry["state"]["name"]),
         author: entry["author"]["login"].as_str().map(str::to_owned),
+        created: text(&entry["createdAt"]),
         updated: text(&entry["updatedAt"]),
+        closed: entry["closedAt"].as_str().map(str::to_owned),
         labels: names(&entry["labels"], "name"),
         assignees: names(&entry["assignees"], "login"),
         comments: u32::try_from(entry["commentCount"].as_u64().unwrap_or_default())

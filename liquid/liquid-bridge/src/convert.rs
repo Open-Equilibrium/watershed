@@ -813,6 +813,16 @@ pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullReq
         checks_state: summary.checks_state,
         review_decision: summary.review_decision,
         project: summary.project,
+        repository: Some(visible_name(&summary.repository)),
+        created: Some(summary.created),
+        labels: Some(
+            summary
+                .labels
+                .iter()
+                .map(|label| visible_name(label))
+                .collect(),
+        ),
+        review_requested: Some(summary.review_requested),
     }
 }
 

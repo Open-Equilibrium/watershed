@@ -1,7 +1,7 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
     GitAction, GitActionRequest, GitProgress, IssueComment, IssueDetail, IssueEdit, IssueQuery,
-    IssueReaction, IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery,
+    IssueReaction, IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery, ReadProblem,
     ReviewPosition, ReviewVerdict, from_visible, visible, visible_lines, visible_name,
 };
 
@@ -28,6 +28,18 @@ fn issue_ref(reference: IssueRef) -> BridgeIssueRef {
         host: reference.host,
         scope: reference.scope,
         key: reference.key,
+    }
+}
+
+pub(crate) fn read_problem(problem: ReadProblem) -> BridgeReadProblem {
+    match problem {
+        ReadProblem::SignedOut => BridgeReadProblem::SignedOut,
+        ReadProblem::CliMissing => BridgeReadProblem::CliMissing,
+        ReadProblem::RateLimited => BridgeReadProblem::RateLimited,
+        ReadProblem::NotFound => BridgeReadProblem::NotFound,
+        ReadProblem::NoAccess => BridgeReadProblem::NoAccess,
+        ReadProblem::Unreachable => BridgeReadProblem::Unreachable,
+        ReadProblem::Other => BridgeReadProblem::Other,
     }
 }
 
@@ -140,7 +152,9 @@ pub(crate) fn issue_summary(issue: IssueSummary) -> BridgeIssueSummary {
         state: visible_name(&issue.state),
         state_name: visible_name(&issue.state_name),
         author: issue.author.as_deref().map(visible_name),
+        created: Some(visible_name(&issue.created)),
         updated: visible_name(&issue.updated),
+        closed: issue.closed.as_deref().map(visible_name),
         labels: issue
             .labels
             .iter()
@@ -292,7 +306,9 @@ pub struct BridgeIssueSummary {
     pub state: String,
     pub state_name: String,
     pub author: Option<String>,
+    pub created: Option<String>,
     pub updated: String,
+    pub closed: Option<String>,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub comments: i64,
@@ -333,6 +349,23 @@ pub struct BridgeIssueDetail {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeListCursor {
+    pub key: String,
+    pub cursor: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeReadProblem {
+    SignedOut,
+    CliMissing,
+    RateLimited,
+    NotFound,
+    NoAccess,
+    Unreachable,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestFilter {
     pub state: String,
     pub involvement: String,
@@ -341,6 +374,7 @@ pub struct BridgePullRequestFilter {
     pub checks: Option<String>,
     pub query: Option<String>,
     pub projects: Vec<String>,
+    pub cursors: Option<Vec<BridgeListCursor>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -357,12 +391,18 @@ pub struct BridgePullRequestSummary {
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
     pub project: Option<String>,
+    pub repository: Option<String>,
+    pub created: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub review_requested: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestListing {
     pub pull_requests: Vec<BridgePullRequestSummary>,
     pub problems: Vec<String>,
+    pub next_cursors: Option<Vec<BridgeListCursor>>,
+    pub reason: Option<BridgeReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -629,6 +669,24 @@ pub struct BridgeRefs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRemoteBranch {
+    pub name: String,
+    pub shown: String,
+    pub remote: String,
+    pub default: bool,
+    pub pull_request: Option<BridgePullRequestSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRemoteBranches {
+    pub branches: Vec<BridgeRemoteBranch>,
+    pub next: Option<i64>,
+    pub total: i64,
+    pub problems: Vec<String>,
+    pub reason: Option<BridgeReadProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePathEntry {
     pub path: String,
     pub directory: bool,
@@ -733,6 +791,36 @@ impl GitCheckout {
                 .collect(),
             next: page.next.and_then(|n| i64::try_from(n).ok()),
             total: i64::try_from(page.total).unwrap_or(i64::MAX),
+        })
+    }
+
+    pub fn remote_branches(
+        &self,
+        query: String,
+        cursor: i64,
+        limit: i64,
+    ) -> Result<BridgeRemoteBranches, String> {
+        let page = run(self.git.remote_branches(
+            &query,
+            u64::try_from(cursor).unwrap_or(0),
+            u64::try_from(limit).unwrap_or(50),
+        ))?;
+        Ok(BridgeRemoteBranches {
+            branches: page
+                .branches
+                .into_iter()
+                .map(|branch| BridgeRemoteBranch {
+                    shown: visible_name(&branch.name),
+                    name: branch.name,
+                    remote: branch.remote,
+                    default: branch.default,
+                    pull_request: branch.pull_request.map(convert::pull_request_summary),
+                })
+                .collect(),
+            next: page.next.and_then(|n| i64::try_from(n).ok()),
+            total: i64::try_from(page.total).unwrap_or(i64::MAX),
+            problems: page.problems.iter().map(|text| visible(text)).collect(),
+            reason: page.reason.map(read_problem),
         })
     }
 
@@ -868,6 +956,12 @@ impl GitCheckout {
             checks: filter.checks,
             query: filter.query,
             projects: filter.projects,
+            cursors: filter
+                .cursors
+                .unwrap_or_default()
+                .into_iter()
+                .map(|page| (page.key, page.cursor))
+                .collect(),
         }))?;
         Ok(BridgePullRequestListing {
             pull_requests: listed
@@ -876,6 +970,14 @@ impl GitCheckout {
                 .map(convert::pull_request_summary)
                 .collect(),
             problems: listed.problems.iter().map(|text| visible(text)).collect(),
+            next_cursors: Some(
+                listed
+                    .next_cursors
+                    .into_iter()
+                    .map(|(key, cursor)| BridgeListCursor { key, cursor })
+                    .collect(),
+            ),
+            reason: listed.reason.map(read_problem),
         })
     }
 

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -7,6 +8,9 @@ use crate::t3::{Client, Failure, fresh_id};
 
 pub(crate) mod issue;
 pub(crate) mod pull_request;
+pub(crate) mod repository;
+
+const BRANCH_PULL_REQUEST_PAGES: usize = 10;
 mod review_guide;
 
 pub use issue::{
@@ -21,10 +25,37 @@ pub use pull_request::{
     PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
     ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use repository::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,
 };
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadProblem {
+    SignedOut,
+    CliMissing,
+    RateLimited,
+    NotFound,
+    NoAccess,
+    Unreachable,
+    Other,
+}
+
+impl ReadProblem {
+    pub(crate) fn of(reason: &str) -> Self {
+        match reason {
+            "missing-tool" | "cli-missing" => Self::CliMissing,
+            "unauthenticated" | "cli-unauthenticated" => Self::SignedOut,
+            "rate-limited" => Self::RateLimited,
+            "not-found" => Self::NotFound,
+            "forbidden" => Self::NoAccess,
+            "unreachable" => Self::Unreachable,
+            _ => Self::Other,
+        }
+    }
+}
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
@@ -132,6 +163,23 @@ pub struct Refs {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct RemoteBranch {
+    pub name: String,
+    pub remote: String,
+    pub default: bool,
+    pub pull_request: Option<PullRequestSummary>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct RemoteBranches {
+    pub branches: Vec<RemoteBranch>,
+    pub next: Option<u64>,
+    pub total: u64,
+    pub problems: Vec<String>,
+    pub reason: Option<ReadProblem>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub path: String,
     pub directory: bool,
@@ -210,7 +258,78 @@ impl Git {
     }
 
     pub async fn refs(&self, query: &str, cursor: u64, limit: u64) -> Result<Refs, String> {
-        self.list_refs(query, cursor, limit, false).await
+        self.list_refs(query, cursor, limit, None).await
+    }
+
+    pub async fn remote_branches(
+        &self,
+        query: &str,
+        cursor: u64,
+        limit: u64,
+    ) -> Result<RemoteBranches, String> {
+        let page = self.list_refs(query, cursor, limit, Some("remote")).await?;
+        let mut branches: Vec<RemoteBranch> = page
+            .refs
+            .into_iter()
+            .filter_map(|r| {
+                let remote = r.remote?;
+                let name = r
+                    .name
+                    .strip_prefix(&format!("{remote}/"))
+                    .unwrap_or(&r.name)
+                    .to_owned();
+                Some(RemoteBranch {
+                    name,
+                    remote,
+                    default: r.default,
+                    pull_request: None,
+                })
+            })
+            .collect();
+        let mut pulls = BTreeMap::new();
+        let mut problems = Vec::new();
+        let mut reason = None;
+        let mut cursors = BTreeMap::new();
+        for _ in 0..BRANCH_PULL_REQUEST_PAGES {
+            let listed = match self
+                .pull_requests(&PullRequestQuery {
+                    state: "all".to_owned(),
+                    involvement: "all".to_owned(),
+                    cursors: cursors.clone(),
+                    ..PullRequestQuery::default()
+                })
+                .await
+            {
+                Ok(listed) => listed,
+                Err(error) => {
+                    problems.push(error);
+                    break;
+                }
+            };
+            for pull in listed.pull_requests {
+                pulls.entry(pull.head.clone()).or_insert(pull);
+            }
+            for problem in listed.problems {
+                if !problems.contains(&problem) {
+                    problems.push(problem);
+                }
+            }
+            reason = reason.or(listed.reason);
+            if listed.next_cursors.is_empty() {
+                break;
+            }
+            cursors = listed.next_cursors;
+        }
+        for branch in &mut branches {
+            branch.pull_request = pulls.get(&branch.name).cloned();
+        }
+        Ok(RemoteBranches {
+            branches,
+            next: page.next,
+            total: page.total,
+            problems,
+            reason,
+        })
     }
 
     async fn list_refs(
@@ -218,14 +337,15 @@ impl Git {
         query: &str,
         cursor: u64,
         limit: u64,
-        refresh: bool,
+        kind: Option<&str>,
     ) -> Result<Refs, String> {
         let mut payload = json!({"cwd": self.cwd, "cursor": cursor, "limit": limit});
         if !query.trim().is_empty() {
             payload["query"] = json!(query.trim());
         }
-        if refresh {
-            payload["refresh"] = json!(true);
+        if let Some(kind) = kind {
+            payload["refKind"] = json!(kind);
+            payload["includeMatchingRemoteRefs"] = json!(true);
         }
         let result = self.client.call("vcs.listRefs", payload).await?;
         Ok(Refs {
@@ -495,6 +615,15 @@ pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
         .iter()
         .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
         .map(|p| p["id"].clone())
+}
+
+pub(crate) fn names(value: &Value, field: &str) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| text(&item[field]))
+        .collect()
 }
 
 pub(crate) fn text(value: &Value) -> String {
