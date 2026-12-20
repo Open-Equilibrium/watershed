@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
 mod admit;
-mod agents;
+pub(crate) mod agents;
 mod browser;
 pub(crate) mod carry;
 pub(crate) mod listener;
