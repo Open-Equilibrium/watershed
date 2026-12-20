@@ -12,6 +12,7 @@ import 'details.dart';
 import 'events.dart';
 import 'files.dart';
 import 'git.dart';
+import 'github.dart';
 import 'handoff.dart';
 import 'host_settings.dart';
 
@@ -164,9 +165,15 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeHostProject>> gitProjects();
 
+  Future<BridgeGitHubStatus> githubStatus();
+
   Future<List<BridgeHostProject>> hostProjects();
 
   Future<BridgeHostSettings> hostSettings();
+
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository({
+    required String repository,
+  });
 
   Future<AgentProject> project({required String root});
 

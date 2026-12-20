@@ -31,7 +31,7 @@ fn issue_ref(reference: IssueRef) -> BridgeIssueRef {
     }
 }
 
-fn read_problem(problem: ReadProblem) -> BridgeReadProblem {
+pub(crate) fn read_problem(problem: ReadProblem) -> BridgeReadProblem {
     match problem {
         ReadProblem::SignedOut => BridgeReadProblem::SignedOut,
         ReadProblem::CliMissing => BridgeReadProblem::CliMissing,

@@ -17,6 +17,7 @@ import 'api/drawing.dart';
 import 'api/events.dart';
 import 'api/files.dart';
 import 'api/git.dart';
+import 'api/github.dart';
 import 'api/handoff.dart';
 import 'api/history.dart';
 import 'api/host_settings.dart';
@@ -339,6 +340,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows dco_decode_box_autoadd_bridge_follows(dynamic raw);
+
+  @protected
+  BridgeGitHubRepository dco_decode_box_autoadd_bridge_git_hub_repository(
+    dynamic raw,
+  );
 
   @protected
   BridgeGroupUnit dco_decode_box_autoadd_bridge_group_unit(dynamic raw);
@@ -819,6 +825,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGitAction dco_decode_bridge_git_action(dynamic raw);
+
+  @protected
+  BridgeGitHubRepository dco_decode_bridge_git_hub_repository(dynamic raw);
+
+  @protected
+  BridgeGitHubRepositoryLookup dco_decode_bridge_git_hub_repository_lookup(
+    dynamic raw,
+  );
+
+  @protected
+  BridgeGitHubState dco_decode_bridge_git_hub_state(dynamic raw);
+
+  @protected
+  BridgeGitHubStatus dco_decode_bridge_git_hub_status(dynamic raw);
 
   @protected
   BridgeGitProgress dco_decode_bridge_git_progress(dynamic raw);
@@ -2155,6 +2175,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFollows? dco_decode_opt_box_autoadd_bridge_follows(dynamic raw);
 
   @protected
+  BridgeGitHubRepository? dco_decode_opt_box_autoadd_bridge_git_hub_repository(
+    dynamic raw,
+  );
+
+  @protected
   BridgeGroupUnit? dco_decode_opt_box_autoadd_bridge_group_unit(dynamic raw);
 
   @protected
@@ -2643,6 +2668,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows sse_decode_box_autoadd_bridge_follows(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGitHubRepository sse_decode_box_autoadd_bridge_git_hub_repository(
     SseDeserializer deserializer,
   );
 
@@ -3257,6 +3287,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGitAction sse_decode_bridge_git_action(SseDeserializer deserializer);
+
+  @protected
+  BridgeGitHubRepository sse_decode_bridge_git_hub_repository(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGitHubRepositoryLookup sse_decode_bridge_git_hub_repository_lookup(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGitHubState sse_decode_bridge_git_hub_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeGitHubStatus sse_decode_bridge_git_hub_status(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeGitProgress sse_decode_bridge_git_progress(
@@ -5061,6 +5111,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeGitHubRepository? sse_decode_opt_box_autoadd_bridge_git_hub_repository(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeGroupUnit? sse_decode_opt_box_autoadd_bridge_group_unit(
     SseDeserializer deserializer,
   );
@@ -5669,6 +5724,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_follows(
     BridgeFollows self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_git_hub_repository(
+    BridgeGitHubRepository self,
     SseSerializer serializer,
   );
 
@@ -6500,6 +6561,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_git_action(
     BridgeGitAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_git_hub_repository(
+    BridgeGitHubRepository self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_git_hub_repository_lookup(
+    BridgeGitHubRepositoryLookup self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_git_hub_state(
+    BridgeGitHubState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_git_hub_status(
+    BridgeGitHubStatus self,
     SseSerializer serializer,
   );
 
@@ -8861,6 +8946,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_follows(
     BridgeFollows? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_git_hub_repository(
+    BridgeGitHubRepository? self,
     SseSerializer serializer,
   );
 
