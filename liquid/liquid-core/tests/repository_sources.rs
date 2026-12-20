@@ -588,3 +588,13 @@ fn a_view_tab_filters_only_on_fields_its_list_has() {
     )
     .unwrap();
 }
+
+#[test]
+fn an_owner_may_hold_an_underscore_but_no_other_symbol() {
+    let (mut workspace, area, _) = private_page("Projects");
+    add_one(&mut workspace, &area, "acme_enterprise", "app");
+    assert_eq!(
+        add_repositories(&mut workspace, &area, &[("acme.corp", "app")]).unwrap_err(),
+        Error::WrongKind
+    );
+}
