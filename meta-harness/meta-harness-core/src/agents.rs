@@ -277,6 +277,11 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
 }
 
 pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
+    let previous = folder.with_extension("replaced");
+    if previous.exists() && !folder.exists() {
+        std::fs::rename(&previous, folder)
+            .map_err(|error| format!("Could not restore {}: {error}", folder.display()))?;
+    }
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::service::create_private_dir(&staging)?;

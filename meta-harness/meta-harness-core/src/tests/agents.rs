@@ -197,6 +197,26 @@ fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
 }
 
 #[test]
+fn memory_left_aside_by_an_interrupted_unpack_is_put_back_before_the_next() {
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    let aside = folder.with_extension("replaced");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::write(aside.join("notes.md"), "kept").unwrap();
+    let bad = agents::CarriedFile {
+        path: "../escape.md".to_owned(),
+        bytes: String::new(),
+    };
+
+    assert!(agents::unpack(&folder, &[bad]).is_err());
+
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "kept"
+    );
+}
+
+#[test]
 fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
     let home = Dir::new();
     let file = home.join("grown.md");
