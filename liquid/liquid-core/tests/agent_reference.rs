@@ -24,7 +24,11 @@ fn every_listed_command_but_the_import_the_channel_serves_is_dispatched_by_the_c
         })
         .unwrap();
     let actor = workspace
-        .agent_actor("thread-ref", Some(&AgentProfileId::new("scribe")))
+        .agent_actor(
+            "thread-ref",
+            Some(&AgentProfileId::new("scribe")),
+            &mut Vec::new(),
+        )
         .unwrap();
     for name in COMMANDS
         .iter()

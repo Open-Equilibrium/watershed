@@ -68,7 +68,11 @@ fn allow(workspace: &mut Workspace, thread: &str, role: RoleId) {
 fn agent(workspace: &mut Workspace, thread: &str) -> Actor {
     allow(workspace, thread, Template::CanManage.id());
     workspace
-        .agent_actor(thread, Some(&AgentProfileId::new("scribe")))
+        .agent_actor(
+            thread,
+            Some(&AgentProfileId::new("scribe")),
+            &mut Vec::new(),
+        )
         .unwrap()
 }
 

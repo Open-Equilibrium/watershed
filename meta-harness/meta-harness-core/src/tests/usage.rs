@@ -1,6 +1,7 @@
 use serde_json::json;
 
-use crate::host::usage::{TokenSplit, UsagePoint, host_limits, report, window};
+use super::fake_t3::{Fake, ok};
+use crate::host::usage::{TokenSplit, UsagePoint, host_limits, read_limits, report, window};
 
 const NOW: u64 = 1_796_644_800_000;
 
@@ -134,5 +135,53 @@ fn the_host_lists_every_provider_that_reports_limits_with_how_much_of_each_windo
     assert_eq!(
         limits[1].limits.notice.as_deref(),
         Some("This account has no subscription limits.")
+    );
+}
+
+#[test]
+fn a_provider_that_needs_usage_access_says_what_t3_says() {
+    let config = json!({"providers": [
+        {"instanceId": "antigravity", "displayName": "Antigravity", "usageLimits": {
+            "checkedAt": "2026-12-08T10:00:00.000Z", "windows": [], "needsUsageAccess": true}},
+    ]});
+    let limits = host_limits(&config, NOW);
+    assert_eq!(
+        limits[0].limits.notice.as_deref(),
+        Some("Allow usage access to show this agent's limits.")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_limits_are_refreshed_as_t3_refreshes_them_before_they_are_read() {
+    let refreshes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let seen = refreshes.clone();
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "server.refreshProviders" => {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            vec![ok(id, json!({}))]
+        }
+        "server.getConfig" => {
+            let used = seen.load(std::sync::atomic::Ordering::SeqCst);
+            vec![ok(id, json!({"providers": [
+                {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
+                    {"label": "5-hour", "usedPercent": used, "windowDurationMins": 300,
+                        "resetsAt": "2026-12-08T17:00:00.000Z"},
+                ]}},
+            ]}))]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let first = read_limits(&client, false, NOW).await.unwrap();
+    let second = read_limits(&client, true, NOW).await.unwrap();
+    assert_eq!(first[0].limits.windows[0].remaining_percent, 99);
+    assert_eq!(second[0].limits.windows[0].remaining_percent, 98);
+    assert_eq!(
+        fake.payloads("server.refreshProviders"),
+        vec![
+            json!({"limitsOnly": true, "fresh": false}),
+            json!({"limitsOnly": true, "fresh": true}),
+        ]
     );
 }

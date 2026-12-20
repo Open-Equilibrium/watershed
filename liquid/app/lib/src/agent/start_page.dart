@@ -15,6 +15,7 @@ import 'input_lane.dart';
 import 'issue_picker.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
+import 'provider_mark.dart';
 
 class StartPage extends StatelessWidget {
   const StartPage({super.key, required this.state});
@@ -66,9 +67,13 @@ class ComposerChips extends StatelessWidget {
       state.thread.providers,
       state.thread.favorites,
       state.thread.permissions,
+      state.thread.status,
     ]),
     builder: (context, _) {
       final permissions = state.thread.permissions.value;
+      final note = state.thread.status.value == RunStatus.idle
+          ? null
+          : 'Applies from your next message';
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -83,8 +88,10 @@ class ComposerChips extends StatelessWidget {
                 onChanged: (next) => unawaited(state.thread.setModel(next)),
                 onFavorite: (model) => unawaited(state.toggleFavorite(model)),
                 permissions: permissions,
+                permissionsNote: note,
                 onPermissions: (next) =>
                     unawaited(state.thread.setPermissions(next)),
+                upward: true,
               ),
             ),
             if (permissions !=
@@ -93,6 +100,7 @@ class ComposerChips extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: _maxChipWidth),
                 child: PermissionsMenu(
                   value: permissions,
+                  note: note,
                   onChanged: (next) =>
                       unawaited(state.thread.setPermissions(next)),
                 ),
@@ -292,15 +300,19 @@ class ModelMenu extends StatelessWidget {
     required this.onChanged,
     required this.onFavorite,
     this.permissions,
+    this.permissionsNote,
     this.onPermissions,
+    this.upward = false,
   });
 
+  final bool upward;
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
   final BridgeModelChoice? choice;
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
   final BridgePermissions? permissions;
+  final String? permissionsNote;
   final ValueChanged<BridgePermissions>? onPermissions;
 
   @override
@@ -309,46 +321,110 @@ class ModelMenu extends StatelessWidget {
     final model = current == null ? null : modelOf(providers, current);
     final mode = permissions;
     final onMode = onPermissions;
+    final effort = current == null
+        ? null
+        : model?.options.where((option) => option.id == 'effort').firstOrNull;
     final footer = [
       if (current != null && model != null)
         for (final option in model.options)
-          _EffortMenu(option: option, choice: current, onChanged: onChanged),
+          if (option != effort)
+            _OptionSegments(
+              option: option,
+              choice: current,
+              onChanged: onChanged,
+            ),
       if (mode != null && onMode != null)
         PermissionsMenu(
           value: mode,
+          note: permissionsNote,
           onChanged: onMode,
           group: modelPickerGroup,
         ),
     ];
     return ModelPicker(
+      upward: upward,
       providers: providers,
       favorites: favorites,
       onChanged: onChanged,
       onFavorite: onFavorite,
+      current: current?.instance,
+      effort: current == null || model == null || effort == null
+          ? null
+          : _EffortColumn(
+              option: effort,
+              choice: current,
+              model: model.name,
+              onChanged: onChanged,
+            ),
       footer: footer.isEmpty
           ? null
-          : Wrap(
-              spacing: WsMetrics.space2,
-              runSpacing: WsMetrics.space2,
-              children: footer,
-            ),
+          : Row(spacing: WsMetrics.space3, children: footer),
       child: StartChip(
-        icon: LucideIcons.sparkles,
-        label: _modelLabel(current, model),
+        icon: LucideIcons.bot,
+        leading: switch (providers
+            .where((provider) => provider.instance == current?.instance)
+            .firstOrNull) {
+          final provider? => ProviderMark(
+            instance: provider.instance,
+            name: provider.name,
+            size: 14,
+          ),
+          null => null,
+        },
+        label: model?.name ?? current?.model ?? 'Choose model',
+        suffix: current == null || model == null
+            ? null
+            : _effortSuffix(context, model, current),
         menu: true,
       ),
     );
   }
 }
 
-String _modelLabel(BridgeModelChoice? choice, BridgeModel? model) {
-  if (model == null) return choice?.model ?? 'Choose model';
-  for (final option in model.options) {
-    if (option.id != 'effort' || choice == null) continue;
-    final picked = _pickedIndex(option, choice);
-    if (picked >= 0) return '${model.name} · ${option.labels[picked]}';
-  }
-  return model.name;
+Widget? _effortSuffix(
+  BuildContext context,
+  BridgeModel model,
+  BridgeModelChoice choice,
+) {
+  final ws = context.ws;
+  final effort = model.options.where((o) => o.id == 'effort').firstOrNull;
+  final speed = model.options.where((o) => o.id == 'serviceTier').firstOrNull;
+  final speedLabel = switch (speed) {
+    null => null,
+    final option => switch (_pickedIndex(option, choice)) {
+      < 0 => null,
+      final index => option.labels[index],
+    },
+  };
+  final fast = speedLabel == 'Fast' || speedLabel == 'Ultrafast';
+  final level = effort == null ? null : _effortLabel(effort, choice);
+  final parts = [
+    if (level != null)
+      Text(
+        level,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
+      ),
+    if (fast)
+      Icon(
+        LucideIcons.zap,
+        size: 12,
+        color: ws.textMuted,
+        semanticLabel: speedLabel,
+      ),
+  ];
+  if (parts.isEmpty) return null;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: WsMetrics.space2,
+    children: parts,
+  );
+}
+
+String? _effortLabel(BridgeModelOption option, BridgeModelChoice choice) {
+  final picked = _pickedIndex(option, choice);
+  return picked < 0 ? null : option.labels[picked];
 }
 
 int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
@@ -357,8 +433,95 @@ int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
   return option.choices.indexOf(value ?? '');
 }
 
-class _EffortMenu extends StatelessWidget {
-  const _EffortMenu({
+class _EffortColumn extends StatelessWidget {
+  const _EffortColumn({
+    required this.option,
+    required this.choice,
+    required this.model,
+    required this.onChanged,
+  });
+
+  final BridgeModelOption option;
+  final BridgeModelChoice choice;
+  final String model;
+  final ValueChanged<BridgeModelChoice> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final picked = _pickedIndex(option, choice);
+    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 40,
+          margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: ws.border)),
+          ),
+          child: Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Text(option.label, style: muted),
+              Expanded(
+                child: Text(
+                  model,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: muted.copyWith(fontSize: WsMetrics.fsSmall),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(WsMetrics.space2),
+            children: [
+              for (final (index, id) in option.choices.indexed)
+                InkWell(
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  onTap: () => onChanged(_withValue(choice, option.id, id)),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            option.labels[index],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.text,
+                              fontSize: WsMetrics.fsCompact,
+                            ),
+                          ),
+                        ),
+                        if (index == picked)
+                          Icon(
+                            LucideIcons.check,
+                            size: WsMetrics.iconMd,
+                            color: ws.accent,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OptionSegments extends StatelessWidget {
+  const _OptionSegments({
     required this.option,
     required this.choice,
     required this.onChanged,
@@ -370,20 +533,44 @@ class _EffortMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.ws;
     final picked = _pickedIndex(option, choice);
-    return MenuButton<String>(
-      tooltip: option.label,
-      group: modelPickerGroup,
-      onSelected: (id) => onChanged(_withValue(choice, option.id, id)),
-      entries: (choose) => [
-        for (final (index, id) in option.choices.indexed)
-          MenuRow(label: option.labels[index], onTap: () => choose(id)),
+    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: WsMetrics.space2,
+      children: [
+        Text(option.label, style: small),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: ws.border),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (index, id) in option.choices.indexed)
+                InkWell(
+                  onTap: () => onChanged(_withValue(choice, option.id, id)),
+                  child: Container(
+                    height: 24,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
+                    ),
+                    alignment: Alignment.center,
+                    color: index == picked ? ws.hover : null,
+                    child: Text(
+                      option.labels[index],
+                      style: small.copyWith(
+                        color: index == picked ? ws.text : ws.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
-      child: StartChip(
-        icon: LucideIcons.slidersHorizontal,
-        label: picked < 0 ? option.label : option.labels[picked],
-        menu: true,
-      ),
     );
   }
 }
@@ -446,11 +633,13 @@ class PermissionsMenu extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.note,
     this.group,
   });
 
   final BridgePermissions value;
   final ValueChanged<BridgePermissions> onChanged;
+  final String? note;
   final Object? group;
 
   @override
@@ -461,6 +650,7 @@ class PermissionsMenu extends StatelessWidget {
       onSelected: onChanged,
       width: 280,
       entries: (choose) => [
+        if (note case final note?) MenuHeading(note),
         for (final mode in BridgePermissions.values)
           MenuRow(
             label: permissionsText(mode).$1,
@@ -484,9 +674,13 @@ class StartChip extends StatelessWidget {
     required this.label,
     this.menu = false,
     this.trailing,
+    this.leading,
+    this.suffix,
   });
 
   final IconData icon;
+  final Widget? leading;
+  final Widget? suffix;
   final String label;
   final bool menu;
   final IconData? trailing;
@@ -504,7 +698,7 @@ class StartChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: ws.textMuted),
+          leading ?? Icon(icon, size: 13, color: ws.textMuted),
           const SizedBox(width: WsMetrics.space1),
           Flexible(
             child: Text(
@@ -517,6 +711,10 @@ class StartChip extends StatelessWidget {
               ),
             ),
           ),
+          if (suffix case final suffix?) ...[
+            const SizedBox(width: WsMetrics.space2),
+            suffix,
+          ],
           if (trailing ?? (menu ? LucideIcons.chevronDown : null)
               case final end?) ...[
             const SizedBox(width: WsMetrics.space1),
