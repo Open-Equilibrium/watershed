@@ -1,7 +1,0 @@
-phase:
-  id: negative-no-tools
-  name: NegativeNoTools
-  instruction_refs: [deny-attempt]
-  tool_refs: []
-  output:
-    type: string

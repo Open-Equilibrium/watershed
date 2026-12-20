@@ -1,7 +1,0 @@
-phase:
-  id: inspect
-  name: Inspect
-  instruction_refs: [inspect-input]
-  tool_refs: [read-file]
-  output:
-    type: string

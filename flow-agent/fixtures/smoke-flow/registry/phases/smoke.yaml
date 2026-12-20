@@ -1,7 +1,0 @@
-phase:
-  id: smoke
-  name: Smoke
-  instruction_refs: [say-smoke]
-  tool_refs: [echo]
-  output:
-    type: string

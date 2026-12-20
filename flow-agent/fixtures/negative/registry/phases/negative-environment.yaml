@@ -1,7 +1,0 @@
-phase:
-  id: negative-environment
-  name: NegativeEnvironment
-  instruction_refs: [deny-attempt]
-  tool_refs: [environment-tool]
-  output:
-    type: string

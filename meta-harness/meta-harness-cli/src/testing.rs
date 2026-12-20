@@ -37,10 +37,3 @@ pub(crate) fn put(path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
 pub(crate) fn read(path: impl AsRef<Path>) -> String {
     std::fs::read_to_string(path).unwrap()
 }
-
-#[cfg(unix)]
-pub(crate) fn executable(path: impl AsRef<Path>, script: &str) {
-    let path = path.as_ref();
-    put(path, script);
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-}

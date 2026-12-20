@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    AcpAgent, Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote,
-    t3_version,
+    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
 };
 
 const USAGE: &str = "\
@@ -243,12 +242,7 @@ async fn serve(home: PathBuf) -> Result<(), String> {
     let service = Service::start(ServiceConfig {
         home,
         t3: pinned_t3()?,
-        acp_agents: tokio::task::spawn_blocking(|| flow_agent(std::env::var_os("PATH")))
-            .await
-            .ok()
-            .flatten()
-            .into_iter()
-            .collect(),
+        acp_agents: Vec::new(),
     })
     .await?;
     eprintln!(
@@ -299,85 +293,6 @@ async fn stopped() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-#[cfg(unix)]
-fn answers_as_flow_agent(flow: &Path) -> bool {
-    use std::io::Read;
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-    const PROBE_OUTPUT_BYTES: u64 = 64 * 1024;
-    let Ok(mut child) = Command::new(flow)
-        .args(["acp", "--help"])
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return false;
-    };
-    let group = i32::try_from(child.id())
-        .ok()
-        .and_then(rustix::process::Pid::from_raw);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let stdout = child.stdout.take();
-    let (sender, usage) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let read = stdout.is_some_and(|stdout| {
-            stdout
-                .take(PROBE_OUTPUT_BYTES)
-                .read_to_end(&mut text)
-                .is_ok()
-        });
-        let _ = sender.send(read.then_some(text));
-    });
-    let usage = usage
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .ok()
-        .flatten();
-    let answered = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                break status.success()
-                    && usage
-                        .is_some_and(|usage| String::from_utf8_lossy(&usage).contains("flow acp"));
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => break false,
-        }
-    };
-    if let Some(group) = group {
-        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-    }
-    let _ = child.wait();
-    answered
-}
-
-#[cfg(not(unix))]
-fn flow_agent(_path: Option<std::ffi::OsString>) -> Option<AcpAgent> {
-    None
-}
-
-#[cfg(unix)]
-fn flow_agent(path: Option<std::ffi::OsString>) -> Option<AcpAgent> {
-    use std::os::unix::fs::PermissionsExt;
-    let command = std::env::split_paths(&path?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("flow"))
-        .find(|flow| {
-            flow.metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-                && answers_as_flow_agent(flow)
-        })?;
-    Some(AcpAgent {
-        id: "flow-agent".to_owned(),
-        command,
-        args: vec!["acp".to_owned()],
-        models: Vec::new(),
-    })
-}
-
 fn pinned_t3() -> Result<PathBuf, String> {
     let t3 = match std::env::var_os("META_HARNESS_T3") {
         Some(t3) => PathBuf::from(t3),
@@ -407,9 +322,6 @@ fn ignore_missing(result: std::io::Result<()>) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Dir;
-    #[cfg(unix)]
-    use crate::testing::{executable, put};
 
     #[test]
     fn a_value_from_standard_input_loses_only_its_one_line_end() {
@@ -422,58 +334,6 @@ mod tests {
             assert_eq!(value_from(input.as_bytes()).unwrap(), value, "{input:?}");
         }
         assert!(value_from(&[0xff, 0xfe][..]).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_installed_flow_joins_t3_as_the_flow_agent() {
-        let dir = Dir::new();
-        let empty = dir.join("empty");
-        put(empty.join("flow"), "not runnable");
-        let checker = dir.join("checker");
-        executable(
-            checker.join("flow"),
-            "#!/bin/sh\necho 'Flow, a static type checker'\n",
-        );
-        let hanging = dir.join("hanging");
-        executable(hanging.join("flow"), "#!/bin/sh\nexec sleep 60\n");
-        let holding = dir.join("holding");
-        let descendant = dir.join("descendant.pid");
-        executable(
-            holding.join("flow"),
-            &format!(
-                "#!/bin/sh\nsleep 60 &\necho $! > '{}'\necho '  flow acp'\n",
-                descendant.display()
-            ),
-        );
-        let bin = dir.join("bin");
-        let flow = bin.join("flow");
-        executable(&flow, "#!/bin/sh\necho '  flow acp'\n");
-
-        assert!(flow_agent(None).is_none());
-        assert!(flow_agent(Some(empty.clone().into_os_string())).is_none());
-        assert!(flow_agent(Some("bin".into())).is_none());
-        let path = std::env::join_paths([&empty, &checker, &hanging, &holding, &bin]).unwrap();
-        let started = std::time::Instant::now();
-        let agent = flow_agent(Some(path)).expect("flow on the PATH is found");
-        assert!(started.elapsed() < std::time::Duration::from_secs(15));
-        let pid: i32 = std::fs::read_to_string(&descendant)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        let pid = rustix::process::Pid::from_raw(pid).unwrap();
-        let gone = (0..100).any(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            rustix::process::test_kill_process(pid).is_err()
-        });
-        assert!(
-            gone,
-            "the descendant that held the probe's output still runs"
-        );
-        assert_eq!(agent.id, "flow-agent");
-        assert_eq!(agent.command, flow);
-        assert_eq!(agent.args, ["acp"]);
     }
 }
 
