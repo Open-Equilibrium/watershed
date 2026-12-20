@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -134,6 +135,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.repositoryChanges, hasLength(1));
+  });
+
+  testWidgets('Change repository… to a repository another Source shows is '
+      'Already added and cannot be chosen', (tester) async {
+    workspace.areas.value = const [BridgeArea(id: _area, name: 'Library')];
+    (workspace.sources(_area) as ValueNotifier<List<BridgeSource>>).value = [
+      _source,
+      const BridgeSource(
+        id: 'source-2',
+        name: 'brand',
+        kind: BridgeSourceKind.repository,
+        repository: BridgeSourceRepository(
+          owner: 'studio-north',
+          name: 'brand',
+        ),
+        protected: false,
+      ),
+    ];
+    await mount(tester, (context) async {
+      await changeRepositoryOf(
+        context,
+        sessions: session,
+        workspace: workspace,
+        open: _open,
+      );
+    });
+    await tester.enterText(find.byType(TextField), 'studio-north/brand');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Already added'), findsOneWidget);
+    final change = find.widgetWithText(PrimaryButton, 'Change repository');
+    expect(tester.widget<PrimaryButton>(change).onPressed, isNull);
+  });
+
+  test('a refused Change keeps the open list of the Source working', () async {
+    fake.refuseRepositoryChange = 'Already added';
+    final list = workspace.repositoryLists.of('source-1/pullRequests/open');
+    await workspace.changeRepository(
+      'source-1',
+      const BridgeSourceRepository(owner: 'studio-north', name: 'brand'),
+    );
+    expect(
+      identical(
+        workspace.repositoryLists.of('source-1/pullRequests/open'),
+        list,
+      ),
+      isTrue,
+    );
+    expect(() => list.addListener(() {}), returnsNormally);
   });
 
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
