@@ -49,6 +49,127 @@ async fn a_stream_error_ends_its_answer_even_while_the_producer_stays_open() {
     assert!(texts[1].contains("broke"));
 }
 
+async fn streaming_peer(replies: fn(u64) -> Vec<Reply>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        let Some(Ok(Message::Text(text))) = socket.next().await else {
+            return;
+        };
+        let Ok(api::Request::Stream { id, .. }) = serde_json::from_str(&text) else {
+            return;
+        };
+        for reply in replies(id) {
+            let text = serde_json::to_string(&reply).unwrap();
+            socket.send(Message::Text(text.into())).await.unwrap();
+        }
+    });
+    url
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_stream_cut_short_by_a_dropped_link_is_an_error_not_an_end() {
+    let url = streaming_peer(|id| {
+        vec![
+            Reply::Ok {
+                id,
+                ok: json!(null),
+            },
+            Reply::Item {
+                id,
+                item: json!(null),
+            },
+        ]
+    })
+    .await;
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let mut announcements = host.agent_announcements().await.unwrap();
+    assert_eq!(
+        within("the first announcement", announcements.recv()).await,
+        Ok(Some(()))
+    );
+    assert!(
+        within("the end of the stream", announcements.recv())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_error_the_remote_stream_reports_reaches_its_consumer() {
+    let url = streaming_peer(|id| {
+        vec![
+            Reply::Ok {
+                id,
+                ok: json!(null),
+            },
+            Reply::Error {
+                id,
+                error: "T3 stopped the stream".to_owned(),
+            },
+        ]
+    })
+    .await;
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let mut announcements = host.agent_announcements().await.unwrap();
+    assert_eq!(
+        within("the reported error", announcements.recv()).await,
+        Err("T3 stopped the stream".to_owned())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_the_consumer_cannot_read_is_an_error_not_an_end() {
+    let url = streaming_peer(|id| {
+        vec![
+            Reply::Ok {
+                id,
+                ok: json!(null),
+            },
+            Reply::Item {
+                id,
+                item: json!("not nothing"),
+            },
+        ]
+    })
+    .await;
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let mut announcements = host.agent_announcements().await.unwrap();
+    assert!(
+        within("the unreadable item", announcements.recv())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_consumer_that_falls_behind_gets_an_error_not_a_truncated_end() {
+    let url = streaming_peer(|id| {
+        std::iter::once(Reply::Ok {
+            id,
+            ok: json!(null),
+        })
+        .chain((0..4200).map(|_| Reply::Item {
+            id,
+            item: json!(null),
+        }))
+        .collect()
+    })
+    .await;
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let mut announcements = host.agent_announcements().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let end = loop {
+        match within("the stream", announcements.recv()).await {
+            Ok(Some(())) => {}
+            end => break end,
+        }
+    };
+    assert!(end.is_err(), "a cancelled stream is not a complete one");
+}
+
 async fn refusing_peer(reply: &'static [u8]) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());

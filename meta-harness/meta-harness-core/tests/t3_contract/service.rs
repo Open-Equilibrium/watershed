@@ -256,10 +256,19 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
     service.stop().await;
     assert!(client.status().await.is_err(), "nothing answers meanwhile");
     let ended = tokio::time::timeout(Duration::from_secs(10), async {
-        while statuses.recv().await.is_some() {}
+        loop {
+            match statuses.recv().await {
+                Ok(Some(_)) => {}
+                end => break end,
+            }
+        }
     })
-    .await;
-    assert!(ended.is_ok(), "a stream of the lost connection ends");
+    .await
+    .expect("a stream of the lost connection ends");
+    assert!(
+        ended.is_err(),
+        "the lost connection is reported, not an end"
+    );
 
     let service = Service::start(service_config(&home)).await.unwrap();
     let after = client.status().await.unwrap();

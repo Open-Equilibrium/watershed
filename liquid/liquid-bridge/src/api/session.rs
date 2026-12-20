@@ -31,7 +31,7 @@ use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, Bridge
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
-use crate::stream::{self, attach, attach_results, until_ended};
+use crate::stream::{self, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
 
@@ -424,8 +424,8 @@ impl AgentHost {
             loop {
                 match stream::until_ended(&mut ended, announcements.recv()).await {
                     None => return,
-                    Some(Some(())) => {}
-                    Some(None) => {
+                    Some(Ok(Some(()))) => {}
+                    Some(Ok(None) | Err(_)) => {
                         match stream::reconnect(&mut ended, || host.agent_announcements()).await {
                             Some(Ok(reopened)) => announcements = reopened,
                             _ => return,
@@ -830,7 +830,7 @@ fn pump(mut events: Stream<ThreadEvent>) -> tokio::sync::mpsc::Receiver<ThreadEv
                 next = events.recv() => next,
                 () = sender.closed() => return,
             };
-            let Some(next) = next else { return };
+            let Ok(Some(next)) = next else { return };
             if sender.send(next).await.is_err() {
                 return;
             }
@@ -1466,8 +1466,8 @@ impl AgentSession {
                         return;
                     }
                 };
-                while let Some(Some(event)) = until_ended(&mut ended, events.recv()).await {
-                    if !deliver(Ok(BridgeTerminalEvent::from(event))) {
+                while let Some(event) = next_item(&mut ended, events.recv()).await {
+                    if !deliver(event.map(BridgeTerminalEvent::from)) {
                         return;
                     }
                 }

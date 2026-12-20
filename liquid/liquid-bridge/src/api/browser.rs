@@ -7,7 +7,7 @@ use meta_harness_core::{
 
 use super::session::{AgentSession, RUNTIME, run};
 use crate::frb_generated::StreamSink;
-use crate::stream::{self, Generation, attach, attach_results, until_ended};
+use crate::stream::{self, Generation, attach, attach_results, next_item};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BridgeServerBrowserTabState {
@@ -306,8 +306,8 @@ impl AgentSession {
                         return;
                     }
                 };
-                while let Some(Some(item)) = until_ended(&mut ended, items.recv()).await {
-                    if !deliver(view_item(item)) {
+                while let Some(item) = next_item(&mut ended, items.recv()).await {
+                    if !deliver(item.and_then(view_item)) {
                         return;
                     }
                 }

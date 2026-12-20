@@ -167,7 +167,7 @@ async fn relay(
         }
     };
     let downstream = async {
-        while let Some(text) = answers.recv().await {
+        while let Some(text) = answers.recv().await? {
             active.notify_one();
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(text)
