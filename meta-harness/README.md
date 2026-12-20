@@ -1,46 +1,38 @@
 # Meta-Harness
 
-M2 in progress; product and runtime shape: [Meta-Harness V-Spec](../docs/concept/V-Spec_MetaHarness.html), native targets and availability: [PLATFORMS.md](../PLATFORMS.md).
-
-## Layout
-
-- `meta-harness-core/`, `meta-harness-cli/` — the crates and their responsibilities: [architecture](../docs/architecture.md#rust-workspace-crates).
-- `install.sh` — the bundle's installer on macOS and Linux; on Windows `meta install` does its work.
-- `t3.lock` — the pinned T3 release and each archive's SHA-256; `scripts/install-t3.mjs` installs it.
+[Targets](../PLATFORMS.md) · [Crates](../docs/architecture.md#rust-workspace-crates) · [Service and CLI](../docs/concept/V-Spec_MetaHarness.html#surfaces)
 
 ## Install
 
-No release is published yet. A release's `meta-harness-<version>-<platform>.tar.gz` (`darwin-arm64` or `linux-x64`) and `SHA256SUMS` are downloaded in a browser from the [GitHub Releases page](https://github.com/Open-Equilibrium/watershed/releases) and checked before anything is unpacked ([download trust](../SECURITY.md#download-trust)):
-
-Set `version` to the release's version and `platform` to `darwin-arm64` or `linux-x64` first:
+No release yet. Download the platform archive and `SHA256SUMS` from [GitHub Releases](https://github.com/Open-Equilibrium/watershed/releases) in a browser. [Verify before extraction](../SECURITY.md#download-trust). Set `version` and `platform` (`darwin-arm64` or `linux-x64`). On Linux substitute `sha256sum -c` for `shasum -a 256 -c`.
 
 ```sh
-grep " meta-harness-$version-$platform.tar.gz\$" SHA256SUMS | shasum -a 256 -c -
-tar -xzf "meta-harness-$version-$platform.tar.gz"
-sh "meta-harness-$version-$platform/install.sh"
+bundle="meta-harness-$version-$platform"
+awk -v file="$bundle.tar.gz" '$2 == file && NF == 2' SHA256SUMS | shasum -a 256 -c - &&
+  tar -xzf "$bundle.tar.gz" &&
+  sh "$bundle/install.sh"
 ```
 
-On Windows 11 x86_64, the download is `meta-harness-<version>-win32-x64.zip`. After `Get-FileHash` matches its line in `SHA256SUMS`, unpack it and run `bin\meta.exe install` from the unpacked folder: it copies `meta.exe` and T3 Code into `%LOCALAPPDATA%\Programs\Meta-Harness` (`--prefix` chooses another folder) and starts a logon task in the Task Scheduler that runs `meta serve` without a window or administrator rights (`--no-service` skips it).
+On Windows 11 x86_64 compare `Get-FileHash` for `meta-harness-<version>-win32-x64.zip` with its entry before unpacking. Run `bin\meta.exe install` from the extracted folder.
 
-On macOS and Linux, the installer puts `meta` and the pinned T3 Code into `~/.local/meta-harness` (`--prefix` chooses another folder) without administrator rights and starts the login service (`--no-service` skips it; `meta service install` starts it later). A newer archive installs the same way over the old one, with the same `--prefix`, and restarts the service; `meta uninstall` removes the service and the installation and keeps the data. The service logs to `service.log` in the data folder. On Linux the service keeps running after logout only with lingering ([PLATFORMS.md](../PLATFORMS.md)); on Linux, `sha256sum -c` replaces `shasum -a 256 -c`. `scripts/package-meta-harness.mjs` packs a bundle from a built `meta` and the folder `scripts/install-t3.mjs` unpacks. Build that `meta` on its own, `cargo build --release --locked -p meta-harness-cli`: a build together with Liquid's crates merges their SQLCipher, and outside macOS its OpenSSL, into it (ADR-0319).
+Installation adds `meta`, [pinned T3](t3.lock) and a user login service without administrator rights. Default prefix is `~/.local/meta-harness` or `%LOCALAPPDATA%\Programs\Meta-Harness` on Windows. Use `--prefix` to override, `--no-service` to skip startup and `meta service install` to enable it later. Reinstall with the same prefix to upgrade and restart. `meta uninstall` keeps data, including `service.log`, in `META_HARNESS_HOME` (default `~/.meta-harness`).
 
 ## Run from the repository
 
+From the repository root run the following, then use `cargo run -p meta-harness-cli -- status` in another terminal. Without the override, `meta serve` uses its adjacent T3 installation. See `meta help` for commands.
+
 ```sh
-t3="$(node scripts/install-t3.mjs "$PWD/target/t3")"
-META_HARNESS_T3="$t3" cargo run -p meta-harness-cli -- serve
-cargo run -p meta-harness-cli -- status
+t3="$(node scripts/install-t3.mjs "$PWD/target/t3")" &&
+  META_HARNESS_T3="$t3" cargo run -p meta-harness-cli -- serve
 ```
 
-`meta help` lists every command. Without `META_HARNESS_T3`, `meta serve` runs the T3 release installed beside it. The data folder is `META_HARNESS_HOME`, else `~/.meta-harness`.
+Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes that binary and the installed T3 folder.
 
 ## Remote access and host links
 
-- `meta remote on [--port N]` listens on this computer's Tailscale addresses, on port 3774 by default, across restarts; `meta remote off` stops it and ends its connections; `meta remote status` shows it. If the port is busy when the service starts, `meta remote status` says it is not listening yet and the port is tried again every 30 seconds; `meta remote on --port N` with a busy port fails at once and changes nothing. Turn it on before `meta invite --host`.
-- `meta invite --device` or `meta invite --host [--access LEVEL]` prints a pairing code, valid for five minutes and one use, with the addresses to pair with. A host's `LEVEL` is the highest level its agents get here, `auto` by default.
-- `meta host add ADDRESS CODE [--access LEVEL]` links the host at ADDRESS; `LEVEL` is `read-only`, `approval-required`, `auto-accept-edits`, `auto` or `full-access`, and defaults to the level the other host invited. The other host refuses a higher one.
-- `meta host list`, `meta host remove NAME` (unlinks a host and its peer link; the other host keeps the pairing until `meta host revoke` there) and `meta host revoke NAME` (refuses a paired client's token from its next connection on and ends the T3 pairing codes and sessions that link made; the T3 peer link stays until `meta host remove`) manage them. A host pairs under its name and four hex digits, as `meta host list` and the error that names it show, and `revoke` takes that exact name.
+Update both hosts together for matching API versions. T3 peer links require Tailscale Serve HTTPS with MagicDNS and certificates. Without Tailscale, T3 serves only on loopback. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
 
-A link needs `meta remote on` on the host to link to, then the code from `meta invite --host` there, given to `meta host add` on the other. Threads move over the T3 peer link, which T3 publishes over Tailscale Serve HTTPS (ADR-0350); a host without Tailscale serves T3 on loopback only and cannot be linked to. A T3 peer link expires after 30 days idle, and then `meta host add` links it again. Before this release the host links were stored differently and have no migration: link every host again with `meta host add`. Both hosts run the same Meta-Harness API, so update them together. To refuse a host's agents, run `meta host revoke NAME` on the receiving host. Trust limits: [SECURITY.md](../SECURITY.md#meta-harness-service-and-configuration); mechanism: [V-Spec](../docs/concept/V-Spec_MetaHarness.html#orchestration).
-
-Contract tests run against the pinned release with a scripted ACP agent, through the service: `META_HARNESS_T3=<pinned t3> cargo nextest run --config 'target."cfg(all())".runner = ["node", "<repository>/scripts/run-isolated-rust-test.mjs"]' -p meta-harness-core --test t3_contract`, through the isolation runner as every Rust test (TESTING.md).
+1. On the receiving host run `meta remote on [--port N]` (default 3774). A busy port fails without changes. At startup the service retries every 30 s. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
+2. Run `meta invite --device` for Liquid or `meta invite --host [--access LEVEL]` for a host. Each prints addresses and a single-use code valid for five minutes. Host invitations default to `auto`.
+3. On the linking host, `meta host add ADDRESS CODE [--access LEVEL]` accepts the invited level or less (`read-only`, `approval-required`, `auto-accept-edits`, `auto`, `full-access`). The invitation code argument can appear in process listings and shell history. Relink after 30 idle days.
+4. Use `meta host list` for names. On the receiving host `meta host revoke NAME` ends pairing and triggers [session revocation](../SECURITY.md#pairing-and-revocation). On the linking host `meta host remove NAME` removes the link and peer link but leaves the remote pairing. Revoke there separately.
