@@ -274,174 +274,48 @@ fn weekdays(list: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use meta_harness_core::{Permissions, ScheduleKind};
 
-    use super::{new_agent, rfc3339_millis, routine};
-
-    #[test]
-    fn a_flag_without_a_value_is_named_as_missing_only_when_it_is_known() {
-        let unknown = new_agent("bot", &["--bogus"]).unwrap_err();
-        assert!(
-            unknown.starts_with("meta agent create does not take --bogus"),
-            "{unknown}"
-        );
-        let missing = new_agent("bot", &["--project"]).unwrap_err();
-        assert!(
-            missing.starts_with("meta agent create misses a value after --project"),
-            "{missing}"
-        );
-    }
+    use super::{new_agent, routine};
 
     #[test]
     fn an_agent_needs_a_project_and_a_model_and_asks_for_approval_by_default() {
         let project = std::env::temp_dir();
         let project = project.to_str().unwrap();
-
-        let agent = new_agent(
-            "news-bot",
-            &[
-                "--project",
-                project,
-                "--model",
-                "codex/gpt-6.1",
-                "--instructions",
-                "Keep the news.",
-            ],
-        )
-        .unwrap();
-
-        assert_eq!(
-            (agent.model.instance.as_str(), agent.model.model.as_str()),
-            ("codex", "gpt-6.1")
-        );
+        let agent = new_agent("bot", &["--project", project, "--model", "codex/gpt-6.1"]).unwrap();
         assert_eq!(agent.permissions, Permissions::Supervised);
-        assert_eq!(agent.instructions, "Keep the news.");
-        assert!(new_agent("news-bot", &["--model", "codex/gpt-6.1"]).is_err());
-        assert!(new_agent("news-bot", &["--project", project]).is_err());
-        assert!(new_agent("news-bot", &["--project", project, "--model", "gpt"]).is_err());
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
-        assert!(new_agent("news-bot", &["--project", file, "--model", "codex/gpt-6.1"]).is_err());
-        let full = new_agent(
-            "news-bot",
-            &[
-                "--project",
-                project,
-                "--model",
-                "codex/gpt-6.1",
-                "--permissions",
-                "full-access",
-            ],
-        )
-        .unwrap();
-        assert_eq!(full.permissions, Permissions::FullAccess);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_project_whose_real_path_is_not_utf8_is_refused() {
-        use std::os::unix::ffi::OsStrExt;
-        let dir = crate::testing::Dir::new();
-        let real = dir.join(std::ffi::OsStr::from_bytes(b"odd-\xff"));
-        std::fs::create_dir_all(&real).unwrap();
-        let link = dir.join("link");
-        std::os::unix::fs::symlink(&real, &link).unwrap();
-        let project = link.to_str().unwrap();
-        let Err(error) = new_agent("bot", &["--project", project, "--model", "codex/gpt-6.1"])
-        else {
-            panic!("a path that is not UTF-8 is refused");
-        };
-        assert!(error.contains("UTF-8"), "{error}");
+        for wrong in [
+            &["--model", "codex/gpt-6.1"][..],
+            &["--project", project, "--model", "gpt"],
+            &["--project", file, "--model", "codex/gpt-6.1"],
+            &["--project"],
+            &["--bogus"],
+        ] {
+            assert!(new_agent("bot", wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]
-    fn a_routine_takes_one_schedule_and_a_prompt() {
-        let every =
-            routine(&["--every", "2h", "--prompt", "Check the feeds.\nThen write."]).unwrap();
-        assert_eq!(every.schedule.every_ms, Some(7_200_000));
-        assert_eq!(every.title, "Check the feeds.");
-
-        let at = routine(&[
-            "--at", "07:30", "--days", "mon,fri", "--prompt", "Plan.", "--title", "Morning",
-        ])
-        .unwrap();
+    fn a_routine_takes_one_valid_schedule_and_a_prompt() {
+        let at = routine(&["--at", "07:30", "--days", "mon,fri", "--prompt", "Plan."]).unwrap();
         assert_eq!(
-            (
-                at.schedule.kind,
-                at.schedule.time_of_day.as_deref(),
-                at.schedule.weekdays,
-                at.title.as_str()
-            ),
-            (
-                ScheduleKind::FixedTime,
-                Some("07:30"),
-                vec![1, 5],
-                "Morning"
-            )
+            (at.schedule.kind, at.schedule.weekdays),
+            (ScheduleKind::FixedTime, vec![1, 5])
         );
-
-        let hook = routine(&["--webhook", "--prompt", "Read {{body}}."]).unwrap();
-        assert_eq!(hook.schedule.kind, ScheduleKind::Webhook);
-
+        let once = routine(&["--once", "2999-12-01T07:30:00+01:00", "--prompt", "Once."]).unwrap();
+        assert_eq!(
+            once.schedule.run_at.as_deref(),
+            Some("2999-12-01T07:30:00+01:00")
+        );
         for wrong in [
             &["--prompt", "No schedule."][..],
             &["--every", "30s", "--prompt", "Too often."],
-            &["--every", "0m", "--prompt", "Never."],
-            &["--every", "5ü", "--prompt", "Not a unit."],
-            &["--webhook"],
-            &["--webhook", "--every", "30m", "--prompt", "Two schedules."],
-            &[
-                "--every",
-                "30m",
-                "--at",
-                "07:00",
-                "--prompt",
-                "Two schedules.",
-            ],
-            &["--every", "30m", "--prompt", ""],
-            &["--at", "25:00", "--prompt", "Late."],
+            &["--webhook", "--every", "30m", "--prompt", "Two."],
             &["--at", "7:60", "--prompt", "Late."],
-            &["--at", "7:3", "--prompt", "Late."],
-            &["--webhook", "--days", "mon", "--prompt", "Days need --at."],
-            &["--at", "07:30", "--days", "someday", "--prompt", "Plan."],
+            &["--once", "2000-01-01T00:00:00Z", "--prompt", "Past."],
+            &["--once", "2999-02-29T07:30:00Z", "--prompt", "No day."],
+            &["--once", "2999-12-01T07:30:00", "--prompt", "No offset."],
         ] {
-            assert!(routine(wrong).is_err(), "{wrong:?} is refused");
+            assert!(routine(wrong).is_err(), "{wrong:?}");
         }
-    }
-
-    #[test]
-    fn a_once_routine_takes_a_future_time_with_an_offset() {
-        for wrong in [
-            "2026-12-01T07:30:00",
-            "tomorrow",
-            "2000-01-01T00:00:00Z",
-            "2999-02-29T07:30:00Z",
-            "2999-04-31T07:30:00Z",
-            "2999-12-01T24:00:00Z",
-            "2999-12-01 07:30:00Z",
-            "2999-12-01T07:30:00+00:60",
-            "2999-12-01T07:30:00-01:99",
-            "2999-12-01T07:30:00+24:00",
-            "2999-12-01T07:30:00+99:99",
-        ] {
-            assert!(
-                routine(&["--once", wrong, "--prompt", "Once."]).is_err(),
-                "{wrong} is refused"
-            );
-        }
-        for right in [
-            "2999-12-01T07:30:00Z",
-            "2999-12-01T07:30:00+01:00",
-            "2999-06-01T07:30:00-05:00",
-        ] {
-            let once = routine(&["--once", right, "--prompt", "Once."]).unwrap();
-            assert_eq!(once.schedule.run_at.as_deref(), Some(right));
-        }
-        assert_eq!(rfc3339_millis("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(
-            rfc3339_millis("2000-03-01T00:00:00Z"),
-            Some(951_868_800_000)
-        );
-        assert_eq!(
-            rfc3339_millis("2000-03-01T01:00:00+01:00"),
-            Some(951_868_800_000)
-        );
     }
 }

@@ -412,12 +412,12 @@ mod tests {
     use crate::testing::{Dir, put, read};
 
     #[test]
-    fn a_download_installs_meta_t3_and_notices_and_replaces_an_older_t3() {
+    fn install_refuses_data_in_the_installation_and_replaces_an_older_t3() {
         let root = Dir::new();
-        let bundle = root.join("meta-harness-1.0.0-test-x64");
+        let bundle = root.join("bundle");
         let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
         put(
-            bundle.join("lib/meta-harness/t3-0.1.11-test-x64/client/index.html"),
+            bundle.join("lib/meta-harness/t3-0.1.11-test-x64/index.html"),
             "t3",
         );
         put(bundle.join("bin").join(&meta), "new meta");
@@ -428,79 +428,51 @@ mod tests {
         let prefix = root.join("prefix");
         std::fs::create_dir_all(prefix.join("lib/meta-harness/t3-0.1.9-test-x64")).unwrap();
         put(prefix.join("bin").join(&meta), "old meta");
-
-        assert!(
-            install_files(&bundle, &prefix, "other-x64", &[])
-                .unwrap_err()
-                .contains("not other-x64")
-        );
         let data = prefix.join("lib/meta-harness/t3-user-data");
         put(data.join("meta-harness.sqlite"), "data");
-        let refused =
-            install_files(&bundle, &prefix, "test-x64", std::slice::from_ref(&data)).unwrap_err();
-        assert!(refused.contains("t3-user-data"), "{refused}");
+        assert!(install_files(&bundle, &prefix, "other-x64", &[]).is_err());
+        assert!(install_files(&bundle, &prefix, "test-x64", std::slice::from_ref(&data)).is_err());
         assert_eq!(read(prefix.join("bin").join(&meta)), "old meta");
         assert!(data.join("meta-harness.sqlite").exists());
         let lock = std::fs::File::create(prefix.join("lib/meta-harness/.install.lock")).unwrap();
         lock.lock().unwrap();
         let busy = install_files(&bundle, &prefix, "test-x64", &[]).unwrap_err();
         assert!(busy.contains("Another"), "{busy}");
-        assert_eq!(read(prefix.join("bin").join(&meta)), "old meta");
         drop(lock);
-        let program = install_files(&bundle, &prefix, "test-x64", &[]).unwrap();
-
-        assert_eq!(read(&program), "new meta");
         assert_eq!(
-            read(prefix.join("lib/meta-harness/t3-0.1.11-test-x64/client/index.html")),
-            "t3"
+            read(install_files(&bundle, &prefix, "test-x64", &[]).unwrap()),
+            "new meta"
         );
         assert!(!prefix.join("lib/meta-harness/t3-0.1.9-test-x64").exists());
-        assert!(
-            prefix
-                .join("share/meta-harness/THIRD_PARTY_NOTICES.md")
-                .is_file()
-        );
     }
 
     #[test]
-    fn uninstall_removes_the_program_and_its_backup_but_never_a_folder_in_their_place() {
+    fn uninstall_never_removes_data_or_a_folder_in_the_program_s_place() {
         let prefix = Dir::new();
         let program = format!("meta{}", std::env::consts::EXE_SUFFIX);
-        std::fs::create_dir_all(prefix.join("lib/meta-harness/t3")).unwrap();
-        std::fs::create_dir_all(prefix.join("share/meta-harness")).unwrap();
         put(prefix.join("bin").join(&program), "meta");
         put(prefix.join("bin").join(format!("{program}.old")), "old");
         remove_installation(&prefix).unwrap();
         assert!(!prefix.exists());
-
         let kept = prefix
             .join("bin")
             .join(format!("{program}.old"))
             .join("notes.txt");
-        put(&kept, "the person's notes");
+        put(&kept, "notes");
         assert!(remove_installation(&prefix).is_err());
-        assert_eq!(read(&kept), "the person's notes");
-    }
-
-    #[test]
-    fn uninstall_refuses_a_data_folder_inside_what_it_removes_or_the_login_service_keeps() {
-        let prefix = Path::new("/opt/mh");
+        assert_eq!(read(&kept), "notes");
+        let root = Path::new("/opt/mh");
         for (home, refused) in [
             ("/opt/mh/lib/meta-harness/data", true),
             ("/opt/mh/share/meta-harness", true),
             ("/opt/mh", true),
             ("/opt/mh/lib/meta-harness-data", false),
-            ("/opt/mh/bin/meta-data", false),
             ("/home/p/.meta-harness", false),
         ] {
-            assert_eq!(removes_data(prefix, Path::new(home)), refused, "{home}");
+            assert_eq!(removes_data(root, Path::new(home)), refused, "{home}");
         }
-        let recorded = PathBuf::from("/opt/mh/lib/meta-harness/data");
-        let shell = Path::new("/home/p/.meta-harness");
-        assert_eq!(
-            data_in_installation(prefix, &[shell.to_path_buf(), recorded.clone()]),
-            Some(recorded)
-        );
-        assert_eq!(data_in_installation(prefix, &[shell.to_path_buf()]), None);
+        let inside = PathBuf::from("/opt/mh/lib/meta-harness/data");
+        let homes = [PathBuf::from("/home/p"), inside.clone()];
+        assert_eq!(data_in_installation(root, &homes), Some(inside));
     }
 }

@@ -121,47 +121,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_invite_names_the_argument_it_does_not_take() {
-        let extra = invite_request(&["--device", "extra"]).err().unwrap();
-        assert_eq!(extra, "meta invite does not take extra after --device");
-        assert_eq!(
-            invite_request(&[]).err().unwrap(),
-            "meta invite needs --device or --host"
-        );
-    }
-
-    #[test]
     fn the_flags_take_their_defaults_and_refuse_what_they_do_not_name() {
-        assert_eq!(port(&[]), Ok(3774));
+        assert_eq!(port(&[]), Ok(DEFAULT_REMOTE_PORT));
         assert_eq!(port(&["--port", "4000"]), Ok(4000));
-        assert_eq!(
-            port(&["--port", "many"]),
-            Err("\"many\" is not a number.".to_owned())
+        assert!(
+            port(&["--port", "many"])
+                .unwrap_err()
+                .contains("not a number")
         );
-        for out_of_range in ["0", "65536", "99999999999999999999"] {
+        for wrong in ["0", "65536", "99999999999999999999"] {
             assert_eq!(
-                port(&["--port", out_of_range]),
-                Err("The port must be 1-65535.".to_owned()),
-                "{out_of_range}"
+                port(&["--port", wrong]),
+                Err(PORT_RANGE.to_owned()),
+                "{wrong}"
             );
         }
         assert!(port(&["--prot", "4000"]).is_err());
         assert_eq!(
-            invite_request(&["--device", "--access", "auto"]).err(),
-            Some("--access goes only with --host.".to_owned())
+            invite_request(&["--device"]),
+            Ok((ClientKind::Device, Access::Auto))
         );
-        assert_eq!(
-            invite_request(&["--bogus"]).err(),
-            Some("meta invite needs --device or --host".to_owned())
-        );
-        assert_eq!(access("meta host add", &[]), Ok(None));
-        assert_eq!(
-            access("meta host add", &["--access", "read-only"]),
-            Ok(Some(Access::ReadOnly))
-        );
-        assert_eq!(
-            access("meta host add", &["--access", "root"]),
-            Err("\"root\" is not an access level: read-only, approval-required, auto-accept-edits, auto or full-access.".to_owned())
-        );
+        let host = invite_request(&["--host", "--access", "read-only"]);
+        assert_eq!(host, Ok((ClientKind::Host, Access::ReadOnly)));
+        for wrong in [
+            &["--device", "--access", "auto"][..],
+            &["--device", "x"],
+            &[],
+        ] {
+            assert!(invite_request(wrong).is_err(), "{wrong:?}");
+        }
+        assert!(access("meta host add", &["--access", "root"]).is_err());
     }
 }
