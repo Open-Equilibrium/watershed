@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use rusqlite::params;
 
-use super::config::{Fixture, command_server, instruction, propose, url_server};
+use super::config::{Fixture, command_server, propose, url_server};
 use crate::config::{Blocks, Change, HostValues, McpServer, ValueKind};
 use crate::store::Store;
 
