@@ -893,11 +893,19 @@ class RustSessionBackend implements SessionBackend {
   @override
   final String id;
 
+  Stream<T> _sessionStream<T>(
+    Stream<T> changes,
+    Future<void> Function() stop,
+  ) => stopOnCancel(
+    changes,
+    () => _session.isDisposed ? Future.value() : stop(),
+  );
+
   @override
   Future<BridgeSubscription> subscribe() => _session.subscribe();
   @override
   Stream<BridgeEvent> events(int subscription) =>
-      stopOnCancel(_session.events(id: subscription), _session.eventsStop);
+      _sessionStream(_session.events(id: subscription), _session.eventsStop);
   @override
   Future<void> confirmApplied(int applied) =>
       _session.confirmApplied(applied: applied);
@@ -1004,7 +1012,7 @@ class RustSessionBackend implements SessionBackend {
   Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
   @override
   Stream<List<BridgeLocalServer>> serverChanges() =>
-      stopOnCancel(_session.serversEvents(), _session.serversStop);
+      _sessionStream(_session.serversEvents(), _session.serversStop);
   @override
   Future<void> stopServer(int pid, int port) =>
       _session.stopServer(pid: pid, port: port);
@@ -1016,10 +1024,8 @@ class RustSessionBackend implements SessionBackend {
   Future<List<BridgeServerBrowserTab>> browserTabs() =>
       _session.browserTabsSubscribe();
   @override
-  Stream<List<BridgeServerBrowserTab>> browserTabChanges() => stopOnCancel(
-    _session.browserTabsEvents(),
-    () => _session.isDisposed ? Future.value() : _session.browserTabsStop(),
-  );
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges() =>
+      _sessionStream(_session.browserTabsEvents(), _session.browserTabsStop);
   @override
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
@@ -1050,7 +1056,7 @@ class RustSessionBackend implements SessionBackend {
     String tab, {
     required int width,
     required int height,
-  }) => stopOnCancel(
+  }) => _sessionStream(
     _session.browserView(
       connection: connection,
       tab: tab,
@@ -1070,7 +1076,7 @@ class RustSessionBackend implements SessionBackend {
       _session.automationsSubscribe();
   @override
   Stream<List<BridgeAutomation>> automationChanges() =>
-      stopOnCancel(_session.automationsEvents(), _session.automationsStop);
+      _sessionStream(_session.automationsEvents(), _session.automationsStop);
   @override
   Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
       _session.setAutomationEnabled(id: id, enabled: enabled);
@@ -1082,7 +1088,7 @@ class RustSessionBackend implements SessionBackend {
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();
   @override
   Stream<BridgeLineage> lineageChanges() =>
-      stopOnCancel(_session.lineageEvents(), _session.lineageStop);
+      _sessionStream(_session.lineageEvents(), _session.lineageStop);
   @override
   Future<void> mergeBack() => _session.mergeBack();
   @override
@@ -1110,7 +1116,7 @@ class RustSessionBackend implements SessionBackend {
     String terminal, {
     required int cols,
     required int rows,
-  }) => stopOnCancel(
+  }) => _sessionStream(
     _session.terminalEvents(terminal: terminal, cols: cols, rows: rows),
     () => _session.terminalStop(terminal: terminal),
   );
