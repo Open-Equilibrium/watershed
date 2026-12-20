@@ -39,6 +39,9 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
         args += (
             "--", ".", ":(top,exclude)AGENTS.md",
             ":(top,exclude).codex/**", ":(top,exclude).agents/**",
+            ":(top,exclude)liquid/app/lib/src/rust/**",
+            ":(top,exclude)liquid/liquid-bridge/src/frb_generated.rs",
+            ":(top,exclude)**/*.g.dart",
         )
     return run(
         [resolve_command("git", repo), *args], repo, check=check
