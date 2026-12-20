@@ -292,7 +292,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     await _reloadSource();
     final list = _list;
     final renamed = _source;
-    if (list != null && renamed != null && mounted) _bind(list, renamed);
+    if (list == null || renamed == null || !mounted) return;
+    _bind(list, renamed);
+    _refresh();
   }
 
   Future<void> _reloadTabs(String? select) async {

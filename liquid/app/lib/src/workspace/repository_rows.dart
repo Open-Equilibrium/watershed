@@ -178,6 +178,15 @@ class RepositoryList extends ChangeNotifier {
     required void Function() onNotFound,
   }) {
     if (repository != _repository || environment != _environment) {
+      _generation++;
+      _query = null;
+      _rows = const [];
+      _waiting = null;
+      _next = null;
+      _checkout = null;
+      loading = false;
+      problem = null;
+      problemText = null;
       forgetThreads();
     }
     _reads = reads;

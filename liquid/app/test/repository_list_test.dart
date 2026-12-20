@@ -441,6 +441,26 @@ void main() {
     await h.unmount();
   });
 
+  test('a Source pointed at another repository shows only that '
+      'repository’s rows', () async {
+    final list = RepositoryList();
+    addTearDown(list.dispose);
+    void bindTo(String name) => list.bind(
+      reads: reads,
+      repository: BridgeSourceRepository(owner: 'acme', name: name),
+      environment: 'env-mac',
+      onNotFound: () {},
+    );
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    bindTo('api');
+    await list.refresh(query);
+    git.listed = [_pr(3, 'Web work')];
+    bindTo('web');
+    await list.refresh(query);
+    expect([for (final row in list.rows) row.title], ['Web work']);
+    expect(list.waitingCount, 0);
+  });
+
   testWidgets('a Source reads through its Read through host, never this Mac', (
     tester,
   ) async {
