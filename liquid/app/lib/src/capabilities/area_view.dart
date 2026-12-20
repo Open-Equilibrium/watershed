@@ -217,6 +217,7 @@ class _CodeSurface extends StatelessWidget {
                       ),
                     ),
                     AreaMeta(caps: caps, item: item, agents: agents),
+                    ?caps.seams.githubNotice(item.id),
                     const SizedBox(height: WsMetrics.space4),
                     body,
                   ],

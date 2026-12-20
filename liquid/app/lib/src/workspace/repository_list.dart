@@ -18,12 +18,14 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'paste.dart' show writeClipboard;
 import 'repository_add_model.dart';
 import 'repository_columns.dart';
 import 'repository_menus.dart';
 import 'repository_peek.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
+import 'section/section_links.dart' show sourceLinkOf;
 import 'table_query.dart';
 import 'workspace_state.dart';
 
@@ -301,7 +303,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     ];
     setState(() => _tabs = tabs);
     if (tabs.isEmpty) return;
-    _select(tabs.where((tab) => tab.id == select).firstOrNull ?? tabs.first);
+    final want = select ?? widget.open.tab;
+    _select(tabs.where((tab) => tab.id == want).firstOrNull ?? tabs.first);
   }
 
   Future<void> _edit(
@@ -809,6 +812,28 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
+  Future<void> _tabMenu(Offset at, BridgeSourceTab tab) async {
+    final source = _source;
+    if (source == null) return;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        MenuRow(
+          label: 'Copy link',
+          onTap: () => choose(
+            () => unawaited(
+              writeClipboard(
+                '[${tab.name}](${sourceLinkOf(source.id, tab.list, tab.id)})',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    chosen?.call();
+  }
+
   Widget _tabStrip(WsPalette ws) => Container(
     height: 34,
     padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
@@ -826,31 +851,35 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
             selected: identical(tab, _tab),
             excludeSemantics: true,
             onTap: () => _select(tab),
-            child: InkWell(
-              key: Key('view ${tab.id}'),
-              onTap: () => _select(tab),
-              child: Container(
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      width: 2,
-                      color: identical(tab, _tab)
-                          ? ws.accent
-                          : Colors.transparent,
+            child: GestureDetector(
+              onSecondaryTapUp: (details) =>
+                  unawaited(_tabMenu(details.globalPosition, tab)),
+              child: InkWell(
+                key: Key('view ${tab.id}'),
+                onTap: () => _select(tab),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space3,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: 2,
+                        color: identical(tab, _tab)
+                            ? ws.accent
+                            : Colors.transparent,
+                      ),
                     ),
                   ),
-                ),
-                child: Text(
-                  tab.name,
-                  style: TextStyle(
-                    color: identical(tab, _tab) ? ws.text : ws.textMuted,
-                    fontWeight: identical(tab, _tab)
-                        ? WsMetrics.fwMedium
-                        : null,
+                  child: Text(
+                    tab.name,
+                    style: TextStyle(
+                      color: identical(tab, _tab) ? ws.text : ws.textMuted,
+                      fontWeight: identical(tab, _tab)
+                          ? WsMetrics.fwMedium
+                          : null,
+                    ),
                   ),
                 ),
               ),

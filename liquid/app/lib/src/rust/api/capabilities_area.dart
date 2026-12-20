@@ -72,6 +72,7 @@ class BridgeCapabilityTree {
   final List<BridgeSkillEntry> skills;
   final List<BridgeCapabilityEntry> mcpServers;
   final List<BridgeSkill> liquidSkills;
+  final List<String> githubLinks;
 
   const BridgeCapabilityTree({
     required this.area,
@@ -79,6 +80,7 @@ class BridgeCapabilityTree {
     required this.skills,
     required this.mcpServers,
     required this.liquidSkills,
+    required this.githubLinks,
   });
 
   @override
@@ -87,7 +89,8 @@ class BridgeCapabilityTree {
       instructions.hashCode ^
       skills.hashCode ^
       mcpServers.hashCode ^
-      liquidSkills.hashCode;
+      liquidSkills.hashCode ^
+      githubLinks.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -98,7 +101,8 @@ class BridgeCapabilityTree {
           instructions == other.instructions &&
           skills == other.skills &&
           mcpServers == other.mcpServers &&
-          liquidSkills == other.liquidSkills;
+          liquidSkills == other.liquidSkills &&
+          githubLinks == other.githubLinks;
 }
 
 class BridgeCodeReview {

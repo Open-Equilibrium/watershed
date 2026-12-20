@@ -69,6 +69,7 @@ pub const COMMANDS: &[Command] = &[
     Command::new("code read", "liq code read <code>", Exactly(1), &[], &[]),
     Command::new("code set", "liq code set <code>", Exactly(1), &[], &[]),
     Command::new("tables", "liq tables", Exactly(0), &[], &[]),
+    Command::new("sources", "liq sources", Exactly(0), &[], &[]),
     Command::new("table read", "liq table read <table>", Exactly(1), &[], &[]),
     Command::new(
         "table rows",

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../controls.dart';
+import '../../rust/api/source.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
@@ -34,6 +35,33 @@ String? codeReference(String url) {
   return code.isEmpty || code.contains('/') ? null : code;
 }
 
+const sourceLink = 'liquid://source/';
+
+({String source, BridgeSourceList list, String tab})? sourceReference(
+  String url,
+) {
+  if (!url.startsWith(sourceLink)) return null;
+  final parts = url.substring(sourceLink.length).split('/');
+  if (parts.length != 3 || parts.any((part) => part.isEmpty)) return null;
+  final list = switch (parts[1]) {
+    'pulls' => BridgeSourceList.pullRequests,
+    'issues' => BridgeSourceList.issues,
+    'branches' => BridgeSourceList.branches,
+    _ => null,
+  };
+  if (list == null) return null;
+  return (source: parts[0], list: list, tab: parts[2]);
+}
+
+String sourceLinkOf(String source, BridgeSourceList list, String tab) {
+  final key = switch (list) {
+    BridgeSourceList.pullRequests => 'pulls',
+    BridgeSourceList.issues => 'issues',
+    BridgeSourceList.branches => 'branches',
+  };
+  return '$sourceLink$source/$key/$tab';
+}
+
 final _whitespace = RegExp(r'\s');
 
 String? pastedAddress(String text) {
@@ -43,7 +71,12 @@ String? pastedAddress(String text) {
   if (uri == null) return null;
   final web = (uri.scheme == 'http' || uri.scheme == 'https') && uri.host != '';
   final mail = uri.scheme == 'mailto' && uri.path.contains('@');
-  return web || mail || trimmed.startsWith(pageLink) ? trimmed : null;
+  return web ||
+          mail ||
+          trimmed.startsWith(pageLink) ||
+          trimmed.startsWith(sourceLink)
+      ? trimmed
+      : null;
 }
 
 String? typedAddress(String text) {
@@ -62,7 +95,11 @@ String linkHost(String url) {
 
 abstract final class Links {
   static Future<void> Function(String url) browse = (url) async {
-    if (pastedAddress(url) == null || url.startsWith(pageLink)) return;
+    if (pastedAddress(url) == null ||
+        url.startsWith(pageLink) ||
+        url.startsWith(sourceLink)) {
+      return;
+    }
     if (Platform.isMacOS) {
       await const MethodChannel('liquid/open')
           .invokeMethod('browse', {'url': url});
@@ -126,10 +163,8 @@ class _LinkDialogState extends State<_LinkDialog> {
       return;
     }
     final title = _title.text.trim();
-    Navigator.of(context).pop((
-      title: title.isEmpty ? (widget.title ?? '') : title,
-      url: url,
-    ));
+    Navigator.of(context)
+        .pop((title: title.isEmpty ? (widget.title ?? '') : title, url: url));
   }
 
   @override
@@ -144,10 +179,8 @@ class _LinkDialogState extends State<_LinkDialog> {
       if (!_adding)
         SecondaryButton(
           label: 'Remove link',
-          onPressed: () => Navigator.of(context).pop((
-            title: widget.title ?? '',
-            url: '',
-          )),
+          onPressed: () =>
+              Navigator.of(context).pop((title: widget.title ?? '', url: '')),
         ),
     ],
     children: [

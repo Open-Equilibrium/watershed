@@ -24,7 +24,7 @@ pub enum SourceList {
 }
 
 impl SourceList {
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::PullRequests => "pulls",
             Self::Issues => "issues",
@@ -32,7 +32,7 @@ impl SourceList {
         }
     }
 
-    fn parse(key: &str) -> Option<Self> {
+    pub(crate) fn parse(key: &str) -> Option<Self> {
         match key {
             "pulls" => Some(Self::PullRequests),
             "issues" => Some(Self::Issues),

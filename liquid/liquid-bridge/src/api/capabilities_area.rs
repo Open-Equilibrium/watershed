@@ -59,6 +59,7 @@ pub struct BridgeCapabilityTree {
     pub skills: Vec<BridgeSkillEntry>,
     pub mcp_servers: Vec<BridgeCapabilityEntry>,
     pub liquid_skills: Vec<BridgeSkill>,
+    pub github_links: Vec<String>,
 }
 
 fn edit(edited: Option<CapabilityEdit>) -> Option<BridgeCapabilityEdit> {
@@ -114,12 +115,34 @@ impl LiquidWorkspace {
                 return Err(error);
             }
         }
-        let tree = self
-            .state()?
+        let mut state = self.state()?;
+        let tree = state
             .workspace
             .capabilities()
             .map_err(message)?
             .ok_or("Capabilities are missing")?;
+        let mut pages: Vec<PageId> = tree
+            .instructions
+            .iter()
+            .map(|found| found.page.clone())
+            .collect();
+        for skill in &tree.skills {
+            pages.push(skill.page.clone());
+            pages.extend(skill.files.iter().filter_map(|file| match &file.item {
+                CapabilityRef::Page(page) => Some(page.clone()),
+                CapabilityRef::Code(_) => None,
+            }));
+        }
+        let mut github_links = Vec::new();
+        for page in &pages {
+            if state
+                .workspace
+                .capability_github_links(page)
+                .map_err(message)?
+            {
+                github_links.push(page.to_string());
+            }
+        }
         let entry = |id: String, kind, name: String, edited| BridgeCapabilityEntry {
             id,
             kind,
@@ -178,6 +201,7 @@ impl LiquidWorkspace {
                 })
                 .collect(),
             liquid_skills: liquid_skills()?,
+            github_links,
         })
     }
 

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'rust/api/capabilities.dart';
+import 'rust/api/github.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
@@ -208,6 +209,10 @@ class RustAgentHostLinks implements AgentHostLinks {
   @override
   Future<BridgeCapabilities> current(String? address) async =>
       _connected(address).capabilitiesCurrent();
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
+      _connected(address).githubStatus();
 
   @override
   Future<BridgeCheck> check(
