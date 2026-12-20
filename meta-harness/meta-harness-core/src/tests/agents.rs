@@ -376,3 +376,73 @@ fn an_agent_s_name_refuses_bidirectional_formatting_characters() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep() {
+    use super::fake_t3::{chunk, fail, ok};
+    use super::thread::{follow_answering, projection};
+    use Permissions::{FullAccess, Supervised};
+    let cases = [
+        (
+            FullAccess,
+            Supervised,
+            "thread.runtime-mode.set",
+            "thread",
+            FullAccess,
+        ),
+        (
+            FullAccess,
+            Supervised,
+            "scheduledTasks.upsert",
+            "routines",
+            FullAccess,
+        ),
+        (
+            Supervised,
+            FullAccess,
+            "scheduledTasks.upsert",
+            "routines",
+            FullAccess,
+        ),
+        (FullAccess, Supervised, "nothing", "", Supervised),
+    ];
+    for (before, after, refused, kept, recorded) in cases {
+        let home = Dir::new();
+        let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+        let mut new = new_agent("news-bot");
+        new.permissions = before;
+        let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+        let tasks = serde_json::json!({"tasks": [{
+            "id": "task-1", "title": "Poll", "prompt": "poll", "enabled": true,
+            "schedule": {"type": "interval", "everyMs": 300000}, "threadId": "thread-1",
+            "runtimeMode": before.mode(),
+        }]});
+        let (_fake, thread) = follow_answering(
+            projection(serde_json::json!({})),
+            1,
+            move |tag, payload, id| match tag {
+                "scheduledTasks.subscribe" => vec![chunk(id, vec![tasks.clone()])],
+                _ if tag == refused || payload["type"] == refused => {
+                    vec![fail(id, serde_json::json!("refused"))]
+                }
+                _ => vec![ok(id, serde_json::json!({"task": {}}))],
+            },
+        )
+        .await;
+
+        let result =
+            crate::service::agents::retune(&store, &agent, &[thread], &agent.model, after).await;
+
+        let stored = agents::get(&store.db(), &home, "news-bot")
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.permissions, recorded, "{refused}");
+        match result {
+            Ok(()) => assert!(kept.is_empty(), "{refused} is not reported"),
+            Err(error) => assert!(
+                error.contains(kept) && error.contains(before.mode()),
+                "{error}"
+            ),
+        }
+    }
+}

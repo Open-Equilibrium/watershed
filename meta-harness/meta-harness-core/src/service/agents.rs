@@ -229,12 +229,14 @@ async fn update_agent(
     if model.is_some() || permissions.is_some() {
         let model = model.unwrap_or_else(|| agent.model.clone());
         let permissions = permissions.unwrap_or(agent.permissions);
-        agents::set_model(&shared.store.db(), &agent.id, &model, permissions)?;
-        if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-            thread.set_model(&model).await?;
-            thread.set_permissions(permissions).await?;
-            thread.retune_routines(&model, permissions).await?;
+        let mut threads = Vec::new();
+        for id in [Some(&agent.thread), agent.previous.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            threads.extend(existing(shared, &agent.root, id).await?);
         }
+        retune(&shared.store, &agent, &threads, &model, permissions).await?;
         absorb(shared, &agent, |seen| {
             for task in &mut seen.routines {
                 task["modelSelection"] = model.to_t3();
@@ -246,6 +248,47 @@ async fn update_agent(
         announce(shared);
     }
     to(named(shared, &agent.id)?)
+}
+
+pub(crate) async fn retune(
+    store: &crate::store::Store,
+    agent: &Agent,
+    threads: &[Thread],
+    model: &crate::ModelChoice,
+    permissions: Permissions,
+) -> Result<(), String> {
+    let before = agent.permissions;
+    agents::set_model(
+        &store.db(),
+        &agent.id,
+        &agent.model,
+        before.max(permissions),
+    )?;
+    for thread in threads {
+        let kept = |error: String| {
+            format!(
+                "{}'s thread {} keeps {}: {error}",
+                agent.title,
+                thread.id(),
+                before.mode()
+            )
+        };
+        thread.set_model(model).await.map_err(kept)?;
+        thread.set_permissions(permissions).await.map_err(kept)?;
+        thread
+            .retune_routines(model, permissions)
+            .await
+            .map_err(|error| {
+                format!(
+                    "{}'s thread {} runs {}, but its routines may keep {}: {error}",
+                    agent.title,
+                    thread.id(),
+                    permissions.mode(),
+                    before.mode()
+                )
+            })?;
+    }
+    agents::set_model(&store.db(), &agent.id, model, permissions)
 }
 
 async fn send_mention(
