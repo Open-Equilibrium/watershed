@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import '../rust/api/capabilities.dart';
+import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
 import '../settings_file.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
@@ -238,6 +239,8 @@ abstract interface class AgentHostLinks {
   );
 
   Future<BridgeCapabilities> current(String? address);
+
+  Future<BridgeGitHubStatus> githubStatus(String? address);
 
   Future<BridgeCheck> check(
     String? address,

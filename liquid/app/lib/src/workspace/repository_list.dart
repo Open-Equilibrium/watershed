@@ -5,15 +5,18 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'paste.dart' show writeClipboard;
 import 'repository_columns.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
+import 'section/section_links.dart' show sourceLinkOf;
 import 'table_query.dart';
 import 'workspace_state.dart';
 
@@ -112,7 +115,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _tabs = tabs.isEmpty ? [_allTab()] : tabs;
       _threads = threads;
     });
-    _select(_tabs.first);
+    _select(
+      _tabs.where((tab) => tab.id == widget.open.tab).firstOrNull ??
+          _tabs.first,
+    );
   }
 
   BridgeSourceTab _allTab() => BridgeSourceTab(
@@ -371,6 +377,28 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
+  Future<void> _tabMenu(Offset at, BridgeSourceTab tab) async {
+    final source = _source;
+    if (source == null) return;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        MenuRow(
+          label: 'Copy link',
+          onTap: () => choose(
+            () => unawaited(
+              writeClipboard(
+                '[${tab.name}](${sourceLinkOf(source.id, tab.list, tab.id)})',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    chosen?.call();
+  }
+
   Widget _tabStrip(WsPalette ws) => Container(
     height: 34,
     padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
@@ -381,27 +409,35 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       scrollDirection: Axis.horizontal,
       children: [
         for (final tab in _tabs)
-          InkWell(
-            key: Key('view ${tab.id}'),
-            onTap: () => _select(tab),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    width: 2,
-                    color: identical(tab, _tab)
-                        ? ws.accent
-                        : Colors.transparent,
+          GestureDetector(
+            onSecondaryTapUp: (details) =>
+                unawaited(_tabMenu(details.globalPosition, tab)),
+            child: InkWell(
+              key: Key('view ${tab.id}'),
+              onTap: () => _select(tab),
+              child: Container(
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space3,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      width: 2,
+                      color: identical(tab, _tab)
+                          ? ws.accent
+                          : Colors.transparent,
+                    ),
                   ),
                 ),
-              ),
-              child: Text(
-                tab.name,
-                style: TextStyle(
-                  color: identical(tab, _tab) ? ws.text : ws.textMuted,
-                  fontWeight: identical(tab, _tab) ? WsMetrics.fwMedium : null,
+                child: Text(
+                  tab.name,
+                  style: TextStyle(
+                    color: identical(tab, _tab) ? ws.text : ws.textMuted,
+                    fontWeight: identical(tab, _tab)
+                        ? WsMetrics.fwMedium
+                        : null,
+                  ),
                 ),
               ),
             ),

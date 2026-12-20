@@ -448,6 +448,7 @@ void main() {
           entry('m1', BridgeCapabilityKind.mcpServer, 'github.json'),
         ],
         liquidSkills: const [liquidSkill],
+        githubLinks: const [],
       ),
     );
 

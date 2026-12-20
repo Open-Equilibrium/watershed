@@ -198,6 +198,7 @@ class OpenPage {
       source = null,
       inside = '',
       list = null,
+      tab = null,
       app = null,
       title = '',
       review = false;
@@ -209,6 +210,7 @@ class OpenPage {
       source = null,
       inside = '',
       list = null,
+      tab = null,
       app = null,
       title = '',
       review = false;
@@ -220,6 +222,7 @@ class OpenPage {
       row = null,
       rowReveal = null,
       list = null,
+      tab = null,
       app = null,
       title = '',
       review = false;
@@ -227,16 +230,17 @@ class OpenPage {
   const OpenPage.repository(
     this.area,
     String this.source,
-    BridgeSourceList this.list,
-  ) : page = '',
-      fresh = false,
-      table = null,
-      row = null,
-      rowReveal = null,
-      inside = '',
-      app = null,
-      title = '',
-      review = false;
+    BridgeSourceList this.list, {
+    this.tab,
+  }) : page = '',
+       fresh = false,
+       table = null,
+       row = null,
+       rowReveal = null,
+       inside = '',
+       app = null,
+       title = '',
+       review = false;
 
   const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
@@ -246,7 +250,8 @@ class OpenPage {
       rowReveal = null,
       source = null,
       inside = '',
-      list = null;
+      list = null,
+      tab = null;
 
   final String area;
   final String page;
@@ -266,6 +271,8 @@ class OpenPage {
   final String inside;
 
   final BridgeSourceList? list;
+
+  final String? tab;
 
   final String? app;
 
@@ -653,6 +660,23 @@ class WorkspaceState {
   bool openPageById(String page) {
     final area = areaOfPage(page);
     if (area != null) open.value = OpenPage(area, page);
+    return area != null;
+  }
+
+  String? areaOfSource(String source) {
+    for (final area in areas.value) {
+      if (sources(area.id).value.any((known) => known.id == source)) {
+        return area.id;
+      }
+    }
+    return null;
+  }
+
+  bool openSourceTab(String source, BridgeSourceList list, String tab) {
+    final area = areaOfSource(source);
+    if (area != null) {
+      open.value = OpenPage.repository(area, source, list, tab: tab);
+    }
     return area != null;
   }
 
