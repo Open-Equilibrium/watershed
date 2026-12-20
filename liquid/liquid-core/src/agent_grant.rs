@@ -1,7 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjType, ROOT};
+use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 
 use crate::model::{self, Entry};
 use crate::store::Store;
@@ -99,14 +99,7 @@ fn top(doc: &mut AutoCommit) -> Result<automerge::ObjId, Error> {
 impl<S: Store> Workspace<S> {
     pub fn agent_grants(&mut self) -> Result<Vec<AgentGrant>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(
-            model::child(doc, &ROOT, GRANTS).map_or_else(Vec::new, |map| {
-                model::sorted_in(doc, &map)
-                    .iter()
-                    .filter_map(read)
-                    .collect()
-            }),
-        )
+        Ok(model::sorted(doc, GRANTS).iter().filter_map(read).collect())
     }
 
     pub fn end_ended_agent_grants(
@@ -168,17 +161,17 @@ impl<S: Store> Workspace<S> {
             }
             None if !create => return Err(Error::NotFound),
             None => {
-                let listed = model::sorted_in(doc, &map);
-                if listed.len() >= MAX_AGENT_GRANTS {
-                    let now = now_ms();
-                    let evicted = listed
-                        .iter()
-                        .find(|entry| read(entry).is_some_and(|grant| ended(&grant, now)));
-                    let Some(evicted) = evicted else {
-                        return Err(Error::TooMany);
-                    };
-                    if let Some(entry) = model::live_in(doc, &map, &evicted.id) {
-                        model::mark_deleted(doc, &entry)?;
+                if doc.length(&map) >= MAX_AGENT_GRANTS {
+                    let listed = model::sorted_in(doc, &map);
+                    if listed.len() >= MAX_AGENT_GRANTS {
+                        let now = now_ms();
+                        let evicted = listed
+                            .iter()
+                            .find(|entry| read(entry).is_some_and(|grant| ended(&grant, now)))
+                            .ok_or(Error::TooMany)?;
+                        if let Some(entry) = model::live_in(doc, &map, &evicted.id) {
+                            model::mark_deleted(doc, &entry)?;
+                        }
                     }
                 }
                 model::insert_in(doc, &map, thread, fields)?;

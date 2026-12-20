@@ -384,6 +384,40 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     );
 }
 
+#[test]
+fn denials_survive_capacity_pressure() {
+    let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    for i in 1..crate::MAX_AGENT_GRANTS {
+        w.write_agent_grant(
+            &i.to_string(),
+            true,
+            &[("profile", "scribe"), ("state", "denied")],
+        )
+        .unwrap();
+    }
+    let request = |thread: &str| Mutation::RequestAgentGrant {
+        thread: thread.into(),
+        profile: AgentProfileId::new("scribe"),
+    };
+    apply(&mut w, request("last")).unwrap();
+    apply(
+        &mut w,
+        Mutation::DenyAgentGrant {
+            thread: "last".into(),
+        },
+    )
+    .unwrap();
+    let before = w.agent_grants().unwrap();
+    assert_eq!(before.len(), crate::MAX_AGENT_GRANTS);
+    assert!(
+        before
+            .iter()
+            .all(|grant| grant.state == crate::GrantState::Denied)
+    );
+    assert_eq!(apply(&mut w, request("new")), Err(Error::TooMany));
+    assert_eq!(w.agent_grants().unwrap(), before);
+}
+
 fn readers_on<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
