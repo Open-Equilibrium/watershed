@@ -140,9 +140,6 @@ impl<S: Store> Workspace<S> {
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
         if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
-            for (document, _) in &written.new {
-                self.docs.remove(document);
-            }
             self.rollback();
             return Err(error);
         }
@@ -159,9 +156,6 @@ impl<S: Store> Workspace<S> {
         let index = match self.index_writes(&mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
-                for (document, _) in &written.new {
-                    self.docs.remove(document);
-                }
                 self.rollback();
                 return Err(error);
             }
@@ -194,6 +188,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn rollback(&mut self) {
+        self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
             if loaded.doc.rollback() > 0 {
                 loaded.order = None;

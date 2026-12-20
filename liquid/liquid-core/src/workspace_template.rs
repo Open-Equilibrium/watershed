@@ -94,10 +94,7 @@ impl<S: Store> Workspace<S> {
             Document::Page(id.clone()),
             crate::workspace::Loaded::new(doc, 0),
         );
-        if let Err(error) = self.copy_views(from, &id, None, &mut written) {
-            self.docs.remove(&Document::Page(id.clone()));
-            return Err(error);
-        }
+        self.copy_views(from, &id, None, &mut written)?;
         Ok(written)
     }
 

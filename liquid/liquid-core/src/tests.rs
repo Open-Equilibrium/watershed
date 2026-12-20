@@ -2658,9 +2658,10 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
 }
 
 #[test]
-fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
+fn a_duplicate_that_fails_before_or_after_copying_leaves_no_page_behind() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (area, page) = new_page(&mut workspace);
+    add_text(&mut workspace, &page, None, "Five days");
     let mut store = workspace.into_store();
     store.unreadable = Some(Document::Page(page.clone()));
     let mut workspace = Workspace::open(store).unwrap();
@@ -2670,11 +2671,19 @@ fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
         template: false,
         id: Some(copy.clone()),
     };
-    assert!(apply(&mut workspace, duplicate).is_err());
-    assert!(matches!(
-        workspace.views(&copy, 0, 10),
-        Err(Error::NotFound)
-    ));
+    let pages = workspace.pages(&area).unwrap();
+    for (unreadable, indexed_failing) in [(true, false), (false, true)] {
+        if !unreadable {
+            workspace.store.unreadable = None;
+        }
+        workspace.store.indexed_failing = indexed_failing;
+        assert!(apply(&mut workspace, duplicate.clone()).is_err());
+        assert!(matches!(
+            workspace.views(&copy, 0, 10),
+            Err(Error::NotFound)
+        ));
+        assert_eq!(workspace.pages(&area).unwrap(), pages);
+    }
 }
 
 fn annotated() -> (Workspace<MemoryStore>, PageId, BlockId) {
