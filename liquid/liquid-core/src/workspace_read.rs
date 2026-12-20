@@ -288,7 +288,7 @@ impl<S: Store> Workspace<S> {
             .map(|row| {
                 let name = row
                     .cell(&first.id)
-                    .map(|cell| crate::workspace_markdown::cell_text(&first, cell))
+                    .map(|cell| cell.text(&first))
                     .unwrap_or_default();
                 (row.id, name)
             })

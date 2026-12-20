@@ -52,33 +52,6 @@ fn relative(from: &str, to: &str) -> String {
     parts.join("/")
 }
 
-pub(crate) fn cell_text(field: &crate::Field, cell: &Cell) -> String {
-    match cell {
-        Cell::Empty => String::new(),
-        Cell::Text(text) | Cell::Date(text) => text.clone(),
-        Cell::Number(number) => number.to_string(),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|shown| &shown.id == option)
-            .map(|shown| shown.name.clone())
-            .unwrap_or_default(),
-        Cell::Checkbox(done) => {
-            if *done {
-                "x".into()
-            } else {
-                String::new()
-            }
-        }
-        Cell::Files(files) => files
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        Cell::Links(_) => String::new(),
-    }
-}
-
 fn value_text(value: &crate::Value) -> String {
     match value {
         crate::Value::Blank | crate::Value::Error(_) => String::new(),
@@ -835,7 +808,7 @@ impl<S: Store> Workspace<S> {
                                 row.cells
                                     .iter()
                                     .find(|(id, _)| id == &field.id)
-                                    .map(|(_, cell)| cell_text(field, cell))
+                                    .map(|(_, cell)| cell.text(field))
                             })
                             .unwrap_or_default()
                     })

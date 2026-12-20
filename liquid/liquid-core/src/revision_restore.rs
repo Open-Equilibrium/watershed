@@ -4,7 +4,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
-use crate::model::{self};
+use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
@@ -62,7 +62,7 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .find_map(|(document, heads)| (document == shown).then_some(heads));
         let doc = self.doc(&shown)?;
-        let Some(heads) = heads.filter(|heads| has_all(doc, heads)) else {
+        let Some(heads) = heads.filter(|heads| model::has_all(doc, heads)) else {
             return Ok(documents);
         };
         let then = doc.fork_at(&heads)?;
@@ -205,7 +205,7 @@ impl<S: Store> Workspace<S> {
         let mut targets = Vec::new();
         for (document, target) in self.heads_at(&documents, to)? {
             let doc = self.doc(&document)?;
-            if has_all(doc, &target) {
+            if model::has_all(doc, &target) {
                 targets.push((document, target));
             } else if document == Document::Page(page.clone()) {
                 return Err(Error::Purged);
@@ -390,7 +390,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let bytes = match targets.get(&document) {
-                Some(heads) if has_all(doc, heads) => {
+                Some(heads) if model::has_all(doc, heads) => {
                     let mut then = doc.fork_at(heads)?;
                     if let Document::Page(_) = document {
                         let at = then.get_heads();
@@ -407,10 +407,4 @@ impl<S: Store> Workspace<S> {
         }
         Ok(saved)
     }
-}
-
-pub(crate) fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
-    heads
-        .iter()
-        .all(|hash| doc.get_change_by_hash(hash).is_some())
 }

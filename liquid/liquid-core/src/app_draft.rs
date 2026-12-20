@@ -9,7 +9,6 @@ use crate::app::{
     read_files,
 };
 use crate::model;
-use crate::revision_restore::has_all;
 use crate::store::Store;
 use crate::text_diff;
 use crate::workspace::{Workspace, Written};
@@ -540,7 +539,7 @@ impl<S: Store> Workspace<S> {
             .map(|(_, heads)| heads)
             .ok_or(Error::NotFound)?;
         let doc = self.doc(&shown)?;
-        if !has_all(doc, &target) {
+        if !crate::model::has_all(doc, &target) {
             return Err(Error::Purged);
         }
         let then = doc.fork_at(&target)?;
