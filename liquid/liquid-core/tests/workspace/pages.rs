@@ -267,8 +267,43 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
         &mut workspace,
         automation("Summary", Trigger::RowAdded(months), summary),
     );
+    apply(&mut workspace, Mutation::CreateCapabilities { id: None }).unwrap();
+    let Created::Page(instruction) = created(&mut workspace, Mutation::NewInstruction { id: None })
+    else {
+        panic!("a Page")
+    };
+    let (chart, chart_view) = block(
+        &mut workspace,
+        Mutation::AddChartBlock {
+            id: None,
+            page: instruction.clone(),
+            after: None,
+        },
+    );
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: instruction.clone(),
+            view: chart_view,
+            title: "Spending".into(),
+        },
+    )
+    .unwrap();
+    let setup = ChartSetup {
+        kind: ChartKind::Bar,
+        source: Some(ChartSource::Table(expenses.clone())),
+        group: None,
+        value: ChartValue::Count,
+    };
+    let set_chart = Mutation::SetChart {
+        page: instruction,
+        block: chart,
+        setup,
+    };
+    apply(&mut workspace, set_chart).unwrap();
     let dependents = vec![
         Dependent::Calculation(String::new()),
+        Dependent::Chart("Spending".into()),
         Dependent::OwnAutomation("Flag".into()),
         Dependent::WorkspaceAutomation("Summary".into()),
     ];

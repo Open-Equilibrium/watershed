@@ -206,22 +206,40 @@ fn a_long_section_edit_shows_as_a_change_and_a_refused_revert_names_the_later_ch
     assert_eq!((changes.len(), changes[0].kind.as_str()), (1, "Text"));
     let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
     assert_eq!(marks.changing, [budget.text.clone()]);
-    let rename = |page: &PageId, title: &str| Mutation::RenamePage {
-        page: page.clone(),
-        title: title.into(),
+    let views = budget.workspace.views(&budget.page, 0, 2).unwrap();
+    let mut rename = |at: usize, title: &str| {
+        let rename = Mutation::RenameView {
+            page: budget.page.clone(),
+            view: views[at].id.clone(),
+            title: title.into(),
+        };
+        apply(&mut budget.workspace, rename).unwrap().action
     };
-    let first = apply(&mut budget.workspace, rename(&budget.page, "Costs"))
-        .unwrap()
-        .action;
-    let later = apply(&mut budget.workspace, rename(&budget.page, "Bills"))
-        .unwrap()
-        .action;
+    let first = rename(0, "Notes");
+    let second = rename(1, "Costs");
+    let later = rename(0, "Plan");
     let (id, _) = budget
         .workspace
-        .later_change(from_ref(&first))
+        .later_change(&[first, second])
         .unwrap()
         .expect("the later change");
     assert_eq!(id, later);
+}
+
+#[test]
+fn undo_takes_back_only_the_newest_pause_after_an_automation_edit_between() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    let automated = Request {
+        actor: owner(),
+        origin: Origin::Automation,
+        mutation: splice(&budget.page, &budget.text, 1, 0, "!"),
+    };
+    budget.workspace.apply(automated).unwrap();
+    budget.typed(5, "s");
+    assert_eq!(budget.text(), "!Rents");
+    budget.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(budget.text(), "!Rent");
 }
 
 #[test]
@@ -335,6 +353,21 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
     )
     .unwrap();
 
+    let area = budget.workspace.areas().unwrap()[0].id.clone();
+    let child = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(page.clone()),
+        title: "Packing list".into(),
+    };
+    let child = apply(&mut budget.workspace, child).unwrap().action;
+    let source = Mutation::AddSource {
+        area,
+        parent: Some(page.clone()),
+        name: "list.txt".into(),
+        kind: liquid_core::SourceKind::File,
+    };
+    let source = apply(&mut budget.workspace, source).unwrap().action;
     let stranger = Actor::Person(PersonId::new("someone"));
     assert_eq!(
         budget
@@ -367,6 +400,9 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
             .iter()
             .any(|entry| entry.actions.contains(&secret) && entry.purged)
     );
+    for kept in [&child, &source] {
+        assert!(listed.iter().any(|e| e.actions.contains(kept) && !e.purged));
+    }
     assert_eq!(budget.workspace.attachment_size(&gone).unwrap(), None);
     assert!(budget.workspace.attachment_size(&kept).unwrap().is_some());
 

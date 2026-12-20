@@ -1,5 +1,5 @@
 use liquid_core::{
-    AreaId, BlockKind, Created, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
+    AreaId, BlockKind, Created, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
     PageId, SectionEdit, TextMark, TextStyle,
 };
 
@@ -49,6 +49,10 @@ fn an_exported_page_imports_again_as_the_same_page() {
         let export = workspace.export_markdown(&page, false).unwrap();
         assert_eq!(export.files[0].text, text);
         assert!(export.left_out.is_empty());
+        if text.contains("Lisbon") {
+            let found = workspace.search("lisbon", Found::Row, 10).unwrap();
+            assert_eq!(found.len(), 1);
+        }
         let again = import(&mut workspace, &home, &[("Again.md", text)]);
         assert_eq!(kinds(&mut workspace, &again), kinds(&mut workspace, &page));
     }
