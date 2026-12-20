@@ -262,8 +262,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   void _showFound(RepositoryRow row) {
-    _focus(row.key);
-    _open(row);
+    setState(() => _focusKey = row.key);
+    _setPeek(row);
   }
 
   Future<void> _followRename() async {
