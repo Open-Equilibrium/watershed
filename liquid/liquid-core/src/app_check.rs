@@ -56,46 +56,26 @@ impl AppCheck {
             actions: 0,
             errors: Vec::new(),
         };
-        check.start();
+        if let Err(message) = check.start() {
+            check.errors.push(message);
+        }
         Ok(check)
     }
 
-    fn start(&mut self) {
-        let outcome = self
-            .fork
-            .app_runtime()
-            .and_then(|runtime| {
-                let app = self.fork.app(&self.page, &self.block)?;
-                Ok((runtime, app))
-            })
-            .map_err(error_text);
-        let (runtime, app) = match outcome {
-            Ok(found) => found,
-            Err(message) => return self.errors.push(message),
-        };
-        let mut worker = match AppWorker::spawn(&runtime.program, runtime.confinement) {
-            Ok(worker) => worker,
-            Err(error) => return self.errors.push(error.message().to_owned()),
-        };
-        match worker.load(&app.entry, app.files) {
-            Ok(report) => {
-                self.built = true;
-                self.declaration = report.declaration;
-            }
-            Err(error) => return self.errors.push(error.message().to_owned()),
-        }
-        if let Err(error) = self.reconcile() {
-            return self.errors.push(error_text(error));
-        }
-        let opened = {
-            let mut host = Check::new(self);
-            worker.open_view(VIEW, &mut host)
-        };
-        match opened {
-            Ok(tree) => self.tree = tree,
-            Err(error) => self.errors.push(error.message().to_owned()),
-        }
+    fn start(&mut self) -> Result<(), String> {
+        let runtime = self.fork.app_runtime().map_err(error_text)?;
+        let app = self.fork.app(&self.page, &self.block).map_err(error_text)?;
+        let message = |error: AppError| error.message().to_owned();
+        let mut worker =
+            AppWorker::spawn(&runtime.program, runtime.confinement).map_err(message)?;
+        let report = worker.load(&app.entry, app.files).map_err(message)?;
+        self.built = true;
+        self.declaration = report.declaration;
+        self.reconcile().map_err(error_text)?;
+        let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
+        self.tree = tree.map_err(message)?;
+        Ok(())
     }
 
     fn reconcile(&mut self) -> Result<(), Error> {
@@ -111,27 +91,17 @@ impl AppCheck {
     }
 
     pub(crate) fn press(&mut self, handler: u64, value: Option<String>) -> Result<(), Error> {
-        let value = typed(element_kind(&self.tree, handler).as_deref(), value)?;
+        let value = typed(element_kind(&self.tree, handler), value)?;
         let mut worker = self
             .worker
             .take()
             .ok_or_else(|| Error::App("the check shows no UI to press".into()))?;
         self.presses += 1;
-        let mut host = Check::new(self);
-        let latest = match worker.view_event(VIEW, handler, value, &mut host) {
-            Ok(tree) => Some(tree),
-            Err(error) => {
-                host.errors.push(error.message().to_owned());
-                None
-            }
-        };
-        let refreshed = if host.changed {
-            host.refresh(&mut worker)
-        } else {
-            None
-        };
-        if let Some(tree) = refreshed.or(latest) {
-            self.tree = tree;
+        let actions = self.actions;
+        let result = worker.view_event(VIEW, handler, value, self);
+        self.render(result);
+        if self.actions != actions {
+            self.refresh(&mut worker);
         }
         self.worker = Some(worker);
         Ok(())
@@ -165,45 +135,22 @@ fn refusal(error: Error) -> AppError {
     AppError::new(AppErrorKind::Run, error_text(error))
 }
 
-struct Check<'a> {
-    fork: &'a mut Workspace<MemoryStore>,
-    page: &'a PageId,
-    block: &'a BlockId,
-    call: &'a AppCall,
-    watched: &'a mut BTreeMap<u64, (String, Value)>,
-    actions: &'a mut usize,
-    errors: &'a mut Vec<String>,
-    changed: bool,
-}
-
-impl<'a> Check<'a> {
-    fn new(session: &'a mut AppCheck) -> Self {
-        Self {
-            fork: &mut session.fork,
-            page: &session.page,
-            block: &session.block,
-            call: &session.call,
-            watched: &mut session.watched,
-            actions: &mut session.actions,
-            errors: &mut session.errors,
-            changed: false,
+impl AppCheck {
+    fn render(&mut self, result: Result<Value, AppError>) {
+        match result {
+            Ok(tree) => self.tree = tree,
+            Err(error) => self.errors.push(error.message().to_owned()),
         }
     }
 
     fn query(&mut self, name: &str, args: Value) -> Result<Value, Error> {
         self.fork
-            .run_query_with(self.page, self.block, self.call, name, args)
+            .run_query_with(&self.page, &self.block, &self.call, name, args)
             .map(|run| run.value)
     }
 
-    fn refresh(&mut self, worker: &mut AppWorker) -> Option<Value> {
-        let watched: Vec<(u64, (String, Value))> = self
-            .watched
-            .iter()
-            .map(|(slot, watch)| (*slot, watch.clone()))
-            .collect();
-        let mut latest = None;
-        for (slot, (name, args)) in watched {
+    fn refresh(&mut self, worker: &mut AppWorker) {
+        for (slot, (name, args)) in self.watched.clone() {
             let pushed = match self.query(&name, args) {
                 Ok(value) => worker.view_push(VIEW, slot, value, self),
                 Err(error) => {
@@ -212,16 +159,12 @@ impl<'a> Check<'a> {
                     worker.view_fail(VIEW, slot, &message, self)
                 }
             };
-            match pushed {
-                Ok(tree) => latest = Some(tree),
-                Err(error) => self.errors.push(error.message().to_owned()),
-            }
+            self.render(pushed);
         }
-        latest
     }
 }
 
-impl Host for Check<'_> {
+impl Host for AppCheck {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
         let outcome = match ViewRequest::parse(request) {
             Ok(ViewRequest::Watch { slot, name, args }) => self.watch(slot, name, args),
@@ -235,7 +178,7 @@ impl Host for Check<'_> {
     }
 }
 
-impl Check<'_> {
+impl AppCheck {
     fn watch(&mut self, slot: u64, name: String, args: Value) -> Result<Value, AppError> {
         self.watched.insert(slot, (name.clone(), args.clone()));
         let value = self.query(&name, args).map_err(refusal)?;
@@ -245,10 +188,9 @@ impl Check<'_> {
     fn action(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
         let run = self
             .fork
-            .run_action(self.page, self.block, self.call, name, args)
+            .run_action(&self.page, &self.block, &self.call, name, args)
             .map_err(refusal)?;
-        *self.actions += 1;
-        self.changed = true;
+        self.actions += 1;
         Ok(run.value)
     }
 }
@@ -277,10 +219,10 @@ fn handler_of(props: &Value) -> Option<u64> {
         .find_map(|prop| prop.get("handler")?.as_u64())
 }
 
-fn element_kind(tree: &Value, handler: u64) -> Option<String> {
+fn element_kind(tree: &Value, handler: u64) -> Option<&str> {
     let kind = tree["type"].as_str();
     if kind.is_some() && handler_of(&tree["props"]) == Some(handler) {
-        return kind.map(str::to_owned);
+        return kind;
     }
     tree["children"]
         .as_array()?

@@ -13,7 +13,7 @@ use crate::revision_restore::has_all;
 use crate::store::Store;
 use crate::text_diff;
 use crate::workspace::{Workspace, Written};
-use crate::{Action, ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
+use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
 
 pub use liquid_channel::MAX_SUMMARY_BYTES;
 
@@ -74,13 +74,6 @@ pub struct AppVersion {
     pub author: Option<Actor>,
     pub summary: String,
     pub in_use: bool,
-}
-
-struct Numbered {
-    number: u32,
-    action: ActionId,
-    summary: String,
-    made: Option<Action>,
 }
 
 pub fn actor_label(actor: &Actor) -> String {
@@ -226,22 +219,32 @@ fn draft_of(doc: &mut AutoCommit, app: &ObjId) -> Result<ObjId, Error> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn numbered(&mut self, stored: Vec<(ActionId, String)>) -> Result<Vec<Numbered>, Error> {
-        let ids: Vec<ActionId> = stored.iter().map(|(action, _)| action.clone()).collect();
-        let mut known: HashMap<ActionId, Action> = self
+    pub(crate) fn app_versions(&mut self, block: &BlockId) -> Result<Vec<AppVersion>, Error> {
+        let doc = self.app_doc(block)?;
+        let in_use = model::string(doc, &ROOT, IN_USE);
+        let mut stored = stored_versions(doc, &ROOT);
+        let ids: Vec<_> = stored.iter().map(|(id, _)| id.clone()).collect();
+        let mut known: HashMap<_, _> = self
             .reaching(&ids)?
             .into_iter()
-            .map(|action| (action.id.clone(), action))
+            .map(|action| (action.id, (action.at, action.actor)))
             .collect();
-        let mut stored = stored;
-        stored.sort_by_key(|(action, _)| known.get(action).map(|made| (made.at, made.id.clone())));
+        stored.sort_by(|(a, _), (b, _)| {
+            known
+                .get(a)
+                .map(|(at, _)| (at, a))
+                .cmp(&known.get(b).map(|(at, _)| (at, b)))
+        });
         stored
             .into_iter()
             .enumerate()
             .map(|(index, (action, summary))| {
-                Ok(Numbered {
+                let made = known.remove(&action);
+                Ok(AppVersion {
                     number: u32::try_from(index + 1).map_err(|_| Error::TooMany)?,
-                    made: known.remove(&action),
+                    at: made.as_ref().map_or(0, |(at, _)| *at),
+                    author: made.map(|(_, actor)| actor),
+                    in_use: in_use.as_deref() == Some(action.as_str()),
                     action,
                     summary,
                 })
@@ -249,70 +252,38 @@ impl<S: Store> Workspace<S> {
             .collect()
     }
 
-    pub(crate) fn app_state(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-    ) -> Result<(Option<AppDraft>, Vec<AppVersion>), Error> {
-        self.app_on(page, block)?;
+    pub(crate) fn app_draft(&mut self, block: &BlockId) -> Result<Option<AppDraft>, Error> {
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let in_use = model::string(doc, &app, IN_USE);
-        let draft = match model::child(doc, &app, DRAFT) {
-            Some(draft) => {
-                let files = read_files(doc, &draft)?;
-                let current = read_files(doc, &app)?;
-                let bindings = draft_bindings(doc, &draft);
-                let connections = connection_changes(&read_connections(doc, &app), &bindings);
-                Some((
-                    AppDraft {
-                        changes: changes(&current, &files),
-                        files,
-                        summary: model::string(doc, &draft, SUMMARY),
-                        check: model::string(doc, &draft, CHECK),
-                        author: model::string(doc, &draft, AUTHOR)
-                            .and_then(|text| serde_json::from_str(&text).ok()),
-                        thread: model::string(doc, &draft, THREAD)
-                            .filter(|thread| !thread.is_empty()),
-                        connections: Vec::new(),
-                        bindings,
-                    },
-                    connections,
-                ))
-            }
-            None => None,
+        let Some(draft) = model::child(doc, &ROOT, DRAFT) else {
+            return Ok(None);
         };
-        let stored = stored_versions(doc, &app);
-        let draft = match draft {
-            Some((mut draft, connections)) => {
-                for (alias, table) in connections {
-                    let table_name = match &table {
-                        Some(table) => self.table_name(table)?,
-                        None => None,
-                    };
-                    draft.connections.push(DraftConnection {
-                        alias,
-                        table,
-                        table_name,
-                    });
-                }
-                Some(draft)
-            }
-            None => None,
+        let files = read_files(doc, &draft)?;
+        let current = read_files(doc, &ROOT)?;
+        let bindings = draft_bindings(doc, &draft);
+        let connections = connection_changes(&read_connections(doc, &ROOT), &bindings);
+        let mut draft = AppDraft {
+            changes: changes(&current, &files),
+            files,
+            summary: model::string(doc, &draft, SUMMARY),
+            check: model::string(doc, &draft, CHECK),
+            author: model::string(doc, &draft, AUTHOR)
+                .and_then(|text| serde_json::from_str(&text).ok()),
+            thread: model::string(doc, &draft, THREAD).filter(|thread| !thread.is_empty()),
+            connections: Vec::new(),
+            bindings,
         };
-        let versions = self
-            .numbered(stored)?
-            .into_iter()
-            .map(|version| AppVersion {
-                number: version.number,
-                at: version.made.as_ref().map_or(0, |made| made.at),
-                author: version.made.as_ref().map(|made| made.actor.clone()),
-                summary: version.summary,
-                in_use: in_use.as_deref() == Some(version.action.to_string().as_str()),
-                action: version.action,
-            })
-            .collect();
-        Ok((draft, versions))
+        for (alias, table) in connections {
+            let table_name = match &table {
+                Some(table) => self.table_name(table)?,
+                None => None,
+            };
+            draft.connections.push(DraftConnection {
+                alias,
+                table,
+                table_name,
+            });
+        }
+        Ok(Some(draft))
     }
 
     pub(crate) fn write_set_app_draft_file(
@@ -328,8 +299,7 @@ impl<S: Store> Workspace<S> {
         }
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let draft = draft_of(doc, &app)?;
+        let draft = draft_of(doc, &ROOT)?;
         let mut files = read_files(doc, &draft)?;
         files.insert(path.to_owned(), text.to_owned());
         check_size(&files)?;
@@ -347,8 +317,7 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let draft = model::child(doc, &app, DRAFT).ok_or(Error::NoChange)?;
+        let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NoChange)?;
         let mut files = read_files(doc, &draft)?;
         if files.remove(path).is_none() {
             return Err(Error::NoChange);
@@ -377,11 +346,7 @@ impl<S: Store> Workspace<S> {
             )
         };
         let (_, declaration) = self.open_app(&entry, files)?;
-        if !declaration.connections.iter().any(|known| known == alias) {
-            return Err(Error::App(format!(
-                "the App declares no connection named {alias}"
-            )));
-        }
+        declaration.require_connection(alias)?;
         let doc = self.app_doc(block)?;
         let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
         let map = draft_connections(doc, &draft)?;
@@ -422,8 +387,7 @@ impl<S: Store> Workspace<S> {
         let summary = one_line(summary)?;
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let draft = model::child(doc, &app, DRAFT)
+        let draft = model::child(doc, &ROOT, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to check".into()))?;
         doc.put(&draft, CHECK, summary)?;
         Ok(Written::app(block))
@@ -437,11 +401,10 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        if model::child(doc, &app, DRAFT).is_none() {
+        if model::child(doc, &ROOT, DRAFT).is_none() {
             return Err(Error::NoChange);
         }
-        doc.delete(&app, DRAFT)?;
+        doc.delete(ROOT, DRAFT)?;
         Ok(Written::app(block))
     }
 
@@ -454,8 +417,7 @@ impl<S: Store> Workspace<S> {
         let summary = one_line(summary)?;
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let draft = model::child(doc, &app, DRAFT)
+        let draft = model::child(doc, &ROOT, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to summarize".into()))?;
         doc.put(&draft, SUMMARY, summary)?;
         Ok(Written::app(block))
@@ -496,23 +458,17 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.end_checks(block);
         let area = self.app_area(block)?;
-        let stored = {
-            self.app_on(page, block)?;
-            let doc = self.app_doc(block)?;
-            let app = ROOT;
-            stored_versions(doc, &app)
-        };
-        let next = u32::try_from(self.numbered(stored)?.len() + 1).map_err(|_| Error::TooMany)?;
         self.app_on(page, block)?;
+        let next =
+            u32::try_from(self.app_versions(block)?.len() + 1).map_err(|_| Error::TooMany)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let draft = model::child(doc, &app, DRAFT)
+        let draft = model::child(doc, &ROOT, DRAFT)
             .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
         if model::string(doc, &draft, CHECK).is_none() {
             return Err(Error::NoCheck);
         }
         let files = read_files(doc, &draft)?;
-        let entry = model::string(doc, &app, ENTRY).unwrap_or_default();
+        let entry = model::string(doc, &ROOT, ENTRY).unwrap_or_default();
         check_files(&entry, &files)?;
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
@@ -533,10 +489,8 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         let area = self.app_area(block)?;
         let (action, entry, files, connections) = self.version_files(page, block, number)?;
-        self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        if model::string(doc, &app, IN_USE).as_deref() == Some(action.to_string().as_str()) {
+        if model::string(doc, &ROOT, IN_USE).as_deref() == Some(action.as_str()) {
             return Err(Error::NoChange);
         }
         for (alias, table) in &connections {
@@ -548,11 +502,10 @@ impl<S: Store> Workspace<S> {
         }
         let (_, declaration) = self.open_app(&entry, files.clone())?;
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        doc.put(&app, ENTRY, entry.as_str())?;
-        put_files(doc, &app, &files)?;
-        put_connections(doc, &app, &connections)?;
-        doc.put(&app, IN_USE, action.to_string())?;
+        doc.put(ROOT, ENTRY, entry.as_str())?;
+        put_files(doc, &ROOT, &files)?;
+        put_connections(doc, &ROOT, &connections)?;
+        doc.put(ROOT, IN_USE, action.to_string())?;
         let mut written = Written::app(block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
@@ -564,14 +517,9 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         number: u32,
     ) -> Result<VersionFiles, Error> {
-        let stored = {
-            self.app_on(page, block)?;
-            let doc = self.app_doc(block)?;
-            let app = ROOT;
-            stored_versions(doc, &app)
-        };
+        self.app_on(page, block)?;
         let action = self
-            .numbered(stored)?
+            .app_versions(block)?
             .into_iter()
             .find(|version| version.number == number)
             .map(|version| version.action)
@@ -621,17 +569,16 @@ impl<S: Store> Workspace<S> {
             Mutation::ApplyAppDraft { page, block, .. } => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;
-                let app = ROOT;
-                let draft = model::child(doc, &app, DRAFT).ok_or(Error::NotFound)?;
+                let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
                 let files = read_files(doc, &draft)?;
                 let summary = match model::string(doc, &draft, SUMMARY) {
                     Some(summary) => summary,
-                    None => derived_summary(&changes(&read_files(doc, &app)?, &files)),
+                    None => derived_summary(&changes(&read_files(doc, &ROOT)?, &files)),
                 };
                 let bindings = draft_bindings(doc, &draft);
-                put_files(doc, &app, &files)?;
-                put_connections(doc, &app, &bindings)?;
-                doc.delete(&app, DRAFT)?;
+                put_files(doc, &ROOT, &files)?;
+                put_connections(doc, &ROOT, &bindings)?;
+                doc.delete(ROOT, DRAFT)?;
                 self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
@@ -642,8 +589,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetAppDraftSummary { page, block, .. } => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;
-                let app = ROOT;
-                if let Some(draft) = model::child(doc, &app, DRAFT) {
+                if let Some(draft) = model::child(doc, &ROOT, DRAFT) {
                     doc.put(
                         &draft,
                         AUTHOR,
@@ -668,14 +614,13 @@ impl<S: Store> Workspace<S> {
         summary: &str,
     ) -> Result<(), Error> {
         let doc = self.app_doc(block)?;
-        let app = ROOT;
-        let versions = match model::child(doc, &app, VERSIONS) {
+        let versions = match model::child(doc, &ROOT, VERSIONS) {
             Some(versions) => versions,
-            None => doc.put_object(&app, VERSIONS, ObjType::Map)?,
+            None => doc.put_object(ROOT, VERSIONS, ObjType::Map)?,
         };
         let version = doc.put_object(&versions, action.to_string(), ObjType::Map)?;
         doc.put(&version, SUMMARY, summary)?;
-        doc.put(&app, IN_USE, action.to_string())?;
+        doc.put(ROOT, IN_USE, action.to_string())?;
         Ok(())
     }
 }

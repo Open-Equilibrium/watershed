@@ -129,6 +129,16 @@ impl Declaration {
         Ok(declaration)
     }
 
+    pub(crate) fn require_connection(&self, alias: &str) -> Result<(), Error> {
+        if self.connections.iter().any(|known| known == alias) {
+            Ok(())
+        } else {
+            Err(Error::App(format!(
+                "the App declares no connection named {alias}"
+            )))
+        }
+    }
+
     fn check(&self) -> Result<(), Error> {
         let mut tables = HashSet::new();
         for table in &self.tables {
@@ -187,18 +197,8 @@ impl Declaration {
 }
 
 pub(crate) fn kind_of(name: &str) -> Result<FieldKind, Error> {
-    Ok(match name {
-        "text" => FieldKind::Text,
-        "number" => FieldKind::Number,
-        "select" => FieldKind::Select,
-        "date" => FieldKind::Date,
-        "checkbox" => FieldKind::Checkbox,
-        "file" => FieldKind::File,
-        "formula" => FieldKind::Formula,
-        "button" => FieldKind::Button,
-        "link" => FieldKind::Link,
-        other => return Err(Error::App(format!("no field kind named {other}"))),
-    })
+    crate::database::kind(Some(name))
+        .ok_or_else(|| Error::App(format!("no field kind named {name}")))
 }
 
 pub(crate) fn app_error(error: AppError) -> Error {
@@ -266,12 +266,11 @@ pub(crate) fn put_files(
     };
     let stored: Vec<String> = doc
         .map_range(&map, ..)
+        .filter(|item| !files.contains_key::<str>(item.key.as_ref()))
         .map(|item| item.key.to_string())
         .collect();
     for path in stored {
-        if !files.contains_key(&path) {
-            doc.delete(&map, path.as_str())?;
-        }
+        doc.delete(&map, path.as_str())?;
     }
     for (path, text) in files {
         match model::child(doc, &map, path) {
@@ -338,8 +337,17 @@ impl<S: Store> Workspace<S> {
 
     pub fn app_summary(&mut self, page: &PageId, block: &BlockId) -> Result<AppSummary, Error> {
         let app = self.app(page, block)?;
-        let (draft, versions) = self.app_state(page, block)?;
-        self.hosting(block, &app, |_, hosted| {
+        self.summarize_app(block, &app)
+    }
+
+    pub(crate) fn summarize_app(
+        &mut self,
+        block: &BlockId,
+        app: &AppBlock,
+    ) -> Result<AppSummary, Error> {
+        let draft = self.app_draft(block)?;
+        let versions = self.app_versions(block)?;
+        self.hosting(block, app, |_, hosted| {
             Ok(AppSummary {
                 declaration: serde_json::to_value(&hosted.declaration).unwrap_or(Value::Null),
                 draft,
@@ -411,10 +419,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn app_views(&mut self, app: &BlockId) -> Result<Vec<(ViewId, PageId)>, Error> {
         let doc = self.app_doc(app)?;
-        let Some(views) = model::child(doc, &ROOT, VIEWS) else {
-            return Ok(Vec::new());
-        };
-        Ok(model::sorted_in(doc, &views)
+        Ok(model::sorted(doc, VIEWS)
             .into_iter()
             .map(|entry| {
                 (
@@ -464,10 +469,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rename_app(&mut self, app: &BlockId, name: &str) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         if model::string(doc, &entry, NAME).as_deref() == Some(name) {
@@ -484,10 +486,7 @@ impl<S: Store> Workspace<S> {
         to: &PageId,
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         if model::string(doc, &entry, PAGE).as_deref() != Some(from.as_str()) {
@@ -499,10 +498,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn unregister_app(&mut self, app: &BlockId) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         model::mark_deleted(doc, &entry)?;
@@ -641,18 +637,7 @@ impl<S: Store> Workspace<S> {
         self.table_doc(table)?;
         let app = self.app(page, block)?;
         self.hosting(block, &app, |_, hosted| {
-            if hosted
-                .declaration
-                .connections
-                .iter()
-                .any(|known| known == alias)
-            {
-                Ok(())
-            } else {
-                Err(Error::App(format!(
-                    "the App declares no connection named {alias}"
-                )))
-            }
+            hosted.declaration.require_connection(alias)
         })?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
@@ -720,8 +705,5 @@ impl<S: Store> Workspace<S> {
 
 pub(crate) fn app_live(docs: &HashMap<Document, Loaded>, block: &BlockId) -> bool {
     docs.get(&Document::App(block.clone()))
-        .is_some_and(|loaded| {
-            model::child(&loaded.doc, &ROOT, VIEWS)
-                .is_some_and(|views| !model::sorted_in(&loaded.doc, &views).is_empty())
-        })
+        .is_some_and(|loaded| !model::sorted(&loaded.doc, VIEWS).is_empty())
 }
