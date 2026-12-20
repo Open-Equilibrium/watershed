@@ -108,6 +108,34 @@ void main() {
     ]);
   });
 
+  testWidgets('Change repository… looks the repository up through the '
+      'Source’s Read through host', (tester) async {
+    host.lookups.clear();
+    final build = FakeAgentHost()
+      ..environment = 'env-build'
+      ..hostName = 'Build box'
+      ..lookups['studio-north/brand'] = const BridgeGitHubRepositoryLookup(
+        repository: _brand,
+      );
+    await session.addHost('ws://build.local:3774', build);
+    fake.readThroughs[_source.id] = 'env-build';
+    await mount(tester, (context) async {
+      await changeRepositoryOf(
+        context,
+        sessions: session,
+        workspace: workspace,
+        open: _open,
+      );
+    });
+    await tester.enterText(find.byType(TextField), 'studio-north/brand');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change repository'));
+    await tester.pumpAndSettle();
+
+    expect(fake.repositoryChanges, hasLength(1));
+  });
+
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
       'only the link and drops the Source’s cached rows', (tester) async {
     (workspace.sources(_area) as ValueNotifier<List<BridgeSource>>).value = [

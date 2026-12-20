@@ -95,4 +95,32 @@ void main() {
     expect(open?.peek?.key, isNotNull);
     expect(open?.peek?.title, 'Rate limit headers');
   });
+
+  testWidgets('the search reads each repository Source through its Read '
+      'through host', (tester) async {
+    fake.readThroughs[_sourceId] = 'env-build';
+    workspace.open.value = await workspace.start(show: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: CommandCenter(
+            state: workspace,
+            reads: reads,
+            onClose: () {},
+            onNewPage: () {},
+            onSettings: () {},
+            onAutomations: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '#218');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(reads.checkedAt, isNotEmpty);
+    expect(reads.checkedAt.toSet(), {'env-build'});
+  });
 }

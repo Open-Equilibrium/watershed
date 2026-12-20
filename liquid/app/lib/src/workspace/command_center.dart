@@ -197,7 +197,12 @@ class _CommandCenterState extends State<CommandCenter> {
     final sources = [
       for (final area in _state.areas.value)
         for (final source in await _state.workspace.sources(area: area.id))
-          (area.id, source),
+          if (source.repository != null)
+            (
+              area.id,
+              source,
+              await _state.workspace.readThrough(sourceId: source.id),
+            ),
     ];
     final List<RepositoryFind> found;
     try {

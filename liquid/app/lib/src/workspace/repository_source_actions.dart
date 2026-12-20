@@ -15,10 +15,15 @@ Future<void> changeRepositoryOf(
   required WorkspaceState workspace,
   required OpenPage open,
 }) async {
+  final readThrough = await workspace.workspace.readThrough(
+    sourceId: open.source!,
+  );
+  if (!context.mounted) return;
   final model = RepositoryAddModel(
     sessions: sessions,
     workspace: workspace,
     area: open.area,
+    readThrough: readThrough,
   );
   unawaited(model.load());
   final repository = await showDialog<BridgeSourceRepository>(

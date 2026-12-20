@@ -94,12 +94,14 @@ class RepositoryAddModel extends ChangeNotifier {
     required this.workspace,
     required this.area,
     this.checkGitHub = false,
+    this.readThrough,
   });
 
   final SessionState sessions;
   final WorkspaceState workspace;
   final String area;
   final bool checkGitHub;
+  final String? readThrough;
 
   List<RepositoryHost> hosts = const [];
   bool loaded = false;
@@ -381,6 +383,9 @@ class RepositoryAddModel extends ChangeNotifier {
   }
 
   String? _initialHost() {
+    if (hosts.any((host) => host.environment == readThrough)) {
+      return readThrough;
+    }
     final active = sessions.environmentOf(sessions.viewAddress);
     bool checkout(String? environment) =>
         hosts.any((host) => host.environment == environment && host.checkout);

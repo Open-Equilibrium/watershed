@@ -21,13 +21,13 @@ int? _numberOf(RepositoryRow row) => switch (row) {
 
 Future<List<RepositoryFind>> findRepositoryRows({
   required RepositoryReads reads,
-  required Iterable<(String, BridgeSource)> sources,
+  required Iterable<(String, BridgeSource, String?)> sources,
   required String text,
 }) async {
   final typed = text.trim();
   final number = int.tryParse(_numbered.firstMatch(typed)?.group(1) ?? '');
   final found = <RepositoryFind>[];
-  for (final (area, source) in sources) {
+  for (final (area, source, readThrough) in sources) {
     final repository = source.repository;
     if (repository == null) continue;
     for (final list in const [
@@ -38,7 +38,7 @@ Future<List<RepositoryFind>> findRepositoryRows({
         ..bind(
           reads: reads,
           repository: repository,
-          environment: reads.threadsEnvironment,
+          environment: readThrough ?? reads.threadsEnvironment,
           onNotFound: () {},
         );
       try {
