@@ -15,7 +15,6 @@ typedef RepositoryColumn = ({
   String id,
   String label,
   double width,
-  bool shown,
   bool sortable,
 });
 
@@ -23,11 +22,10 @@ RepositoryColumn _column(
   String id,
   String label,
   double width, {
-  bool hidden = false,
   bool sortable = false,
-}) => (id: id, label: label, width: width, shown: !hidden, sortable: sortable);
+}) => (id: id, label: label, width: width, sortable: sortable);
 
-/// The columns T3 Code lists per tab; the hidden ones open from Columns.
+/// The columns T3 Code lists per tab; a View tab hides some of them.
 List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   BridgeSourceList.pullRequests => [
     _column('title', 'Title', 0, sortable: true),
@@ -37,9 +35,9 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('checks', 'Checks', 120),
     _column('updated', 'Updated', 96),
     _column('thread', 'Thread', 160),
-    _column('branch', 'Branch', 160, hidden: true),
-    _column('labels', 'Labels', 160, hidden: true),
-    _column('created', 'Created', 96, hidden: true),
+    _column('branch', 'Branch', 160),
+    _column('labels', 'Labels', 160),
+    _column('created', 'Created', 96),
   ],
   BridgeSourceList.issues => [
     _column('title', 'Title', 0, sortable: true),
@@ -50,8 +48,8 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('comments', 'Comments', 80),
     _column('updated', 'Updated', 96),
     _column('threads', 'Threads', 160),
-    _column('created', 'Created', 96, hidden: true),
-    _column('closed', 'Closed', 96, hidden: true),
+    _column('created', 'Created', 96),
+    _column('closed', 'Closed', 96),
   ],
   BridgeSourceList.branches => [
     _column('title', 'Branch', 0, sortable: true),
@@ -170,7 +168,11 @@ Widget repositoryCell(
     (IssueRow issue, 'updated') => text(_age(issue.summary.updated, now)),
     (IssueRow issue, 'created') => text(_age(issue.summary.created, now)),
     (IssueRow issue, 'closed') => text(_age(issue.summary.closed, now)),
-    (IssueRow(), 'threads') => text('—', TextStyle(color: faint)),
+    (IssueRow issue, 'threads') => text(
+      issue.threads.isEmpty
+          ? '—'
+          : issue.threads.map((thread) => thread.title).join(', '),
+    ),
     (RemoteBranchRow branch, 'checks') => _checks(
       ws,
       branch.branch.pullRequest?.checksState,
@@ -221,3 +223,56 @@ String _age(String? iso, DateTime now) {
   if (at == null) return '—';
   return formatAgo(at.millisecondsSinceEpoch, now);
 }
+
+String spokenAgo(DateTime at, DateTime now) {
+  final ago = now.difference(at);
+  return switch (ago) {
+    < const Duration(minutes: 1) => 'just now',
+    < const Duration(hours: 1) => '${plural(ago.inMinutes, 'minute')} ago',
+    < const Duration(days: 1) => '${plural(ago.inHours, 'hour')} ago',
+    _ => '${plural(ago.inDays, 'day')} ago',
+  };
+}
+
+String? _spokenUpdate(String? iso, DateTime now) {
+  final at = iso == null ? null : DateTime.tryParse(iso);
+  return at == null ? null : 'updated ${spokenAgo(at, now)}';
+}
+
+String spokenRow(RepositoryRow row, DateTime now) => switch (row) {
+  PullRequestRow(:final summary) => [
+    'Pull request ${summary.number}',
+    summary.title,
+    summary.draft ? 'draft' : summary.state,
+    if (summary.reviewRequested == true)
+      'review requested from you'
+    else
+      ?switch (summary.reviewDecision) {
+        'approved' => 'approved',
+        'changes-requested' => 'changes requested',
+        'review-required' => 'review required',
+        _ => null,
+      },
+    ?switch (summary.checksState) {
+      final state? => 'checks $state',
+      null => null,
+    },
+    ?(summary.author == null ? null : 'by ${summary.author}'),
+    ?_spokenUpdate(summary.updated, now),
+  ].join(', '),
+  IssueRow(:final summary) => [
+    'Issue ${summary.displayKey}',
+    summary.title,
+    summary.state,
+    ?(summary.author == null ? null : 'by ${summary.author}'),
+    ?_spokenUpdate(summary.updated, now),
+  ].join(', '),
+  RemoteBranchRow(:final branch) => [
+    'Branch ${branch.shown}',
+    if (branch.default_) 'default',
+    ?switch (branch.pullRequest) {
+      final pr? => 'pull request ${pr.number}',
+      null => null,
+    },
+  ].join(', '),
+};

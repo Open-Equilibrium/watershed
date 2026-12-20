@@ -204,12 +204,9 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                 key: Key('read through ${candidate.name}'),
                 icon: LucideIcons.laptop,
                 label: candidate.name,
-                detail: _statusOf(candidate),
+                detail: candidate.checkout ? _statusOf(candidate) : _noCheckout,
                 checked: candidate.environment == model.environment,
-                disabledReason: candidate.checkout ? null : _noCheckout,
-                onTap: candidate.checkout
-                    ? () => choose(candidate.environment)
-                    : null,
+                onTap: () => choose(candidate.environment),
               ),
           ],
           child: Row(
@@ -269,13 +266,13 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       if (host.problem case final problem?)
         WarningNotice('Can’t read ${host.name}: $problem', danger: true),
       if (fixes.isNotEmpty)
-        FittedBox(
-          fit: BoxFit.scaleDown,
+        Align(
           alignment: AlignmentDirectional.centerStart,
           child: Segments<RepositoryFix>(
             options: fixes,
             selected: model.fix!,
             onSelect: model.chooseFix,
+            wrap: true,
           ),
         ),
     ];

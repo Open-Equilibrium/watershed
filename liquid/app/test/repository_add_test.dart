@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -223,6 +224,36 @@ void main() {
     expect(kit.fake.readThroughs[added.id], 'env-build');
   });
 
+  testWidgets('the fix segments are wrapped, never scaled down to fit', (
+    tester,
+  ) async {
+    final mac = FakeAgentHost()
+      ..gitProjectList = [acmeGitProject]
+      ..githubStatusValue = const BridgeGitHubStatus(
+        state: BridgeGitHubState.signedOut,
+        login: null,
+      );
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await addHost(
+      session,
+      FakeAgentHost()..gitProjectList = [siteProject],
+      environment: 'env-build',
+      name: 'Build box',
+    );
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    expect(find.text('Read through Build box'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byType(Segments<RepositoryFix>),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('a repository already in the Workspace is dimmed and cannot be '
       'checked', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
@@ -246,22 +277,48 @@ void main() {
     );
   });
 
-  testWidgets('a host without a checkout is dimmed in Read through and says '
-      'why', (tester) async {
+  testWidgets('a host without a checkout says so in Read through, and Clone '
+      'there clones the repository into that host', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    final build = FakeAgentHost()
+      ..gitProjectList = []
+      ..lookups['studio-north/brand'] = brandLookup;
     final session = SessionState(mac);
     addTearDown(session.dispose);
-    await addHost(
-      session,
-      FakeAgentHost()..gitProjectList = [],
-      environment: 'env-build',
-      name: 'Build box',
-    );
+    await addHost(session, build, environment: 'env-build', name: 'Build box');
     await showShell(tester, session);
     await openDialog(tester);
 
+    await search(tester, 'studio-north/brand');
+    expect(find.textContaining('Not found or no access'), findsOneWidget);
     await tap(tester, find.byKey(const Key('read through')));
-    expect(find.byTooltip(noCheckoutNote), findsOneWidget);
+    expect(find.text(noCheckoutNote), findsOneWidget);
+    await tap(tester, find.byKey(const Key('read through Build box')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await settle(tester);
+
+    expect(find.text('Clone to Build box'), findsOneWidget);
+    await check(tester, 'studio-north/brand');
+    expect(find.text('No folder yet'), findsOneWidget);
+    await tap(tester, find.text('Change…'));
+    await tester.enterText(
+      find.byKey(const Key('clone folder field')),
+      '/Users/akim/Projects',
+    );
+    await settle(tester);
+    await tap(tester, add());
+    await settle(tester);
+
+    expect(
+      build.calls,
+      contains(
+        'clone https://github.com/studio-north/brand '
+        '/Users/akim/Projects/brand',
+      ),
+    );
+    expect(mac.calls.where((call) => call.startsWith('clone')), isEmpty);
+    final added = kit.fake.sourceList[area()]!.single;
+    expect(kit.fake.readThroughs[added.id], 'env-build');
   });
 
   testWidgets('without any repository in the projects, the dialog says so and '

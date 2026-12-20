@@ -238,9 +238,7 @@ class RepositoryAddModel extends ChangeNotifier {
     final next = hosts
         .where((candidate) => candidate.environment == host)
         .firstOrNull;
-    if (next == null || !next.checkout || next.environment == environment) {
-      return;
-    }
+    if (next == null || next.environment == environment) return;
     environment = host;
     _fix = null;
     _search();

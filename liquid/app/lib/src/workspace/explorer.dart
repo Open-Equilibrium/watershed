@@ -495,6 +495,7 @@ class _AreaState extends State<_Area> {
           note: widget.state.repositoryLists.stuck(source.id)
               ? 'Can’t refresh'
               : null,
+          kind: 'GitHub repository',
           onOpen: () => _toggleRepository(source.id),
           onToggle: () => _toggleRepository(source.id),
         ),

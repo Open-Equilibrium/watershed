@@ -111,13 +111,25 @@ fn defaults(list: SourceList) -> Vec<(&'static str, SourceTabSetup)> {
     }
 }
 
+fn hidden_by_default(list: SourceList) -> &'static [&'static str] {
+    match list {
+        SourceList::PullRequests => &["branch", "labels", "created"],
+        SourceList::Issues => &["created", "closed"],
+        SourceList::Branches => &[],
+    }
+}
+
 pub(crate) fn seed(content: &mut AutoCommit, tabs: &ObjId) -> Result<(), Error> {
     for list in [
         SourceList::PullRequests,
         SourceList::Issues,
         SourceList::Branches,
     ] {
-        for (name, setup) in defaults(list) {
+        for (name, mut setup) in defaults(list) {
+            setup.hidden = hidden_by_default(list)
+                .iter()
+                .map(|&column| column.into())
+                .collect();
             let placed = of_list(model::sorted_in(content, tabs), list);
             let last = placed.last().map(|entry| entry.id.as_str());
             let sort = model::sort_after(&placed, last)?;

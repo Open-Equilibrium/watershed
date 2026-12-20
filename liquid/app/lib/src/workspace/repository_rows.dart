@@ -11,16 +11,27 @@ import '../session/backend.dart';
 /// Reads a repository's lists through an agent host. Rows come from T3 Code
 /// through Meta-Harness; Liquid never holds a GitHub token.
 abstract interface class RepositoryReads {
-  String hostName(String? address);
+  /// The host whose threads this view shows; a Source without a Read through
+  /// host reads there.
+  String? get threadsEnvironment;
+
+  bool connected(String? environment);
+
+  String hostName(String? environment);
 
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
-    String? address,
+    String? environment,
   );
 
-  Future<BridgeGitHubStatus> githubStatus(String? address);
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  );
 
-  Future<List<BridgeHostThread>> threads(String? address);
+  Future<BridgeGitHubStatus> githubStatus(String? environment);
+
+  Future<List<BridgeHostThread>> threads(String? environment);
 }
 
 /// Why a list has no fresh rows; each problem has its own notice.
@@ -58,9 +69,10 @@ final class PullRequestRow extends RepositoryRow {
 }
 
 final class IssueRow extends RepositoryRow {
-  const IssueRow(this.summary);
+  const IssueRow(this.summary, {this.threads = const []});
 
   final BridgeIssueSummary summary;
+  final List<BridgeIssueThread> threads;
 
   @override
   String get key => summary.reference.key;
@@ -116,14 +128,12 @@ final class _Read {
     this.next,
     this.problem,
     this.text,
-    this.renamedTo,
   });
 
   final List<RepositoryRow> rows;
   final Object? next;
   final RepositoryProblem? problem;
   final String? text;
-  final BridgeSourceRepository? renamedTo;
 }
 
 /// One list of one repository Source, held in memory on this device. Rows
@@ -139,8 +149,8 @@ class RepositoryList extends ChangeNotifier {
 
   RepositoryReads? _reads;
   BridgeSourceRepository? _repository;
-  String? _address;
-  Future<void> Function(BridgeSourceRepository to)? _follow;
+  String? _environment;
+  void Function()? _onNotFound;
 
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
@@ -175,13 +185,20 @@ class RepositoryList extends ChangeNotifier {
   void bind({
     required RepositoryReads reads,
     required BridgeSourceRepository repository,
-    required String? address,
-    required Future<void> Function(BridgeSourceRepository to) follow,
+    required String? environment,
+    required void Function() onNotFound,
   }) {
     _reads = reads;
     _repository = repository;
-    _address = address;
-    _follow = follow;
+    _environment = environment;
+    _onNotFound = onNotFound;
+  }
+
+  void forget() {
+    _rows = const [];
+    _waiting = null;
+    _next = null;
+    notifyListeners();
   }
 
   Future<void> refresh(RepositoryQuery query) async {
@@ -196,7 +213,6 @@ class RepositoryList extends ChangeNotifier {
     loading = false;
     _apply(read, same: same);
     notifyListeners();
-    if (read.renamedTo case final to?) unawaited(_rename(to, query));
   }
 
   Future<void> loadMore() async {
@@ -244,8 +260,12 @@ class RepositoryList extends ChangeNotifier {
   }
 
   Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
+    final environment = _environment;
+    if (!_reads!.connected(environment)) {
+      return const _Read(problem: RepositoryProblem.unreachable);
+    }
     try {
-      final checkout = await _reads!.checkout(_repository!, _address);
+      final checkout = await _reads!.checkout(_repository!, environment);
       if (checkout == null) {
         return const _Read(problem: RepositoryProblem.noCheckout);
       }
@@ -260,7 +280,6 @@ class RepositoryList extends ChangeNotifier {
         next: read.next,
         problem: await _authProblem(),
         text: read.text,
-        renamedTo: read.renamedTo,
       );
     } on Object catch (error) {
       return _Read(problem: RepositoryProblem.other, text: '$error');
@@ -289,9 +308,6 @@ class RepositoryList extends ChangeNotifier {
       listing.problems,
       rows: [for (final pr in listing.pullRequests) PullRequestRow(pr)],
       next: listing.nextCursors,
-      renamedTo: _renamedFrom([
-        for (final pr in listing.pullRequests) pr.repository,
-      ]),
     );
   }
 
@@ -305,19 +321,27 @@ class RepositoryList extends ChangeNotifier {
         state: query.filter('state') ?? 'open',
         involvement: query.filter('involvement') ?? 'all',
         query: query.search.isEmpty ? null : query.search,
-        labels: const [],
+        labels: [?query.filter('labels')],
         assignee: query.filter('assignee'),
         hiddenProjects: const [],
         cursors: (cursor as List<BridgeIssueCursor>?) ?? const [],
         project: checkout.root,
       ),
     );
+    final threads = await Future.wait([
+      for (final issue in listing.issues)
+        checkout.git
+            .issueThreads(issue.reference)
+            .catchError((Object _) => const <BridgeIssueThread>[]),
+    ]);
     return _result(
       null,
       listing.problems,
-      rows: [for (final issue in listing.issues) IssueRow(issue)],
+      rows: [
+        for (final (index, issue) in listing.issues.indexed)
+          IssueRow(issue, threads: threads[index]),
+      ],
       next: listing.nextCursors.isEmpty ? null : listing.nextCursors,
-      renamedTo: null,
     );
   }
 
@@ -342,7 +366,6 @@ class RepositoryList extends ChangeNotifier {
             RemoteBranchRow(branch),
       ],
       next: page.next,
-      renamedTo: null,
     );
   }
 
@@ -351,7 +374,6 @@ class RepositoryList extends ChangeNotifier {
     List<String> problems, {
     required List<RepositoryRow> rows,
     required Object? next,
-    required BridgeSourceRepository? renamedTo,
   }) {
     final text = problems.isEmpty ? null : problems.join('\n');
     final problem = switch (reason) {
@@ -364,38 +386,19 @@ class RepositoryList extends ChangeNotifier {
       BridgeReadProblem.unreachable => RepositoryProblem.unreachable,
       BridgeReadProblem.other => RepositoryProblem.other,
     };
-    return _Read(
-      rows: rows,
-      next: next,
-      problem: problem,
-      text: text,
-      renamedTo: renamedTo,
-    );
+    return _Read(rows: rows, next: next, problem: problem, text: text);
   }
 
   /// A read that failed without a reason: GitHub's own status says whether
   /// the person is signed in, and an unknown answer is never "signed out".
   Future<RepositoryProblem> _authProblem() async {
-    final status = await _reads!.githubStatus(_address);
+    final status = await _reads!.githubStatus(_environment);
     return switch (status.state) {
       BridgeGitHubState.signedIn => RepositoryProblem.other,
       BridgeGitHubState.signedOut => RepositoryProblem.signedOut,
       BridgeGitHubState.cliMissing => RepositoryProblem.cliMissing,
       BridgeGitHubState.unknown => RepositoryProblem.unknownAuth,
     };
-  }
-
-  BridgeSourceRepository? _renamedFrom(List<String?> names) {
-    final current = _repository!;
-    final now = '${current.owner}/${current.name}'.toLowerCase();
-    for (final name in names) {
-      if (name == null || name.toLowerCase() == now) continue;
-      final parts = name.split('/');
-      if (parts.length == 2) {
-        return BridgeSourceRepository(owner: parts[0], name: parts[1]);
-      }
-    }
-    return null;
   }
 
   void _apply(_Read read, {required bool same}) {
@@ -405,7 +408,10 @@ class RepositoryList extends ChangeNotifier {
     switch (read.problem) {
       case null:
         break;
-      case RepositoryProblem.notFound || RepositoryProblem.noCheckout:
+      case RepositoryProblem.notFound:
+        _onNotFound?.call();
+        return;
+      case RepositoryProblem.noCheckout:
         _rows = const [];
         _waiting = null;
         _next = null;
@@ -450,14 +456,6 @@ class RepositoryList extends ChangeNotifier {
     });
   }
 
-  Future<void> _rename(BridgeSourceRepository to, RepositoryQuery query) async {
-    final follow = _follow;
-    if (follow == null) return;
-    await follow(to);
-    _repository = to;
-    await refresh(query);
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -486,6 +484,16 @@ class RepositoryCache extends ChangeNotifier {
         entry.value.problem != null &&
         entry.value.problem != RepositoryProblem.noCheckout,
   );
+
+  void forget(String source) {
+    final lists = [
+      for (final entry in _lists.entries)
+        if (entry.key.startsWith('$source/')) entry.value,
+    ];
+    for (final list in lists) {
+      list.forget();
+    }
+  }
 
   void drop(String source) {
     final keys = [

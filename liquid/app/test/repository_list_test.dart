@@ -9,6 +9,7 @@ import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -67,30 +68,84 @@ BridgePullRequestSummary _pr(int number, String title, {String? repository}) =>
       repository: repository,
     );
 
+BridgeIssueSummary _issue(
+  int number,
+  String title, {
+  List<String> labels = const [],
+  List<String> assignees = const [],
+}) => BridgeIssueSummary(
+  reference: BridgeIssueRef(
+    projectId: '/work/watershed',
+    tracker: 'github',
+    host: 'github.com',
+    scope: 'Open-Equilibrium/watershed',
+    key: '$number',
+  ),
+  projectTitle: 'watershed',
+  displayKey: '#$number',
+  title: title,
+  url: 'https://github.com/Open-Equilibrium/watershed/issues/$number',
+  state: 'open',
+  stateName: 'Open',
+  author: 'octo',
+  updated: '2026-11-16T10:00:00.000Z',
+  labels: labels,
+  assignees: assignees,
+  comments: 0,
+);
+
+List<BridgeSourceTab> _issueTabs() => [
+  _tab('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
+  _tab('assigned', BridgeSourceList.issues, 'Assigned to me', [
+    ('involvement', 'assigned'),
+  ]),
+];
+
 class FakeReads implements RepositoryReads {
   FakeReads(this.git);
 
   final FakeGit git;
   bool hasCheckout = true;
+  final checkedAt = <String?>[];
+  final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
+  final lookups = <String, BridgeGitHubRepositoryLookup>{};
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
   );
 
   @override
-  String hostName(String? address) => address ?? 'This Mac';
+  String? get threadsEnvironment => 'env-mac';
+
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async =>
+      lookups['${repository.owner}/${repository.name}'] ??
+      const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
+
+  @override
+  bool connected(String? environment) => hosts.containsKey(environment);
+
+  @override
+  String hostName(String? environment) =>
+      hosts[environment] ?? 'the agent host';
 
   @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
-    String? address,
-  ) async => hasCheckout ? (git: git, root: '/work/watershed') : null;
+    String? environment,
+  ) async {
+    checkedAt.add(environment);
+    return hasCheckout ? (git: git, root: '/work/watershed') : null;
+  }
 
   @override
-  Future<BridgeGitHubStatus> githubStatus(String? address) async => status;
+  Future<BridgeGitHubStatus> githubStatus(String? environment) async => status;
 
   @override
-  Future<List<BridgeHostThread>> threads(String? address) async => const [];
+  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
 }
 
 class _Harness {
@@ -105,6 +160,7 @@ class _Harness {
   Future<void> mount({
     BridgeSourceList list = BridgeSourceList.pullRequests,
     List<BridgeSourceTab>? tabs,
+    String? readThrough,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     fake = FakeWorkspace()
@@ -118,6 +174,7 @@ class _Harness {
         ),
       ]
       ..sourceTabList[_sourceId] = tabs ?? _pullTabs();
+    if (readThrough != null) fake.readThroughs[_sourceId] = readThrough;
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
     await tester.pumpWidget(
@@ -216,6 +273,23 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a missing GitHub CLI says how to install it on that host', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.cliMissing;
+    reads.status = const BridgeGitHubStatus(
+      state: BridgeGitHubState.cliMissing,
+    );
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.text('Install the GitHub CLI (gh) on This Mac'),
+      findsOneWidget,
+    );
+    expect(find.text('Check again'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('an undetermined GitHub state is never reported as signed out', (
     tester,
   ) async {
@@ -259,6 +333,23 @@ void main() {
     expect(find.text('Not found or no access'), findsOneWidget);
     expect(find.text('Change repository…'), findsOneWidget);
     expect(find.text('Remove Source…'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('a repository that is gone drops the rows of every View tab of '
+      'its Source', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Reviewing'));
+    await tester.pumpAndSettle();
+    git.listed = [];
+    git.listReason = BridgeReadProblem.notFound;
+    await h.refresh();
+    expect(find.text('Not found or no access'), findsOneWidget);
+    expect(
+      h.workspace.repositoryLists.of('source-1/pullRequests/open').rows,
+      isEmpty,
+    );
     await h.unmount();
   });
 
@@ -338,18 +429,276 @@ void main() {
     await h.unmount();
   });
 
-  testWidgets('a renamed repository is followed once', (tester) async {
-    git.listed = [
-      _pr(
-        212,
-        'Fix login timeout',
-        repository: 'Open-Equilibrium/watershed-tools',
+  testWidgets('a Source reads through its Read through host, never this Mac', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount(readThrough: 'env-build');
+    expect(reads.checkedAt, isNotEmpty);
+    expect(reads.checkedAt.toSet(), {'env-build'});
+    expect(
+      find.text(
+        'Open-Equilibrium/watershed on GitHub · read through Build box',
       ),
-    ];
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a Source without a Read through host reads through the host of '
+      'its threads', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(reads.checkedAt.toSet(), {'env-mac'});
+    await h.unmount();
+  });
+
+  testWidgets('a Read through host that is offline says so and reads nothing', (
+    tester,
+  ) async {
+    reads.hosts.remove('env-build');
+    final h = harness(tester);
+    await h.mount(readThrough: 'env-build');
+    expect(reads.checkedAt, isEmpty);
+    expect(find.textContaining('Can’t reach'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('a repository renamed on GitHub is followed once, on open', (
+    tester,
+  ) async {
+    reads.lookups['Open-Equilibrium/watershed'] =
+        const BridgeGitHubRepositoryLookup(
+          repository: BridgeGitHubRepository(
+            nameWithOwner: 'Open-Equilibrium/watershed-tools',
+            url: 'https://github.com/Open-Equilibrium/watershed-tools',
+            sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
+            renamed: true,
+          ),
+        );
     final h = harness(tester);
     await h.mount();
     expect(h.fake.renames, hasLength(1));
     expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    await h.unmount();
+  });
+
+  testWidgets('a repository GitHub did not rename is not followed', (
+    tester,
+  ) async {
+    reads.lookups['Open-Equilibrium/watershed'] =
+        const BridgeGitHubRepositoryLookup(
+          repository: BridgeGitHubRepository(
+            nameWithOwner: 'Open-Equilibrium/watershed',
+            url: 'https://github.com/Open-Equilibrium/watershed',
+            sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+            renamed: false,
+          ),
+        );
+    final h = harness(tester);
+    await h.mount();
+    expect(h.fake.renames, isEmpty);
+    await h.unmount();
+  });
+
+  testWidgets('a filter chosen on a View tab is saved on that tab, once', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Approved'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates, hasLength(1));
+    final (_, tab, setup) = h.fake.tabUpdates.single;
+    expect(tab, 'open');
+    expect(
+      setup.filters.map((filter) => (filter.field, filter.value)),
+      contains(('review', 'approved')),
+    );
+    expect(git.calls.last, 'list open all approved');
+    await h.unmount();
+  });
+
+  testWidgets('a sort chosen on a View tab is saved on that tab', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title A–Z'));
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.sort, 'title');
+    await h.unmount();
+  });
+
+  testWidgets('a column hidden on a View tab is saved on that tab', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Columns'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Checks'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.hidden, ['checks']);
+    expect(find.text('Checks'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('a View tab opens with the filter, sort and hidden columns it '
+      'saved', (tester) async {
+    final h = harness(tester);
+    await h.mount(
+      tabs: [
+        BridgeSourceTab(
+          id: 'open',
+          list: BridgeSourceList.pullRequests,
+          name: 'Open',
+          setup: const BridgeSourceTabSetup(
+            filters: [
+              BridgeSourceFilter(field: 'state', value: 'open'),
+              BridgeSourceFilter(field: 'review', value: 'approved'),
+            ],
+            sort: 'title',
+            hidden: ['checks'],
+            order: [],
+          ),
+        ),
+      ],
+    );
+    expect(git.calls.last, 'list open all approved');
+    expect(find.text('Approved'), findsWidgets);
+    expect(find.text('Checks'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('an Issues Filter menu offers the labels and assignees of the '
+      'loaded issues', (tester) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [
+        _issue(
+          97,
+          'Export breaks on commas',
+          labels: ['bug'],
+          assignees: ['ana'],
+        ),
+      ],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+
+    final menu = find.byType(ChoiceMenu);
+    expect(
+      find.descendant(of: menu, matching: find.text('bug')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.text('ana')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.text('Mentioning me')),
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a label chosen for an Issues View tab is saved on it and sent '
+      'to GitHub', (tester) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [
+        _issue(97, 'Export breaks on commas', labels: ['bug']),
+      ],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(ChoiceMenu), matching: find.text('bug')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.filters, [
+      const BridgeSourceFilter(field: 'state', value: 'open'),
+      const BridgeSourceFilter(field: 'labels', value: 'bug'),
+    ]);
+    expect(git.calls, contains('issues open all labels=bug'));
+    await h.unmount();
+  });
+
+  testWidgets('Mentioning me is an involvement filter on the Issues list', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Mentioning me'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(git.calls.last, 'issues open mentioned');
+    await h.unmount();
+  });
+
+  testWidgets('the Threads column names the threads linked to each issue', (
+    tester,
+  ) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [_issue(97, 'Export breaks on commas')],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    git.issueThreadList = const [
+      BridgeIssueThread(
+        id: 'thread-1',
+        projectId: '/work/watershed',
+        title: 'Fix the CSV export',
+        archived: false,
+        settled: false,
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+
+    expect(git.calls, contains('issue 97 threads'));
+    expect(find.text('Fix the CSV export'), findsOneWidget);
     await h.unmount();
   });
 
@@ -391,6 +740,150 @@ void main() {
     );
     expect(find.text('main'), findsNothing);
     expect(find.text('feat/rate-limit-headers'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets(
+    'a row reads its summary once, then its cells read their columns',
+    (tester) async {
+      final h = harness(tester);
+      await h.mount();
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            r'^Pull request 212, Fix login timeout, open, approved, checks passing, by octo, updated .+ ago$',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Checks\s+Passing$')),
+        findsNWidgets(2),
+      );
+      await h.unmount();
+    },
+  );
+
+  testWidgets(
+    'the grid is named by its list, View tab, row count and refresh',
+    (tester) async {
+      final h = harness(tester);
+      await h.mount();
+      expect(
+        find.bySemanticsLabel(
+          'Pull requests, Open, 2 rows, refreshed just now',
+        ),
+        findsOneWidget,
+      );
+      await h.unmount();
+    },
+  );
+
+  testWidgets('View tabs read their position and whether they are selected', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.bySemanticsLabel('Open, View tab 1 of 3, selected'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Reviewing, View tab 2 of 3'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the list title is the page heading', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Pull requests'))
+          .flagsCollection
+          .isHeader,
+      isTrue,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a wait for new rows is a live region', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [
+      _pr(215, 'Add CSV export'),
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+    await h.refresh();
+    final chip = tester.getSemantics(
+      find.bySemanticsLabel('1 new pull request'),
+    );
+    expect(chip.flagsCollection.isLiveRegion, isTrue);
+    await h.unmount();
+  });
+
+  testWidgets('a problem notice is a live region', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [];
+    git.listReason = BridgeReadProblem.notFound;
+    await h.refresh();
+    final notice = tester.getSemantics(
+      find.byKey(const Key('repository notice')),
+    );
+    expect(notice.flagsCollection.isLiveRegion, isTrue);
+    await h.unmount();
+  });
+
+  testWidgets('a refresh the person asks for announces what it read', (
+    tester,
+  ) async {
+    final announced = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMessageHandler('flutter/accessibility', (message) async {
+      final event =
+          const StandardMessageCodec().decodeMessage(message)!
+              as Map<Object?, Object?>;
+      if (event['type'] == 'announce') {
+        announced.add(
+          (event['data']! as Map<Object?, Object?>)['message']! as String,
+        );
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMessageHandler('flutter/accessibility', null),
+    );
+    final h = harness(tester);
+    await h.mount();
+    expect(announced, isEmpty);
+    await h.refresh();
+    expect(announced, ['Read 2 pull requests']);
+    await h.unmount();
+  });
+
+  testWidgets('Tab reaches the new rows chip before the rows', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [
+      _pr(215, 'Add CSV export'),
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+    await h.refresh();
+    await tester.tap(find.byKey(const Key('repository search')));
+    await tester.pumpAndSettle();
+    final reached = <Key?>[];
+    for (var step = 0; step < 60 && reached.isEmpty; step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focus = FocusManager.instance.primaryFocus?.context;
+      final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
+      if (stop == const Key('new rows') || stop == const Key('row 212')) {
+        reached.add(stop);
+      }
+    }
+    expect(reached.first, const Key('new rows'));
     await h.unmount();
   });
 }
