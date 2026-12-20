@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import stat
 import subprocess
-import textwrap
 from pathlib import Path
 
 from autoreview_engines import find_command, is_within, resolve_command
-from autoreview_report import SCHEMA
 
 
 def run(
@@ -42,6 +39,9 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
         args += (
             "--", ".", ":(top,exclude)AGENTS.md",
             ":(top,exclude).codex/**", ":(top,exclude).agents/**",
+            ":(top,exclude)liquid/app/lib/src/rust/**",
+            ":(top,exclude)liquid/liquid-bridge/src/frb_generated.rs",
+            ":(top,exclude)liquid/app/lib/src/theme/tokens.g.dart",
         )
     return run(
         [resolve_command("git", repo), *args], repo, check=check
@@ -291,6 +291,25 @@ def load_datasets(args: argparse.Namespace) -> str:
     return "\n\n".join(chunks)
 
 
+REVIEW_RULES = """\
+You are a senior code reviewer. Review the provided git change bundle only.
+
+Hard rules:
+- Return exactly one JSON object matching the required output schema and nothing else. Do not wrap it in Markdown.
+- Do not modify files.
+- Do not invoke nested reviewers or review tools.
+- Forbidden nested review commands include: codex review, autoreview, claude review, oracle review.
+- You may use read-only tools and web search to inspect files, dependency contracts, upstream docs, current behavior, and security implications.
+- Shell commands, if available, must be read-only inspection commands. Do not run tests, formatters, package installs, generators, network mutation commands, git mutation commands, or commands that write files.
+- Report only actionable defects introduced or exposed by this change.
+- Prefer high-signal findings over style feedback.
+- Include security findings: injection, secret leaks, authz/authn bypass, path traversal, unsafe deserialization, unsafe filesystem or shell use, privacy leaks, and credential handling.
+- Do not reject legitimate functionality merely because it touches shell, filesystem, network, auth, or sensitive data. Report a security finding only when the patch creates a concrete exploitable risk, removes an important safety check, or lacks validation at a trust boundary.
+- For each finding, use the smallest file/line location that demonstrates the issue.
+- If there are no actionable findings, return an empty findings array and mark the patch correct.
+"""
+
+
 def build_prompt(
     repo: Path,
     target: str,
@@ -300,34 +319,5 @@ def build_prompt(
     datasets: str,
 ) -> str:
     target_line = f"{target} {target_ref}" if target_ref else target
-    return textwrap.dedent(
-        f"""
-        You are a senior code reviewer. Review the provided git change bundle only.
-
-        Hard rules:
-        - Return exactly one JSON object and nothing else. Do not wrap it in Markdown.
-        - The JSON object must match this schema exactly:
-        {json.dumps(SCHEMA, indent=2)}
-        - Do not modify files.
-        - Do not invoke nested reviewers or review tools.
-        - Forbidden nested review commands include: codex review, autoreview, claude review, oracle review.
-        - You may use read-only tools and web search to inspect files, dependency contracts, upstream docs, current behavior, and security implications.
-        - Shell commands, if available, must be read-only inspection commands. Do not run tests, formatters, package installs, generators, network mutation commands, git mutation commands, or commands that write files.
-        - Report only actionable defects introduced or exposed by this change.
-        - Prefer high-signal findings over style feedback.
-        - Include security findings: injection, secret leaks, authz/authn bypass, path traversal, unsafe deserialization, unsafe filesystem or shell use, privacy leaks, and credential handling.
-        - Do not reject legitimate functionality merely because it touches shell, filesystem, network, auth, or sensitive data. Report a security finding only when the patch creates a concrete exploitable risk, removes an important safety check, or lacks validation at a trust boundary.
-        - For each finding, use the smallest file/line location that demonstrates the issue.
-        - If there are no actionable findings, return an empty findings array and mark the patch correct.
-
-        Review target: {target_line}
-        Repository: {repo}
-
-        {extra_prompt}
-
-        {datasets}
-
-        # Change Bundle
-        {bundle}
-        """
-    ).strip()
+    parts = [REVIEW_RULES, f"Review target: {target_line}\nRepository: {repo}", extra_prompt, datasets, f"# Change Bundle\n{bundle}"]
+    return "\n\n".join(part.strip() for part in parts if part.strip())

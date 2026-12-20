@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "repo_root=\"$(git rev-parse --show-toplevel)\" && node \"$repo_root/scripts/run-python.mjs\" \"$repo_root/.codex/hooks/pre_tool_use_guard.py\"",
+            "command": "root=\"$(git rev-parse --show-toplevel)\" && if command -v python3 >/dev/null 2>&1; then exec python3 \"$root/.codex/hooks/pre_tool_use_guard.py\"; else exec node \"$root/scripts/run-python.mjs\" \"$root/.codex/hooks/pre_tool_use_guard.py\"; fi",
             "commandWindows": "$repoRoot = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node \"$repoRoot/scripts/run-python.mjs\" \"$repoRoot/.codex/hooks/pre_tool_use_guard.py\"",
             "statusMessage": "Checking command against protected-path policy",
             "timeout": 20
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "repo_root=\"$(git rev-parse --show-toplevel)\" && node \"$repo_root/scripts/run-python.mjs\" \"$repo_root/.codex/hooks/stop_closeout_check.py\"",
+            "command": "root=\"$(git rev-parse --show-toplevel)\" && if command -v python3 >/dev/null 2>&1; then exec python3 \"$root/.codex/hooks/stop_closeout_check.py\"; else exec node \"$root/scripts/run-python.mjs\" \"$root/.codex/hooks/stop_closeout_check.py\"; fi",
             "commandWindows": "$repoRoot = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node \"$repoRoot/scripts/run-python.mjs\" \"$repoRoot/.codex/hooks/stop_closeout_check.py\"",
             "timeout": 30
           }

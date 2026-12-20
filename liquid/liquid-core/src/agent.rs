@@ -541,10 +541,10 @@ impl<S: Store> Workspace<S> {
                 for_person,
                 thread,
             } if *for_person == *self.owner() => {
-                let grant = self
-                    .live_agent_grant(thread)?
-                    .filter(|grant| grant.profile == *profile)
-                    .ok_or(Error::NoGrant)?;
+                let grant = self.live_agent_grant(thread)?.ok_or(Error::NoGrant)?;
+                if grant.profile != *profile {
+                    return Err(Error::NotAllowed);
+                }
                 Ok(Permission::Agent {
                     role: self.agent_role(profile)?,
                     grant_role: grant.role.ok_or(Error::NoGrant)?,

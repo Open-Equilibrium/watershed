@@ -74,7 +74,7 @@ flowchart TD
     - **Live queries** rerun after a write touches their read set, outside the Workspace lock except for each host read, so a slow query never delays a write; results flow through a one-result credit window.
     - **Views** run in a separate view worker; a render returns one bounded JSON tree of kit elements, and a view reaches data only through `useQuery` and `useAction` as the viewer's Role.
     - **Drafts and versions:** each draft edit, apply, discard and restore is one Action through the mutation pipeline under the App's own rights; a version points at the Action that applied it, so restore reads older files through History.
-    - **Check sessions:** `app check` runs the draft in an in-memory fork of the data it touches, so no write reaches real data; `--done` records only a run without errors.
+    - **Check sessions:** `app check` runs the draft in an in-memory fork of the data it touches, so no write reaches real data; a session ends when the draft changes or the thread's grant is allowed again, denied or revoked; `--done` records only a run without errors.
 
 ## Risks against the current V-Spec
 
