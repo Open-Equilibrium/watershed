@@ -1,8 +1,0 @@
-tool:
-  id: symlink-tool
-  name: SymlinkTool
-  tool_kind: predefined-command
-  command:
-    command_id: agent-negative
-    argv: ["symlink"]
-  allowed_parameters: []

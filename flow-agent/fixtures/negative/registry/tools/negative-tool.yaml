@@ -1,8 +1,0 @@
-tool:
-  id: negative-tool
-  name: NegativeTool
-  tool_kind: predefined-command
-  command:
-    command_id: agent-negative
-    argv: ["write"]
-  allowed_parameters: []

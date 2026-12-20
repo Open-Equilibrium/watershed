@@ -2,16 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
-import '../session/task_tree.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 class TaskListRow extends StatefulWidget {
-  const TaskListRow({super.key, required this.item, required this.state});
+  const TaskListRow({super.key, required this.item});
 
   final ItemView item;
-  final SessionState state;
 
   @override
   State<TaskListRow> createState() => _TaskListRowState();
@@ -69,11 +67,7 @@ class _TaskListRowState extends State<TaskListRow> {
               ),
             ),
             if (_open)
-              for (final node in taskTree(steps)) ...[
-                _NodeRow(node: node, depth: 0, state: widget.state),
-                for (final child in node.children)
-                  _NodeRow(node: child, depth: 1, state: widget.state),
-              ],
+              for (final step in steps) _StepRow(step: step),
           ],
         ),
       ),
@@ -81,29 +75,15 @@ class _TaskListRowState extends State<TaskListRow> {
   }
 }
 
-class _NodeRow extends StatefulWidget {
-  const _NodeRow({
-    required this.node,
-    required this.depth,
-    required this.state,
-  });
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step});
 
-  final TaskNode node;
-  final int depth;
-  final SessionState state;
-
-  @override
-  State<_NodeRow> createState() => _NodeRowState();
-}
-
-class _NodeRowState extends State<_NodeRow> {
-  var _hovered = false;
+  final BridgeTaskStep step;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final node = widget.node;
-    final (icon, color, word) = switch (node.status) {
+    final (icon, color, word) = switch (step.status) {
       BridgeStepStatus.completed => (
         LucideIcons.check,
         ws.success,
@@ -113,55 +93,41 @@ class _NodeRowState extends State<_NodeRow> {
       BridgeStepStatus.pending => (LucideIcons.circle, ws.textFaint, 'Pending'),
     };
     final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
-    final messageable =
-        node.instance &&
-        widget.state.thread.runningInstances.value.any(
-          (running) => running.name == node.label,
-        );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Container(
-        height: 28,
-        margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-        padding: EdgeInsets.only(
-          left: WsMetrics.space3 + widget.depth * 22,
-          right: WsMetrics.space3,
-        ),
-        decoration: BoxDecoration(
-          color: _hovered && messageable ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: WsMetrics.space3),
-            Expanded(
-              child: Text(
-                node.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: node.instance
-                    ? monoStyle(context)
-                    : TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
-              ),
+    return Container(
+      height: 28,
+      margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: WsMetrics.space3),
+          Expanded(
+            child: Text(
+              step.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
             ),
-            if (_hovered && messageable)
-              GestureDetector(
-                onTap: () => widget.state.mention.value = node.label,
-                child: Text(
-                  'Message',
-                  style: TextStyle(
-                    color: ws.accent,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
-              ),
-            const SizedBox(width: WsMetrics.space4),
-            Text(word, style: small),
-          ],
-        ),
+          ),
+          const SizedBox(width: WsMetrics.space4),
+          Text(word, style: small),
+        ],
       ),
     );
   }
+}
+
+String taskSummary(List<BridgeTaskStep> steps) {
+  final done = steps
+      .where((step) => step.status == BridgeStepStatus.completed)
+      .length;
+  final current =
+      steps
+          .where((step) => step.status == BridgeStepStatus.running)
+          .firstOrNull ??
+      steps
+          .where((step) => step.status == BridgeStepStatus.pending)
+          .firstOrNull;
+  final head = 'Tasks $done/${steps.length}';
+  return current == null ? head : '$head · ${current.text}';
 }

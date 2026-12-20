@@ -4,19 +4,18 @@ Open implementation work per milestone, with deliverables and a Definition of Do
 
 ## MVP boundary
 
-The first MVP is **Flow Agent as a CLI-only harness**. It runs inside normal Git projects but does not own project history, auto-commit, branch management or any Watershed-specific **project-code** VCS engine. Liquid's workspace history (M3) and the Git integration for agent projects (ADR-0282) are not project-code VCS: see [SECURITY.md](SECURITY.md#mvp-vcs-boundary).
+Watershed builds no Watershed-specific **project-code** VCS engine. Liquid's workspace history (M3) and the Git integration for agent projects (ADR-0282) are not project-code VCS: see [SECURITY.md](SECURITY.md#mvp-vcs-boundary).
 
 ## Sequencing and adoption
 
-Build the shared substrate, then Flow Agent, Meta-Harness and Liquid. This dependency/order-of-risk sequence validates execution, then multi-agent orchestration, then the integrated workspace without letting the broadest surface block earlier validation. All three remain independently usable layers of one platform; integration is canonical in `VISION.md`.
+Build Meta-Harness, then Liquid. This order validates multi-agent orchestration, then the integrated workspace, without letting the broadest surface block earlier validation. Both remain independently usable layers of one platform; integration is canonical in `VISION.md`.
 
-The initial adoption wedge is technical teams that need reusable, measurable, and reversible AI-agent workflows. Do not attempt separate adoption motions for all three layers before the Flow Agent and Meta-Harness wedges are validated.
+The initial adoption wedge is technical teams that need measurable and reversible AI-agent work. Do not attempt a separate Liquid adoption motion before the Meta-Harness wedge is validated.
 
 ## Dependency follow-ups
 
 Approved after the dependency audit of 2026-11-23.
 
-- The `serde-saphyr` trial against the hostile corpus, before the first Flow Agent release (ADR-0318).
 - A supported OpenSSL for SQLCipher before Liquid builds for Linux, Windows or Android (ADR-0319).
 - Before Android: keyring-core with a store per platform. Before Windows or Android: native_toolchain_rust 1.1.1 or later in the lock.
 - Before each product's first release: third-party notices in every bundle for SQLCipher, OpenSSL and the linked Rust crates.
@@ -42,20 +41,13 @@ Confirmed by the review of the merged T3 Code parity work in December 2026, open
 
 - Agent moves: a transfer that fails waits for the next service start; an edit made while the other host adopts the agent is lost; a failed adoption can leave routines and memory behind, and a failed import a partly replaced memory; memory files are opened by path after their folder was listed.
 - Meta-Harness: a thread whose launch succeeds but whose follow fails is reported as not started.
-- Flow Agent: a subflow that waits for its name hangs once its parent has exited; on macOS the Executor starts by path after its identity was checked.
 - Liquid: a purge does not say when the write-ahead log could not be truncated; a chain of charts over calculations restarts the depth limit; a first open interrupted between key and database blocks the next one; remembering a thread overwrites an unreadable `threads.json`; saving a filter or automation again drops the linked rows its value names.
 
 ## Milestones
 
-### M1.2 — Flow-owned write protection
-
-**Open:** verify the accepted boundary natively, prove the prebuilt installation contract and complete [repository review and closeout](AGENTS.md#session-workflow). [TESTING.md](TESTING.md#native-verification-status) owns native and downloaded-bundle acceptance results, [PERFORMANCE.md](PERFORMANCE.md#flow-agent) native measurements, [SECURITY.md](SECURITY.md#flow-agent-security-contract) the security and installation decisions and [PROTOCOL.md](PROTOCOL.md#m12-executor-protocol) the wire contract. Configuration administration stays manual for the first Flow Agent release; deferred work is in the [later roadmap](#later-flow-agent-roadmap).
-
-**DoD:** Verify the accepted boundary on both native Flow Agent targets in [PLATFORMS.md](PLATFORMS.md), prove the prebuilt installation contract, and complete the canonical test, performance and review gates. Cross-compilation, historical isolation tests and mechanism experiments do not prove the replacement. Meta-Harness and Liquid never acquire ownership of Flow's Executor or Tool protection.
-
 ### M2 — Meta-Harness MVP
 
-**Wedge:** Meta-Harness orchestration wedge — run Flow Agent and external agents durably, observably and together across harnesses, model providers and devices, leaving governance to each harness (ADR-0252). Emphasize transparent, self-hostable, AGPL-aligned control; do not frame this as a monetization step.
+**Wedge:** Meta-Harness orchestration wedge — run agents durably, observably and together across harnesses, model providers and devices, leaving governance to each harness (ADR-0252). Emphasize transparent, self-hostable, AGPL-aligned control; do not frame this as a monetization step.
 
 M2 delivers Meta-Harness as a **self-contained, host-scoped headless control plane** with CLI/API/service surfaces — usable without Liquid. Each instance controls only CLI agents on its own host. Its public API is one command set over a private local connection on the host and an authenticated network connection remotely (ADR-0185). Liquid integrates later as a client of one or more instances. Full product/runtime detail: [`docs/concept/V-Spec_MetaHarness.html`](docs/concept/V-Spec_MetaHarness.html).
 
@@ -65,15 +57,14 @@ M2 delivers Meta-Harness as a **self-contained, host-scoped headless control pla
 - Persistent agents (ADR-0283): sharing with Can use and Can edit once the Liquid account exists.
 - Host links through the Liquid account and an end-to-end relay (ADR-0285); Tailscale carries them until then (ADR-0299).
 - Moving a thread whose host is offline, through the account's sync (ADR-0284, ADR-0289); until then T3 Code's handoff moves a thread only while both hosts answer (ADR-0350).
-- Left from the Meta-Harness review gate: uninstall on Windows when the installation and the temporary folder lie on different volumes; a child that starts its own session escaping T3's process group at stop and the `flow acp` probe's at timeout; install and uninstall running at once on one prefix; a Windows contract check that the ACP agent ends with the service.
+- Left from the Meta-Harness review gate: uninstall on Windows when the installation and the temporary folder lie on different volumes; a child that starts its own session escaping T3's process group at stop; install and uninstall running at once on one prefix; a Windows contract check that the ACP agent ends with the service; a way to add an ACP agent such as Flow Agent to Meta-Harness's T3 server other than editing that server's `settings.json` (no CLI or Liquid path yet).
 - API/protocol surface for Liquid and BYOA: session registry, live event and transcript streams, artifact/log/handoff queries, config read/write proposals, agent schedule/trigger control, answers to a harness's own approvals and questions, revert.
-- Central configuration for Flow Agent, which receives only its global authority and explicit Flows rather than a project-local config layer; device-local Runtime bindings remain owned by the execution host.
 - Control plane: session registry, routing, task state, attention state and agent schedule/trigger skeleton.
 - Reference scenario for schedules: a scheduled agent keeps a news feed as a database page in Liquid and changes it only with the approval its Workspace Role requires, as `disler/pi-durable-news-agent` does with its own app.
 - Orchestration tools for agents: T3 Code's own, across hosts through its peer links (ADR-0253, ADR-0288, [V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration)): an agent starts, messages, reads, steers and stops subagents of any harness and model, on other agent hosts too, and hosts link through the Liquid account (ADR-0285).
 - Event/transcript ingestion from agents; artifact/log/handoff indexing (logs, structured summaries, host-provided diffs, handoff packs, checkpoints).
 
-**DoD:** monitor, steer and configure at least two different CLI agents on one agent host from one control surface, with both represented through one normalized session/event model; reject attempts to claim or control a process on another host; run without Liquid; expose the public API/protocol over both connections; integrate Flow Agent through its public runtime surfaces (not its internals); resolve shared config without duplicated per-agent config directories for the same capability; require approval plus an audit record for every sensitive config change; and let a session on one host start, message, steer and stop a subagent of another harness on another agent host through the orchestration tools.
+**DoD:** monitor, steer and configure at least two different CLI agents on one agent host from one control surface, with both represented through one normalized session/event model; reject attempts to claim or control a process on another host; run without Liquid; expose the public API/protocol over both connections; resolve shared config without duplicated per-agent config directories for the same capability; require approval plus an audit record for every sensitive config change; and let a session on one host start, message, steer and stop a subagent of another harness on another agent host through the orchestration tools.
 
 ### M3 — Liquid (staged standalone workspace product)
 
@@ -146,28 +137,6 @@ After M3b: people write and edit App code in Liquid themselves, in an editor on 
 - Import/export paths let integrations become Apps for users and compact CLI actions for agents without exposing MCP concepts in normal UX.
 
 **M3d DoD:** an installed Block Registry package is isolated, upgradeable and responsive; an external MCP integration can be permissioned once, represented as an App or headless integration, and invoked through the same action contract from Liquid or an authorized agent.
-
-## Later Flow Agent roadmap
-
-These entries retain scope and decision context, not detailed future-feature specifications or release commitments.
-
-### Deferred Flow Agent features
-
-Later milestones may add typed projections or mappings between Flow, Phase, Instruction, subflow, Tool and addressable artifact inputs/outputs; backward edges or an expression language; general retry/fallback policies; and automatic Tool imports referenced by Instructions. Dynamic proposals to add a Phase, child Phase or Flow at run time—including one-run versus persisted approval and an operator opt-out—also remain deferred. A durable ordered Conversation-status inventory may replace the query-only CV-03 admission bound when larger inventories are required; it must define transaction, recovery and consistency rules without replacing Conversation authority. Any future routing or proposal surface requires a finite schema, permissions, complete allowed/rejected matrix, provenance, replay and approval decision before enablement. The M1.1 routing boundary is canonical in `PROTOCOL.md`.
-
-### Local inference and portable continuation
-
-Accepted targets ([Flow Agent V-Spec](docs/concept/V-Spec_FlowAgent.html#accepted-target)): a provider-neutral local-inference path that runs the complete local core path on a provisioned host with network interfaces disabled, and a public, versioned Portable continuation contract whose imported terminal checkpoint creates a child Run on another device. Open decisions: provisioning, model/runtime evidence and resource admission ([D-059](docs/decisions/open-decisions.html#d-059)), the local inference process trust boundary ([D-061](docs/decisions/open-decisions.html#d-061)), archive, transfer, fencing and tree navigation ([D-058](docs/decisions/open-decisions.html#d-058)), archive authenticity ([D-062](docs/decisions/open-decisions.html#d-062)) and offline approvals and revocation ([D-060](docs/decisions/open-decisions.html#d-060)).
-
-### Tool-initiated configuration changes
-
-**Deferred until after the first Flow Agent release (ADR-0173).** The purpose is to let Tools request limited configuration changes without direct access to Flow files. Manual administration is sufficient initially and avoids building a proposal protocol and approval UI before the core execution boundary is ready.
-
-**Prior discussion:** The approved direction was Flow-applied, scope-limited proposals with default denial, optional local-owner approval or preconfigured limited permission. The initial scope was model/context-budget settings, not credentials, executable selection or Tool permissions. Review after Tool completion, bounded waiting, exact non-reusable consent and changes affecting future Runs were intended to avoid self-escalation and accidental repeated changes. Revisit the useful scope, unattended operation, review experience and conflict/recovery handling when scheduling this feature; retain no detailed protocol or diagram in advance.
-
-### Protection of other independent Flow installations
-
-**Discussion only; no feature commitment (ADR-0174).** The first release protects this installation's required objects under [SECURITY.md](SECURITY.md#flow-owned-write-protection-and-its-limits). Multiple Runs can share that home. Earlier discussion considered an administrator-listed set of other homes: it could protect deliberately separate installations from each other's Tools, but adds discovery, publication coordination and maintenance complexity. First establish whether users need separate homes instead of shared-home Runs; decide whether to add this protection before specifying it. No automatic whole-disk discovery or future delivery is approved.
 
 ## AgentPulse — last roadmap item
 

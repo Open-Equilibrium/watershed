@@ -10,18 +10,14 @@ from pathlib import Path
 from git_fixture import git_environment
 from test_ci_toolchain_contract import ROOT, job_steps, jobs, step_lines, step_run, workflow_text
 
-PRODUCTS = ("flow_agent", "meta_harness", "liquid")
-LIQUID_PACKAGES = "-p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime -p liquid-cli -p liquid-channel"
+PRODUCTS = ("meta_harness", "liquid")
 
 
 def scope(docs: bool, *products: str) -> dict[str, str]:
     selected = set(PRODUCTS if products == ("all",) else products)
     outputs = {"docs": docs, "product": bool(selected)}
     outputs.update((product, product in selected) for product in PRODUCTS)
-    return {
-        **{key: str(value).lower() for key, value in outputs.items()},
-        "rust_packages": "--workspace" if "flow_agent" in selected else LIQUID_PACKAGES,
-    }
+    return {key: str(value).lower() for key, value in outputs.items()}
 
 
 SETUP = scope(False)
@@ -155,7 +151,7 @@ class CiProductScopeTest(unittest.TestCase):
             ("src/main.rs", ".agents/main.rs", ALL),
             ("src/main.rs", "docs/main.md", ALL),
             ("liquid/app/lib/main.dart", "docs/main.md", scope(True, "liquid")),
-            ("flow-agent/src/lib.rs", "liquid/src/lib.rs", scope(True, "flow_agent", "liquid")),
+            ("meta-harness/src/lib.rs", "liquid/src/lib.rs", scope(True, "meta_harness", "liquid")),
         ):
             with self.subTest(source=source, target=target):
                 self.git("reset", "--quiet", "--hard", self.base)
@@ -171,17 +167,13 @@ class CiProductScopeTest(unittest.TestCase):
             ("liquid/app/lib/main.dart", scope(True, "liquid")),
             ("liquid/liquid-bridge/rust-toolchain.toml", scope(True, "liquid")),
             ("meta-harness/meta-harness-core/src/lib.rs", scope(True, "meta_harness", "liquid")),
-            ("flow-agent/flow-agent-core/src/lib.rs", scope(True, "flow_agent")),
-            ("core/core-policy/src/lib.rs", scope(True, "flow_agent")),
-            ("proto/proto/src/lib.rs", scope(True, "flow_agent")),
-            ("install/install.sh", scope(True, "flow_agent")),
             ("liquid/liquid-bridge/Cargo.toml", ALL),
             ("Cargo.lock", ALL),
             ("scripts/run-python.mjs", ALL),
             ("tests/test_fixture.py", ALL),
             ("docs/design/tokens.css", ALL),
             ("liquid-tools/helper.mjs", ALL),
-            ("flow-agent.toml", ALL),
+            ("meta-harness.toml", ALL),
             ("app/liquid/main.dart", ALL),
         ):
             with self.subTest(path=name):
@@ -190,9 +182,9 @@ class CiProductScopeTest(unittest.TestCase):
                 before = current
         self.commit({
             "liquid/app/lib/main.dart": "Changed fixture\n",
-            "flow-agent/flow-agent-core/src/lib.rs": "Changed fixture\n",
+            "meta-harness/meta-harness-core/src/lib.rs": "Changed fixture\n",
         })
-        self.push(before, scope(True, "flow_agent", "liquid"))
+        self.push(before, scope(True, "meta_harness", "liquid"))
 
     def test_a_crate_change_selects_every_dependent_crates_gates(self) -> None:
         with (ROOT / "Cargo.toml").open("rb") as manifest:
@@ -234,9 +226,6 @@ class CiProductScopeTest(unittest.TestCase):
                     own = {product for product in PRODUCTS if outputs[dependent][product] == "true"}
                     self.assertTrue(own)
                     self.assertTrue(all(selected[product] == "true" for product in own))
-                    packages = selected["rust_packages"].split()
-                    self.assertTrue(packages == ["--workspace"]
-                                    or dependent in packages[1::2], packages)
 
     def test_exclusions_do_not_cover_similarly_named_paths(self) -> None:
         before = self.base
@@ -257,9 +246,8 @@ class CiProductScopeTest(unittest.TestCase):
     def test_a_previous_tip_absent_from_the_clone_compares_the_branch_against_main(self) -> None:
         main = self.commit({"meta-harness/meta-harness-core/src/lib.rs": "Fixture\n"})
         self.git("update-ref", "refs/remotes/origin/main", main)
-        self.commit({"flow-agent/flow-agent-core/src/lib.rs": "Fixture\n"})
         self.commit({"liquid/app/lib/main.dart": "Fixture\n"})
-        self.push("f" * 40, scope(True, "flow_agent", "liquid"))
+        self.push("f" * 40, scope(True, "liquid"))
 
     def test_a_push_to_main_without_its_previous_tip_selects_every_gate(self) -> None:
         main = self.commit({"meta-harness/meta-harness-core/src/lib.rs": "Fixture\n"})
@@ -277,9 +265,6 @@ class CiJobScopeTest(unittest.TestCase):
     JOB_SCOPES = {
         "checks": "docs",
         "test": "product",
-        "flow-agent": "flow_agent",
-        "flow-coverage": "flow_agent",
-        "m11-evidence": "flow_agent",
         "liquid": "liquid",
         "windows": "meta_harness",
     }
@@ -293,7 +278,7 @@ class CiJobScopeTest(unittest.TestCase):
         self.assertIn("        id: scope", step_lines(workflow, "Classify product changes"))
         scope_job = jobs(workflow)["scope"]
         self.assertFalse(any(line.startswith("    if:") for line in scope_job))
-        for output in ("docs", "product", *PRODUCTS, "rust_packages"):
+        for output in ("docs", "product", *PRODUCTS):
             self.assertIn(f"      {output}: ${{{{ steps.scope.outputs.{output} }}}}", scope_job)
         self.assertEqual(list(job_steps(workflow, "scope")),
                          ["Checkout", "Install pinned Node", "Classify product changes"])
@@ -312,7 +297,7 @@ class CiJobScopeTest(unittest.TestCase):
         workflow = workflow_text()
         gates = jobs(workflow)["gates"]
         self.assertIn(
-            "    name: Flow Agent gates (${{ matrix.os }}) [${{ github.event_name }}]", gates
+            "    name: Gates (${{ matrix.os }}) [${{ github.event_name }}]", gates
         )
         self.assertIn("        os: [ubuntu-24.04, xcode-27]", gates)
         self.assertIn("    if: always()", gates)
@@ -337,11 +322,10 @@ class CiJobScopeTest(unittest.TestCase):
             return result.returncode == 0
 
         self.assertTrue(verdict({}))
-        self.assertTrue(verdict({"flow-agent": "skipped", "flow-coverage": "skipped", "m11-evidence": "skipped"},
-                                scope(True, "liquid")))
+        self.assertTrue(verdict({"windows": "skipped"}, scope(True, "liquid")))
         self.assertTrue(verdict(dict.fromkeys(self.JOB_SCOPES, "skipped"), SETUP))
         for name, key in self.JOB_SCOPES.items():
-            for other in {*ALL} - {"rust_packages"}:
+            for other in ALL:
                 with self.subTest(job=name, unselected=other):
                     outputs = ALL | {other: "false"}
                     self.assertEqual(verdict({name: "skipped"}, outputs), other == key)

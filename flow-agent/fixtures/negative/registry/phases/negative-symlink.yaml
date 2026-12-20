@@ -1,7 +1,0 @@
-phase:
-  id: negative-symlink
-  name: NegativeSymlink
-  instruction_refs: [deny-attempt]
-  tool_refs: [symlink-tool]
-  output:
-    type: string

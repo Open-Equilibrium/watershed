@@ -12,12 +12,8 @@ function git(...args) {
 
 const SETUP = [":(top,exclude)AGENTS.md", ":(top,exclude).agents/**", ":(top,exclude).codex/**"];
 const DOCUMENTATION = /\.(md|html)$/;
-const PRODUCTS = ["flow_agent", "meta_harness", "liquid"];
+const PRODUCTS = ["meta_harness", "liquid"];
 const OWNERS = [
-  ["flow-agent/", ["flow_agent"]],
-  ["core/", ["flow_agent"]],
-  ["proto/", ["flow_agent"]],
-  ["install/", ["flow_agent"]],
   ["meta-harness/", ["meta_harness", "liquid"]],
   ["liquid/", ["liquid"]],
 ];
@@ -67,11 +63,9 @@ if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch") {
     selected = new Set(paths.filter((path) => !DOCUMENTATION.test(path)).flatMap(owners));
   }
 }
-const packages = selected.has("flow_agent") ? "--workspace" : "-p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime -p liquid-cli -p liquid-channel";
 const outputs = [
   `docs=${docs}`,
   `product=${selected.size > 0}`,
   ...PRODUCTS.map((product) => `${product}=${selected.has(product)}`),
-  `rust_packages=${packages}`,
 ];
 appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
