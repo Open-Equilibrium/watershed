@@ -29,6 +29,8 @@ DART_LITERAL = re.compile(
     r"|r'[^'\n]*'|r\"[^\"\n]*\"|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"",
     re.S,
 )
+RUST_FUNCTION = r"\bfn\s+(\w+)"
+DART_FUNCTION = r"^[ \t]*([\w<>?,\[\]. ]+?)\s+(\w+)\s*(?=\()"
 TEST_MODULE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{")
 DART_KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "await", "throw", "else", "new"}
 
@@ -170,11 +172,14 @@ def cyclic_edges(edges: set[tuple[str, str]]) -> set[tuple[str, str]]:
     return {(source, target) for source, target in edges if source in reach.get(target, ())}
 
 
+def members(root: Path) -> list[str]:
+    return tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+
+
 def manifest_edges(root: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
-    workspace = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
     manifests = [
         tomllib.loads((root / member / "Cargo.toml").read_text(encoding="utf-8"))
-        for member in workspace["workspace"]["members"]
+        for member in members(root)
     ]
     names = {manifest["package"]["name"] for manifest in manifests}
     edges, users = set(), {}
@@ -204,13 +209,20 @@ def documented_crate_edges(root: Path) -> set[tuple[str, str]]:
 
 
 def graphs(root: Path) -> dict[str, set[tuple[str, str]]]:
-    found = {name: set(rust_module_edges(root / path, split)) for name, (path, split) in RUST_GRAPHS.items()}
+    found = {
+        name: set(rust_module_edges(root / path, split))
+        for name, (path, split) in RUST_GRAPHS.items()
+    }
     found[DART_GRAPH[0]] = set(dart_area_edges(root / DART_GRAPH[1]))
     return found
 
 
 def cycles(root: Path) -> set[str]:
-    return {f"{graph}: {a} -> {b}" for graph, edges in graphs(root).items() for a, b in cyclic_edges(edges)}
+    return {
+        f"{graph}: {a} -> {b}"
+        for graph, edges in graphs(root).items()
+        for a, b in cyclic_edges(edges)
+    }
 
 
 def baseline(root: Path) -> set[str]:
@@ -222,20 +234,30 @@ def problems(root: Path) -> list[str]:
     found = []
     actual, users = manifest_edges(root)
     documented = documented_crate_edges(root)
-    found += [f"crate edge {a} -> {b} is missing from {CRATE_MAP}" for a, b in sorted(actual - documented)]
-    found += [f"{CRATE_MAP} shows crate edge {a} -> {b}, which no manifest has" for a, b in sorted(documented - actual)]
+    found += [
+        f"crate edge {a} -> {b} is missing from {CRATE_MAP}" for a, b in sorted(actual - documented)
+    ]
+    found += [
+        f"{CRATE_MAP} shows crate edge {a} -> {b}, which no manifest has"
+        for a, b in sorted(documented - actual)
+    ]
     for dependency, owners in EXCLUSIVE_DEPENDENCIES.items():
-        found += [f"{user} depends on {dependency}, which only {', '.join(sorted(owners))} may use" for user in sorted(users.get(dependency, set()) - owners)]
+        found += [
+            f"{user} depends on {dependency}, which only {', '.join(sorted(owners))} may use"
+            for user in sorted(users.get(dependency, set()) - owners)
+        ]
     current, allowed = cycles(root), baseline(root)
     found += [f"new cyclic dependency {edge}" for edge in sorted(current - allowed)]
-    found += [f"fixed cyclic dependency {edge}: run with --prune to drop it from {BASELINE}" for edge in sorted(allowed - current)]
+    found += [
+        f"fixed cyclic dependency {edge}: run with --prune to drop it from {BASELINE}"
+        for edge in sorted(allowed - current)
+    ]
     return found
 
 
 def oversized(root: Path) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     files, functions = [], []
-    sources = [(root / path, ".rs") for path, _ in RUST_GRAPHS.values()]
-    sources += [(root / path, ".rs") for path in ("liquid/liquid-app-runtime/src", "liquid/liquid-channel/src", "liquid/liquid-cli/src", "liquid/liquid-storage/src", "meta-harness/meta-harness-cli/src")]
+    sources = [(root / member / "src", ".rs") for member in members(root)]
     sources.append((root / DART_GRAPH[1], ".dart"))
     for source, suffix in sources:
         for file in sorted(source.rglob(f"*{suffix}")):
@@ -246,7 +268,7 @@ def oversized(root: Path) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]
             text = rust_logic(raw) if suffix == ".rs" else DART_LITERAL.sub("''", raw)
             if (lines := text.count("\n")) > FILE_LINES:
                 files.append((lines, relative))
-            pattern = r"\bfn\s+(\w+)" if suffix == ".rs" else r"^[ \t]*([\w<>?,\[\]. ]+?)\s+(\w+)\s*(?=\()"
+            pattern = RUST_FUNCTION if suffix == ".rs" else DART_FUNCTION
             for match in re.finditer(pattern, text, re.M):
                 name = match[match.lastindex]
                 if suffix == ".dart" and {*match[1].split()[:1], name} & DART_KEYWORDS:
@@ -260,17 +282,18 @@ def oversized(root: Path) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]
                     continue
                 end = _closing(text, body.end() - 1, "{", "}")
                 if (lines := text.count("\n", match.start(), end) + 1) > FUNCTION_LINES:
-                    functions.append((lines, f"{relative}:{text.count(chr(10), 0, match.start()) + 1} {name}"))
+                    line = text.count("\n", 0, match.start()) + 1
+                    functions.append((lines, f"{relative}:{line} {name}"))
     return sorted(files, reverse=True), sorted(functions, reverse=True)
 
 
 def report(root: Path) -> list[str]:
     lines = []
     for graph, edges in graphs(root).items():
-        cycles = cyclic_edges(edges)
         fan_out = Counter(source for source, _ in edges)
         top = ", ".join(f"{name} {count}" for name, count in fan_out.most_common(5))
-        lines.append(f"{graph}: {len(edges)} edges, {len(cycles)} cyclic; widest fan-out: {top}")
+        cyclic = len(cyclic_edges(edges))
+        lines.append(f"{graph}: {len(edges)} edges, {cyclic} cyclic; widest fan-out: {top}")
     files, functions = oversized(root)
     lines.append(f"files over {FILE_LINES} lines: {len(files)}")
     lines += [f"  {count} {name}" for count, name in files]
