@@ -2037,6 +2037,12 @@ const acmeGitProject = BridgeHostProject(
   remoteUrl: 'git@github.com:acme/api.git',
 );
 
+const acmeGitLabProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: 'git@gitlab.com:acme/api.git',
+);
+
 BridgeThreadSummary threadOf(
   String id, {
   String? title,

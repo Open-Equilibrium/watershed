@@ -21,11 +21,13 @@ Future<void> showRepositoryAddDialog(
   required SessionState sessions,
   required WorkspaceState workspace,
   required String area,
+  bool checkGitHub = false,
 }) async {
   final model = RepositoryAddModel(
     sessions: sessions,
     workspace: workspace,
     area: area,
+    checkGitHub: checkGitHub,
   );
   unawaited(model.load());
   await showDialog<void>(

@@ -696,6 +696,27 @@ class FakeWorkspace implements LiquidWorkspace {
     required BridgeSourceRepository repositoryTo,
   }) async => renames.add((sourceId, repositoryTo));
 
+  final addedTabs = <BridgeSourceTab>[];
+
+  @override
+  Future<String> addSourceTab({
+    required String sourceId,
+    String? after,
+    required BridgeSourceList view,
+    required String name,
+    required BridgeSourceTabSetup tabSetup,
+  }) async {
+    final tab = BridgeSourceTab(
+      id: 'added-${addedTabs.length}',
+      list: view,
+      name: name,
+      setup: tabSetup,
+    );
+    addedTabs.add(tab);
+    sourceTabList[sourceId] = [...?sourceTabList[sourceId], tab];
+    return tab.id;
+  }
+
   @override
   Future<void> changeRepository({
     required String sourceId,

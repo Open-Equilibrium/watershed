@@ -145,7 +145,7 @@ void main() {
     void Function(SessionState state)? onState,
     bool repository = true,
     String? root = acmeRoot,
-    List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
     Object? gitProjectsError,
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))

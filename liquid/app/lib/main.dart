@@ -11,6 +11,7 @@ import 'src/agent/layout_settings.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
+import 'src/workspace/moved_rows_notice.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
@@ -93,6 +94,15 @@ Future<void> main() async {
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
+  final movedRowsFile = SettingsFile(File('$settings/moved_rows.json'));
+  final movedRowsSaved = SavedSettings<Map<String, Object?>>(
+    await movedRowsFile.load() ?? const {},
+    movedRowsFile.save,
+    'the repository notice',
+  );
+  movedRowsNotice
+    ..restore(movedRowsSaved.value)
+    ..saveTo = movedRowsSaved.change;
   final browserFile = SettingsFile(File('$settings/browser_history.json'));
   final browserSaved = SavedSettings<Map<String, Object?>>(
     await browserFile.load() ?? const {},
@@ -149,6 +159,7 @@ Future<void> main() async {
         issueViewsSaved,
         browserSaved,
         draftsSaved,
+        movedRowsSaved,
         gitHosts,
       ],
       agentHosts: hosts,

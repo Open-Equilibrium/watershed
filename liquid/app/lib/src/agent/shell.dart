@@ -63,7 +63,10 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
+import '../workspace/moved_rows_notice.dart';
+import '../workspace/repository_add_dialog.dart';
 import '../workspace/repository_list.dart';
+import '../workspace/repository_source_actions.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
@@ -225,6 +228,10 @@ class _AgentShellState extends State<AgentShell> {
   void initState() {
     super.initState();
     widget.workspaces?.shellMounted();
+    widget.state?.githubProjects.addListener(_offerRepositories);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _offerRepositories();
+    });
     HardwareKeyboard.instance.addHandler(_liquidTap);
     HardwareKeyboard.instance.addHandler(_keyDown);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
@@ -378,8 +385,41 @@ class _AgentShellState extends State<AgentShell> {
   void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
       _diffSettings.value.hideWhitespace;
 
+  void _offerRepositories() {
+    final state = widget.state;
+    final workspace = widget.workspace;
+    if (state == null ||
+        workspace == null ||
+        !state.githubProjects.value ||
+        movedRowsNotice.noticed) {
+      return;
+    }
+    final area =
+        workspace.open.value?.area ?? workspace.areas.value.firstOrNull?.id;
+    if (area == null || area.isEmpty) return;
+    unawaited(movedRowsNotice.markNoticed());
+    state.notify(
+      NoticeLevel.info,
+      'Pull requests and Issues now open from GitHub repository Sources in the Library.',
+      openLabel: 'Add repositories…',
+      open: () {
+        if (!mounted) return;
+        unawaited(
+          showRepositoryAddDialog(
+            context,
+            sessions: state,
+            workspace: workspace,
+            area: area,
+            checkGitHub: true,
+          ),
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
+    widget.state?.githubProjects.removeListener(_offerRepositories);
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
@@ -1247,6 +1287,16 @@ class _AgentShellState extends State<AgentShell> {
             state: widget.workspace!,
             open: open,
             session: widget.state,
+            onChangeRepository: widget.state == null
+                ? null
+                : () => changeRepositoryOf(
+                    context,
+                    sessions: widget.state!,
+                    workspace: widget.workspace!,
+                    open: open,
+                  ),
+            onRemoveSource: () =>
+                removeRepositorySource(context, widget.workspace!, open),
           )
         else if (open?.source case final source?)
           SourcePage(

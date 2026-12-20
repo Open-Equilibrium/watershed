@@ -60,13 +60,21 @@ String _newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at, {this.undo, this.open});
+  const Notice(
+    this.level,
+    this.text,
+    this.at, {
+    this.undo,
+    this.open,
+    this.openLabel,
+  });
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
   final VoidCallback? open;
+  final String? openLabel;
 }
 
 const noticeLimit = 50;
@@ -132,6 +140,8 @@ class SessionState {
   final ChatSettingsController? chatSettings;
 
   final GitHosts gitHosts;
+
+  final githubProjects = ValueNotifier<bool>(false);
 
   final _gitProjects = <String?, List<String>>{};
   final _gitProjectReads = <String?, int>{};
@@ -262,8 +272,16 @@ class SessionState {
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
+    String? openLabel,
   }) {
-    final next = Notice(level, text, DateTime.now(), undo: undo, open: open);
+    final next = Notice(
+      level,
+      text,
+      DateTime.now(),
+      undo: undo,
+      open: open,
+      openLabel: openLabel,
+    );
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;

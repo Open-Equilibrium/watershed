@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 
 import '../agent/session_menus.dart';
+import '../agent/issue_views.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
@@ -212,11 +213,13 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   void initState() {
     super.initState();
     _reads = widget.reads ?? SessionRepositoryReads(widget.session!);
+    widget.state.sources(widget.open.area).addListener(_sourcesChanged);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
@@ -342,6 +345,47 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  void _sourcesChanged() {
+    final before = _source?.repository;
+    final after = widget.state
+        .sources(widget.open.area)
+        .value
+        .where((source) => source.id == widget.open.source)
+        .firstOrNull
+        ?.repository;
+    if (after == null) return;
+    if (before != null &&
+        before.owner == after.owner &&
+        before.name == after.name) {
+      return;
+    }
+    unawaited(_load());
+  }
+
+  List<IssueView> get _savedViews => _kind != BridgeSourceList.issues
+      ? const []
+      : [
+          for (final view in issueViews.value)
+            if (_tabs.every((tab) => tab.name != view.name)) view,
+        ];
+
+  Future<void> _addView(IssueView view) async {
+    try {
+      final id = await widget.state.workspace.addSourceTab(
+        sourceId: widget.open.source!,
+        after: _tabs.isEmpty ? null : _tabs.last.id,
+        view: _kind,
+        name: view.name,
+        tabSetup: sourceTabSetupOf(view.filters),
+      );
+      await _load();
+      final added = _tabs.where((tab) => tab.id == id).firstOrNull;
+      if (added != null && mounted) _select(added);
+    } on Object catch (error) {
+      widget.state.report('Liquid did not add this View tab: $error');
+    }
   }
 
   RepositoryQuery _query() => RepositoryQuery(
@@ -790,6 +834,33 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
               ),
             ),
           ),
+        if (_savedViews.isNotEmpty) _addViewButton(),
+      ],
+    ),
+  );
+
+  Widget _addViewButton() => QueryAnchor(
+    anchor: (toggle, open) => LiquidIconButton(
+      key: const Key('view add'),
+      icon: LucideIcons.plus,
+      tooltip: 'Add a View tab',
+      onPressed: toggle,
+    ),
+    menu: (close) => ChoiceMenu(
+      onClose: close,
+      sections: [
+        (
+          label: 'Saved on this device',
+          choices: [
+            for (final view in _savedViews)
+              (
+                icon: LucideIcons.listFilter,
+                label: view.name,
+                checked: false,
+                onTap: () => unawaited(_addView(view)),
+              ),
+          ],
+        ),
       ],
     ),
   );

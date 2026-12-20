@@ -18,6 +18,9 @@ import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
 import 'repository_add_dialog.dart';
+import 'repository_reads.dart';
+import 'repository_rows.dart';
+import 'repository_search.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
@@ -111,10 +114,12 @@ class CommandCenter extends StatefulWidget {
     this.threads = _noThreads,
     this.actions = _noActions,
     this.opens = _noOpens,
+    this.reads,
   });
 
   final WorkspaceState state;
   final SessionState? sessions;
+  final RepositoryReads? reads;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
@@ -137,6 +142,7 @@ class _CommandCenterState extends State<CommandCenter> {
   final _before = FocusManager.instance.primaryFocus;
   var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
+  (String, List<RepositoryFind>) _found = ('', const []);
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
@@ -186,7 +192,34 @@ class _CommandCenterState extends State<CommandCenter> {
         setState(() => _hits = (typed, const []));
       }
     }
+    final reads = _reads;
+    if (reads == null) return;
+    final sources = [
+      for (final area in _state.areas.value)
+        for (final source in await _state.workspace.sources(area: area.id))
+          (area.id, source),
+    ];
+    final List<RepositoryFind> found;
+    try {
+      found = await findRepositoryRows(
+        reads: reads,
+        sources: sources,
+        text: typed,
+      );
+    } on Object {
+      return;
+    }
+    if (mounted && search == _searches) {
+      setState(() => _found = (typed, found));
+    }
   }
+
+  RepositoryReads? get _reads =>
+      widget.reads ??
+      switch (widget.sessions) {
+        final sessions? => SessionRepositoryReads(sessions),
+        null => null,
+      };
 
   String _titleOf(String page) {
     for (final area in _state.areas.value) {
@@ -622,6 +655,28 @@ class _CommandCenterState extends State<CommandCenter> {
       final opened = {for (final open in widget.opens()) ?open.id};
       return [
         ..._opens(needle),
+        for (final found
+            in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
+          _Item(
+            group: found.source.name,
+            icon: found.row is PullRequestRow
+                ? LucideIcons.gitPullRequest
+                : LucideIcons.circleDot,
+            label: found.row.title,
+            detail: switch (found.row) {
+              PullRequestRow(:final summary) => '#${summary.number}',
+              IssueRow(:final summary) => summary.displayKey,
+              _ => null,
+            },
+            keys: null,
+            run: () async {
+              _state.open.value = OpenPage.repository(
+                found.area,
+                found.source.id,
+                found.list,
+              );
+            },
+          ),
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
           if (!(hit.found == BridgeFound.page && opened.contains(hit.id)))
             switch (hit.found) {
