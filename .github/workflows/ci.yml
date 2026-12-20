@@ -411,7 +411,7 @@ jobs:
           --all-targets
 
   # Branch protection requires these two names. Each passes only when every job passed or
-  # was skipped because the scope did not select it, so splitting jobs needs no ruleset change.
+  # was skipped because the scope did not select it.
   gates:
     name: Gates (${{ matrix.os }}) [${{ github.event_name }}]
     needs: [scope, checks, test, liquid, windows]

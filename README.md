@@ -2,7 +2,7 @@
 
 Watershed is an **AGPL/free-software AI-native work platform** for measurable and reversible agent work. Its independently usable Meta-Harness and Liquid layers and their integration model are in [VISION.md](VISION.md).
 
-Flow Agent lives in [its own repository](https://github.com/Open-Equilibrium/flow-agent); Meta-Harness runs it like any ACP harness through T3 Code.
+Flow Agent lives in [its own repository](https://github.com/Open-Equilibrium/flow-agent).
 
 ## Project status
 
