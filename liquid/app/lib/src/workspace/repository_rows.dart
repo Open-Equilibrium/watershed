@@ -11,16 +11,22 @@ import '../session/backend.dart';
 /// Reads a repository's lists through an agent host. Rows come from T3 Code
 /// through Meta-Harness; Liquid never holds a GitHub token.
 abstract interface class RepositoryReads {
-  String hostName(String? address);
+  /// The host whose threads this view shows; a Source without a Read through
+  /// host reads there.
+  String? get threadsEnvironment;
+
+  bool connected(String? environment);
+
+  String hostName(String? environment);
 
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
-    String? address,
+    String? environment,
   );
 
-  Future<BridgeGitHubStatus> githubStatus(String? address);
+  Future<BridgeGitHubStatus> githubStatus(String? environment);
 
-  Future<List<BridgeHostThread>> threads(String? address);
+  Future<List<BridgeHostThread>> threads(String? environment);
 }
 
 /// Why a list has no fresh rows; each problem has its own notice.
@@ -140,7 +146,7 @@ class RepositoryList extends ChangeNotifier {
 
   RepositoryReads? _reads;
   BridgeSourceRepository? _repository;
-  String? _address;
+  String? _environment;
   Future<void> Function(BridgeSourceRepository to)? _follow;
 
   RepositoryQuery? _query;
@@ -176,12 +182,12 @@ class RepositoryList extends ChangeNotifier {
   void bind({
     required RepositoryReads reads,
     required BridgeSourceRepository repository,
-    required String? address,
+    required String? environment,
     required Future<void> Function(BridgeSourceRepository to) follow,
   }) {
     _reads = reads;
     _repository = repository;
-    _address = address;
+    _environment = environment;
     _follow = follow;
   }
 
@@ -245,8 +251,12 @@ class RepositoryList extends ChangeNotifier {
   }
 
   Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
+    final environment = _environment;
+    if (!_reads!.connected(environment)) {
+      return const _Read(problem: RepositoryProblem.unreachable);
+    }
     try {
-      final checkout = await _reads!.checkout(_repository!, _address);
+      final checkout = await _reads!.checkout(_repository!, environment);
       if (checkout == null) {
         return const _Read(problem: RepositoryProblem.noCheckout);
       }
@@ -386,7 +396,7 @@ class RepositoryList extends ChangeNotifier {
   /// A read that failed without a reason: GitHub's own status says whether
   /// the person is signed in, and an unknown answer is never "signed out".
   Future<RepositoryProblem> _authProblem() async {
-    final status = await _reads!.githubStatus(_address);
+    final status = await _reads!.githubStatus(_environment);
     return switch (status.state) {
       BridgeGitHubState.signedIn => RepositoryProblem.other,
       BridgeGitHubState.signedOut => RepositoryProblem.signedOut,

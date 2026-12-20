@@ -106,25 +106,37 @@ class FakeReads implements RepositoryReads {
 
   final FakeGit git;
   bool hasCheckout = true;
+  final checkedAt = <String?>[];
+  final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
   );
 
   @override
-  String hostName(String? address) => address ?? 'This Mac';
+  String? get threadsEnvironment => 'env-mac';
+
+  @override
+  bool connected(String? environment) => hosts.containsKey(environment);
+
+  @override
+  String hostName(String? environment) =>
+      hosts[environment] ?? 'the agent host';
 
   @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
-    String? address,
-  ) async => hasCheckout ? (git: git, root: '/work/watershed') : null;
+    String? environment,
+  ) async {
+    checkedAt.add(environment);
+    return hasCheckout ? (git: git, root: '/work/watershed') : null;
+  }
 
   @override
-  Future<BridgeGitHubStatus> githubStatus(String? address) async => status;
+  Future<BridgeGitHubStatus> githubStatus(String? environment) async => status;
 
   @override
-  Future<List<BridgeHostThread>> threads(String? address) async => const [];
+  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
 }
 
 class _Harness {
@@ -139,6 +151,7 @@ class _Harness {
   Future<void> mount({
     BridgeSourceList list = BridgeSourceList.pullRequests,
     List<BridgeSourceTab>? tabs,
+    String? readThrough,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     fake = FakeWorkspace()
@@ -152,6 +165,7 @@ class _Harness {
         ),
       ]
       ..sourceTabList[_sourceId] = tabs ?? _pullTabs();
+    if (readThrough != null) fake.readThroughs[_sourceId] = readThrough;
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
     await tester.pumpWidget(
@@ -386,6 +400,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Older work'), findsOneWidget);
     expect(find.byKey(const Key('row 212')), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('a Source reads through its Read through host, never this Mac', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount(readThrough: 'env-build');
+    expect(reads.checkedAt, isNotEmpty);
+    expect(reads.checkedAt.toSet(), {'env-build'});
+    expect(
+      find.text(
+        'Open-Equilibrium/watershed on GitHub · read through Build box',
+      ),
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a Source without a Read through host reads through the host of '
+      'its threads', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(reads.checkedAt.toSet(), {'env-mac'});
+    await h.unmount();
+  });
+
+  testWidgets('a Read through host that is offline says so and reads nothing', (
+    tester,
+  ) async {
+    reads.hosts.remove('env-build');
+    final h = harness(tester);
+    await h.mount(readThrough: 'env-build');
+    expect(reads.checkedAt, isEmpty);
+    expect(find.textContaining('Can’t reach'), findsOneWidget);
     await h.unmount();
   });
 

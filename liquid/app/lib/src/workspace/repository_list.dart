@@ -98,6 +98,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   String? _focusKey;
 
   BridgeSource? _source;
+  String? _environment;
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -214,10 +215,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final sources = await widget.state.workspace.sources(
       area: widget.open.area,
     );
-    final threads = await _reads.threads(null);
+    final readThrough = await widget.state.workspace.readThrough(
+      sourceId: sourceId,
+    );
+    final environment = readThrough ?? _reads.threadsEnvironment;
+    final threads = await _reads.threads(environment);
     if (!mounted) return;
     setState(() {
       _source = sources.where((source) => source.id == sourceId).firstOrNull;
+      _environment = environment;
       _threads = threads;
     });
     await _reloadTabs(null);
@@ -268,7 +274,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     list.bind(
       reads: _reads,
       repository: repository,
-      address: null,
+      environment: _environment,
       follow: (to) async {
         await widget.state.workspace.followRepositoryRename(
           sourceId: source.id,
@@ -479,7 +485,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     WsPalette ws,
     BridgeSourceRepository repository,
   ) {
-    final host = _reads.hostName(null);
+    final host = _reads.hostName(_environment);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space7,
@@ -697,7 +703,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   );
 
   Widget? _problemNotice(WsPalette ws, RepositoryList list) {
-    final host = _reads.hostName(null);
+    final host = _reads.hostName(_environment);
     Widget box(List<Widget> children) => Container(
       key: const Key('repository notice'),
       width: double.infinity,

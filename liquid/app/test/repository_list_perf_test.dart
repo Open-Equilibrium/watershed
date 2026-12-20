@@ -131,21 +131,27 @@ class _Reads implements RepositoryReads {
   final FakeGit git;
 
   @override
-  String hostName(String? address) => address ?? 'This Mac';
+  String? get threadsEnvironment => 'env-mac';
+
+  @override
+  bool connected(String? environment) => true;
+
+  @override
+  String hostName(String? environment) => 'This Mac';
 
   @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
-    String? address,
+    String? environment,
   ) async => (git: git, root: '/work/watershed');
 
   @override
-  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
+  Future<BridgeGitHubStatus> githubStatus(String? environment) async =>
       const BridgeGitHubStatus(
         state: BridgeGitHubState.signedIn,
         login: 'akim',
       );
 
   @override
-  Future<List<BridgeHostThread>> threads(String? address) async => const [];
+  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
 }
