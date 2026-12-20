@@ -162,7 +162,7 @@ class RepositoryList extends ChangeNotifier {
 
   List<RepositoryRow> get rows => _rows;
   bool get hasMore => _next != null;
-  bool get rateLimited => _limitedUntil != null;
+  bool get rateLimited => _limitedUntil?.isAfter(DateTime.now()) ?? false;
   BridgeSourceRepository? get repository => _repository;
 
   int get waitingCount {

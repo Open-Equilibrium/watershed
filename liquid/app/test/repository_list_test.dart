@@ -499,6 +499,26 @@ void main() {
     expect(list.waitingCount, 0);
   });
 
+  test(
+    'a rate limit lifts after its wait while the list is off screen',
+    () async {
+      git.listReason = BridgeReadProblem.rateLimited;
+      final list = RepositoryList(limitWait: const Duration(milliseconds: 1));
+      addTearDown(list.dispose);
+      list.bind(
+        reads: reads,
+        repository: _repository,
+        environment: 'env-mac',
+        onNotFound: () {},
+      );
+      const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+      await list.refresh(query);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await list.refresh(query);
+      expect(git.calls.where((call) => call.startsWith('list')), hasLength(2));
+    },
+  );
+
   testWidgets('a Source reads through its Read through host, never this Mac', (
     tester,
   ) async {
