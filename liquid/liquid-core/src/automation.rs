@@ -535,7 +535,7 @@ impl<S: Store> Workspace<S> {
 
     fn area_name(&mut self, area: &AreaId) -> Result<String, Error> {
         Ok(self
-            .areas()?
+            .all_areas()?
             .into_iter()
             .find(|known| known.id == *area)
             .map_or_else(String::new, |known| known.name))

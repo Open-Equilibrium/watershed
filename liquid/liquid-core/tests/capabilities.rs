@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, CapabilityRef, Created, EntryQuery, Error, McpConnects,
-    Mutation, Origin, PageId, PersonId, Request, Template,
+    Actor, AgentProfileId, AreaId, BlockId, Capability, CapabilityRef, Created, EntryQuery, Error,
+    McpConnects, Mutation, Origin, PageId, PersonId, Request, Template,
 };
 
 fn capabilities(workspace: &mut Workspace) -> AreaId {
@@ -209,6 +209,37 @@ fn instructions_start_untitled_and_list_in_the_order_hosts_join_them() {
 }
 
 #[test]
+fn a_version_preview_of_a_capabilities_page_keeps_its_area() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let page = instruction(&mut workspace);
+    let point = apply(
+        &mut workspace,
+        Mutation::RenameCapability {
+            item: CapabilityRef::Page(page.clone()),
+            name: "Code review".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    rename(&mut workspace, CapabilityRef::Page(page), "Testing").unwrap();
+
+    let page = workspace.capabilities().unwrap().unwrap().instructions[0]
+        .page
+        .clone();
+    let mut preview = workspace.preview(&page, &point).unwrap();
+    let names: Vec<String> = preview
+        .capabilities()
+        .unwrap()
+        .unwrap()
+        .instructions
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, ["Code review"]);
+}
+
+#[test]
 fn names_follow_the_agent_hosts_rules() {
     let mut workspace = workspace();
     capabilities(&mut workspace);
@@ -370,6 +401,9 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
         "{\"command\": \"gh\", \"env\": \"ghp_s3cret\"}",
         "{\"url\": \"https://x\", \"headers\": {\"Authorization\": [\"ghp_s3cret\"]}}",
         "{\"command\": \"gh\", \"\\u0065nv\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
+        "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}, \"env\": null}",
+        "{\"command\": \"gh\", \"\\u0065nv\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}, \"env\": null}",
+        "{\"command\": \"gh\", \"\\u12\": 1, \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
         "[\"gh\", [], {\"GITHUB_TOKEN\": \"ghp_s3cret\"}]",
     ] {
         let refused = set_text(&mut workspace, &github, leaking).unwrap_err();
@@ -776,4 +810,40 @@ fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
         ),
         Err(Error::Denied { .. })
     ));
+}
+
+#[test]
+fn a_denied_change_to_capabilities_names_the_area() {
+    let mut workspace = workspace();
+    let code = script(&mut workspace);
+    apply(
+        &mut workspace,
+        Mutation::AllowAgentGrant {
+            thread: "viewer".into(),
+            profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+            role: Template::CanView.id(),
+            area: None,
+            expires: None,
+        },
+    )
+    .unwrap();
+    let viewer = Actor::Agent {
+        profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+        for_person: PersonId::new("benni"),
+        thread: "viewer".into(),
+    };
+    assert_eq!(
+        act(
+            &mut workspace,
+            &viewer,
+            Mutation::SetCodeText {
+                code,
+                text: "print(1)\n".into(),
+            },
+        ),
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Capabilities".into(),
+        })
+    );
 }

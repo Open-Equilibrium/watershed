@@ -220,3 +220,26 @@ fn only_a_differing_host_version_is_taken_over() {
     }
     assert_eq!(workspace.capabilities().unwrap().instructions.len(), 1);
 }
+
+#[test]
+fn simultaneous_first_opens_all_read_the_one_capabilities_area() {
+    for round in 0..25 {
+        let (_folder, workspace) = open(&format!("capabilities-first-open-{round}"));
+        let start = std::sync::Barrier::new(4);
+        let areas: Vec<Result<String, String>> = std::thread::scope(|scope| {
+            let opens: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        workspace.capabilities().map(|tree| tree.area)
+                    })
+                })
+                .collect();
+            opens.into_iter().map(|open| open.join().unwrap()).collect()
+        });
+        assert!(
+            areas.iter().all(|area| area.is_ok() && *area == areas[0]),
+            "{areas:?}"
+        );
+    }
+}

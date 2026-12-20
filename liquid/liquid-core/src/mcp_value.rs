@@ -33,11 +33,26 @@ fn tokens(text: &str) -> Vec<Token> {
                 while let Some(char) = chars.next() {
                     match char {
                         '"' => break,
-                        '\\' => {
-                            if let Some(escaped) = chars.next() {
-                                string.push(escaped);
+                        '\\' => match chars.next() {
+                            Some('u') => {
+                                let hex: String = chars.clone().take(4).collect();
+                                if hex.len() == 4
+                                    && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                                {
+                                    chars.nth(3);
+                                    string.push(
+                                        u32::from_str_radix(&hex, 16)
+                                            .ok()
+                                            .and_then(char::from_u32)
+                                            .unwrap_or(char::REPLACEMENT_CHARACTER),
+                                    );
+                                } else {
+                                    string.push('u');
+                                }
                             }
-                        }
+                            Some(escaped) => string.push(escaped),
+                            None => {}
+                        },
                         other => string.push(other),
                     }
                 }
@@ -75,7 +90,7 @@ pub(crate) fn refuse_values(text: &str) -> Result<(), Error> {
                 Some(_) => false,
             });
             if kept {
-                Ok(())
+                refuse_typed_values(text)
             } else {
                 Err(Error::Refused(VALUES_STAY.into()))
             }

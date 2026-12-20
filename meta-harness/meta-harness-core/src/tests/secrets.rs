@@ -192,4 +192,10 @@ async fn a_secret_value_shows_in_no_debug_output_or_error() {
         .await
         .unwrap_err();
     assert_eq!(refused, "This secret request was already answered.");
+    let quoted = "fake \"secret\" \\ token";
+    let echoed_escaped = thread
+        .answer_secret(&id("s1"), values(&[("", quoted)]))
+        .await
+        .unwrap_err();
+    assert!(!echoed_escaped.contains("secret"), "{echoed_escaped}");
 }
