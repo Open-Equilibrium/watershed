@@ -42,6 +42,16 @@ void main() {
     expect(after.text, '{\n  "command":\n}');
   });
 
+  test('a key quote typed at the end of a line or the text does not throw', () {
+    final chips = ValueChipFormatter(onKept: (_) {});
+    const typed = '{\n  "\n}';
+    expect(chips.formatEditUpdate(at('{\n  \n}', 4), at(typed, 5)).text, typed);
+    expect(
+      chips.formatEditUpdate(at('{\n  ', 4), at('{\n  "', 5)).text,
+      '{\n  "',
+    );
+  });
+
   test('the chip says where the value is set', () {
     List<HostValueKeys> hosts(List<String> withValue) => [
       for (final host in ['This Mac', 'Build server', 'Laptop'])
