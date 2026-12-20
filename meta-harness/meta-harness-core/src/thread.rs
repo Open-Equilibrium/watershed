@@ -244,6 +244,12 @@ impl Thread {
             .map(str::to_owned)
     }
 
+    pub(crate) fn link_origin_session(&self) -> Option<String> {
+        self.state().projection.thread["linkOrigin"]["sessionId"]
+            .as_str()
+            .map(str::to_owned)
+    }
+
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
         let (sender, receiver) = mpsc::channel(BACKLOG);
         let mut state = self.state();

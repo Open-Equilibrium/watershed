@@ -629,6 +629,20 @@ impl Session {
                             .to_owned(),
                     );
                 }
+                let held = match handle.link_origin_session() {
+                    Some(session) => {
+                        shared
+                            .links
+                            .holds_session(&shared.store, &self.client, &session)
+                            .await?
+                    }
+                    None => false,
+                };
+                if !held {
+                    return Err(
+                        "This thread did not arrive through this host's own T3 session.".to_owned(),
+                    );
+                }
                 agents::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
                 to(())
             }

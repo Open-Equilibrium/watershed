@@ -812,6 +812,55 @@ async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_host_named_alike_cannot_carry_a_thread_another_host_moved() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    remote_on_free(&second).await;
+    let code = invite(&link.b.1, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&link.url_b, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+
+    let alike = linked_as(&dir.path().join("second")).await;
+    assert_refused(
+        alike
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    Vec::new(),
+                ),
+            )
+            .await,
+        "did not arrive through",
+    );
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+
+    linked_as(&dir.path().join("a"))
+        .await
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_second_host_named_alike_still_carries_its_agent() {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());

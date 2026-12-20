@@ -256,6 +256,16 @@ pub(crate) fn requested_t3_label(db: &Connection, client: &str) -> Result<Option
     .map_err(failed)
 }
 
+pub(crate) fn t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT label FROM host_label WHERE client = ?1",
+        [client],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(failed)
+}
+
 pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).expect("the operating system provides random bytes");

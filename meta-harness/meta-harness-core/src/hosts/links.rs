@@ -4,7 +4,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Access, ClientInfo, fitted, held_t3_labels, paired, pin_t3_label, printable, random, revoke,
+    Access, ClientInfo, fitted, held_t3_labels, link_session_label, paired, pin_t3_label,
+    printable, random, revoke, t3_label,
 };
 use crate::api::T3Pairing;
 use crate::store::{Store, failed};
@@ -247,6 +248,26 @@ impl Links {
             }
         }
         Ok(())
+    }
+
+    pub(crate) async fn holds_session(
+        &self,
+        store: &Store,
+        client: &str,
+        session: &str,
+    ) -> Result<bool, String> {
+        let Some(label) = t3_label(&store.db(), client)? else {
+            return Ok(false);
+        };
+        let label = link_session_label(&label);
+        Ok(t3::sessions(&self.t3, &self.t3_home)
+            .await?
+            .iter()
+            .any(|listed| {
+                listed.id == session
+                    && listed.subject == "mcp-client"
+                    && listed.client.label.as_deref() == Some(label.as_str())
+            }))
     }
 
     pub(crate) async fn list(&self, store: &Store) -> Result<HostList, String> {
