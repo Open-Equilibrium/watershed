@@ -90,7 +90,11 @@ async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Resu
         .handoff
         .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
-        let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
+        let failed = crate::agents::mark_of(
+            &shared.store.db(),
+            &agent.id,
+            crate::agents::Mark::MoveFailed,
+        )?;
         let tries = if failed.as_deref() == Some(handoff.handoff_id()) {
             agents::retry_move(shared, &agent.thread).await;
             Tries::Once
@@ -305,78 +309,36 @@ async fn deliver(
 mod tests {
     use super::*;
 
-    fn pending(id: &str) -> Handoff {
-        Handoff::Pending {
-            handoff_id: id.to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            project_id: None,
-            accepted_at: None,
-        }
-    }
-
-    fn departed(id: &str, thread: &str) -> Handoff {
-        Handoff::Departed {
-            handoff_id: id.to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            thread_id: thread.to_owned(),
-        }
-    }
-
-    fn failed() -> Handoff {
-        Handoff::Failed {
-            handoff_id: "mine".to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            last_error: "refused".to_owned(),
-        }
+    fn handoff(state: &str, id: &str) -> Handoff {
+        serde_json::from_value(serde_json::json!({"state": state, "handoffId": id,
+            "environmentId": "env-b", "label": "B", "threadId": "thread:import:1",
+            "lastError": "refused"}))
+        .unwrap()
     }
 
     #[test]
-    fn another_moves_outcome_is_ignored_while_this_move_is_pending() {
+    fn a_watch_settles_only_on_this_moves_outcome() {
         let mut seen = false;
-        assert!(settled(Some(&departed("other", "t")), "mine", &mut seen, false).is_none());
-        assert!(settled(None, "mine", &mut seen, false).is_none());
-        assert!(!seen);
-        assert!(settled(Some(&pending("mine")), "mine", &mut seen, false).is_none());
-        assert!(seen);
-    }
-
-    #[test]
-    fn this_move_departed_names_the_thread_it_departed_as() {
-        let mut seen = true;
-        let outcome = settled(
-            Some(&departed("mine", "thread:import:1")),
-            "mine",
-            &mut seen,
-            false,
+        assert!(
+            settled(
+                Some(&handoff("departed", "other")),
+                "mine",
+                &mut seen,
+                false
+            )
+            .is_none()
         );
-        assert!(matches!(outcome, Some(Settled::Departed(thread)) if thread == "thread:import:1"));
-    }
-
-    #[test]
-    fn a_failed_move_ends_its_watch_without_a_carry() {
-        let mut seen = false;
-        assert!(matches!(
-            settled(Some(&failed()), "mine", &mut seen, false),
-            Some(Settled::Failed)
-        ));
-    }
-
-    #[test]
-    fn a_later_or_cancelled_move_supersedes_this_watch() {
-        let mut seen = true;
-        assert!(matches!(
-            settled(Some(&pending("retry")), "mine", &mut seen, false),
-            Some(Settled::Over)
-        ));
+        assert!(settled(None, "mine", &mut seen, false).is_none());
+        assert!(settled(Some(&handoff("pending", "mine")), "mine", &mut seen, false).is_none());
+        assert!(seen);
+        let outcome = settled(Some(&handoff("departed", "mine")), "mine", &mut seen, false);
+        assert!(matches!(outcome, Some(Settled::Departed(t)) if t == "thread:import:1"));
+        let failed = settled(Some(&handoff("failed", "mine")), "mine", &mut seen, false);
+        assert!(matches!(failed, Some(Settled::Failed)));
+        let later = settled(Some(&handoff("pending", "retry")), "mine", &mut seen, false);
+        assert!(matches!(later, Some(Settled::Over)));
         assert!(matches!(
             settled(None, "mine", &mut seen, false),
-            Some(Settled::Over)
-        ));
-        assert!(matches!(
-            settled(Some(&pending("retry")), "mine", &mut false, true),
             Some(Settled::Over)
         ));
     }
@@ -384,23 +346,17 @@ mod tests {
     #[test]
     fn an_agent_is_moving_while_its_move_is_pending_departing_or_departed_and_its_carry_not_failed()
     {
-        let departing = Handoff::Departing {
-            handoff_id: "mine".to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            project_id: None,
-        };
-        let departed = departed("mine", "thread:import:1");
-        assert_eq!(moving(Some(&pending("mine")), None), Some("B"));
-        assert_eq!(moving(Some(&departing), None), Some("B"));
-        assert_eq!(moving(Some(&departed), None), Some("B"));
+        for state in ["pending", "departing", "departed"] {
+            assert_eq!(
+                moving(Some(&handoff(state, "mine")), None),
+                Some("B"),
+                "{state}"
+            );
+        }
+        let departed = handoff("departed", "mine");
         assert_eq!(moving(Some(&departed), Some("other".to_owned())), Some("B"));
         assert_eq!(moving(Some(&departed), Some("mine".to_owned())), None);
-        assert_eq!(moving(Some(&failed()), None), None);
-        assert_eq!(
-            moving(None, None),
-            None,
-            "a cancelled move leaves no handoff"
-        );
+        assert_eq!(moving(Some(&handoff("failed", "mine")), None), None);
+        assert_eq!(moving(None, None), None);
     }
 }

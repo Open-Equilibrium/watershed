@@ -5,8 +5,8 @@ use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, fail, frame, ok};
-use crate::t3::Client;
 use super::{until, within};
+use crate::t3::Client;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_call_returns_t3_s_message_not_its_cause_json() {
@@ -57,21 +57,6 @@ async fn closing_a_client_hangs_up_and_ends_its_requests_and_streams() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_http_path_reads_only_t3s_own_api_routes() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    for address in [
-        "https://example.com/api/assets/token/pixel.png",
-        "//example.com/api/assets/token/pixel.png",
-        "/api/../login",
-        "/login",
-    ] {
-        let error = client.get(address).await.unwrap_err();
-        assert!(error.contains("own"), "{address}: {error}");
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_dropped_request_is_forgotten_and_a_gone_t3_ends_every_stream() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;
     let client = fake.client().await;
@@ -114,7 +99,6 @@ async fn frames_without_a_request_and_batches_are_read_and_malformed_ones_skippe
     assert_eq!(client.call("x", json!({})).await, Ok(json!(7)));
     assert_eq!(fake.connections(), 1);
 }
-
 
 #[tokio::test(flavor = "multi_thread")]
 async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
@@ -160,4 +144,17 @@ async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
     })
     .await;
 }
-
+#[tokio::test(flavor = "multi_thread")]
+async fn the_http_path_reads_only_t3s_own_api_routes() {
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let client = fake.client().await;
+    for address in [
+        "https://example.com/api/assets/token/pixel.png",
+        "//example.com/api/assets/token/pixel.png",
+        "/api/../login",
+        "/login",
+    ] {
+        let error = client.http.get(address).await.unwrap_err();
+        assert!(error.contains("own"), "{address}: {error}");
+    }
+}

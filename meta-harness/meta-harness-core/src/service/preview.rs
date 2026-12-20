@@ -5,7 +5,6 @@ use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
-use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::api::PREVIEW_CHUNK as CHUNK;
@@ -149,25 +148,7 @@ impl Drop for Admitted {
     }
 }
 
-pub(super) struct Relay(JoinHandle<()>);
-
-impl Relay {
-    pub(super) fn start(
-        socket: Socket,
-        admitted: Admitted,
-        items: mpsc::Sender<Result<Value, String>>,
-    ) -> Self {
-        Self(tokio::spawn(pump(socket, admitted, items)))
-    }
-}
-
-impl Drop for Relay {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-async fn pump(
+pub(super) async fn pump(
     mut socket: Socket,
     mut admitted: Admitted,
     items: mpsc::Sender<Result<Value, String>>,
@@ -237,7 +218,7 @@ mod tests {
         previews.open("/repo", "thread", 3000).unwrap();
         let admitted = previews.admit("/repo", "thread", "c1", 3000).unwrap();
         let (items, mut unread) = mpsc::channel(1);
-        let _relay = Relay::start(socket, admitted, items);
+        let _relay = crate::service::Relay::start(pump(socket, admitted, items));
         assert!(unread.recv().await.is_some());
         tokio::time::sleep(Duration::from_millis(100)).await;
 

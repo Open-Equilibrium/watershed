@@ -55,12 +55,7 @@ pub enum KeepWhen {
     TrackedChanges,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Retention {
-    Off,
-    Days(u32),
-}
+pub type Retention = SettleAfter;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -157,24 +152,46 @@ pub struct HostSettingsPatch {
     pub workflows: Option<bool>,
 }
 
+fn flag(value: &Value, default: bool) -> bool {
+    value.as_bool().unwrap_or(default)
+}
+
+fn text(value: &Value, default: &str) -> String {
+    value.as_str().unwrap_or(default).to_owned()
+}
+
+fn parse<T: serde::de::DeserializeOwned>(value: &Value, default: T) -> T {
+    serde_json::from_value(value.clone()).unwrap_or(default)
+}
+
+fn days(value: &Value) -> SettleAfter {
+    value
+        .as_u64()
+        .and_then(|days| u32::try_from(days).ok())
+        .map_or(SettleAfter::Off, SettleAfter::Days)
+}
+
+fn days_t3(days: SettleAfter) -> Value {
+    match days {
+        SettleAfter::Off => Value::Null,
+        SettleAfter::Days(days) => json!(days),
+    }
+}
+
 impl HostSettings {
     pub fn from_t3(settings: &Value) -> Self {
         let cleanup = &effective_cleanup(settings);
+        let style = &settings["sourceControlWritingStyle"];
         Self {
-            settle_on_merge: settings["sidebarAutoSettleOnMerge"]
-                .as_bool()
-                .unwrap_or(true),
-            settle_after: settings["sidebarAutoSettleAfterDays"]
-                .as_u64()
-                .and_then(|days| u32::try_from(days).ok())
-                .map_or(SettleAfter::Off, SettleAfter::Days),
-            keep_pull_requests: settings["sidebarAutoSettleKeepPullRequests"]
-                .as_bool()
-                .unwrap_or(false),
-            start_from_remote: settings["newWorktreesStartFromOrigin"]
-                .as_bool()
-                .unwrap_or(true),
-            writing: WritingStyle::from_t3(&settings["sourceControlWritingStyle"]),
+            settle_on_merge: flag(&settings["sidebarAutoSettleOnMerge"], true),
+            settle_after: days(&settings["sidebarAutoSettleAfterDays"]),
+            keep_pull_requests: flag(&settings["sidebarAutoSettleKeepPullRequests"], false),
+            start_from_remote: flag(&settings["newWorktreesStartFromOrigin"], true),
+            writing: WritingStyle {
+                mode: parse(&style["mode"], WritingMode::RepoConventions),
+                custom_instructions: text(&style["customInstructions"], ""),
+                follow_templates: flag(&style["followChangeRequestTemplates"], true),
+            },
             snooze_presets: settings["snoozePresets"].as_array().map_or_else(
                 default_snooze_presets,
                 |presets| {
@@ -184,51 +201,32 @@ impl HostSettings {
                         .collect()
                 },
             ),
-            auto_resume_limited_threads: settings["autoResumeLimitedThreads"]
-                .as_bool()
-                .unwrap_or(false),
-            snooze_limited_threads: settings["snoozeLimitedThreads"].as_bool().unwrap_or(false),
-            add_project_base_directory: settings["addProjectBaseDirectory"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            ghq_clone_layout: settings["ghqCloneLayout"].as_bool().unwrap_or(false),
-            thread_title_instructions: settings["threadTitleInstructions"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            worktrees_directory: settings["worktreesDirectory"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
+            auto_resume_limited_threads: flag(&settings["autoResumeLimitedThreads"], false),
+            snooze_limited_threads: flag(&settings["snoozeLimitedThreads"], false),
+            add_project_base_directory: text(&settings["addProjectBaseDirectory"], ""),
+            ghq_clone_layout: flag(&settings["ghqCloneLayout"], false),
+            thread_title_instructions: text(&settings["threadTitleInstructions"], ""),
+            worktrees_directory: text(&settings["worktreesDirectory"], ""),
             worktree_submodules: match settings["worktreeSubmodules"].as_str() {
                 Some("recursive") => WorktreeSubmodules::Recursive,
                 Some("top-level") => WorktreeSubmodules::TopLevel,
                 Some("none") => WorktreeSubmodules::Skip,
                 _ => WorktreeSubmodules::Inherit,
             },
-            branch_naming_mode: serde_json::from_value(settings["branchNamingMode"].clone())
-                .unwrap_or(BranchNamingMode::Static),
-            branch_name_prefix: settings["branchNamePrefix"]
-                .as_str()
-                .unwrap_or("t3")
-                .to_owned(),
-            branch_name_instructions: settings["branchNameInstructions"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            worktree_keep_when: serde_json::from_value(cleanup["worktreeKeepWhen"].clone())
-                .unwrap_or(KeepWhen::UncommittedChanges),
-            worktree_after: retention(&cleanup["worktreeAfterDays"]),
-            worktree_settled_after: retention(&cleanup["worktreeSettledAfterDays"]),
-            worktree_on_delete: cleanup["worktreeOnDelete"].as_bool().unwrap_or(false),
-            worktree_on_merge: cleanup["worktreeOnMerge"].as_bool().unwrap_or(false),
-            worktree_unchanged: cleanup["worktreeUnchanged"].as_bool().unwrap_or(false),
+            branch_naming_mode: parse(&settings["branchNamingMode"], BranchNamingMode::Static),
+            branch_name_prefix: text(&settings["branchNamePrefix"], "t3"),
+            branch_name_instructions: text(&settings["branchNameInstructions"], ""),
+            worktree_keep_when: parse(&cleanup["worktreeKeepWhen"], KeepWhen::UncommittedChanges),
+            worktree_after: days(&cleanup["worktreeAfterDays"]),
+            worktree_settled_after: days(&cleanup["worktreeSettledAfterDays"]),
+            worktree_on_delete: flag(&cleanup["worktreeOnDelete"], false),
+            worktree_on_merge: flag(&cleanup["worktreeOnMerge"], false),
+            worktree_unchanged: flag(&cleanup["worktreeUnchanged"], false),
             worktree_policy_overrides: matches!(
                 settings["worktreeCleanup"]["mode"].as_str(),
                 Some("custom" | "off")
             ),
-            workflows: settings["workflowsEnabled"].as_bool().unwrap_or(false),
+            workflows: flag(&settings["workflowsEnabled"], false),
         }
     }
 }
@@ -250,134 +248,80 @@ fn effective_cleanup(settings: &Value) -> Value {
     }
 }
 
-fn retention(days: &Value) -> Retention {
-    days.as_u64()
-        .and_then(|days| u32::try_from(days).ok())
-        .map_or(Retention::Off, Retention::Days)
+fn some<T: Serialize>(value: &Option<T>) -> Option<Value> {
+    value.as_ref().map(|value| json!(value))
 }
 
-fn retention_t3(retention: Retention) -> Value {
-    match retention {
-        Retention::Off => Value::Null,
-        Retention::Days(days) => json!(days),
-    }
-}
-
-impl WritingStyle {
-    fn from_t3(style: &Value) -> Self {
-        Self {
-            mode: serde_json::from_value(style["mode"].clone())
-                .unwrap_or(WritingMode::RepoConventions),
-            custom_instructions: style["customInstructions"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            follow_templates: style["followChangeRequestTemplates"]
-                .as_bool()
-                .unwrap_or(true),
-        }
-    }
+fn object(fields: impl IntoIterator<Item = (&'static str, Option<Value>)>) -> Map<String, Value> {
+    fields
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+        .collect()
 }
 
 impl HostSettingsPatch {
     pub fn to_t3(&self) -> Value {
-        let mut patch = Map::new();
-        if let Some(on) = self.settle_on_merge {
-            patch.insert("sidebarAutoSettleOnMerge".to_owned(), json!(on));
-        }
-        if let Some(after) = self.settle_after {
-            let days = match after {
-                SettleAfter::Off => Value::Null,
-                SettleAfter::Days(days) => json!(days),
-            };
-            patch.insert("sidebarAutoSettleAfterDays".to_owned(), days);
-        }
-        if let Some(keep) = self.keep_pull_requests {
-            patch.insert("sidebarAutoSettleKeepPullRequests".to_owned(), json!(keep));
-        }
-        if let Some(start) = self.start_from_remote {
-            patch.insert("newWorktreesStartFromOrigin".to_owned(), json!(start));
-        }
-        let mut writing = Map::new();
-        if let Some(mode) = self.writing.mode {
-            writing.insert("mode".to_owned(), json!(mode));
-        }
-        if let Some(instructions) = &self.writing.custom_instructions {
-            writing.insert("customInstructions".to_owned(), json!(instructions));
-        }
-        if let Some(follow) = self.writing.follow_templates {
-            writing.insert("followChangeRequestTemplates".to_owned(), json!(follow));
-        }
-        if !writing.is_empty() {
-            patch.insert(
-                "sourceControlWritingStyle".to_owned(),
-                Value::Object(writing),
-            );
-        }
-        if let Some(presets) = &self.snooze_presets {
-            patch.insert("snoozePresets".to_owned(), json!(presets));
-        }
-        if let Some(on) = self.auto_resume_limited_threads {
-            patch.insert("autoResumeLimitedThreads".to_owned(), json!(on));
-        }
-        if let Some(on) = self.workflows {
-            patch.insert("workflowsEnabled".to_owned(), json!(on));
-        }
-        if let Some(on) = self.snooze_limited_threads {
-            patch.insert("snoozeLimitedThreads".to_owned(), json!(on));
-        }
-        if let Some(directory) = &self.add_project_base_directory {
-            patch.insert("addProjectBaseDirectory".to_owned(), json!(directory));
-        }
-        if let Some(on) = self.ghq_clone_layout {
-            patch.insert("ghqCloneLayout".to_owned(), json!(on));
-        }
-        if let Some(instructions) = &self.thread_title_instructions {
-            patch.insert("threadTitleInstructions".to_owned(), json!(instructions));
-        }
-        if let Some(directory) = &self.worktrees_directory {
-            patch.insert("worktreesDirectory".to_owned(), json!(directory));
-        }
-        if let Some(submodules) = self.worktree_submodules {
-            let value = match submodules {
-                WorktreeSubmodules::Inherit => Value::Null,
-                WorktreeSubmodules::Recursive => json!("recursive"),
-                WorktreeSubmodules::TopLevel => json!("top-level"),
-                WorktreeSubmodules::Skip => json!("none"),
-            };
-            patch.insert("worktreeSubmodules".to_owned(), value);
-        }
-        if let Some(mode) = self.branch_naming_mode {
-            patch.insert("branchNamingMode".to_owned(), json!(mode));
-        }
-        if let Some(prefix) = &self.branch_name_prefix {
-            patch.insert("branchNamePrefix".to_owned(), json!(prefix));
-        }
-        if let Some(instructions) = &self.branch_name_instructions {
-            patch.insert("branchNameInstructions".to_owned(), json!(instructions));
-        }
-        let mut cleanup = Map::new();
-        if let Some(keep) = self.worktree_keep_when {
-            cleanup.insert("worktreeKeepWhen".to_owned(), json!(keep));
-        }
-        if let Some(after) = self.worktree_after {
-            cleanup.insert("worktreeAfterDays".to_owned(), retention_t3(after));
-        }
-        if let Some(after) = self.worktree_settled_after {
-            cleanup.insert("worktreeSettledAfterDays".to_owned(), retention_t3(after));
-        }
-        if let Some(on) = self.worktree_on_delete {
-            cleanup.insert("worktreeOnDelete".to_owned(), json!(on));
-        }
-        if let Some(on) = self.worktree_on_merge {
-            cleanup.insert("worktreeOnMerge".to_owned(), json!(on));
-        }
-        if let Some(on) = self.worktree_unchanged {
-            cleanup.insert("worktreeUnchanged".to_owned(), json!(on));
-        }
-        if !cleanup.is_empty() {
-            patch.insert("storageCleanup".to_owned(), Value::Object(cleanup));
-        }
-        Value::Object(patch)
+        let writing = &self.writing;
+        let writing = object([
+            ("mode", some(&writing.mode)),
+            ("customInstructions", some(&writing.custom_instructions)),
+            (
+                "followChangeRequestTemplates",
+                some(&writing.follow_templates),
+            ),
+        ]);
+        let cleanup = object([
+            ("worktreeKeepWhen", some(&self.worktree_keep_when)),
+            ("worktreeAfterDays", self.worktree_after.map(days_t3)),
+            (
+                "worktreeSettledAfterDays",
+                self.worktree_settled_after.map(days_t3),
+            ),
+            ("worktreeOnDelete", some(&self.worktree_on_delete)),
+            ("worktreeOnMerge", some(&self.worktree_on_merge)),
+            ("worktreeUnchanged", some(&self.worktree_unchanged)),
+        ]);
+        let submodules = self.worktree_submodules.map(|submodules| match submodules {
+            WorktreeSubmodules::Inherit => Value::Null,
+            WorktreeSubmodules::Recursive => json!("recursive"),
+            WorktreeSubmodules::TopLevel => json!("top-level"),
+            WorktreeSubmodules::Skip => json!("none"),
+        });
+        let nested = |map: Map<String, Value>| (!map.is_empty()).then_some(Value::Object(map));
+        Value::Object(object([
+            ("sidebarAutoSettleOnMerge", some(&self.settle_on_merge)),
+            ("sidebarAutoSettleAfterDays", self.settle_after.map(days_t3)),
+            (
+                "sidebarAutoSettleKeepPullRequests",
+                some(&self.keep_pull_requests),
+            ),
+            ("newWorktreesStartFromOrigin", some(&self.start_from_remote)),
+            ("sourceControlWritingStyle", nested(writing)),
+            ("snoozePresets", some(&self.snooze_presets)),
+            (
+                "autoResumeLimitedThreads",
+                some(&self.auto_resume_limited_threads),
+            ),
+            ("workflowsEnabled", some(&self.workflows)),
+            ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
+            (
+                "addProjectBaseDirectory",
+                some(&self.add_project_base_directory),
+            ),
+            ("ghqCloneLayout", some(&self.ghq_clone_layout)),
+            (
+                "threadTitleInstructions",
+                some(&self.thread_title_instructions),
+            ),
+            ("worktreesDirectory", some(&self.worktrees_directory)),
+            ("worktreeSubmodules", submodules),
+            ("branchNamingMode", some(&self.branch_naming_mode)),
+            ("branchNamePrefix", some(&self.branch_name_prefix)),
+            (
+                "branchNameInstructions",
+                some(&self.branch_name_instructions),
+            ),
+            ("storageCleanup", nested(cleanup)),
+        ]))
     }
 }

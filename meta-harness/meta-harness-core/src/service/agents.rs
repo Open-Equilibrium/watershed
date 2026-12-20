@@ -370,7 +370,7 @@ pub(super) async fn adopt(
     let existing = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     if let Some(existing) = existing {
         let replayed = !carry.handoff.is_empty()
-            && agents::carried(&shared.store.db(), &existing.id)?.as_deref()
+            && agents::mark_of(&shared.store.db(), &existing.id, agents::Mark::Carried)?.as_deref()
                 == Some(carry.handoff.as_str());
         return if replayed {
             Ok(())
@@ -468,7 +468,12 @@ async fn place(
             false,
         )
         .await?;
-    agents::set_carried(&shared.store.db(), &agent.id, &carry.handoff)
+    agents::set_mark(
+        &shared.store.db(),
+        &agent.id,
+        agents::Mark::Carried,
+        Some(&carry.handoff),
+    )
 }
 
 async fn discard(
@@ -501,7 +506,12 @@ pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Res
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
-        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, Some(handoff)),
+        Some(agent) => agents::set_mark(
+            &shared.store.db(),
+            &agent.id,
+            agents::Mark::MoveFailed,
+            Some(handoff),
+        ),
         None => Ok(()),
     }
 }
@@ -510,7 +520,12 @@ pub(super) async fn answer_lost(shared: &Shared, thread: &Thread) -> Result<(), 
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
-        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, None),
+        Some(agent) => agents::set_mark(
+            &shared.store.db(),
+            &agent.id,
+            agents::Mark::MoveFailed,
+            None,
+        ),
         None => Ok(()),
     }
 }
@@ -565,7 +580,7 @@ async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
     let failed = if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) {
         None
     } else {
-        agents::move_failed(&shared.store.db(), &agent.id)?
+        agents::mark_of(&shared.store.db(), &agent.id, agents::Mark::MoveFailed)?
     };
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
         && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref(), failed)

@@ -345,7 +345,7 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     }
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
-    crate::service::create_private_dir(&staging)?;
+    crate::store::create_private_dir(&staging)?;
     let placed = stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder));
     let _ = std::fs::remove_dir_all(&staging);
     placed
@@ -382,7 +382,7 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
             .ok_or("The carried memory files are larger than a move may carry.")?;
         let target = staging.join(relative);
         if let Some(parent) = target.parent() {
-            crate::service::create_private_dir(parent)?;
+            crate::store::create_private_dir(parent)?;
         }
         folders.extend(
             target
@@ -463,7 +463,7 @@ pub(crate) fn instructions(agent: &Agent) -> Result<String, String> {
 }
 
 pub(crate) fn write_instructions(agent: &Agent, text: &str) -> Result<(), String> {
-    crate::service::write_private(&instructions_file(agent), text)
+    crate::store::write_private(&instructions_file(agent), text)
 }
 
 fn check_name(name: &str) -> Result<(), String> {
@@ -516,34 +516,17 @@ pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let mut query = db
-        .prepare("SELECT name FROM pragma_table_info('agent_profile')")
-        .map_err(failed)?;
-    let columns: Vec<String> = query
-        .query_map([], |row| row.get(0))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    for (column, ddl) in [
-        ("title", "ALTER TABLE agent_profile ADD COLUMN title TEXT"),
-        (
-            "icon",
-            "ALTER TABLE agent_profile ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
-        ),
-        (
-            "carried",
-            "ALTER TABLE agent_profile ADD COLUMN carried TEXT",
-        ),
-        (
-            "move_failed",
-            "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT",
-        ),
-    ] {
-        if !columns.iter().any(|existing| existing == column) {
-            db.execute(ddl, []).map_err(failed)?;
-        }
-    }
-    Ok(())
+    crate::store::add_columns(
+        db,
+        "agent_profile",
+        &[
+            ("title", "TEXT"),
+            ("icon", "TEXT NOT NULL DEFAULT ''"),
+            ("carried", "TEXT"),
+            ("move_failed", "TEXT"),
+        ],
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn create(
@@ -562,13 +545,13 @@ pub(crate) fn create(
         return Err(format!("An agent named {name} already exists."));
     }
     let memory = memory(home, &id);
-    crate::service::create_private_dir(&memory)?;
+    crate::store::create_private_dir(&memory)?;
     let text = if named {
         with_heading(&format!("\n{}\n", new.instructions.trim()), &name)
     } else {
         new.instructions.trim().to_owned()
     };
-    crate::service::write_private(&memory.join(INSTRUCTIONS), &text)?;
+    crate::store::write_private(&memory.join(INSTRUCTIONS), &text)?;
     db.execute(
         "INSERT INTO agent_profile (id, name, named, root, model, permissions, request, thread,
          previous, generation, seen_instructions, seen_routines, created_ms)
@@ -681,44 +664,38 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
     }
 }
 
-pub(crate) fn carried(db: &Connection, id: &str) -> Result<Option<String>, String> {
-    db.query_row(
-        "SELECT carried FROM agent_profile WHERE id = ?1",
-        [id],
-        |row| row.get(0),
-    )
-    .map_err(failed)
+#[derive(Clone, Copy)]
+pub(crate) enum Mark {
+    Carried,
+    MoveFailed,
 }
 
-pub(crate) fn set_carried(db: &Connection, id: &str, handoff: &str) -> Result<(), String> {
-    update(
-        db,
-        id,
-        "UPDATE agent_profile SET carried = ?2 WHERE id = ?1",
-        params![id, handoff],
-    )
+impl Mark {
+    fn column(self) -> &'static str {
+        match self {
+            Self::Carried => "carried",
+            Self::MoveFailed => "move_failed",
+        }
+    }
 }
 
-pub(crate) fn move_failed(db: &Connection, id: &str) -> Result<Option<String>, String> {
-    db.query_row(
-        "SELECT move_failed FROM agent_profile WHERE id = ?1",
-        [id],
-        |row| row.get(0),
-    )
-    .map_err(failed)
+pub(crate) fn mark_of(db: &Connection, id: &str, mark: Mark) -> Result<Option<String>, String> {
+    let column = mark.column();
+    let sql = format!("SELECT {column} FROM agent_profile WHERE id = ?1");
+    db.query_row(&sql, [id], |row| row.get(0)).map_err(failed)
 }
 
-pub(crate) fn set_move_failed(
+pub(crate) fn set_mark(
     db: &Connection,
     id: &str,
-    handoff: Option<&str>,
+    mark: Mark,
+    to: Option<&str>,
 ) -> Result<(), String> {
-    update(
-        db,
-        id,
-        "UPDATE agent_profile SET move_failed = ?2 WHERE id = ?1",
-        params![id, handoff],
-    )
+    let sql = format!(
+        "UPDATE agent_profile SET {} = ?2 WHERE id = ?1",
+        mark.column()
+    );
+    update(db, id, &sql, params![id, to])
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {

@@ -182,23 +182,16 @@ fn unique_label(requested: &str, held: &[String]) -> String {
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let mut query = db
-        .prepare("SELECT name FROM pragma_table_info('host_label')")
-        .map_err(failed)?;
-    let columns: Vec<String> = query
-        .query_map([], |row| row.get(0))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    if !columns.iter().any(|column| column == "requested") {
-        db.execute_batch(
-            "ALTER TABLE host_label ADD COLUMN requested TEXT NOT NULL DEFAULT '';
-             UPDATE host_label SET requested = label;",
-        )
-        .map_err(failed)?;
-    }
-    if !columns.iter().any(|column| column == "migrated_from") {
-        db.execute("ALTER TABLE host_label ADD COLUMN migrated_from TEXT", [])
+    let added = crate::store::add_columns(
+        db,
+        "host_label",
+        &[
+            ("requested", "TEXT NOT NULL DEFAULT ''"),
+            ("migrated_from", "TEXT"),
+        ],
+    )?;
+    if added.contains(&"requested") {
+        db.execute("UPDATE host_label SET requested = label", [])
             .map_err(failed)?;
     }
     let rows: Vec<(String, String)> = {
@@ -322,18 +315,4 @@ pub(crate) fn set_remote_port(db: &Connection, port: Option<u16>) -> Result<(), 
     }
     .map(|_| ())
     .map_err(failed)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn access_levels_order_from_read_only_to_full_access() {
-        let mut levels = Access::ALL;
-        levels.reverse();
-        levels.sort();
-        assert_eq!(levels, Access::ALL);
-        assert!(Access::ApprovalRequired < Access::Auto);
-    }
 }

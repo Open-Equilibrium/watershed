@@ -38,55 +38,38 @@ pub struct HostList {
     pub clients: Vec<ClientInfo>,
 }
 
-type LinkedHostRow = (String, String, String, String, String, String);
-
 const LINKED_HOST_COLUMNS: &str = "name, address, token, access, environment, client";
 
-fn linked_host_from(row: LinkedHostRow) -> Result<LinkedHost, String> {
-    let (name, address, token, access, environment, client) = row;
-    Ok(LinkedHost {
-        name,
-        address,
-        token,
-        access: Access::parse(&access)
-            .ok_or("The Meta-Harness store holds an unknown access level.")?,
-        environment,
-        client,
-    })
-}
-
-fn linked_host_row(row: &rusqlite::Row) -> rusqlite::Result<LinkedHostRow> {
-    Ok((
-        row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
-        row.get(5)?,
-    ))
+fn linked_host(row: &rusqlite::Row) -> rusqlite::Result<Result<LinkedHost, String>> {
+    let access: String = row.get(3)?;
+    let Some(access) = Access::parse(&access) else {
+        return Ok(Err(
+            "The Meta-Harness store holds an unknown access level.".to_owned()
+        ));
+    };
+    Ok(Ok(LinkedHost {
+        name: row.get(0)?,
+        address: row.get(1)?,
+        token: row.get(2)?,
+        access,
+        environment: row.get(4)?,
+        client: row.get(5)?,
+    }))
 }
 
 fn linked(db: &Connection) -> Result<Vec<LinkedHost>, String> {
-    let mut statement = db
-        .prepare(&format!(
-            "SELECT {LINKED_HOST_COLUMNS} FROM host_link ORDER BY name"
-        ))
-        .map_err(failed)?;
-    let rows = statement.query_map([], linked_host_row).map_err(failed)?;
-    rows.map(|row| linked_host_from(row.map_err(failed)?))
-        .collect()
+    let sql = format!("SELECT {LINKED_HOST_COLUMNS} FROM host_link ORDER BY name");
+    let mut statement = db.prepare(&sql).map_err(failed)?;
+    let rows = statement.query_map([], linked_host).map_err(failed)?;
+    rows.map(|row| row.map_err(failed)?).collect()
 }
 
 fn linked_by(db: &Connection, column: &str, value: &str) -> Result<Option<LinkedHost>, String> {
-    db.query_row(
-        &format!("SELECT {LINKED_HOST_COLUMNS} FROM host_link WHERE {column} = ?1"),
-        [value],
-        linked_host_row,
-    )
-    .optional()
-    .map_err(failed)?
-    .map(linked_host_from)
-    .transpose()
+    let sql = format!("SELECT {LINKED_HOST_COLUMNS} FROM host_link WHERE {column} = ?1");
+    db.query_row(&sql, [value], linked_host)
+        .optional()
+        .map_err(failed)?
+        .transpose()
 }
 
 pub(crate) fn linked_environment(

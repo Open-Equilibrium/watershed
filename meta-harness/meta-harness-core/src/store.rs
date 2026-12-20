@@ -243,26 +243,18 @@ impl Store {
             .map_err(failed)?;
         let rows = statement
             .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
-                ))
+                let (number, summary, client, at_ms) =
+                    (row.get(0)?, row.get(1)?, row.get(3)?, row.get(4)?);
+                Ok(parse(&row.get::<_, String>(2)?).map(|proposed| Proposal {
+                    number: count(number),
+                    summary,
+                    proposed,
+                    client,
+                    at_ms: count(at_ms),
+                }))
             })
             .map_err(failed)?;
-        rows.map(|row| {
-            let (number, summary, proposed, client, at_ms) = row.map_err(failed)?;
-            Ok(Proposal {
-                number: count(number),
-                summary,
-                proposed: parse(&proposed)?,
-                client,
-                at_ms: count(at_ms),
-            })
-        })
-        .collect()
+        rows.map(|row| row.map_err(failed)?).collect()
     }
 
     pub fn approve(
@@ -311,28 +303,32 @@ impl Store {
             .map_err(failed)?;
         let rows = statement
             .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, Option<i64>>(5)?,
-                ))
+                let (number, at_ms, client, action, proposal, revision): (
+                    i64,
+                    i64,
+                    String,
+                    String,
+                    i64,
+                    Option<i64>,
+                ) = (
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                );
+                Ok(parse(&format!("\"{action}\"")).map(|action| LogEntry {
+                    number: count(number),
+                    at_ms: count(at_ms),
+                    client,
+                    action,
+                    proposal: count(proposal),
+                    revision: revision.map(count),
+                }))
             })
             .map_err(failed)?;
-        rows.map(|row| {
-            let (number, at_ms, client, action, proposal, revision) = row.map_err(failed)?;
-            Ok(LogEntry {
-                number: count(number),
-                at_ms: count(at_ms),
-                client,
-                action: parse(&format!("\"{action}\""))?,
-                proposal: count(proposal),
-                revision: revision.map(count),
-            })
-        })
-        .collect()
+        rows.map(|row| row.map_err(failed)?).collect()
     }
 }
 
@@ -453,6 +449,44 @@ fn log(
     )
     .map(|_| ())
     .map_err(failed)
+}
+
+pub(crate) fn create_private_dir(path: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(path)
+        .map_err(|e| format!("Could not create {}: {e}", path.display()))?;
+    crate::platform::owner_only(path, true)
+}
+
+pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    crate::platform::write_atomic(path, text.as_bytes(), true)
+        .map_err(|e| format!("Could not write {}: {e}", path.display()))
+}
+
+pub(crate) fn add_columns<'a>(
+    db: &Connection,
+    table: &str,
+    columns: &[(&'a str, &str)],
+) -> Result<Vec<&'a str>, String> {
+    let mut query = db
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+        .map_err(failed)?;
+    let existing: Vec<String> = query
+        .query_map([], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut added = Vec::new();
+    for (column, kind) in columns {
+        if !existing.iter().any(|name| name == column) {
+            db.execute(
+                &format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"),
+                [],
+            )
+            .map_err(failed)?;
+            added.push(*column);
+        }
+    }
+    Ok(added)
 }
 
 pub(crate) fn sql(value: u64) -> i64 {
