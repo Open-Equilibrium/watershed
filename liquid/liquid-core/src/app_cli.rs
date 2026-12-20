@@ -333,7 +333,7 @@ impl<S: Store> Workspace<S> {
                 .ok_or_else(|| {
                     Failure::new(
                         "no_check",
-                        "Run app check first; a draft edit ends a check.",
+                        "Run app check first; a draft edit or a grant decision ends a check.",
                     )
                 })?
                 .passed()
@@ -387,7 +387,7 @@ impl<S: Store> Workspace<S> {
         let session = self.checks.get_mut(&(thread, block)).ok_or_else(|| {
             Failure::new(
                 "no_check",
-                "Run app check first; a draft edit ends a check.",
+                "Run app check first; a draft edit or a grant decision ends a check.",
             )
         })?;
         session.press(handler, value)?;
