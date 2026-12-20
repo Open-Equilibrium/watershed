@@ -209,6 +209,37 @@ fn instructions_start_untitled_and_list_in_the_order_hosts_join_them() {
 }
 
 #[test]
+fn a_version_preview_of_a_capabilities_page_keeps_its_area() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let page = instruction(&mut workspace);
+    let point = apply(
+        &mut workspace,
+        Mutation::RenameCapability {
+            item: CapabilityRef::Page(page.clone()),
+            name: "Code review".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    rename(&mut workspace, CapabilityRef::Page(page), "Testing").unwrap();
+
+    let page = workspace.capabilities().unwrap().unwrap().instructions[0]
+        .page
+        .clone();
+    let mut preview = workspace.preview(&page, &point).unwrap();
+    let names: Vec<String> = preview
+        .capabilities()
+        .unwrap()
+        .unwrap()
+        .instructions
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, ["Code review"]);
+}
+
+#[test]
 fn names_follow_the_agent_hosts_rules() {
     let mut workspace = workspace();
     capabilities(&mut workspace);
