@@ -361,7 +361,7 @@ fn repository_sources_and_their_view_tabs_cross_the_bridge() {
     let mine = workspace
         .add_source_tab(
             source.clone(),
-            Some(open),
+            Some(open.clone()),
             BridgeSourceList::PullRequests,
             "Mine".into(),
             BridgeSourceTabSetup {
@@ -378,6 +378,18 @@ fn repository_sources_and_their_view_tabs_cross_the_bridge() {
     assert_eq!(workspace.source_tabs(source.clone()).unwrap().len(), 12);
     workspace.remove_source_tab(source.clone(), mine).unwrap();
     assert_eq!(workspace.source_tabs(source.clone()).unwrap().len(), 11);
+
+    workspace
+        .move_source_tab(source.clone(), open, None)
+        .unwrap();
+    let pulls: Vec<String> = workspace
+        .source_tabs(source.clone())
+        .unwrap()
+        .into_iter()
+        .filter(|tab| tab.list == BridgeSourceList::PullRequests)
+        .map(|tab| tab.name)
+        .collect();
+    assert_eq!(pulls.last().map(String::as_str), Some("Open"));
 
     workspace
         .set_read_through(source.clone(), Some("build-box".into()))
