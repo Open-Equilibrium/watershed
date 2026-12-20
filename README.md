@@ -1,6 +1,8 @@
 # Watershed
 
-Watershed is an **AGPL/free-software AI-native work platform** for reusable, measurable, and reversible agent workflows. Its independently usable Flow Agent, Meta-Harness, and Liquid layers share one core and protocol; their canonical boundaries and integration model are in [VISION.md](VISION.md).
+Watershed is an **AGPL/free-software AI-native work platform** for measurable and reversible agent work. Its independently usable Meta-Harness and Liquid layers and their integration model are in [VISION.md](VISION.md).
+
+Flow Agent lives in [its own repository](https://github.com/Open-Equilibrium/flow-agent).
 
 ## Project status
 
@@ -9,21 +11,15 @@ Nothing is released yet. Milestones and open work: [PLAN.md](PLAN.md). Each prod
 ## Repo layout
 
 ```
-core/         core-script (building-block model/parser) and core-policy
-              (Tool invocation validation and policy artifacts)
-proto/        proto: event and Executor wire schemas/types (the integration seam)
-flow-agent/   flow-agent-core (engine/runtime/session), flow-agent-cli
-              (human CLI, machine-readable run mode, tail/replay/resume), and
-              flow-agent-executor (one-shot companion for Flow-owned write protection)
 meta-harness/ host-scoped control plane for local CLI agents: meta-harness-core
               (service, T3 Code client, configuration) and meta-harness-cli (meta)
 liquid/       local-first Page/Block workspace and app-building product
 docs/         governance, specs, decisions
 ```
 
-Current crate dependencies and major Flow Agent responsibility paths are mapped in [`docs/architecture.md`](docs/architecture.md).
+Current crate dependencies are mapped in [`docs/architecture.md`](docs/architecture.md).
 
-## Build and run Flow Agent
+## Build and test
 
 From the repo root:
 
@@ -31,66 +27,6 @@ From the repo root:
 cargo build --locked --workspace
 cargo nextest run --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' --locked --workspace --all-targets
 ```
-
-### Download installation on Linux or macOS
-
-Download distribution is implemented; publication and final acceptance are still pending. Once a version is published, download its platform-specific `.tar.gz` and `SHA256SUMS` from the official [GitHub Releases page](https://github.com/Open-Equilibrium/watershed/releases) in a browser. Stop on any browser HTTPS/certificate warning; do not use mirrors or disable verification. No compiler, Node or Python is needed to install. The [download trust contract](SECURITY.md#m12-tool-execution-trust-boundary) explains what the checksum does and does not prove.
-
-In the download directory, set the exact selected release version and platform (`ubuntu-24.04-x86_64` or `macos-27-aarch64`). Run this verification before extracting or executing anything from the download; any failure stops the sequence:
-
-```sh
-set -eu
-version=0.0.0 # Replace with the selected published version.
-platform=ubuntu-24.04-x86_64 # Or macos-27-aarch64.
-archive="flow-agent-$version-$platform.tar.gz"
-case "$platform" in
-  ubuntu-24.04-x86_64)
-    awk -v file="$archive" '$2 == file {print}' SHA256SUMS | sha256sum --check - ;;
-  macos-27-aarch64)
-    awk -v file="$archive" '$2 == file {print}' SHA256SUMS | shasum -a 256 --check - ;;
-  *) exit 1 ;;
-esac
-unpack=$(mktemp -d)
-tar -xzf "$archive" -C "$unpack"
-install_bundle="$unpack/${archive%.tar.gz}"
-printf '%s\n' "$version" "$platform" | cmp - "$install_bundle/bundle-info"
-/bin/sh "$install_bundle/install.sh" --prefix "$HOME/.local/watershed"
-"$HOME/.local/watershed/bin/flow" executor check
-```
-
-Use a fresh prefix: the installer never upgrades existing binaries. It rejects incompatible bundle/host targets before installing or executing a program, then checks the Default Executor as the intended unprivileged user. Missing host prerequisites are errors; it does not update a kernel, change system security policy or start a privileged service. See [PLATFORMS.md](PLATFORMS.md) for native prerequisites and verification. Mac quarantine/signing acceptance remains a release gate; do not remove quarantine attributes or disable Gatekeeper to bypass a failure.
-
-Alternatively, omit the Default Executor explicitly and select an administrator-reviewed Custom Executor as the operating-system account that will run Flow:
-
-```sh
-/bin/sh "$install_bundle/install.sh" \
-  --prefix "$HOME/.local/watershed" --no-default-executor
-"$HOME/.local/watershed/bin/flow" executor configure --path /absolute/path/to/custom-executor
-"$HOME/.local/watershed/bin/flow" executor check
-```
-
-`/bin/sh install/install.sh --help` is the canonical option summary. Custom Executor readiness validates the protocol boundary but is not a compatibility or security certification; see the [Executor protocol](PROTOCOL.md#m12-executor-protocol).
-
-### Developer/test installation on Linux or macOS
-
-From the repository root on a supported native host, build and package the normal release binaries. Select the matching platform from the download instructions above; `target/local-download` must not already exist:
-
-```sh
-cargo build --locked --release -p flow-agent-cli -p flow-agent-executor
-node scripts/run-python.mjs scripts/package_flow_agent.py \
-  --binaries target/release --platform "$platform" --output target/local-download
-cd target/local-download
-```
-
-Then use the same verification and installation sequence above with the workspace version in `Cargo.toml`. The packager only archives supplied binaries and rejects a mismatched executable architecture; it does not build, sign or publish. Complete any required Mac signing before packaging. CI retains each platform's tested archive and checksum file; these are test artifacts, not authorized public releases.
-
-Set `FLOW_AGENT_HOME` to an unused absolute path before exercising local authoring or runtime state. Workspace layout is illustrated in [`docs/concept/V-Spec_FlowAgent.html`](docs/concept/V-Spec_FlowAgent.html). [`PROTOCOL.md`](PROTOCOL.md) defines Registry authoring; the [registry schema](core/core-script/schemas/registry-block.schema.json) documents its intended field/type shape. Checked-in deterministic examples live under [`flow-agent/fixtures/`](flow-agent/fixtures/) and make no provider, subprocess or isolation claim.
-
-For productive execution, initialize the Global Flow home with `flow init`, configure its provider and model through the V-Spec, inspect authoring grammar with `flow create <tool|instruction|phase|flow> --help`, authenticate through the commands in [PROTOCOL.md](PROTOCOL.md), then run the authored Flow. Engineers configure Tool commands and accepted parameters and trust their complete implementations, helpers and delegation chains. The [security contract](SECURITY.md#m12-tool-execution-trust-boundary) owns the productive boundary.
-
-Two logins exist, `openai-codex` (ChatGPT subscription) and `openai-compatible` (base URL and API key); [PROTOCOL.md](PROTOCOL.md#m11-openai-compatible-endpoint-provider) states what each relies on and which endpoints are listed as supported.
-
-The Global Flow home, its configuration authority and the complete command, storage and Executor contract are in [`PROTOCOL.md`](PROTOCOL.md). Flow-owned write protection is not general filesystem, network or hostile-Tool containment.
 
 ## Topic index
 
@@ -102,9 +38,6 @@ Each topic's canonical home; other files link there.
 | Milestones and open work | [PLAN.md](PLAN.md) |
 | Terms | [GLOSSARY.md](GLOSSARY.md) |
 | Agent host and headless replica | [Liquid V-Spec: sync](docs/concept/V-Spec_Liquid.html#sync) |
-| Flow Executor and Flow-owned write protection | [SECURITY.md](SECURITY.md#flow-agent-security-contract); wire: [PROTOCOL.md](PROTOCOL.md#m12-executor-protocol) |
-| Flow execution architecture | [Executor architecture](docs/concept/flow-agent-executor-architecture.md) |
-| Flow configuration authority | [PROTOCOL.md](PROTOCOL.md#local-run-storage-and-m11-conversation-trees) |
 | Harness governance | [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) |
 | Harness configurations | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#config); editing in Liquid (Capabilities): [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#permissions) |
 | Meta-Harness service, its API and `meta` | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |
@@ -128,8 +61,7 @@ Each topic's canonical home; other files link there.
 | Liquid client architecture | [docs/concept/liquid-client-architecture.md](docs/concept/liquid-client-architecture.md) |
 | Implementation architecture | [docs/architecture.md](docs/architecture.md) |
 | Dependency updates and the monthly dependency audit | [SECURITY.md](SECURITY.md#supply-chain) |
-| Platforms, Windows and WSL | [PLATFORMS.md](PLATFORMS.md) |
-| Events, CLI and API protocol | [PROTOCOL.md](PROTOCOL.md) |
+| Platforms and Windows | [PLATFORMS.md](PLATFORMS.md) |
 | Testing and CI gates | [TESTING.md](TESTING.md#ci) |
 | Performance evidence | [PERFORMANCE.md](PERFORMANCE.md#evidence-convention) |
 | Design guidelines and tokens | [docs/design/guidelines.md](docs/design/guidelines.md) |

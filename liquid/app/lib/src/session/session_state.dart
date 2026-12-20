@@ -24,7 +24,6 @@ import 'composer_drafts.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
-import 'task_tree.dart';
 import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
@@ -251,7 +250,6 @@ class SessionState {
 
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
-  final mention = ValueNotifier<String?>(null);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final _pending = <String, List<BridgePreviewAnnotation>>{};

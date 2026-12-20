@@ -154,7 +154,7 @@ pub(crate) async fn wait(thread: &remote::Thread, done: impl Fn(&Snapshot) -> bo
             if done(&snapshot) {
                 return snapshot;
             }
-            events.recv().await;
+            let _ = events.recv().await;
         }
     })
     .await;

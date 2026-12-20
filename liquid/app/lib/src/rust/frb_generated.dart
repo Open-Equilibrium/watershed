@@ -16272,8 +16272,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettings dco_decode_bridge_host_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 25)
-      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return BridgeHostSettings(
       settleOnMerge: dco_decode_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -16299,7 +16299,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       worktreeOnDelete: dco_decode_bool(arr[21]),
       worktreeOnMerge: dco_decode_bool(arr[22]),
       worktreeUnchanged: dco_decode_bool(arr[23]),
-      workflows: dco_decode_bool(arr[24]),
+      worktreePolicyOverrides: dco_decode_bool(arr[24]),
+      workflows: dco_decode_bool(arr[25]),
     );
   }
 
@@ -23727,6 +23728,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_worktreeOnDelete = sse_decode_bool(deserializer);
     var var_worktreeOnMerge = sse_decode_bool(deserializer);
     var var_worktreeUnchanged = sse_decode_bool(deserializer);
+    var var_worktreePolicyOverrides = sse_decode_bool(deserializer);
     var var_workflows = sse_decode_bool(deserializer);
     return BridgeHostSettings(
       settleOnMerge: var_settleOnMerge,
@@ -23753,6 +23755,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       worktreeOnDelete: var_worktreeOnDelete,
       worktreeOnMerge: var_worktreeOnMerge,
       worktreeUnchanged: var_worktreeUnchanged,
+      worktreePolicyOverrides: var_worktreePolicyOverrides,
       workflows: var_workflows,
     );
   }
@@ -33112,6 +33115,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.worktreeOnDelete, serializer);
     sse_encode_bool(self.worktreeOnMerge, serializer);
     sse_encode_bool(self.worktreeUnchanged, serializer);
+    sse_encode_bool(self.worktreePolicyOverrides, serializer);
     sse_encode_bool(self.workflows, serializer);
   }
 

@@ -30,7 +30,7 @@ The visual V-Spec files under `docs/concept/` optimize for information quality a
 5. **No secrets.** Never read, print, or commit credentials, tokens, keys, cookies, or `.env` files. Reference CI secrets by name only.
 6. **Watershed tests are sacred.** Write a failing (red) test before new Watershed behavior; never weaken, skip, delete, or lower coverage thresholds to make a run pass. Tests must be meaningful, behavior-focused, and proportionate to the behavior under test; implementation-symptom tests do not count.
 7. **Durable artifacts over chat.** Record decisions and state in files, not in conversation history. Human review is the final gate.
-8. **Concurrency awareness.** At any time another agent may be active in any of the other tools (Liquid / Flow Agent / Meta-Harness). Coordinate through Git branches/PRs and the open-decisions flow; never assume exclusive ownership of files or branches; expect and cleanly merge parallel changes.
+8. **Concurrency awareness.** At any time another agent may be active in any of the other tools (Liquid / Meta-Harness). Coordinate through Git branches/PRs and the open-decisions flow; never assume exclusive ownership of files or branches; expect and cleanly merge parallel changes.
 9. **MVP VCS boundary.** Do not build a Watershed-owned project-code VCS engine or project history. Liquid workspace action history over its own data remains in scope. Git on agent projects, with its per-turn checkpoints, is T3 Code's: Meta-Harness runs it and Liquid presents it, and Watershed adds no Git rules of its own (ADR-0011, ADR-0282; `SECURITY.md`).
 
 ## Decision flow
@@ -43,15 +43,15 @@ Open milestone-relevant question → add it to `docs/decisions/open-decisions.ht
 
 ## Conventions
 
-- **Audience and responsibility:** Agentic Engineers configure Building Blocks and their capability boundaries; other users may run predefined Flows without making security decisions. Preserve informed configuration choice and keep execution simple; responsibility follows the configured Building Blocks. This never weakens fail-closed invariants, secret handling, explicit destructive actions or required approvals.
-- **Platform scope:** Follow the per-product and per-capability contract in `PLATFORMS.md`. Do not preserve native Windows compatibility for Flow Agent (ADR-0218); Meta-Harness ships natively on Windows 11 (ADR-0291). Evaluate shared dependencies against their actual consumers, including Liquid, rather than inferring a workspace-wide support promise.
+- **Audience and responsibility:** Agentic Engineers configure agents and their capability boundaries; other users may use those agents without making security decisions. Preserve informed configuration choice and keep use simple; responsibility follows the configuration. This never weakens fail-closed invariants, secret handling, explicit destructive actions or required approvals.
+- **Platform scope:** Follow the per-product and per-capability contract in `PLATFORMS.md`. Meta-Harness ships natively on Windows 11 (ADR-0291). Evaluate shared dependencies against their actual consumers, including Liquid, rather than inferring a workspace-wide support promise.
 - **GUI design:** every GUI change starts with HTML mockups that the maintainer approves before implementation; keep every Watershed GUI consistent with the shared [design guidelines](docs/design/guidelines.md) and their central tokens.
 - **Less is more:** prefer deletion and consolidation over addition; every net-new line must be the smallest evidence-backed way to preserve required behavior without duplicating code, tests, docs or abstractions.
 - **Maintainability and modularity:** the human maintainer is the bottleneck. Keep modules cohesive, boundaries narrow and responsibilities explicit; reuse only when it reduces duplication and maintenance cost, and avoid abstractions that add indirection without making change simpler. Treat unusually large files as mandatory audit signals; split them when they contain independent reasons to change, not to satisfy an arbitrary line target.
 - **Meaningful tests:** follow the test-economy rules in `TESTING.md`.
 - **Performance by design:** treat performance as a project-wide architecture and refactor KPI under `PERFORMANCE.md`. Prefer bounded, streaming, incremental and concurrency-safe designs; retain comparable observations, but never introduce or enforce estimated timing, throughput or RSS thresholds. Hard security, correctness, capacity, liveness and durability bounds remain mandatory.
 - **Commits/branches:** small, scoped; one logical change per change. `main` is PR-only/protected; work happens on short-lived topic branches cut from `main` and PR'd back to `main` using `gh` for PR work (model + GitHub protection: `git` skill, [CONTRIBUTING.md](CONTRIBUTING.md)).
-- **Work partitioning:** one Goal/PR addresses one clear risk boundary; keep mechanical renames separate from behavior changes; split M1.1 into small issues and PRs.
+- **Work partitioning:** one Goal/PR addresses one clear risk boundary; keep mechanical renames separate from behavior changes.
 - **Subagent choice:** use the sole configured `worker` type for every delegated role; do not override its model or reasoning effort.
 - **Independent runtime audit:** before merging a large runtime PR, run a fresh read-only session with no implementation mandate.
 - **Dependency changes:** a PR that adds a dependency or moves a pin runs the check in [SECURITY.md](SECURITY.md#supply-chain) and states its result.

@@ -618,7 +618,7 @@ impl Session {
                     .map(|listed| listed.root)
                     .ok_or("The thread moved here is not listed.")?;
                 let handle = self.thread(&root, &thread).await?;
-                let paired = hosts::t3_label(&shared.store.db(), &self.client)?;
+                let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
                 let arrived = paired.is_some_and(|label| {
                     handle.link_origin_label().as_deref()
                         == Some(hosts::link_session_label(&label).as_str())
@@ -627,6 +627,20 @@ impl Session {
                     return Err(
                         "This thread did not arrive from the linked environment that paired this host."
                             .to_owned(),
+                    );
+                }
+                let held = match handle.link_origin_session() {
+                    Some(session) => {
+                        shared
+                            .links
+                            .holds_session(&shared.store, &self.client, &session)
+                            .await?
+                    }
+                    None => false,
+                };
+                if !held {
+                    return Err(
+                        "This thread did not arrive through this host's own T3 session.".to_owned(),
                     );
                 }
                 agents::adopt(shared, &root, &handle, carry, self.caller.access()).await?;

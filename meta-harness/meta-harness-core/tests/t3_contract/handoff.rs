@@ -93,6 +93,19 @@ async fn carrier(
     host
 }
 
+async fn linked_as(home: &Path) -> remote::Host {
+    let (address, token): (String, String) =
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .query_row("SELECT address, token FROM host_link", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+    remote::Host::connect_to(&address, &token, "linked")
+        .await
+        .unwrap()
+}
+
 fn carried(
     name: &str,
     permissions: Permissions,
@@ -153,10 +166,9 @@ async fn a_carry_is_refused_unless_the_thread_arrived_from_the_environment_that_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_and_no_agent() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut refused = routine_copy(None, "Refused", "auto");
     refused["schedule"] = json!({"type": "unknown"});
     assert!(
@@ -193,8 +205,7 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
 async fn a_carry_refused_for_its_title_or_icon_leaves_no_agent_so_a_retry_can_succeed() {
     let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut iconned = carried(
         "news-bot",
         Permissions::Auto,
@@ -226,10 +237,9 @@ async fn a_carry_refused_for_its_title_or_icon_leaves_no_agent_so_a_retry_can_su
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut renamed = carried(
         "news-bot",
         Permissions::Auto,
@@ -264,10 +274,9 @@ async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carried_heading_too_long_for_an_agent_name_keeps_the_instructions_byte_for_byte() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
     carrier
         .adopt_agent(
@@ -763,8 +772,7 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
 async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_routines() {
     let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
         .unwrap()
         .execute_batch(
@@ -800,5 +808,141 @@ async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_
     assert!(
         moved.automations().await.unwrap().current().is_empty(),
         "the routine saved before the refusal is removed"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_named_alike_cannot_carry_a_thread_another_host_moved() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    remote_on_free(&second).await;
+    let code = invite(&link.b.1, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&link.url_b, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+
+    let alike = linked_as(&dir.path().join("second")).await;
+    assert_refused(
+        alike
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    Vec::new(),
+                ),
+            )
+            .await,
+        "did not arrive through",
+    );
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+
+    linked_as(&dir.path().join("a"))
+        .await
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_host_carries_through_its_old_label_but_a_same_named_host_cannot() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_a = clone_project(dir.path(), &origin, &url, "repo-a");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
+        .unwrap()
+        .execute_batch("UPDATE host_label SET migrated_from = label, label = label || ' 2';")
+        .unwrap();
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    remote_on_free(&second).await;
+    let code = invite(&link.b.1, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&link.url_b, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+
+    let alike = linked_as(&dir.path().join("second")).await;
+    assert_refused(
+        alike
+            .adopt_agent(
+                &id,
+                carried(
+                    "news-bot",
+                    Permissions::Auto,
+                    "Keep the news page current.",
+                    Vec::new(),
+                ),
+            )
+            .await,
+        "did not arrive through",
+    );
+    assert!(link.b.1.agents().await.unwrap().is_empty());
+
+    linked_as(&dir.path().join("a"))
+        .await
+        .adopt_agent(
+            &id,
+            carried(
+                "news-bot",
+                Permissions::Auto,
+                "Keep the news page current.",
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_host_named_alike_still_carries_its_agent() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_second = clone_project(dir.path(), &origin, &url, "repo-second");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    remote_on_free(&second).await;
+    let code = invite(&link.b.1, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&link.url_b, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+
+    link.b.1.project(&repo_b).await.unwrap();
+    let created = second.agent_create(news_bot(&repo_second)).await.unwrap();
+    let project = second.project(&repo_second).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+
+    let arrived = settle(&link.b.1, "the agent arrived", |host| async move {
+        host.agents().await.ok().filter(|agents| !agents.is_empty())
+    })
+    .await;
+    assert_eq!(
+        (arrived[0].name.as_str(), arrived[0].thread.as_str()),
+        ("news-bot", id.as_str())
     );
 }

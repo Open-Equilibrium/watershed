@@ -1,5 +1,0 @@
-instruction:
-  id: inspect
-  name: Inspect
-  prompt: Inspect input
-  extra: value
