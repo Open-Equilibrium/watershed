@@ -42,6 +42,38 @@ mixin CallHooks {
   }
 }
 
+BridgeHostSettings fakeHostSettings({
+  bool worktreeOnDelete = false,
+  bool worktreePolicyOverrides = false,
+}) => BridgeHostSettings(
+  settleOnMerge: true,
+  settleAfterDays: 7,
+  keepPullRequests: false,
+  startFromRemote: true,
+  writingMode: BridgeWritingMode.repoConventions,
+  customInstructions: '',
+  followTemplates: true,
+  snoozePresets: defaultSnoozePresets,
+  autoResumeLimitedThreads: false,
+  snoozeLimitedThreads: false,
+  addProjectBaseDirectory: '',
+  ghqCloneLayout: false,
+  threadTitleInstructions: '',
+  worktreesDirectory: '',
+  worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
+  branchNamingMode: BridgeBranchNamingMode.static_,
+  branchNamePrefix: 't3',
+  branchNameInstructions: '',
+  worktreeKeepWhen: BridgeKeepWhen.uncommittedChanges,
+  worktreeAfter: BridgeRetention(enabled: false, days: 0),
+  worktreeSettledAfter: BridgeRetention(enabled: false, days: 0),
+  worktreeOnDelete: worktreeOnDelete,
+  worktreeOnMerge: false,
+  worktreeUnchanged: false,
+  worktreePolicyOverrides: worktreePolicyOverrides,
+  workflows: true,
+);
+
 class FakeAgentHost with CallHooks implements HostBackend {
   FakeAgentHost({FakeSession? session, FakeGit? git})
     : session = session ?? FakeSession(),
@@ -58,33 +90,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
-  BridgeHostSettings hostSettingsValue = const BridgeHostSettings(
-    settleOnMerge: true,
-    settleAfterDays: 7,
-    keepPullRequests: false,
-    startFromRemote: true,
-    writingMode: BridgeWritingMode.repoConventions,
-    customInstructions: '',
-    followTemplates: true,
-    snoozePresets: defaultSnoozePresets,
-    autoResumeLimitedThreads: false,
-    snoozeLimitedThreads: false,
-    addProjectBaseDirectory: '',
-    ghqCloneLayout: false,
-    threadTitleInstructions: '',
-    worktreesDirectory: '',
-    worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
-    branchNamingMode: BridgeBranchNamingMode.static_,
-    branchNamePrefix: 't3',
-    branchNameInstructions: '',
-    worktreeKeepWhen: BridgeKeepWhen.uncommittedChanges,
-    worktreeAfter: BridgeRetention(enabled: false, days: 0),
-    worktreeSettledAfter: BridgeRetention(enabled: false, days: 0),
-    worktreeOnDelete: false,
-    worktreeOnMerge: false,
-    worktreeUnchanged: false,
-    workflows: true,
-  );
+  BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
   BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
