@@ -1114,10 +1114,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         checkAgain,
       ]),
       RepositoryProblem.unknownAuth => box([
-        Text(
-          'Can’t tell if signed in on $host. GitHub answered in a form Watershed does not know.',
-          style: body,
-        ),
+        Text('Can’t tell if GitHub is signed in on $host.', style: body),
         checkAgain,
       ]),
       RepositoryProblem.cliMissing => box([

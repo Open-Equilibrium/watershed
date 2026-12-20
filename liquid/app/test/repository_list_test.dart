@@ -311,7 +311,7 @@ void main() {
     final h = harness(tester);
     await h.mount();
     expect(
-      find.textContaining('Can’t tell if signed in on This Mac'),
+      find.text('Can’t tell if GitHub is signed in on This Mac.'),
       findsOneWidget,
     );
     expect(find.textContaining('not signed in'), findsNothing);
