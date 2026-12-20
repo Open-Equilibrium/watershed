@@ -25,6 +25,7 @@ import 'repository_menus.dart';
 import 'repository_peek.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
+import 'repository_source_actions.dart';
 import 'section/section_links.dart' show sourceLinkOf;
 import 'table_query.dart';
 import 'workspace_state.dart';
@@ -115,6 +116,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   BridgeSource? _source;
   String? _environment;
+  List<CheckoutHost>? _checkoutHosts;
+  late final StreamSubscription<String> _rereads;
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -214,12 +217,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.initState();
     _reads = widget.reads ?? SessionRepositoryReads(widget.session!);
     widget.state.sources(widget.open.area).addListener(_sourcesChanged);
+    _rereads = widget.state.rereads.listen((source) {
+      if (source == widget.open.source) unawaited(_reread());
+    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
     widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
+    unawaited(_rereads.cancel());
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
@@ -245,6 +252,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _source = sources.where((source) => source.id == sourceId).firstOrNull;
       _environment = environment;
       _threads = threads;
+      _checkoutHosts = null;
     });
     unawaited(_followRename());
     await _reloadTabs(null);
@@ -371,7 +379,28 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final problem = _list?.problem;
+    final session = widget.session;
+    final repository = _source?.repository;
+    if (_checkoutHosts == null &&
+        session != null &&
+        repository != null &&
+        (problem == RepositoryProblem.unreachable ||
+            problem == RepositoryProblem.noCheckout)) {
+      _checkoutHosts = const [];
+      unawaited(
+        checkoutHostsOf(session, repository).then((hosts) {
+          if (mounted) setState(() => _checkoutHosts = hosts);
+        }),
+      );
+    }
+  }
+
+  Future<void> _reread() async {
+    _list?.forgetThreads();
+    await _load();
   }
 
   void _sourcesChanged() {
@@ -1086,6 +1115,19 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       child: WarningNotice(text, actions: actions),
     );
     final retry = SecondaryButton(label: 'Retry', onPressed: _askRefresh);
+    final other = _checkoutHosts
+        ?.where((other) => other.environment != _environment)
+        .firstOrNull;
+    final elsewhere = [
+      if (other != null)
+        SecondaryButton(
+          label: 'Read through ${other.name}',
+          onPressed: () => unawaited(
+            widget.state.setReadThrough(widget.open.source!, other.environment),
+          ),
+        ),
+      retry,
+    ];
     final checkAgain = SecondaryButton(
       label: 'Check again',
       onPressed: _askRefresh,
@@ -1129,9 +1171,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           disabledReason: _unwired,
         ),
       ]),
-      RepositoryProblem.unreachable => notice('Can’t reach $host.', [retry]),
+      RepositoryProblem.unreachable => notice('Can’t reach $host.', elsewhere),
       RepositoryProblem.noCheckout => notice(
         'No checkout here. No project on $host has this repository as a remote.',
+        elsewhere,
       ),
       RepositoryProblem.other => notice(
         list.problemText ?? 'GitHub could not list the $_nouns.',

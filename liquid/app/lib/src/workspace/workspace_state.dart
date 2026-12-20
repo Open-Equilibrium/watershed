@@ -734,6 +734,24 @@ class WorkspaceState {
     }
   }
 
+  Future<void> setReadThrough(String source, String host) async {
+    try {
+      await workspace.setReadThrough(sourceId: source, host: host);
+    } on Object catch (error) {
+      report('Liquid did not change where this Source reads through: $error');
+      return;
+    }
+    reread(source);
+  }
+
+  final _rereads = StreamController<String>.broadcast();
+
+  Stream<String> get rereads => _rereads.stream;
+
+  void reread(String source) {
+    if (!_disposed) _rereads.add(source);
+  }
+
   Future<void> changeRepository(
     String source,
     BridgeSourceRepository repository,
@@ -1406,5 +1424,6 @@ class WorkspaceState {
     }
     agentWork.dispose();
     await _located.close();
+    await _rereads.close();
   }
 }

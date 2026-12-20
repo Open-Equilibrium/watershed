@@ -33,6 +33,39 @@ Future<void> changeRepositoryOf(
   }
 }
 
+typedef CheckoutHost = ({String environment, String name});
+
+Future<List<CheckoutHost>> checkoutHostsOf(
+  SessionState sessions,
+  BridgeSourceRepository repository,
+) async {
+  final wanted = keyOf(repository);
+  Future<CheckoutHost?> holding(String? address) async {
+    final environment = sessions.environmentOf(address);
+    if (environment == null) return null;
+    try {
+      final projects = await sessions.gitProjectsOf(address);
+      final holds = projects.any(
+        (project) => switch (githubRemoteOf(project.remoteUrl)) {
+          final remote? => keyOf(remote) == wanted,
+          null => false,
+        },
+      );
+      return holds
+          ? (environment: environment, name: sessions.hostNameOf(address))
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  final found = await Future.wait([
+    for (final address in sessions.hostAddresses)
+      if (sessions.answers(address)) holding(address),
+  ]);
+  return [for (final host in found) ?host];
+}
+
 Future<void> removeRepositorySource(
   BuildContext context,
   WorkspaceState workspace,
