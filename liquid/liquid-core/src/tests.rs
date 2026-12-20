@@ -2624,63 +2624,21 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
 }
 
 #[test]
-fn a_page_created_under_a_given_id_has_that_id() {
+fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let Created::Area(area) = created(
-        &mut workspace,
-        Mutation::CreateArea {
-            id: None,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("an area")
-    };
+    let (area, page) = new_page(&mut workspace);
     let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
-    let made = created(
-        &mut workspace,
-        Mutation::CreatePage {
-            area: area.clone(),
-            parent: None,
-            title: "Lisbon".into(),
-            id: Some(id.clone()),
-        },
-    );
-    assert_eq!(made, Created::Page(id.clone()));
-    assert_eq!(workspace.pages(&area).unwrap()[0].id, id);
-}
-
-#[test]
-fn a_create_under_an_id_that_exists_fails_and_changes_nothing() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let Created::Area(area) = created(
-        &mut workspace,
-        Mutation::CreateArea {
-            id: None,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("an area")
-    };
-    let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
-    let page = |title: &str| Mutation::CreatePage {
+    let create = |title: &str| Mutation::CreatePage {
         area: area.clone(),
         parent: None,
         title: title.into(),
         id: Some(id.clone()),
     };
-    created(&mut workspace, page("Lisbon"));
+    assert_eq!(created(&mut workspace, create("Porto")), Created::Page(id.clone()));
     let before = workspace.pages(&area).unwrap();
-    assert!(matches!(
-        apply(&mut workspace, page("Porto")),
-        Err(Error::Refused(_))
-    ));
+    assert!(matches!(apply(&mut workspace, create("Faro")), Err(Error::Refused(_))));
     assert_eq!(workspace.pages(&area).unwrap(), before);
-}
 
-#[test]
-fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
     let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo\nthree");
     let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
     let split = |at| Mutation::BreakSection {
@@ -2689,12 +2647,12 @@ fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
         at,
         id: Some(id.clone()),
     };
-    created(&mut workspace, split(8));
+    let Created::Block { view: made, .. } = created(&mut workspace, split(8)) else {
+        panic!("a Section")
+    };
+    assert_eq!(made, id);
     let before = workspace.views(&page, 0, 10).unwrap();
-    assert!(matches!(
-        apply(&mut workspace, split(4)),
-        Err(Error::Refused(_))
-    ));
+    assert!(matches!(apply(&mut workspace, split(4)), Err(Error::Refused(_))));
     assert_eq!(workspace.views(&page, 0, 10).unwrap(), before);
 }
 
@@ -2718,22 +2676,3 @@ fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
     ));
 }
 
-#[test]
-fn breaking_a_section_under_a_given_id_makes_that_view() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo");
-    let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
-    let Created::Block { view: made, .. } = created(
-        &mut workspace,
-        Mutation::BreakSection {
-            page,
-            view,
-            at: 4,
-            id: Some(id.clone()),
-        },
-    ) else {
-        panic!("a Section")
-    };
-    assert_eq!(made, id);
-}
