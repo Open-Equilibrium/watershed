@@ -260,6 +260,14 @@ fn unchecked_includes_unset_boxes() {
     let never = row(&mut w, &t);
     let ticked = row(&mut w, &t);
     set_cell(&mut w, &t, &ticked, &paid, Checkbox(true));
+    let groups = w.groups(&t, &all(), &paid).unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|g| (&g.value, &g.rows[0].id))
+            .collect::<Vec<_>>(),
+        [(&Checkbox(false), &never), (&Checkbox(true), &ticked)]
+    );
     for matches in [Match::Is(Checkbox(false)), Match::IsNot(Checkbox(true))] {
         let mut query = all();
         query.filters.push(Filter {
@@ -393,6 +401,78 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
         matches: Match::Below(Number(-1.)),
     });
     assert_eq!(values(&w.rows(&t, &q).unwrap().totals), [Value::Blank]);
+}
+
+#[test]
+fn totals_preserve_first_seen_order_for_case_ties_in_a_count_only_query() {
+    use liquid_core::{FieldTotal, Total};
+    let (mut w, t) = sheet();
+    let label = field(&mut w, &t, "Label", Kind::Text);
+    let order = field(&mut w, &t, "Order", Kind::Number);
+    let ids = texts(&mut w, &t, &label, ["a", "A"].map(String::from));
+    for (id, n) in ids.iter().zip([2., 1.]) {
+        set_cell(&mut w, &t, id, &order, Number(n));
+    }
+    let mut q = all();
+    q.limit = 0;
+    q.sorts.push(Sort {
+        field: order.clone(),
+        descending: false,
+    });
+    let before = w.groups(&t, &q, &label).unwrap();
+    q.totals.push(FieldTotal {
+        field: order,
+        total: Total::Sum,
+    });
+    let after = w.groups(&t, &q, &label).unwrap();
+    assert!(
+        before
+            .iter()
+            .map(|g| &g.value)
+            .eq(after.iter().map(|g| &g.value))
+    );
+}
+
+#[test]
+fn empty_and_calendar_groups_total_their_own_rows_before_paging() {
+    use liquid_core::{FieldTotal, GroupUnit, Total, Value};
+    let (mut w, t) = sheet();
+    let day = field(&mut w, &t, "Day", Kind::Date);
+    let amount = field(&mut w, &t, "Amount", Kind::Number);
+    for (date, n) in [
+        (None, 7.),
+        (Some("2025-01-08"), 2.),
+        (Some("2025-01-06"), 3.),
+    ] {
+        let id = row(&mut w, &t);
+        if let Some(date) = date {
+            set_cell(&mut w, &t, &id, &day, Date(date.into()));
+        }
+        set_cell(&mut w, &t, &id, &amount, Number(n));
+    }
+    let mut q = all();
+    q.limit = 1;
+    q.totals.push(FieldTotal {
+        field: amount,
+        total: Total::Sum,
+    });
+    for (unit, first) in [
+        (GroupUnit::Month, "2025-01-01"),
+        (GroupUnit::Week, "2025-01-06"),
+    ] {
+        q.unit = unit;
+        let groups = w.groups(&t, &q, &day).unwrap();
+        assert_eq!(
+            groups
+                .iter()
+                .map(|g| (&g.value, g.count, &g.totals[0].1))
+                .collect::<Vec<_>>(),
+            [
+                (&Empty, 1, &Value::Number(7.)),
+                (&Date(first.into()), 2, &Value::Number(5.))
+            ]
+        );
+    }
 }
 
 #[test]

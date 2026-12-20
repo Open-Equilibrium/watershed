@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -143,7 +144,7 @@ pub(crate) fn rows(
             uses: Vec::new(),
         });
     }
-    let rows = matching(&database, index, query, query.limit > 0);
+    let rows = matching(&database, query, index.rows.iter());
     Ok(Rows {
         count: rows.len(),
         rows: rows
@@ -157,74 +158,146 @@ pub(crate) fn rows(
     })
 }
 
-pub(crate) fn groups(
+pub(crate) fn indexed_groups(
     doc: &AutoCommit,
     index: &Index,
     block: &BlockId,
+    database: &Database,
     query: &RowQuery,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
     let query = &usable(doc, block, query);
-    let database = read(doc, block)?.ok_or(Error::NotFound)?;
+    groups(
+        database,
+        query,
+        field,
+        matching(database, query, index.rows.iter()),
+    )
+}
+
+pub(crate) trait QueryRow {
+    const COMPUTED: bool;
+    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>>;
+    fn into_row(self, live: &[&FieldId]) -> Row;
+}
+
+impl QueryRow for &Indexed {
+    const COMPUTED: bool = false;
+
+    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
+        self.cells.get(field.as_str()).map(Cow::Borrowed)
+    }
+
+    fn into_row(self, live: &[&FieldId]) -> Row {
+        shown(live, self)
+    }
+}
+
+impl QueryRow for Row {
+    const COMPUTED: bool = true;
+
+    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
+        match self.computed(field) {
+            Some(value) => value_cell(value).map(Cow::Owned),
+            None => self.cell(field).map(Cow::Borrowed),
+        }
+    }
+
+    fn into_row(self, _: &[&FieldId]) -> Row {
+        self
+    }
+}
+
+fn member(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell> {
+    match (kind, cell) {
+        (FieldKind::Text, Some(Cell::Text(text))) if !text.is_empty() => {
+            Some(Cell::Text(text.clone()))
+        }
+        (FieldKind::Number, Some(Cell::Number(number))) => Some(Cell::Number(*number + 0.0)),
+        (FieldKind::Date, Some(Cell::Date(date))) => Some(Cell::Date(unit.start(date))),
+        (FieldKind::Formula, cell) => cell.cloned(),
+        _ => None,
+    }
+}
+
+pub(crate) fn groups(
+    database: &Database,
+    query: &RowQuery,
+    field: &FieldId,
+    rows: Vec<impl QueryRow>,
+) -> Result<Vec<Group>, Error> {
     let grouped = database
         .fields
         .iter()
-        .find(|live| &live.id == field)
+        .find(|f| f.id == *field)
         .ok_or(Error::NotFound)?;
     let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
-    let dynamic = matches!(
-        grouped.kind,
-        FieldKind::Text | FieldKind::Number | FieldKind::Date
-    );
-    let initial = match grouped.kind {
-        FieldKind::Text | FieldKind::Number | FieldKind::Date => vec![Cell::Empty],
-        FieldKind::Select | FieldKind::Checkbox => group_values(&database, field, &[], query.unit)?,
-        _ => return Err(Error::WrongKind),
-    };
     let new_group = |value| Group {
         value,
         count: 0,
         rows: Vec::new(),
         totals: Vec::new(),
     };
-    let mut groups: Vec<_> = initial.into_iter().map(new_group).collect();
-    let mut positions: HashMap<_, _> = grouped
-        .options
-        .iter()
-        .enumerate()
-        .map(|(i, option)| (option.id.to_string(), i + 1))
-        .collect();
-    for row in matching(&database, index, query, query.limit > 0) {
-        let cell = row.cells.get(field.as_str());
-        let at = if dynamic {
-            match stored_key(grouped.kind, cell, query.unit) {
+    let mut groups = vec![new_group(Cell::Empty)];
+    let mut positions = HashMap::new();
+    let dynamic = match grouped.kind {
+        FieldKind::Select => {
+            for option in &grouped.options {
+                positions.insert(option.id.to_string(), groups.len());
+                groups.push(new_group(Cell::Select(option.id.clone())));
+            }
+            false
+        }
+        FieldKind::Checkbox => {
+            groups = vec![
+                new_group(Cell::Checkbox(false)),
+                new_group(Cell::Checkbox(true)),
+            ];
+            false
+        }
+        FieldKind::Formula | FieldKind::Text | FieldKind::Number | FieldKind::Date => true,
+        _ => return Err(Error::WrongKind),
+    };
+    for row in rows {
+        let cell = row.value(field);
+        let at = match (grouped.kind, cell.as_deref()) {
+            (FieldKind::Checkbox, value) => usize::from(value == Some(&Cell::Checkbox(true))),
+            (FieldKind::Select, Some(Cell::Select(option))) => {
+                let Some(&at) = positions.get(option.as_str()) else {
+                    continue;
+                };
+                at
+            }
+            (FieldKind::Select, _) => 0,
+            (kind, cell) => match member(kind, cell, query.unit) {
                 None => 0,
                 Some(value) => *positions.entry(format!("{value:?}")).or_insert_with(|| {
                     groups.push(new_group(value));
                     groups.len() - 1
                 }),
-            }
-        } else {
-            match cell {
-                Some(Cell::Select(option)) => {
-                    let Some(&index) = positions.get(option.as_str()) else {
-                        continue;
-                    };
-                    index
-                }
-                Some(Cell::Checkbox(true)) => 1,
-                _ => 0,
-            }
+            },
         };
         let group = &mut groups[at];
-        if group.count >= query.start && group.rows.len() < query.limit {
-            group.rows.push(shown(&live, row));
+        if !query.totals.is_empty()
+            || (group.count >= query.start && group.rows.len() < query.limit)
+        {
+            group.rows.push(row.into_row(&live));
         }
         group.count += 1;
     }
     groups.retain(|group| group.value != Cell::Empty || group.count > 0);
     if dynamic {
         groups.sort_by(|a, b| compare(&a.value, &b.value, &HashMap::new()));
+    }
+    if !query.totals.is_empty() {
+        for group in &mut groups {
+            group.totals = crate::total::compute(&group.rows, &database.fields, &query.totals);
+            group.rows = std::mem::take(&mut group.rows)
+                .into_iter()
+                .skip(query.start)
+                .take(query.limit)
+                .collect();
+        }
     }
     Ok(groups)
 }
@@ -238,45 +311,40 @@ fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
     kept
 }
 
-fn matching<'a>(
+pub(crate) fn matching<R: QueryRow>(
     database: &Database,
-    index: &'a Index,
     query: &RowQuery,
-    sorted: bool,
-) -> Vec<&'a Indexed> {
+    rows: impl Iterator<Item = R>,
+) -> Vec<R> {
     let applies = |field: &FieldId| {
         database
             .fields
             .iter()
-            .any(|known| known.id == *field && known.kind != FieldKind::Formula)
+            .any(|f| f.id == *field && (f.kind == FieldKind::Formula) == R::COMPUTED)
     };
-    let filters: Vec<&Filter> = query
+    let filters: Vec<_> = query
         .filters
         .iter()
         .chain(&query.within)
         .filter(|filter| applies(&filter.field))
         .collect();
-    let sorts: Vec<&Sort> = query
+    let sorts: Vec<_> = query
         .sorts
         .iter()
-        .filter(|sort| sorted && applies(&sort.field))
+        .filter(|sort| R::COMPUTED || (query.limit > 0 && applies(&sort.field)))
         .collect();
-    let search = query
-        .search
-        .as_deref()
-        .map(str::to_lowercase)
-        .filter(|search| !search.is_empty());
-    let mut rows: Vec<&Indexed> = index
-        .rows
-        .iter()
+    let mut rows: Vec<_> = rows
         .filter(|row| {
             filters
                 .iter()
-                .all(|filter| matches(row.cells.get(filter.field.as_str()), &filter.matches))
+                .all(|f| matches(row.value(&f.field).as_deref(), &f.matches))
         })
         .collect();
-    if let Some(search) = search {
-        let options: HashMap<&str, String> = database
+    if !R::COMPUTED
+        && let Some(search) = query.search.as_deref().filter(|text| !text.is_empty())
+    {
+        let search = search.to_lowercase();
+        let options: HashMap<_, _> = database
             .fields
             .iter()
             .flat_map(|field| &field.options)
@@ -286,7 +354,7 @@ fn matching<'a>(
             database
                 .fields
                 .iter()
-                .any(|field| match row.cells.get(field.id.as_str()) {
+                .any(|field| match row.value(&field.id).as_deref() {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())
@@ -301,10 +369,9 @@ fn matching<'a>(
             sorts
                 .iter()
                 .map(|sort| {
-                    let field = sort.field.as_str();
                     ordered(
-                        a.cells.get(field),
-                        b.cells.get(field),
+                        a.value(&sort.field).as_deref(),
+                        b.value(&sort.field).as_deref(),
                         sort.descending,
                         &positions,
                     )
@@ -449,128 +516,6 @@ pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
         crate::Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
         crate::Value::Bool(checked) => Some(Cell::Checkbox(*checked)),
         crate::Value::Blank | crate::Value::Text(_) | crate::Value::Error(_) => None,
-    }
-}
-
-fn cell_of(row: &Row, field: &FieldId, formula: bool) -> Option<Cell> {
-    if formula {
-        row.computed(field).and_then(value_cell)
-    } else {
-        row.cell(field).cloned()
-    }
-}
-
-pub(crate) fn formula_matches(database: &Database, row: &Row, query: &RowQuery) -> bool {
-    query
-        .filters
-        .iter()
-        .chain(&query.within)
-        .filter(|filter| is_formula(database, &filter.field))
-        .all(|filter| matches(cell_of(row, &filter.field, true).as_ref(), &filter.matches))
-}
-
-pub(crate) fn sort_rows(database: &Database, rows: &mut [Row], sorts: &[Sort]) {
-    if sorts.is_empty() {
-        return;
-    }
-    let positions = option_positions(database);
-    let keys: Vec<_> = sorts
-        .iter()
-        .map(|sort| (sort, is_formula(database, &sort.field)))
-        .collect();
-    rows.sort_by(|a, b| {
-        for &(sort, formula) in &keys {
-            let value = |row| cell_of(row, &sort.field, formula);
-            let order = ordered(
-                value(a).as_ref(),
-                value(b).as_ref(),
-                sort.descending,
-                &positions,
-            );
-            if order != Ordering::Equal {
-                return order;
-            }
-        }
-        Ordering::Equal
-    });
-}
-
-fn group_key(row: &Row, field: &FieldId, kind: FieldKind, unit: GroupUnit) -> Option<Cell> {
-    match kind {
-        FieldKind::Formula => cell_of(row, field, true),
-        kind => stored_key(kind, row.cell(field), unit),
-    }
-}
-
-fn stored_key(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell> {
-    match (kind, cell) {
-        (FieldKind::Text, Some(Cell::Text(text))) if !text.is_empty() => {
-            Some(Cell::Text(text.clone()))
-        }
-        (FieldKind::Number, Some(Cell::Number(number))) => Some(Cell::Number(*number + 0.0)),
-        (FieldKind::Date, Some(Cell::Date(date))) => Some(Cell::Date(unit.start(date))),
-        (FieldKind::Text | FieldKind::Number | FieldKind::Date, _) => None,
-        (_, cell) => cell.cloned(),
-    }
-}
-
-pub(crate) fn group_values(
-    database: &Database,
-    field: &FieldId,
-    rows: &[Row],
-    unit: GroupUnit,
-) -> Result<Vec<Cell>, Error> {
-    let grouped = database
-        .fields
-        .iter()
-        .find(|known| known.id == *field)
-        .ok_or(Error::NotFound)?;
-    Ok(match grouped.kind {
-        FieldKind::Select => std::iter::once(Cell::Empty)
-            .chain(
-                grouped
-                    .options
-                    .iter()
-                    .map(|option| Cell::Select(option.id.clone())),
-            )
-            .collect(),
-        FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
-        kind @ (FieldKind::Formula | FieldKind::Text | FieldKind::Number | FieldKind::Date) => {
-            let mut found: Vec<Cell> = rows
-                .iter()
-                .filter_map(|row| group_key(row, field, kind, unit))
-                .collect();
-            found.sort_by(|a, b| compare(a, b, &HashMap::new()));
-            let mut seen = std::collections::HashSet::new();
-            found.retain(|value| seen.insert(format!("{value:?}")));
-            std::iter::once(Cell::Empty).chain(found).collect()
-        }
-        _ => return Err(Error::WrongKind),
-    })
-}
-
-pub(crate) fn member(
-    row: &Row,
-    field: &FieldId,
-    kind: FieldKind,
-    unit: GroupUnit,
-    group: &Cell,
-) -> bool {
-    match kind {
-        FieldKind::Select | FieldKind::Checkbox => in_group(row.cell(field), group),
-        _ => match group {
-            Cell::Empty => group_key(row, field, kind, unit).is_none(),
-            group => group_key(row, field, kind, unit).as_ref() == Some(group),
-        },
-    }
-}
-
-pub(crate) fn in_group(cell: Option<&Cell>, group: &Cell) -> bool {
-    match group {
-        Cell::Checkbox(true) => cell == Some(&Cell::Checkbox(true)),
-        Cell::Checkbox(false) => cell != Some(&Cell::Checkbox(true)),
-        Cell::Empty => !matches!(cell, Some(Cell::Select(_))),
-        group => cell == Some(group),
     }
 }
 

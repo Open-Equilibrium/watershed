@@ -176,7 +176,7 @@ impl<S: Store> Workspace<S> {
         let mut rows = database_query::rows(doc, index, table, query)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, query)?;
+            let all = self.all_rows(table, query, true)?.rows;
             let fields = self.table_fields(table)?;
             rows.totals = crate::total::compute(&all, &fields, &query.totals);
         }
@@ -189,28 +189,22 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
         field: &FieldId,
     ) -> Result<Vec<database_query::Group>, Error> {
-        if let Some(database) = self.database(table)?.filter(|database| {
-            database_query::by_formula(database, query)
-                || database_query::is_formula(database, field)
-        }) {
-            return self.formula_groups(table, &database, query, field);
-        }
-        let (doc, index) = self.table_index(table)?;
-        let mut groups = database_query::groups(doc, index, table, query, field)?;
-        for group in &mut groups {
-            self.fill_rows(table, &mut group.rows)?;
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        if database_query::by_formula(&database, query)
+            || database_query::is_formula(&database, field)
+        {
+            let (rows, _) = self.formula_rows(table, &database, query)?;
+            return database_query::groups(&database, query, field, rows);
         }
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, query)?;
-            let fields = self.table_fields(table)?;
-            for group in &mut groups {
-                let within: Vec<_> = all
-                    .iter()
-                    .filter(|row| database_query::in_group(row.cell(field), &group.value))
-                    .cloned()
-                    .collect();
-                group.totals = crate::total::compute(&within, &fields, &query.totals);
-            }
+            let all = self.all_rows(table, query, query.limit > 0)?;
+            return database_query::groups(&database, query, field, all.rows);
+        }
+        let (doc, index) = self.table_index(table)?;
+        let mut groups =
+            database_query::indexed_groups(doc, index, table, &database, query, field)?;
+        for group in &mut groups {
+            self.fill_rows(table, &mut group.rows)?;
         }
         Ok(groups)
     }
@@ -307,19 +301,11 @@ impl<S: Store> Workspace<S> {
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let stored = database_query::RowQuery {
-            sorts: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            totals: Vec::new(),
-            ..query.clone()
-        };
-        let (doc, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, &stored)?.rows;
-        let uses = self.fill_rows(table, &mut rows)?;
-        rows.retain(|row| database_query::formula_matches(database, row, query));
-        database_query::sort_rows(database, &mut rows, &query.sorts);
-        Ok((rows, uses))
+        let all = self.all_rows(table, query, false)?;
+        Ok((
+            database_query::matching(database, query, all.rows.into_iter()),
+            all.uses,
+        ))
     }
 
     fn formula_page(
@@ -346,58 +332,24 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn formula_groups(
-        &mut self,
-        table: &BlockId,
-        database: &Database,
-        query: &database_query::RowQuery,
-        field: &FieldId,
-    ) -> Result<Vec<database_query::Group>, Error> {
-        let (rows, _) = self.formula_rows(table, database, query)?;
-        let kind = database
-            .fields
-            .iter()
-            .find(|known| known.id == *field)
-            .map(|known| known.kind)
-            .ok_or(Error::NotFound)?;
-        let mut groups = Vec::new();
-        for value in database_query::group_values(database, field, &rows, query.unit)? {
-            let members: Vec<database::Row> = rows
-                .iter()
-                .filter(|row| database_query::member(row, field, kind, query.unit, &value))
-                .cloned()
-                .collect();
-            if value == Cell::Empty && members.is_empty() {
-                continue;
-            }
-            groups.push(database_query::Group {
-                value,
-                count: members.len(),
-                rows: members
-                    .iter()
-                    .skip(query.start)
-                    .take(query.limit)
-                    .cloned()
-                    .collect(),
-                totals: total::compute(&members, &database.fields, &query.totals),
-            });
-        }
-        Ok(groups)
-    }
-
     fn all_rows(
         &mut self,
         table: &BlockId,
         query: &database_query::RowQuery,
-    ) -> Result<Vec<database::Row>, Error> {
-        let all = database_query::RowQuery {
+        sorted: bool,
+    ) -> Result<database_query::Rows, Error> {
+        let mut all = database_query::RowQuery {
             start: 0,
             limit: usize::MAX,
+            totals: Vec::new(),
             ..query.clone()
         };
+        if !sorted {
+            all.sorts.clear();
+        }
         let (doc, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, &all)?.rows;
-        self.fill_rows(table, &mut rows)?;
+        let mut rows = database_query::rows(doc, index, table, &all)?;
+        rows.uses = self.fill_rows(table, &mut rows.rows)?;
         Ok(rows)
     }
 
