@@ -2,11 +2,6 @@ name: CI
 
 on:
   workflow_dispatch:
-    inputs:
-      mac_flow_owned_write_protection_evaluation:
-        description: Run the experimental Mac guard probe (not release proof)
-        type: boolean
-        default: false
   pull_request:
     branches: [main]
   # Topic branches run through their pull request, or on request before one exists, so a commit
@@ -24,8 +19,8 @@ permissions:
   contents: read
 
 env:
-  # Generated, FFI, CLI-argument glue and evidence-only code (TESTING.md coverage gate).
-  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|flow-agent[\\/]flow-agent-cli[\\/]src[\\/](main|parsing)\.rs$|flow-agent[\\/]flow-agent-core[\\/]src[\\/]runtime[\\/](m11_budget_evidence|m12_startup_evidence)(\.rs|[\\/])|flow-agent[\\/]flow-agent-core[\\/]src[\\/]runtime[\\/]tool_runner[\\/]unix_process(\.rs|[\\/])|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
+  # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
+  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
 
 # Each product's gates run in parallel jobs. The scope job classifies the change; jobs whose
 # product it did not change are skipped, and the gates job reports the required checks.
@@ -36,10 +31,8 @@ jobs:
     outputs:
       docs: ${{ steps.scope.outputs.docs }}
       product: ${{ steps.scope.outputs.product }}
-      flow_agent: ${{ steps.scope.outputs.flow_agent }}
       meta_harness: ${{ steps.scope.outputs.meta_harness }}
       liquid: ${{ steps.scope.outputs.liquid }}
-      rust_packages: ${{ steps.scope.outputs.rust_packages }}
     steps:
       - &checkout
         name: Checkout
@@ -78,11 +71,6 @@ jobs:
           if ((node --version) -ne "v$expectedNode") {
             throw "Node $expectedNode must be active for CI gates"
           }
-
-      - &mac-host
-        name: Check native Mac host
-        if: matrix.os == 'xcode-27'
-        run: node scripts/run-python.mjs -c 'from scripts.m12_native import native_host; native_host()'
 
       - name: Run repository tooling tests
         run: node scripts/run-python.mjs -m unittest discover -s tests -p "test_*.py"
@@ -213,12 +201,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, xcode-27]
-    env:
-      RUST_PACKAGES: ${{ needs.scope.outputs.rust_packages }}
     steps:
       - *checkout
       - *node
-      - *mac-host
 
       - name: Install pinned T3 Code
         if: needs.scope.outputs.meta_harness == 'true' || needs.scope.outputs.liquid == 'true'
@@ -235,34 +220,15 @@ jobs:
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
-      - &linux-protection
-        name: Provision native Linux protection prerequisites
-        if: matrix.os == 'ubuntu-24.04' && needs.scope.outputs.flow_agent == 'true'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap apparmor
-          sudo tee /etc/apparmor.d/watershed-bwrap-userns >/dev/null <<'APPARMOR'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          /usr/bin/bwrap flags=(unconfined) {
-            userns,
-          }
-          APPARMOR
-          sudo apparmor_parser --replace /etc/apparmor.d/watershed-bwrap-userns
-          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
-
-      # A pull request runs Flow Agent's tests only in its workspace coverage, and Liquid's alone only
-      # in Liquid coverage; main still runs Flow Agent's here too.
+      # Liquid coverage runs the same tests when Liquid changed.
       - name: Run tests
-        if: (needs.scope.outputs.flow_agent == 'true' && github.event_name != 'pull_request') || (needs.scope.outputs.flow_agent != 'true' && needs.scope.outputs.liquid != 'true')
+        if: needs.scope.outputs.liquid != 'true'
         run: >-
           cargo nextest run
           --no-fail-fast
           --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]'
           --locked
-          $RUST_PACKAGES
+          --workspace
           --all-targets
           --all-features
 
@@ -270,7 +236,7 @@ jobs:
         run: >-
           cargo --config .cargo/test-isolation.toml test
           --locked
-          $RUST_PACKAGES
+          --workspace
           --all-features
           --doc
 
@@ -282,238 +248,9 @@ jobs:
           cargo llvm-cov clean --workspace
           cargo nextest run --no-fail-fast \
             --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' \
-            --locked -p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime -p liquid-cli -p liquid-channel --all-targets --all-features
-          cargo llvm-cov report --fail-under-lines 85 \
-            --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines
-
-  flow-agent:
-    name: Flow Agent acceptance (${{ matrix.os }})
-    needs: scope
-    if: needs.scope.outputs.flow_agent == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, xcode-27]
-    steps:
-      - *checkout
-      - *node
-      - *mac-host
-
-      - name: Establish experimental Mac unprotected red control
-        if: matrix.os == 'xcode-27' && github.event_name == 'workflow_dispatch' && inputs.mac_flow_owned_write_protection_evaluation
-        timeout-minutes: 2
-        shell: bash
-        run: |
-          if python3 scripts/probe-macos-flow-owned-write-protection.py --mode baseline; then
-            echo 'Unprotected control unexpectedly satisfied the guard assertions' >&2
-            exit 1
-          else
-            probe_status=$?
-            test "$probe_status" -eq 1
-          fi
-
-      - name: Evaluate experimental Mac profile and launcher (not release proof)
-        if: matrix.os == 'xcode-27' && github.event_name == 'workflow_dispatch' && inputs.mac_flow_owned_write_protection_evaluation
-        timeout-minutes: 2
-        shell: bash
-        run: |
-          probe_status=0
-          for probe_mode in profile guarded-launch host-build lifecycle-baseline lifecycle; do
-            if python3 scripts/probe-macos-flow-owned-write-protection.py --mode "$probe_mode"; then
-              result=0
-            else
-              result=$?
-            fi
-            printf '%s exit_code=%s\n' "$probe_mode" "$result"
-            if (( result > probe_status )); then probe_status=$result; fi
-          done
-          exit "$probe_status"
-
-      - name: Compare native App Sandbox (not release proof)
-        if: matrix.os == 'xcode-27' && github.event_name == 'workflow_dispatch' && inputs.mac_flow_owned_write_protection_evaluation && !cancelled()
-        timeout-minutes: 6
-        run: python3 scripts/probe-macos-app-sandbox.py
-
-      - name: Run M1.2 installer contract tests
-        run: node scripts/run-python.mjs -m unittest install.tests.test_install install.tests.test_readiness
-
-      - name: Run privileged M1.2 installer acceptance
-        timeout-minutes: 2
-        run: >-
-          sudo -n -- /usr/bin/env PATH="$PATH" SUDO_USER="$(id -un)"
-          node scripts/run-python.mjs -m unittest
-          install.tests.test_readiness.ReadinessContractTest.privileged_installer_acceptance
-
-      - *rust
-
-      - name: Check Flow build targets
-        shell: pwsh
-        run: |
-          $targetTest = Join-Path $env:RUNNER_TEMP flow-build-targets.exe
-          rustc --test --edition 2024 --deny warnings flow-agent/build.rs -o $targetTest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $targetTest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Install acceptance tools
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
-        with:
-          tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
-
-      - *linux-protection
-
-      - &native-artifacts
-        name: Build native installation artifacts
-        shell: bash
-        run: |
-          cargo build --locked --release -p flow-agent-cli -p flow-agent-executor --target-dir target/m12-standard
-          cargo build --locked --release -p flow-agent-cli --features m12-install-acceptance --target-dir target/m12-acceptance
-          target/m12-standard/release/flow-executor --probe |
-            python3 -c 'import json, sys; probe=json.load(sys.stdin); assert probe["ready"] is True, probe'
-
-      - name: Stage native Executor installation
-        shell: python
-        run: |
-          import os, pathlib, shutil, tempfile
-          installation = pathlib.Path(tempfile.mkdtemp(prefix="m12-executor-", dir=os.environ["RUNNER_TEMP"])).resolve()
-          executor = installation / "flow-executor"
-          # Cargo artifacts can have aliases in deps; install distinct bytes before admission.
-          shutil.copyfile("target/m12-standard/release/flow-executor", executor)
-          executor.chmod(0o755)
-          assert executor.stat().st_nlink == 1
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as environment:
-              environment.write(f"M12_INSTALLED_EXECUTOR={executor}\n")
-
-      - name: Run native release Executor acceptance
-        shell: bash
-        run: |
-          FLOW_EXECUTOR_UNDER_TEST="$M12_INSTALLED_EXECUTOR" \
-            cargo nextest run --locked -p flow-agent-executor --test native_contract --test native_flow_owned_write_protection
-
-      - name: Run public Custom Executor conformance
-        shell: bash
-        run: |
-          cargo run --locked -p flow-agent-core --features m12-startup-evidence \
-            --example custom_executor_conformance -- \
-            --executor "$M12_INSTALLED_EXECUTOR"
-
-      - name: Run M1.2 executor startup evidence
-        id: m12_startup_evidence
-        continue-on-error: true
-        shell: bash
-        run: |
-          mkdir -p target/m12-startup
-          cargo run --locked -p flow-agent-core --release \
-            --features m12-startup-evidence --example m12_executor_startup \
-            -- --executor "$M12_INSTALLED_EXECUTOR" \
-            > target/m12-startup/m12-executor-startup.jsonl
-
-      - name: Upload M1.2 executor startup evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: m12-executor-startup-evidence-${{ matrix.os }}
-          path: target/m12-startup/m12-executor-startup.jsonl
-          if-no-files-found: error
-
-      - name: Enforce M1.2 executor startup evidence
-        if: always() && steps.m12_startup_evidence.outcome != 'success'
-        shell: bash
-        run: exit 1
-
-  flow-coverage:
-    name: Flow Agent coverage (${{ matrix.os }})
-    needs: scope
-    if: needs.scope.outputs.flow_agent == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, xcode-27]
-    steps:
-      - *checkout
-      - *node
-      - *mac-host
-
-      # The native coverage below tests the whole workspace, Meta-Harness's T3 contract tests included.
-      - name: Install pinned T3 Code for the workspace coverage
-        shell: bash
-        run: |
-          t3="$(node scripts/install-t3.mjs "$RUNNER_TEMP/t3")"
-          echo "META_HARNESS_T3=$t3" >> "$GITHUB_ENV"
-
-      - *rust
-      - *test-tools
-      - *linux-protection
-      - *native-artifacts
-
-      - name: Package native download
-        shell: bash
-        run: |
-          case "$(uname -s)" in
-            Linux) platform=ubuntu-24.04-x86_64 ;;
-            Darwin) platform=macos-27-aarch64 ;;
-            *) exit 1 ;;
-          esac
-          node scripts/run-python.mjs scripts/package_flow_agent.py \
-            --binaries target/m12-standard/release --platform "$platform" \
-            --output target/m12-download
-
-      - name: Check native coverage and installation acceptance
-        shell: bash
-        run: |
-          eval "$(cargo llvm-cov show-env --sh)"
-          cargo llvm-cov clean --workspace
-          cargo build --locked -p flow-agent-cli -p flow-agent-executor
-          export M12_COVERAGE_BIN_DIR="$CARGO_LLVM_COV_TARGET_DIR/debug"
-          /bin/sh scripts/run-m12-installer-acceptance.sh
-          cargo nextest run --no-fail-fast \
-            --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' \
             --locked --workspace --all-targets --all-features
-          /bin/sh scripts/run-m12-readiness-negatives.sh
           cargo llvm-cov report --fail-under-lines 85 \
             --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines
-
-      - name: Retain tested native download
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: flow-agent-download-${{ matrix.os }}
-          path: target/m12-download/
-          if-no-files-found: error
-
-  m11-evidence:
-    name: M1.1 performance evidence
-    needs: scope
-    if: needs.scope.outputs.flow_agent == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - *checkout
-      - *node
-      - *rust
-
-      - name: Run M1.1 performance evidence
-        id: m11_evidence
-        continue-on-error: true
-        shell: bash
-        run: |
-          mkdir -p target/m11-performance
-          cargo run --locked -p flow-agent-core --release \
-            --features m11-budget-evidence --example m11_budgets \
-            > target/m11-performance/m11-performance-evidence.jsonl
-
-      - name: Upload M1.1 performance evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: m11-performance-evidence
-          path: target/m11-performance/m11-performance-evidence.jsonl
-          if-no-files-found: error
-
-      - name: Enforce M1.1 evidence integrity
-        if: always() && steps.m11_evidence.outcome != 'success'
-        shell: bash
-        run: exit 1
 
   liquid:
     name: Liquid (${{ matrix.os }})
@@ -528,10 +265,8 @@ jobs:
     steps:
       - *checkout
       - *node
-      - *mac-host
       - *rust
 
-      # Its own job, so Flutter's tool directory never reaches the PATH of a privileged step.
       - name: Install pinned Flutter
         shell: bash
         env:
@@ -679,7 +414,7 @@ jobs:
   # was skipped because the scope did not select it, so splitting jobs needs no ruleset change.
   gates:
     name: Flow Agent gates (${{ matrix.os }}) [${{ github.event_name }}]
-    needs: [scope, checks, test, flow-agent, flow-coverage, m11-evidence, liquid, windows]
+    needs: [scope, checks, test, liquid, windows]
     if: always()
     runs-on: ubuntu-24.04
     strategy:
@@ -696,9 +431,8 @@ jobs:
           needs = json.loads(os.environ["NEEDS"])
           scope = needs.pop("scope")
           outputs = scope["outputs"] if scope["result"] == "success" else {}
-          selected_by = {"checks": "docs", "test": "product", "flow-agent": "flow_agent",
-                         "flow-coverage": "flow_agent", "m11-evidence": "flow_agent",
-                         "liquid": "liquid", "windows": "meta_harness"}
+          selected_by = {"checks": "docs", "test": "product", "liquid": "liquid",
+                         "windows": "meta_harness"}
           failed = [job for job, need in needs.items() if need["result"] != "success"
                     and not (need["result"] == "skipped" and outputs.get(selected_by[job]) == "false")]
           print(f"scope: {scope['result']}", *(f"{job}: {need['result']}" for job, need in needs.items()),

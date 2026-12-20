@@ -1,12 +1,7 @@
 import itertools
 import json
-import os
 import re
 import shlex
-import shutil
-import subprocess
-import sys
-import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -22,22 +17,12 @@ TEST_ISOLATION = (
 ACTION_PINS = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
     "taiki-e/install-action": "b1bff72f9b577aab3eca17ec2d85fb5926c2c457",
 }
 UBUNTU = "matrix.os == 'ubuntu-24.04'"
 MAC = "matrix.os == 'xcode-27'"
 PRODUCT = "needs.scope.outputs.product == 'true'"
 LIQUID = "needs.scope.outputs.liquid == 'true'"
-LIQUID_COVERAGE_PACKAGES = "-p meta-harness-cli -p meta-harness-core -p liquid_bridge -p liquid-core -p liquid-storage -p liquid-app-runtime -p liquid-cli -p liquid-channel"
-MATRIX_JOBS = ("checks", "test", "flow-agent", "flow-coverage", "liquid")
-M12_EXECUTOR = "target/m12-standard/release/flow-executor"
-EVIDENCE_ONLY_UNIX_RUNNER_PATTERN = (
-    r"flow-agent[\\/]flow-agent-core[\\/]src[\\/]runtime[\\/]"
-    r"tool_runner[\\/]unix_process(\.rs|[\\/])"
-)
-M12_INSTALLER_ACCEPTANCE = ROOT / "scripts" / "run-m12-installer-acceptance.sh"
-M12_READINESS_NEGATIVES = ROOT / "scripts" / "run-m12-readiness-negatives.sh"
 
 
 def workflow_text() -> str:
@@ -198,41 +183,13 @@ def step_names(workflow: str, job: str) -> list[str]:
 
 
 class CiWorkflowContractTest(unittest.TestCase):
-    def test_native_platform_gates_select_the_owned_packages(self) -> None:
+    def test_native_platform_gates_run_on_both_hosts(self) -> None:
         workflow = workflow_text()
         matrices = re.findall(r"^        os: \[([^\n]+)\]$", workflow, re.MULTILINE)
         self.assertEqual(
             {tuple(host.strip() for host in matrix.split(",")) for matrix in matrices},
             {("ubuntu-24.04", "xcode-27")},
         )
-        self.assertIn("    runs-on: ubuntu-24.04", jobs(workflow)["m11-evidence"])
-        assert_step_state(self, workflow, "Run native release Executor acceptance", job="flow-agent")
-        assert_step_state(self, workflow, "Run privileged M1.2 installer acceptance", job="flow-agent")
-        privileged = step_run(workflow, "Run privileged M1.2 installer acceptance")
-        self.assertIn('sudo -n -- /usr/bin/env PATH="$PATH" SUDO_USER="$(id -un)"', privileged)
-        self.assertIn("install.tests.test_readiness.ReadinessContractTest.privileged_installer_acceptance",
-                      privileged)
-        self.assertEqual(set(job_of(workflow, "Check native Mac host")), set(MATRIX_JOBS))
-        self.assertEqual(
-            [line.removeprefix("        if: ") for line in step_lines(workflow, "Check native Mac host")
-             if line.startswith("        if:")],
-            [MAC],
-        )
-        self.assertIn("from scripts.m12_native import native_host; native_host()",
-                      step_run(workflow, "Check native Mac host"))
-        for job in MATRIX_JOBS:
-            with self.subTest(job=job):
-                names = step_names(workflow, job)
-                position = names.index("Check native Mac host")
-                self.assertLessEqual(set(names[:position]),
-                                     {"Checkout", "Install pinned Node", "Check Node version"})
-        self.assertEqual(set(job_of(workflow, "Provision native Linux protection prerequisites")),
-                         {"test", "flow-agent", "flow-coverage"})
-        for job, first in (("test", "Run tests"), ("flow-agent", "Build native installation artifacts"),
-                           ("flow-coverage", "Build native installation artifacts")):
-            names = step_names(workflow, job)
-            self.assertLess(names.index("Provision native Linux protection prerequisites"),
-                            names.index(first))
 
     def test_versions_come_from_their_canonical_project_files(self) -> None:
         workflow = workflow_text()
@@ -377,25 +334,11 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("\n  pull_request:\n    branches: [main]\n", workflow)
         self.assertIn("\n  workflow_dispatch:\n", workflow)
 
-    def test_feature_gated_evidence_reporters_are_registered(self) -> None:
-        manifest = tomllib.loads(
-            (ROOT / "flow-agent" / "flow-agent-core" / "Cargo.toml").read_text(
-                encoding="utf-8"
-            )
-        )
-        examples = {example["name"]: example for example in manifest["example"]}
-        self.assertEqual(
-            examples["m11_budgets"]["required-features"], ["m11-budget-evidence"]
-        )
-        self.assertEqual(
-            examples["m12_executor_startup"]["required-features"],
-            ["m12-startup-evidence"],
-        )
+    def test_mandatory_gates_hold_their_contract(self) -> None:
         self.assert_ci_gate_contract(workflow_text())
 
     def test_mandatory_gate_mutations_are_rejected(self) -> None:
         workflow = workflow_text()
-        installer = "\n".join(step_lines(workflow, "Run M1.2 installer contract tests"))
         mutations = (
             workflow.replace("cargo fmt --all --check", "true", 1),
             workflow.replace("report --fail-under-lines 85", "report --fail-under-lines 84", 1),
@@ -406,29 +349,14 @@ class CiWorkflowContractTest(unittest.TestCase):
             *(workflow.replace(f"      - name: {name}\n",
                                f"      - name: {name}\n        continue-on-error: true\n", 1)
               for name in ("Run tests", "Run Rustdoc tests")),
-            workflow.replace("--example m11_budgets", "--example m12_executor_startup", 1),
-            workflow.replace("--example m12_executor_startup", "--example m11_budgets", 1),
-            workflow.replace('-- --executor "$M12_INSTALLED_EXECUTOR"', "--", 1),
-            workflow.replace('--executor "$M12_INSTALLED_EXECUTOR"',
-                             f'--executor "$PWD/{M12_EXECUTOR}"', 1),
-            workflow.replace("--test native_contract", "--test absent", 1),
-            workflow.replace("--test native_flow_owned_write_protection", "--test absent", 1),
             workflow.replace("cargo llvm-cov show-env --sh", "true", 1),
             workflow.replace('eval "$(cargo llvm-cov show-env --sh)"\n          cargo llvm-cov clean --workspace',
                              'cargo llvm-cov clean --workspace\n          eval "$(cargo llvm-cov show-env --sh)"', 1),
             workflow.replace("cargo llvm-cov report", "true", 1),
-            workflow.replace('export M12_COVERAGE_BIN_DIR="$CARGO_LLVM_COV_TARGET_DIR/debug"',
-                             'export M12_COVERAGE_BIN_DIR="target/m12-standard/release"', 1),
-            workflow.replace('/bin/sh scripts/run-m12-readiness-negatives.sh', "true", 1),
-            workflow.replace("install.tests.test_install install.tests.test_readiness",
-                             "install.tests.test_install", 1),
-            workflow.replace(installer, installer + f"\n        if: {UBUNTU}", 1),
-            workflow.replace("          $RUST_PACKAGES\n", "          -p liquid_bridge\n", 1),
-            workflow.replace(LIQUID_COVERAGE_PACKAGES, "-p liquid_bridge", 1),
+            workflow.replace("          --workspace\n", "          -p liquid_bridge\n", 1),
+            workflow.replace("--locked --workspace --all-targets", "--locked -p liquid_bridge --all-targets", 1),
             workflow.replace('--ignore-filename-regex "$COVERAGE_EXCLUSIONS"',
                              "--ignore-filename-regex 'liquid'", 1),
-            workflow[::-1].replace('--ignore-filename-regex "$COVERAGE_EXCLUSIONS"'[::-1],
-                                   "--ignore-filename-regex 'liquid'"[::-1], 1)[::-1],
             workflow.replace(f"if: {LIQUID}\n", f"if: {PRODUCT} && {UBUNTU}\n", 1),
         )
         for index, mutated in enumerate(mutations):
@@ -464,37 +392,18 @@ class CiWorkflowContractTest(unittest.TestCase):
             't3="$(node scripts/install-t3.mjs "$RUNNER_TEMP/t3")"\n'
             'echo "META_HARNESS_T3=$t3" >> "$GITHUB_ENV"',
         )
-        assert_step_state(
-            self, workflow, "Install pinned T3 Code for the workspace coverage", job="flow-coverage",
-        )
-        self.assertEqual(
-            step_run(workflow, "Install pinned T3 Code for the workspace coverage"),
-            step_run(workflow, "Install pinned T3 Code"),
-        )
-
-        assert_step_state(self, workflow, "Run M1.2 installer contract tests", job="flow-agent")
-        self.assertEqual(
-            folded_tokens(workflow, "Run M1.2 installer contract tests"),
-            ["node", "scripts/run-python.mjs", "-m", "unittest",
-             "install.tests.test_install", "install.tests.test_readiness"],
-        )
-
-        self.assertIn("      RUST_PACKAGES: ${{ needs.scope.outputs.rust_packages }}", jobs(workflow)["test"])
         assert_step_state(self, workflow, "Run tests", job="test",
-                          condition="(needs.scope.outputs.flow_agent == 'true' && "
-                          "github.event_name != 'pull_request') || "
-                          "(needs.scope.outputs.flow_agent != 'true' && "
-                          "needs.scope.outputs.liquid != 'true')")
+                          condition="needs.scope.outputs.liquid != 'true'")
         self.assertEqual(
             folded_tokens(workflow, "Run tests"),
             ["cargo", "nextest", "run", "--no-fail-fast", "--config", TEST_ISOLATION,
-             "--locked", "$RUST_PACKAGES", "--all-targets", "--all-features"],
+             "--locked", "--workspace", "--all-targets", "--all-features"],
         )
         assert_step_state(self, workflow, "Run Rustdoc tests", job="test")
         self.assertEqual(
             folded_tokens(workflow, "Run Rustdoc tests"),
             ["cargo", "--config", ".cargo/test-isolation.toml", "test", "--locked",
-             "$RUST_PACKAGES", "--all-features", "--doc"],
+             "--workspace", "--all-features", "--doc"],
         )
         names = step_names(workflow, "test")
         self.assertLess(names.index("Run Rustdoc tests"), names.index("Check Liquid coverage"))
@@ -503,41 +412,10 @@ class CiWorkflowContractTest(unittest.TestCase):
                           for line in workflow.splitlines()
                           if line.startswith("  COVERAGE_EXCLUSIONS: "))
         exclusions = shlex.split(exclusions)[0]
-        self.assertIn(EVIDENCE_ONLY_UNIX_RUNNER_PATTERN, exclusions)
         self.assertIn(r"liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$", exclusions)
         self.assertIn(r"meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$", exclusions)
         report = ["cargo", "llvm-cov", "report", "--fail-under-lines", "85",
                   "--ignore-filename-regex", "$COVERAGE_EXCLUSIONS", "--show-missing-lines"]
-
-        native_lines = assert_step_state(
-            self, workflow, "Check native coverage and installation acceptance", job="flow-coverage")
-        self.assertIn("        shell: bash", native_lines)
-        native = step_run(workflow, "Check native coverage and installation acceptance")
-        ordered = (
-            'eval "$(cargo llvm-cov show-env --sh)"',
-            "cargo llvm-cov clean --workspace",
-            "cargo build --locked -p flow-agent-cli -p flow-agent-executor",
-            'export M12_COVERAGE_BIN_DIR="$CARGO_LLVM_COV_TARGET_DIR/debug"',
-            "/bin/sh scripts/run-m12-installer-acceptance.sh",
-            "cargo nextest run",
-            "/bin/sh scripts/run-m12-readiness-negatives.sh",
-            "cargo llvm-cov report --fail-under-lines 85",
-        )
-        for command in ordered:
-            self.assertIn(command, native)
-        positions = [native.index(command) for command in ordered]
-        self.assertEqual(positions, sorted(positions))
-        self.assertEqual(native.count("cargo nextest run"), 1)
-        native_test = native[native.index("cargo nextest run"):
-                             native.index("/bin/sh scripts/run-m12-readiness-negatives.sh")]
-        self.assertEqual(shlex.split(native_test.replace("\\\n", " ")), [
-            "cargo", "nextest", "run", "--no-fail-fast", "--config", TEST_ISOLATION, "--locked",
-            "--workspace", "--all-targets", "--all-features",
-        ])
-        self.assertEqual(
-            shlex.split(native[native.index("cargo llvm-cov report"):].replace("\\\n", " ")),
-            report,
-        )
 
         liquid_lines = assert_step_state(self, workflow, "Check Liquid coverage", job="test",
                                          condition=LIQUID)
@@ -547,135 +425,17 @@ class CiWorkflowContractTest(unittest.TestCase):
             ["eval", "$(cargo llvm-cov show-env --sh)"],
             ["cargo", "llvm-cov", "clean", "--workspace"],
             ["cargo", "nextest", "run", "--no-fail-fast", "--config", TEST_ISOLATION, "--locked",
-             *LIQUID_COVERAGE_PACKAGES.split(), "--all-targets", "--all-features"],
+             "--workspace", "--all-targets", "--all-features"],
             report,
         ])
         for forbidden in ("--release", "--target ", "--coverage-target-only", "docker ",
                           "runuser ", "systemctl ", "--skip", "|| true"):
-            self.assertNotIn(forbidden, native)
             self.assertNotIn(forbidden, "\n".join(liquid))
 
-        self.assert_evidence_gate(
-            workflow,
-            milestone="M1.1",
-            job="m11-evidence",
-            run_name="Run M1.1 performance evidence",
-            run_id="m11_evidence",
-            feature="m11-budget-evidence",
-            example="m11_budgets",
-            artifact="m11-performance-evidence",
-            output="target/m11-performance/m11-performance-evidence.jsonl",
-        )
-        self.assert_evidence_gate(
-            workflow,
-            milestone="M1.2",
-            job="flow-agent",
-            run_name="Run M1.2 executor startup evidence",
-            run_id="m12_startup_evidence",
-            feature="m12-startup-evidence",
-            example="m12_executor_startup",
-            artifact="m12-executor-startup-evidence",
-            output="target/m12-startup/m12-executor-startup.jsonl",
-        )
-        self.assert_m12_release_boundary(workflow)
         self.assert_liquid_gates(workflow)
         link_step = step_run(workflow, "Check documentation links")
         self.assertIn("scripts/list-tracked-files.mjs '*.md' '*.html'", link_step)
         self.assertIn("lychee --no-progress --include-fragments -- @docs", link_step)
-
-    def assert_evidence_gate(
-        self,
-        workflow: str,
-        *,
-        milestone: str,
-        job: str,
-        run_name: str,
-        run_id: str,
-        feature: str,
-        example: str,
-        artifact: str,
-        output: str,
-    ) -> None:
-        run_lines = assert_step_state(self, workflow, run_name, job=job, continue_on_error=True)
-        self.assertIn(f"        id: {run_id}", run_lines)
-        run = step_run(workflow, run_name)
-        self.assertIn("cargo run --locked -p flow-agent-core --release", run)
-        self.assertIn(f"--features {feature} --example {example}", run)
-        if milestone == "M1.2":
-            self.assertIn('-- --executor "$M12_INSTALLED_EXECUTOR"', run)
-            artifact += "-${{ matrix.os }}"
-        self.assertIn(f"> {output}", run)
-
-        upload_name = f"Upload {milestone} " + (
-            "performance evidence" if milestone == "M1.1" else "executor startup evidence"
-        )
-        upload = assert_step_state(self, workflow, upload_name, job=job, condition="always()")
-        joined = "\n".join(upload)
-        self.assertIn(f"name: {artifact}", joined)
-        self.assertIn(f"path: {output}", joined)
-        self.assertIn("if-no-files-found: error", joined)
-
-        enforce_name = f"Enforce {milestone} " + (
-            "evidence integrity" if milestone == "M1.1" else "executor startup evidence"
-        )
-        assert_step_state(self, workflow, enforce_name, job=job,
-                          condition=f"always() && steps.{run_id}.outcome != 'success'")
-        self.assertEqual(step_run(workflow, enforce_name), "exit 1")
-
-    def assert_m12_release_boundary(self, workflow: str) -> None:
-        job = "flow-agent"
-        self.assertEqual(job_of(workflow, "Build native installation artifacts"), [job, "flow-coverage"])
-        self.assertEqual([line for line in step_lines(workflow, "Build native installation artifacts")
-                          if line.startswith("        if:")], [])
-        coverage_order = step_names(workflow, "flow-coverage")
-        accepted = ("Build native installation artifacts", "Package native download",
-                    "Check native coverage and installation acceptance", "Retain tested native download")
-        self.assertEqual([coverage_order.index(name) for name in accepted],
-                         sorted(coverage_order.index(name) for name in accepted))
-        build = step_run(workflow, "Build native installation artifacts")
-        self.assertIn("cargo build --locked --release -p flow-agent-cli -p flow-agent-executor "
-                      "--target-dir target/m12-standard", build)
-        self.assertIn("cargo build --locked --release -p flow-agent-cli "
-                      "--features m12-install-acceptance --target-dir target/m12-acceptance", build)
-        self.assertIn(f"{M12_EXECUTOR} --probe", build)
-        stage = "Stage native Executor installation"
-        stage_lines = assert_step_state(self, workflow, stage, job=job)
-        self.assertIn("        shell: python", stage_lines)
-        order = step_names(workflow, job)
-        self.assertLess(order.index("Build native installation artifacts"), order.index(stage))
-        self.assertLess(order.index(stage), order.index("Run native release Executor acceptance"))
-        release = step_run(workflow, "Run native release Executor acceptance")
-        self.assertIn('FLOW_EXECUTOR_UNDER_TEST="$M12_INSTALLED_EXECUTOR"', release)
-        self.assertIn("cargo nextest run --locked -p flow-agent-executor "
-                      "--test native_contract --test native_flow_owned_write_protection", release)
-        self.assertNotIn("--skip", release)
-        assert_step_state(self, workflow, "Run public Custom Executor conformance", job=job)
-        conformance = step_run(workflow, "Run public Custom Executor conformance")
-        self.assertIn("--example custom_executor_conformance", conformance)
-        self.assertIn('--executor "$M12_INSTALLED_EXECUTOR"', conformance)
-        assert_step_state(self, workflow, "Check Flow build targets", job=job)
-
-        prerequisites_lines = step_lines(workflow, "Provision native Linux protection prerequisites")
-        self.assertIn(f"        if: {UBUNTU} && needs.scope.outputs.flow_agent == 'true'",
-                      prerequisites_lines)
-        prerequisites = step_run(workflow, "Provision native Linux protection prerequisites")
-        for required in ("--no-install-recommends bubblewrap apparmor",
-                         "/usr/bin/bwrap flags=(unconfined)", "userns,",
-                         "apparmor_parser --replace /etc/apparmor.d/watershed-bwrap-userns",
-                         'test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1'):
-            self.assertIn(required, prerequisites)
-        for forbidden in ("sysctl -w", "sysctl --write", "systemctl ", "useradd ", "docker ",
-                          "official_linux", "linux_support", "static-self-reexec"):
-            self.assertNotIn(forbidden, workflow)
-
-        package = step_run(workflow, "Package native download")
-        self.assertIn("scripts/package_flow_agent.py", package)
-        self.assertIn("--binaries target/m12-standard/release", package)
-        self.assertIn("--output target/m12-download", package)
-        assert_step_state(self, workflow, "Package native download", job="flow-coverage")
-        retained = assert_step_state(self, workflow, "Retain tested native download", job="flow-coverage")
-        self.assertIn("          path: target/m12-download/", retained)
-        self.assertIn("          if-no-files-found: error", retained)
 
     def assert_liquid_gates(self, workflow: str) -> None:
         assert_step_state(self, workflow, "Install pinned Flutter", job="liquid")
@@ -727,118 +487,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                          "sh liquid/app/macos/LiquidKey/test.sh")
         self.assertFalse(any("sudo " in "\n".join(lines)
                              for lines in job_steps(workflow, "liquid").values()))
-
-    def test_native_probe_check_requires_readiness(self) -> None:
-        build = shlex.split(step_run(workflow_text(), "Build native installation artifacts"))
-        command = build[build.index("-c") + 1]
-        for ready in (True, False):
-            with self.subTest(ready=ready):
-                result = subprocess.run(
-                    [sys.executable, "-c", command], input=json.dumps({"ready": ready}),
-                    capture_output=True, text=True, timeout=10,
-                )
-                self.assertEqual(result.returncode == 0, ready, result.stderr)
-
-    def test_installer_receipt_check_requires_active_native_protection(self) -> None:
-        installer = M12_INSTALLER_ACCEPTANCE.read_text(encoding="utf-8")
-        command = installer.split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
-        with tempfile.TemporaryDirectory(prefix="m12 receipt ") as temporary:
-            home = Path(temporary)
-            log = home / "workspaces/workspace-v1-test/sessions/session/runs/run/run-log.jsonl"
-            log.parent.mkdir(parents=True)
-            for platform, backend in (("ubuntu-24.04-x86_64", "bubblewrap-seccomp"),
-                                      ("macos-27-aarch64", "seatbelt")):
-                for active in (True, False):
-                    with self.subTest(platform=platform, active=active):
-                        records = [
-                            {"record_type": kind, "attempt_kind": "provider", "outcome": "completed"}
-                            for _ in range(2) for kind in ("intent", "terminal-result")
-                        ]
-                        records.append({
-                            "record_type": "terminal-result", "attempt_kind": "tool",
-                            "tool_id": "echo", "outcome": "completed", "exit_code": 0,
-                            "durable_output": {
-                                "schema": "flow-tool-attempt-output-v1", "request_hash": "sha256:" + "a" * 64,
-                                "enforcement": {
-                                    "executor": "flow-executor", "executor_version": "test",
-                                    "platform": platform, "backend": backend, "backend_version": "test",
-                                    "flow_owned_write_protection_active": active, "applied_policy_digest": "b" * 64,
-                                },
-                            },
-                        })
-                        log.write_text("\n".join(map(json.dumps, records)) + "\n", encoding="utf-8")
-                        result = subprocess.run(
-                            [sys.executable, "-c", command, str(home), platform, backend],
-                            capture_output=True, text=True, timeout=10,
-                        )
-                        self.assertEqual(result.returncode == 0, active, result.stderr)
-
-    def test_m12_evidence_installs_unique_bytes_from_a_hardlinked_cargo_artifact(self):
-        command = step_run(workflow_text(), "Stage native Executor installation")
-        with tempfile.TemporaryDirectory(prefix="m12 staging ") as temporary:
-            root = Path(temporary).resolve()
-            source = root / M12_EXECUTOR
-            source.parent.mkdir(parents=True)
-            source.write_bytes(b"synthetic release executable\x00\xff")
-            alias = source.parent / "deps" / "flow-executor-hash"
-            alias.parent.mkdir()
-            os.link(source, alias)
-            runner = root / "runner temp"
-            runner.mkdir()
-            environment_file = root / "github-env"
-            environment_file.write_text("EXISTING=value\n", encoding="utf-8")
-            environment = {**os.environ, "RUNNER_TEMP": str(runner),
-                           "GITHUB_ENV": str(environment_file)}
-            installed = []
-            for _ in range(2):
-                result = subprocess.run([sys.executable, "-c", command], cwd=root,
-                                        env=environment, capture_output=True, timeout=20)
-                self.assertEqual(result.returncode, 0, result.stderr.decode())
-                lines = environment_file.read_text(encoding="utf-8").splitlines()
-                self.assertEqual(lines[0], "EXISTING=value")
-                key, value = lines[-1].split("=", 1)
-                self.assertEqual(key, "M12_INSTALLED_EXECUTOR")
-                target = Path(value)
-                self.assertTrue(target.is_absolute())
-                self.assertEqual(target.parent.parent, runner)
-                self.assertEqual(target.stat().st_nlink, 1)
-                self.assertFalse(target.samefile(source))
-                self.assertEqual(target.read_bytes(), source.read_bytes())
-                if os.name == "posix":
-                    self.assertEqual(target.stat().st_mode & 0o777, 0o755)
-                installed.append(target)
-            self.assertNotEqual(*installed)
-            self.assertEqual(source.stat().st_nlink, 2)
-            alias.write_bytes(b"later Cargo rebuild")
-            for target in installed:
-                self.assertEqual(target.read_bytes(), b"synthetic release executable\x00\xff")
-
-    def test_m12_acceptance_entrypoints_dispatch_helper_and_propagate_exit(self) -> None:
-        shell = "/bin/sh" if os.name == "posix" else shutil.which("sh")
-        if shell is None:
-            self.skipTest("requires a POSIX shell; native CI always runs this boundary")
-        with tempfile.TemporaryDirectory(prefix="m12 entrypoints ") as temporary:
-            root = Path(temporary)
-            node = root / "node"
-            node.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit "$M12_TEST_EXIT"\n',
-                            encoding="utf-8", newline="\n")
-            node.chmod(0o755)
-            for script, arguments in (
-                (M12_INSTALLER_ACCEPTANCE, ["acceptance", M12_INSTALLER_ACCEPTANCE.as_posix()]),
-                (M12_READINESS_NEGATIVES, ["readiness"]),
-            ):
-                for code in (0, 7):
-                    with self.subTest(script=script.name, code=code):
-                        result = subprocess.run(
-                            [shell, script.as_posix()], cwd=ROOT,
-                            env={**os.environ, "PATH": str(root), "RUNNER_TEMP": str(root),
-                                 "M12_TEST_EXIT": str(code)},
-                            capture_output=True, text=True, timeout=10,
-                        )
-                        self.assertEqual(result.stdout.splitlines(),
-                                         ["scripts/run-python.mjs", "scripts/m12_native.py", *arguments])
-                        self.assertEqual(result.returncode, code, result.stderr)
-                        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":
