@@ -35,6 +35,58 @@ class GitPages {
     return git;
   }
 
+  /// The checkout of [repository] on [address] and its project root, or null
+  /// when that host holds no project whose remote is the repository.
+  Future<RepositoryCheckout?> repository(
+    BridgeSourceRepository repository,
+    String? address,
+  ) async {
+    final host = _state._agents[address];
+    if (host == null) return null;
+    final projects = await host.gitProjects();
+    final root = projects
+        .where(
+          (project) =>
+              _sameRepository(_remoteRepository(project.remoteUrl), repository),
+        )
+        .firstOrNull
+        ?.root;
+    if (root == null) return null;
+    final git = checkout((
+      address: address,
+      project: root,
+      projects: [root],
+      own: null,
+    ), root);
+    return (git: git, root: root);
+  }
+
+  Future<BridgeGitHubStatus> githubStatus(String? address) async {
+    final host = _state._agents[address];
+    if (host == null) {
+      return const BridgeGitHubStatus(state: BridgeGitHubState.unknown);
+    }
+    return host.githubStatus();
+  }
+
+  Future<List<BridgeHostThread>> threads(String? address) async =>
+      await _state._agents[address]?.threads() ?? const [];
+
+  static BridgeSourceRepository? _remoteRepository(String? remote) {
+    final match = RegExp(r'github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')
+        .firstMatch(remote?.trim() ?? '');
+    if (match == null) return null;
+    return BridgeSourceRepository(owner: match[1]!, name: match[2]!);
+  }
+
+  static bool _sameRepository(
+    BridgeSourceRepository? remote,
+    BridgeSourceRepository wanted,
+  ) =>
+      remote != null &&
+      remote.owner.toLowerCase() == wanted.owner.toLowerCase() &&
+      remote.name.toLowerCase() == wanted.name.toLowerCase();
+
   void close() {
     for (final (_, git) in _opened.values) {
       git.close();

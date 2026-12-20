@@ -1,0 +1,509 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../rust/api/git.dart';
+import '../rust/api/github.dart';
+import '../rust/api/session.dart';
+import '../rust/api/source.dart';
+import '../session/backend.dart';
+
+/// Reads a repository's lists through an agent host. Rows come from T3 Code
+/// through Meta-Harness; Liquid never holds a GitHub token.
+abstract interface class RepositoryReads {
+  String hostName(String? address);
+
+  Future<RepositoryCheckout?> checkout(
+    BridgeSourceRepository repository,
+    String? address,
+  );
+
+  Future<BridgeGitHubStatus> githubStatus(String? address);
+
+  Future<List<BridgeHostThread>> threads(String? address);
+}
+
+/// Why a list has no fresh rows; each problem has its own notice.
+enum RepositoryProblem {
+  noCheckout,
+  signedOut,
+  cliMissing,
+  unknownAuth,
+  rateLimited,
+  notFound,
+  unreachable,
+  other,
+}
+
+sealed class RepositoryRow {
+  const RepositoryRow();
+
+  /// Unique within its list; keeps focus on a row across refreshes.
+  String get key;
+  String get title;
+  String get url;
+}
+
+final class PullRequestRow extends RepositoryRow {
+  const PullRequestRow(this.summary);
+
+  final BridgePullRequestSummary summary;
+
+  @override
+  String get key => '${summary.number}';
+  @override
+  String get title => summary.title;
+  @override
+  String get url => summary.url;
+}
+
+final class IssueRow extends RepositoryRow {
+  const IssueRow(this.summary);
+
+  final BridgeIssueSummary summary;
+
+  @override
+  String get key => summary.reference.key;
+  @override
+  String get title => summary.title;
+  @override
+  String get url => summary.url;
+}
+
+final class RemoteBranchRow extends RepositoryRow {
+  const RemoteBranchRow(this.branch);
+
+  final BridgeRemoteBranch branch;
+
+  @override
+  String get key => branch.name;
+  @override
+  String get title => branch.shown;
+  @override
+  String get url => branch.pullRequest?.url ?? '';
+}
+
+/// What one list asks T3 Code for: the View tab's filters plus the chips and
+/// search on top of them. Sorting happens on the loaded rows, not here.
+class RepositoryQuery {
+  const RepositoryQuery({
+    required this.list,
+    this.filters = const {},
+    this.search = '',
+  });
+
+  final BridgeSourceList list;
+  final Map<String, String> filters;
+  final String search;
+
+  String? filter(String field) => filters[field];
+
+  @override
+  bool operator ==(Object other) =>
+      other is RepositoryQuery &&
+      list == other.list &&
+      search == other.search &&
+      mapEquals(filters, other.filters);
+
+  @override
+  int get hashCode =>
+      Object.hash(list, search, Object.hashAllUnordered(filters.entries));
+}
+
+final class _Read {
+  const _Read({
+    this.rows = const [],
+    this.next,
+    this.problem,
+    this.text,
+    this.renamedTo,
+  });
+
+  final List<RepositoryRow> rows;
+  final Object? next;
+  final RepositoryProblem? problem;
+  final String? text;
+  final BridgeSourceRepository? renamedTo;
+}
+
+/// One list of one repository Source, held in memory on this device. Rows
+/// are never written anywhere.
+class RepositoryList extends ChangeNotifier {
+  RepositoryList({
+    this.interval = const Duration(minutes: 5),
+    this.limitWait = const Duration(minutes: 1),
+  });
+
+  final Duration interval;
+  final Duration limitWait;
+
+  RepositoryReads? _reads;
+  BridgeSourceRepository? _repository;
+  String? _address;
+  Future<void> Function(BridgeSourceRepository to)? _follow;
+
+  RepositoryQuery? _query;
+  List<RepositoryRow> _rows = const [];
+  List<RepositoryRow>? _waiting;
+  Object? _next;
+  int _generation = 0;
+  Timer? _timer;
+  Timer? _limitTimer;
+  DateTime? _limitedUntil;
+  bool _watching = false;
+  bool _disposed = false;
+
+  bool loading = false;
+  RepositoryProblem? problem;
+  String? problemText;
+  DateTime? refreshedAt;
+
+  List<RepositoryRow> get rows => _rows;
+  bool get hasMore => _next != null;
+  bool get rateLimited => _limitedUntil != null;
+  BridgeSourceRepository? get repository => _repository;
+
+  /// Fresh rows that arrived while the rows on screen stayed put.
+  int get waitingCount {
+    final waiting = _waiting;
+    if (waiting == null) return 0;
+    final known = {for (final row in _rows) row.key};
+    return waiting.where((row) => !known.contains(row.key)).length;
+  }
+
+  /// Points the list at the reads, repository and host of the page showing it.
+  void bind({
+    required RepositoryReads reads,
+    required BridgeSourceRepository repository,
+    required String? address,
+    required Future<void> Function(BridgeSourceRepository to) follow,
+  }) {
+    _reads = reads;
+    _repository = repository;
+    _address = address;
+    _follow = follow;
+  }
+
+  Future<void> refresh(RepositoryQuery query) async {
+    if (_reads == null || rateLimited) return;
+    final same = query == _query;
+    _query = query;
+    final generation = ++_generation;
+    loading = true;
+    notifyListeners();
+    final read = await _readFrom(query, null);
+    if (_disposed || generation != _generation) return;
+    loading = false;
+    _apply(read, same: same);
+    notifyListeners();
+    if (read.renamedTo case final to?) unawaited(_rename(to, query));
+  }
+
+  Future<void> loadMore() async {
+    final query = _query;
+    final next = _next;
+    if (query == null || next == null || loading) return;
+    loading = true;
+    notifyListeners();
+    final read = await _readFrom(query, next);
+    if (_disposed || query != _query) return;
+    loading = false;
+    if (read.problem case final problem?) {
+      this.problem = problem;
+      problemText = read.text;
+    } else {
+      final known = {for (final row in _rows) row.key};
+      _rows = [
+        ..._rows,
+        for (final row in read.rows)
+          if (known.add(row.key)) row,
+      ];
+      _next = read.next;
+    }
+    notifyListeners();
+  }
+
+  void showWaiting() {
+    final waiting = _waiting;
+    if (waiting == null) return;
+    _rows = waiting;
+    _waiting = null;
+    notifyListeners();
+  }
+
+  /// Re-reads the last query every [interval] while the list is on screen.
+  void watch(bool on) {
+    _watching = on;
+    _timer?.cancel();
+    _timer = on
+        ? Timer.periodic(interval, (_) {
+            if (_query case final query?) unawaited(refresh(query));
+          })
+        : null;
+    _armLimit();
+  }
+
+  Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
+    try {
+      final checkout = await _reads!.checkout(_repository!, _address);
+      if (checkout == null) {
+        return const _Read(problem: RepositoryProblem.noCheckout);
+      }
+      final read = switch (query.list) {
+        BridgeSourceList.pullRequests => await _pulls(checkout, query, cursor),
+        BridgeSourceList.issues => await _issues(checkout, query, cursor),
+        BridgeSourceList.branches => await _branches(checkout, query, cursor),
+      };
+      if (read.problem != RepositoryProblem.other) return read;
+      return _Read(
+        rows: read.rows,
+        next: read.next,
+        problem: await _authProblem(),
+        text: read.text,
+        renamedTo: read.renamedTo,
+      );
+    } on Object catch (error) {
+      return _Read(problem: RepositoryProblem.other, text: '$error');
+    }
+  }
+
+  Future<_Read> _pulls(
+    RepositoryCheckout checkout,
+    RepositoryQuery query,
+    Object? cursor,
+  ) async {
+    final listing = await checkout.git.pullRequests(
+      BridgePullRequestFilter(
+        state: query.filter('state') ?? 'open',
+        involvement: query.filter('involvement') ?? 'all',
+        draft: _choice(query.filter('draft')),
+        review: _choice(query.filter('review')),
+        checks: _choice(query.filter('checks')),
+        query: query.search.isEmpty ? null : query.search,
+        projects: [checkout.root],
+        cursors: cursor as List<BridgeListCursor>?,
+      ),
+    );
+    return _result(
+      listing.reason,
+      listing.problems,
+      rows: [for (final pr in listing.pullRequests) PullRequestRow(pr)],
+      next: listing.nextCursors,
+      renamedTo: _renamedFrom([
+        for (final pr in listing.pullRequests) pr.repository,
+      ]),
+    );
+  }
+
+  Future<_Read> _issues(
+    RepositoryCheckout checkout,
+    RepositoryQuery query,
+    Object? cursor,
+  ) async {
+    final listing = await checkout.git.issues(
+      BridgeIssueQuery(
+        state: query.filter('state') ?? 'open',
+        involvement: query.filter('involvement') ?? 'all',
+        query: query.search.isEmpty ? null : query.search,
+        labels: const [],
+        assignee: query.filter('assignee'),
+        hiddenProjects: const [],
+        cursors: (cursor as List<BridgeIssueCursor>?) ?? const [],
+        project: checkout.root,
+      ),
+    );
+    return _result(
+      null,
+      listing.problems,
+      rows: [for (final issue in listing.issues) IssueRow(issue)],
+      next: listing.nextCursors.isEmpty ? null : listing.nextCursors,
+      renamedTo: null,
+    );
+  }
+
+  Future<_Read> _branches(
+    RepositoryCheckout checkout,
+    RepositoryQuery query,
+    Object? cursor,
+  ) async {
+    final page = await checkout.git.remoteBranches(
+      query.search,
+      cursor: (cursor as int?) ?? 0,
+      limit: 50,
+    );
+    final wanted = query.filter('pull_request');
+    return _result(
+      page.reason,
+      page.problems,
+      rows: [
+        for (final branch in page.branches)
+          if (wanted == null ||
+              (wanted == 'with') == (branch.pullRequest != null))
+            RemoteBranchRow(branch),
+      ],
+      next: page.next,
+      renamedTo: null,
+    );
+  }
+
+  _Read _result(
+    BridgeReadProblem? reason,
+    List<String> problems, {
+    required List<RepositoryRow> rows,
+    required Object? next,
+    required BridgeSourceRepository? renamedTo,
+  }) {
+    final text = problems.isEmpty ? null : problems.join('\n');
+    final problem = switch (reason) {
+      null => text == null ? null : RepositoryProblem.other,
+      BridgeReadProblem.signedOut => RepositoryProblem.signedOut,
+      BridgeReadProblem.cliMissing => RepositoryProblem.cliMissing,
+      BridgeReadProblem.rateLimited => RepositoryProblem.rateLimited,
+      BridgeReadProblem.notFound ||
+      BridgeReadProblem.noAccess => RepositoryProblem.notFound,
+      BridgeReadProblem.unreachable => RepositoryProblem.unreachable,
+      BridgeReadProblem.other => RepositoryProblem.other,
+    };
+    return _Read(
+      rows: rows,
+      next: next,
+      problem: problem,
+      text: text,
+      renamedTo: renamedTo,
+    );
+  }
+
+  /// A read that failed without a reason: GitHub's own status says whether
+  /// the person is signed in, and an unknown answer is never "signed out".
+  Future<RepositoryProblem> _authProblem() async {
+    final status = await _reads!.githubStatus(_address);
+    return switch (status.state) {
+      BridgeGitHubState.signedIn => RepositoryProblem.other,
+      BridgeGitHubState.signedOut => RepositoryProblem.signedOut,
+      BridgeGitHubState.cliMissing => RepositoryProblem.cliMissing,
+      BridgeGitHubState.unknown => RepositoryProblem.unknownAuth,
+    };
+  }
+
+  BridgeSourceRepository? _renamedFrom(List<String?> names) {
+    final current = _repository!;
+    final now = '${current.owner}/${current.name}'.toLowerCase();
+    for (final name in names) {
+      if (name == null || name.toLowerCase() == now) continue;
+      final parts = name.split('/');
+      if (parts.length == 2) {
+        return BridgeSourceRepository(owner: parts[0], name: parts[1]);
+      }
+    }
+    return null;
+  }
+
+  void _apply(_Read read, {required bool same}) {
+    problem = read.problem;
+    problemText = read.text;
+    if (read.problem == RepositoryProblem.rateLimited) _startLimit();
+    switch (read.problem) {
+      case null:
+        break;
+      case RepositoryProblem.notFound || RepositoryProblem.noCheckout:
+        _rows = const [];
+        _waiting = null;
+        _next = null;
+        return;
+      default:
+        return;
+    }
+    if (!same || _rows.isEmpty) {
+      _rows = read.rows;
+      _waiting = null;
+    } else {
+      final known = {for (final row in _rows) row.key};
+      final arrived = read.rows.any((row) => !known.contains(row.key));
+      if (arrived) {
+        _waiting = read.rows;
+      } else {
+        final fresh = {for (final row in read.rows) row.key: row};
+        _rows = [for (final row in _rows) ?fresh[row.key]];
+        _waiting = null;
+      }
+    }
+    _next = read.next;
+    refreshedAt = DateTime.now();
+  }
+
+  void _startLimit() {
+    _limitedUntil = DateTime.now().add(limitWait);
+    _armLimit();
+  }
+
+  /// Lifts the rate limit when it runs out, while the list is watched; a
+  /// list that is not on screen keeps the limit and re-arms it on watch.
+  void _armLimit() {
+    _limitTimer?.cancel();
+    _limitTimer = null;
+    final until = _limitedUntil;
+    if (until == null || !_watching) return;
+    _limitTimer = Timer(until.difference(DateTime.now()), () {
+      _limitedUntil = null;
+      _limitTimer = null;
+      notifyListeners();
+    });
+  }
+
+  Future<void> _rename(BridgeSourceRepository to, RepositoryQuery query) async {
+    final follow = _follow;
+    if (follow == null) return;
+    await follow(to);
+    _repository = to;
+    await refresh(query);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _limitTimer?.cancel();
+    super.dispose();
+  }
+
+  static String? _choice(String? value) =>
+      value == null || value == 'all' ? null : value;
+}
+
+/// Every list of every repository Source on this device, until the app quits.
+class RepositoryCache extends ChangeNotifier {
+  final _lists = <String, RepositoryList>{};
+
+  RepositoryList of(String key) => _lists.putIfAbsent(
+    key,
+    () => RepositoryList()..addListener(notifyListeners),
+  );
+
+  /// Whether one of the Source's lists holds a problem the person must act on.
+  bool stuck(String source) => _lists.entries.any(
+    (entry) =>
+        entry.key.startsWith('$source/') &&
+        entry.value.problem != null &&
+        entry.value.problem != RepositoryProblem.noCheckout,
+  );
+
+  void drop(String source) {
+    final keys = [
+      for (final key in _lists.keys)
+        if (key.startsWith('$source/')) key,
+    ];
+    for (final key in keys) {
+      _lists.remove(key)?.dispose();
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final list in _lists.values) {
+      list.dispose();
+    }
+    _lists.clear();
+    super.dispose();
+  }
+}

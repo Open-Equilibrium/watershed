@@ -503,6 +503,13 @@ class NoCheckout implements GitBackend {
     int cursor = 0,
     int limit = 50,
   }) async => _unanswered();
+
+  @override
+  Future<BridgeRemoteBranches> remoteBranches(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  }) async => _unanswered();
   @override
   Future<void> switchTo(String name) async => _unanswered();
   @override
