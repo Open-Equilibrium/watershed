@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'action_area.dart';
 
@@ -19,33 +18,17 @@ class InputLane extends StatelessWidget {
   Widget build(BuildContext context) {
     final input = this.input;
     if (input == null) return child;
-    final canvas = context.ws.card;
     return CustomMultiChildLayout(
       delegate: _LaneLayout(),
       children: [
         LayoutId(id: _Part.content, child: child),
-        LayoutId(
-          id: _Part.fade,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [canvas.withValues(alpha: 0), canvas],
-                  stops: const [0, 0.25],
-                ),
-              ),
-            ),
-          ),
-        ),
         LayoutId(id: _Part.input, child: input),
       ],
     );
   }
 }
 
-enum _Part { content, fade, input }
+enum _Part { content, input }
 
 class _LaneLayout extends MultiChildLayoutDelegate {
   @override
@@ -69,14 +52,6 @@ class _LaneLayout extends MultiChildLayoutDelegate {
     final content = math.max(0.0, size.height - room + inputClearance);
     layoutChild(_Part.content, BoxConstraints.tight(Size(size.width, content)));
     positionChild(_Part.content, Offset.zero);
-    layoutChild(
-      _Part.fade,
-      BoxConstraints.tight(Size(size.width, math.min(room, size.height))),
-    );
-    positionChild(
-      _Part.fade,
-      Offset(0, size.height - math.min(room, size.height)),
-    );
   }
 
   @override

@@ -4,9 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart'
-    show PermissionsMenu, RunOnMenu;
+    show PermissionsMenu, RunOnMenu, StartChip;
 import 'package:liquid/src/controls.dart' show InputCard, SendButton;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -16,6 +17,7 @@ import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -447,6 +449,44 @@ void main() {
     await tap(tester, find.byTooltip('Codex'));
     expect(find.text('GPT-6'), findsOneWidget);
     expect(find.text('Claude 2'), findsNothing);
+  });
+
+  testWidgets('the model chip shows the chosen provider\'s mark, never a '
+      'generic icon', (tester) async {
+    await show(
+      tester,
+      providers: [
+        providerOf(),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    Finder markOf(String provider) => find.byWidgetPredicate(
+      (widget) => widget is ProviderMark && widget.name == provider,
+    );
+    Finder chipOf(String model) =>
+        find.ancestor(of: find.text(model), matching: find.byType(StartChip));
+    final claude = chipOf('Claude Opus 5.5');
+    expect(
+      find.descendant(of: claude, matching: markOf('Claude')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: claude, matching: find.byIcon(LucideIcons.sparkles)),
+      findsNothing,
+    );
+
+    await tap(tester, find.text('Claude Opus 5.5'));
+    await tap(tester, find.byTooltip('Codex'));
+    await tap(tester, find.text('GPT-6'));
+    expect(
+      find.descendant(of: chipOf('GPT-6'), matching: markOf('Codex')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a Chat default starts every new thread with its model and '

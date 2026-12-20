@@ -15,6 +15,7 @@ import 'input_lane.dart';
 import 'issue_picker.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
+import 'provider_mark.dart';
 
 class StartPage extends StatelessWidget {
   const StartPage({super.key, required this.state});
@@ -346,7 +347,17 @@ class ModelMenu extends StatelessWidget {
           ? null
           : Row(spacing: WsMetrics.space3, children: footer),
       child: StartChip(
-        icon: LucideIcons.sparkles,
+        icon: LucideIcons.bot,
+        leading: switch (providers
+            .where((provider) => provider.instance == current?.instance)
+            .firstOrNull) {
+          final provider? => ProviderMark(
+            instance: provider.instance,
+            name: provider.name,
+            size: 14,
+          ),
+          null => null,
+        },
         label: _modelLabel(current, model),
         menu: true,
       ),
@@ -608,9 +619,11 @@ class StartChip extends StatelessWidget {
     required this.label,
     this.menu = false,
     this.trailing,
+    this.leading,
   });
 
   final IconData icon;
+  final Widget? leading;
   final String label;
   final bool menu;
   final IconData? trailing;
@@ -628,7 +641,7 @@ class StartChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: ws.textMuted),
+          leading ?? Icon(icon, size: 13, color: ws.textMuted),
           const SizedBox(width: WsMetrics.space1),
           Flexible(
             child: Text(
