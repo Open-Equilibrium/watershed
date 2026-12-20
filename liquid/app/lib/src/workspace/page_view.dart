@@ -561,21 +561,25 @@ class _WorkspacePageState extends State<WorkspacePage> {
       builder: (context, _) {
         final icon = widget.state.iconOf(widget.open.page);
         if (icon.isEmpty) {
-          if (widget.version) return title;
-          return Stack(
-            clipBehavior: Clip.none,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              title,
-              PositionedDirectional(
-                end: 0,
-                top: (WsMetrics.lhTitle - WsMetrics.sizeButton) / 2,
-                child: PageIconButton(
-                  state: widget.state,
-                  page: widget.open.page,
-                  icon: icon,
-                  shown: _titleHovered || _title.controller.text.isEmpty,
-                ),
+              SizedBox(
+                height: WsMetrics.sizeButton,
+                child: widget.version
+                    ? null
+                    : Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: PageIconButton(
+                          state: widget.state,
+                          page: widget.open.page,
+                          icon: icon,
+                          shown:
+                              _titleHovered || _title.controller.text.isEmpty,
+                        ),
+                      ),
               ),
+              title,
             ],
           );
         }
