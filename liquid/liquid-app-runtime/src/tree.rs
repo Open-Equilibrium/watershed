@@ -190,16 +190,47 @@ fn numbers<const N: usize>(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
+
+    const REFUSALS: &str = r#"
+{"type":"Drawing","props":{"width":1,"height":1}} => Drawing cannot be inside a Drawing
+{"type":"Rect","props":{"x":5,"y":0,"width":6,"height":1}} => Rect: x + width must lie inside the Drawing
+{"type":"Path","props":{"d":"L 1 1"}} => Path: d takes M x y, L x y and Z, starting with M
+{"type":"Path","props":{"d":"M 1 inf"}} => Path: d takes M x y, L x y and Z, starting with M
+{"type":"Path","props":{"d":"M 1 1 C 2 2"}} => Path: d takes M x y, L x y and Z, starting with M
+{"type":"Path","props":{"d":"M 1 11"}} => Path: d must lie inside the Drawing
+{"type":"Line","props":{"x1":0,"x2":1,"y1":0,"y2":0,"fill":"accent"}} => Line: fill is not a Line prop; use stroke
+{"type":"Rect","props":{"x":0,"y":0,"width":1,"height":1,"fill":"red"}} => Rect: fill must be a token name: text,
+{"type":"Label","props":{"x":1,"y":1}} => Label: text must be text
+{"type":"Label","props":{"x":1,"y":"1","text":"a"}} => Label: y must be a finite number
+{"type":"Text"} => Text cannot be inside a Drawing
+"loose text" => a Drawing holds only shapes"#;
 
     #[test]
-    fn shapes_live_only_inside_one_drawing_within_its_bounds() {
-        let rect = |x| json!({"type": "Rect", "props": {"x": x, "y": 0, "width": 9, "height": 9}});
-        let drawing = |child| json!({"type": "Drawing", "props": {"width": 99, "height": 99}, "children": [child]});
-        let stack = |child| json!({"type": "Stack", "children": [child]});
-        assert!(super::check(&stack(drawing(rect(5)))).is_ok());
-        for refused in [drawing(drawing(rect(5))), drawing(rect(95)), stack(rect(5))] {
-            assert!(super::check(&refused).is_err(), "{refused}");
+    fn shapes_live_only_inside_one_drawing_within_its_bounds_and_the_view_size() {
+        let drawing = |shape| json!({"type": "Drawing", "props": {"width": 10, "height": 10}, "children": [shape]});
+        let refused = |view: Value, refusal: &str| {
+            let error = super::check(&view).expect_err(refusal);
+            assert!(error.message().starts_with(refusal), "{refusal}: {error}");
+        };
+        let rect = json!({"type": "Rect", "props": {"x": 1, "y": 1, "width": 9, "height": 9}});
+        for fine in [
+            json!({"type": "Stack", "children": [drawing(rect.clone())]}),
+            drawing(json!({"type": "Path", "props": {"d": "M 1,1 L 9 9 Z", "fill": "accent"}})),
+            drawing(json!({"type": "Line", "props": {"x1": 0, "x2": 10, "y1": 5, "y2": 5}})),
+        ] {
+            assert!(super::check(&fine).is_ok(), "{fine}");
         }
+        for (shape, refusal) in REFUSALS.lines().filter_map(|case| case.split_once(" => ")) {
+            refused(drawing(serde_json::from_str(shape).expect("JSON")), refusal);
+        }
+        let loose = json!({"type": "Stack", "children": [rect]});
+        refused(loose, "Rect must be inside a Drawing");
+        let flat = json!({"type": "Drawing", "props": {"width": 0, "height": 1}});
+        refused(flat, "Drawing: width and height must be above 0");
+        let crowded = json!({"type": "Stack", "children": vec![json!({}); crate::MAX_VIEW_NODES]});
+        refused(crowded, "the App view has more than");
+        let heavy = json!({"type": "Text", "props": {"text": "a".repeat(crate::MAX_VIEW_BYTES)}});
+        refused(heavy, "the App view is over");
     }
 }
