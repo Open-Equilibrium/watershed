@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/table_query.dart' show ChoiceMenu;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -252,6 +253,29 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(_peekHeader('#218'), findsOne);
     expect(_focusLabel, 'repository grid');
+  });
+
+  testWidgets('hiding a column keeps the peek open and reads nothing', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    final listed = git.calls.where((call) => call.startsWith('list')).length;
+    await tester.tap(find.text('Columns'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Checks'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_peek, findsOne);
+    expect(
+      git.calls.where((call) => call.startsWith('list')),
+      hasLength(listed),
+    );
   });
 
   testWidgets('esc closes the peek and returns focus to its row', (

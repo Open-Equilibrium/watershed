@@ -297,7 +297,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _refresh();
   }
 
-  Future<void> _reloadTabs(String? select) async {
+  Future<void> _reloadTabs(String? select, {bool keep = false}) async {
     final all = await widget.state.workspace.sourceTabs(
       sourceId: widget.open.source!,
     );
@@ -309,7 +309,12 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     setState(() => _tabs = tabs);
     if (tabs.isEmpty) return;
     final want = select ?? widget.open.tab;
-    _select(tabs.where((tab) => tab.id == want).firstOrNull ?? tabs.first);
+    final chosen =
+        tabs.where((tab) => tab.id == want).firstOrNull ?? tabs.first;
+    if (!keep || chosen.id != _tab?.id) return _select(chosen);
+    final before = _query();
+    setState(() => _tab = chosen);
+    if (_query() != before) _refresh();
   }
 
   Future<void> _edit(
@@ -328,7 +333,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       widget.state.report('Liquid did not save this View tab: $error');
       return;
     }
-    await _reloadTabs(tab.id);
+    await _reloadTabs(tab.id, keep: true);
   }
 
   void _select(BridgeSourceTab tab) {
