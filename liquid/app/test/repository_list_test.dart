@@ -1070,6 +1070,7 @@ void main() {
       {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
     );
     expect(find.byKey(const Key('view add')), findsNothing);
+    expect(git.calls.where((call) => call.startsWith('issues')), hasLength(2));
     await h.unmount();
   });
   testWidgets('a repository that is gone or not visible offers Change '

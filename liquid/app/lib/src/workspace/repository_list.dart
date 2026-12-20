@@ -230,19 +230,22 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.dispose();
   }
 
+  BridgeSource? _sourceIn(List<BridgeSource> sources) =>
+      sources.where((source) => source.id == widget.open.source).firstOrNull;
+
+  Future<BridgeSource?> _readSource() async =>
+      _sourceIn(await widget.state.workspace.sources(area: widget.open.area));
+
   Future<void> _load() async {
-    final sourceId = widget.open.source!;
-    final sources = await widget.state.workspace.sources(
-      area: widget.open.area,
-    );
+    final source = await _readSource();
     final readThrough = await widget.state.workspace.readThrough(
-      sourceId: sourceId,
+      sourceId: widget.open.source!,
     );
     final environment = readThrough ?? _reads.threadsEnvironment;
     final threads = await _reads.threads(environment);
     if (!mounted) return;
     setState(() {
-      _source = sources.where((source) => source.id == sourceId).firstOrNull;
+      _source = source;
       _environment = environment;
       _threads = threads;
     });
@@ -366,15 +369,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   );
 
   Future<void> _reloadSource() async {
-    final sources = await widget.state.workspace.sources(
-      area: widget.open.area,
-    );
-    if (!mounted) return;
-    setState(() {
-      _source = sources
-          .where((source) => source.id == widget.open.source)
-          .firstOrNull;
-    });
+    final source = await _readSource();
+    if (mounted) setState(() => _source = source);
   }
 
   void _changed() {
@@ -383,11 +379,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   void _sourcesChanged() {
     final before = _source?.repository;
-    final after = widget.state
-        .sources(widget.open.area)
-        .value
-        .where((source) => source.id == widget.open.source)
-        .firstOrNull
+    final after = _sourceIn(widget.state.sources(widget.open.area).value)
         ?.repository;
     if (after == null) return;
     if (before != null &&
@@ -414,9 +406,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         name: view.name,
         tabSetup: sourceTabSetupOf(view.filters),
       );
-      await _load();
-      final added = _tabs.where((tab) => tab.id == id).firstOrNull;
-      if (added != null && mounted) _select(added);
+      await _reloadTabs(id);
     } on Object catch (error) {
       widget.state.report('Liquid did not add this View tab: $error');
     }
