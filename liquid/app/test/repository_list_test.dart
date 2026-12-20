@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -394,6 +395,42 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('+ on Issues offers the issue views saved on this device, each '
+      'becoming a View tab once', (tester) async {
+    issueViews.value = [
+      (
+        name: 'Mine',
+        filters: const IssueFilters(
+          state: 'all',
+          involvement: 'assigned',
+          assignee: 'akim',
+        ),
+      ),
+    ];
+    addTearDown(() => issueViews.value = const []);
+    final h = harness(tester);
+    await h.mount(
+      list: BridgeSourceList.issues,
+      tabs: [
+        _tab('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
+      ],
+    );
+    await tester.tap(find.byKey(const Key('view add')));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved on this device'), findsOneWidget);
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
+
+    final added = h.fake.sourceTabList[_sourceId]!.last;
+    expect(added.name, 'Mine');
+    expect(added.list, BridgeSourceList.issues);
+    expect(
+      {for (final filter in added.setup.filters) filter.field: filter.value},
+      {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
+    );
+    expect(find.byKey(const Key('view add')), findsNothing);
+    await h.unmount();
+  });
   testWidgets('a repository that is gone or not visible offers Change '
       'repository… and Remove Source…, which the page hands to its owner', (
     tester,

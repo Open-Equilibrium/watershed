@@ -27,4 +27,22 @@ void main() {
     expect(restored.shownLabel('good\u200dfirst'), 'good<U+200D>first');
     expect(restored.shownLabel('unknown\u202e'), 'unknown<U+202E>');
   });
+  test('a saved issue view becomes View tab filters for its state, '
+      'involvement and assignee; its labels and projects stay behind', () {
+    final setup = sourceTabSetupOf(
+      const IssueFilters(
+        state: 'closed',
+        involvement: 'authored',
+        labels: ['bug'],
+        assignee: 'akim',
+        hidden: ['gitlab-api'],
+      ),
+    );
+    expect(
+      {for (final filter in setup.filters) filter.field: filter.value},
+      {'state': 'closed', 'involvement': 'authored', 'assignee': 'akim'},
+    );
+    expect(setup.hidden, isEmpty);
+    expect(setup.sort, isNull);
+  });
 }
