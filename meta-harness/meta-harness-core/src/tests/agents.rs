@@ -221,9 +221,10 @@ fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
     let home = Dir::new();
     let file = home.join("grown.md");
     std::fs::write(&file, "0123456789").unwrap();
-    assert_eq!(agents::read_within(&file, 0).unwrap(), b"0123456789");
-    assert!(agents::read_within(&file, agents::MAX_MEMORY_BYTES - 10).is_ok());
-    assert!(agents::read_within(&file, agents::MAX_MEMORY_BYTES - 9).is_err());
+    let root = home.canonicalize().unwrap();
+    assert_eq!(agents::read_within(&root, &file, 0).unwrap(), b"0123456789");
+    assert!(agents::read_within(&root, &file, agents::MAX_MEMORY_BYTES - 10).is_ok());
+    assert!(agents::read_within(&root, &file, agents::MAX_MEMORY_BYTES - 9).is_err());
 }
 
 #[cfg(unix)]
@@ -234,7 +235,8 @@ fn a_memory_file_swapped_for_a_link_after_listing_is_refused_not_read_through() 
     std::fs::write(&outside, "secret").unwrap();
     let link = home.join("grown.md");
     std::os::unix::fs::symlink(&outside, &link).unwrap();
-    assert!(agents::read_within(&link, 0).is_err());
+    let root = home.canonicalize().unwrap();
+    assert!(agents::read_within(&root, &link, 0).is_err());
 }
 
 #[cfg(unix)]
@@ -249,9 +251,29 @@ fn a_memory_file_swapped_for_a_pipe_after_listing_is_refused_without_waiting() {
             .unwrap()
             .success()
     );
+    let root = home.canonicalize().unwrap();
     let (sent, outcome) = std::sync::mpsc::channel();
-    std::thread::spawn(move || sent.send(agents::read_within(&pipe, 0).is_err()));
+    std::thread::spawn(move || sent.send(agents::read_within(&root, &pipe, 0).is_err()));
     assert_eq!(outcome.recv_timeout(WAIT), Ok(true));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_memory_subfolder_swapped_for_a_link_after_listing_is_not_read_through() {
+    let home = Dir::new();
+    let folder = home.join("memory");
+    std::fs::create_dir_all(folder.join("days")).unwrap();
+    std::fs::write(folder.join("days/raw.md"), "inside").unwrap();
+    let listed = agents::memory_files(&folder).unwrap();
+    let outside = home.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("raw.md"), "secret").unwrap();
+    std::fs::rename(folder.join("days"), home.join("days-aside")).unwrap();
+    std::os::unix::fs::symlink(&outside, folder.join("days")).unwrap();
+
+    let (path, full, _) = &listed[0];
+    assert_eq!(path, "days/raw.md");
+    assert!(agents::read_within(&folder.canonicalize().unwrap(), full, 0).is_err());
 }
 
 #[test]

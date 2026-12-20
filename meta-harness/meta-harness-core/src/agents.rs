@@ -223,7 +223,15 @@ pub(crate) fn too_large(bytes: u64) -> Option<String> {
     })
 }
 
-pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> {
+fn root_of(folder: &Path) -> Result<PathBuf, String> {
+    match std::fs::canonicalize(folder) {
+        Ok(root) => Ok(root),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(folder.to_path_buf()),
+        Err(error) => Err(format!("Could not read {}: {error}", folder.display())),
+    }
+}
+
+pub(crate) fn read_within(root: &Path, path: &Path, carried: u64) -> Result<Vec<u8>, String> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -242,6 +250,14 @@ pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> 
             path.display()
         ));
     }
+    let opened =
+        opened_path(&file).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if !opened.starts_with(root) {
+        return Err(format!(
+            "{} lies outside the agent's memory folder, so a move cannot carry it.",
+            path.display()
+        ));
+    }
     let mut bytes = Vec::new();
     file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
         .read_to_end(&mut bytes)
@@ -252,11 +268,56 @@ pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> 
     }
 }
 
+#[cfg(target_os = "linux")]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+
+#[cfg(target_os = "macos")]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = rustix::fs::getpath(file)?;
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(path.as_bytes())))
+}
+
+#[cfg(windows)]
+fn opened_path(file: &std::fs::File) -> std::io::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+    let mut wide = vec![0u16; 260];
+    loop {
+        let length = unsafe {
+            GetFinalPathNameByHandleW(
+                file.as_raw_handle(),
+                wide.as_mut_ptr(),
+                wide.len() as u32,
+                0,
+            )
+        } as usize;
+        if length == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if length < wide.len() {
+            wide.truncate(length);
+            return Ok(PathBuf::from(std::ffi::OsString::from_wide(&wide)));
+        }
+        wide.resize(length + 1, 0);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn opened_path(_file: &std::fs::File) -> std::io::Result<PathBuf> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
+    let root = root_of(&agent.memory)?;
     let mut carried = 0;
     let mut files = Vec::new();
     for (path, full, _) in memory_files(&agent.memory)? {
-        let bytes = read_within(&full, carried)?;
+        let bytes = read_within(&root, &full, carried)?;
         carried += bytes.len() as u64;
         files.push(CarriedFile {
             path,
