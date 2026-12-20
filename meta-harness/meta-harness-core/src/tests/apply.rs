@@ -259,3 +259,31 @@ fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_rem
     );
     assert_eq!(store.current().unwrap().blocks, desired);
 }
+
+#[test]
+fn an_unchanged_apply_writes_unreconciled_homes_and_reports_their_failure() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    store.apply(&north(), &rules("x"), &[], ok).unwrap();
+    store.set_reconciled(false);
+
+    let failed = store
+        .apply(&north(), &rules("x"), &[], |_, _| Err("full".to_owned()))
+        .unwrap_err();
+    assert_eq!(failed, "full");
+    assert!(!store.reconciled());
+
+    let written = RefCell::new(Vec::new());
+    let report = store
+        .apply(&north(), &rules("x"), &[], |blocks, _| {
+            written.borrow_mut().push(blocks.clone());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        state(&report, BlockKind::Instruction, "rules"),
+        BlockState::Applied
+    );
+    assert_eq!(written.into_inner(), vec![rules("x")]);
+    assert!(store.reconciled());
+}

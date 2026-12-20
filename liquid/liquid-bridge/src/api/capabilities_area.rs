@@ -4,7 +4,9 @@ use liquid_core::{
     BlockId, CapabilityEdit, CapabilityRef, CapabilitySet, Error, McpConnects, Mutation, PageId,
 };
 
-use super::capabilities::{BridgeBlockReport, BridgeCapabilities, BridgeSkill, texts};
+use super::capabilities::{
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeSkill, texts,
+};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
@@ -235,7 +237,9 @@ impl LiquidWorkspace {
 
     pub fn capabilities_rename(&self, item: String, name: String) -> Result<(), String> {
         let item = self.item(&item)?;
-        not_ours(&name)?;
+        if self.is_skill(&item)? {
+            not_ours(&name)?;
+        }
         self.apply_core(Mutation::RenameCapability { item, name })
             .map(|_| ())
     }
@@ -310,6 +314,9 @@ impl LiquidWorkspace {
         host: String,
         block: BridgeBlockReport,
     ) -> Result<(), String> {
+        if block.state != BridgeBlockState::Differs {
+            return Err("Only a host version that differs can be taken over.".into());
+        }
         let (mut instructions, mut skills, mut mcp_servers) =
             (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         match block.kind {
@@ -382,6 +389,14 @@ impl LiquidWorkspace {
             .workspace
             .capability_item(item)
             .map_err(message)
+    }
+
+    fn is_skill(&self, item: &CapabilityRef) -> Result<bool, String> {
+        let CapabilityRef::Page(page) = item else {
+            return Ok(false);
+        };
+        let tree = self.state()?.workspace.capabilities().map_err(message)?;
+        Ok(tree.is_some_and(|tree| tree.skills.iter().any(|skill| skill.page == *page)))
     }
 }
 

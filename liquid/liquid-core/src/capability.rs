@@ -471,6 +471,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn code_text(&mut self, code: &BlockId) -> Result<String, Error> {
         self.content()?.code(code).ok_or(Error::NotFound)?;
+        self.stored_code_text(code)
+    }
+
+    pub(crate) fn stored_code_text(&mut self, code: &BlockId) -> Result<String, Error> {
         let doc = self.doc(&Document::Code(code.clone()))?;
         let text = model::child(doc, &ROOT, TEXT).ok_or(Error::NotFound)?;
         Ok(doc.text(&text)?)

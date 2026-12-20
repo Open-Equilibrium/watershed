@@ -484,6 +484,20 @@ fn front_matter_keeps_its_other_keys_and_reads_the_description_as_yaml() {
                 "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
             ),
         ),
+        (
+            "---\r\nname: review\r\ndescription: Reviews code.\r\nlicense: MIT\r\n---\r\n\r\nRun the checks.\r\n",
+            "Reviews code.",
+            Some(
+                "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
+            ),
+        ),
+        (
+            "---\n---\n\nRun the checks.\n\n---\n\nThen merge.\n",
+            "",
+            Some(
+                "---\nname: review\ndescription: \"\"\n---\n\nRun the checks.\n\n---\n\nThen merge.\n",
+            ),
+        ),
     ];
     for (skill_md, description, exported) in cases {
         let mut workspace = workspace();
@@ -553,6 +567,31 @@ fn a_skill_md_too_large_to_hold_is_refused_whatever_its_body() {
         &[],
     );
     assert!(matches!(refused, Err(Error::TooLarge)), "{refused:?}");
+}
+
+#[test]
+fn a_take_over_at_the_limit_removes_before_it_adds() {
+    let mut workspace = workspace();
+    capabilities(&mut workspace);
+    let names: Vec<String> = (0..256).map(|i| format!("rule-{i:03}")).collect();
+    let full: Vec<(&str, Option<&str>)> = names
+        .iter()
+        .map(|name| (name.as_str(), Some("Text.\n")))
+        .collect();
+    take_over(&mut workspace, "This Mac", &full, &[], &[]).unwrap();
+
+    take_over(
+        &mut workspace,
+        "This Mac",
+        &[("added", Some("New.\n")), ("rule-255", None)],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    assert_eq!(tree.instructions.len(), 256);
+    assert!(tree.instructions.iter().any(|item| item.name == "added"));
+    assert!(!tree.instructions.iter().any(|item| item.name == "rule-255"));
 }
 
 #[test]
@@ -713,6 +752,12 @@ fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
         },
         Mutation::DeleteCapability {
             item: CapabilityRef::Code(code.clone()),
+        },
+        Mutation::TakeOver {
+            host: "This Mac".into(),
+            instructions: BTreeMap::from([("General".into(), Some("Be brief.\n".into()))]),
+            skills: BTreeMap::new(),
+            mcp_servers: BTreeMap::new(),
         },
     ] {
         assert_eq!(act(&mut workspace, &tide, mutation), Err(Error::NotAllowed));
