@@ -430,6 +430,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   Future<void> _readAsked(RepositoryList list) async {
+    list.forgetThreads();
     await list.refresh(_query());
     if (!mounted || list.problem != null) return;
     unawaited(
@@ -1229,6 +1230,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                                                   row,
                                                   column.id,
                                                   threads: _threads,
+                                                  issueThreads: list.threadsOf,
                                                   now: now,
                                                 ),
                                               ),

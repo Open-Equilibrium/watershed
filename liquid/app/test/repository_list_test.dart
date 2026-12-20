@@ -728,6 +728,51 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('an issue’s threads are read once while its rows are kept; '
+      'Refresh reads them again', (tester) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [_issue(97, 'Export breaks on commas'), _issue(98, 'Typo')],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    int threadReads() =>
+        git.calls.where((call) => call.endsWith(' threads')).length;
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    expect(threadReads(), 2);
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(threadReads(), 2);
+
+    await h.refresh();
+    expect(threadReads(), 4);
+    await h.unmount();
+  });
+
+  testWidgets('issue threads are read for the rows on screen first', (
+    tester,
+  ) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [for (var n = 1; n <= 50; n++) _issue(n, 'Issue $n')],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+
+    final read = git.calls.where((call) => call.endsWith(' threads')).toList();
+    expect(read, contains('issue 1 threads'));
+    expect(read, isNot(contains('issue 50 threads')));
+    await h.unmount();
+  });
+
   testWidgets('a With pull request tab lists only the branches with one', (
     tester,
   ) async {

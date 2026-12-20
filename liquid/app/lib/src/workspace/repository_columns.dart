@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/pull_request_checks.dart';
 import '../format.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
@@ -92,6 +93,7 @@ Widget repositoryCell(
   RepositoryRow row,
   String column, {
   required List<BridgeHostThread> threads,
+  required List<BridgeIssueThread> Function(IssueRow issue) issueThreads,
   required DateTime now,
 }) {
   final ws = context.ws;
@@ -168,11 +170,10 @@ Widget repositoryCell(
     (IssueRow issue, 'updated') => text(_age(issue.summary.updated, now)),
     (IssueRow issue, 'created') => text(_age(issue.summary.created, now)),
     (IssueRow issue, 'closed') => text(_age(issue.summary.closed, now)),
-    (IssueRow issue, 'threads') => text(
-      issue.threads.isEmpty
-          ? '—'
-          : issue.threads.map((thread) => thread.title).join(', '),
-    ),
+    (IssueRow issue, 'threads') => switch (issueThreads(issue)) {
+      final linked when linked.isEmpty => text('—'),
+      final linked => text(linked.map((thread) => thread.title).join(', ')),
+    },
     (RemoteBranchRow branch, 'checks') => _checks(
       ws,
       branch.branch.pullRequest?.checksState,

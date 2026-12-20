@@ -71,10 +71,9 @@ final class PullRequestRow extends RepositoryRow {
 }
 
 final class IssueRow extends RepositoryRow {
-  const IssueRow(this.summary, {this.threads = const []});
+  const IssueRow(this.summary);
 
   final BridgeIssueSummary summary;
-  final List<BridgeIssueThread> threads;
 
   @override
   String get key => summary.reference.key;
@@ -149,6 +148,11 @@ class RepositoryList extends ChangeNotifier {
   String? _environment;
   void Function()? _onNotFound;
 
+  RepositoryCheckout? _checkout;
+  final _issueThreads = <String, List<BridgeIssueThread>>{};
+  final _threadReads = <String>{};
+  int _threadsGeneration = 0;
+
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
@@ -185,6 +189,9 @@ class RepositoryList extends ChangeNotifier {
     required String? environment,
     required void Function() onNotFound,
   }) {
+    if (repository != _repository || environment != _environment) {
+      forgetThreads();
+    }
     _reads = reads;
     _repository = repository;
     _environment = environment;
@@ -195,6 +202,41 @@ class RepositoryList extends ChangeNotifier {
     _rows = const [];
     _waiting = null;
     _next = null;
+    forgetThreads();
+    notifyListeners();
+  }
+
+  /// The threads linked to [issue], read once while this list is kept; an
+  /// issue not read yet starts its read and shows none meanwhile.
+  List<BridgeIssueThread> threadsOf(IssueRow issue) {
+    if (_issueThreads[issue.key] case final known?) return known;
+    final checkout = _checkout;
+    if (checkout != null && _threadReads.add(issue.key)) {
+      unawaited(_readThreads(checkout, issue, _threadsGeneration));
+    }
+    return const [];
+  }
+
+  void forgetThreads() {
+    _threadsGeneration++;
+    _issueThreads.clear();
+    _threadReads.clear();
+  }
+
+  Future<void> _readThreads(
+    RepositoryCheckout checkout,
+    IssueRow issue,
+    int generation,
+  ) async {
+    List<BridgeIssueThread> threads;
+    try {
+      threads = await checkout.git.issueThreads(issue.summary.reference);
+    } on Object {
+      threads = const [];
+    }
+    if (_disposed || generation != _threadsGeneration) return;
+    _threadReads.remove(issue.key);
+    _issueThreads[issue.key] = threads;
     notifyListeners();
   }
 
@@ -266,6 +308,7 @@ class RepositoryList extends ChangeNotifier {
       if (checkout == null) {
         return const _Read(problem: RepositoryProblem.noCheckout);
       }
+      _checkout = checkout;
       final read = switch (query.list) {
         BridgeSourceList.pullRequests => await _pulls(checkout, query, cursor),
         BridgeSourceList.issues => await _issues(checkout, query, cursor),
@@ -325,19 +368,10 @@ class RepositoryList extends ChangeNotifier {
         project: checkout.root,
       ),
     );
-    final threads = await Future.wait([
-      for (final issue in listing.issues)
-        checkout.git
-            .issueThreads(issue.reference)
-            .catchError((Object _) => const <BridgeIssueThread>[]),
-    ]);
     return _result(
       null,
       listing.problems,
-      rows: [
-        for (final (index, issue) in listing.issues.indexed)
-          IssueRow(issue, threads: threads[index]),
-      ],
+      rows: [for (final issue in listing.issues) IssueRow(issue)],
       next: listing.nextCursors.isEmpty ? null : listing.nextCursors,
     );
   }
