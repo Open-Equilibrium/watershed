@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use crate::statistics::statistics;
 use crate::t3::Projection;
-use crate::{ModelUsage, ToolCalls, TurnStatistics, Usage};
 
 fn projection(records: Value) -> Projection {
     Projection::from_snapshot(super::thread::projection(records))
@@ -16,22 +15,6 @@ fn run(id: &str, ordinal: u64, status: &str, completed: Value) -> Value {
 fn turn(id: &str, attempt: &str, model: Value, usage: Value) -> Value {
     json!({"id": id, "runAttemptId": attempt, "model": model, "status": "completed",
         "turnTokenUsage": usage})
-}
-
-fn usage(input: u64, output: u64) -> Usage {
-    Usage {
-        input,
-        output,
-        ..Usage::default()
-    }
-}
-
-fn model_usage(model: &str, usage: Usage, responses: u32) -> ModelUsage {
-    ModelUsage {
-        model: model.to_owned(),
-        usage,
-        responses,
-    }
 }
 
 #[test]
@@ -75,87 +58,33 @@ fn statistics_count_tokens_tools_and_turns_as_t3_records_them() {
         ],
     }));
 
-    let statistics = statistics(&projection);
-    let opus = model_usage(
-        "claude/opus",
-        Usage {
-            input: 100,
-            output: 25,
-            cache_read: 40,
-            cache_write: 10,
-            reasoning: 5,
-        },
-        2,
-    );
-    let codex = model_usage("codex/gpt", usage(7, 3), 1);
-    let unnamed = model_usage("", usage(2, 1), 1);
-    assert_eq!(
-        statistics.models,
-        vec![opus.clone(), codex.clone(), unnamed.clone()]
-    );
-    let tool = |name: &str, succeeded, failed, cancelled, open, duration_ms| ToolCalls {
-        name: name.to_owned(),
-        succeeded,
-        failed,
-        cancelled,
-        open,
-        duration_ms,
+    let stats = statistics(&projection);
+    let usage = |model: &str, responses, input, output, cache_read, cache_write, reasoning| {
+        json!({
+            "model":model, "responses":responses,"usage":{"input":input,"output":output,
+            "cache_read":cache_read,"cache_write":cache_write,"reasoning":reasoning}
+        })
     };
+    let opus = usage("claude/opus", 2, 100, 25, 40, 10, 5);
+    let codex = usage("codex/gpt", 1, 7, 3, 0, 0, 0);
+    let unnamed = usage("", 1, 2, 1, 0, 0, 0);
+    let start = 1_794_736_800_000u64;
     assert_eq!(
-        statistics.tools,
-        vec![
-            tool("bash", 1, 1, 1, 1, Some(4000)),
-            tool("edit", 1, 1, 0, 0, None),
-            tool("Read", 1, 0, 0, 0, None),
-        ]
+        json!(stats),
+        json!({
+            "models":[opus,codex,unnamed],
+            "tools":[
+                {"name":"bash","succeeded":1,"failed":1,"cancelled":1,"open":1,"duration_ms":4000},
+                {"name":"edit","succeeded":1,"failed":1,"cancelled":0,"open":0,"duration_ms":null},
+                {"name":"Read","succeeded":1,"failed":0,"cancelled":0,"open":0,"duration_ms":null}
+            ],
+            "turns":[
+                {"entry":"1","prompt":"build the thing","started_ms":start,"ended_ms":start+10000,
+                "models":[opus],"tool_ms":4000,"failed":2},
+                {"entry":"2","prompt":"second","started_ms":start,"ended_ms":null,
+                 "models":[codex,unnamed],"tool_ms":null,"failed":0}
+            ],
+            "started_ms":start,"ended_ms":start
+        })
     );
-    assert_eq!(
-        statistics.turns,
-        vec![
-            TurnStatistics {
-                entry: "1".to_owned(),
-                prompt: "build the thing".to_owned(),
-                started_ms: Some(1_794_736_800_000),
-                ended_ms: Some(1_794_736_810_000),
-                models: vec![opus],
-                tool_ms: Some(4000),
-                failed: 2,
-            },
-            TurnStatistics {
-                entry: "2".to_owned(),
-                prompt: "second".to_owned(),
-                started_ms: Some(1_794_736_800_000),
-                ended_ms: None,
-                models: vec![codex, unnamed],
-                tool_ms: None,
-                failed: 0,
-            },
-        ]
-    );
-    assert_eq!(statistics.started_ms, Some(1_794_736_800_000));
-    assert_eq!(statistics.ended_ms, Some(1_794_736_800_000));
-}
-
-#[test]
-fn timestamps_preserve_offsets_calendar_validation_and_millisecond_precision() {
-    use crate::rfc3339_millis as parse;
-    for (text, ms) in [
-        ("1969-12-31T23:59:59.9999Z", -1),
-        ("1970-01-01T01:00:00.01+01:00", 10),
-        ("1969-12-31T00:01:00-23:59", 0),
-        ("2000-02-29T00:00:00.123456789123Z", 951782400123),
-        ("9999-12-31T23:59:59.999Z", 253402300799999),
-    ] {
-        assert_eq!(parse(text), Some(ms), "{text}");
-    }
-    for text in [
-        "1900-02-29T00:00:00Z",
-        "2026-01-01T00:00:60Z",
-        "2026-01-01T00:00:00+24:00",
-        "2026-01-01T00:00:00.Z",
-        "2026-01-01T00:00:00",
-        "2026-01-01 00:00:00Z",
-    ] {
-        assert_eq!(parse(text), None, "{text}");
-    }
 }

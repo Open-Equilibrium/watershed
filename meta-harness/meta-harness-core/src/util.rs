@@ -56,45 +56,29 @@ pub(crate) fn collapse(text: &str) -> String {
 
 pub fn rfc3339_millis(text: &str) -> Option<i64> {
     let (clock, rest) = text.split_at_checked(19)?;
-    let bytes = clock.as_bytes();
-    if bytes[10] != b'T'
-        || bytes[17] >= b'6'
-        || !clock.is_ascii()
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || bytes[13] != b':'
-        || bytes[16] != b':'
-    {
+    if clock.as_bytes()[10] != b'T' || clock.as_bytes()[17] >= b'6' {
         return None;
     }
     let (fraction, zone) = rest.split_at(rest.find(['Z', '+', '-'])?);
-    let millis = match fraction.strip_prefix('.') {
-        None if fraction.is_empty() => 0,
-        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => digits
-            .bytes()
-            .chain(std::iter::repeat(b'0'))
-            .take(3)
-            .fold(0, |n, b| 10 * n + i64::from(b - b'0')),
+    match zone.as_bytes() {
+        b"Z" => (),
+        [b'+' | b'-', h, m, b':', _, _] if [*h, *m] < *b"24" => (),
         _ => return None,
-    };
-    let offset = match zone.as_bytes() {
-        b"Z" => 0,
-        [sign @ (b'+' | b'-'), a, b, b':', c, d]
-            if [a, b, c, d].into_iter().all(u8::is_ascii_digit) =>
-        {
-            let hours = (a - b'0') * 10 + (b - b'0');
-            let minutes = (c - b'0') * 10 + (d - b'0');
-            if hours > 23 || minutes > 59 {
-                return None;
+    }
+    let truncated;
+    let text = match fraction.strip_prefix('.') {
+        None if fraction.is_empty() => text,
+        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+            if digits.len() <= 9 {
+                text
+            } else {
+                truncated = format!("{clock}.{}{zone}", &digits[..3]);
+                &truncated
             }
-            let seconds = i64::from(hours) * 3600 + i64::from(minutes) * 60;
-            if *sign == b'-' { -seconds } else { seconds }
         }
         _ => return None,
     };
-    let dt = clock.parse::<jiff::civil::DateTime>().ok()?;
-    let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
-    Some(dt.duration_since(epoch).as_secs() * 1000 + millis - offset * 1000)
+    Some(text.parse::<jiff::Timestamp>().ok()?.as_millisecond())
 }
 
 pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
