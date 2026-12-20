@@ -103,7 +103,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 - Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
 - Charts and Calculation Blocks shown on other Pages through synchronized Views, as Tables are; it needs their data outside their Page's document, which needs a decision.
 - Rows as Pages, and with Views on several Pages whether a row opens as a Page, once [D-115](docs/decisions/open-decisions.html#d-115) is decided.
-- Left from the Tables concept (ADR-0244): the selection's fill handle continuing numbers and days, pasted rows adding fields, .xlsx and .csv import and export with formulas translated where Excel has the function, more field kinds (multi-select, person, URL, email, phone, status, created and edited) and more layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (multi-select, person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
 #### M3b — Apps and agent actions
 
