@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
@@ -231,6 +232,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
     if (gitProjectsError case final error?) throw error;
     return gitProjectList;
   }
+
+  BridgeGitHubStatus githubState = const BridgeGitHubStatus(
+    state: BridgeGitHubState.signedIn,
+    login: 'akim',
+  );
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus() async => githubState;
 
   @override
   Future<BridgeHostProject> addProject(String root) async {
@@ -1523,6 +1532,27 @@ class FakeGit with CallHooks implements GitBackend {
     return BridgeRefs(refs: found.take(limit).toList(), total: found.length);
   }
 
+  List<BridgeRemoteBranch> remoteBranchList = [];
+
+  @override
+  Future<BridgeRemoteBranches> remoteBranches(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  }) async {
+    calls.add('branches $query');
+    final found = [
+      for (final branch in remoteBranchList)
+        if (branch.shown.contains(query)) branch,
+    ];
+    return BridgeRemoteBranches(
+      branches: found.skip(cursor).take(limit).toList(),
+      next: cursor + limit < found.length ? cursor + limit : null,
+      total: found.length,
+      problems: const [],
+    );
+  }
+
   @override
   Future<List<BridgePathEntry>> searchEntries(String query, int limit) async {
     final found = [
@@ -1663,11 +1693,20 @@ class FakeGit with CallHooks implements GitBackend {
         filter.query,
       ].whereType<String>().join(' '),
     );
+    if (filter.cursors case final cursors? when cursors.isNotEmpty) {
+      return BridgePullRequestListing(pullRequests: listedNext, problems: []);
+    }
     return BridgePullRequestListing(
       pullRequests: listed,
       problems: listProblems,
+      nextCursors: listNext,
+      reason: listReason,
     );
   }
+
+  List<BridgePullRequestSummary> listedNext = [];
+  List<BridgeListCursor>? listNext;
+  BridgeReadProblem? listReason;
 
   BridgeIssueListing issueListing = const BridgeIssueListing(
     issues: [],

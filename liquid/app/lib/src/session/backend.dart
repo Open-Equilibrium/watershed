@@ -11,6 +11,7 @@ import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
+import '../rust/api/github.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
@@ -134,6 +135,7 @@ abstract interface class HostBackend {
 
   Future<List<handoff.BridgeHostProject>> hostProjects();
   Future<List<handoff.BridgeHostProject>> gitProjects();
+  Future<BridgeGitHubStatus> githubStatus();
   Future<handoff.BridgeHostProject> addProject(String root);
   Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
@@ -341,10 +343,18 @@ abstract interface class SessionBackend {
   void close();
 }
 
+/// A repository's checkout on one host: its git backend and project root.
+typedef RepositoryCheckout = ({GitBackend git, String root});
+
 abstract interface class GitBackend {
   Future<BridgeGitStatus> status();
   Stream<BridgeGitStatus> watch();
   Future<BridgeRefs> refs(String query, {int cursor = 0, int limit = 50});
+  Future<BridgeRemoteBranches> remoteBranches(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  });
   Future<List<BridgePathEntry>> searchEntries(String query, int limit);
   Future<void> switchTo(String name);
   Future<void> createBranch(String name);
@@ -503,6 +513,8 @@ class RustHostBackend implements HostBackend {
       _host.hostProjects();
   @override
   Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();
+  @override
+  Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
   @override
   Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);
@@ -1183,6 +1195,14 @@ class RustGitBackend implements GitBackend {
     int cursor = 0,
     int limit = 50,
   }) async => (await _git).refs(query: query, cursor: cursor, limit: limit);
+
+  @override
+  Future<BridgeRemoteBranches> remoteBranches(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  }) async =>
+      (await _git).remoteBranches(query: query, cursor: cursor, limit: limit);
   @override
   Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
       (await _git).searchEntries(query: query, limit: limit);
