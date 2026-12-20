@@ -193,14 +193,12 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         }
         ended?;
     }
-    let actor: Actor = inner
+    let mut announced = Vec::new();
+    let actor = inner
         .workspace
-        .agent_actor(&request.thread, profile.as_ref())
-        .inspect_err(|failure| {
-            if failure.code == "no_grant" {
-                inner.notify(&[Changed::Workspace]);
-            }
-        })?;
+        .agent_actor(&request.thread, profile.as_ref(), &mut announced);
+    inner.notify(&announced);
+    let actor: Actor = actor?;
     drop(inner);
     if request.command == "page import" {
         let mut out = stream;

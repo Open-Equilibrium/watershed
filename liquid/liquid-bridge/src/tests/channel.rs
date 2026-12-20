@@ -242,6 +242,29 @@ fn a_thread_s_request_for_access_is_announced_to_the_workspace_s_watchers() {
 }
 
 #[test]
+fn a_repeated_request_for_access_is_not_announced_again() {
+    let folder = short("announced-once");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    let seen = Arc::new(Mutex::new(0));
+    let sink = Arc::clone(&seen);
+    workspace
+        .watch(1, resource(BridgeResourceKind::Workspace), move |_| {
+            *sink.lock().unwrap() += 1;
+            true
+        })
+        .unwrap();
+    let line = br#"{"thread":"waiting","command":"status","args":null}"#;
+    assert_eq!(ask(&path, line).error.unwrap().code, "no_grant");
+    let announced = *seen.lock().unwrap();
+    assert_eq!(ask(&path, line).error.unwrap().code, "no_grant");
+    assert_eq!(*seen.lock().unwrap(), announced);
+}
+
+#[test]
 fn a_liq_link_that_cannot_be_made_is_its_own_notice() {
     let folder = short("liq-link");
     let blocked = folder.0.join("blocked");
