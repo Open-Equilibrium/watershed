@@ -12,21 +12,10 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
-
-const _area = 'area-1';
-const _source = BridgeSource(
-  id: 'source-1',
-  name: 'watershed',
-  kind: BridgeSourceKind.repository,
-  repository: BridgeSourceRepository(
-    owner: 'Open-Equilibrium',
-    name: 'watershed',
-  ),
-  protected: false,
-);
+import 'repository_kit.dart';
 
 const _open = OpenPage.repository(
-  _area,
+  repositoryArea,
   'source-1',
   BridgeSourceList.pullRequests,
 );
@@ -45,17 +34,7 @@ void main() {
   late SessionState session;
 
   setUp(() {
-    fake = FakeWorkspace()
-      ..areas.add(const BridgeArea(id: _area, name: 'Library'))
-      ..sourceList[_area] = const [_source];
-    fake.sourceTabList[_source.id] = const [
-      BridgeSourceTab(
-        id: 'open',
-        list: BridgeSourceList.pullRequests,
-        name: 'Open',
-        setup: BridgeSourceTabSetup(filters: [], hidden: [], order: []),
-      ),
-    ];
+    fake = repositoryWorkspace();
     workspace = WorkspaceState(fake);
     host = FakeAgentHost()
       ..lookups['studio-north/brand'] = const BridgeGitHubRepositoryLookup(
@@ -120,7 +99,7 @@ void main() {
         repository: _brand,
       );
     await session.addHost('ws://build.local:3774', build);
-    fake.readThroughs[_source.id] = 'env-build';
+    fake.readThroughs[repositorySource] = 'env-build';
     await mount(tester, (context) async {
       await changeRepositoryOf(
         context,
@@ -153,7 +132,7 @@ void main() {
           ),
         ],
     );
-    fake.readThroughs[_source.id] = host.environment;
+    fake.readThroughs[repositorySource] = host.environment;
     await mount(tester, (context) async {
       await changeRepositoryOf(
         context,
@@ -169,14 +148,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.repositoryChanges, hasLength(1));
-    expect(fake.readThroughs[_source.id], 'env-build');
+    expect(fake.readThroughs[repositorySource], 'env-build');
   });
 
   testWidgets('Change repository… to a repository another Source shows is '
       'Already added and cannot be chosen', (tester) async {
-    workspace.areas.value = const [BridgeArea(id: _area, name: 'Library')];
-    (workspace.sources(_area) as ValueNotifier<List<BridgeSource>>).value = [
-      _source,
+    workspace.areas.value = const [
+      BridgeArea(id: repositoryArea, name: 'Library'),
+    ];
+    (workspace.sources(
+      repositoryArea,
+    ) as ValueNotifier<List<BridgeSource>>).value = [
+      watershedSource,
       const BridgeSource(
         id: 'source-2',
         name: 'brand',
@@ -238,8 +221,10 @@ void main() {
 
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
       'only the link and drops the Source’s cached rows', (tester) async {
-    (workspace.sources(_area) as ValueNotifier<List<BridgeSource>>).value = [
-      _source,
+    (workspace.sources(
+      repositoryArea,
+    ) as ValueNotifier<List<BridgeSource>>).value = [
+      watershedSource,
     ];
     final before = workspace.repositoryLists.of('source-1/pulls/open');
     await mount(tester, (context) async {
@@ -251,7 +236,7 @@ void main() {
     await tester.tap(find.text('Remove Source'));
     await tester.pumpAndSettle();
 
-    expect(fake.sourceList[_area], isEmpty);
+    expect(fake.sourceList[repositoryArea], isEmpty);
     expect(
       identical(workspace.repositoryLists.of('source-1/pulls/open'), before),
       isFalse,

@@ -8,72 +8,28 @@ import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
-import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
-
-const _area = 'area-1';
-const _sourceId = 'source-1';
-
-const _repository = BridgeSourceRepository(
-  owner: 'Open-Equilibrium',
-  name: 'watershed',
-);
-
-BridgeSourceTab _tab(
-  String id,
-  BridgeSourceList list,
-  String name, [
-  List<(String, String)> filters = const [],
-]) => BridgeSourceTab(
-  id: id,
-  list: list,
-  name: name,
-  setup: BridgeSourceTabSetup(
-    filters: [
-      for (final (field, value) in filters)
-        BridgeSourceFilter(field: field, value: value),
-    ],
-    hidden: const [],
-    order: const [],
-  ),
-);
+import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
-  _tab('open', BridgeSourceList.pullRequests, 'Open', [('state', 'open')]),
-  _tab('reviewing', BridgeSourceList.pullRequests, 'Reviewing', [
+  sourceTabOf('open', BridgeSourceList.pullRequests, 'Open', [
+    ('state', 'open'),
+  ]),
+  sourceTabOf('reviewing', BridgeSourceList.pullRequests, 'Reviewing', [
     ('involvement', 'reviewing'),
   ]),
-  _tab('closed', BridgeSourceList.pullRequests, 'Closed', [
+  sourceTabOf('closed', BridgeSourceList.pullRequests, 'Closed', [
     ('state', 'closed'),
   ]),
 ];
-
-BridgePullRequestSummary _pr(int number, String title, {String? repository}) =>
-    BridgePullRequestSummary(
-      number: number,
-      title: title,
-      url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
-      state: 'open',
-      draft: false,
-      base: 'main',
-      head: 'branch-$number',
-      author: 'octo',
-      updated: '2026-11-16T10:00:00.000Z',
-      checksState: 'passing',
-      reviewDecision: 'approved',
-      repository: repository,
-    );
 
 BridgeIssueSummary _issue(
   int number,
@@ -102,69 +58,11 @@ BridgeIssueSummary _issue(
 );
 
 List<BridgeSourceTab> _issueTabs() => [
-  _tab('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
-  _tab('assigned', BridgeSourceList.issues, 'Assigned to me', [
+  sourceTabOf('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
+  sourceTabOf('assigned', BridgeSourceList.issues, 'Assigned to me', [
     ('involvement', 'assigned'),
   ]),
 ];
-
-class FakeReads implements RepositoryReads {
-  FakeReads(this.git);
-
-  final FakeGit git;
-  bool hasCheckout = true;
-  final checkedAt = <String?>[];
-  final checkedNames = <String>[];
-  final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
-  final lookups = <String, BridgeGitHubRepositoryLookup>{};
-  Completer<void>? lookupGate;
-  Completer<void>? checkoutGate;
-  BridgeGitHubStatus status = const BridgeGitHubStatus(
-    state: BridgeGitHubState.signedIn,
-    login: 'akim',
-  );
-
-  @override
-  String? get threadsEnvironment => 'env-mac';
-
-  @override
-  Future<BridgeGitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
-    String? environment,
-  ) async {
-    await lookupGate?.future;
-    return lookups['${repository.owner}/${repository.name}'] ??
-        const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
-  }
-
-  @override
-  bool connected(String? environment) => hosts.containsKey(environment);
-
-  @override
-  String hostName(String? environment) =>
-      hosts[environment] ?? 'the agent host';
-
-  @override
-  String? addressOf(String? environment) =>
-      environment == 'env-mac' ? null : environment;
-
-  @override
-  Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
-    String? environment,
-  ) async {
-    checkedAt.add(environment);
-    checkedNames.add(repository.name);
-    await checkoutGate?.future;
-    return hasCheckout ? (git: git, root: '/work/watershed') : null;
-  }
-
-  @override
-  Future<BridgeGitHubStatus> githubStatus(String? environment) async => status;
-
-  @override
-  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
-}
 
 class _Harness {
   _Harness(this.tester, this.git, this.reads);
@@ -180,39 +78,21 @@ class _Harness {
     List<BridgeSourceTab>? tabs,
     String? readThrough,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    fake = FakeWorkspace()
-      ..sourceList[_area] = const [
-        BridgeSource(
-          id: _sourceId,
-          name: 'watershed',
-          kind: BridgeSourceKind.repository,
-          repository: _repository,
-          protected: false,
-        ),
-      ]
-      ..sourceTabList[_sourceId] = tabs ?? _pullTabs();
-    if (readThrough != null) fake.readThroughs[_sourceId] = readThrough;
+    fake = repositoryWorkspace(
+      tabs: tabs ?? _pullTabs(),
+      readThrough: readThrough,
+    );
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
     final session = SessionState(FakeAgentHost());
     addTearDown(session.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: RepositoryListPage(
-            state: workspace,
-            open: OpenPage.repository(_area, _sourceId, list),
-            session: session,
-            reads: reads,
-            onChangeRepository: () {},
-            onRemoveSource: () {},
-          ),
-        ),
-      ),
+    await mountRepositoryList(
+      tester,
+      workspace,
+      session: session,
+      reads: reads,
+      open: OpenPage.repository(repositoryArea, repositorySource, list),
     );
-    await tester.pumpAndSettle();
   }
 
   Future<void> unmount() async {
@@ -236,8 +116,8 @@ void main() {
     git = FakeGit();
     reads = FakeReads(git);
     git.listed = [
-      _pr(212, 'Fix login timeout'),
-      _pr(218, 'Rate limit headers'),
+      prOf(212, 'Fix login timeout'),
+      prOf(218, 'Rate limit headers'),
     ];
   });
 
@@ -266,9 +146,9 @@ void main() {
     await tester.pumpAndSettle();
     final before = tester.getTopLeft(find.byKey(const Key('row 212')));
     git.listed = [
-      _pr(215, 'Add CSV export'),
-      _pr(212, 'Fix login timeout'),
-      _pr(218, 'Rate limit headers'),
+      prOf(215, 'Add CSV export'),
+      prOf(212, 'Fix login timeout'),
+      prOf(218, 'Rate limit headers'),
     ];
     await h.refresh();
     expect(find.text('Add CSV export'), findsNothing);
@@ -484,7 +364,7 @@ void main() {
     tester,
   ) async {
     git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-    git.listedNext = [_pr(190, 'Older work'), _pr(212, 'Fix login timeout')];
+    git.listedNext = [prOf(190, 'Older work'), prOf(212, 'Fix login timeout')];
     final h = harness(tester);
     await h.mount();
     await tester.tap(find.text('Load more pull requests'));
@@ -497,7 +377,7 @@ void main() {
   testWidgets('a refresh after Load more keeps the loaded rows and their '
       'place, and puts new rows in front', (tester) async {
     git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-    git.listedNext = [_pr(190, 'Older work')];
+    git.listedNext = [prOf(190, 'Older work')];
     final h = harness(tester);
     await h.mount();
     await tester.tap(find.text('Load more pull requests'));
@@ -505,7 +385,7 @@ void main() {
     await h.refresh();
     expect(find.text('Older work'), findsOneWidget);
     expect(find.text('Load more pull requests'), findsNothing);
-    git.listed = [_pr(215, 'Add CSV export'), ...git.listed];
+    git.listed = [prOf(215, 'Add CSV export'), ...git.listed];
     await h.refresh();
     await tester.tap(find.text('1 new pull request'));
     await tester.pumpAndSettle();
@@ -518,7 +398,7 @@ void main() {
     'a page that Load more reads after a refresh started is dropped',
     (tester) async {
       git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-      git.listedNext = [_pr(190, 'Older work')];
+      git.listedNext = [prOf(190, 'Older work')];
       final h = harness(tester);
       await h.mount();
       final more = git.gates['listMore'] = Completer<void>();
@@ -545,7 +425,7 @@ void main() {
     const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
     bindTo('api');
     await list.refresh(query);
-    git.listed = [_pr(3, 'Web work')];
+    git.listed = [prOf(3, 'Web work')];
     bindTo('web');
     await list.refresh(query);
     expect([for (final row in list.rows) row.title], ['Web work']);
@@ -560,7 +440,7 @@ void main() {
       addTearDown(list.dispose);
       list.bind(
         reads: reads,
-        repository: _repository,
+        repository: watershedRepository,
         environment: 'env-mac',
         onNotFound: () {},
       );
@@ -578,10 +458,10 @@ void main() {
     addTearDown(cache.dispose);
     var changes = 0;
     cache.stuckSources.addListener(() => changes++);
-    final list = cache.of('$_sourceId/pullRequests/open')
+    final list = cache.of('$repositorySource/pullRequests/open')
       ..bind(
         reads: reads,
-        repository: _repository,
+        repository: watershedRepository,
         environment: 'env-mac',
         onNotFound: () {},
       );
@@ -591,7 +471,7 @@ void main() {
     expect(changes, 0);
     git.listProblems = ['GitHub is down'];
     await list.refresh(query);
-    expect(cache.stuckSources.value, {_sourceId});
+    expect(cache.stuckSources.value, {repositorySource});
     expect(changes, 1);
   });
 
@@ -932,7 +812,7 @@ void main() {
     final h = harness(tester);
     await h.mount(
       list: BridgeSourceList.branches,
-      tabs: [_tab('all', BridgeSourceList.branches, 'All')],
+      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
     );
     expect(find.text('Search branches…'), findsOneWidget);
     expect(find.text('No branches yet.'), findsOneWidget);
@@ -970,7 +850,7 @@ void main() {
     await h.mount(
       list: BridgeSourceList.branches,
       tabs: [
-        _tab('with', BridgeSourceList.branches, 'With pull request', [
+        sourceTabOf('with', BridgeSourceList.branches, 'With pull request', [
           ('pull_request', 'with'),
         ]),
       ],
@@ -1047,7 +927,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.name],
+      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.name],
       ['Mine', 'Reviewing', 'Closed'],
     );
     expect(find.text('Mine'), findsOneWidget);
@@ -1067,7 +947,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.id],
       ['open', 'closed'],
     );
     expect(
@@ -1091,7 +971,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.id],
       ['closed', 'open', 'reviewing'],
     );
     await h.unmount();
@@ -1099,19 +979,7 @@ void main() {
 
   testWidgets('a checks cell shows the rollup glyph the pull request page '
       'shows', (tester) async {
-    git.listed = [
-      BridgePullRequestSummary(
-        number: 230,
-        title: 'Slow tests',
-        url: 'https://github.com/Open-Equilibrium/watershed/pull/230',
-        state: 'open',
-        draft: false,
-        base: 'main',
-        head: 'branch-230',
-        updated: '2026-11-16T10:00:00.000Z',
-        checksState: 'pending',
-      ),
-    ];
+    git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
     final h = harness(tester);
     await h.mount();
     final (icon, _) = rollupIcon('pending', WsPalette.light);
@@ -1142,9 +1010,9 @@ void main() {
     final h = harness(tester);
     await h.mount();
     git.listed = [
-      _pr(215, 'Add CSV export'),
-      _pr(212, 'Fix login timeout'),
-      _pr(218, 'Rate limit headers'),
+      prOf(215, 'Add CSV export'),
+      prOf(212, 'Fix login timeout'),
+      prOf(218, 'Rate limit headers'),
     ];
     await h.refresh();
     final chip = tester.getSemantics(
@@ -1199,9 +1067,9 @@ void main() {
     final h = harness(tester);
     await h.mount();
     git.listed = [
-      _pr(215, 'Add CSV export'),
-      _pr(212, 'Fix login timeout'),
-      _pr(218, 'Rate limit headers'),
+      prOf(215, 'Add CSV export'),
+      prOf(212, 'Fix login timeout'),
+      prOf(218, 'Rate limit headers'),
     ];
     await h.refresh();
     await tester.tap(find.byKey(const Key('repository search')));
@@ -1237,7 +1105,9 @@ void main() {
     await h.mount(
       list: BridgeSourceList.issues,
       tabs: [
-        _tab('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
+        sourceTabOf('open', BridgeSourceList.issues, 'Open', [
+          ('state', 'open'),
+        ]),
       ],
     );
     await tester.tap(find.byKey(const Key('view add')));
@@ -1246,7 +1116,7 @@ void main() {
     await tester.tap(find.text('Mine'));
     await tester.pumpAndSettle();
 
-    final added = h.fake.sourceTabList[_sourceId]!.last;
+    final added = h.fake.sourceTabList[repositorySource]!.last;
     expect(added.name, 'Mine');
     expect(added.list, BridgeSourceList.issues);
     expect(
@@ -1264,42 +1134,18 @@ void main() {
     var changed = 0;
     var removed = 0;
     git.listReason = BridgeReadProblem.notFound;
-    final fake = FakeWorkspace()
-      ..sourceList[_area] = const [
-        BridgeSource(
-          id: _sourceId,
-          name: 'watershed',
-          kind: BridgeSourceKind.repository,
-          repository: _repository,
-          protected: false,
-        ),
-      ]
-      ..sourceTabList[_sourceId] = _pullTabs();
-    final workspace = WorkspaceState(fake);
+    final workspace = WorkspaceState(repositoryWorkspace(tabs: _pullTabs()));
     addTearDown(workspace.dispose);
     final session = SessionState(FakeAgentHost());
     addTearDown(session.dispose);
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: RepositoryListPage(
-            state: workspace,
-            open: OpenPage.repository(
-              _area,
-              _sourceId,
-              BridgeSourceList.pullRequests,
-            ),
-            session: session,
-            reads: reads,
-            onChangeRepository: () => changed++,
-            onRemoveSource: () => removed++,
-          ),
-        ),
-      ),
+    await mountRepositoryList(
+      tester,
+      workspace,
+      session: session,
+      reads: reads,
+      onChangeRepository: () => changed++,
+      onRemoveSource: () => removed++,
     );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Change repository…'));
     await tester.tap(find.text('Remove Source…'));
     await tester.pumpAndSettle();

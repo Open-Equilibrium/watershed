@@ -903,25 +903,6 @@ class FakeWorkspace implements LiquidWorkspace {
     return id;
   }
 
-  Future<String> addRepositorySource({
-    required String area,
-    required BridgeSourceRepository repository,
-  }) async {
-    final id = _id();
-    sourceList[area] = [
-      ...?sourceList[area],
-      BridgeSource(
-        id: id,
-        name: repository.name,
-        kind: BridgeSourceKind.repository,
-        repository: repository,
-        protected: false,
-      ),
-    ];
-    _sourcesChanged(area);
-    return id;
-  }
-
   @override
   Future<void> renameSource({
     required String sourceId,

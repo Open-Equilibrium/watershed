@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
 import 'page_kit.dart';
+import 'repository_kit.dart';
 
 void main() {
   final kit = PageKit(statusBar: true);
@@ -24,12 +25,9 @@ void main() {
     final handle = tester.ensureSemantics();
     await kit.show(tester, const [], fresh: true);
     final area = kit.fake.areas.single.id;
-    await kit.fake.addRepositorySource(
+    await kit.fake.addRepositories(
       area: area,
-      repository: const BridgeSourceRepository(
-        owner: 'Open-Equilibrium',
-        name: 'watershed',
-      ),
+      repositories: const [watershedRepository],
     );
     await tester.pumpAndSettle();
     expect(
@@ -50,12 +48,9 @@ void main() {
   ) async {
     await kit.show(tester, const [], fresh: true);
     final area = kit.fake.areas.single.id;
-    await kit.fake.addRepositorySource(
+    await kit.fake.addRepositories(
       area: area,
-      repository: const BridgeSourceRepository(
-        owner: 'Open-Equilibrium',
-        name: 'watershed',
-      ),
+      repositories: const [watershedRepository],
     );
     await tester.pumpAndSettle();
     expect(inSidebar('Pull requests'), findsNothing);
@@ -91,12 +86,9 @@ void main() {
     );
     await kit.show(tester, const [], fresh: true, session: session);
     final area = kit.fake.areas.single.id;
-    final source = await kit.fake.addRepositorySource(
+    final [source] = await kit.fake.addRepositories(
       area: area,
-      repository: const BridgeSourceRepository(
-        owner: 'Open-Equilibrium',
-        name: 'watershed',
-      ),
+      repositories: const [watershedRepository],
     );
     kit.fake.readThroughs[source] = 'env-fake';
     await tester.pumpAndSettle();
@@ -149,18 +141,14 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await kit.show(tester, const [], fresh: true, session: session);
-    const repository = BridgeSourceRepository(
-      owner: 'Open-Equilibrium',
-      name: 'watershed',
-    );
-    final source = await kit.fake.addRepositorySource(
+    final [source] = await kit.fake.addRepositories(
       area: kit.fake.areas.single.id,
-      repository: repository,
+      repositories: const [watershedRepository],
     );
     final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
       ..bind(
         reads: SessionRepositoryReads(session),
-        repository: repository,
+        repository: watershedRepository,
         environment: mac.environment,
         onNotFound: () {},
       );

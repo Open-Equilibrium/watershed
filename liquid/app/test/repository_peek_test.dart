@@ -15,52 +15,11 @@ import 'package:liquid/src/workspace/table_query.dart' show ChoiceMenu;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
-import 'repository_list_test.dart' show FakeReads;
+import 'repository_kit.dart';
 
-const _area = 'area-1';
-const _sourceId = 'source-1';
 const _root = '/work/watershed';
-const _repository = BridgeSourceRepository(
-  owner: 'Open-Equilibrium',
-  name: 'watershed',
-);
-
-BridgeSourceTab _tab(
-  String id,
-  BridgeSourceList list,
-  String name, [
-  List<(String, String)> filters = const [],
-]) => BridgeSourceTab(
-  id: id,
-  list: list,
-  name: name,
-  setup: BridgeSourceTabSetup(
-    filters: [
-      for (final (field, value) in filters)
-        BridgeSourceFilter(field: field, value: value),
-    ],
-    hidden: const [],
-    order: const [],
-  ),
-);
-
-BridgePullRequestSummary _pr(int number, String title) =>
-    BridgePullRequestSummary(
-      number: number,
-      title: title,
-      url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
-      state: 'open',
-      draft: false,
-      base: 'main',
-      head: 'branch-$number',
-      author: 'octo',
-      updated: '2026-11-16T10:00:00.000Z',
-      checksState: 'passing',
-      reviewDecision: 'approved',
-    );
 
 final _peek = find.byKey(const Key('repository peek'));
 
@@ -90,8 +49,8 @@ void main() {
   setUp(() {
     git = FakeGit()
       ..listed = [
-        _pr(212, 'Fix login timeout'),
-        _pr(218, 'Rate limit headers'),
+        prOf(212, 'Fix login timeout'),
+        prOf(218, 'Rate limit headers'),
       ];
     hostGit = FakeGit();
     reads = FakeReads(git);
@@ -112,23 +71,7 @@ void main() {
     String? threadRoot,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    final fake = FakeWorkspace()
-      ..sourceList[_area] = const [
-        BridgeSource(
-          id: _sourceId,
-          name: 'watershed',
-          kind: BridgeSourceKind.repository,
-          repository: _repository,
-          protected: false,
-        ),
-      ]
-      ..sourceTabList[_sourceId] =
-          tabs ??
-          [
-            _tab('open', BridgeSourceList.pullRequests, 'Open', [
-              ('state', 'open'),
-            ]),
-          ];
+    final fake = repositoryWorkspace(tabs: tabs);
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
     session = SessionState(FakeAgentHost(git: hostGit))
@@ -139,7 +82,12 @@ void main() {
       Scaffold(
         body: RepositoryListPage(
           state: workspace,
-          open: OpenPage.repository(_area, _sourceId, list, peek: peek),
+          open: OpenPage.repository(
+            repositoryArea,
+            repositorySource,
+            list,
+            peek: peek,
+          ),
           session: session,
           reads: reads,
           onChangeRepository: () {},
@@ -179,7 +127,7 @@ void main() {
   testWidgets('a list opened for one of its rows opens that row in the peek', (
     tester,
   ) async {
-    await pump(tester, peek: PullRequestRow(_pr(218, 'Rate limit headers')));
+    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
     expect(_peekHeader('#218'), findsOne);
   });
 
@@ -196,20 +144,8 @@ void main() {
   testWidgets('Fix findings in a row menu waits for failing checks or '
       'requested changes', (tester) async {
     git.listed = [
-      _pr(212, 'Fix login timeout'),
-      BridgePullRequestSummary(
-        number: 218,
-        title: 'Rate limit headers',
-        url: 'https://github.com/Open-Equilibrium/watershed/pull/218',
-        state: 'open',
-        draft: false,
-        base: 'main',
-        head: 'branch-218',
-        author: 'octo',
-        updated: '2026-11-16T10:00:00.000Z',
-        checksState: 'failing',
-        reviewDecision: 'approved',
-      ),
+      prOf(212, 'Fix login timeout'),
+      prOf(218, 'Rate limit headers', checksState: 'failing'),
     ];
     await pump(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -357,13 +293,13 @@ void main() {
         shown: 'feat/rate-limit-headers',
         remote: 'origin',
         default_: false,
-        pullRequest: _pr(218, 'Rate limit headers'),
+        pullRequest: prOf(218, 'Rate limit headers'),
       ),
     ];
     await pump(
       tester,
       list: BridgeSourceList.branches,
-      tabs: [_tab('all', BridgeSourceList.branches, 'All')],
+      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
     );
     await tester.tap(find.text('feat/rate-limit-headers'));
     await tester.pumpAndSettle();
@@ -388,7 +324,7 @@ void main() {
     await pump(
       tester,
       list: BridgeSourceList.issues,
-      tabs: [_tab('all', BridgeSourceList.issues, 'All')],
+      tabs: [sourceTabOf('all', BridgeSourceList.issues, 'All')],
     );
     await _hover(tester, 'CSV export breaks on commas');
     await tester.tap(find.byKey(const Key('row menu 97')));

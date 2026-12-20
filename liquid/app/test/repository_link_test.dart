@@ -4,115 +4,45 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/github_notice.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
-import 'package:liquid/src/workspace/repository_list.dart';
-import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'capabilities_host_fake.dart';
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
+import 'repository_kit.dart';
 
-const _area = 'area-1';
-const _sourceId = 'source-1';
-const _repository = BridgeSourceRepository(
-  owner: 'Open-Equilibrium',
-  name: 'watershed',
+FakeWorkspace _workspace() => repositoryWorkspace(
+  tabs: [
+    sourceTabOf('open', BridgeSourceList.pullRequests, 'Open'),
+    sourceTabOf('reviewing', BridgeSourceList.pullRequests, 'Reviewing'),
+    sourceTabOf('closed', BridgeSourceList.pullRequests, 'Closed'),
+  ],
 );
-
-BridgeSourceTab _tab(String id, BridgeSourceList list, String name) =>
-    BridgeSourceTab(
-      id: id,
-      list: list,
-      name: name,
-      setup: const BridgeSourceTabSetup(filters: [], hidden: [], order: []),
-    );
-
-class _Reads implements RepositoryReads {
-  @override
-  String? get threadsEnvironment => 'env-mac';
-
-  @override
-  bool connected(String? environment) => true;
-
-  @override
-  String hostName(String? environment) => 'This Mac';
-
-  @override
-  String? addressOf(String? environment) => null;
-
-  @override
-  Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
-    String? environment,
-  ) async => null;
-
-  @override
-  Future<BridgeGitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
-    String? environment,
-  ) async => const BridgeGitHubRepositoryLookup();
-
-  @override
-  Future<BridgeGitHubStatus> githubStatus(String? environment) async =>
-      const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedIn,
-        login: 'akim',
-      );
-
-  @override
-  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
-}
-
-FakeWorkspace _workspace() => FakeWorkspace()
-  ..areas.add(const BridgeArea(id: _area, name: 'Home'))
-  ..pages[_area] = []
-  ..sourceList[_area] = const [
-    BridgeSource(
-      id: _sourceId,
-      name: 'watershed',
-      kind: BridgeSourceKind.repository,
-      repository: _repository,
-      protected: false,
-    ),
-  ]
-  ..sourceTabList[_sourceId] = [
-    _tab('open', BridgeSourceList.pullRequests, 'Open'),
-    _tab('reviewing', BridgeSourceList.pullRequests, 'Reviewing'),
-    _tab('closed', BridgeSourceList.pullRequests, 'Closed'),
-  ];
 
 Future<void> _mount(
   WidgetTester tester,
   WorkspaceState workspace, {
-  required OpenPage open,
+  String? tab,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(1400, 900));
   final session = SessionState(FakeAgentHost());
   addTearDown(session.dispose);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(Brightness.light),
-      home: Scaffold(
-        body: RepositoryListPage(
-          state: workspace,
-          open: open,
-          session: session,
-          reads: _Reads(),
-          onChangeRepository: () {},
-          onRemoveSource: () {},
-        ),
-      ),
+  await mountRepositoryList(
+    tester,
+    workspace,
+    session: session,
+    reads: FakeReads(FakeGit(), hasCheckout: false),
+    open: OpenPage.repository(
+      repositoryArea,
+      repositorySource,
+      BridgeSourceList.pullRequests,
+      tab: tab,
     ),
   );
-  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -151,15 +81,7 @@ void main() {
     );
     final workspace = WorkspaceState(_workspace());
     addTearDown(workspace.dispose);
-    await _mount(
-      tester,
-      workspace,
-      open: OpenPage.repository(
-        _area,
-        _sourceId,
-        BridgeSourceList.pullRequests,
-      ),
-    );
+    await _mount(tester, workspace);
 
     await tester.tap(
       find.byKey(const Key('view reviewing')),
@@ -175,16 +97,7 @@ void main() {
   testWidgets('a link opens its list on its View tab', (tester) async {
     final workspace = WorkspaceState(_workspace());
     addTearDown(workspace.dispose);
-    await _mount(
-      tester,
-      workspace,
-      open: OpenPage.repository(
-        _area,
-        _sourceId,
-        BridgeSourceList.pullRequests,
-        tab: 'closed',
-      ),
-    );
+    await _mount(tester, workspace, tab: 'closed');
 
     final closed = tester.widget<Text>(
       find.descendant(
@@ -200,26 +113,9 @@ void main() {
   ) async {
     final workspace = WorkspaceState(_workspace());
     addTearDown(workspace.dispose);
-    await _mount(
-      tester,
-      workspace,
-      open: OpenPage.repository(
-        _area,
-        _sourceId,
-        BridgeSourceList.pullRequests,
-      ),
-    );
+    await _mount(tester, workspace);
 
-    await _mount(
-      tester,
-      workspace,
-      open: OpenPage.repository(
-        _area,
-        _sourceId,
-        BridgeSourceList.pullRequests,
-        tab: 'closed',
-      ),
-    );
+    await _mount(tester, workspace, tab: 'closed');
 
     FontWeight? weight(String key, String name) => tester
         .widget<Text>(
@@ -244,7 +140,7 @@ void main() {
 
     expect(
       workspace.openSourceTab(
-        _sourceId,
+        repositorySource,
         BridgeSourceList.pullRequests,
         'closed',
       ),
@@ -254,7 +150,12 @@ void main() {
     final open = workspace.open.value!;
     expect(
       (open.area, open.source, open.list, open.tab),
-      (_area, _sourceId, BridgeSourceList.pullRequests, 'closed'),
+      (
+        repositoryArea,
+        repositorySource,
+        BridgeSourceList.pullRequests,
+        'closed',
+      ),
     );
   });
 
