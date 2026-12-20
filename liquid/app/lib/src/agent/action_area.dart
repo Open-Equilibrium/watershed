@@ -749,6 +749,7 @@ class _ComposerState extends State<Composer> {
         child: InputCard(
           ring: hovering.isEmpty ? null : ws.accent,
           rim: tide ? GlassRim.tide : GlassRim.neutral,
+          composer: true,
           padding: const EdgeInsets.fromLTRB(
             WsMetrics.space4,
             10,

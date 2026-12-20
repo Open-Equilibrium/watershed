@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart'
-    show PermissionsMenu, RunOnMenu;
+    show EffortGlyph, PermissionsMenu, RunOnMenu, StartChip;
 import 'package:liquid/src/controls.dart' show InputCard, SendButton;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -16,6 +18,7 @@ import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -380,8 +383,17 @@ void main() {
     );
   });
 
-  testWidgets('a model option such as effort is chosen in the model picker, '
-      'and the model button shows it', (tester) async {
+  BridgeModelOption effortOf(List<String> levels, String picked) =>
+      BridgeModelOption(
+        id: 'effort',
+        label: 'Effort',
+        choices: [for (final level in levels) level.toLowerCase()],
+        labels: levels,
+        default_: picked,
+      );
+
+  testWidgets('effort is chosen in the model picker, and the model chip '
+      'shows it as T3\'s bars, one filled per level', (tester) async {
     await show(
       tester,
       providers: [
@@ -390,13 +402,43 @@ void main() {
             modelOf(
               'claude-opus-5-5',
               'Claude Opus 5.5',
-              options: const [
-                BridgeModelOption(
-                  id: 'effort',
-                  label: 'Effort',
-                  choices: ['low', 'high'],
-                  labels: ['Low', 'High'],
-                  default_: 'high',
+              options: [
+                effortOf(['Low', 'Medium', 'High'], 'high'),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    EffortGlyph glyph() => tester.widget(find.byType(EffortGlyph));
+    expectOne(find.text('Claude Opus 5.5'));
+    expect((glyph().count, glyph().filled), (3, 3));
+
+    await tap(tester, find.text('Claude Opus 5.5'));
+    await tap(tester, find.text('Low'));
+    await tap(tester, find.textContaining('What should we build'));
+    expect((glyph().count, glyph().filled), (3, 1));
+    expect(state.thread.model.value?.values, ['low']);
+  });
+
+  testWidgets('the model chip names a special effort such as Max and marks '
+      'Fast with a bolt', (tester) async {
+    await show(
+      tester,
+      providers: [
+        providerOf(
+          models: [
+            modelOf(
+              'gpt-6',
+              'GPT-6',
+              options: [
+                effortOf(['Low', 'High', 'Max'], 'max'),
+                const BridgeModelOption(
+                  id: 'serviceTier',
+                  label: 'Speed',
+                  choices: ['default', 'fast'],
+                  labels: ['Standard', 'Fast'],
+                  default_: 'fast',
                 ),
               ],
             ),
@@ -404,12 +446,164 @@ void main() {
         ),
       ],
     );
-    await tap(tester, find.text('Claude Opus 5.5 · High'));
-    await tap(tester, find.text('High'));
-    await tap(tester, find.text('Low'));
-    await tap(tester, find.textContaining('What should we build'));
-    expect(find.text('Claude Opus 5.5 · Low'), findsOneWidget);
-    expect(state.thread.model.value?.values, ['low']);
+    final chip = find.ancestor(
+      of: find.text('GPT-6'),
+      matching: find.byType(StartChip),
+    );
+    expectOne(find.descendant(of: chip, matching: find.text('Max')));
+    expectNone(find.descendant(of: chip, matching: find.byType(EffortGlyph)));
+    expectOne(
+      find.descendant(of: chip, matching: find.byIcon(LucideIcons.zap)),
+    );
+  });
+
+  testWidgets(
+    'in the composer the model picker always opens upward, shrinking to '
+    'the room above its chip',
+    (tester) async {
+      await show(tester, size: const Size(1600, 480));
+      final chip = tester.getRect(find.text('Claude Opus 5.5'));
+      await tap(tester, find.text('Claude Opus 5.5'));
+      final panel = tester.getRect(find.byKey(const Key('model picker')));
+      expect(panel.bottom, lessThanOrEqualTo(chip.top));
+      expect(panel.top, greaterThanOrEqualTo(0));
+    },
+  );
+
+  testWidgets('← from the empty model search moves into the provider rail, '
+      'where ↑↓ move, ⏎ picks and → returns to the search', (tester) async {
+    await show(
+      tester,
+      providers: [
+        providerOf(models: [modelOf('claude-1', 'Claude 1')]),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    await tap(tester, find.text('Claude 1'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectOne(find.text('GPT-6'));
+
+    bool searching() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const Key('model search')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .focusNode
+        .hasFocus;
+    expect(searching(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(searching(), isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(searching(), isTrue);
+  });
+
+  testWidgets('a model whose provider is unavailable carries T3\'s '
+      'Unavailable badge', (tester) async {
+    await show(
+      tester,
+      providers: [
+        providerOf(models: [modelOf('claude-1', 'Claude 1')]),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: false,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    await tap(tester, find.text('Claude 1'));
+    await tap(tester, find.byTooltip('Codex'));
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('model picker')),
+        matching: find.text('Unavailable'),
+      ),
+    );
+  });
+
+  testWidgets('the model picker opens at its chip with the chosen provider\'s '
+      'models, and its provider rail switches providers', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 1200),
+      providers: [
+        providerOf(
+          models: [
+            for (var n = 1; n <= 40; n++) modelOf('claude-$n', 'Claude $n'),
+          ],
+        ),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    final chip = tester.getRect(find.text('Claude 1'));
+    await tap(tester, find.text('Claude 1'));
+    final panel = tester.getRect(find.byKey(const Key('model picker')));
+    expect((panel.left - chip.left).abs(), lessThan(40));
+    final above = chip.top - panel.bottom;
+    final below = panel.top - chip.bottom;
+    expect(
+      (above >= 0 && above < 24) || (below >= 0 && below < 24),
+      isTrue,
+      reason: 'panel $panel should touch the chip $chip',
+    );
+    expect(find.text('GPT-6'), findsNothing);
+
+    await tap(tester, find.byTooltip('Codex'));
+    expect(find.text('GPT-6'), findsOneWidget);
+    expect(find.text('Claude 2'), findsNothing);
+  });
+
+  testWidgets('the model chip shows the chosen provider\'s mark, never a '
+      'generic icon', (tester) async {
+    await show(
+      tester,
+      providers: [
+        providerOf(),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    Finder markOf(String provider) => find.byWidgetPredicate(
+      (widget) => widget is ProviderMark && widget.name == provider,
+    );
+    Finder chipOf(String model) =>
+        find.ancestor(of: find.text(model), matching: find.byType(StartChip));
+    final claude = chipOf('Claude Opus 5.5');
+    expect(
+      find.descendant(of: claude, matching: markOf('Claude')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: claude, matching: find.byIcon(LucideIcons.sparkles)),
+      findsNothing,
+    );
+
+    await tap(tester, find.text('Claude Opus 5.5'));
+    await tap(tester, find.byTooltip('Codex'));
+    await tap(tester, find.text('GPT-6'));
+    expect(
+      find.descendant(of: chipOf('GPT-6'), matching: markOf('Codex')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a Chat default starts every new thread with its model and '
