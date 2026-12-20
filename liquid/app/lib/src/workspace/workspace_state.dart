@@ -631,14 +631,14 @@ class WorkspaceState {
   Future<void> addRepositories(
     String area, {
     required List<BridgeSourceRepository> repositories,
-    required String host,
+    required List<String> hosts,
   }) async {
     try {
       final added = await track(
         workspace.addRepositories(area: area, repositories: repositories),
       );
-      for (final source in added) {
-        await workspace.setReadThrough(sourceId: source, host: host);
+      for (final (at, source) in added.indexed) {
+        await workspace.setReadThrough(sourceId: source, host: hosts[at]);
       }
       final names = [
         for (final repository in repositories)

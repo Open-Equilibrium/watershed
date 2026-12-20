@@ -123,6 +123,32 @@ void main() {
     expectNone(find.byKey(const Key('add repository dialog')));
   });
 
+  testWidgets('each checked repository reads through a host that holds it, '
+      'the chosen one first', (tester) async {
+    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await addHost(
+      session,
+      FakeAgentHost()..gitProjectList = [siteProject],
+      environment: 'env-build',
+      name: 'Build box',
+    );
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    await check(tester, 'acme/api');
+    await check(tester, 'acme/site');
+    await tap(tester, add());
+    await settle(tester);
+
+    final added = {
+      for (final source in kit.fake.sourceList[area()]!)
+        source.name: kit.fake.readThroughs[source.id],
+    };
+    expect(added, {'api': 'env-fake', 'site': 'env-build'});
+  });
+
   testWidgets('a repository no project holds is cloned into the folder beside '
       'its project and added when the clone ends, even after esc', (
     tester,
@@ -260,7 +286,7 @@ void main() {
     addTearDown(session.dispose);
     await addHost(
       session,
-      FakeAgentHost()..gitProjectList = [siteProject],
+      FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
       environment: 'env-build',
       name: 'Build box',
     );

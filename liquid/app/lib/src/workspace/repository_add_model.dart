@@ -142,8 +142,7 @@ class RepositoryAddModel extends ChangeNotifier {
   Set<String> get addedKeys => {
     for (final listed in workspace.areas.value)
       for (final source in workspace.sources(listed.id).value)
-        if (source.repository case final repository?)
-          keyOf(repository),
+        if (source.repository case final repository?) keyOf(repository),
   };
 
   bool isAdded(String key) => addedKeys.contains(key);
@@ -183,11 +182,18 @@ class RepositoryAddModel extends ChangeNotifier {
         : null;
   }
 
-  List<BridgeSourceRepository> get picks => [
+  List<ProjectRepository> get picks => [
     for (final project in projects)
-      if (checked.contains(project.key) && !isAdded(project.key))
-        project.repository,
+      if (checked.contains(project.key) && !isAdded(project.key)) project,
   ];
+
+  RepositoryHost _readThroughOf(
+    ProjectRepository project,
+    RepositoryHost chosen,
+  ) => project.hosts.any((host) => host.environment == chosen.environment)
+      ? chosen
+      : project.hosts.where((host) => host.signedIn).firstOrNull ??
+            project.hosts.first;
 
   String? get blocked {
     if (submitting || cloning.isNotEmpty) return 'Wait until the clone ends';
@@ -286,13 +292,16 @@ class RepositoryAddModel extends ChangeNotifier {
     try {
       await _applyFix(host);
       final current = readThroughHost ?? host;
-      final repositories = picks;
+      final chosen = picks;
       final clone = clonePick;
-      if (repositories.isNotEmpty) {
+      if (chosen.isNotEmpty) {
         await workspace.addRepositories(
           area,
-          repositories: repositories,
-          host: current.environment,
+          repositories: [for (final project in chosen) project.repository],
+          hosts: [
+            for (final project in chosen)
+              _readThroughOf(project, current).environment,
+          ],
         );
       }
       if (clone == null) {
@@ -450,7 +459,7 @@ class RepositoryAddModel extends ChangeNotifier {
       await workspace.addRepositories(
         area,
         repositories: [name],
-        host: host.environment,
+        hosts: [host.environment],
       );
       checked.remove(key);
       done = true;
