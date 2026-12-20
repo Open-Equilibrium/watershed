@@ -17447,12 +17447,14 @@ impl SseDecode for crate::api::capabilities_area::BridgeCapabilityTree {
             <Vec<crate::api::capabilities_area::BridgeCapabilityEntry>>::sse_decode(deserializer);
         let mut var_liquidSkills =
             <Vec<crate::api::capabilities::BridgeSkill>>::sse_decode(deserializer);
+        let mut var_githubLinks = <Vec<String>>::sse_decode(deserializer);
         return crate::api::capabilities_area::BridgeCapabilityTree {
             area: var_area,
             instructions: var_instructions,
             skills: var_skills,
             mcp_servers: var_mcpServers,
             liquid_skills: var_liquidSkills,
+            github_links: var_githubLinks,
         };
     }
 }
@@ -29022,6 +29024,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::capabilities_area::BridgeCapa
             self.skills.into_into_dart().into_dart(),
             self.mcp_servers.into_into_dart().into_dart(),
             self.liquid_skills.into_into_dart().into_dart(),
+            self.github_links.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -37316,6 +37319,7 @@ impl SseEncode for crate::api::capabilities_area::BridgeCapabilityTree {
             serializer,
         );
         <Vec<crate::api::capabilities::BridgeSkill>>::sse_encode(self.liquid_skills, serializer);
+        <Vec<String>>::sse_encode(self.github_links, serializer);
     }
 }
 

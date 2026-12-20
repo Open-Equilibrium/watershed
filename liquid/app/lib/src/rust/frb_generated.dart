@@ -15273,14 +15273,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeCapabilityTree dco_decode_bridge_capability_tree(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeCapabilityTree(
       area: dco_decode_String(arr[0]),
       instructions: dco_decode_list_bridge_capability_entry(arr[1]),
       skills: dco_decode_list_bridge_skill_entry(arr[2]),
       mcpServers: dco_decode_list_bridge_capability_entry(arr[3]),
       liquidSkills: dco_decode_list_bridge_skill(arr[4]),
+      githubLinks: dco_decode_list_String(arr[5]),
     );
   }
 
@@ -22594,12 +22595,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_skills = sse_decode_list_bridge_skill_entry(deserializer);
     var var_mcpServers = sse_decode_list_bridge_capability_entry(deserializer);
     var var_liquidSkills = sse_decode_list_bridge_skill(deserializer);
+    var var_githubLinks = sse_decode_list_String(deserializer);
     return BridgeCapabilityTree(
       area: var_area,
       instructions: var_instructions,
       skills: var_skills,
       mcpServers: var_mcpServers,
       liquidSkills: var_liquidSkills,
+      githubLinks: var_githubLinks,
     );
   }
 
@@ -32218,6 +32221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_skill_entry(self.skills, serializer);
     sse_encode_list_bridge_capability_entry(self.mcpServers, serializer);
     sse_encode_list_bridge_skill(self.liquidSkills, serializer);
+    sse_encode_list_String(self.githubLinks, serializer);
   }
 
   @protected
