@@ -30,24 +30,19 @@ from autoreview_context import (
 )
 from autoreview_engine_claude import run_claude
 from autoreview_engine_codex import run_codex
-from autoreview_engine_copilot import run_copilot
-from autoreview_engine_droid import run_droid
 from autoreview_engines import resolve_command
 from autoreview_report import (
     bounded_field,
     extract_json,
-    normalize_review_path,
     print_report,
     validate_report,
 )
 
 
-ENGINES = ("codex", "claude", "droid", "copilot")
+ENGINES = ("codex", "claude")
 THINKING_LEVELS_BY_ENGINE = {
     "codex": {"low", "medium", "high", "xhigh"},
     "claude": {"low", "medium", "high", "xhigh", "max"},
-    "droid": set(),
-    "copilot": set(),
 }
 
 
@@ -100,17 +95,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--allow-partial-panel", action="store_true", help="Continue panel output when one reviewer fails.")
     parser.add_argument("--codex-bin", default=os.environ.get("CODEX_BIN", "codex"))
     parser.add_argument("--claude-bin", default=os.environ.get("CLAUDE_BIN", "claude"))
-    parser.add_argument("--droid-bin", default=os.environ.get("DROID_BIN", "droid"))
-    parser.add_argument("--copilot-bin", default=os.environ.get("COPILOT_BIN", "copilot"))
     parser.add_argument(
         "--no-tools",
         dest="tools",
         action="store_false",
         default=True,
-        help=(
-            "Request no-tools review. Codex and copilot reject it; standalone Droid "
-            "requires it. Panels disable Droid tools independently."
-        ),
+        help="Request a no-tools review. Codex rejects it.",
     )
     parser.add_argument("--no-web-search", dest="web_search", action="store_false", default=True)
     parser.add_argument(
@@ -138,14 +128,6 @@ def parse_args() -> argparse.Namespace:
         default=os.environ.get("AUTOREVIEW_PARALLEL_TESTS_SHELL", "default"),
         help="Shell for --parallel-tests. Default preserves Python shell=True platform behavior; use powershell or pwsh for PowerShell-specific commands.",
     )
-    parser.add_argument("--require-finding", action="append", default=[], help="Require finding text to contain this substring.")
-    parser.add_argument("--require-finding-path", help="Require a finding at this changed path.")
-    parser.add_argument(
-        "--require-finding-category",
-        choices=("bug", "security", "regression", "test_gap", "maintainability"),
-        help="Require the structured finding match to use this category.",
-    )
-    parser.add_argument("--expect-findings", action="store_true", help="Treat findings as success; for harness acceptance tests.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.engine not in ENGINES:
@@ -155,31 +137,11 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def require_structured_finding(
-    report: dict[str, Any], path: str | None, category: str | None
-) -> None:
-    if not path and not category:
-        return
-    normalized_path = normalize_review_path(path) if path else None
-    for finding in report["findings"]:
-        location = finding["code_location"]
-        if normalized_path and location["file_path"] != normalized_path:
-            continue
-        if category and finding["category"] != category:
-            continue
-        return
-    raise SystemExit("required structured finding not found")
-
-
 def run_engine(args: argparse.Namespace, repo: Path, prompt: str) -> str:
     if args.engine == "codex":
         return run_codex(args, repo, prompt)
     if args.engine == "claude":
         return run_claude(args, repo, prompt)
-    if args.engine == "droid":
-        return run_droid(args, repo, prompt)
-    if args.engine == "copilot":
-        return run_copilot(args, repo, prompt)
     raise SystemExit(f"unsupported engine: {args.engine}")
 
 
@@ -223,7 +185,6 @@ def parse_reviewer_token(token: str) -> tuple[str, str | None, str | None]:
 def reviewer_args(args: argparse.Namespace) -> list[argparse.Namespace]:
     global_model, model_by_engine = parse_keyed_options(args.model, "model")
     global_thinking, thinking_by_engine = parse_keyed_options(args.thinking, "thinking")
-    panel_requested = args.reviewers is not None or args.panel
     reviewers: list[tuple[str, str | None, str | None]] = []
     if args.reviewers is not None:
         tokens = [token.strip() for token in args.reviewers.split(",") if token.strip()]
@@ -256,8 +217,6 @@ def reviewer_args(args: argparse.Namespace) -> list[argparse.Namespace]:
         clone.engine = engine
         clone.model = model
         clone.thinking = thinking
-        if panel_requested and engine == "droid":
-            clone.tools = False
         result.append(clone)
     return result
 
@@ -271,10 +230,10 @@ def reviewer_label(args: argparse.Namespace) -> str:
     return " ".join(parts)
 
 
-def run_reviewer(args: argparse.Namespace, repo: Path, prompt: str, changed_paths: set[str], required: list[str]) -> dict[str, Any]:
+def run_reviewer(args: argparse.Namespace, repo: Path, prompt: str, changed_paths: set[str]) -> dict[str, Any]:
     raw = run_engine(args, repo, prompt)
     report = extract_json(raw)
-    validate_report(report, repo, changed_paths, required)
+    validate_report(report, repo, changed_paths)
     return report
 
 
@@ -311,7 +270,7 @@ def run_panel(args: argparse.Namespace, reviewers: list[argparse.Namespace], rep
     failures: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(reviewers)) as executor:
         future_by_label = {
-            executor.submit(run_reviewer, reviewer, repo, prompt, changed_paths, []): reviewer_label(reviewer)
+            executor.submit(run_reviewer, reviewer, repo, prompt, changed_paths): reviewer_label(reviewer)
             for reviewer in reviewers
         }
         for future in concurrent.futures.as_completed(future_by_label):
@@ -331,7 +290,7 @@ def run_panel(args: argparse.Namespace, reviewers: list[argparse.Namespace], rep
         raise SystemExit("autoreview panel produced no reports")
     reports.sort(key=lambda item: item[0])
     report = merge_panel_reports(reports)
-    validate_report(report, repo, changed_paths, args.require_finding)
+    validate_report(report, repo, changed_paths)
     return report
 
 
@@ -377,16 +336,11 @@ def main() -> int:
         tests_proc = start_parallel_tests(args.parallel_tests, repo, args.parallel_tests_shell)
     try:
         if len(reviewers) == 1:
-            report = run_reviewer(reviewers[0], repo, prompt, changed_paths, args.require_finding)
+            report = run_reviewer(reviewers[0], repo, prompt, changed_paths)
             label = "autoreview"
         else:
             report = run_panel(args, reviewers, repo, prompt, changed_paths)
             label = "autoreview panel"
-        require_structured_finding(
-            report,
-            getattr(args, "require_finding_path", None),
-            getattr(args, "require_finding_category", None),
-        )
         if args.json_output:
             Path(args.json_output).write_text(json.dumps(report, indent=2) + "\n")
 
@@ -405,8 +359,6 @@ def main() -> int:
     overall_incorrect = report["overall_correctness"] == "patch is incorrect"
     if tests_status != 0:
         return 1
-    if args.expect_findings:
-        return 0 if has_findings else 1
     return 1 if has_findings or overall_incorrect else 0
 
 
