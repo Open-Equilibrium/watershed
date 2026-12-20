@@ -297,7 +297,7 @@ class CiJobScopeTest(unittest.TestCase):
         workflow = workflow_text()
         gates = jobs(workflow)["gates"]
         self.assertIn(
-            "    name: Flow Agent gates (${{ matrix.os }}) [${{ github.event_name }}]", gates
+            "    name: Gates (${{ matrix.os }}) [${{ github.event_name }}]", gates
         )
         self.assertIn("        os: [ubuntu-24.04, xcode-27]", gates)
         self.assertIn("    if: always()", gates)
