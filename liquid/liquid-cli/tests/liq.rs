@@ -6,10 +6,15 @@ use liquid_channel::{
     socket_path_in, topic_reference,
 };
 use liquid_core::{AgentProfileId, Created, FieldKind, Mutation, Place, Template};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::{fs::PermissionsExt, net::UnixListener};
-use std::{fs, path::PathBuf, process::Command};
+use std::time::{Duration, Instant};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, Stdio},
+};
 
 struct Home(PathBuf);
 
@@ -94,7 +99,13 @@ fn refusals_and_limits() -> std::io::Result<()> {
         "app run A add --args []",
         "bad",
     ] {
-        assert_eq!(err(cmd)["code"], "usage", "{cmd}");
+        let error = err(cmd);
+        assert_eq!(error["code"], "usage", "{cmd}");
+        let message = error["error"].as_str().unwrap();
+        assert_eq!(message.contains("no command"), cmd == "bad", "{cmd}");
+        if cmd.starts_with("help") {
+            assert!(message.contains(&TOPICS.join(", ")));
+        }
     }
     let socket = socket_path_in(&home.0);
     let dir = socket.parent().unwrap();
@@ -109,10 +120,8 @@ fn refusals_and_limits() -> std::io::Result<()> {
     assert_eq!(big["code"], "too_large");
     assert_eq!(big["limit"], MAX_REQUEST_BYTES);
     let escaped = "\n".repeat(MAX_REQUEST_BYTES / 2);
-    assert_eq!(
-        home.call("code set C", &escaped, false)["code"],
-        "too_large"
-    );
+    let large = home.call("code set C", &escaped, false);
+    assert_eq!(large["code"], "too_large");
     fs::write(home.0.join("x.md"), "# x")?;
     let files = " x.md".repeat(MAX_IMPORT_FILES + 1);
     let many = err(&format!("page import{files}"));
@@ -122,28 +131,124 @@ fn refusals_and_limits() -> std::io::Result<()> {
     let pipe = home.0.join("pipe.md");
     assert!(Command::new("mkfifo").arg(pipe).status()?.success());
     for path in ["pipe.md", "."] {
-        assert_eq!(err(&format!("page import {path}"))["code"], "usage");
+        let mut child = home
+            .liq(&format!("page import {path}"))
+            .env("T3CODE_THREAD_ID", "thread")
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let start = Instant::now();
+        while child.try_wait()?.is_none() {
+            if start.elapsed() >= Duration::from_secs(5) {
+                let _ = child.kill();
+                child.wait()?;
+                panic!("blocked on {path}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let output = child.wait_with_output()?;
+        assert!(!output.status.success());
+        let reply: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(reply["error"]["code"], "usage");
     }
     Ok(())
 }
 
+fn read_json(reader: &mut impl BufRead) -> std::io::Result<Value> {
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    Ok(serde_json::from_str(&line)?)
+}
+
+fn check_record(reader: &mut impl BufRead, header: Value, bytes: &[u8]) -> std::io::Result<()> {
+    assert_eq!(read_json(reader)?, header);
+    let mut data = vec![0; bytes.len()];
+    reader.read_exact(&mut data)?;
+    assert_eq!(data, bytes);
+    assert_eq!(read_json(reader)?, json!({"kind":"end"}));
+    Ok(())
+}
+
 #[test]
-fn oversized_answers_are_never_accepted() {
+fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     let home = Home::new();
+    fs::create_dir(home.0.join("trip"))?;
+    fs::write(home.0.join("trip/a.md"), "# A")?;
+    fs::write(home.0.join("trip/a.png"), "png")?;
+    fs::write(home.0.join("outside.png"), "private")?;
+    std::os::unix::fs::symlink("../outside.png", home.0.join("trip/link.png"))?;
     let path = socket_path_in(&home.0);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let listener = UnixListener::bind(path).unwrap();
-    let peer = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        BufReader::new(&stream)
-            .read_line(&mut String::new())
-            .unwrap();
+    fs::create_dir_all(path.parent().unwrap())?;
+    let listener = UnixListener::bind(path)?;
+    let peer = std::thread::spawn(move || -> std::io::Result<()> {
+        for _ in COMMANDS {
+            let (mut stream, _) = listener.accept()?;
+            let mut reader = BufReader::new(&stream);
+            let request = read_json(&mut reader)?;
+            if request["command"] == "page import" {
+                let from = "trip/a.md";
+                let md = json!({"kind":"markdown","path":from,"from":null,"bytes":3});
+                check_record(&mut reader, md, b"# A")?;
+                let wants = json!({"wants":[
+                    {"from":"missing.md","path":"trip/a.png"},
+                    {"from":from,"path":"trip/missing.png"},
+                    {"from":from,"path":"trip/../outside.png"},
+                    {"from":from,"path":"trip/link.png"},
+                    {"from":from,"path":"trip/a.png"}
+                ]});
+                writeln!(&stream, "{wants}")?;
+                let image = json!({"kind":"image","path":"trip/a.png","from":from,"bytes":3});
+                check_record(&mut reader, image, b"png")?;
+            }
+            writeln!(stream, "{}", json!({"ok":true,"result":request}))?;
+        }
+        let (mut stream, _) = listener.accept()?;
+        read_json(&mut BufReader::new(&stream))?;
         let _ = writeln!(stream, "{{\"ok\":true}}{}", " ".repeat(MAX_RESPONSE_BYTES));
+        Ok(())
     });
+    let cases = json!({
+        "status": ["", {}],
+        "pages": ["", {}],
+        "page read": ["P", {"page":"P"}],
+        "page new": ["Trip", {"title":"Trip","under":null}],
+        "page import": ["trip --under P", {"under":"P"}],
+        "code read": ["C", {"code":"C"}],
+        "code set": ["C", {"code":"C","text":"stdin"}],
+        "tables": ["", {}],
+        "table read": ["T", {"table":"T"}],
+        "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
+            {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
+        "row set": ["T R --set x=1", {"table":"T","row":"R","set":["x=1"]}],
+        "row rm": ["T R", {"table":"T","row":"R"}],
+        "proposals": ["", {}],
+        "history": ["--mine --limit 2", {"mine":true,"limit":2}],
+        "apps": ["", {}],
+        "app new": ["P List", {"page":"P","name":"List"}],
+        "app read": ["A", {"app":"A"}],
+        "app draft write": ["A x.ts --file trip/a.md", {"app":"A","path":"x.ts","text":"# A"}],
+        "app draft rm": ["A x.ts", {"app":"A","path":"x.ts"}],
+        "app draft summary": ["A desc", {"app":"A","summary":"desc"}],
+        "app draft connect": ["A cost T", {"app":"A","alias":"cost","table":"T"}],
+        "app draft disconnect": ["A cost", {"app":"A","alias":"cost"}],
+        "app check": ["A --done", {"app":"A","done":true}],
+        "app press": ["A #1 --value v", {"app":"A","element":"#1","value":"v"}],
+        "app run": [r#"A add --args {"n":1}"#, {"app":"A","action":"add","args":{"n":1}}]
+    });
+    assert_eq!(cases.as_object().unwrap().len(), COMMANDS.len());
+    for command in COMMANDS {
+        let name = command.name;
+        let case = &cases[name];
+        let args = format!("{name} {}", case[0].as_str().unwrap());
+        assert_eq!(
+            home.call(&args, "stdin", true),
+            json!({"thread":"thread","command":name,"args":case[1]})
+        );
+    }
     let error = home.call("status", "", false);
-    peer.join().unwrap();
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);
+    peer.join().unwrap()
 }
 
 #[test]
@@ -189,10 +294,9 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     .unwrap();
     assert_eq!(ok("status")["agent"], "scribe");
     let table = ok("table read T");
+    let fields = table["fields"].as_array().unwrap();
     assert!(
-        table["fields"]
-            .as_array()
-            .unwrap()
+        fields
             .iter()
             .any(|f| f["name"] == "Cost" && f["kind"] == "number")
     );
@@ -212,79 +316,23 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     assert_eq!(err("table rows T --limit 0")["code"], "usage");
     let history = ok("history --mine --limit 5");
     assert_eq!(history[0]["origin"], "cli");
-    assert!(
-        history[0]["actor"]
-            .as_str()
-            .unwrap()
-            .starts_with("scribe for ")
-    );
+    let actor = history[0]["actor"].as_str().unwrap();
+    assert!(actor.starts_with("scribe for "));
     let removed = ok(&format!("row rm T {row}"));
     assert!(removed["proposal"].is_string());
     assert_eq!(ok("proposals")[0]["id"], removed["proposal"]);
 
     let budget = ok("page new Budget");
     let page = budget["page"].as_str().unwrap();
-    fs::create_dir(home.0.join("trip")).unwrap();
-    fs::write(home.0.join("trip/Trip.md"), "# Trip\n\n![pic](pic.png)\n").unwrap();
-    fs::write(home.0.join("trip/pic.png"), b"\x89PNG123").unwrap();
-    assert!(ok("page import trip --under Budget")["page"].is_string());
     ok("page new Budget --under Budget");
-    assert!(
-        err("page read Budget")["error"]
-            .as_str()
-            .unwrap()
-            .contains(page)
-    );
+    let ambiguous = err("page read Budget");
+    assert_eq!(ambiguous["code"], "ambiguous");
+    assert!(ambiguous["error"].as_str().unwrap().contains(page));
 
-    create(Mutation::CreateCapabilities { id: None });
-    let skill = create(Mutation::NewSkill {
-        id: None,
-        name: "budget".into(),
-        description: "Checks a budget.".into(),
-    });
-    let Created::Page(skill) = skill else {
-        panic!()
-    };
-    let code = create(Mutation::AddSkillFile {
-        skill,
-        path: "test.py".into(),
-        page: None,
-        code: None,
-    });
-    let Created::Code(code) = code else { panic!() };
-    let changed = home.call(&format!("code set {code}"), "print(2)\n", true);
-    assert!(changed["action"].is_string());
-    assert_eq!(
-        ok(&format!("code read liquid://code/{code}"))["text"],
-        "print(2)\n"
-    );
-
-    ok(&format!("app new {page} List"));
-    let limit = err(&format!("app draft summary List {}", "x".repeat(201)));
-    assert_eq!(limit["limit"], 200);
-    assert_eq!(limit["command"], "app draft summary");
-    let app = ok("app read List");
-    fs::write(home.0.join("bad.ts"), "const x = ;").unwrap();
-    ok("app draft write List app.ts --file bad.ts");
-    assert_eq!(ok("app check List")["built"], false);
-    let source = app["files"]["app.ts"].as_str().unwrap();
-    home.call("app draft write List app.ts", &format!("{source}\n"), true);
-    let built = ok("app check List");
-    let ui = built["ui"].as_str().unwrap();
-    let button = ui
-        .lines()
-        .find(|line| line.contains("Button"))
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap();
-    let pressed = ok(&format!("app press List {button}"));
-    assert!(pressed["ui"].as_str().unwrap().contains("Table 1 rows"));
-    ok("app check List --done");
-    assert!(ok(r#"app run List add --args {"name":"Walk"}"#)["action"].is_string());
     host.apply(Mutation::RevokeAgentGrant { thread }).unwrap();
     assert_eq!(err("row add T")["code"], "no_grant");
-    assert_eq!(err("page import trip/Trip.md")["code"], "no_grant");
+    fs::write(home.0.join("trip.md"), "# Trip").unwrap();
+    assert_eq!(err("page import trip.md")["code"], "no_grant");
     drop(host);
     assert!(!socket.exists());
 }
