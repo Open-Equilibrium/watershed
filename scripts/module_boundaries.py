@@ -29,7 +29,8 @@ SHARED_UI = {
     "controls", "format", "highlight", "menu", "random_hex", "settings_file", "shortcuts", "text", "theme"
 }
 FORBIDDEN_DART_EDGES = ((SHARED_UI, {"rust"}, "shared UI does not use the generated bindings"),)
-CANONICAL_URI = re.compile(r"[A-Za-z0-9_./-]+")
+CANONICAL_URI = re.compile(r"(?:(dart|package):)?([A-Za-z0-9_./-]+)")
+DIRECTIVES = {"library", "import", "export", "part"}
 FILE_LINES = 1000
 FUNCTION_LINES = 100
 NOT_DECLARATIONS = {
@@ -58,26 +59,35 @@ def _string_end(text: str, opening: str, position: int) -> int:
     if opening.startswith("r"):
         end = text.find(quote, position)
         return len(text) if end < 0 else end + len(quote)
-    while position < len(text):
-        if text.startswith(quote, position):
-            return position + len(quote)
-        if text[position] == "\\":
+    stack: list[str | int] = [quote]
+    while stack and position < len(text):
+        top = stack[-1]
+        if isinstance(top, int):
+            match = DART_TOKEN.match(text, position)
+            position = match.end()
+            if match.lastgroup == "block":
+                position = _block_end(text, match.start())
+            elif match.lastgroup == "string" and match[0].startswith("r"):
+                position = _string_end(text, match[0], position)
+            elif match.lastgroup == "string":
+                stack.append(match[0])
+            elif match[0] in "{}":
+                stack[-1] = top + 1 if match[0] == "{" else top - 1
+                if stack[-1] < 0:
+                    stack.pop()
+        elif text.startswith(top, position):
+            stack.pop()
+            position += len(top)
+        elif text[position] == "\\":
             position += 2
         elif text.startswith("${", position):
-            depth, position = 1, position + 2
-            for kind, start, end in lex(text, position):
-                position = end
-                if kind == "punct" and text[start] in "{}":
-                    depth += 1 if text[start] == "{" else -1
-                    if depth == 0:
-                        break
-            else:
-                return len(text)
-        elif text[position] == "\n" and len(quote) == 1:
-            return position
+            stack.append(0)
+            position += 2
+        elif text[position] == "\n" and len(top) == 1:
+            stack.pop()
         else:
             position += 1
-    return len(text)
+    return min(position, len(text))
 
 
 def lex(text: str, position: int = 0):
@@ -100,7 +110,11 @@ def blank(text: str) -> str:
     return "".join(parts) + text[last:]
 
 
-def dart_directives(text: str) -> list[tuple[str, str | None, int]]:
+def dart_directives(text: str) -> list[tuple[str | None, str | None, int]]:
+    text = text.removeprefix("\ufeff")
+    if text.startswith("#!"):
+        tag, newline, rest = text.partition("\n")
+        text = " " * len(tag) + newline + rest
     breaks = [match.start() for match in re.finditer("\n", text)]
     stream = (
         (kind, text[start:end], bisect.bisect(breaks, start) + 1)
@@ -129,14 +143,16 @@ def dart_directives(text: str) -> list[tuple[str, str | None, int]]:
                     if depth == 0:
                         break
             continue
-        if kind != "ident" or value not in {"library", "import", "export", "part"}:
+        if kind == "end" or (kind == "ident" and value not in DIRECTIVES) or value == "(":
             return found
+        if value not in DIRECTIVES:
+            return [*found, (None, value, line)]
         directive = "part of" if value == "part" and at(index + 1)[1] == "of" else value
         depth, index = 0, index + 1
         while at(index)[1] != ";" and at(index)[0] != "end":
             depth += {"(": 1, ")": -1}.get(at(index)[1], 0)
             if at(index)[0] == "string" and depth == 0 and directive != "part of":
-                literal = re.fullmatch(r"('|\")(.*)\1", at(index)[1], re.S)
+                literal = re.fullmatch(r"r?('|\")(.*)\1", at(index)[1], re.S)
                 adjacent = "string" in {at(index - 1)[0], at(index + 1)[0]}
                 uri = literal[2] if literal and not adjacent else None
                 found.append((directive, uri, line))
@@ -156,19 +172,19 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
         if DART_GENERATED.search(relative.as_posix()):
             continue
         me, where = _dart_area(relative), file.relative_to(root).as_posix()
-        try:
-            directives = dart_directives(file.read_text(encoding="utf-8"))
-        except RecursionError:
-            problems.append(f"{where}: string interpolation nests too deep to read")
-            continue
-        for directive, uri, line in directives:
-            if uri is not None and re.match(r"[a-z][a-z0-9+.-]*:", uri) and not uri.startswith("package:liquid/"):
+        for directive, uri, line in dart_directives(file.read_text(encoding="utf-8")):
+            if directive is None:
+                problems.append(f"{where}:{line}: only annotations and directives may precede the first declaration")
                 continue
-            path = uri.removeprefix("package:liquid/") if uri else None
-            if path is None or not CANONICAL_URI.fullmatch(path):
-                problems.append(f"{where}:{line}: a {directive} URI must be one plain string of [A-Za-z0-9_./-]")
+            match = CANONICAL_URI.fullmatch(uri) if uri is not None else None
+            if match is None:
+                problems.append(f"{where}:{line}: a {directive} URI must be one plain string of [A-Za-z0-9_./:-]")
                 continue
-            target = Path(os.path.normpath(root / "liquid/app/lib" / path if uri.startswith("package:") else file.parent / path))
+            scheme, path = match[1], match[2]
+            if scheme == "dart" or (scheme == "package" and not path.startswith("liquid/")):
+                continue
+            local = root / "liquid/app/lib" / path.removeprefix("liquid/") if scheme else file.parent / path
+            target = Path(os.path.normpath(local))
             if not target.is_relative_to(source):
                 continue
             area = _dart_area(target.relative_to(source))
@@ -224,7 +240,7 @@ def documented_crate_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]
     first = text.count("\n", 0, block.start(1)) + 1
     labels, raw, problems = {}, [], []
     node = r"(\w+)(?:\[([\w-]+)\])?"
-    for offset, line in enumerate(block[1].splitlines()):
+    for offset, line in enumerate(block[1].splitlines() or [""]):
         where = f"{CRATE_MAP}:{first + offset}"
         if (offset == 0) != (line.strip() == "flowchart TD"):
             problems.append(f"{where}: the graph starts with exactly one 'flowchart TD' line")

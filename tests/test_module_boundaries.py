@@ -66,7 +66,7 @@ FIXTURE = {
     "scripts/module_cycles.txt": "liquid-app: one -> two\nliquid-app: gone -> away\n",
 }
 
-URI = "URI must be one plain string of [A-Za-z0-9_./-]"
+URI = "URI must be one plain string of [A-Za-z0-9_./:-]"
 EXPECTED = [
     "liquid/app/lib/src/five/main.dart:1: part ../six/p.dart lies outside the five area",
     f"liquid/app/lib/src/five/main.dart:2: a import {URI}",
@@ -74,7 +74,7 @@ EXPECTED = [
     f"liquid/app/lib/src/five/main.dart:3: a import {URI}",
     f"liquid/app/lib/src/format.dart:2: a export {URI}",
     f"liquid/app/lib/src/format.dart:3: a export {URI}",
-    "liquid/app/lib/src/seven.dart: string interpolation nests too deep to read",
+    "liquid/app/lib/src/seven.dart:2: only annotations and directives may precede the first declaration",
     "docs/architecture.md:7: write one 'A[crate] --> B[crate]' edge per line",
     "docs/architecture.md:8: write one 'A[crate] --> B[crate]' edge per line",
     "docs/architecture.md:10: the graph starts with exactly one 'flowchart TD' line",
@@ -87,6 +87,25 @@ EXPECTED = [
     "new cyclic dependency liquid-app: two -> three",
     "fixed cyclic dependency liquid-app: gone -> away: run with --prune to drop it from scripts/module_cycles.txt",
     "scripts/module_cycles.txt gained liquid-app: gone -> away; it may only shrink",
+]
+SHARED_BINDINGS = [
+    ("export 'rust/api.dart';", None),
+    ("export 'package:liquid/src/rust/api.dart';", None),
+    ("export r'./rust/../rust/api.dart';", None),
+    ("﻿export 'rust/api.dart';", None),
+    ("#!/usr/bin/env dart\nexport 'rust/api.dart';", None),
+    ("@A(b: ')')\n@x.y\nlibrary z;\n/* a */ // b\nimport 'dart:io';\nexport 'rust/api.dart';", None),
+    ("export 'dart:io' if (dart.library.io) 'rust/api.dart';", None),
+    ("export 'r\\u0075st/api.dart';", 1),
+    ("export '%72ust/api.dart';", 1),
+    ("export 'package:liq\\u0075id/src/rust/api.dart';", 1),
+    ("export 'package:%6ciquid/src/rust/api.dart';", 1),
+    ("export 'package:liquid/src/' 'rust/api.dart';", 1),
+    ("export 'rust/${x}.dart';", 1),
+    ('export """rust/api.dart""";', 1),
+    ("﻿﻿export 'rust/api.dart';", 1),
+    ("library;\n; export 'rust/api.dart';", 2),
+    ("#!x\n#!y\nexport 'rust/api.dart';", 2),
 ]
 ADVERSARIAL = ["'${", "'${'", "\"${ {", "/*", "/* /*", "'\\", "r'''", "@", "@a(", "@a.", "import", "import '", "x(", "int f() =>"]
 
@@ -117,11 +136,15 @@ class ModuleBoundariesTest(unittest.TestCase):
             root = Path(directory)
             write_fixture(root)
             self.assertEqual(module_boundaries.problems(root, {"liquid-app: one -> two"}), EXPECTED)
-            (root / "docs/architecture.md").write_text("## Rust workspace crates\n```mermaid\nL[a] --> M[b]\n```\n")
-            self.assertEqual(
-                module_boundaries.documented_crate_edges(root)[1],
-                ["docs/architecture.md:3: the graph starts with exactly one 'flowchart TD' line"],
-            )
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(module_boundaries.main(["--report"], root), 1)
+            self.assertIn("Dart files over", output.getvalue())
+            for graph in ("L[a] --> M[b]\n", ""):
+                (root / "docs/architecture.md").write_text(f"## Rust workspace crates\n```mermaid\n{graph}```\n")
+                self.assertEqual(
+                    module_boundaries.documented_crate_edges(root)[1],
+                    ["docs/architecture.md:3: the graph starts with exactly one 'flowchart TD' line"],
+                )
             (root / "Cargo.toml").write_text("[workspace\n", encoding="utf-8")
             self.assertTrue(module_boundaries.crate_edges(root)[2][0].startswith("cargo metadata failed: "))
 
@@ -158,6 +181,20 @@ class ModuleBoundariesTest(unittest.TestCase):
             self.assertEqual(baseline.read_text(encoding="utf-8"), "liquid-app: one -> two\n")
             git(root, "update-ref", "-d", "refs/remotes/origin/main")
             self.assertIn("no merge base", module_boundaries.base_baseline(root)[1][0])
+
+    def test_every_spelling_of_a_shared_ui_binding_import_is_caught(self) -> None:
+        for text, error_line in SHARED_BINDINGS:
+            with self.subTest(text), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "liquid/app/lib/src/rust").mkdir(parents=True)
+                (root / "liquid/app/lib/src/format.dart").write_text(text, encoding="utf-8")
+                edges, problems = module_boundaries.dart_area_edges(root)
+                if error_line is None:
+                    self.assertEqual((edges, problems), ({("format", "rust")}, []))
+                else:
+                    self.assertTrue(problems)
+                    for problem in problems:
+                        self.assertTrue(problem.startswith(f"liquid/app/lib/src/format.dart:{error_line}: "))
 
     def test_reading_unterminated_dart_always_finishes(self) -> None:
         program = (
