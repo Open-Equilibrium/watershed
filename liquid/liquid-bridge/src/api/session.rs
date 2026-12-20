@@ -1381,7 +1381,7 @@ impl AgentSession {
             loop {
                 match until_ended(&mut ended, changes.changed()).await {
                     None => break,
-                    Some(Some(())) => {
+                    Some(true) => {
                         if until_ended(&mut ended, tokio::time::sleep(LINEAGE_SETTLE))
                             .await
                             .is_none()
@@ -1389,7 +1389,7 @@ impl AgentSession {
                             break;
                         }
                     }
-                    Some(None) => {
+                    Some(false) => {
                         match stream::reconnect(&mut ended, || thread.lineage_changes()).await {
                             None => break,
                             Some(Ok(reopened)) => changes = reopened,

@@ -31,6 +31,14 @@ mod preview;
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
 
+pub struct LineageChanges(crate::Watch<()>);
+
+impl LineageChanges {
+    pub async fn changed(&mut self) -> bool {
+        self.0.changed().await.is_some()
+    }
+}
+
 const BACKLOG: usize = 4096;
 
 const LOST_CALL: &str =
@@ -272,6 +280,10 @@ impl Host {
     async fn items<T: DeserializeOwned>(&self, stream: api::Stream) -> Result<Stream<T>, String> {
         let ((), items) = self.stream(stream).await?;
         Ok(items)
+    }
+
+    async fn changes(&self, stream: api::Stream) -> Result<LineageChanges, String> {
+        self.watch(stream).await.map(LineageChanges)
     }
 
     async fn watch<T: DeserializeOwned + Send + Sync + 'static>(

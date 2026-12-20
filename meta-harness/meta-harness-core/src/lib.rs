@@ -85,6 +85,7 @@ pub use host_settings::{
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;
+pub use remote::LineageChanges;
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
@@ -96,7 +97,7 @@ pub use thread::files::{
 };
 pub use thread::{
     Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ChatItem, FileShell, Group,
-    HostResources, Lineage, LineageChanges, LineageRow, LocalServer, Pace, ProjectScript, Relation,
+    HostResources, Lineage, LineageRow, LocalServer, Pace, ProjectScript, Relation,
     RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
     ServerBrowserTabState, Snapshot, TerminalEvent, ThreadEvent, Turn, TurnFile, TurnStatus,
     UsageLimits, UsageWindow,

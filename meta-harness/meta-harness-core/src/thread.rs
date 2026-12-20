@@ -26,7 +26,7 @@ pub use details::{
     ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
-pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
+pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };

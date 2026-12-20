@@ -480,8 +480,6 @@ fn str_of(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
-pub type LineageChanges = crate::Watch<()>;
-
 impl Thread {
     pub async fn lineage(&self) -> Result<Lineage, String> {
         let family = self
@@ -512,7 +510,7 @@ impl Thread {
         Ok(derive(&self.state().projection, shells, &titles).lineage)
     }
 
-    pub async fn lineage_changes(&self) -> Result<LineageChanges, String> {
+    pub async fn lineage_changes(&self) -> Result<crate::Watch<()>, String> {
         let mut updates = self.state().lineage.subscribe();
         let mut shells = self
             .client
@@ -528,7 +526,7 @@ impl Thread {
                 wake.send_replace(());
             }
         });
-        Ok(LineageChanges::of(latest, task))
+        Ok(crate::Watch::of(latest, task))
     }
 
     pub async fn merge_back(&self) -> Result<(), String> {

@@ -178,7 +178,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         json!(seen),
         json!([
             "TurnsChanged",
-            {"TurnCompleted":{"turn":1}},
+            {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
             {"TurnStarted":{"turn":2}},
             "TurnsChanged",
             {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
@@ -200,9 +200,9 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"ModelRequestCompleted":{"turn":2,"usage":{"input":60,"output":20,
                 "cache_read":30,"cache_write":10,"reasoning":5}}},
             "TurnsChanged",
-            {"TurnAborted":{"turn":3}},
+            {"TurnAborted":{"turn":3,"checkpoint":"3"}},
             "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
-            {"TurnCompleted":{"turn":2}}
+            {"TurnCompleted":{"turn":2,"checkpoint":"2"}}
         ])
     );
     assert_eq!(thread.title(), "Renamed");

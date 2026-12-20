@@ -160,9 +160,11 @@ pub enum AgentEvent {
     },
     TurnCompleted {
         turn: TurnId,
+        checkpoint: Option<String>,
     },
     TurnAborted {
         turn: TurnId,
+        checkpoint: Option<String>,
     },
     RequestOpened {
         request: PendingRequest,

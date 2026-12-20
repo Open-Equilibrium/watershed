@@ -55,6 +55,7 @@ async fn service_lifetime_protects_the_home_clients_and_process_tree() {
         .watch()
         .await
         .unwrap();
+    let mut lineage = thread.lineage_changes().await.unwrap();
     let before = client.status().await.unwrap();
 
     service.stop().await;
@@ -65,6 +66,7 @@ async fn service_lifetime_protects_the_home_clients_and_process_tree() {
     .await;
     assert!(client.status().await.is_err(), "nothing answers meanwhile");
     let ended = tokio::time::timeout(Duration::from_secs(10), async {
+        while lineage.changed().await {}
         loop {
             match statuses.recv().await {
                 Ok(Some(_)) => {}

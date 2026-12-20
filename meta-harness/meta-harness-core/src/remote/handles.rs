@@ -161,7 +161,7 @@ impl Thread {
         subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
-        lineage_changes() -> LineageChanges => watch LineageChanges {};
+        lineage_changes() -> LineageChanges => changes LineageChanges {};
         browser_tabs() -> Watch<Vec<ServerBrowserTab>> => watch BrowserTabs {};
         preview_stream(connection: &str, port: u16) -> Stream<String> =>
             items Preview { connection: connection.to_owned(), port };
