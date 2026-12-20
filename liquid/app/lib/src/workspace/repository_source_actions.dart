@@ -107,6 +107,9 @@ class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
   Widget build(BuildContext context) {
     final model = widget.model;
     final chosen = _chosen;
+    final added =
+        chosen != null &&
+        model.isAdded(keyOf((owner: chosen.owner, name: chosen.name)));
     return ActionDialog(
       title: 'Change the repository',
       actions: [
@@ -116,10 +119,12 @@ class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
         ),
         PrimaryButton(
           label: 'Change repository',
-          onPressed: chosen == null
+          onPressed: chosen == null || added
               ? null
               : () => Navigator.of(context).pop(chosen),
-          disabledReason: 'Look up or pick a repository first',
+          disabledReason: added
+              ? 'Already added'
+              : 'Look up or pick a repository first',
         ),
       ],
       children: [
@@ -140,6 +145,8 @@ class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
             style: TextStyle(color: context.ws.textMuted),
           ),
         if (chosen case final picked?) Text('${picked.owner}/${picked.name}'),
+        if (added)
+          Text('Already added', style: TextStyle(color: context.ws.textMuted)),
       ],
     );
   }

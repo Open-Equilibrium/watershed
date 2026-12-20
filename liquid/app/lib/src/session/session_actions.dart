@@ -216,6 +216,9 @@ extension SessionActions on SessionState {
   Future<BridgeGitHubStatus> githubStatusOf(String? address) =>
       _connected(address).githubStatus();
 
+  Future<List<BridgeHostThread>> hostThreadsOf(String? address) =>
+      _connected(address).threads();
+
   Future<BridgeGitHubRepositoryLookup> lookupRepositoryOf(
     String? address,
     String repository,

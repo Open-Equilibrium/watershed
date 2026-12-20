@@ -7,10 +7,9 @@ import '../session/session_state.dart';
 import 'repository_rows.dart';
 
 class SessionRepositoryReads implements RepositoryReads {
-  SessionRepositoryReads(this._session) : _pages = _session.gitPages();
+  SessionRepositoryReads(this._session);
 
   final SessionState _session;
-  final GitPages _pages;
 
   @override
   String? get threadsEnvironment =>
@@ -45,7 +44,9 @@ class SessionRepositoryReads implements RepositoryReads {
     String? environment,
   ) async {
     final host = _host(environment);
-    return host == null ? null : _pages.repository(repository, host.address);
+    return host == null
+        ? null
+        : _session.repositoryPages.repository(repository, host.address);
   }
 
   @override
@@ -77,12 +78,12 @@ class SessionRepositoryReads implements RepositoryReads {
     final host = _host(environment);
     return host == null
         ? const BridgeGitHubStatus(state: BridgeGitHubState.unknown)
-        : _pages.githubStatus(host.address);
+        : _session.githubStatusOf(host.address);
   }
 
   @override
   Future<List<BridgeHostThread>> threads(String? environment) async {
     final host = _host(environment);
-    return host == null ? const [] : _pages.threads(host.address);
+    return host == null ? const [] : _session.hostThreadsOf(host.address);
   }
 }

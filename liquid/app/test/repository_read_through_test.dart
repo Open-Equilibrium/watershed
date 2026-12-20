@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
+import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -36,6 +37,27 @@ const _watershedProject = BridgeHostProject(
 );
 
 void main() {
+  test('the checkouts repository reads open close with the session', () async {
+    final git = FakeGit();
+    final session = SessionState(FakeAgentHost());
+    await session.addHost(
+      'ws://build.local:3774',
+      FakeAgentHost(git: git)
+        ..environment = 'env-build'
+        ..gitProjectList = [_watershedProject],
+    );
+    final checkout = await SessionRepositoryReads(session).checkout(
+      const BridgeSourceRepository(
+        owner: 'Open-Equilibrium',
+        name: 'watershed',
+      ),
+      'env-build',
+    );
+    expect(checkout?.root, '/work/watershed');
+    await session.dispose();
+    expect(git.closed, isTrue);
+  });
+
   testWidgets('a Source reads from the agent host of its Read through host', (
     tester,
   ) async {
@@ -92,6 +114,8 @@ void main() {
               BridgeSourceList.pullRequests,
             ),
             session: session,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
           ),
         ),
       ),

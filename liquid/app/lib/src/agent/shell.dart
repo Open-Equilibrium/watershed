@@ -1267,15 +1267,13 @@ class _AgentShellState extends State<AgentShell> {
             key: ValueKey((open!.source, list)),
             state: widget.workspace!,
             open: open,
-            session: widget.state,
-            onChangeRepository: widget.state == null
-                ? null
-                : () => changeRepositoryOf(
-                    context,
-                    sessions: widget.state!,
-                    workspace: widget.workspace!,
-                    open: open,
-                  ),
+            session: widget.state!,
+            onChangeRepository: () => changeRepositoryOf(
+              context,
+              sessions: widget.state!,
+              workspace: widget.workspace!,
+              open: open,
+            ),
             onRemoveSource: () =>
                 removeRepositorySource(context, widget.workspace!, open),
           )

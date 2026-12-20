@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -114,6 +115,7 @@ class FakeReads implements RepositoryReads {
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
   final lookups = <String, BridgeGitHubRepositoryLookup>{};
   Completer<void>? lookupGate;
+  Completer<void>? checkoutGate;
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
@@ -150,6 +152,7 @@ class FakeReads implements RepositoryReads {
   ) async {
     checkedAt.add(environment);
     checkedNames.add(repository.name);
+    await checkoutGate?.future;
     return hasCheckout ? (git: git, root: '/work/watershed') : null;
   }
 
@@ -189,6 +192,8 @@ class _Harness {
     if (readThrough != null) fake.readThroughs[_sourceId] = readThrough;
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
+    final session = SessionState(FakeAgentHost());
+    addTearDown(session.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
@@ -196,7 +201,10 @@ class _Harness {
           body: RepositoryListPage(
             state: workspace,
             open: OpenPage.repository(_area, _sourceId, list),
+            session: session,
             reads: reads,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
           ),
         ),
       ),
@@ -409,10 +417,12 @@ void main() {
     await h.mount();
     await tester.tap(find.text('Fix login timeout'));
     await tester.pumpAndSettle();
+    final fields = find.byType(EditableText).evaluate().length;
     await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
     await tester.pumpAndSettle();
     expect(find.text('Fix login timeout'), findsOneWidget);
-    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.byType(EditableText), findsNWidgets(fields));
+    expect(find.text('x'), findsNothing);
     await h.unmount();
   });
 
@@ -439,6 +449,107 @@ void main() {
     expect(find.text('Older work'), findsOneWidget);
     expect(find.byKey(const Key('row 212')), findsOneWidget);
     await h.unmount();
+  });
+
+  testWidgets('a refresh after Load more keeps the loaded rows and their '
+      'place, and puts new rows in front', (tester) async {
+    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+    git.listedNext = [_pr(190, 'Older work')];
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Load more pull requests'));
+    await tester.pumpAndSettle();
+    await h.refresh();
+    expect(find.text('Older work'), findsOneWidget);
+    expect(find.text('Load more pull requests'), findsNothing);
+    git.listed = [_pr(215, 'Add CSV export'), ...git.listed];
+    await h.refresh();
+    await tester.tap(find.text('1 new pull request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add CSV export'), findsOneWidget);
+    expect(find.text('Older work'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets(
+    'a page that Load more reads after a refresh started is dropped',
+    (tester) async {
+      git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+      git.listedNext = [_pr(190, 'Older work')];
+      final h = harness(tester);
+      await h.mount();
+      final more = git.gates['listMore'] = Completer<void>();
+      await tester.tap(find.text('Load more pull requests'));
+      await tester.pump();
+      await h.refresh();
+      more.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Older work'), findsNothing);
+      await h.unmount();
+    },
+  );
+
+  test('a Source pointed at another repository shows only that '
+      'repository’s rows', () async {
+    final list = RepositoryList();
+    addTearDown(list.dispose);
+    void bindTo(String name) => list.bind(
+      reads: reads,
+      repository: BridgeSourceRepository(owner: 'acme', name: name),
+      environment: 'env-mac',
+      onNotFound: () {},
+    );
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    bindTo('api');
+    await list.refresh(query);
+    git.listed = [_pr(3, 'Web work')];
+    bindTo('web');
+    await list.refresh(query);
+    expect([for (final row in list.rows) row.title], ['Web work']);
+    expect(list.waitingCount, 0);
+  });
+
+  test(
+    'a rate limit lifts after its wait while the list is off screen',
+    () async {
+      git.listReason = BridgeReadProblem.rateLimited;
+      final list = RepositoryList(limitWait: const Duration(milliseconds: 1));
+      addTearDown(list.dispose);
+      list.bind(
+        reads: reads,
+        repository: _repository,
+        environment: 'env-mac',
+        onNotFound: () {},
+      );
+      const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+      await list.refresh(query);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await list.refresh(query);
+      expect(git.calls.where((call) => call.startsWith('list')), hasLength(2));
+    },
+  );
+
+  test('the Sources that cannot refresh change only when a list’s problem '
+      'does', () async {
+    final cache = RepositoryCache();
+    addTearDown(cache.dispose);
+    var changes = 0;
+    cache.stuckSources.addListener(() => changes++);
+    final list = cache.of('$_sourceId/pullRequests/open')
+      ..bind(
+        reads: reads,
+        repository: _repository,
+        environment: 'env-mac',
+        onNotFound: () {},
+      );
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.refresh(query);
+    expect(changes, 0);
+    git.listProblems = ['GitHub is down'];
+    await list.refresh(query);
+    expect(cache.stuckSources.value, {_sourceId});
+    expect(changes, 1);
   });
 
   testWidgets('a Source reads through its Read through host, never this Mac', (
@@ -992,6 +1103,7 @@ void main() {
       {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
     );
     expect(find.byKey(const Key('view add')), findsNothing);
+    expect(git.calls.where((call) => call.startsWith('issues')), hasLength(2));
     await h.unmount();
   });
   testWidgets('a repository that is gone or not visible offers Change '
@@ -1014,6 +1126,8 @@ void main() {
       ..sourceTabList[_sourceId] = _pullTabs();
     final workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
+    final session = SessionState(FakeAgentHost());
+    addTearDown(session.dispose);
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(
       MaterialApp(
@@ -1026,6 +1140,7 @@ void main() {
               _sourceId,
               BridgeSourceList.pullRequests,
             ),
+            session: session,
             reads: reads,
             onChangeRepository: () => changed++,
             onRemoveSource: () => removed++,

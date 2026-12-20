@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -65,6 +66,8 @@ void main() {
       addTearDown(workspace.dispose);
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       final reads = _Reads(git);
+      final session = SessionState(FakeAgentHost());
+      addTearDown(session.dispose);
 
       final opened = Stopwatch()..start();
       await tester.pumpWidget(
@@ -78,7 +81,10 @@ void main() {
                 _sourceId,
                 BridgeSourceList.pullRequests,
               ),
+              session: session,
               reads: reads,
+              onChangeRepository: () {},
+              onRemoveSource: () {},
             ),
           ),
         ),

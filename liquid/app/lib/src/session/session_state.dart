@@ -143,6 +143,7 @@ class SessionState {
   final githubProjects = ValueNotifier<bool>(false);
 
   final _gitProjects = <String?, List<String>>{};
+  late final repositoryPages = GitPages(this);
   final _gitProjectReads = <String?, int>{};
 
   final _drafts = <ThreadSession>[];
@@ -320,6 +321,7 @@ class SessionState {
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
     _current.leave();
+    repositoryPages.close();
     _agents.closeAll();
   }
 }

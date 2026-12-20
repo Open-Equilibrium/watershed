@@ -1719,6 +1719,7 @@ class FakeGit with CallHooks implements GitBackend {
       ].whereType<String>().join(' '),
     );
     if (filter.cursors case final cursors? when cursors.isNotEmpty) {
+      await hook('listMore');
       return BridgePullRequestListing(pullRequests: listedNext, problems: []);
     }
     return BridgePullRequestListing(

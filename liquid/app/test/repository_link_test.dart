@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -16,6 +17,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'capabilities_host_fake.dart';
+import 'fake_backend.dart';
 import 'fake_workspace.dart';
 
 const _area = 'area-1';
@@ -93,11 +95,20 @@ Future<void> _mount(
   required OpenPage open,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1400, 900));
+  final session = SessionState(FakeAgentHost());
+  addTearDown(session.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(Brightness.light),
       home: Scaffold(
-        body: RepositoryListPage(state: workspace, open: open, reads: _Reads()),
+        body: RepositoryListPage(
+          state: workspace,
+          open: open,
+          session: session,
+          reads: _Reads(),
+          onChangeRepository: () {},
+          onRemoveSource: () {},
+        ),
       ),
     ),
   );

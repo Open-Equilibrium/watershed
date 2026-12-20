@@ -146,6 +146,7 @@ class RepositoryList extends ChangeNotifier {
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
+  Set<String> _firstPage = const {};
   Object? _next;
   int _generation = 0;
   Timer? _timer;
@@ -161,8 +162,9 @@ class RepositoryList extends ChangeNotifier {
 
   List<RepositoryRow> get rows => _rows;
   bool get hasMore => _next != null;
-  bool get rateLimited => _limitedUntil != null;
+  bool get rateLimited => _limitedUntil?.isAfter(DateTime.now()) ?? false;
   BridgeSourceRepository? get repository => _repository;
+  RepositoryCheckout? get checkout => _checkout;
 
   int get waitingCount {
     final waiting = _waiting;
@@ -178,6 +180,15 @@ class RepositoryList extends ChangeNotifier {
     required void Function() onNotFound,
   }) {
     if (repository != _repository || environment != _environment) {
+      _generation++;
+      _query = null;
+      _rows = const [];
+      _waiting = null;
+      _next = null;
+      _checkout = null;
+      loading = false;
+      problem = null;
+      problemText = null;
       forgetThreads();
     }
     _reads = reads;
@@ -244,10 +255,11 @@ class RepositoryList extends ChangeNotifier {
     final query = _query;
     final next = _next;
     if (query == null || next == null || loading) return;
+    final generation = _generation;
     loading = true;
     notifyListeners();
     final read = await _readFrom(query, next);
-    if (_disposed || query != _query) return;
+    if (_disposed || generation != _generation) return;
     loading = false;
     if (read.problem case final problem?) {
       this.problem = problem;
@@ -267,7 +279,12 @@ class RepositoryList extends ChangeNotifier {
   void showWaiting() {
     final waiting = _waiting;
     if (waiting == null) return;
-    _rows = waiting;
+    final known = {for (final row in _rows) row.key};
+    _rows = [
+      for (final row in waiting)
+        if (!known.contains(row.key)) row,
+      ..._rows,
+    ];
     _waiting = null;
     notifyListeners();
   }
@@ -433,21 +450,29 @@ class RepositoryList extends ChangeNotifier {
       default:
         return;
     }
+    final fresh = {for (final row in read.rows) row.key: row};
     if (!same || _rows.isEmpty) {
       _rows = read.rows;
       _waiting = null;
+      _next = read.next;
     } else {
       final known = {for (final row in _rows) row.key};
-      final arrived = read.rows.any((row) => !known.contains(row.key));
-      if (arrived) {
-        _waiting = read.rows;
-      } else {
-        final fresh = {for (final row in read.rows) row.key: row};
-        _rows = [for (final row in _rows) ?fresh[row.key]];
-        _waiting = null;
-      }
+      final arrived = [
+        for (final row in read.rows)
+          if (!known.contains(row.key)) row,
+      ];
+      final loadedMore = _rows.any((row) => !_firstPage.contains(row.key));
+      _rows = [
+        for (final row in _rows)
+          if (fresh[row.key] case final update?)
+            update
+          else if (arrived.isNotEmpty || !_firstPage.contains(row.key))
+            row,
+      ];
+      _waiting = arrived.isEmpty ? null : arrived;
+      if (!loadedMore) _next = read.next;
     }
-    _next = read.next;
+    _firstPage = fresh.keys.toSet();
     refreshedAt = DateTime.now();
   }
 
@@ -480,20 +505,31 @@ class RepositoryList extends ChangeNotifier {
       value == null || value == 'all' ? null : value;
 }
 
-class RepositoryCache extends ChangeNotifier {
+class RepositoryCache {
   final _lists = <String, RepositoryList>{};
+  final _stuck = ValueNotifier<Set<String>>(const {});
 
-  RepositoryList of(String key) => _lists.putIfAbsent(
-    key,
-    () => RepositoryList()..addListener(notifyListeners),
-  );
+  ValueListenable<Set<String>> get stuckSources => _stuck;
 
-  bool stuck(String source) => _lists.entries.any(
-    (entry) =>
-        entry.key.startsWith('$source/') &&
-        entry.value.problem != null &&
-        entry.value.problem != RepositoryProblem.noCheckout,
-  );
+  RepositoryList of(String key) =>
+      _lists.putIfAbsent(key, () => RepositoryList()..addListener(_restuck));
+
+  Iterable<RepositoryRow> rowsOf(String source) => [
+    for (final entry in _lists.entries)
+      if (entry.key.startsWith('$source/')) ...entry.value.rows,
+  ];
+
+  bool stuck(String source) => _stuck.value.contains(source);
+
+  void _restuck() {
+    final stuck = {
+      for (final MapEntry(:key, value: list) in _lists.entries)
+        if (list.problem != null &&
+            list.problem != RepositoryProblem.noCheckout)
+          key.split('/').first,
+    };
+    if (!setEquals(stuck, _stuck.value)) _stuck.value = stuck;
+  }
 
   void forget(String source) {
     final lists = [
@@ -513,15 +549,14 @@ class RepositoryCache extends ChangeNotifier {
     for (final key in keys) {
       _lists.remove(key)?.dispose();
     }
-    notifyListeners();
+    _restuck();
   }
 
-  @override
   void dispose() {
     for (final list in _lists.values) {
       list.dispose();
     }
     _lists.clear();
-    super.dispose();
+    _stuck.dispose();
   }
 }

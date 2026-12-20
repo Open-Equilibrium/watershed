@@ -192,34 +192,46 @@ class _CommandCenterState extends State<CommandCenter> {
         setState(() => _hits = (typed, const []));
       }
     }
-    final reads = _reads;
-    if (reads == null) return;
+    bool current() => mounted && search == _searches;
     final sources = [
       for (final area in _state.areas.value)
         for (final source in await _state.workspace.sources(area: area.id))
-          if (source.repository != null)
-            (
-              area.id,
-              source,
-              await _state.workspace.readThrough(sourceId: source.id),
-            ),
+          if (source.repository != null) (area.id, source),
     ];
+    final number = typedNumber(typed);
+    final reads = _reads;
     final List<RepositoryFind> found;
-    try {
-      found = await findRepositoryRows(
-        reads: reads,
+    if (number == null) {
+      found = findLoadedRows(
+        cache: _state.repositoryLists,
         sources: sources,
         text: typed,
       );
-    } on Object {
+    } else if (reads == null) {
       return;
+    } else {
+      try {
+        found = await findNumberedRows(
+          reads: reads,
+          sources: [
+            for (final (area, source) in sources)
+              (
+                area,
+                source,
+                await _state.workspace.readThrough(sourceId: source.id),
+              ),
+          ],
+          number: number,
+          current: current,
+        );
+      } on Object {
+        return;
+      }
     }
-    if (mounted && search == _searches) {
-      setState(() => _found = (typed, found));
-    }
+    if (current()) setState(() => _found = (typed, found));
   }
 
-  RepositoryReads? get _reads =>
+  late final RepositoryReads? _reads =
       widget.reads ??
       switch (widget.sessions) {
         final sessions? => SessionRepositoryReads(sessions),

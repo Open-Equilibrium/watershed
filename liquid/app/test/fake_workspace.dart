@@ -738,7 +738,12 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<void> changeRepository({
     required String sourceId,
     required BridgeSourceRepository repositoryTo,
-  }) async => repositoryChanges.add((sourceId, repositoryTo));
+  }) async {
+    if (refuseRepositoryChange case final refused?) throw refused;
+    repositoryChanges.add((sourceId, repositoryTo));
+  }
+
+  Object? refuseRepositoryChange;
 
   final imported = <List<String>>[];
 

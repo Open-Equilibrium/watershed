@@ -738,7 +738,6 @@ class WorkspaceState {
     String source,
     BridgeSourceRepository repository,
   ) async {
-    repositoryLists.drop(source);
     try {
       await workspace.changeRepository(
         sourceId: source,
@@ -746,7 +745,9 @@ class WorkspaceState {
       );
     } on Object catch (error) {
       report('Liquid did not change this Source’s repository: $error');
+      return;
     }
+    repositoryLists.drop(source);
   }
 
   Future<void> moveSource(
