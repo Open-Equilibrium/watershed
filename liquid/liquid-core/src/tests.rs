@@ -485,7 +485,10 @@ fn calculation_lines_stop_at_capacity() {
 
 #[test]
 fn annotation_limits_apply_per_page_per_document_and_per_read() {
-    use crate::{Content, Element, Frame, InkColor, Pen, drawing, model};
+    use crate::{
+        Content, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS,
+        drawing, model,
+    };
     let doc = &mut AutoCommit::new();
     model::create_maps(doc, &[model::BLOCKS]).unwrap();
     let media = |doc: &mut AutoCommit| {
@@ -494,56 +497,45 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
             model::insert(doc, model::BLOCKS, id.as_str(), &[(model::KIND, "media")]).unwrap();
         (id, entry)
     };
-    let stroke = |doc_page| Element {
-        doc_page,
-        frame: Frame {
-            x: 1.,
-            y: 2.,
-            width: 3.,
-            height: 4.,
-            rotation: 0.,
-        },
-        color: InkColor::Text,
-        width: 1,
-        binding: Default::default(),
-        replaces: None,
-        content: Content::Stroke {
-            pen: Pen::Fountain,
-            points: vec![0; 12],
-        },
-    };
+    let line = |page, points| stroke(page, points, |at| [at as f32, 1.0, 0.5]);
     let (pdf, entry) = media(doc);
     let elements = doc
         .put_object(&entry, "elements", automerge::ObjType::Map)
         .unwrap();
-    leave_one_slot(doc, &elements, crate::MAX_ELEMENTS);
-    let add = |doc: &mut AutoCommit, block: &BlockId, page| {
-        drawing::edit(doc, block, &[stroke(page)], &[], &[])
+    leave_one_slot(doc, &elements, MAX_ELEMENTS);
+    let add = |doc: &mut AutoCommit, block: &BlockId, element| {
+        drawing::edit(doc, block, &[element], &[], &[])
     };
-    add(doc, &pdf, 0).unwrap();
-    assert_eq!(add(doc, &pdf, 0), Err(Error::TooMany));
-    add(doc, &pdf, 1).unwrap();
-    assert_eq!(add(doc, &pdf, crate::MAX_DOC_PAGES), Err(Error::WrongKind));
+    add(doc, &pdf, box_on(0)).unwrap();
+    assert_eq!(add(doc, &pdf, box_on(0)), Err(Error::TooMany));
+    add(doc, &pdf, box_on(1)).unwrap();
+    assert_eq!(add(doc, &pdf, box_on(MAX_DOC_PAGES)), Err(Error::WrongKind));
     let board = BlockId::new().unwrap();
     drawing::create(doc, &board).unwrap();
-    assert_eq!(add(doc, &board, 1), Err(Error::WrongKind));
+    assert_eq!(add(doc, &board, box_on(1)), Err(Error::WrongKind));
 
     let (pdf, _) = media(doc);
-    let pages = (crate::MAX_DRAWING_POINTS / crate::MAX_BOARD_POINTS) as u32;
-    let strokes = crate::MAX_BOARD_POINTS / crate::MAX_POINTS;
-    for page in 0..pages {
-        let mut full = stroke(page);
-        full.content = Content::Stroke {
-            pen: Pen::Fountain,
-            points: vec![0; 12 * crate::MAX_POINTS],
-        };
-        drawing::edit(doc, &pdf, &vec![full; strokes], &[], &[]).unwrap();
+    assert_eq!(add(doc, &pdf, line(0, MAX_POINTS + 1)), Err(Error::TooMany));
+    let boards = (MAX_DRAWING_POINTS / MAX_BOARD_POINTS) as u32;
+    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
+    for page in 0..boards {
+        let full = vec![line(page, MAX_POINTS); strokes];
+        drawing::edit(doc, &pdf, &full, &[], &[]).unwrap();
+        if page == 0 {
+            assert_eq!(add(doc, &pdf, line(0, 1)), Err(Error::TooMany));
+        }
     }
-    assert_eq!(add(doc, &pdf, pages), Err(Error::TooMany));
+    assert_eq!(add(doc, &pdf, line(boards, 1)), Err(Error::TooMany));
     let read = drawing::read(doc, &pdf, 0..2).unwrap().unwrap();
-    assert_eq!(read.elements.len(), strokes);
-    assert!(read.elements.iter().all(|(_, e)| e.doc_page == 0
-        && matches!(&e.content,Content::Stroke{points,..} if points.len()==12*crate::MAX_POINTS)));
+    let points: Vec<_> = read
+        .elements
+        .iter()
+        .map(|(_, element)| match &element.content {
+            Content::Stroke { points, .. } => (element.doc_page, points.len() / 12),
+            _ => (element.doc_page, 0),
+        })
+        .collect();
+    assert_eq!(points, vec![(0, MAX_POINTS); strokes]);
 }
 
 fn readers_on<S: Store>(
@@ -2685,32 +2677,26 @@ fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
     ));
 }
 
-fn annotated() -> (Workspace<MemoryStore>, PageId, BlockId, BlockId) {
-    use crate::Mutation::{AddMediaBlock, AddWhiteboardBlock};
+fn annotated() -> (Workspace<MemoryStore>, PageId, BlockId) {
+    use crate::Mutation::AddMediaBlock;
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
     let owner = Actor::Person(PersonId::new("benni"));
     let mut upload = workspace.begin_upload(&owner, 7).unwrap();
     workspace.upload(&mut upload, b"%PDF-1.").unwrap();
     let attachment = workspace.finish_upload(upload).unwrap();
-    let mut add = |mutation| match created(&mut workspace, mutation) {
-        Created::Block { block, .. } => block,
-        other => panic!("{other:?}"),
-    };
-    let pdf = add(AddMediaBlock {
+    let media = AddMediaBlock {
         id: None,
         page: page.clone(),
         after: None,
         name: "Rental agreement.pdf".into(),
         media_type: "application/pdf".into(),
         attachment: attachment.id,
-    });
-    let board = add(AddWhiteboardBlock {
-        id: None,
-        page: page.clone(),
-        after: None,
-    });
-    (workspace, page, pdf, board)
+    };
+    let Created::Block { block: pdf, .. } = created(&mut workspace, media) else {
+        panic!("a Block")
+    };
+    (workspace, page, pdf)
 }
 
 fn ink(doc_page: u32, content: crate::Content) -> crate::Element {
@@ -2741,8 +2727,12 @@ fn box_on(doc_page: u32) -> crate::Element {
     )
 }
 
-fn stroke(doc_page: u32, mut point: impl FnMut(usize) -> [f32; 3]) -> crate::Element {
-    let points = (0..crate::MAX_POINTS)
+fn stroke(
+    doc_page: u32,
+    points: usize,
+    mut point: impl FnMut(usize) -> [f32; 3],
+) -> crate::Element {
+    let points = (0..points)
         .flat_map(&mut point)
         .flat_map(f32::to_le_bytes)
         .collect();
@@ -2774,57 +2764,12 @@ fn draw(
 }
 
 #[test]
-fn ink_is_capped_per_board_and_document_and_a_read_stays_within_one_board() {
-    use crate::{MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS};
-    let (mut workspace, page, pdf, board) = annotated();
-    draw(&mut workspace, &page, &pdf, vec![box_on(0); MAX_ELEMENTS]).unwrap();
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![box_on(0)]),
-        Err(Error::TooMany)
-    );
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![box_on(MAX_DOC_PAGES)]),
-        Err(Error::WrongKind)
-    );
-    assert_eq!(
-        draw(&mut workspace, &page, &board, vec![box_on(1)]),
-        Err(Error::WrongKind)
-    );
-    let (mut workspace, page, pdf, _) = annotated();
-    let boards = (MAX_DRAWING_POINTS / MAX_BOARD_POINTS) as u32;
-    let full = |doc_page| stroke(doc_page, |at| [at as f32, 1.0, 0.5]);
-    for doc_page in 0..boards {
-        draw(
-            &mut workspace,
-            &page,
-            &pdf,
-            vec![full(doc_page); MAX_BOARD_POINTS / MAX_POINTS],
-        )
-        .unwrap();
-    }
-    assert_eq!(
-        draw(&mut workspace, &page, &pdf, vec![full(boards)]),
-        Err(Error::TooMany)
-    );
-    let read = workspace.drawing(&page, &pdf, 0..2).unwrap().unwrap();
-    let points: usize = read
-        .elements
-        .iter()
-        .map(|(_, element)| match &element.content {
-            crate::Content::Stroke { points, .. } => points.len() / 12,
-            _ => 0,
-        })
-        .sum();
-    assert!(points <= MAX_BOARD_POINTS, "{points}");
-}
-
-#[test]
 fn a_page_document_is_refused_past_its_byte_cap_and_keeps_what_it_held() {
-    let (mut workspace, page, pdf, _) = annotated();
+    let (mut workspace, page, pdf) = annotated();
     workspace.page_bytes = 256 * 1024;
     let mut seed = 7u32;
     let mut noisy = |doc_page| {
-        stroke(doc_page, |_| {
+        stroke(doc_page, 100, |_| {
             [0; 3].map(|_| {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 f32::from_bits(seed & 0xBFFF_FFFF)
@@ -2840,11 +2785,15 @@ fn a_page_document_is_refused_past_its_byte_cap_and_keeps_what_it_held() {
         })
         .unwrap();
     assert_eq!((refused > 1, error), (true, Error::TooLarge));
-    workspace.close_page(&page);
-    let mut count = |pages| {
-        let read = workspace.drawing(&page, &pdf, pages).unwrap().unwrap();
-        read.elements.len()
-    };
-    assert_eq!(count(refused - 1..refused), 20);
-    assert_eq!(count(refused..refused + 1), 0);
+    for reopened in [false, true] {
+        if reopened {
+            workspace.close_page(&page);
+        }
+        let mut count = |pages| {
+            let read = workspace.drawing(&page, &pdf, pages).unwrap().unwrap();
+            read.elements.len()
+        };
+        assert_eq!(count(refused - 1..refused), 20);
+        assert_eq!(count(refused..refused + 1), 0);
+    }
 }
