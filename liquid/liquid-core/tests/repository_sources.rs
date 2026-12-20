@@ -177,7 +177,8 @@ fn a_repository_source_starts_with_the_view_tabs_of_its_three_lists() {
         .into_iter()
         .find(|tab| tab.id == open)
         .unwrap();
-    assert_eq!(tab.setup, filters(&[("state", "open")]));
+    assert_eq!(tab.setup.filters, filters(&[("state", "open")]).filters);
+    assert_eq!(tab.setup.hidden, ["branch", "labels", "created"]);
 }
 
 #[test]
