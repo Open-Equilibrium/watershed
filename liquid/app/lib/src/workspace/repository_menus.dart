@@ -69,28 +69,35 @@ class RepositoryActions {
       MenuRow(
         label: 'Fix findings',
         icon: LucideIcons.wrench,
-        onTap: () => choose(
-          () => unawaited(
-            _pullRequest(summary.number, (checkout, detail) async {
-              final git = checkout.git;
-              final threads = await git.pullRequestThreads(summary.number);
-              final timeline = await git.pullRequestTimeline(summary.number);
-              await fillOrCheckOut(
-                state,
-                git,
-                detail.url,
-                (inThisThread) => fixFindings(
-                  detail,
-                  pullRequestTerms(state, detail.url),
-                  threads,
-                  timeline,
-                  inThisThread: inThisThread,
+        disabledReason: 'No failing checks or requested changes',
+        onTap: !_hasFindings(summary)
+            ? null
+            : () => choose(
+                () => unawaited(
+                  _pullRequest(summary.number, (checkout, detail) async {
+                    final git = checkout.git;
+                    final threads = await git.pullRequestThreads(
+                      summary.number,
+                    );
+                    final timeline = await git.pullRequestTimeline(
+                      summary.number,
+                    );
+                    await fillOrCheckOut(
+                      state,
+                      git,
+                      detail.url,
+                      (inThisThread) => fixFindings(
+                        detail,
+                        pullRequestTerms(state, detail.url),
+                        threads,
+                        timeline,
+                        inThisThread: inThisThread,
+                      ),
+                      project: checkout.root,
+                    );
+                  }),
                 ),
-                project: checkout.root,
-              );
-            }),
-          ),
-        ),
+              ),
       ),
       const MenuDivider(),
       MenuRow(
@@ -138,6 +145,10 @@ class RepositoryActions {
       ),
     ],
   };
+
+  static bool _hasFindings(BridgePullRequestSummary summary) =>
+      summary.checksState == 'failing' ||
+      summary.reviewDecision == 'changes-requested';
 
   Future<RepositoryCheckout> _checkout() async {
     final checkout = await reads.checkout(repository, environment);

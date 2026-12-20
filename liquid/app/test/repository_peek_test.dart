@@ -189,6 +189,52 @@ void main() {
     expect(find.bySemanticsLabel('More pull request actions'), findsOne);
   });
 
+  testWidgets('Fix findings in a row menu waits for failing checks or '
+      'requested changes', (tester) async {
+    git.listed = [
+      _pr(212, 'Fix login timeout'),
+      BridgePullRequestSummary(
+        number: 218,
+        title: 'Rate limit headers',
+        url: 'https://github.com/Open-Equilibrium/watershed/pull/218',
+        state: 'open',
+        draft: false,
+        base: 'main',
+        head: 'branch-218',
+        author: 'octo',
+        updated: '2026-11-16T10:00:00.000Z',
+        checksState: 'failing',
+        reviewDecision: 'approved',
+      ),
+    ];
+    await pump(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    Future<double> fixIn(String title, String number) async {
+      await mouse.moveTo(tester.getCenter(find.text(title)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('row menu $number')));
+      await tester.pumpAndSettle();
+      final opacity = tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.text('Fix findings'),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      return opacity;
+    }
+
+    expect(await fixIn('Fix login timeout', '212'), lessThan(1));
+    expect(await fixIn('Rate limit headers', '218'), 1);
+  });
+
   testWidgets('↓ moves the peek to the next row and focus stays on the row', (
     tester,
   ) async {
