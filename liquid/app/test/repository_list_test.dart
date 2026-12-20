@@ -216,6 +216,18 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a missing GitHub CLI says how to install it on that host', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.cliMissing;
+    reads.status = const BridgeGitHubStatus(state: BridgeGitHubState.cliMissing);
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Install the GitHub CLI (gh) on This Mac'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('an undetermined GitHub state is never reported as signed out', (
     tester,
   ) async {

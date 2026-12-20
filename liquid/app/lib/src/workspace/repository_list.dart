@@ -605,7 +605,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         checkAgain,
       ]),
       RepositoryProblem.cliMissing => box([
-        Text('The GitHub CLI is not installed on $host.', style: body),
+        Text('Install the GitHub CLI (gh) on $host', style: body),
         checkAgain,
       ]),
       RepositoryProblem.rateLimited => box([
