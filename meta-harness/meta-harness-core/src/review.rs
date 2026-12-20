@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::util::{TRUNCATED, clamp, collapse, prefix, truncated};
+use crate::context_record::{self, SHORT_MAX};
+use crate::util::{TRUNCATED, clamp, truncated};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -17,9 +18,7 @@ pub struct ReviewComment {
     pub fence_language: Option<String>,
 }
 
-const LABEL_MAX: usize = 200;
 const SECTION_ID_MAX: usize = 255;
-const SHORT_MAX: usize = 2_048;
 const FENCE_LANGUAGE_MAX: usize = 64;
 const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
@@ -32,14 +31,7 @@ pub(crate) fn entry(comment: &ReviewComment) -> Result<(String, Value), String> 
     if comment.end_index < comment.start_index || comment.end_index > SAFE_INTEGER_MAX {
         return Err("A review comment's line range does not fit T3's limits.".to_owned());
     }
-    let id = crate::t3::fresh_id("ctx");
-    let label = label(comment);
-    let reference = format!("[{label}](t3-context://v1/review-comment/{id})");
     let mut record = json!({
-        "version": 1,
-        "contextId": id,
-        "kind": "review-comment",
-        "label": label,
         "sectionId": clamp(&comment.section_id, SECTION_ID_MAX),
         "sectionTitle": clamp(&comment.section_title, SHORT_MAX),
         "filePath": clamp(&comment.file_path, SHORT_MAX),
@@ -52,7 +44,12 @@ pub(crate) fn entry(comment: &ReviewComment) -> Result<(String, Value), String> 
     if let Some(language) = &comment.fence_language {
         record["fenceLanguage"] = json!(clamp(language, FENCE_LANGUAGE_MAX));
     }
-    Ok((reference, record))
+    Ok(context_record::entry(
+        "review-comment",
+        crate::t3::fresh_id("ctx"),
+        label(comment),
+        record,
+    ))
 }
 
 fn label(comment: &ReviewComment) -> String {
@@ -61,6 +58,7 @@ fn label(comment: &ReviewComment) -> String {
         .rsplit(['/', '\\'])
         .next()
         .unwrap_or_default();
-    let raw = format!("{name} {}", comment.range_label).replace(['[', ']', '\\', '\n', '\r'], " ");
-    prefix(&collapse(&raw), LABEL_MAX).trim_end().to_owned()
+    context_record::label(&format!("{name} {}", comment.range_label))
+        .trim_end()
+        .to_owned()
 }

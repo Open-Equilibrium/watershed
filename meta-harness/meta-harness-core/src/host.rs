@@ -686,12 +686,7 @@ impl Project {
             .title
             .clone()
             .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
-        let (text, context) = crate::composer::message(
-            &start.text,
-            &start.outgoing.review_comments,
-            &start.outgoing.preview_annotations,
-            &start.outgoing.attachments,
-        )?;
+        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
             Workspace::NewWorktree { base, branch } => {

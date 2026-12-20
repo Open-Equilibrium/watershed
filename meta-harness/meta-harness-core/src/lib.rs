@@ -5,6 +5,7 @@ mod attachments;
 mod composer;
 mod config;
 mod context;
+mod context_record;
 mod event;
 mod files;
 mod git;

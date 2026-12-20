@@ -1,22 +1,11 @@
 use crate::{
-    Attachment, AttachmentKind, PreviewAnnotation, PreviewElement, PreviewRect, ReviewComment,
+    Attachment, AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, ReviewComment,
     composer,
 };
 
 fn element(id: usize, html: &str) -> PreviewElement {
-    PreviewElement {
-        id: format!("element-{id}"),
-        selector: Some("main > div".to_owned()),
-        tag_name: "DIV".to_owned(),
-        html_preview: html.to_owned(),
-        styles: html.to_owned(),
-        rect: PreviewRect {
-            x: 0.0,
-            y: 0.0,
-            width: 1.0,
-            height: 1.0,
-        },
-    }
+    serde_json::from_value(serde_json::json!({"id":format!("element-{id}"),"selector":"main > div",
+        "tagName":"DIV","htmlPreview":html,"styles":html,"rect":{"x":0,"y":0,"width":1,"height":1}})).unwrap()
 }
 
 fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation {
@@ -47,8 +36,15 @@ fn a_screenshot_binds_only_to_one_matching_image() {
     };
     for count in 0..=2 {
         let shots = vec![shot.clone(); count];
-        let (text, context) =
-            composer::message("", &[], std::slice::from_ref(&pictured), &shots).unwrap();
+        let (text, context) = composer::message(
+            "",
+            &Outgoing {
+                attachments: shots,
+                preview_annotations: vec![pictured.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let records = &context.unwrap()["records"];
         assert!(!text.contains("t3-context://v1/image/"));
         if count == 1 {
@@ -78,7 +74,14 @@ fn annotations_count_only_kept_elements_and_bound_the_message() {
         stroke_count: 1,
         ..annotation("", vec![])
     };
-    let (_, context) = composer::message("", &[], &[long, marked], &[]).unwrap();
+    let (_, context) = composer::message(
+        "",
+        &Outgoing {
+            preview_annotations: vec![long, marked],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let records = &context.unwrap()["records"];
     let record = &records[0];
     let comment = record["comment"].as_str().unwrap();
@@ -95,9 +98,27 @@ fn annotations_count_only_kept_elements_and_bound_the_message() {
     assert_eq!(record["styleChangeDetails"], serde_json::json!([]));
     assert_eq!(records[1]["targetSummary"], "2 marked regions, 1 drawing");
     let many = vec![annotation("", vec![]); 201];
-    assert!(composer::message("", &[], &many, &[]).is_err());
+    assert!(
+        composer::message(
+            "",
+            &Outgoing {
+                preview_annotations: many,
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
     let heavy = vec![annotation("", vec![element(0, &"x".repeat(4000)); 50]); 45];
-    assert!(composer::message("", &[], &heavy, &[]).is_err());
+    assert!(
+        composer::message(
+            "",
+            &Outgoing {
+                preview_annotations: heavy,
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -113,8 +134,8 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
         diff: "y".repeat(40_000),
         fence_language: Some("l".repeat(100)),
     };
-    let (_, context) = composer::message("", std::slice::from_ref(&long), &[], &[]).unwrap();
-    let record = &context.unwrap()["records"][0];
+    let (_, context) = crate::review::entry(&long).unwrap();
+    let record = &context;
     for (field, max) in [
         ("sectionId", 255),
         ("sectionTitle", 2_048),
@@ -146,6 +167,6 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
             ..long
         },
     ] {
-        assert!(composer::message("", &[invalid], &[], &[]).is_err());
+        assert!(crate::review::entry(&invalid).is_err());
     }
 }

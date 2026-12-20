@@ -316,12 +316,7 @@ impl Thread {
         steer: bool,
         outgoing: Outgoing,
     ) -> Result<(), String> {
-        let (text, context) = crate::composer::message(
-            text,
-            &outgoing.review_comments,
-            &outgoing.preview_annotations,
-            &outgoing.attachments,
-        )?;
+        let (text, context) = crate::composer::message(text, &outgoing)?;
         self.post(
             &fresh_id("msg"),
             &text,
