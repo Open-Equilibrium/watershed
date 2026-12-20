@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liquid: GitHub repositories as Sources</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.toolbar{justify-content:flex-end;flex-wrap:nowrap}
+.page{max-width:1220px}
+h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
+.lb2{font-size:12.5px;line-height:18px;color:var(--ws-text-muted);font-weight:600;margin:0 0 6px}
+.lb2 span{font-weight:400;color:var(--ws-text-faint)}
+.stage+.stage{margin-top:12px}
+.maps td:first-child{color:var(--ws-text-muted);white-space:nowrap}
+.status{display:inline-block;font-size:12px;font-weight:600;color:var(--ws-text-muted);background:var(--ws-subtle);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.pitch{max-width:900px;font-size:13.5px;line-height:1.55;margin:0;padding-left:18px}
+.pitch li{margin:0 0 6px}
+.scores{border-collapse:collapse;font-size:13px;max-width:900px;width:100%}
+.scores td,.scores th{padding:6px 10px;border-bottom:1px solid var(--ws-border);text-align:left;vertical-align:top}
+.scores th{color:var(--ws-text-muted);font-weight:500;font-size:12px}
+.scores td.s{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+.i14{width:14px;height:14px}
+.i20{width:20px;height:20px}
+/* window: rail 68, sidebar 228, card */
+.lw{position:relative;width:var(--w,1180px);height:var(--h,640px);border-radius:14px;overflow:hidden;background:var(--ws-chrome);display:grid;grid-template-columns:68px 228px 1fr;grid-template-rows:44px 1fr;color:var(--ws-text-muted);font:14px/20px var(--ws-font-ui);white-space:nowrap;-webkit-font-smoothing:antialiased}
+.lights{position:absolute;left:18px;top:16px;display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--ws-hover)}
+.lw .cc{position:absolute;left:76px;top:8px;width:178px;height:28px;box-sizing:border-box;display:flex;align-items:center;padding:0 9px 0 10px;border-radius:var(--ws-radius);background:var(--ws-field);font-size:13px}
+.lw .cc span{margin-inline-start:auto;font-size:12px}
+.rl{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;align-items:center;padding:50px 0 10px;gap:2px}
+.mark{width:24px;height:24px;margin:0 0 14px;border-radius:7px;background:var(--ws-key);color:var(--ws-on-key);display:grid;place-items:center;font:700 13px var(--ws-font-ui)}
+.ri{width:58px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;font-size:12px;line-height:16px}
+.ri .ib{width:42px;height:30px;display:grid;place-items:center;border-radius:999px}
+.ri.on{color:var(--ws-text);font-weight:600}.ri.on .ib{background:var(--ws-pool)}
+.rl .sp{flex:1}
+.sd{grid-column:2;grid-row:1/3;padding:44px 0 10px 4px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.sw{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;margin:4px 12px 0 0;color:var(--ws-text);font-weight:600}
+.sw .sq{width:20px;height:20px;border-radius:6px;background:var(--ws-card);display:grid;place-items:center;font-size:11px}
+.sh{display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 10px;margin:14px 12px 4px 0;font-size:12px;line-height:18px;font-weight:600}
+.rw{position:relative;flex:none;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;margin-right:12px;border-radius:var(--ws-radius)}
+.rw .n{margin-left:auto;font-size:12px}
+.rw.on{margin-right:0;padding-right:22px;border-radius:var(--ws-radius) 0 0 var(--ws-radius);background:var(--ws-card);color:var(--ws-text);font-weight:600}
+.rw.in{padding-left:30px}
+.ft{margin-top:auto;padding-top:6px;display:flex;flex-direction:column}.ft .rw{height:30px}
+.mc{position:relative;grid-column:3;grid-row:2;margin:0 8px 8px 0;background:var(--ws-card);border-radius:var(--ws-radius);overflow:hidden;color:var(--ws-text)}
+/* card content */
+.top{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px 0 24px;font-size:13px;color:var(--ws-text-muted)}
+.top b{color:var(--ws-text);font-weight:500}
+.top .end{margin-left:auto;display:flex;align-items:center;gap:2px}
+.faint{color:var(--ws-text-faint)}
+.bt{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:999px;color:var(--ws-text-muted);font-size:13px;font-weight:500;flex:none}
+.bt.ic{width:28px;padding:0;justify-content:center}
+.bt.on{background:var(--ws-hover-card);color:var(--ws-text)}
+.bt.dim{color:var(--ws-text-disabled)}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--ws-border-strong);color:var(--ws-text);font-size:13px;font-weight:500;flex:none}
+.btn.pri{background:var(--ws-key);color:var(--ws-on-key);box-shadow:none;font-weight:600}
+.btn.dng{color:var(--ws-danger);box-shadow:inset 0 0 0 1px var(--ws-danger)}
+.bd{padding:6px 40px 0}
+.ttl{margin:0;font:var(--ws-fw-bold) 30px/36px var(--ws-font-heading)}
+.meta{margin:4px 0 0;font-size:13px;color:var(--ws-text-muted);display:flex;gap:6px;align-items:center}
+.prm{display:flex;align-items:center;gap:6px;margin:10px 0 0;font-size:13px;color:var(--ws-text-muted);height:24px}
+.prm .n{color:var(--ws-text-faint)}
+.segs{display:inline-flex;margin:14px 0 0;padding:2px;border-radius:var(--ws-radius);background:var(--ws-subtle);box-shadow:inset 0 0 0 1px var(--ws-border)}
+.segs span{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:calc(var(--ws-radius) - 2px);font-size:13px;color:var(--ws-text-muted)}
+.segs span.on{background:var(--ws-accent-subtle);color:var(--ws-accent);font-weight:600}
+.vt{display:flex;align-items:center;gap:2px;margin:12px 0 8px;height:30px;box-shadow:inset 0 -1px 0 var(--ws-border)}
+.vt .t{height:30px;display:inline-flex;align-items:center;padding:0 10px;font-size:13px;color:var(--ws-text-muted);box-sizing:border-box}
+.vt .t.on{color:var(--ws-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--ws-text)}
+.vt .end{margin-left:auto;display:flex;align-items:center;gap:2px}
+.ro{font-size:12px;color:var(--ws-text-faint);display:inline-flex;align-items:center;gap:4px;margin-right:6px}
+/* read-only table, as a Table View */
+.tv{border-radius:var(--ws-radius);box-shadow:0 0 0 1px var(--ws-border);overflow:hidden;font-size:14px}
+.tr{display:grid;grid-template-columns:var(--cols);height:var(--ws-row-table);align-items:center;box-shadow:inset 0 -1px 0 var(--ws-border)}
+.tr>span{padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:100%;display:flex;align-items:center;gap:6px;box-sizing:border-box;min-width:0}
+.tr>span+span{box-shadow:inset 1px 0 0 var(--ws-border)}
+.tr.hd{height:32px;background:var(--ws-subtle);color:var(--ws-text-muted);font-size:13px}
+.tr.hd>span.so{color:var(--ws-text)}
+.tr.foc{box-shadow:inset 0 0 0 2px var(--ws-focus);border-radius:2px}
+.tr.hov{background:var(--ws-hover-card)}
+.tr .x{overflow:hidden;text-overflow:ellipsis}
+.tr .no{color:var(--ws-text-faint);font-variant-numeric:tabular-nums;flex:none}
+.tr .lk{color:var(--ws-accent)}
+.tr .lk .x{color:var(--ws-accent)}
+.tr .mu{color:var(--ws-text-muted)}
+.tr .num{justify-content:flex-end;font-variant-numeric:tabular-nums;color:var(--ws-text-muted)}
+.ok{color:var(--ws-success)}.wn{color:var(--ws-warning)}.dg{color:var(--ws-danger)}.mg{color:var(--ws-tag-6, var(--ws-text-muted))}
+.tag{display:inline-block;font-size:12.5px;padding:0 6px;border-radius:4px;line-height:20px;color:var(--ws-tag-text);flex:none}
+.c2{background:var(--ws-tag-2)}.c5{background:var(--ws-tag-5)}.c7{background:var(--ws-tag-7)}.c9{background:var(--ws-tag-9)}.c0{background:var(--ws-tag-0)}
+.def{font-size:12px;color:var(--ws-warning);margin-left:4px}
+.more{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 10px;font-size:13px;color:var(--ws-text-muted)}
+.newp{display:flex;justify-content:center;margin:0 0 8px}
+.newp span{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;background:var(--ws-accent-subtle);color:var(--ws-accent);font-size:13px;font-weight:600}
+/* notices: WarningNotice with its fixes on the right */
+.nt{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--ws-radius);background:var(--ws-warning-subtle);color:var(--ws-warning);font-size:13px;line-height:18px;margin:0 0 10px}
+.nt.dgr{background:var(--ws-danger-subtle);color:var(--ws-danger)}
+.nt .tx{flex:1;min-width:0;white-space:normal}
+.nt .tx q{display:block;color:var(--ws-text-muted);quotes:none;margin-top:2px}
+.nt .btns{display:flex;gap:6px;flex:none}
+.nt .btn{background:var(--ws-card)}
+code,.code{font-family:var(--ws-font-mono);font-size:12.5px}
+.chipc{font-family:var(--ws-font-mono);font-size:12.5px;background:var(--ws-recess);border-radius:4px;padding:0 5px;color:var(--ws-text)}
+/* floating layers: glass */
+.glass{background:var(--ws-glass);-webkit-backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation));box-shadow:inset 0 0 0 1px var(--ws-glass-rim),inset 0 1px 0 var(--ws-glass-spec),var(--ws-shadow);border-radius:var(--ws-radius);color:var(--ws-text)}
+.menu{position:absolute;width:var(--ws-width-menu,240px);padding:6px;box-sizing:border-box;font-size:14px;z-index:4}
+.menu .it{display:flex;align-items:center;gap:10px;height:var(--ws-row-menu,30px);padding:0 8px;border-radius:calc(var(--ws-radius) - 2px)}
+.menu .it.on{background:var(--ws-glass-highlight);box-shadow:inset 0 0 0 1px var(--ws-glass-highlight-rim)}
+.menu .it .r{margin-left:auto;color:var(--ws-text-faint);font-size:13px}
+.menu .gh{font-size:12px;font-weight:600;color:var(--ws-text-muted);padding:6px 8px 2px}
+.menu hr{border:0;height:1px;background:var(--ws-glass-rim);margin:5px 4px}
+.menu .dgr{color:var(--ws-danger)}
+.scr{position:absolute;inset:0;background:var(--ws-scrim);z-index:3}
+.dlg{position:absolute;z-index:4;width:560px;left:50%;top:84px;margin-left:-280px;box-sizing:border-box;padding:20px 20px 16px;font-size:14px}
+.dlg h3{margin:0 0 4px;font-size:16px;line-height:24px;font-weight:600}
+.dlg .sb{font-size:13px;color:var(--ws-text-muted);margin:0 0 14px;white-space:normal}
+.dlg .row{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 4px;box-shadow:inset 0 -1px 0 var(--ws-border)}
+.dlg .row .tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:18px;padding:6px 0}
+.dlg .row .tx small{font-size:12.5px;color:var(--ws-text-muted)}
+.dlg .row .r{margin-left:auto;font-size:13px;color:var(--ws-text-muted);display:flex;align-items:center;gap:6px}
+.dlg .gl{font-size:12px;font-weight:600;color:var(--ws-text-muted);margin:14px 4px 2px}
+.dlg .fld{height:32px;display:flex;align-items:center;padding:0 10px;border-radius:var(--ws-radius);background:var(--ws-field);color:var(--ws-text-placeholder);font-size:13px;margin-top:8px}
+.dlg .fixes{display:flex;gap:6px;padding:0 4px 10px 30px;box-shadow:inset 0 -1px 0 var(--ws-border)}
+.dlg .fixes span{height:26px;display:inline-flex;align-items:center;padding:0 10px;border-radius:calc(var(--ws-radius) - 2px);font-size:13px;color:var(--ws-text-muted);box-shadow:inset 0 0 0 1px var(--ws-border)}
+.dlg .fixes span.on{background:var(--ws-accent-subtle);color:var(--ws-accent);font-weight:600;box-shadow:none}
+.dlg .foot{display:flex;align-items:center;gap:8px;margin-top:18px}
+.dlg .foot .sp{flex:1}
+.cb{width:16px;height:16px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--ws-border-strong);flex:none;display:grid;place-items:center}
+.cb.on{background:var(--ws-key);box-shadow:none;color:var(--ws-on-key)}
+.cb.off{box-shadow:inset 0 0 0 1.5px var(--ws-text-disabled)}
+/* a card on its own */
+.pg{position:relative;width:var(--w,876px);box-sizing:border-box;border-radius:var(--ws-radius);background:var(--ws-card);color:var(--ws-text);font:14px/20px var(--ws-font-ui);white-space:nowrap;-webkit-font-smoothing:antialiased;overflow:hidden;height:var(--h,auto)}
+.dh{display:flex;align-items:center;gap:8px;padding:0 40px;margin:6px 0 0}
+.dh h4{margin:0;font-size:22px;line-height:28px;font-weight:600}
+.dl{margin:6px 40px 0;font-size:13px;color:var(--ws-text-muted);display:flex;align-items:center;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:12.5px;font-weight:600}
+.pill.open{background:var(--ws-success-subtle);color:var(--ws-success)}
+.ghost{margin:14px 40px 0;display:flex;flex-direction:column;gap:9px}
+.ghost i{display:block;height:10px;border-radius:5px;background:var(--ws-subtle)}
+.side{position:relative;width:228px;background:var(--ws-chrome);border-radius:var(--ws-radius);padding:8px 0 8px 4px;color:var(--ws-text-muted);font:14px/20px var(--ws-font-ui);white-space:nowrap}
+.pair{display:flex;gap:24px;align-items:flex-start}
+.pair .cap{font-size:12px;color:var(--ws-text-faint);margin:0 0 6px}
+.cap{font-size:12px;color:var(--ws-text-faint)}
+.skill{padding:16px 40px 18px;font-size:15px;line-height:24px;white-space:normal}
+.pchip{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:4px;background:var(--ws-recess);font-family:var(--ws-font-mono);font-size:12.5px;color:var(--ws-text);vertical-align:1px}
+.tip{position:absolute;z-index:4;padding:6px 10px;font-size:12.5px;line-height:18px;background:var(--ws-glass-opaque);box-shadow:inset 0 0 0 1px var(--ws-glass-rim),var(--ws-shadow);border-radius:var(--ws-radius);color:var(--ws-text)}
+.ptab{border-radius:var(--ws-radius);box-shadow:0 0 0 1px var(--ws-border);overflow:hidden;margin:8px 0 4px}
+.ptab .tr{--cols:170px 1fr 150px 32px}
+.order{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ws-text-muted);margin:10px 0 0}
+.order b{color:var(--ws-text);font-weight:600}
+</style></head>
+<body class="theme-light chrome">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="library" viewBox="0 0 24 24"><path d="M5 4.5h3.5v15H5zM10.5 4.5H14v15h-3.5zM16 5.2l3.3-.8 2.4 14.6-3.3.8z"/></symbol>
+<symbol id="chats" viewBox="0 0 24 24"><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+<symbol id="hammer" viewBox="0 0 24 24"><path d="M3 5.2A1.8 1.8 0 0 1 4.8 3.4h3.4A1.8 1.8 0 0 1 10 5.2v.3h3.6c3.8 0 6.4 1.6 7.6 5.5-2.1-1.1-4.4-1.7-7.6-1.7H10v.5a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 9.8Z"/><path d="M10.6 9.3v10.5a1.7 1.7 0 0 0 3.4 0V9.3"/></symbol>
+<symbol id="page" viewBox="0 0 24 24"><path d="M7.2 3.5h5.6c.6 0 1.2.2 1.6.7l4.4 4.4c.5.4.7 1 .7 1.6V18a2.5 2.5 0 0 1-2.5 2.5H7.2A2.5 2.5 0 0 1 4.7 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M13.5 3.8V7.6c0 .8.6 1.4 1.4 1.4h3.7M8.6 13h6.6M8.6 16.4h4.2"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M4 7.2c0-1 .8-1.7 1.7-1.7h3.7l2 2.2h6.9c1 0 1.7.8 1.7 1.7v7.9c0 1-.8 1.7-1.7 1.7H5.7c-1 0-1.7-.8-1.7-1.7Z"/></symbol>
+<symbol id="table" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4.5 10h15M10 10v8.5"/></symbol>
+<symbol id="repo" viewBox="0 0 24 24"><path d="M6 19.1V6.1c0-.9.7-1.6 1.6-1.6h9.9v13H7.6A1.6 1.6 0 0 0 6 19.1c0 .9.7 1.6 1.6 1.6h9.9"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.8v12.4M5.8 12h12.4"/></symbol>
+<symbol id="chevd" viewBox="0 0 24 24"><path d="M7.5 10c1.9 2 3.2 3.4 4.5 3.4S14.6 12 16.5 10"/></symbol>
+<symbol id="chevr" viewBox="0 0 24 24"><path d="M10 7.5c2 1.9 3.4 3.2 3.4 4.5S12 14.6 10 16.5"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5.5M11 6l-6 6 6 6"/></symbol>
+<symbol id="zap" viewBox="0 0 24 24"><path d="M13 3.5 5.5 13.2h5.6l-1 7.3 7.4-9.7h-5.6Z"/></symbol>
+<symbol id="history" viewBox="0 0 24 24"><path d="M4.6 9.2A7.5 7.5 0 1 1 4.9 14.4"/><path d="M4.4 5.6c0 1.4.1 2.5.2 3.6 1.1.1 2.2.1 3.6.1"/><path d="M12 8.2V12c1 .8 2 1.4 3 2"/></symbol>
+<symbol id="usage" viewBox="0 0 24 24"><path d="M5 19.5h14M7.5 16v-4M12 16V7M16.5 16v-6"/></symbol>
+<symbol id="flow" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6H14a3 3 0 0 1 3 3v6.8"/></symbol>
+<symbol id="pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 15.9V10c0-2-1-3.4-3.2-3.4H11"/><path d="M13 4.4c-.9.9-1.9 1.6-1.9 2.2s1 1.3 1.9 2.2"/></symbol>
+<symbol id="draft" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 8v.01M17.5 12v.01" stroke-width="2.2"/></symbol>
+<symbol id="issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="5.8" r="2.1"/><circle cx="7" cy="18.2" r="2.1"/><circle cx="17" cy="7.8" r="2.1"/><path d="M7 7.9v8.2M17 9.9c0 3.6-3.2 4.3-6.2 5-1.8.4-3.3 1-3.8 1.4"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1"/><path d="M17.8 3.6v3.6h-3.6M6.2 20.4v-3.6h3.6"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.2 4.8 11 13M17 14v3.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10"/></symbol>
+<symbol id="dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/></symbol>
+<symbol id="filter" viewBox="0 0 24 24"><path d="M4.5 6.5h15M7.5 12h9M10.5 17.5h3"/></symbol>
+<symbol id="sort" viewBox="0 0 24 24"><path d="M7.5 5v14M4.5 16l3 3 3-3M16.5 19V5M13.5 8l3-3 3 3"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+<symbol id="dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></symbol>
+<symbol id="host" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="11" rx="2.2"/><path d="M9 19.5h6M12 16v3.5"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M11.5 16.5h7"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8"/></symbol>
+<symbol id="unlink" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7M4 4l16 16"/></symbol>
+</svg>
+<div class="page">
+  <div class="toolbar">
+    <div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
+    <div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
+  </div>
+
+  <section>
+    <h1>Liquid: GitHub repositories as Sources <span class="status">Draft a · for approval</span></h1>
+    <p class="sub">The slice PLAN.md names under the Liquid agent surface: “GitHub repositories as Sources: a repository's pull requests, issues and branches as Tables in the Workspace, with parameters for agents (ADR-0360).” It replaces the interim Pull requests and Issues rows at Messages' foot (<a href="liquid-git-where-it-applies.html">Git where it applies</a>, section 2). Windows are drawn at real size, 1180 px wide (rail 68, sidebar 228, card 876), in the approved <a href="liquid-look.html">Liquid look</a> and the shared <a href="../guidelines.md">design guidelines</a>; only changed screens are shown. Words come from T3 Code's pull request and issue pages, then GitHub's own. Liquid reads no Git and holds no GitHub token: every row comes from T3 on an agent host, through Meta-Harness, with that host's <code>gh</code> login (ADR-0011, ADR-0282).</p>
+  </section>
+
+  <section>
+    <h3 class="sec">Where this draft challenges the PLAN line</h3>
+    <ol class="pitch">
+      <li><b>A repository is a Source, and its three lists stay inside it as read-only Tables.</b> They look and sort like any Table View (columns, View tabs, sort, filter, group, Board), but they are not Workspace Tables: they are not in the sidebar's Tables section, their rows never enter the Workspace document, sync or History, and cells cannot be edited. A GLOSSARY Table is Workspace data that History can revert; GitHub's rows are not, just as a folder Source's files are not (ADR-0235). Copying them in would put a private repository's titles and authors on every device of the Workspace and fill History with every refresh. See open question 1.</li>
+      <li><b>Each person reads through their own agent host's GitHub login.</b> GitHub's permissions stay the only permissions: someone in the same Workspace without access to the repository sees “No access” instead of rows. No login is shared and no token reaches Liquid.</li>
+      <li><b>“Parameters for agents” becomes one new value scope, the repository.</b> ADR-0360 sets <span class="chipc">{{name}}</span> values per Area, host and project; a project is one checkout on one host. A value set on the repository Source reaches every checkout of that repository on every host, which is what “parameters from these Tables” is for. GitHub also fills two values on its own: <span class="chipc">repository</span> and <span class="chipc">default_branch</span>. This amends ADR-0360 (open question 7).</li>
+      <li><b>Rows are not parameters.</b> A thread started from an issue already gets the issue through From issue, as T3 does; per-row parameters would duplicate it.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>1 · Adding a repository</h2>
+    <p class="sub">An area's + or the Command Center's “Add Source” now opens a submenu with File or folder… and GitHub repository…. The dialog lists the GitHub repositories of the Git projects on the person's agent hosts, as T3 reports their remotes; several can be ticked at once. Read through names the agent host whose <code>gh</code> login reads the rows; it starts on the active agent host.</p>
+    <div class="stage"><div class="scaler"><div data-w="1180"><div class="lb2">Library › Engineering's + <span>· Add Source submenu</span></div><div id="f-add-menu"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="1180"><div class="lb2">Add GitHub repository <span>· dialog over the current Page</span></div><div id="f-add"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="1180"><div class="lb2">The same dialog when the chosen host has no GitHub login <span>· the row offers its fixes below it, as Liquid's dialog rows do</span></div><div id="f-add-nologin"></div></div></div></div>
+    <div class="wrapx" style="margin-top:12px"><table class="maps">
+      <tr><th>Element</th><th>Behaviour</th></tr>
+      <tr><td>Repository row</td><td>Owner/name, then the projects and hosts that hold a checkout (“watershed · This Mac, Build box”). A repository that is already a Source in this Workspace reads “Already a Source”, dimmed, its checkbox off.</td></tr>
+      <tr><td>Read through</td><td>A menu of the linked agent hosts, each with “Signed in to GitHub as {login}” or T3's reason it cannot read. Saved per person and device, never in the Workspace (as a folder Source's path, ADR-0324).</td></tr>
+      <tr><td>Add Source</td><td>Adds one Source per ticked row after the area's Pages and opens the first one on Pull requests. One History entry; the Source holds only owner/name and its Views.</td></tr>
+      <tr><td>Nothing to offer</td><td>“No GitHub repositories in your projects yet” with “Add a project whose remote is on GitHub, and its repository appears here.” (open question 2 asks about typing any owner/name)</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>2 · The Source open: three read-only Tables</h2>
+    <p class="sub">The Source sits in its area's tree like a folder Source, with the repository glyph. Opening it shows the repository's name in Liquid Serif, then GitHub repository, owner/name and the host it is read through. Pull requests, Issues and Branches are shared <code>Segments</code>; each keeps its own View tabs, sort and filter, saved in the Workspace like a Table View's, so the whole team shares them. “Read-only · GitHub” stands where a Table View's + New would.</p>
+    <div class="stage"><div class="scaler"><div data-w="1180"><div class="lb2">Library, watershed open <span>· Pull requests, View tab Open</span></div><div id="f-prs"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">Issues <span>· View tab Assigned to me</span></div><div id="f-issues"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">Branches <span>· View tab Yours</span></div><div id="f-branches"></div></div></div></div>
+    <div class="wrapx" style="margin-top:12px"><table class="maps">
+      <tr><th>Table</th><th>Columns (default order; more from ⌄ › Show)</th><th>Default View tabs</th><th>Default sort</th></tr>
+      <tr><td>Pull requests</td><td>Title with state glyph and number · Author · Review (Approved, Changes requested, Review required, No reviews) · Checks (Passing, Failing, Running) · Updated · Thread. Hidden: Branch (base ← head), Labels, Assignees, Changed files, Created</td><td>Open (state Open, drafts included) · Reviewing · Authored</td><td>Recently updated</td></tr>
+      <tr><td>Issues</td><td>Title with state glyph and number · Labels · Assignees · Comments · Updated · Threads. Hidden: Author, Milestone, Created, Closed</td><td>Open · Assigned to me · Opened by me</td><td>Recently updated</td></tr>
+      <tr><td>Branches</td><td>Branch (“Default branch” on the default) · Updated · Checks · Behind | Ahead · Pull request · Thread</td><td>Yours · Active · Stale</td><td>Updated, newest first</td></tr>
+    </table></div>
+    <p class="sub" style="margin-top:10px">State and Checks always carry a glyph and a word, never colour alone. Thread is Liquid's own column: the thread on the pull request's or branch's head, or the threads linked to an issue (“2 threads”), each opening in Messages. Filters use T3's values: State (Open, Closed, Merged, All), Draft (All, Drafts only, Hide drafts), Review, Checks (All, Passing, Failing) and Involvement (All, Reviewing, Authored) for pull requests; State, Involvement (Everyone, Assigned to me, Opened by me, Mentioning me), Labels and Assignee for issues. Sort offers T3's Merge readiness, Blocked on me, Recently updated, Newest and Oldest, and any column. A list loads 50 rows and ends in T3's “Load more pull requests”; “Search pull requests” (⌘F) searches on GitHub after a short pause. An empty list reads “No pull requests yet.”, a filter without hits “No results”. Charts and formulas read the columns as they read a CSV Source's (ADR-0324); a View of a list can sit on a Page, read-only like the list.</p>
+  </section>
+
+  <section>
+    <h2>3 · Opening a row</h2>
+    <p class="sub">A click opens the row in place, under the Source's breadcrumb, with ← back to the list and its scroll and focus; nothing new is built for the detail. A pull request opens the Pull request tab's view and an issue the Issues page's detail, both already built from T3 Code (<a href="../guidelines.md#patterns">guidelines</a>). ⌘, ⌃, ⇧ or ⌥ with a click opens the row on GitHub instead, as T3 Code's pull request links do. The Inbox's Open now opens the row here.</p>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">A pull request opened <span>· header added, the view below it as built</span></div><div id="f-pr-open"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">An issue opened <span>· Start thread is the main action</span></div><div id="f-issue-open"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">A branch's row menu <span>· branches have no detail of their own</span></div><div id="f-branch-menu"></div></div></div></div>
+    <div class="wrapx" style="margin-top:12px"><table class="maps">
+      <tr><th>Row</th><th>Header actions (right)</th><th>Row menu (··· or right-click)</th></tr>
+      <tr><td>Pull request</td><td><b>Checkout…</b> (T3's checkout dialog; the branch opens in a new thread) or <b>Open thread</b> when one is on its head · Open in browser · ···</td><td>Open · Open in browser · Checkout… · Copy link · Copy PR number</td></tr>
+      <tr><td>Issue</td><td><b>Start thread</b> (primary: the start page of the issue's project with From issue set, as built) · Linked from N threads · Open in browser · ···</td><td>Open · Open in browser · Start thread · Copy link · Copy issue number</td></tr>
+      <tr><td>Branch</td><td>—</td><td>New thread on this branch (the start page with Select ref set to it) · Open pull request #N, when there is one · Open in browser · Copy branch name</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>4 · Parameters for agents</h2>
+    <p class="sub">The Source's Parameters fold, collapsed by default under the meta line, holds values for <span class="chipc">{{name}}</span> parameters (ADR-0360). GitHub fills <span class="chipc">repository</span> and <span class="chipc">default_branch</span>; the person adds others. They reach every agent working in a checkout of this repository on any host. A host's or project's own value wins over the repository's, as the narrower scope does today. A secret parameter cannot be set here; it stays on the host. Editing needs the Source's Read plus the Capabilities grant, as any parameter value does.</p>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">watershed › Parameters unfolded</div><div id="f-params"></div></div></div></div>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">Capabilities › a skill Page that uses them <span>· hovering a parameter names its value and where it comes from</span></div><div id="f-skill"></div></div></div></div>
+    <div class="wrapx" style="margin-top:12px"><table class="maps">
+      <tr><th>How an agent gets</th><th>What</th></tr>
+      <tr><td>Values</td><td>Meta-Harness renders the repository's values into the skill and instruction files of each checkout whose remote is this repository, with the Area's, host's and project's (ADR-0362: the Workspace is the desired state).</td></tr>
+      <tr><td>Rows</td><td><code>liq</code> reads the three Tables when the agent's Role grants Read on the Source (Sources take only Read). The rows are what the person's host login sees; the agent cannot write through them.</td></tr>
+      <tr><td>One issue or pull request</td><td>From issue or Checkout… starts the thread with it, as built. No per-row parameter.</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>5 · Reading, refresh and errors</h2>
+    <p class="sub">Liquid reads a list when it opens, again every 5 minutes while it is on screen, and on Refresh (⌘R, or the ↻ button). The top row says “Read 2 min ago”, “Reading…” while it reads, and keeps the rows from the last read on screen. Rows that arrive while the person is reading never move what they see: a “N new pull requests” button appears above the table and shows them on click. A lasting problem is a <code>WarningNotice</code> above the table with its fixes on the right; the sidebar row then ends in “Can't read” in warning text.</p>
+    <div class="stage"><div class="scaler"><div data-w="876"><div class="lb2">States, top to bottom <span>· each shown alone in the real view</span></div><div id="f-states"></div></div></div></div>
+    <div class="wrapx" style="margin-top:12px"><table class="maps">
+      <tr><th>Case</th><th>Rows shown</th><th>Fixes</th></tr>
+      <tr><td>Host offline or unreachable</td><td>The last read, with “Showing what was read at 10:42.”</td><td>Read through {another host}, when one has a login · Retry</td></tr>
+      <tr><td>No <code>gh</code> login</td><td>The last read, if any</td><td>Open terminal on {host} (a Terminal on that host with <code>gh auth login</code> typed, not run) · Retry. T3's own sentence is quoted.</td></tr>
+      <tr><td>Rate limit</td><td>The last read</td><td>None; Refresh stays visible, dimmed, and its tooltip names the reset time. Liquid reads again after it.</td></tr>
+      <tr><td>Repository gone or no access</td><td>None: rows this login may no longer see are cleared from the device</td><td>Change repository… · Remove Source (Remove: only the link goes, guidelines' words)</td></tr>
+      <tr><td>Renamed or moved on GitHub</td><td>Unchanged</td><td>None needed: the Source follows GitHub's redirect and takes the new owner/name; the status bar says so once.</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>6 · The interim rows at Messages' foot</h2>
+    <p class="sub">Messages' foot keeps Usage and Workflows. Pull requests and Issues stay only while a Git project's issue tracker or pull requests are not on GitHub, which this slice does not cover; for GitHub they go, with their Command Center entries. The Command Center instead finds pull requests and issues of every repository Source by title or number under the Source's name. Nothing else moves: the thread card's pull request badge, the right panel's Pull request tab, From issue and the Inbox stay as built.</p>
+    <div class="stage"><div class="scaler"><div data-w="520"><div id="f-foot"></div></div></div></div>
+  </section>
+
+  <section>
+    <h2>7 · Keyboard and screen readers</h2>
+    <div class="wrapx"><table class="maps">
+      <tr><th>Where</th><th>Keys</th><th>Screen reader</th></tr>
+      <tr><td>Sidebar row</td><td>As a Page row: ⏎ opens, the menu key or ⇧F10 opens its menu (Refresh, Open in browser, Read through ▸, Change repository…, Remove Source)</td><td>“watershed, GitHub repository Source”; with a problem, “, can't read”</td></tr>
+      <tr><td>Segments and View tabs</td><td>Tab reaches each group, ←→ moves inside it, ⏎ or Space picks</td><td>Tab lists named “Lists” and “Views”; the picked one is “selected”</td></tr>
+      <tr><td>Table</td><td>↑↓ rows, ←→ cells, Home/End, Page Up/Down; ⏎ opens the row, ⌘⏎ opens it on GitHub; typing does not edit</td><td>A read-only grid, “Pull requests, Open, 23 rows”; a row reads its whole summary once: “Pull request 218, Rate limit headers, open, review required, checks passing, by Jonas Brandt, updated 2 hours ago”; cells read their column</td></tr>
+      <tr><td>Column header</td><td>⏎ sorts, ⌥↓ opens its ⌄ menu</td><td>Sorted columns say “sorted descending”</td></tr>
+      <tr><td>Detail</td><td>esc or ⌘[ goes back, focus returns to the row opened</td><td>Back is “Back to pull requests”</td></tr>
+      <tr><td>Refresh and new rows</td><td>⌘R refreshes; the “N new” button is the first stop in the table's group</td><td>Polite announcement only after a refresh the person asked for (“Read 23 pull requests”) and once when new rows wait; background reads stay silent</td></tr>
+      <tr><td>Problems</td><td>The notice's fixes follow it in Tab order</td><td>The notice is a status region, read once when it appears</td></tr>
+      <tr><td>Text size and contrast</td><td colspan="2">Compact, Default and Large scale rows and columns together; long cells end in an ellipsis and keep their full text in the tooltip and accessible name, nothing wraps. Reduced motion shows “Reading…” without a spinner.</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h3 class="sec">Open questions</h3>
+    <ol class="qs">
+      <li><b>Are the lists Workspace Tables or the Source's read-only Tables?</b> A · Read-only Tables inside the Source (this draft): private, no History noise, nothing to sync or conflict; but no own columns. B · Real Workspace Tables filled by each read, as the PLAN line reads: own columns, Relations to Milestones; but private repository data on every device and in History, and edits that GitHub never sees. C · A later step on A, as Notion's GitHub synced databases do: GitHub's columns read-only plus the person's own columns, keyed by number, stored in the Workspace. <b>Recommendation: A now, C when someone asks for an own column.</b></li>
+      <li><b>Repositories without a checkout on any host.</b> T3 reads pull requests and issues per project, so the dialog offers only repositories of Git projects. A · Only those (this draft, no new reader). B · Also typing any owner/name or GitHub link; Meta-Harness would call <code>gh</code> itself, a new reader beside T3. <b>Recommendation: A; revisit when a team wants to follow a repository nobody checked out.</b></li>
+      <li><b>Whose login reads for others in a shared Workspace?</b> A · Each person's own agent hosts (this draft): GitHub's permissions hold; someone without a host sees “Add an agent host to read this repository”. B · One owner's host serves everyone: simpler, but it hands that login's view to every member. <b>Recommendation: A, as the enterprise goal needs permissions to be guaranteeable.</b></li>
+      <li><b>Where rows are kept between reads.</b> A · On this device only, cleared when access is lost (this draft). B · In the Workspace, encrypted, so a phone shows them offline. <b>Recommendation: A; B only with a decision about private repository data on every device.</b></li>
+      <li><b>Read cadence.</b> A · On open, every 5 minutes while on screen, and Refresh (this draft). B · Only on open and Refresh, as T3's Issues page. C · Push from GitHub webhooks: needs a public server, against the local-first model. <b>Recommendation: A; the 5 minutes keeps well under GitHub's hourly limit for one login.</b></li>
+      <li><b>Interim rows at Messages' foot.</b> A · Gone for GitHub, kept only while a project's tracker is elsewhere (this draft). B · Kept until every GitHub repository of every Git project is a Source. C · Gone at once, non-GitHub trackers included. <b>Recommendation: A; B keeps two places for one thing, C drops working features.</b></li>
+      <li><b>A repository scope for parameter values.</b> A · Area → repository → host → project, the narrower winning (this draft; amends ADR-0360). B · No new scope; only GitHub's own two values, set per project as today. <b>Recommendation: A; without it a value must be set again for each checkout on each host.</b></li>
+      <li><b>Branches as a third list.</b> A · Keep it (this draft): stale-branch cleanup and which branch has a thread. B · Drop it: T3 already picks branches in Select ref, and few people browse branches. <b>Recommendation: A, as the PLAN line asks; it costs one more read only when opened.</b></li>
+    </ol>
+  </section>
+
+  <section>
+    <h3 class="sec">Self-rating</h3>
+    <table class="scores">
+      <tr><th>Criterion</th><th>Score</th><th>Why not higher</th></tr>
+      <tr><td>Clarity</td><td class="s">8 / 10</td><td>Two control rows (Segments, then View tabs) before the table; a first-time reader may need a moment to tell lists from Views.</td></tr>
+      <tr><td>Consistency with guidelines and T3 Code</td><td class="s">9 / 10</td><td>Every word is T3's, GitHub's or the guidelines'; the details reuse built views. “Read-only · GitHub” is new text.</td></tr>
+      <tr><td>Task efficiency</td><td class="s">8 / 10</td><td>Review queue, start from issue and checkout are one click from the list; adding a repository without a checkout is not possible yet (question 2).</td></tr>
+      <tr><td>Accessibility</td><td class="s">8 / 10</td><td>Full keyboard and screen-reader model, status with words; the read-only grid's announcement still needs testing with VoiceOver.</td></tr>
+      <tr><td>Calm all-day readability</td><td class="s">9 / 10</td><td>No counts or dots in the sidebar, background reads silent, no layout shift; the warning row text is the only colour in the sidebar.</td></tr>
+      <tr><td>Implementability</td><td class="s">7 / 10</td><td>Reuses Table View, the built details and T3's lists; new are the read-only Table source, branch listing through T3 and the repository parameter scope in Meta-Harness.</td></tr>
+    </table>
+    <p class="sub" style="margin-top:8px">AI-slop check: no left accent bars, gradients, glow or mono labels; glass only on the menu, dialog and tooltip, as floating layers; monospace only for code (<code>gh auth login</code>, parameter names); cyan and violet unused, as no person's or Tide's name appears.</p>
+  </section>
+</div>
+<script>
+const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${n}"/></svg>`;
+const sh=t=>`<div class="sh"><span>${t}</span>${I('plus','i14')}</div>`;
+const row=(ic,label,cls='',n='')=>`<div class="rw ${cls}">${I(ic)}<span>${label}</span>${n?`<span class="n">${n}</span>`:''}</div>`;
+const rail=sel=>`<nav class="rl"><span class="mark">L</span>
+ <div class="ri${sel=='library'?' on':''}"><span class="ib">${I('library','i20')}</span>Library</div>
+ <div class="ri${sel=='messages'?' on':''}"><span class="ib">${I('chats','i20')}</span>Messages</div>
+ <span class="sp"></span>
+ <div class="ri"><span class="ib">${I('hammer','i20')}</span></div>
+ <div class="ri"><span class="ib">${I('settings','i20')}</span></div></nav>`;
+const libSide=(on='watershed',warn=false)=>`<div class="sw"><span class="sq">S</span>Studio North${I('chevd','i14')}</div>
+ ${sh('Engineering')}${row('page','Roadmap 2027',on=='roadmap'?'on':'')}${row('page','Release plan')}
+ ${row('repo','watershed',on=='watershed'?'on':'',warn?'<span class="wn">Can’t read</span>':'')}${row('repo','website')}${row('folder','Specs')}
+ ${sh('Private')}${row('page','Field notes')}
+ ${sh('Tables')}${row('table','Milestones')}${row('table','Budget 2027')}
+ <div class="ft">${row('zap','Automations')}${row('history','History')}</div>`;
+const win=({h=640,sel='library',side,main='',over=''})=>`<div class="lw" style="--h:${h}px"><div class="lights"><i></i><i></i><i></i></div>
+ <div class="cc">Search, run or ask<span>⌘K</span></div>${rail(sel)}<aside class="sd">${side}</aside><div class="mc">${main}</div>${over}</div>`;
+const topRow=(crumbs,right)=>`<div class="top">${crumbs.map((c,i)=>i==crumbs.length-1?`<b>${c}</b>`:`${c}${I('chevr','i14')}`).join('')}<span class="end">${right}</span></div>`;
+const topRight=(read='Read 2 min ago')=>`<span class="faint" style="margin-right:6px">${read}</span><span class="bt ic">${I('refresh')}</span><span class="bt ic">${I('ext')}</span><span class="bt ic">${I('dots')}</span>`;
+const head=(seg='Pull requests',params=true)=>`<h1 class="ttl">watershed</h1>
+ <div class="meta">GitHub repository · Open-Equilibrium/watershed · through This Mac</div>
+ ${params?`<div class="prm">${I('chevr','i14')}Parameters <span class="n">4</span></div>`:''}
+ <div class="segs">${['Pull requests','Issues','Branches'].map(s=>`<span class="${s==seg?'on':''}">${I(s=='Pull requests'?'pr':s=='Issues'?'issue':'branch','i14')}${s}</span>`).join('')}</div>`;
+const vtabs=(tabs,on)=>`<div class="vt">${tabs.map(t=>`<span class="t${t==on?' on':''}">${t}</span>`).join('')}<span class="bt ic">${I('plus','i14')}</span>
+ <span class="end"><span class="ro">${I('lock','i14')}Read-only · GitHub</span><span class="bt ic">${I('search')}</span><span class="bt ic">${I('filter')}</span><span class="bt ic">${I('sort')}</span></span></div>`;
+const tr=(cols,cells,cls='')=>`<div class="tr ${cls}" style="--cols:${cols}">${cells.map(c=>`<span>${c}</span>`).join('')}</div>`;
+/* pull requests */
+const PRC='minmax(0,1fr) 120px 146px 96px 82px 124px';
+const st=(ic,cls,label)=>`<span class="${cls}" style="display:inline-flex;align-items:center;gap:5px">${I(ic,'i14')}${label}</span>`;
+const prTitle=(ic,cls,t,n)=>`<span class="${cls}" style="display:inline-flex">${I(ic,'i14')}</span><span class="x">${t}</span><span class="no">#${n}</span>`;
+const thr=t=>t?`<span class="lk" style="display:inline-flex;align-items:center;gap:5px;min-width:0">${I('chats','i14')}<span class="x">${t}</span></span>`:'';
+const prRows=[
+ [prTitle('pr','ok','Rate limit headers',218),'Jonas Brandt',`<span class="mu">Review required</span>`,st('check','ok','Passing'),'<span class="mu">2 h</span>',''],
+ [prTitle('pr','ok','Fix login timeout',212),'Akira Kato','Approved',st('check','ok','Passing'),'<span class="mu">5 h</span>',thr('Fix login timeout')],
+ [prTitle('draft','faint','Add CSV export',215),'Akira Kato','<span class="mu">No reviews</span>',st('dot','wn','Running'),'<span class="mu">1 d</span>',thr('Add CSV export')],
+ [prTitle('pr','ok','Bump tokio to 1.48',209),'dependabot','Approved',st('x','dg','Failing'),'<span class="mu">3 d</span>',''],
+ [prTitle('pr','ok','Docs: Sources guide',207),'Mia Chen','Changes requested',st('check','ok','Passing'),'<span class="mu">5 d</span>',''],
+ [prTitle('pr','ok','Snooze custom duration',204),'Jonas Brandt','<span class="mu">Review required</span>',st('check','ok','Passing'),'<span class="mu">6 d</span>',thr('Snooze: custom duration')],
+];
+const prTable=(focus=-1)=>`<div class="tv">${tr(PRC,['Title','Author','Review','Checks',`<span style="color:var(--ws-text)">Updated</span>${I('chevd','i14')}`,'Thread'],'hd')}
+ ${prRows.map((r,i)=>tr(PRC,r,i==focus?'foc':'')).join('')}
+ <div class="more"><span>6 of 23</span><span class="bt">Load more pull requests</span></div></div>`;
+const prsMain=`${topRow(['Engineering','watershed'],topRight())}<div class="bd">${head()}${vtabs(['Open','Reviewing','Authored'],'Open')}${prTable(0)}</div>`;
+/* issues */
+const ISC='minmax(0,1fr) 128px 120px 96px 82px 108px';
+const isTitle=(t,n)=>`<span class="ok" style="display:inline-flex">${I('issue','i14')}</span><span class="x">${t}</span><span class="no">#${n}</span>`;
+const issuesMain=`${topRow(['Engineering','watershed'],topRight())}<div class="bd">${head('Issues',false)}${vtabs(['Open','Assigned to me','Opened by me'],'Assigned to me')}
+<div class="tv">${tr(ISC,['Title','Labels','Assignees','<span style="margin-left:auto">Comments</span>','<span style="color:var(--ws-text)">Updated</span>','Threads'],'hd')}
+${tr(ISC,[isTitle('CSV export breaks on commas',97),'<span class="tag c9">bug</span><span class="tag c2">export</span>','Akira Kato','<span style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ws-text-muted)">4</span>','<span class="mu">1 d</span>',thr('2 threads')])}
+${tr(ISC,[isTitle('Sources: read GitHub through gh',241),'<span class="tag c5">liquid</span>','Akira Kato','<span style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ws-text-muted)">1</span>','<span class="mu">2 d</span>',''])}
+${tr(ISC,[isTitle('Large text clips the Inbox header',188),'<span class="tag c7">a11y</span><span class="tag c9">bug</span>','Akira Kato, Mia Chen','<span style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ws-text-muted)">7</span>','<span class="mu">4 d</span>',thr('Inbox header at Large')])}
+<div class="more"><span>3 of 3</span><span></span></div></div></div>`;
+/* branches */
+const BRC='minmax(0,1fr) 76px 100px 120px 110px 150px';
+const brName=(n,def='')=>`<span class="mu" style="display:inline-flex">${I('branch','i14')}</span><span class="x">${n}</span>${def}`;
+const ba=(b,a)=>`<span class="num" style="width:100%;justify-content:center">${b} | ${a}</span>`;
+const branchesMain=`${topRow(['Engineering','watershed'],topRight())}<div class="bd">${head('Branches',false)}${vtabs(['Yours','Active','Stale'],'Yours')}
+<div class="tv">${tr(BRC,['Branch','<span style="color:var(--ws-text)">Updated</span>','Checks','<span style="margin:0 auto">Behind | Ahead</span>','Pull request','Thread'],'hd')}
+${tr(BRC,[brName('main','<span class="def">Default branch</span>'),'<span class="mu">1 h</span>',st('check','ok','Passing'),ba('—','—'),'',''])}
+${tr(BRC,[brName('fix/login-timeout'),'<span class="mu">5 h</span>',st('check','ok','Passing'),ba(0,3),`<span class="lk" style="display:inline-flex;gap:5px">${I('pr','i14')}#212</span>`,thr('Fix login timeout')])}
+${tr(BRC,[brName('feat/csv-export'),'<span class="mu">1 d</span>',st('dot','wn','Running'),ba(2,7),`<span class="lk" style="display:inline-flex;gap:5px">${I('draft','i14')}#215</span>`,thr('Add CSV export')],'hov')}
+${tr(BRC,[brName('spike/tide-voice'),'<span class="mu">3 w</span>',st('x','dg','Failing'),ba(41,2),'',''])}
+</div></div>`;
+/* add */
+const menuAdd=`<div class="glass menu" style="left:520px;top:150px"><div class="it">${I('page')}New Page</div><div class="it">${I('page')}Import Markdown…</div><div class="it on">${I('plus')}Add Source<span class="r">${I('chevr','i14')}</span></div></div>
+<div class="glass menu" style="left:764px;top:210px;width:220px"><div class="it">${I('folder')}File or folder…</div><div class="it on">${I('repo')}GitHub repository…</div></div>`;
+const roadmapMain=`${topRow(['Engineering','Roadmap 2027'],'<span class="bt ic">'+I('dots')+'</span>')}<div class="bd"><h1 class="ttl">Roadmap 2027</h1><div class="ghost" style="margin:18px 0 0"><i style="width:70%"></i><i style="width:84%"></i><i style="width:58%"></i></div></div>`;
+const dlgBody=(nologin)=>`<div class="glass dlg"><h3>Add GitHub repository</h3><p class="sb">Its pull requests, issues and branches open as read-only Tables. Liquid reads them through an agent host's GitHub login; nothing is written to GitHub.</p>
+<div class="row">${I('host')}<div class="tx"><span>Read through</span>${nologin?'':'<small>Signed in to GitHub as akira-k</small>'}</div><span class="r"><span class="btn">${nologin?'Build box':'This Mac'}${I('chevd','i14')}</span></span></div>
+${nologin?`<div class="row" style="box-shadow:none"><span class="wn" style="display:inline-flex">${I('x')}</span><div class="tx"><span class="wn">Build box can’t read GitHub</span><small>GitHub has no working credential for this host. Run <code>gh auth login</code>.</small></div></div>
+<div class="fixes"><span class="on">Read through This Mac</span><span>Open terminal on Build box</span></div>`:''}
+<div class="gl">From your projects</div>
+<div class="row"><span class="cb on">${I('check','i14')}</span>${I('repo')}<div class="tx"><span>Open-Equilibrium/watershed</span><small>watershed · This Mac, Build box</small></div></div>
+<div class="row"><span class="cb"></span>${I('repo')}<div class="tx"><span>studio-north/website</span><small>website · This Mac</small></div></div>
+<div class="row"><span class="cb off"></span><span class="faint">${I('repo')}</span><div class="tx"><span class="faint">studio-north/handbook</span><small>Already a Source</small></div></div>
+<div class="foot"><span class="btn">Cancel</span><span class="sp"></span><span class="btn pri">Add Source</span></div></div>`;
+/* opened rows */
+const prOpen=`<div class="pg" style="--h:300px">${topRow(['watershed','Pull requests','#218'],'<span class="btn">Checkout…</span><span class="bt">'+I('ext','i14')+'Open in browser</span><span class="bt ic">'+I('dots')+'</span>')}
+<div class="dh"><span class="bt ic">${I('back')}</span><h4>Rate limit headers <span class="faint" style="font-weight:400">#218</span></h4></div>
+<div class="dl" style="margin-left:76px"><span class="pill open">${I('pr','i14')}Open</span><span>main ← feat/rate-limit-headers</span><span>· 6 changed files</span><span class="ok">+148</span><span class="dg">−21</span></div>
+<div class="dl" style="margin:14px 76px 0"><span class="segs" style="margin:0"><span class="on">Summary</span><span>Guide</span><span>Timeline</span><span>Code</span></span></div>
+<div class="ghost" style="margin-left:76px;margin-right:76px"><i style="width:90%"></i><i style="width:76%"></i><i style="width:82%"></i><i style="width:40%"></i></div>
+<div class="cap" style="position:absolute;right:24px;bottom:14px">the Pull request tab's view, as built</div></div>`;
+const issueOpen=`<div class="pg" style="--h:260px">${topRow(['watershed','Issues','#97'],'<span class="btn pri">Start thread</span><span class="bt">'+I('chats','i14')+'Linked from 2 threads'+I('chevd','i14')+'</span><span class="bt">'+I('ext','i14')+'Open in browser</span><span class="bt ic">'+I('dots')+'</span>')}
+<div class="dh"><span class="bt ic">${I('back')}</span><h4>CSV export breaks on commas <span class="faint" style="font-weight:400">#97</span></h4></div>
+<div class="dl" style="margin-left:76px"><span class="pill open">${I('issue','i14')}Open</span><span class="tag c9">bug</span><span class="tag c2">export</span><span>· Akira Kato</span></div>
+<div class="ghost" style="margin-left:76px;margin-right:76px"><i style="width:88%"></i><i style="width:70%"></i><i style="width:52%"></i></div>
+<div class="cap" style="position:absolute;right:24px;bottom:14px">the Issues page's detail, as built</div></div>`;
+const branchMenu=`<div class="pg" style="--h:548px">${branchesMain}<div class="glass menu" style="left:560px;top:368px;width:250px"><div class="it on">${I('plus')}New thread on this branch</div><div class="it">${I('draft')}Open pull request #215</div><div class="it">${I('ext')}Open in browser</div><hr><div class="it">${I('copy')}Copy branch name</div></div></div>`;
+/* parameters */
+const PC='170px 1fr 150px 32px';
+const params=`<div class="pg">${topRow(['Engineering','watershed'],topRight())}<div class="bd" style="padding-bottom:18px"><h1 class="ttl">watershed</h1>
+<div class="meta">GitHub repository · Open-Equilibrium/watershed · through This Mac</div>
+<div class="prm">${I('chevd','i14')}Parameters <span class="n">4</span></div>
+<div class="ptab">
+${tr(PC,['Name','Value','From',''],'hd')}
+${tr(PC,['<span class="chipc">repository</span>','Open-Equilibrium/watershed','<span class="mu">GitHub</span>',`<span class="faint">${I('lock','i14')}</span>`])}
+${tr(PC,['<span class="chipc">default_branch</span>','main','<span class="mu">GitHub</span>',`<span class="faint">${I('lock','i14')}</span>`])}
+${tr(PC,['<span class="chipc">reviewers</span>','jonas-b, mia-c','<span class="mu">Set here</span>',`<span class="faint">${I('dots','i14')}</span>`])}
+${tr(PC,['<span class="chipc">bug_labels</span>','bug, needs-triage','<span class="mu">Set here</span>',`<span class="faint">${I('dots','i14')}</span>`])}
+<div class="more"><span class="bt" style="padding-left:0">${I('plus','i14')}Add parameter</span><span class="cap">A host's or project's own value wins</span></div></div>
+<div class="order">Order, the narrower winning: <b>Area</b>${I('chevr','i14')}<b>Repository</b>${I('chevr','i14')}<b>Host</b>${I('chevr','i14')}<b>Project</b></div></div></div>`;
+const skill=`<div class="pg" style="--h:250px">${topRow(['Capabilities','Skills','review-pull-request'],'<span class="bt ic">'+I('dots')+'</span>')}
+<div class="skill"><b style="font-size:16px">When a pull request is ready</b><br>
+Label every bug you find with <span class="pchip">{{bug_labels}}</span>.<br>
+Request review from <span class="pchip" style="position:relative;box-shadow:inset 0 0 0 1px var(--ws-border-strong)">{{reviewers}}<span class="tip" style="left:0;top:calc(100% + 6px);font-family:var(--ws-font-ui);white-space:nowrap">jonas-b, mia-c<br><span class="faint">From watershed (repository)</span></span></span> and target <span class="pchip">{{default_branch}}</span> of <span class="pchip">{{repository}}</span>.</div>`;
+/* states */
+const states=`<div class="pg" style="padding:6px 40px 18px">
+<div class="cap" style="margin:10px 0 6px">The top row while reading, then after a read</div>
+<div class="top" style="padding:0;height:36px"><b>watershed</b><span class="end"><span class="faint" style="margin-right:6px">Reading…</span><span class="bt ic dim">${I('refresh')}</span><span class="bt ic">${I('ext')}</span><span class="bt ic">${I('dots')}</span></span></div>
+<div class="cap" style="margin:10px 0 6px">Rows that arrived while the person reads</div>
+<div class="newp"><span>${I('up','i14')}2 new pull requests</span></div>
+<div class="cap" style="margin:10px 0 6px">Host offline or unreachable</div>
+<div class="nt"><div class="tx">Can’t reach This Mac. Showing what was read at 10:42.<q>The agent host did not answer within 10 seconds.</q></div><div class="btns"><span class="btn">Read through Build box</span><span class="btn">Retry</span></div></div>
+<div class="cap" style="margin:4px 0 6px">No GitHub login on the host</div>
+<div class="nt"><div class="tx">This Mac can’t read GitHub, so nothing new was read.<q>GitHub has no working credential for this host. Run <code>gh auth login</code>.</q></div><div class="btns"><span class="btn">${I('terminal','i14')}Open terminal on This Mac</span><span class="btn">Retry</span></div></div>
+<div class="cap" style="margin:4px 0 6px">Rate limit</div>
+<div class="nt"><div class="tx">GitHub is temporarily limiting requests for this login. Showing what was read at 10:42; Liquid reads again after the limit resets at 11:05.</div></div>
+<div class="cap" style="margin:4px 0 6px">Repository gone or no access</div>
+<div class="nt dgr"><div class="tx">GitHub no longer finds Open-Equilibrium/watershed, or this login has no access to it. Nothing in the Workspace changed.</div><div class="btns"><span class="btn">Change repository…</span><span class="btn dng">Remove Source</span></div></div>
+<div class="cap" style="margin:10px 0 6px">The sidebar row with a lasting problem</div>
+<div class="side" style="padding:4px 0 4px 4px">${row('repo','watershed','','<span class="wn">Can’t read</span>')}</div>
+</div>`;
+/* foot */
+const foot=`<div class="pair"><div><div class="cap">Messages' foot today</div><div class="side">${row('pr','Pull requests')}${row('issue','Issues')}${row('usage','Usage')}${row('flow','Workflows')}</div></div>
+<div><div class="cap">After this slice, with only GitHub projects</div><div class="side">${row('usage','Usage')}${row('flow','Workflows')}</div></div></div>`;
+const put=(id,html)=>{document.getElementById(id).innerHTML=html};
+put('f-add-menu',win({h:420,side:libSide('roadmap'),main:roadmapMain,over:menuAdd}));
+put('f-add',win({h:560,side:libSide('roadmap'),main:roadmapMain,over:'<div class="scr"></div>'+dlgBody(false)}));
+put('f-add-nologin',win({h:640,side:libSide('roadmap'),main:roadmapMain,over:'<div class="scr"></div>'+dlgBody(true)}));
+put('f-prs',win({h:660,side:libSide(),main:prsMain}));
+put('f-issues',`<div class="pg">${issuesMain}<div style="height:16px"></div></div>`);
+put('f-branches',`<div class="pg">${branchesMain}<div style="height:16px"></div></div>`);
+put('f-pr-open',prOpen);put('f-issue-open',issueOpen);put('f-branch-menu',branchMenu);
+put('f-params',params);put('f-skill',skill);put('f-states',states);put('f-foot',foot);
+let mode='system',fit=true;const mq=matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){const dark=mode=='dark'||(mode=='system'&&mq.matches);document.body.classList.toggle('theme-dark',dark);document.body.classList.toggle('theme-light',!dark);document.querySelectorAll('#theme button').forEach(b=>b.classList.toggle('on',b.dataset.v==mode))}
+function layout(){document.querySelectorAll('.stage').forEach(st=>{const sc=st.querySelector('.scaler'),w=sc.firstElementChild;const Wd=+(w.dataset.w||876);w.style.width=Wd+'px';w.style.transformOrigin='0 0';const s=fit?Math.min(1,(st.clientWidth-32)/Wd):1;w.style.transform=`scale(${s})`;sc.style.width=Wd*s+'px';sc.style.height=w.offsetHeight*s+'px';st.style.overflowX=fit?'hidden':'auto'});document.querySelectorAll('#size button').forEach(b=>b.classList.toggle('on',(b.dataset.v=='fit')==fit))}
+document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;applyTheme()});
+document.querySelectorAll('#size button').forEach(b=>b.onclick=()=>{fit=b.dataset.v=='fit';layout()});
+mq.addEventListener('change',applyTheme);addEventListener('resize',layout);
+applyTheme();layout();
+</script>
+</body></html>
