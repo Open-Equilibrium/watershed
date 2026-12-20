@@ -313,6 +313,10 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     std::fs::set_permissions(&notes, unreadable).unwrap();
     thread.handoff_start(&environment, None).await.unwrap();
     let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+    settle(&dir.path(), "the carry fails for good", |dir| async move {
+        move_failed(dir, "moving-bot").map(|_| ())
+    })
+    .await;
 
     let Hosts {
         a: (stopped, _), b, ..
@@ -431,6 +435,16 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
 
 fn source_store(dir: &Path) -> rusqlite::Connection {
     rusqlite::Connection::open(dir.join("a").join("meta-harness.sqlite")).unwrap()
+}
+
+fn move_failed(dir: &Path, name: &str) -> Option<String> {
+    source_store(dir)
+        .query_row(
+            "SELECT move_failed FROM agent_profile WHERE name = ?1",
+            [name],
+            |row| row.get(0),
+        )
+        .unwrap()
 }
 
 async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
@@ -575,18 +589,116 @@ async fn an_agent_whose_carry_the_destination_refused_can_be_changed_and_removed
     } = link;
     stopped.stop().await;
     let (_a_service, a) = start_service(&dir.path().join("a")).await;
-    a.agent_update(
-        "news-bot",
-        None,
-        Some("lucide:newspaper".to_owned()),
-        None,
-        None,
-    )
-    .await
-    .unwrap();
-    a.agent_remove("news-bot").await.unwrap();
+    settle(&a, "the retried carry fails again", |host| async move {
+        host.agent_update(
+            "news-bot",
+            None,
+            Some("lucide:newspaper".to_owned()),
+            None,
+            None,
+        )
+        .await
+        .ok()
+    })
+    .await;
+    settle(&a, "the agent is removable again", |host| async move {
+        host.agent_remove("news-bot").await.ok()
+    })
+    .await;
     assert!(a.agents().await.unwrap().is_empty());
     assert!(b.1.agents().await.unwrap().is_empty());
+}
+
+async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
+    let (link, thread) = departing_bot(dir).await;
+    rusqlite::Connection::open(dir.join("b").join("meta-harness.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    wait(&thread, |s| departed(s).is_some()).await;
+    settle(
+        &link.a.1,
+        "the agent is changeable again",
+        |host| async move {
+            host.agent_set_instructions("news-bot", "# news-bot\nKeep it brief.")
+                .await
+                .ok()
+        },
+    )
+    .await;
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    b
+}
+
+async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    source_store(dir)
+        .execute(
+            "UPDATE host_link SET address = ?1",
+            [format!("ws://{}", listener.local_addr().unwrap())],
+        )
+        .unwrap();
+    let (tried, tries) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((connection, _)) = listener.accept().await {
+            if answer {
+                drop(connection);
+            } else {
+                held.push(connection);
+            }
+            let _ = tried.send(());
+        }
+    });
+    tries
+}
+
+async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
+    tokio::time::timeout(Duration::from_secs(60), tries.recv())
+        .await
+        .expect("the restart tries the carry again");
+}
+
+async fn removable_again(a: &remote::Host) {
+    settle(a, "the agent is removable again", |host| async move {
+        host.agent_remove("news-bot").await.ok()
+    })
+    .await;
+    assert!(a.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_tries_a_failed_carry_once_when_the_destination_is_gone() {
+    let dir = tempdir::Dir::new();
+    let _link = refused_then_stopped(dir.path()).await;
+    let mut tries = destination_at(dir.path(), true).await;
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    tried(&mut tries).await;
+    removable_again(&a).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
+    let dir = tempdir::Dir::new();
+    let _link = refused_then_stopped(dir.path()).await;
+    let mut hanging = destination_at(dir.path(), false).await;
+    let (a_service, _a) = start_service(&dir.path().join("a")).await;
+    tried(&mut hanging).await;
+    a_service.stop().await;
+    let mut tries = destination_at(dir.path(), true).await;
+
+    let (_a_service, a) = start_service(&dir.path().join("a")).await;
+    tried(&mut tries).await;
+    removable_again(&a).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +23,7 @@ pub(super) struct Watchers {
     tasks: std::sync::Mutex<HashMap<String, JoinHandle<()>>>,
     unreverted: std::sync::Mutex<HashMap<String, Vec<Found>>>,
     followed: std::sync::Mutex<HashMap<String, Thread>>,
+    retrying: std::sync::Mutex<HashSet<String>>,
     serial: tokio::sync::Mutex<()>,
 }
 
@@ -500,9 +501,27 @@ pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Res
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
-        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, handoff),
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, Some(handoff)),
         None => Ok(()),
     }
+}
+
+pub(super) async fn answer_lost(shared: &Shared, thread: &Thread) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, None),
+        None => Ok(()),
+    }
+}
+
+pub(super) async fn retry_move(shared: &Shared, thread: &str) {
+    let _serial = shared.agents.serial.lock().await;
+    crate::util::lock(&shared.agents.retrying).insert(thread.to_owned());
+}
+
+pub(super) fn retried(shared: &Shared, thread: &str) {
+    crate::util::lock(&shared.agents.retrying).remove(thread);
 }
 
 pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
@@ -543,7 +562,11 @@ fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
 
 async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
     let agent = named(shared, name)?;
-    let failed = agents::move_failed(&shared.store.db(), &agent.id)?;
+    let failed = if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) {
+        None
+    } else {
+        agents::move_failed(&shared.store.db(), &agent.id)?
+    };
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
         && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref(), failed)
     {

@@ -12,11 +12,27 @@ use crate::hosts;
 use crate::remote;
 use crate::thread::Thread;
 
-pub(super) fn once_departed(shared: Arc<Shared>, thread: Thread, handoff: Handoff, started: bool) {
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Tries {
+    UntilArrived,
+    Once,
+}
+
+pub(super) fn once_departed(
+    shared: Arc<Shared>,
+    thread: Thread,
+    handoff: Handoff,
+    started: bool,
+    tries: Tries,
+) {
     let task = tokio::spawn({
         let shared = shared.clone();
         async move {
-            if let Err(error) = depart(&shared, &thread, &handoff, started).await {
+            let departed = depart(&shared, &thread, &handoff, started, tries).await;
+            if tries == Tries::Once {
+                agents::retried(&shared, thread.id());
+            }
+            if let Err(error) = departed {
                 eprintln!(
                     "meta: the agent of thread {} did not move with it: {error}",
                     thread.id()
@@ -69,13 +85,19 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
 async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Result<(), String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = project.open(&agent.thread).await?;
-    let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
     let resume = thread
         .snapshot()
         .handoff
-        .filter(|handoff| moving(Some(handoff), failed.clone()).is_some());
+        .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
-        once_departed(shared.clone(), thread, handoff, true);
+        let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
+        let tries = if failed.as_deref() == Some(handoff.handoff_id()) {
+            agents::retry_move(shared, &agent.thread).await;
+            Tries::Once
+        } else {
+            Tries::UntilArrived
+        };
+        once_departed(shared.clone(), thread, handoff, true, tries);
     }
     Ok(())
 }
@@ -145,9 +167,10 @@ async fn depart(
     thread: &Thread,
     handoff: &Handoff,
     started: bool,
+    tries: Tries,
 ) -> Result<(), String> {
     match settle(thread, handoff, started).await? {
-        Settled::Departed(departed_as) => carry(shared, thread, handoff, &departed_as).await,
+        Settled::Departed(departed_as) => carry(shared, thread, handoff, &departed_as, tries).await,
         Settled::Failed | Settled::Over => Ok(()),
     }
 }
@@ -198,11 +221,12 @@ async fn carry(
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
+    mut tries: Tries,
 ) -> Result<(), String> {
     let mut stopping = shared.stopping.clone();
     let mut wait = FIRST_RETRY;
     loop {
-        match deliver(shared, thread, handoff, departed_as).await {
+        match deliver(shared, thread, handoff, departed_as, tries).await {
             Ok(()) => break,
             Err(Failure::Lasting(error)) => {
                 return match agents::stay(shared, thread, handoff.handoff_id()).await {
@@ -210,10 +234,21 @@ async fn carry(
                     Err(kept) => Err(format!("{error}; {kept}")),
                 };
             }
-            Err(Failure::Passing(error)) => eprintln!(
-                "meta: the agent of thread {} waits to move: {error}",
-                thread.id()
-            ),
+            Err(Failure::Passing(error)) => {
+                if tries == Tries::Once {
+                    tries = Tries::UntilArrived;
+                    if let Err(kept) = agents::answer_lost(shared, thread).await {
+                        eprintln!(
+                            "meta: the agent of thread {} keeps its failed move: {kept}",
+                            thread.id()
+                        );
+                    }
+                }
+                eprintln!(
+                    "meta: the agent of thread {} waits to move: {error}",
+                    thread.id()
+                );
+            }
         }
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
@@ -237,6 +272,7 @@ async fn deliver(
     thread: &Thread,
     handoff: &Handoff,
     departed_as: &str,
+    tries: Tries,
 ) -> Result<(), Failure> {
     let Some(mut carried) = agents::carry(shared, thread)
         .await
@@ -246,13 +282,19 @@ async fn deliver(
     };
     carried.handoff = handoff.handoff_id().to_owned();
     let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
-        .map_err(Failure::Passing)?
+        .map_err(|error| match tries {
+            Tries::Once => Failure::Lasting(error),
+            Tries::UntilArrived => Failure::Passing(error),
+        })?
         .ok_or_else(|| {
             Failure::Lasting("The host the thread moved to is not linked here.".to_owned())
         })?;
     let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name)
         .await
-        .map_err(answered)?;
+        .map_err(|error| match tries {
+            Tries::Once => Failure::Lasting(error),
+            Tries::UntilArrived => answered(error),
+        })?;
     other
         .adopt_agent(departed_as, carried)
         .await

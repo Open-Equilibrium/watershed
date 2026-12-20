@@ -183,10 +183,11 @@ fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
 
 const CHOSEN: &str = ".chosen-";
 
-fn sweep_staging(dir: &Path) {
+fn sweep_staging(dir: &Path, keep: Option<&Path>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
+    let keep = keep.and_then(|file| std::fs::canonicalize(file).ok());
     let prefix = format!("{DATABASE_FILE}{CHOSEN}");
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -196,7 +197,10 @@ fn sweep_staging(dir: &Path) {
             .is_some_and(|hex| {
                 hex.len() == 32 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
             });
-        if staged && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        let kept = keep.as_deref().is_some_and(|file| {
+            std::fs::canonicalize(entry.path()).is_ok_and(|folder| file.starts_with(folder))
+        });
+        if staged && !kept && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
@@ -340,7 +344,7 @@ impl LiquidWorkspace {
     pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
         let lock = open_lock(&dir.join("replica.lock"))?;
         take_lock(&lock)?;
-        sweep_staging(dir);
+        sweep_staging(dir, Some(file));
         let path = dir.join(DATABASE_FILE);
         if has_data(&path) {
             return Err(format!("the Workspace file {} is present", path.display()));
@@ -385,7 +389,7 @@ impl LiquidWorkspace {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let lock = open_lock(&dir.join("replica.lock"))?;
         take_lock(&lock)?;
-        sweep_staging(dir);
+        sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
         let disk = Replica::Disk(Sqlite::open(&path, &key).map_err(message)?);
