@@ -151,7 +151,6 @@ impl AutomationSetup {
         table: &BlockId,
         field: &FieldId,
         option: Option<&OptionId>,
-        name: &str,
     ) -> bool {
         let own = self.trigger.as_ref().is_some_and(|t| t.table() == table);
         let removing_field = own && option.is_none();
@@ -190,15 +189,22 @@ impl AutomationSetup {
                     }
                 }
                 Step::Notify { message } => {
-                    if removing_field && tokens(message).any(|token| token == field.as_str()) {
-                        *message = message.replace(&format!("{{{field}}}"), &format!("{{{name}}}"));
-                        used = true;
-                    }
+                    used |= removing_field && tokens(message).any(|token| token == field.as_str());
                 }
             }
             true
         });
         used || self.steps.len() != count
+    }
+
+    fn label_removed_field(&mut self, table: &BlockId, field: &FieldId, name: &str) {
+        if self.trigger.as_ref().is_some_and(|t| t.table() == table) {
+            for step in &mut self.steps {
+                if let Step::Notify { message } = step {
+                    *message = message.replace(&format!("{{{field}}}"), &format!("{{{name}}}"));
+                }
+            }
+        }
     }
 }
 
@@ -580,48 +586,42 @@ impl<S: Store> Workspace<S> {
         option: Option<&OptionId>,
         written: &mut Written,
     ) -> Result<(), Error> {
-        let automations = self.automations()?;
-        if automations.is_empty() {
+        let mut related = self.automations()?;
+        related.retain_mut(|a| a.setup.remove_dependency(table, field, option));
+        if related.is_empty() {
             return Ok(());
         }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let known = database.fields.iter().find(|f| f.id == *field);
         let name = known.map_or("", |f| f.name.as_str());
+        let attention = match option {
+            Some(option) => Attention::OptionRemoved {
+                table: database.name.clone(),
+                field: name.into(),
+                option: known
+                    .ok_or(Error::NotFound)?
+                    .options
+                    .iter()
+                    .find(|o| o.id == *option)
+                    .map(|o| o.name.clone())
+                    .unwrap_or_default(),
+            },
+            None => Attention::FieldRemoved {
+                table: database.name.clone(),
+                field: name.into(),
+            },
+        };
         let doc = self.doc(&Document::Workspace)?;
-        let mut touched = false;
-        for mut automation in automations {
-            if !automation
-                .setup
-                .remove_dependency(table, field, option, name)
-            {
-                continue;
+        for mut automation in related {
+            if option.is_none() {
+                automation.setup.label_removed_field(table, field, name);
             }
-            let attention = match option {
-                Some(option) => Attention::OptionRemoved {
-                    table: database.name.clone(),
-                    field: name.into(),
-                    option: known
-                        .ok_or(Error::NotFound)?
-                        .options
-                        .iter()
-                        .find(|o| o.id == *option)
-                        .map(|o| o.name.clone())
-                        .unwrap_or_default(),
-                },
-                None => Attention::FieldRemoved {
-                    table: database.name.clone(),
-                    field: name.into(),
-                },
-            };
             let entry = entry(doc, &automation.id)?;
             doc.put(&entry, SETUP, encode(&automation.setup)?)?;
             turn_off(doc, &entry, &attention)?;
-            touched = true;
         }
-        if touched {
-            written.touched.push(Document::Workspace);
-            written.changed.push(Changed::Automations);
-        }
+        written.touched.push(Document::Workspace);
+        written.changed.push(Changed::Automations);
         Ok(())
     }
 
@@ -646,7 +646,9 @@ impl<S: Store> Workspace<S> {
             } else {
                 let mut setup = automation.setup;
                 for field in &database.fields {
-                    setup.remove_dependency(table, &field.id, None, &field.name);
+                    if setup.remove_dependency(table, &field.id, None) {
+                        setup.label_removed_field(table, &field.id, &field.name);
+                    }
                 }
                 setup
                     .steps
@@ -775,7 +777,7 @@ impl<S: Store> Workspace<S> {
             .clone();
         self.table_doc(&table)?;
         let (_, index) = self.database_index(&table)?;
-        let row = index.last().ok_or(Error::NotFound)?.clone();
+        let row = index.rows.last().ok_or(Error::NotFound)?.id.clone();
         Ok(self.run(&automation, &row, None))
     }
 

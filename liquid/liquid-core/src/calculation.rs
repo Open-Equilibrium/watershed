@@ -28,7 +28,7 @@ pub enum LineStyle {
     Total,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineSetup {
     pub label: String,
     pub formula: String,
@@ -78,11 +78,7 @@ fn style(name: Option<&str>) -> LineStyle {
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "calculation")])?;
     let lines = doc.put_object(&entry, LINES, ObjType::Map)?;
-    let empty = LineSetup {
-        label: String::new(),
-        formula: String::new(),
-        style: LineStyle::Plain,
-    };
+    let empty = LineSetup::default();
     let sort = model::sort_at(&[], Place::First)?;
     write(doc, &lines, &LineId::new()?, &sort, &empty)
 }
@@ -240,9 +236,15 @@ type Key = (String, String, String);
 
 struct Values<'w, S: Store> {
     workspace: &'w mut Workspace<S>,
+    cache: Cache,
+    context: Option<Context>,
+    uses: BTreeSet<Used>,
+}
+
+#[derive(Default)]
+struct Cache {
     memo: HashMap<Key, Value>,
     visiting: HashSet<Key>,
-    context: Option<Context>,
     fields: HashMap<BlockId, Vec<Rc<Field>>>,
     parsed: HashMap<String, Option<Rc<Formula>>>,
     lines: HashMap<(PageId, BlockId), Option<Rc<[Stored]>>>,
@@ -255,7 +257,6 @@ struct Values<'w, S: Store> {
     cut: HashMap<Key, usize>,
     cyclic: HashSet<Key>,
     path: Vec<Key>,
-    uses: BTreeSet<Used>,
 }
 
 pub const MAX_DEPTH: usize = 128;
@@ -272,21 +273,8 @@ impl<'w, S: Store> Values<'w, S> {
     fn new(workspace: &'w mut Workspace<S>) -> Self {
         Self {
             workspace,
-            memo: HashMap::new(),
-            visiting: HashSet::new(),
+            cache: Cache::default(),
             context: None,
-            fields: HashMap::new(),
-            parsed: HashMap::new(),
-            lines: HashMap::new(),
-            columns: HashSet::new(),
-            read_columns: HashMap::new(),
-            sources: HashMap::new(),
-            series: HashMap::new(),
-            depth: 0,
-            cuts: 0,
-            cut: HashMap::new(),
-            cyclic: HashSet::new(),
-            path: Vec::new(),
             uses: BTreeSet::new(),
         }
     }
@@ -298,21 +286,21 @@ impl<'w, S: Store> Values<'w, S> {
 
     fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
         let source = SourceId::parse(id)?;
-        if !self.sources.contains_key(&source) {
+        if !self.cache.sources.contains_key(&source) {
             let read = self.workspace.source_table(&source).ok().map(Rc::new);
-            self.sources.insert(source.clone(), read);
+            self.cache.sources.insert(source.clone(), read);
         }
-        self.sources[&source].clone()
+        self.cache.sources[&source].clone()
     }
 
     fn series(&mut self, page: &PageId, chart: &BlockId) -> Operand {
         let key = (page.clone(), chart.clone());
-        if let Some(read) = self.series.get(&key) {
+        if let Some(read) = self.cache.series.get(&key) {
             self.uses.insert(Used::Block(page.clone(), chart.clone()));
             return read.clone();
         }
         if self.workspace.reading_charts.contains(&key) {
-            self.cuts += 1;
+            self.cache.cuts += 1;
             return Operand::Value(MISSING);
         }
         self.workspace.reading_charts.push(key.clone());
@@ -336,7 +324,7 @@ impl<'w, S: Store> Values<'w, S> {
             }
             _ => Operand::Value(MISSING),
         };
-        self.series.insert(key, read.clone());
+        self.cache.series.insert(key, read.clone());
         read
     }
 
@@ -353,15 +341,15 @@ impl<'w, S: Store> Values<'w, S> {
 
     fn lines(&mut self, page: &PageId, block: &BlockId) -> Option<Rc<[Stored]>> {
         let key = (page.clone(), block.clone());
-        if !self.lines.contains_key(&key) {
+        if !self.cache.lines.contains_key(&key) {
             let read = match self.workspace.doc(&Document::Page(page.clone())) {
                 Ok(doc) => stored(doc, block).map(Rc::from),
                 Err(_) => None,
             };
-            self.lines.insert(key.clone(), read);
+            self.cache.lines.insert(key.clone(), read);
         }
         self.uses.insert(Used::Block(page.clone(), block.clone()));
-        self.lines[&key].clone()
+        self.cache.lines[&key].clone()
     }
 
     fn line_at(
@@ -383,51 +371,64 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn evaluated(&mut self, key: Key, source: &str, context: impl FnOnce() -> Context) -> Value {
-        if let Some(value) = self.memo.get(&key) {
+        if let Some(value) = self.cache.memo.get(&key) {
             return value.clone();
         }
-        if self.cut.get(&key).is_some_and(|depth| self.depth >= *depth) {
-            self.cuts += 1;
+        if self
+            .cache
+            .cut
+            .get(&key)
+            .is_some_and(|depth| self.cache.depth >= *depth)
+        {
+            self.cache.cuts += 1;
             return MISSING;
         }
-        if !self.visiting.insert(key.clone()) {
-            self.cuts += 1;
-            let from = self.path.iter().rposition(|on| *on == key).unwrap_or(0);
-            self.cyclic.extend(self.path[from..].iter().cloned());
+        if !self.cache.visiting.insert(key.clone()) {
+            self.cache.cuts += 1;
+            let from = self
+                .cache
+                .path
+                .iter()
+                .rposition(|on| *on == key)
+                .unwrap_or(0);
+            self.cache
+                .cyclic
+                .extend(self.cache.path[from..].iter().cloned());
             return MISSING;
         }
-        self.path.push(key.clone());
-        let cuts = self.cuts;
+        self.cache.path.push(key.clone());
+        let cuts = self.cache.cuts;
         let value = if source.trim().is_empty() {
             Value::Blank
         } else {
-            if !self.parsed.contains_key(source) {
-                self.parsed
+            if !self.cache.parsed.contains_key(source) {
+                self.cache
+                    .parsed
                     .insert(source.to_owned(), Formula::parse(source).ok().map(Rc::new));
             }
-            match self.parsed[source].clone() {
+            match self.cache.parsed[source].clone() {
                 Some(formula) => self.deeper(&formula, Some(context())),
                 None => Value::Error(crate::Failure::Name),
             }
         };
-        self.visiting.remove(&key);
-        self.path.pop();
-        let value = if self.cyclic.contains(&key) {
+        self.cache.visiting.remove(&key);
+        self.cache.path.pop();
+        let value = if self.cache.cyclic.contains(&key) {
             MISSING
         } else {
             value
         };
-        if self.cuts == cuts {
-            self.memo.insert(key, value.clone());
+        if self.cache.cuts == cuts {
+            self.cache.memo.insert(key, value.clone());
         } else {
-            self.cut.insert(key, self.depth);
+            self.cache.cut.insert(key, self.cache.depth);
         }
         value
     }
 
     fn line(&mut self, page: &str, block: &str, line: &str) -> Value {
         let key = (page.to_string(), block.to_string(), line.to_string());
-        if let Some(value) = self.memo.get(&key) {
+        if let Some(value) = self.cache.memo.get(&key) {
             return value.clone();
         }
         let (Some(page), Some(block)) = (PageId::parse(page), BlockId::parse(block)) else {
@@ -580,15 +581,15 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn field(&mut self, table: &BlockId, field: &str) -> Option<Rc<Field>> {
-        if !self.fields.contains_key(table) {
+        if !self.cache.fields.contains_key(table) {
             let database = self.workspace.database(table).ok()??;
-            self.fields.insert(
+            self.cache.fields.insert(
                 table.clone(),
                 database.fields.into_iter().map(Rc::new).collect(),
             );
         }
         self.uses.insert(Used::Table(table.clone()));
-        self.fields[table]
+        self.cache.fields[table]
             .iter()
             .find(|known| known.id.as_str() == field)
             .cloned()
@@ -630,25 +631,25 @@ impl<'w, S: Store> Values<'w, S> {
             return Operand::Value(MISSING);
         };
         let reading = (table.clone(), field.id.clone());
-        if let Some(read) = self.read_columns.get(&reading) {
+        if let Some(read) = self.cache.read_columns.get(&reading) {
             return Operand::Range(Rc::clone(read));
         }
         let Some(index) = self.index(&table) else {
             return Operand::Value(MISSING);
         };
         let ids = index.row_ids();
-        if !self.columns.insert(reading.clone()) {
-            self.cuts += 1;
+        if !self.cache.columns.insert(reading.clone()) {
+            self.cache.cuts += 1;
             return Operand::Value(MISSING);
         }
-        let cuts = self.cuts;
+        let cuts = self.cache.cuts;
         let values: Rc<[Value]> = ids
             .iter()
             .map(|row| self.field_value(&table, row, &field))
             .collect();
-        self.columns.remove(&reading);
-        if self.cuts == cuts {
-            self.read_columns.insert(reading, Rc::clone(&values));
+        self.cache.columns.remove(&reading);
+        if self.cache.cuts == cuts {
+            self.cache.read_columns.insert(reading, Rc::clone(&values));
         }
         Operand::Range(values)
     }
@@ -741,7 +742,7 @@ pub(crate) fn fill<S: Store>(
         .filter(|field| field.kind == FieldKind::Formula)
         .cloned()
         .collect();
-    values.fields.insert(table.clone(), fields);
+    values.cache.fields.insert(table.clone(), fields);
     for row in rows {
         row.computed = formulas
             .iter()
@@ -821,16 +822,16 @@ impl<S: Store> Resolve for Values<'_, S> {
     }
 
     fn enter(&mut self) -> bool {
-        if self.depth >= MAX_DEPTH {
-            self.cuts += 1;
+        if self.cache.depth >= MAX_DEPTH {
+            self.cache.cuts += 1;
             return false;
         }
-        self.depth += 1;
+        self.cache.depth += 1;
         true
     }
 
     fn leave(&mut self) {
-        self.depth -= 1;
+        self.cache.depth -= 1;
     }
 
     fn above(&mut self) -> Operand {

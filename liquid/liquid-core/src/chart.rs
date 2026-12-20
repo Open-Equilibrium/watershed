@@ -273,15 +273,18 @@ fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
         .collect()
 }
 
-fn edit_readers<S: Store>(
+pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
-    formula: &str,
+    formulas: &[String],
     add: bool,
 ) -> Result<Vec<Document>, Error> {
     let key = reader_key(reader);
     let mut touched = Vec::new();
-    for (page, chart) in chart_references(formula) {
+    for (page, chart) in formulas
+        .iter()
+        .flat_map(|formula| chart_references(formula))
+    {
         let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
             continue;
         };
@@ -296,19 +299,6 @@ fn edit_readers<S: Store>(
             continue;
         }
         touched.push(Document::Page(page));
-    }
-    Ok(touched)
-}
-
-pub(crate) fn readers<S: Store>(
-    workspace: &mut Workspace<S>,
-    reader: &Used,
-    formulas: &[String],
-    add: bool,
-) -> Result<Vec<Document>, Error> {
-    let mut touched = Vec::new();
-    for formula in formulas {
-        touched.extend(edit_readers(workspace, reader, formula, add)?);
     }
     Ok(touched)
 }
@@ -407,7 +397,6 @@ fn table_points<S: Store>(
     Ok(buckets
         .points()
         .filter(|point| point.value.is_finite())
-        .take(MAX_CHART_POINTS)
         .collect())
 }
 

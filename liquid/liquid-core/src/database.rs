@@ -150,19 +150,11 @@ impl Index {
     }
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
-        self.position(row).map(|at| &self.rows[at].cells)
-    }
-
-    pub(crate) fn last(&self) -> Option<&RowId> {
-        self.rows.last().map(|row| &row.id)
+        Some(&self.rows[*self.positions.get(row)?].cells)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
         self.rows.iter().map(|row| row.id.clone()).collect()
-    }
-
-    fn position(&self, row: &RowId) -> Option<usize> {
-        self.positions.get(row).copied()
     }
 
     fn reposition(&mut self, from: usize) {
@@ -185,7 +177,7 @@ impl Index {
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
-        let at = self.position(row).ok_or(Error::NotFound)?;
+        let &at = self.positions.get(row).ok_or(Error::NotFound)?;
         let moved = self.rows.remove(at);
         let sort = match self.key_at(place) {
             Ok(sort) => sort,
@@ -209,22 +201,26 @@ impl Index {
     }
 
     fn remove(&mut self, row: &RowId) {
-        if let Some(index) = self.position(row) {
+        if let Some(index) = self.positions.remove(row) {
             self.rows.remove(index);
-            self.positions.remove(row);
             self.reposition(index);
         }
     }
 
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
-        let Some(index) = self.position(row) else {
-            return;
-        };
-        let cells = &mut self.rows[index].cells;
-        match cell {
-            Cell::Empty => cells.remove(field.as_str()),
-            value => cells.insert(field.as_str().to_string(), value.clone()),
-        };
+        if let Some(&index) = self.positions.get(row) {
+            self.rows[index].set(field, cell.clone());
+        }
+    }
+}
+
+impl Indexed {
+    fn set(&mut self, field: &FieldId, value: Cell) {
+        if value == Cell::Empty {
+            self.cells.remove(field.as_str());
+        } else {
+            self.cells.insert(field.to_string(), value);
+        }
     }
 }
 
@@ -449,17 +445,13 @@ pub(crate) fn set_kind(
         by_name.insert(name, option.to_string());
     }
     for row in &mut index.rows {
-        let Some(cell) = row.cells.get_mut(key) else {
+        let Some(cell) = row.cells.get(key) else {
             continue;
         };
         let converted = converted(cell, &display(cell, &names), to, &by_name);
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         put_cell(doc, &map(doc, &entry, CELLS)?, key, &converted)?;
-        if converted == Cell::Empty {
-            row.cells.remove(key);
-        } else {
-            *cell = converted;
-        }
+        row.set(field_id, converted);
     }
     Ok(())
 }
