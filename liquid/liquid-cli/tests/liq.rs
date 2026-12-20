@@ -7,7 +7,8 @@ use std::process::{Command, Stdio};
 
 use liquid_bridge::harness::Host;
 use liquid_core::{
-    AgentProfileId, AreaId, BlockId, Created, FieldKind, Mutation, Place, RowId, Template,
+    AgentProfileId, AreaId, BlockId, Created, FieldKind, Mutation, Place, Repository, RowId,
+    Template,
 };
 use serde_json::Value;
 
@@ -780,4 +781,51 @@ fn code_read_and_code_set_go_through_the_channel_and_set_reads_the_new_text_from
         ok(&home, &["code", "read", &reference])["text"],
         "print(2)\n"
     );
+}
+
+#[test]
+fn liq_sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
+    let folder = Folder::new("sources");
+    let (home, host, area) = workspace_with_page(&folder);
+    created(
+        &host,
+        Mutation::AddRepositories {
+            area: area.clone(),
+            parent: None,
+            repositories: vec![Repository {
+                owner: "Open-Equilibrium".into(),
+                name: "watershed".into(),
+            }],
+        },
+    );
+
+    let listed = ok(&home, &["sources"]);
+
+    let source = &listed.as_array().unwrap()[0];
+    assert_eq!(source["name"], "watershed");
+    let keys: Vec<&str> = source
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys.len(), 3, "{keys:?}");
+    let tabs = source["tabs"].as_array().unwrap();
+    let open = tabs
+        .iter()
+        .find(|tab| tab["name"] == "Open" && tab["list"] == "pulls")
+        .unwrap();
+    assert!(
+        open["link"]
+            .as_str()
+            .unwrap()
+            .starts_with("liquid://source/")
+    );
+    let tab_keys: Vec<&str> = open
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(tab_keys.len(), 4, "{tab_keys:?}");
 }

@@ -180,7 +180,7 @@ fn parse(words: &[String]) -> Result<(String, Value), Failure> {
 fn arguments(name: &str, flags: &Flags) -> Result<Value, Failure> {
     let operand = |index: usize| flags.positional.get(index).cloned().unwrap_or_default();
     Ok(match name {
-        "status" | "pages" | "tables" | "apps" | "proposals" => json!({}),
+        "status" | "pages" | "tables" | "sources" | "apps" | "proposals" => json!({}),
         "history" => json!({"mine": flags.switch("mine"), "limit": flags.count("limit")?}),
         "page read" => json!({"page": operand(0)}),
         "page new" => json!({"title": operand(0), "under": flags.one("under")}),
