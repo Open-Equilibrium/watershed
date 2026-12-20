@@ -21,6 +21,6 @@ flowchart TD
 
 The package manifests are the executable dependency source of truth. Test-only dependencies are omitted.
 
-Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md#layout).
+Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md).
 
 Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service.
