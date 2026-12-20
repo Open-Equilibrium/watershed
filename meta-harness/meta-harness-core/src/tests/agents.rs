@@ -275,6 +275,24 @@ fn saving_instructions_leaves_a_memory_file_named_like_its_temporary_file_alone(
 }
 
 #[test]
+fn an_unnamed_agent_keeps_the_instructions_it_was_created_with() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let mut new = new_agent("news-bot");
+    new.name = None;
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    assert!(!agent.named);
+    assert_eq!(
+        agents::instructions(&agent).unwrap(),
+        "Keep the news page current."
+    );
+    assert_eq!(
+        agents::seen(&store.db(), &agent.id).unwrap().instructions,
+        "Keep the news page current."
+    );
+}
+
+#[test]
 fn an_agent_s_name_is_the_heading_of_its_instructions() {
     assert_eq!(agents::heading("# news-bot\n\nRead.\n"), Some("news-bot"));
     assert_eq!(agents::heading("# Not A Name\n"), Some("Not A Name"));

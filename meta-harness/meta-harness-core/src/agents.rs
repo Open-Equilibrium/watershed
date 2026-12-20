@@ -477,7 +477,7 @@ pub(crate) fn create(
     let text = if named {
         with_heading(&format!("\n{}\n", new.instructions.trim()), &name)
     } else {
-        String::new()
+        new.instructions.trim().to_owned()
     };
     crate::service::write_private(&memory.join(INSTRUCTIONS), &text)?;
     db.execute(
