@@ -229,6 +229,37 @@ fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
 }
 
 #[test]
+fn a_thread_allowed_for_one_profile_is_refused_for_another_and_keeps_its_grant() {
+    let (mut workspace, area, _) = private_page("Budget");
+    let expenses = table(&mut workspace, &area, "Expenses");
+    let expires = 4_102_444_800_000;
+    allow(
+        &mut workspace,
+        "t1",
+        Template::CanEdit.id(),
+        Some(area.clone()),
+        Some(expires),
+    );
+    let refused = workspace.agent_actor("t1", None).unwrap_err();
+    assert_eq!(refused.code, "not_allowed");
+    let grants = workspace.agent_grants().unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].profile, AgentProfileId::new("scribe"));
+    assert_eq!(grants[0].state, GrantState::Allowed);
+    assert_eq!(grants[0].role, Some(Template::CanEdit.id()));
+    assert_eq!(grants[0].area, Some(area));
+    assert_eq!(grants[0].expires, Some(expires));
+    call(
+        &mut workspace,
+        "t1",
+        "row add",
+        json!({"table": "Expenses"}),
+    )
+    .unwrap();
+    assert_eq!(rows(&mut workspace, &expenses), 1);
+}
+
+#[test]
 fn a_cap_of_denials_refuses_a_new_request_and_keeps_every_denial() {
     let (mut workspace, _, _) = private_page("Budget");
     let scribe = AgentProfileId::new("scribe");
