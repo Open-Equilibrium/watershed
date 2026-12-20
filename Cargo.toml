@@ -62,6 +62,11 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["sin
 # The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
 libc = "=0.2.191"
 
+# Line tables keep file and line in backtraces at a fraction of the size; CARGO_INCREMENTAL=1 restores incremental rebuilds for long edit loops.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
 unwrap_used = "deny"
