@@ -247,7 +247,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _environment = environment;
       _threads = threads;
     });
-    await _followRename();
+    unawaited(_followRename());
     await _reloadTabs(null);
     if (widget.open.peek case final row? when mounted) _showFound(row);
   }
@@ -285,6 +285,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
     widget.state.inform('Followed GitHub’s rename of the repository.');
     await _reloadSource();
+    final list = _list;
+    final renamed = _source;
+    if (list != null && renamed != null && mounted) _bind(list, renamed);
   }
 
   Future<void> _reloadTabs(String? select) async {
@@ -329,12 +332,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final list = widget.state.repositoryLists.of(
       '${source.id}/${_kind.name}/${tab.id}',
     );
-    list.bind(
-      reads: _reads,
-      repository: repository,
-      environment: _environment,
-      onNotFound: () => widget.state.repositoryLists.forget(source.id),
-    );
+    _bind(list, source);
     list.addListener(_changed);
     list.watch(true);
     setState(() {
@@ -346,6 +344,13 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     });
     _refresh();
   }
+
+  void _bind(RepositoryList list, BridgeSource source) => list.bind(
+    reads: _reads,
+    repository: source.repository!,
+    environment: _environment,
+    onNotFound: () => widget.state.repositoryLists.forget(source.id),
+  );
 
   Future<void> _reloadSource() async {
     final sources = await widget.state.workspace.sources(

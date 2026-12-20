@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,8 +110,10 @@ class FakeReads implements RepositoryReads {
   final FakeGit git;
   bool hasCheckout = true;
   final checkedAt = <String?>[];
+  final checkedNames = <String>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
   final lookups = <String, BridgeGitHubRepositoryLookup>{};
+  Completer<void>? lookupGate;
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
@@ -122,9 +126,11 @@ class FakeReads implements RepositoryReads {
   Future<BridgeGitHubRepositoryLookup> lookup(
     BridgeSourceRepository repository,
     String? environment,
-  ) async =>
-      lookups['${repository.owner}/${repository.name}'] ??
-      const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
+  ) async {
+    await lookupGate?.future;
+    return lookups['${repository.owner}/${repository.name}'] ??
+        const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
+  }
 
   @override
   bool connected(String? environment) => hosts.containsKey(environment);
@@ -143,6 +149,7 @@ class FakeReads implements RepositoryReads {
     String? environment,
   ) async {
     checkedAt.add(environment);
+    checkedNames.add(repository.name);
     return hasCheckout ? (git: git, root: '/work/watershed') : null;
   }
 
@@ -485,6 +492,20 @@ void main() {
     await h.mount();
     expect(h.fake.renames, hasLength(1));
     expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    await h.refresh();
+    expect(reads.checkedNames.last, 'watershed-tools');
+    await h.unmount();
+  });
+
+  testWidgets('the rows are read while GitHub is asked about a rename', (
+    tester,
+  ) async {
+    final gate = reads.lookupGate = Completer<void>();
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
     await h.unmount();
   });
 

@@ -694,7 +694,24 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<void> followRepositoryRename({
     required String sourceId,
     required BridgeSourceRepository repositoryTo,
-  }) async => renames.add((sourceId, repositoryTo));
+  }) async {
+    renames.add((sourceId, repositoryTo));
+    for (final MapEntry(:key, :value) in sourceList.entries.toList()) {
+      sourceList[key] = [
+        for (final source in value)
+          source.id == sourceId
+              ? BridgeSource(
+                  id: source.id,
+                  parent: source.parent,
+                  name: source.name,
+                  kind: source.kind,
+                  repository: repositoryTo,
+                  protected: source.protected,
+                )
+              : source,
+      ];
+    }
+  }
 
   final addedTabs = <BridgeSourceTab>[];
 
