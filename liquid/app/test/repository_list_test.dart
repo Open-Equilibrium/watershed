@@ -773,6 +773,18 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('the Branches list names its rows branches', (tester) async {
+    git.remoteBranchList = const [];
+    final h = harness(tester);
+    await h.mount(
+      list: BridgeSourceList.branches,
+      tabs: [_tab('all', BridgeSourceList.branches, 'All')],
+    );
+    expect(find.text('Search branches…'), findsOneWidget);
+    expect(find.text('No branches yet.'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('a With pull request tab lists only the branches with one', (
     tester,
   ) async {

@@ -442,7 +442,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(
       SemanticsService.sendAnnouncement(
         View.of(context),
-        'Read ${plural(_visible(list).length, _noun)}',
+        'Read ${plural(_visible(list).length, _noun, _nouns)}',
         Directionality.of(context),
       ),
     );
@@ -470,7 +470,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     BridgeSourceList.branches => 'branch',
   };
 
-  String get _nouns => '${_noun}s';
+  String get _nouns => switch (_kind) {
+    BridgeSourceList.pullRequests => 'pull requests',
+    BridgeSourceList.issues => 'issues',
+    BridgeSourceList.branches => 'branches',
+  };
 
   String get _listTitle => switch (_kind) {
     BridgeSourceList.pullRequests => 'Pull requests',
@@ -1293,7 +1297,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                     sortKey: const OrdinalSortKey(0),
                     liveRegion: true,
                     button: true,
-                    label: plural(list.waitingCount, 'new $_noun'),
+                    label: plural(
+                      list.waitingCount,
+                      'new $_noun',
+                      'new $_nouns',
+                    ),
                     excludeSemantics: true,
                     onTap: list.showWaiting,
                     child: InkWell(
@@ -1310,7 +1318,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                           borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: Text(
-                          plural(list.waitingCount, 'new $_noun'),
+                          plural(
+                            list.waitingCount,
+                            'new $_noun',
+                            'new $_nouns',
+                          ),
                           style: TextStyle(
                             color: ws.onAccent,
                             fontSize: WsMetrics.fsCompact,
