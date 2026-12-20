@@ -202,6 +202,7 @@ fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("notes.md"), "old").unwrap();
     std::fs::write(folder.join("days"), "a file where a carried folder goes").unwrap();
+    std::fs::write(folder.join("only-here.md"), "local").unwrap();
     let file = |path: &str, text: &str| agents::CarriedFile {
         path: path.to_owned(),
         bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
@@ -217,6 +218,7 @@ fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
         std::fs::read_to_string(folder.join("notes.md")).unwrap(),
         "old"
     );
+    assert!(folder.join("only-here.md").exists());
 
     agents::unpack(
         &folder,
@@ -231,11 +233,12 @@ fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
         std::fs::read_to_string(folder.join("days/raw.md")).unwrap(),
         "raw"
     );
+    assert!(!folder.join("only-here.md").exists());
 }
 
 #[cfg(unix)]
 #[test]
-fn a_replacement_that_cannot_be_made_durable_keeps_the_previous_copy() {
+fn a_replacement_that_cannot_be_made_durable_leaves_the_previous_memory_active() {
     use std::os::unix::fs::PermissionsExt;
     let home = Dir::new();
     let folder = home.join("arrived");
@@ -251,7 +254,7 @@ fn a_replacement_that_cannot_be_made_durable_keeps_the_previous_copy() {
 
     assert!(outcome.is_err());
     assert_eq!(
-        std::fs::read_to_string(home.join("arrived.replaced").join("notes.md")).unwrap(),
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
         "old"
     );
 }

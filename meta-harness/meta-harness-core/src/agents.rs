@@ -422,8 +422,15 @@ fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
         }
         return Err(format!("Could not write {}: {error}", folder.display()));
     }
-    crate::platform::sync_folder(folder)
-        .map_err(|error| format!("Could not write {}: {error}", folder.display()))?;
+    if let Err(error) = crate::platform::sync_folder(folder) {
+        if moved
+            && std::fs::rename(folder, staging).is_ok()
+            && std::fs::rename(&previous, folder).is_err()
+        {
+            let _ = std::fs::rename(staging, folder);
+        }
+        return Err(format!("Could not write {}: {error}", folder.display()));
+    }
     if moved {
         let _ = std::fs::remove_dir_all(&previous);
     }
