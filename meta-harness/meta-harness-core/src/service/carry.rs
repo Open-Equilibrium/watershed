@@ -282,7 +282,10 @@ async fn deliver(
     };
     carried.handoff = handoff.handoff_id().to_owned();
     let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
-        .map_err(Failure::Passing)?
+        .map_err(|error| match tries {
+            Tries::Once => Failure::Lasting(error),
+            Tries::UntilArrived => Failure::Passing(error),
+        })?
         .ok_or_else(|| {
             Failure::Lasting("The host the thread moved to is not linked here.".to_owned())
         })?;
