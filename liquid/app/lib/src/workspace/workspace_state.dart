@@ -591,6 +591,35 @@ class WorkspaceState {
     }
   }
 
+  Future<void> addRepositories(
+    String area, {
+    required List<BridgeSourceRepository> repositories,
+    required String host,
+  }) async {
+    try {
+      final added = await track(
+        workspace.addRepositories(area: area, repositories: repositories),
+      );
+      for (final source in added) {
+        await workspace.setReadThrough(sourceId: source, host: host);
+      }
+      final names = [
+        for (final repository in repositories)
+          '${repository.owner}/${repository.name}',
+      ];
+      final first = added.first;
+      _notify(
+        NoticeLevel.info,
+        names.length == 1
+            ? 'Added “${names.single}”.'
+            : 'Added ${names.length} repositories.',
+        open: () => open.value = OpenPage.source(area, first),
+      );
+    } on Object catch (error) {
+      report('Liquid did not add these repositories: $error');
+    }
+  }
+
   String? areaOfPage(String page) {
     for (final area in areas.value) {
       if (pages(area.id).value.any((known) => known.id == page)) return area.id;
