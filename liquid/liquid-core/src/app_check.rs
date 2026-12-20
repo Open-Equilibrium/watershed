@@ -374,6 +374,10 @@ impl<S: Store> Workspace<S> {
         self.checks.retain(|(_, known), _| known != block);
     }
 
+    pub(crate) fn end_thread_checks(&mut self, thread: &str) {
+        self.checks.retain(|(known, _), _| known != thread);
+    }
+
     pub(crate) fn admit_check(&mut self, key: (String, BlockId), mut session: AppCheck) {
         self.end_unlive_checks();
         self.checks.remove(&key);

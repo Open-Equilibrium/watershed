@@ -160,6 +160,29 @@ fn a_check_session_ends_when_its_thread_grant_is_revoked() {
 }
 
 #[test]
+fn a_check_session_ends_when_its_thread_grant_is_allowed_with_a_narrower_role() {
+    let (mut workspace, _, _) = app_workspace();
+    let actor = agent(&mut workspace, THREAD);
+    new_app(&mut workspace, &actor);
+    let check = run(
+        &mut workspace,
+        &actor,
+        "app check",
+        json!({"app": "Habits"}),
+    )
+    .unwrap();
+    allow(&mut workspace, THREAD, Template::CanView.id());
+    let refused = run(
+        &mut workspace,
+        &actor,
+        "app press",
+        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "no_check");
+}
+
+#[test]
 fn done_refuses_after_a_runtime_error_in_the_check_and_records_no_check() {
     let (mut workspace, _, _) = app_workspace();
     let actor = agent(&mut workspace, THREAD);
