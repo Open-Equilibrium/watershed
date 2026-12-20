@@ -109,6 +109,7 @@ class CapabilitiesSync extends ChangeNotifier {
     required this.hosts,
     required this.model,
     required this.folder,
+    required this.failed,
     this.checks,
     this.notice,
     DateTime Function()? clock,
@@ -121,6 +122,7 @@ class CapabilitiesSync extends ChangeNotifier {
   final AgentHostsController hosts;
   final CapabilitiesModel model;
   final String folder;
+  final void Function(Object error) failed;
   final CodeChecks? checks;
   final void Function(String text)? notice;
   final DateTime Function() _clock;
@@ -187,7 +189,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   void edited() {
     _edit?.cancel();
-    _edit = Timer(_settle, () => unawaited(_editSettled()));
+    _edit = Timer(_settle, () => unawaited(_editSettled().catchError(failed)));
   }
 
   Future<void> _editSettled() async {
@@ -294,7 +296,7 @@ class CapabilitiesSync extends ChangeNotifier {
         changed = true;
         if (following(address)) {
           if (_items!.items.isEmpty) {
-            unawaited(_checkFirstOpen());
+            unawaited(_checkFirstOpen().catchError(failed));
           } else {
             unawaited(_apply(address));
           }
@@ -303,7 +305,7 @@ class CapabilitiesSync extends ChangeNotifier {
         if (_items!.items.isNotEmpty && !host.running) {
           unawaited(_apply(address));
         } else if (_items!.items.isEmpty) {
-          unawaited(_checkFirstOpen());
+          unawaited(_checkFirstOpen().catchError(failed));
         }
       }
     }

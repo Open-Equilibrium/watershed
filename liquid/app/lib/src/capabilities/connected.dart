@@ -33,6 +33,7 @@ class ConnectedCapabilities {
       hosts: hosts,
       model: LiquidCapabilities(this.api, tree: () => state.tree.value),
       folder: folder,
+      failed: _failed,
       checks: checks,
       notice: (text) => state.statusNotice(text),
     );

@@ -196,24 +196,29 @@ class FakeArea implements CapabilitiesModel {
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
   String Function(String text) taken = (text) => text;
   Completer<void>? stallExport;
+  Object? readError;
+  Object? importError;
 
   static String idOf(CapabilityBlock block) => 'id-${block.name}';
 
   @override
-  Future<AreaItems> items({bool fresh = false}) async => AreaItems(
-    area: area,
-    items: [
-      for (final block in config.keys)
-        AreaItem(
-          idOf(block),
-          block,
-          shownName(block),
-          files: files[block] ?? const {},
-          code: {if (block.kind == BridgeConfigKind.mcpServer) idOf(block)},
-        ),
-    ],
-    liquidSkills: const [liquidSkill],
-  );
+  Future<AreaItems> items({bool fresh = false}) async {
+    if (readError case final error?) throw error;
+    return AreaItems(
+      area: area,
+      items: [
+        for (final block in config.keys)
+          AreaItem(
+            idOf(block),
+            block,
+            shownName(block),
+            files: files[block] ?? const {},
+            code: {if (block.kind == BridgeConfigKind.mcpServer) idOf(block)},
+          ),
+      ],
+      liquidSkills: const [liquidSkill],
+    );
+  }
 
   @override
   Future<BridgeCapabilities> export() async {
@@ -246,6 +251,7 @@ class FakeArea implements CapabilitiesModel {
   @override
   Future<void> import(String host, BridgeCapabilities desired) async {
     log.add('import from $host');
+    if (importError case final error?) throw error;
     config = versionsOf(desired)
         .map((block, version) => MapEntry(block, _taken(version)));
   }
