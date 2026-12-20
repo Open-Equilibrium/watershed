@@ -183,6 +183,24 @@ void main() {
     expect(kit.fake.repositoryAdds, isEmpty);
   });
 
+  testWidgets('a Read through host without the GitHub CLI says to install '
+      'it there', (tester) async {
+    final mac = FakeAgentHost()
+      ..gitProjectList = [acmeGitProject]
+      ..githubStatusValue = const BridgeGitHubStatus(
+        state: BridgeGitHubState.cliMissing,
+      );
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    expect(
+      find.text('Install the GitHub CLI (gh) on This Mac'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a Read through host that is not signed in to GitHub explains '
       'why, offers its fixes as segments, and Add stays available', (
     tester,

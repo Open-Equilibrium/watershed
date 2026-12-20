@@ -284,7 +284,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
     BridgeGitHubState.signedOut =>
       'GitHub is not signed in on ${host.name}, so it can’t read repositories.',
     BridgeGitHubState.cliMissing =>
-      'GitHub CLI is missing on ${host.name}, so it can’t read repositories.',
+      'Install the GitHub CLI (gh) on ${host.name}',
     _ => 'Can’t tell if GitHub is signed in on ${host.name}.',
   };
 
@@ -393,7 +393,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       BridgeReadProblem.rateLimited =>
         'GitHub’s rate limit is reached. Try again later.',
       BridgeReadProblem.signedOut => 'GitHub is not signed in on $name.',
-      BridgeReadProblem.cliMissing => 'GitHub CLI is missing on $name.',
+      BridgeReadProblem.cliMissing => 'Install the GitHub CLI (gh) on $name',
       BridgeReadProblem.unreachable => 'Can’t reach $name.',
       BridgeReadProblem.other => detail ?? 'GitHub could not look it up.',
     };
