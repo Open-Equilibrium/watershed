@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -382,10 +381,6 @@ class ModelMenu extends StatelessWidget {
   }
 }
 
-const _specialEfforts = {'ultracode', 'max', 'default', 'ultra'};
-const _offEfforts = {'off', 'none'};
-const _mostEffortBars = 7;
-
 Widget? _effortSuffix(
   BuildContext context,
   BridgeModel model,
@@ -402,21 +397,15 @@ Widget? _effortSuffix(
     },
   };
   final fast = speedLabel == 'Fast' || speedLabel == 'Ultrafast';
-  final level = effort == null ? null : _effortLevel(effort, choice);
+  final level = effort == null ? null : _effortLabel(effort, choice);
   final parts = [
-    switch (level) {
-      (special: final String label, count: _, filled: _) => Text(
-        label,
+    if (level != null)
+      Text(
+        level,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
       ),
-      (special: null, :final count, :final filled) => EffortGlyph(
-        count: count,
-        filled: filled,
-      ),
-      null => null,
-    },
     if (fast)
       Icon(
         LucideIcons.zap,
@@ -424,7 +413,7 @@ Widget? _effortSuffix(
         color: ws.textMuted,
         semanticLabel: speedLabel,
       ),
-  ].nonNulls.toList();
+  ];
   if (parts.isEmpty) return null;
   return Row(
     mainAxisSize: MainAxisSize.min,
@@ -433,71 +422,9 @@ Widget? _effortSuffix(
   );
 }
 
-({String? special, int count, int filled})? _effortLevel(
-  BridgeModelOption option,
-  BridgeModelChoice choice,
-) {
+String? _effortLabel(BridgeModelOption option, BridgeModelChoice choice) {
   final picked = _pickedIndex(option, choice);
-  if (picked < 0) return null;
-  final value = option.choices[picked];
-  if (_specialEfforts.contains(value)) {
-    return (special: option.labels[picked], count: 0, filled: 0);
-  }
-  var levels = [
-    for (final choice in option.choices)
-      if (!_specialEfforts.contains(choice)) choice,
-  ];
-  if (levels.length < 2 || levels.length > _mostEffortBars) {
-    return (special: option.labels[picked], count: 0, filled: 0);
-  }
-  if (_offEfforts.contains(levels.last)) levels = levels.reversed.toList();
-  final off = _offEfforts.contains(levels.first);
-  final at = levels.indexOf(value);
-  return (
-    special: null,
-    count: off ? levels.length - 1 : levels.length,
-    filled: off ? at : at + 1,
-  );
-}
-
-class EffortGlyph extends StatelessWidget {
-  const EffortGlyph({super.key, required this.count, required this.filled});
-
-  static const _height = 14.0;
-
-  final int count;
-  final int filled;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size(4.0 * count - 2, _height),
-    painter: _EffortBars(count, filled, context.ws.textMuted),
-  );
-}
-
-class _EffortBars extends CustomPainter {
-  const _EffortBars(this.count, this.filled, this.color);
-
-  final int count;
-  final int filled;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final tallest = size.height - 2;
-    final step = math.max(1, (tallest / 2 / math.max(count - 1, 1)).round());
-    for (var index = 0; index < count; index++) {
-      final height = tallest - (count - 1 - index) * step;
-      canvas.drawRect(
-        Rect.fromLTWH(index * 4.0, tallest - height, 2, height),
-        Paint()..color = color.withValues(alpha: index < filled ? 1 : 0.4),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_EffortBars old) =>
-      old.count != count || old.filled != filled || old.color != color;
+  return picked < 0 ? null : option.labels[picked];
 }
 
 int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {

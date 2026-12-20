@@ -8,7 +8,7 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart'
-    show EffortGlyph, PermissionsMenu, RunOnMenu, StartChip;
+    show PermissionsMenu, RunOnMenu, StartChip;
 import 'package:liquid/src/controls.dart' show InputCard, SendButton;
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -393,7 +393,7 @@ void main() {
       );
 
   testWidgets('effort is chosen in the model picker, and the model chip '
-      'shows it as T3\'s bars, one filled per level', (tester) async {
+      'names it as T3 does by default', (tester) async {
     await show(
       tester,
       providers: [
@@ -410,14 +410,16 @@ void main() {
         ),
       ],
     );
-    EffortGlyph glyph() => tester.widget(find.byType(EffortGlyph));
-    expectOne(find.text('Claude Opus 5.5'));
-    expect((glyph().count, glyph().filled), (3, 3));
+    final chip = find.ancestor(
+      of: find.text('Claude Opus 5.5'),
+      matching: find.byType(StartChip),
+    );
+    expectOne(find.descendant(of: chip, matching: find.text('High')));
 
     await tap(tester, find.text('Claude Opus 5.5'));
     await tap(tester, find.text('Low'));
     await tap(tester, find.textContaining('What should we build'));
-    expect((glyph().count, glyph().filled), (3, 1));
+    expectOne(find.descendant(of: chip, matching: find.text('Low')));
     expect(state.thread.model.value?.values, ['low']);
   });
 
@@ -451,7 +453,6 @@ void main() {
       matching: find.byType(StartChip),
     );
     expectOne(find.descendant(of: chip, matching: find.text('Max')));
-    expectNone(find.descendant(of: chip, matching: find.byType(EffortGlyph)));
     expectOne(
       find.descendant(of: chip, matching: find.byIcon(LucideIcons.zap)),
     );
