@@ -11,7 +11,7 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::Actor;
+use liquid_core::{Actor, Changed};
 use serde_json::Value;
 
 use crate::api::replica::{Inner, LiquidWorkspace, state_of};
@@ -191,7 +191,12 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
     }
     let actor: Actor = inner
         .workspace
-        .agent_actor(&request.thread, profile.as_ref())?;
+        .agent_actor(&request.thread, profile.as_ref())
+        .inspect_err(|failure| {
+            if failure.code == "no_grant" {
+                inner.notify(&[Changed::Workspace]);
+            }
+        })?;
     drop(inner);
     if request.command == "page import" {
         let mut out = stream;
