@@ -196,7 +196,11 @@ impl Store for Flaky {
         self.inner.read_through(source)
     }
 
-    fn set_read_through(&mut self, source: &crate::SourceId, host: Option<&str>) -> Result<(), Error> {
+    fn set_read_through(
+        &mut self,
+        source: &crate::SourceId,
+        host: Option<&str>,
+    ) -> Result<(), Error> {
         self.inner.set_read_through(source, host)
     }
 
@@ -316,8 +320,15 @@ fn saved<S: Store>(workspace: &mut Workspace<S>, document: &Document) -> Vec<u8>
 }
 
 fn replica_of<S: Store>(workspace: &mut Workspace<S>, document: &Document, from: &[u8]) {
-    workspace.docs.get_mut(document).unwrap().doc =
-        crate::model::load(from, &automerge::ActorId::random()).unwrap();
+    let doc = crate::model::load(from, &automerge::ActorId::random()).unwrap();
+    match workspace.docs.get_mut(document) {
+        Some(loaded) => loaded.doc = doc,
+        None => {
+            workspace
+                .docs
+                .insert(document.clone(), crate::workspace::Loaded::new(doc, 0));
+        }
+    }
 }
 
 fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
@@ -2612,8 +2623,12 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
         replica_of(&mut other, &document, &bytes);
     }
 
-    let tabs = workspace.source_tabs(&source).unwrap();
-    let open = tabs.iter().find(|tab| tab.name == "Open").unwrap().clone();
+    let open = workspace
+        .source_tabs(&source)
+        .unwrap()
+        .into_iter()
+        .find(|tab| tab.list == crate::SourceList::PullRequests && tab.name == "Open")
+        .unwrap();
     apply(
         &mut workspace,
         Mutation::UpdateSourceTab {
@@ -2639,7 +2654,11 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
     let mine = saved(&mut workspace, &Document::Source(source.clone()));
     let theirs = saved(&mut other, &Document::Source(source.clone()));
     let mut joined = merged(&mine, &theirs);
-    replica_of(&mut workspace, &Document::Source(source.clone()), &joined.save());
+    replica_of(
+        &mut workspace,
+        &Document::Source(source.clone()),
+        &joined.save(),
+    );
 
     let names: Vec<(crate::SourceList, String)> = workspace
         .source_tabs(&source)

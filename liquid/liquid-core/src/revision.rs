@@ -121,9 +121,17 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
-        "AddSource" | "RenameSource" | "RemoveSource" | "MoveSource" | "AddRepositories"
-        | "ChangeRepository" | "FollowRepositoryRename" | "AddSourceTab" | "UpdateSourceTab"
-        | "MoveSourceTab" | "RemoveSourceTab" => "Changed a Source",
+        "AddSource"
+        | "RenameSource"
+        | "RemoveSource"
+        | "MoveSource"
+        | "AddRepositories"
+        | "ChangeRepository"
+        | "FollowRepositoryRename"
+        | "AddSourceTab"
+        | "UpdateSourceTab"
+        | "MoveSourceTab"
+        | "RemoveSourceTab" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
         | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         "Proposed" | "Denied" => "Proposal",

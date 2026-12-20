@@ -109,7 +109,11 @@ fn a_file_source_lists_beside_the_pages_and_keeps_its_path_on_this_device() {
     let listed = private.workspace.sources(&private.area).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(
-        (&listed[0].id, listed[0].name.as_str(), listed[0].kind.clone()),
+        (
+            &listed[0].id,
+            listed[0].name.as_str(),
+            listed[0].kind.clone()
+        ),
         (&source, "bank-export.csv", SourceKind::File)
     );
     assert_eq!(

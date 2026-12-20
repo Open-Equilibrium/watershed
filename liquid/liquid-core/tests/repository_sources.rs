@@ -54,12 +54,17 @@ fn tab_names(workspace: &mut Workspace, source: &SourceId, list: SourceList) -> 
         .collect()
 }
 
-fn tab_id(workspace: &mut Workspace, source: &SourceId, name: &str) -> SourceTabId {
+fn tab_id(
+    workspace: &mut Workspace,
+    source: &SourceId,
+    list: SourceList,
+    name: &str,
+) -> SourceTabId {
     workspace
         .source_tabs(source)
         .unwrap()
         .into_iter()
-        .find(|tab| tab.name == name)
+        .find(|tab| tab.list == list && tab.name == name)
         .unwrap()
         .id
 }
@@ -165,15 +170,21 @@ fn a_repository_source_starts_with_the_view_tabs_of_its_three_lists() {
         tab_names(&mut workspace, &source, SourceList::Branches),
         ["All", "With pull request", "Without"]
     );
-    let open = &workspace.source_tabs(&source).unwrap()[0];
-    assert_eq!(open.setup, filters(&[("state", "open")]));
+    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
+    let tab = workspace
+        .source_tabs(&source)
+        .unwrap()
+        .into_iter()
+        .find(|tab| tab.id == open)
+        .unwrap();
+    assert_eq!(tab.setup, filters(&[("state", "open")]));
 }
 
 #[test]
 fn view_tabs_add_rename_reorder_and_delete_and_a_removal_reverts() {
     let (mut workspace, area, _) = private_page("Projects");
     let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let open = tab_id(&mut workspace, &source, "Open");
+    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
     let added = apply(
         &mut workspace,
         Mutation::AddSourceTab {
@@ -250,7 +261,7 @@ fn view_tabs_add_rename_reorder_and_delete_and_a_removal_reverts() {
 fn a_read_only_role_cannot_change_a_view_tab() {
     let (mut workspace, area, _) = private_page("Projects");
     let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let open = tab_id(&mut workspace, &source, "Open");
+    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
     let setup = RoleSetup {
         name: "Reader".into(),
         grants: vec![Grant {
@@ -390,8 +401,12 @@ fn a_repository_already_in_the_workspace_is_refused_in_any_case_and_area() {
     add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
 
     assert_eq!(
-        add_repositories(&mut workspace, &client, &[("open-equilibrium", "WATERSHED")])
-            .unwrap_err(),
+        add_repositories(
+            &mut workspace,
+            &client,
+            &[("open-equilibrium", "WATERSHED")]
+        )
+        .unwrap_err(),
         Error::Refused("Already added".into())
     );
     assert_eq!(
