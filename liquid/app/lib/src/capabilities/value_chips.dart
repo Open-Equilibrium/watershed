@@ -143,7 +143,10 @@ List<ValueSlot> valueSlots(String text) {
         if (frame != null && frame.object && !frame.afterColon) {
           frame
             ..key = text
-                .substring(at + 1, end - (text[end - 1] == '"' ? 1 : 0))
+                .substring(
+                  at + 1,
+                  end - (end - 1 > at && text[end - 1] == '"' ? 1 : 0),
+                )
                 .replaceAll(r'\"', '"')
             ..keyStart = at;
         }

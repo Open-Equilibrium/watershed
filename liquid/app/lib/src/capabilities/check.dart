@@ -74,6 +74,12 @@ class CodeChecks extends ChangeNotifier {
       ? 'Not sent until it is checked'
       : null;
 
+  String holdReasonBy(String file, String name) => _unkept(file)
+      ? 'Not sent until $name is kept'
+      : errorsOf(file).isNotEmpty
+      ? 'Not sent until the error in $name is fixed'
+      : 'Not sent until $name is checked';
+
   void edited(String item) {
     _revisions[item] = (_revisions[item] ?? 0) + 1;
     notifyListeners();

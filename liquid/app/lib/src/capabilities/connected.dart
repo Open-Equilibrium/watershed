@@ -33,6 +33,7 @@ class ConnectedCapabilities {
       hosts: hosts,
       model: LiquidCapabilities(this.api, tree: () => state.tree.value),
       folder: folder,
+      failed: _failed,
       checks: checks,
       notice: (text) => state.statusNotice(text),
     );
@@ -42,6 +43,7 @@ class ConnectedCapabilities {
       seams: CapabilitySeams(
         hostPart: (id) => _HostSide(
           checks: checks,
+          sync: sync,
           itemId: id,
           part: HostPart(
             key: ValueKey('host part $id'),
@@ -134,19 +136,31 @@ class ConnectedCapabilities {
 class _HostSide extends StatelessWidget {
   const _HostSide({
     required this.checks,
+    required this.sync,
     required this.itemId,
     required this.part,
   });
 
   final CodeChecks checks;
+  final CapabilitiesSync sync;
   final String itemId;
   final Widget part;
 
+  String? _reason() {
+    if (checks.holdReason(itemId) case final own?) return own;
+    final holder = sync.holdingFileOf(itemId);
+    if (holder == null || holder == itemId) return null;
+    return checks.holdReasonBy(
+      holder,
+      sync.displayName(holder).split('/').last,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: checks,
+    listenable: Listenable.merge([checks, sync]),
     builder: (context, _) {
-      final reason = checks.holdReason(itemId);
+      final reason = _reason();
       if (reason == null) return part;
       final ws = context.ws;
       final style = TextStyle(
@@ -163,8 +177,10 @@ class _HostSide extends StatelessWidget {
               child: Text('·', style: style.copyWith(color: ws.textFaint)),
             ),
           ),
-          Focus(
-            child: Text(reason, key: const Key('held back'), style: style),
+          Flexible(
+            child: Focus(
+              child: Text(reason, key: const Key('held back'), style: style),
+            ),
           ),
         ],
       );

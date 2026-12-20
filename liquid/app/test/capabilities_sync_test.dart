@@ -14,6 +14,7 @@ void main() {
   late FakeArea model;
   late AgentHostsController hosts;
   late List<String> notices;
+  late List<Object> failures;
   late DateTime now;
   CapabilitiesSync? sync;
 
@@ -28,6 +29,7 @@ void main() {
       model: model,
       folder: folder,
       notice: notices.add,
+      failed: failures.add,
       checks: checks,
       clock: () => now,
     );
@@ -44,6 +46,7 @@ void main() {
     links = FakeHostLinks();
     model = FakeArea({codeReview: 'Review', github: '{"command":"gh"}'});
     notices = [];
+    failures = [];
     now = DateTime(2026, 12, 19, 9, 10);
     links
       ..hosts[null] = FakeHost()
@@ -403,6 +406,21 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
   });
 
+  testWidgets('a read that fails after an edit goes to the failure handler', (
+    tester,
+  ) async {
+    final s = start(saved: [saved('Laptop', laptop)]);
+    await s.start();
+    await settle(tester);
+
+    model.readError = StateError('bridge closed');
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+
+    expect(failures.single, isA<StateError>());
+  });
+
   test('Area items carry the names the hosts use: an instruction’s title '
       'as written, a server without .json, a skill file under its skill', () {
     BridgeCapabilityEntry entry(
@@ -561,6 +579,21 @@ void main() {
         ('Laptop', 0),
         ('Build', 1),
       ]);
+    });
+
+    testWidgets('a host that comes back to a first open whose import fails '
+        'goes to the failure handler', (tester) async {
+      model = FakeArea()..importError = StateError('refused');
+      links.hosts[laptop] = FakeHost({...mine});
+      links.up.remove(laptop);
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+
+      links.reach(laptop);
+      await settle(tester);
+
+      expect(failures.single, isA<StateError>());
     });
   });
 }

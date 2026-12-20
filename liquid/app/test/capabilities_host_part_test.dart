@@ -47,6 +47,7 @@ void main() {
       model: model,
       folder: folder,
       notice: notices.add,
+      failed: (error) => throw error,
       clock: () => DateTime(2026, 12, 19, 9, 10),
     );
     await pumpApp(
