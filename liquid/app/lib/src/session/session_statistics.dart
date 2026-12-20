@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 
