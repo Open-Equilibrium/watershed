@@ -95,6 +95,30 @@ fn a_suffixed_label_stays_distinct_at_the_t3_name_limit() {
     );
 }
 
+fn host_labels(store: &Store) -> Vec<(String, String, Option<String>)> {
+    let db = store.db();
+    let mut query = db
+        .prepare("SELECT client, label, migrated_from FROM host_label ORDER BY rowid")
+        .unwrap();
+    query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn expected_labels(rows: &[(&str, &str, Option<&str>)]) -> Vec<(String, String, Option<String>)> {
+    rows.iter()
+        .map(|(client, label, from)| {
+            (
+                client.to_string(),
+                label.to_string(),
+                from.map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
     let home = Dir::new();
@@ -111,24 +135,16 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
     drop(store);
 
     let store = Store::open(&path).unwrap();
-    let labels = |store: &Store| -> Vec<(String, String)> {
-        let db = store.db();
-        let mut query = db
-            .prepare("SELECT client, label FROM host_label ORDER BY rowid")
-            .unwrap();
-        query
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-    };
-    let expected = [("alpha", "Laptop"), ("beta", "Laptop 2"), ("gamma", "Desk")]
-        .map(|(client, label)| (client.to_owned(), label.to_owned()));
-    assert_eq!(labels(&store), expected);
+    let expected = expected_labels(&[
+        ("alpha", "Laptop", None),
+        ("beta", "Laptop 2", Some("Laptop")),
+        ("gamma", "Desk", None),
+    ]);
+    assert_eq!(host_labels(&store), expected);
     drop(store);
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(labels(&store), expected);
+    assert_eq!(host_labels(&store), expected);
 }
 
 fn migrated(home: &Dir, rows: &str) -> Store {
@@ -165,6 +181,23 @@ fn a_new_host_never_takes_a_label_a_renamed_host_still_carries() {
     assert_eq!(
         hosts::pin_t3_label(&store.db(), "gamma", "Laptop").unwrap(),
         "Laptop 3"
+    );
+}
+
+#[test]
+fn a_renamed_duplicate_avoids_every_label_the_store_already_holds() {
+    let home = Dir::new();
+    let store = migrated(
+        &home,
+        "('alpha', 'Work'), ('beta', 'Work'), ('gamma', 'Work 2')",
+    );
+    assert_eq!(
+        host_labels(&store),
+        expected_labels(&[
+            ("alpha", "Work", None),
+            ("beta", "Work 3", Some("Work")),
+            ("gamma", "Work 2", None),
+        ])
     );
 }
 

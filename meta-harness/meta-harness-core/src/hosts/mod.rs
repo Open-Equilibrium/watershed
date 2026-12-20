@@ -211,20 +211,24 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             .collect::<Result<_, _>>()
             .map_err(failed)?
     };
-    let mut held = Vec::new();
+    let mut reserved: Vec<String> = rows
+        .iter()
+        .map(|(_, label)| link_session_label(label))
+        .collect();
+    let mut claimed = Vec::new();
     for (client, label) in rows {
-        let unique = if held.contains(&link_session_label(&label)) {
-            let unique = unique_label(&label, &held);
+        let session = link_session_label(&label);
+        if claimed.contains(&session) {
+            let unique = unique_label(&label, &reserved);
             db.execute(
                 "UPDATE host_label SET label = ?1, migrated_from = ?2 WHERE client = ?3",
                 [unique.as_str(), label.as_str(), client.as_str()],
             )
             .map_err(failed)?;
-            unique
+            reserved.push(link_session_label(&unique));
         } else {
-            label
-        };
-        held.push(link_session_label(&unique));
+            claimed.push(session);
+        }
     }
     Ok(())
 }
