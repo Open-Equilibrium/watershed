@@ -82,10 +82,10 @@ fn filters(pairs: &[(&str, &str)]) -> SourceTabSetup {
     }
 }
 
-fn contains(haystack: &[u8], needle: &str) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle.as_bytes())
+fn heads(store: &mut impl Store, document: &Document) -> Vec<automerge::ChangeHash> {
+    automerge::AutoCommit::load(&store.chunks(document).unwrap().concat())
+        .unwrap()
+        .get_heads()
 }
 
 fn entries(workspace: &mut Workspace) -> Vec<liquid_core::Entry> {
@@ -349,6 +349,21 @@ fn a_read_only_role_cannot_change_a_view_tab() {
 fn the_read_through_host_stays_on_this_device_and_out_of_the_workspace() {
     let (mut workspace, area, _) = private_page("Projects");
     let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
+    let mut store = liquid_core::Workspace::open(workspace.into_store())
+        .unwrap()
+        .into_store();
+    let shared: Vec<(Document, Vec<automerge::ChangeHash>)> = [
+        Document::Workspace,
+        Document::Area(area.clone()),
+        Document::Source(source.clone()),
+    ]
+    .into_iter()
+    .map(|document| {
+        let heads = heads(&mut store, &document);
+        (document, heads)
+    })
+    .collect();
+    let mut workspace = liquid_core::Workspace::open(store).unwrap();
     workspace
         .set_read_through(&owner(), &source, Some("build-box"))
         .unwrap();
@@ -359,14 +374,9 @@ fn the_read_through_host_stays_on_this_device_and_out_of_the_workspace() {
     let history = serde_json::to_string(&workspace.history(None, 100).unwrap()).unwrap();
     assert!(!history.contains("build-box"));
 
-    let store = workspace.into_store();
-    for document in [
-        Document::Workspace,
-        Document::Area(area.clone()),
-        Document::Source(source.clone()),
-    ] {
-        let bytes: Vec<u8> = store.clone().chunks(&document).unwrap().concat();
-        assert!(!contains(&bytes, "build-box"), "{document:?}");
+    let mut store = workspace.into_store();
+    for (document, before) in shared {
+        assert_eq!(heads(&mut store, &document), before, "{document:?}");
     }
     let mut reopened = liquid_core::Workspace::open(store).unwrap();
     assert_eq!(
@@ -534,28 +544,37 @@ fn removing_a_repository_removes_its_view_tabs_and_no_others() {
 fn a_repository_is_found_by_its_name_and_by_its_view_tab_names() {
     let (mut workspace, area, _) = private_page("Projects");
     let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    assert_eq!(
+    add_one(&mut workspace, &area, "studio-north", "brand");
+    apply(
+        &mut workspace,
+        Mutation::AddSourceTab {
+            source: source.clone(),
+            after: None,
+            list: SourceList::Issues,
+            name: "Release train".into(),
+            setup: SourceTabSetup::default(),
+        },
+    )
+    .unwrap();
+    let found = |workspace: &mut Workspace, query: &str| -> Vec<String> {
         workspace
-            .search("watershed", Found::Source, 10)
+            .search(query, Found::Source, 10)
             .unwrap()
-            .len(),
-        1
-    );
-    assert_eq!(
-        workspace
-            .search("reviewing", Found::Source, 10)
-            .unwrap()
-            .len(),
-        1
-    );
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect()
+    };
+    assert_eq!(found(&mut workspace, "watershed"), [source.to_string()]);
+    assert_eq!(found(&mut workspace, "release"), [source.to_string()]);
 
-    apply(&mut workspace, Mutation::RemoveSource { source }).unwrap();
-    assert!(
-        workspace
-            .search("reviewing", Found::Source, 10)
-            .unwrap()
-            .is_empty()
-    );
+    apply(
+        &mut workspace,
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    )
+    .unwrap();
+    assert!(found(&mut workspace, "release").is_empty());
 }
 
 #[test]
