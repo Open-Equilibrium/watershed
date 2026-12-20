@@ -243,26 +243,19 @@ struct Values<'w, S: Store> {
     memo: HashMap<Key, Value>,
     visiting: HashSet<Key>,
     context: Option<Context>,
-    fields: HashMap<BlockId, Vec<Field>>,
+    fields: HashMap<BlockId, Vec<Rc<Field>>>,
+    parsed: HashMap<String, Option<Rc<Formula>>>,
     lines: HashMap<(PageId, BlockId), Option<Rc<[Stored]>>>,
     columns: HashSet<(BlockId, FieldId)>,
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
-    tables: HashMap<BlockId, Option<Rc<Snapshot>>>,
     sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
     series: HashMap<(PageId, BlockId), Operand>,
-    known: HashMap<RowId, Vec<(FieldId, Cell)>>,
     depth: usize,
     cuts: usize,
     cut: HashMap<Key, usize>,
     cyclic: HashSet<Key>,
     path: Vec<Key>,
     uses: BTreeSet<Used>,
-}
-
-struct Snapshot {
-    ids: Vec<RowId>,
-    at: HashMap<RowId, usize>,
-    cells: Vec<HashMap<String, Cell>>,
 }
 
 pub const MAX_DEPTH: usize = 128;
@@ -283,13 +276,12 @@ impl<'w, S: Store> Values<'w, S> {
             visiting: HashSet::new(),
             context: None,
             fields: HashMap::new(),
+            parsed: HashMap::new(),
             lines: HashMap::new(),
             columns: HashSet::new(),
             read_columns: HashMap::new(),
-            tables: HashMap::new(),
             sources: HashMap::new(),
             series: HashMap::new(),
-            known: HashMap::new(),
             depth: 0,
             cuts: 0,
             cut: HashMap::new(),
@@ -299,24 +291,9 @@ impl<'w, S: Store> Values<'w, S> {
         }
     }
 
-    fn snapshot(&mut self, table: &BlockId) -> Option<Rc<Snapshot>> {
-        if !self.tables.contains_key(table) {
-            let read = self.workspace.database_index(table).ok().map(|(_, index)| {
-                let (ids, cells): (Vec<RowId>, Vec<HashMap<String, Cell>>) = index
-                    .entries()
-                    .map(|(id, cells)| (id.clone(), cells.clone()))
-                    .unzip();
-                let at = ids
-                    .iter()
-                    .cloned()
-                    .enumerate()
-                    .map(|(at, id)| (id, at))
-                    .collect();
-                Rc::new(Snapshot { ids, at, cells })
-            });
-            self.tables.insert(table.clone(), read);
-        }
-        self.tables[table].clone()
+    fn index(&mut self, table: &BlockId) -> Option<&crate::database::Index> {
+        let (_, index) = self.workspace.database_index(table).ok()?;
+        Some(index)
     }
 
     fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
@@ -424,9 +401,13 @@ impl<'w, S: Store> Values<'w, S> {
         let value = if source.trim().is_empty() {
             Value::Blank
         } else {
-            match Formula::parse(source) {
-                Ok(formula) => self.deeper(&formula, Some(context())),
-                Err(_) => Value::Error(crate::Failure::Name),
+            if !self.parsed.contains_key(source) {
+                self.parsed
+                    .insert(source.to_owned(), Formula::parse(source).ok().map(Rc::new));
+            }
+            match self.parsed[source].clone() {
+                Some(formula) => self.deeper(&formula, Some(context())),
+                None => Value::Error(crate::Failure::Name),
             }
         };
         self.visiting.remove(&key);
@@ -489,9 +470,9 @@ impl<'w, S: Store> Values<'w, S> {
         let table = BlockId::parse(table)?;
         self.uses.insert(Used::Table(table.clone()));
         let link = self.field(&table, link)?;
-        let target = link.link?;
-        let target_field = self.field(&target, field)?;
-        let database = self.workspace.database(&target).ok()??;
+        let target = link.link.as_ref()?;
+        let target_field = self.field(target, field)?;
+        let database = self.workspace.database(target).ok()??;
         Some(format!("{}.{}", database.name, target_field.name))
     }
 
@@ -527,65 +508,54 @@ impl<'w, S: Store> Values<'w, S> {
         }
     }
 
-    fn cell(&mut self, table: &BlockId, row: &RowId, field: &FieldId) -> Option<Cell> {
-        if let Some(cells) = self.known.get(row) {
-            return cells
-                .iter()
-                .find(|(id, _)| id == field)
-                .map(|(_, cell)| cell.clone());
-        }
-        let snapshot = self.snapshot(table)?;
-        snapshot
-            .at
-            .get(row)
-            .and_then(|at| snapshot.cells[*at].get(field.as_str()).cloned())
-    }
-
     fn linked_values(&mut self, link: &Reference, field: &Reference) -> Operand {
         let [field] = field.ids() else {
             return Operand::Value(MISSING);
         };
         let (table, link, row) = match link.ids() {
             [link] => match self.context.clone() {
-                Some(Context::Row(table, row)) => (table, link.clone(), Some(row)),
+                Some(Context::Row(table, row)) => (table, link.as_str(), Some(row)),
                 _ => return Operand::Value(MISSING),
             },
             [table, link] => match BlockId::parse(table) {
-                Some(table) => (table, link.clone(), None),
+                Some(table) => (table, link.as_str(), None),
                 None => return Operand::Value(MISSING),
             },
             _ => return Operand::Value(MISSING),
         };
-        let Some(link_field) = self.field(&table, &link) else {
+        let Some(link_field) = self.field(&table, link) else {
             return Operand::Value(MISSING);
         };
         if link_field.kind != FieldKind::Link {
             return Operand::Value(MISSING);
         }
-        let Some(target) = link_field.link.clone() else {
+        let Some(target) = link_field.link.as_ref() else {
             return Operand::Range(Rc::from(Vec::new()));
         };
-        let Some(target_field) = self.field(&target, field) else {
+        let Some(target_field) = self.field(target, field) else {
             return Operand::Value(MISSING);
         };
         let rows = match row {
             Some(row) => vec![row],
-            None => match self.snapshot(&table) {
-                Some(snapshot) => snapshot.ids.clone(),
+            None => match self.index(&table) {
+                Some(index) => index.row_ids(),
                 None => return Operand::Value(MISSING),
             },
         };
         let mut values = Vec::new();
         for row in &rows {
-            let Some(Cell::Links(linked)) = self.cell(&table, row, &link_field.id) else {
+            let Some(Cell::Links(linked)) = self
+                .index(&table)
+                .and_then(|index| index.cells(row)?.get(link_field.id.as_str()))
+            else {
                 continue;
             };
-            for linked_row in linked {
+            for linked_row in linked.clone() {
                 let held = self
-                    .snapshot(&target)
-                    .is_some_and(|snapshot| snapshot.at.contains_key(&linked_row));
+                    .index(target)
+                    .is_some_and(|index| index.cells(&linked_row).is_some());
                 if held {
-                    values.push(self.field_value(&target, &linked_row, &target_field));
+                    values.push(self.field_value(target, &linked_row, &target_field));
                 }
             }
         }
@@ -609,10 +579,13 @@ impl<'w, S: Store> Values<'w, S> {
         })
     }
 
-    fn field(&mut self, table: &BlockId, field: &str) -> Option<Field> {
+    fn field(&mut self, table: &BlockId, field: &str) -> Option<Rc<Field>> {
         if !self.fields.contains_key(table) {
             let database = self.workspace.database(table).ok()??;
-            self.fields.insert(table.clone(), database.fields);
+            self.fields.insert(
+                table.clone(),
+                database.fields.into_iter().map(Rc::new).collect(),
+            );
         }
         self.uses.insert(Used::Table(table.clone()));
         self.fields[table]
@@ -622,20 +595,13 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn field_value(&mut self, table: &BlockId, row: &RowId, field: &Field) -> Value {
-        if field.kind != FieldKind::Formula
-            && let Some(cells) = self.known.get(row)
-        {
-            let cell = cells.iter().find(|(id, _)| *id == field.id);
-            return value_of(cell.map(|(_, cell)| cell), field);
-        }
         if field.kind != FieldKind::Formula {
-            let Some(snapshot) = self.snapshot(table) else {
+            let Some(index) = self.index(table) else {
                 return MISSING;
             };
-            let cell = snapshot
-                .at
-                .get(row)
-                .and_then(|at| snapshot.cells[*at].get(field.id.as_str()));
+            let cell = index
+                .cells(row)
+                .and_then(|cells| cells.get(field.id.as_str()));
             return value_of(cell, field);
         }
         let key = (
@@ -667,16 +633,16 @@ impl<'w, S: Store> Values<'w, S> {
         if let Some(read) = self.read_columns.get(&reading) {
             return Operand::Range(Rc::clone(read));
         }
-        let Some(snapshot) = self.snapshot(&table) else {
+        let Some(index) = self.index(&table) else {
             return Operand::Value(MISSING);
         };
+        let ids = index.row_ids();
         if !self.columns.insert(reading.clone()) {
             self.cuts += 1;
             return Operand::Value(MISSING);
         }
         let cuts = self.cuts;
-        let values: Rc<[Value]> = snapshot
-            .ids
+        let values: Rc<[Value]> = ids
             .iter()
             .map(|row| self.field_value(&table, row, &field))
             .collect();
@@ -739,21 +705,21 @@ pub(crate) fn fill<S: Store>(
     let Some(database) = workspace.database(table)? else {
         return Ok(Vec::new());
     };
-    let formulas: Vec<Field> = database
+    if !database
         .fields
+        .iter()
+        .any(|field| field.kind == FieldKind::Formula)
+    {
+        return Ok(Vec::new());
+    }
+    let mut values = Values::new(workspace);
+    let fields: Vec<_> = database.fields.into_iter().map(Rc::new).collect();
+    let formulas: Vec<_> = fields
         .iter()
         .filter(|field| field.kind == FieldKind::Formula)
         .cloned()
         .collect();
-    if formulas.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut values = Values::new(workspace);
-    values.fields.insert(table.clone(), database.fields);
-    values.known = rows
-        .iter()
-        .map(|row| (row.id.clone(), row.cells.clone()))
-        .collect();
+    values.fields.insert(table.clone(), fields);
     for row in rows {
         row.computed = formulas
             .iter()

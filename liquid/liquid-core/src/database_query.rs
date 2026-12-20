@@ -169,7 +169,7 @@ pub(crate) fn rows(
             uses: Vec::new(),
         });
     }
-    let rows = matching(&database, &live, index, query, true);
+    let rows = matching(&database, index, query, query.limit > 0);
     Ok(Rows {
         count: rows.len(),
         rows: rows
@@ -197,141 +197,84 @@ pub(crate) fn groups(
         .iter()
         .find(|live| &live.id == field)
         .ok_or(Error::NotFound)?;
-    if matches!(
+    let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
+    let dynamic = matches!(
         grouped.kind,
         FieldKind::Text | FieldKind::Number | FieldKind::Date
-    ) {
-        let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-        return Ok(value_groups(
-            &database,
-            grouped.kind,
-            &live,
-            index,
-            query,
-            field,
-        ));
-    }
-    let values: Vec<Cell> = match grouped.kind {
-        FieldKind::Select => std::iter::once(Cell::Empty)
-            .chain(grouped.options.iter().map(|o| Cell::Select(o.id.clone())))
-            .collect(),
-        FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
+    );
+    let initial = match grouped.kind {
+        FieldKind::Text | FieldKind::Number | FieldKind::Date => vec![Cell::Empty],
+        FieldKind::Select | FieldKind::Checkbox => group_values(&database, field, &[], query.unit)?,
         _ => return Err(Error::WrongKind),
     };
-    let positions: HashMap<&str, usize> = grouped
+    let new_group = |value| Group {
+        value,
+        count: 0,
+        rows: Vec::new(),
+        totals: Vec::new(),
+    };
+    let mut groups: Vec<_> = initial.into_iter().map(new_group).collect();
+    let mut positions: HashMap<_, _> = grouped
         .options
         .iter()
         .enumerate()
-        .map(|(at, option)| (option.id.as_str(), at + 1))
+        .map(|(i, option)| (option.id.to_string(), i + 1))
         .collect();
-    let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-    let mut counts = vec![0; values.len()];
-    let mut rows: Vec<Vec<Row>> = vec![Vec::new(); values.len()];
-    for row in matching(&database, &live, index, query, query.limit > 0) {
-        let at = match cell(&live, row, field) {
-            Some(Cell::Select(option)) => positions.get(option.as_str()).copied(),
-            Some(Cell::Checkbox(true)) => Some(1),
-            _ => Some(0),
-        };
-        if let Some(at) = at {
-            if counts[at] >= query.start && rows[at].len() < query.limit {
-                rows[at].push(shown(&live, row));
+    for row in matching(&database, index, query, query.limit > 0) {
+        let cell = row.cells.get(field.as_str());
+        let at = if dynamic {
+            match stored_key(grouped.kind, cell, query.unit) {
+                None => 0,
+                Some(value) => *positions.entry(format!("{value:?}")).or_insert_with(|| {
+                    groups.push(new_group(value));
+                    groups.len() - 1
+                }),
             }
-            counts[at] += 1;
+        } else {
+            match cell {
+                Some(Cell::Select(option)) => {
+                    let Some(&index) = positions.get(option.as_str()) else {
+                        continue;
+                    };
+                    index
+                }
+                Some(Cell::Checkbox(true)) => 1,
+                _ => 0,
+            }
+        };
+        let group = &mut groups[at];
+        if group.count >= query.start && group.rows.len() < query.limit {
+            group.rows.push(shown(&live, row));
         }
+        group.count += 1;
     }
-    Ok(values
-        .into_iter()
-        .zip(counts)
-        .zip(rows)
-        .filter(|((value, count), _)| *value != Cell::Empty || *count > 0)
-        .map(|((value, count), rows)| Group {
-            value,
-            count,
-            rows,
-            totals: Vec::new(),
-        })
-        .collect())
+    groups.retain(|group| group.value != Cell::Empty || group.count > 0);
+    if dynamic {
+        groups.sort_by(|a, b| compare(&a.value, &b.value, &HashMap::new()));
+    }
+    Ok(groups)
 }
 
 fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
-    let kept = |check: Result<(), Error>| check != Err(Error::WrongKind);
-    RowQuery {
-        sorts: query
-            .sorts
-            .iter()
-            .filter(|sort| kept(check_sort(doc, block, sort)))
-            .cloned()
-            .collect(),
-        filters: query
-            .filters
-            .iter()
-            .filter(|filter| kept(check_filter(doc, block, filter)))
-            .cloned()
-            .collect(),
-        ..query.clone()
-    }
-}
-
-fn value_groups(
-    database: &Database,
-    kind: FieldKind,
-    live: &[&FieldId],
-    index: &Index,
-    query: &RowQuery,
-    field: &FieldId,
-) -> Vec<Group> {
-    let mut groups: Vec<(Cell, usize, Vec<Row>)> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    let mut empty = (0, Vec::new());
-    for row in matching(database, live, index, query, query.limit > 0) {
-        let Some(value) = stored_key(kind, cell(live, row, field), query.unit) else {
-            if empty.0 >= query.start && empty.1.len() < query.limit {
-                empty.1.push(shown(live, row));
-            }
-            empty.0 += 1;
-            continue;
-        };
-        let slot = *at.entry(format!("{value:?}")).or_insert_with(|| {
-            groups.push((value, 0, Vec::new()));
-            groups.len() - 1
-        });
-        let (_, count, rows) = &mut groups[slot];
-        if *count >= query.start && rows.len() < query.limit {
-            rows.push(shown(live, row));
-        }
-        *count += 1;
-    }
-    groups.sort_by(|a, b| compare(&a.0, &b.0, &HashMap::new()));
-    let named = groups.into_iter().map(|(value, count, rows)| Group {
-        value,
-        count,
-        rows,
-        totals: Vec::new(),
-    });
-    let blank = (empty.0 > 0).then(|| Group {
-        value: Cell::Empty,
-        count: empty.0,
-        rows: empty.1,
-        totals: Vec::new(),
-    });
-    blank.into_iter().chain(named).collect()
+    let mut kept = query.clone();
+    kept.sorts
+        .retain(|sort| check_sort(doc, block, sort) != Err(Error::WrongKind));
+    kept.filters
+        .retain(|filter| check_filter(doc, block, filter) != Err(Error::WrongKind));
+    kept
 }
 
 fn matching<'a>(
     database: &Database,
-    live: &[&FieldId],
     index: &'a Index,
     query: &RowQuery,
     sorted: bool,
 ) -> Vec<&'a Indexed> {
-    let cell = |row, field| cell(live, row, field);
     let applies = |field: &FieldId| {
-        live.contains(&field)
-            && database
-                .fields
-                .iter()
-                .any(|known| known.id == *field && known.kind != FieldKind::Formula)
+        database
+            .fields
+            .iter()
+            .any(|known| known.id == *field && known.kind != FieldKind::Formula)
     };
     let filters: Vec<&Filter> = query
         .filters
@@ -355,7 +298,7 @@ fn matching<'a>(
         .filter(|row| {
             filters
                 .iter()
-                .all(|filter| matches(cell(row, &filter.field), &filter.matches))
+                .all(|filter| matches(row.cells.get(filter.field.as_str()), &filter.matches))
         })
         .collect();
     if let Some(search) = search {
@@ -366,8 +309,10 @@ fn matching<'a>(
             .map(|option| (option.id.as_str(), option.name.to_lowercase()))
             .collect();
         rows.retain(|row| {
-            live.iter()
-                .any(|field| match row.cells.get(field.as_str()) {
+            database
+                .fields
+                .iter()
+                .any(|field| match row.cells.get(field.id.as_str()) {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())
@@ -376,29 +321,50 @@ fn matching<'a>(
                 })
         });
     }
-    let positions: HashMap<&str, usize> = database
+    if !sorts.is_empty() {
+        let positions = option_positions(database);
+        rows.sort_by(|a, b| {
+            sorts
+                .iter()
+                .map(|sort| {
+                    let field = sort.field.as_str();
+                    ordered(
+                        a.cells.get(field),
+                        b.cells.get(field),
+                        sort.descending,
+                        &positions,
+                    )
+                })
+                .find(|&order| order != Ordering::Equal)
+                .unwrap_or(Ordering::Equal)
+        });
+    }
+    rows
+}
+
+fn option_positions(database: &Database) -> HashMap<&str, usize> {
+    database
         .fields
         .iter()
         .flat_map(|field| &field.options)
         .enumerate()
         .map(|(position, option)| (option.id.as_str(), position))
-        .collect();
-    for sort in sorts.iter().rev() {
-        rows.sort_by(|a, b| match (cell(a, &sort.field), cell(b, &sort.field)) {
-            (None, None) => Ordering::Equal,
-            (None, Some(_)) => Ordering::Greater,
-            (Some(_), None) => Ordering::Less,
-            (Some(a), Some(b)) => {
-                let order = compare(a, b, &positions);
-                if sort.descending {
-                    order.reverse()
-                } else {
-                    order
-                }
-            }
-        });
+        .collect()
+}
+
+fn ordered(
+    a: Option<&Cell>,
+    b: Option<&Cell>,
+    descending: bool,
+    positions: &HashMap<&str, usize>,
+) -> Ordering {
+    match (a, b) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a), Some(b)) if descending => compare(b, a, positions),
+        (Some(a), Some(b)) => compare(a, b, positions),
     }
-    rows
 }
 
 pub(crate) fn check_sort(doc: &AutoCommit, block: &BlockId, sort: &Sort) -> Result<(), Error> {
@@ -418,43 +384,43 @@ pub(crate) fn check_filter(
     match (kind, &filter.matches) {
         (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
-        (FieldKind::File, Match::Is(Cell::Files(files))) if files.is_empty() => Ok(()),
-        (_, Match::IsNot(value)) => check_filter(
-            doc,
-            block,
-            &Filter {
-                field: filter.field.clone(),
-                matches: Match::Is(value.clone()),
-            },
-        ),
-        (
-            FieldKind::Formula,
-            Match::Is(Cell::Number(number))
-            | Match::Above(Cell::Number(number))
-            | Match::Below(Cell::Number(number)),
-        ) if number.is_finite() => Ok(()),
-        (FieldKind::Formula, Match::Contains(text) | Match::Is(Cell::Text(text))) if long(text) => {
-            Err(Error::TooLong)
-        }
-        (FieldKind::Formula, Match::Contains(_) | Match::Is(Cell::Text(_))) => Ok(()),
-        (
-            FieldKind::Number,
-            Match::Above(Cell::Number(number)) | Match::Below(Cell::Number(number)),
-        ) if number.is_finite() => Ok(()),
-        (FieldKind::Date, Match::Above(Cell::Date(date)) | Match::Below(Cell::Date(date)))
-            if valid_date(date) =>
+        (FieldKind::File, Match::Is(Cell::Files(files)) | Match::IsNot(Cell::Files(files)))
+            if files.is_empty() =>
         {
             Ok(())
         }
-        (FieldKind::Text, Match::Contains(text) | Match::Is(Cell::Text(text))) if long(text) => {
-            Err(Error::TooLong)
+        (
+            FieldKind::Formula | FieldKind::Number,
+            Match::Is(Cell::Number(number))
+            | Match::IsNot(Cell::Number(number))
+            | Match::Above(Cell::Number(number))
+            | Match::Below(Cell::Number(number)),
+        ) if number.is_finite() => Ok(()),
+        (
+            FieldKind::Formula | FieldKind::Text,
+            Match::Contains(text) | Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)),
+        ) => {
+            if long(text) {
+                Err(Error::TooLong)
+            } else {
+                Ok(())
+            }
         }
-        (FieldKind::Text, Match::Contains(_) | Match::Is(Cell::Text(_))) => Ok(()),
-        (FieldKind::Number, Match::Is(Cell::Number(number))) if number.is_finite() => Ok(()),
-        (FieldKind::Date, Match::Is(Cell::Date(date))) if valid_date(date) => Ok(()),
+        (
+            FieldKind::Date,
+            Match::Is(Cell::Date(date))
+            | Match::IsNot(Cell::Date(date))
+            | Match::Above(Cell::Date(date))
+            | Match::Below(Cell::Date(date)),
+        ) if valid_date(date) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
-        (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_))) => Ok(()),
-        (FieldKind::Select, Match::Is(Cell::Select(option))) => {
+        (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
+            Ok(())
+        }
+        (
+            FieldKind::Select,
+            Match::Is(Cell::Select(option)) | Match::IsNot(Cell::Select(option)),
+        ) => {
             let options = map(doc, &entry, OPTIONS)?;
             model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
             Ok(())
@@ -486,12 +452,6 @@ fn shown(live: &[&FieldId], row: &Indexed) -> Row {
     }
 }
 
-fn cell<'a>(live: &[&FieldId], row: &'a Indexed, field: &FieldId) -> Option<&'a Cell> {
-    live.contains(&field)
-        .then(|| row.cells.get(field.as_str()))
-        .flatten()
-}
-
 pub(crate) fn is_formula(database: &Database, field: &FieldId) -> bool {
     database
         .fields
@@ -509,7 +469,7 @@ pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
         .any(|field| is_formula(database, field))
 }
 
-fn value_cell(value: &crate::Value) -> Option<Cell> {
+pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
     match value {
         crate::Value::Number(number) => Some(Cell::Number(*number)),
         crate::Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
@@ -520,10 +480,7 @@ fn value_cell(value: &crate::Value) -> Option<Cell> {
 
 fn cell_of(row: &Row, field: &FieldId, formula: bool) -> Option<Cell> {
     if formula {
-        row.computed
-            .iter()
-            .find(|(id, _)| id == field)
-            .and_then(|(_, value)| value_cell(value))
+        row.computed(field).and_then(value_cell)
     } else {
         row.cell(field).cloned()
     }
@@ -539,32 +496,23 @@ pub(crate) fn formula_matches(database: &Database, row: &Row, query: &RowQuery) 
 }
 
 pub(crate) fn sort_rows(database: &Database, rows: &mut [Row], sorts: &[Sort]) {
-    let positions: HashMap<&str, usize> = database
-        .fields
+    if sorts.is_empty() {
+        return;
+    }
+    let positions = option_positions(database);
+    let keys: Vec<_> = sorts
         .iter()
-        .flat_map(|field| &field.options)
-        .enumerate()
-        .map(|(position, option)| (option.id.as_str(), position))
+        .map(|sort| (sort, is_formula(database, &sort.field)))
         .collect();
     rows.sort_by(|a, b| {
-        for sort in sorts {
-            let formula = is_formula(database, &sort.field);
-            let order = match (
-                cell_of(a, &sort.field, formula),
-                cell_of(b, &sort.field, formula),
-            ) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => return Ordering::Greater,
-                (Some(_), None) => return Ordering::Less,
-                (Some(a), Some(b)) => {
-                    let order = compare(&a, &b, &positions);
-                    if sort.descending {
-                        order.reverse()
-                    } else {
-                        order
-                    }
-                }
-            };
+        for &(sort, formula) in &keys {
+            let value = |row| cell_of(row, &sort.field, formula);
+            let order = ordered(
+                value(a).as_ref(),
+                value(b).as_ref(),
+                sort.descending,
+                &positions,
+            );
             if order != Ordering::Equal {
                 return order;
             }
@@ -654,18 +602,23 @@ pub(crate) fn in_group(cell: Option<&Cell>, group: &Cell) -> bool {
 
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     match (matches, cell) {
-        (Match::IsNot(value), cell) => !self::matches(cell, &Match::Is(value.clone())),
+        (Match::Is(value) | Match::IsNot(value), cell) => {
+            let equal = match (value, cell) {
+                (Cell::Empty, _) => cell.is_none(),
+                (Cell::Files(files), _) if files.is_empty() => cell.is_none(),
+                (Cell::Checkbox(false), None) => true,
+                (Cell::Number(a), Some(Cell::Number(b))) => a == b,
+                _ => cell == Some(value),
+            };
+            equal == matches!(matches, Match::Is(_))
+        }
         (Match::Above(Cell::Number(value)), Some(Cell::Number(stored))) => stored > value,
         (Match::Below(Cell::Number(value)), Some(Cell::Number(stored))) => stored < value,
         (Match::Above(Cell::Date(value)), Some(Cell::Date(stored))) => stored > value,
         (Match::Below(Cell::Date(value)), Some(Cell::Date(stored))) => stored < value,
         (Match::Above(_) | Match::Below(_), _) => false,
-        (Match::Empty | Match::Is(Cell::Empty), cell) => cell.is_none(),
-        (Match::Is(Cell::Files(files)), cell) if files.is_empty() => cell.is_none(),
+        (Match::Empty, cell) => cell.is_none(),
         (Match::NotEmpty, cell) => cell.is_some(),
-        (Match::Is(Cell::Checkbox(false)), None) => true,
-        (Match::Is(Cell::Number(value)), Some(Cell::Number(stored))) => value == stored,
-        (Match::Is(value), cell) => cell == Some(value),
         (Match::Contains(part), Some(Cell::Text(text))) => {
             text.to_lowercase().contains(&part.to_lowercase())
         }

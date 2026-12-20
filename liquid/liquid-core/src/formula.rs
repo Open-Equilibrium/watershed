@@ -619,22 +619,19 @@ impl Eval<'_> {
         let n = Value::Number;
         Ok(match name {
             "SUM" => n(self.numbers(args)?.iter().sum()),
-            "PRODUCT" => n(self
-                .numbers(args)?
-                .into_iter()
-                .reduce(|product, number| product * number)
-                .unwrap_or(0.0)),
             "AVERAGE" => average(&self.numbers(args)?)?,
-            "MIN" => n(self
-                .numbers(args)?
-                .into_iter()
-                .reduce(f64::min)
-                .unwrap_or(0.0)),
-            "MAX" => n(self
-                .numbers(args)?
-                .into_iter()
-                .reduce(f64::max)
-                .unwrap_or(0.0)),
+            "PRODUCT" | "MIN" | "MAX" => {
+                let reduce: fn(f64, f64) -> f64 = match name {
+                    "MIN" => f64::min,
+                    "MAX" => f64::max,
+                    _ => std::ops::Mul::mul,
+                };
+                n(self
+                    .numbers(args)?
+                    .into_iter()
+                    .reduce(reduce)
+                    .unwrap_or(0.0))
+            }
             "MEDIAN" => {
                 let mut numbers = self.numbers(args)?;
                 numbers.sort_by(f64::total_cmp);
@@ -685,24 +682,22 @@ impl Eval<'_> {
                 value => value,
             },
             "AND" | "OR" => {
-                let mut found = Vec::new();
-                let operands = self.operands(args);
-                for (value, direct) in each(&operands) {
+                let and = name == "AND";
+                let mut result = and;
+                let mut found = false;
+                for (value, direct) in each(&self.operands(args)) {
                     match value {
-                        Value::Error(failure) => return Err(*failure),
                         Value::Text(_) if direct => return Err(Failure::Value),
-                        Value::Text(_) | Value::Blank => {}
-                        value => found.push(number(value)? != 0.0),
+                        Value::Text(_) | Value::Blank => continue,
+                        _ => {
+                            found = true;
+                            if (number(value)? != 0.0) != and {
+                                result = !and;
+                            }
+                        }
                     }
                 }
-                if found.is_empty() {
-                    return Err(Failure::Value);
-                }
-                Value::Bool(if name == "AND" {
-                    found.iter().all(|b| *b)
-                } else {
-                    found.iter().any(|b| *b)
-                })
+                Value::Bool(found.then_some(result).ok_or(Failure::Value)?)
             }
             "NOT" => Value::Bool(!self.truth(arg(0))?),
             "ROUND" | "ROUNDUP" | "ROUNDDOWN" => {
@@ -740,46 +735,48 @@ impl Eval<'_> {
                     .collect::<Vec<_>>()
                     .join(" "),
             ),
-            "LEFT" | "RIGHT" => {
-                let chars: Vec<char> = self.text(arg(0))?.chars().collect();
-                let take = chars.len().min(whole(count(1, 1.0)?)?);
-                Value::Text(if name == "LEFT" {
-                    chars[..take].iter().collect()
+            "LEFT" | "RIGHT" | "MID" => {
+                let source = self.text(arg(0))?;
+                let (skip, take) = if name == "MID" {
+                    (whole(count(1, 1.0)? - 1.0)?, whole(count(2, 0.0)?)?)
                 } else {
-                    chars[chars.len() - take..].iter().collect()
-                })
+                    let take = whole(count(1, 1.0)?)?;
+                    let skip = if name == "RIGHT" {
+                        source.chars().count().saturating_sub(take)
+                    } else {
+                        0
+                    };
+                    (skip, take)
+                };
+                Value::Text(source.chars().skip(skip).take(take).collect())
             }
-            "MID" => {
-                let chars: Vec<char> = self.text(arg(0))?.chars().collect();
-                let start = whole(count(1, 1.0)? - 1.0)?;
-                let take = whole(count(2, 0.0)?)?;
-                Value::Text(chars.iter().skip(start).take(take).collect())
-            }
-            "CONCAT" => {
+            "CONCAT" | "TEXTJOIN" => {
+                let (delimiter, ignore_empty, items) = if name == "TEXTJOIN" {
+                    (self.text(arg(0))?, self.truth(arg(1))?, &args[2..])
+                } else {
+                    (String::new(), false, args)
+                };
                 let mut joined = String::new();
                 let mut length = 0;
-                for (value, _) in each(&self.operands(args)) {
+                let mut separator = "";
+                let width = delimiter.chars().count();
+                for (value, _) in each(&self.operands(items)) {
                     let part = text(value)?;
-                    length += part.chars().count();
+                    if ignore_empty && part.is_empty() {
+                        continue;
+                    }
+                    length += part.chars().count() + if separator.is_empty() { 0 } else { width };
                     if length > MAX_TEXT {
-                        return Err(Failure::Value);
+                        if name == "CONCAT" {
+                            return Err(Failure::Value);
+                        }
+                        continue;
                     }
+                    joined.push_str(separator);
                     joined.push_str(&part);
+                    separator = &delimiter;
                 }
-                Value::Text(joined)
-            }
-            "TEXTJOIN" => {
-                let delimiter = self.text(arg(0))?;
-                let ignore_empty = self.truth(arg(1))?;
-                let mut parts = Vec::new();
-                for (value, _) in each(&self.operands(&args[2..])) {
-                    let part = text(value)?;
-                    if !(ignore_empty && part.is_empty()) {
-                        parts.push(part);
-                    }
-                }
-                let joined = parts.join(&delimiter);
-                if joined.chars().count() > MAX_TEXT {
+                if length > MAX_TEXT {
                     return Err(Failure::Value);
                 }
                 Value::Text(joined)

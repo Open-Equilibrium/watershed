@@ -418,6 +418,71 @@ fn denials_survive_capacity_pressure() {
     assert_eq!(w.agent_grants().unwrap(), before);
 }
 
+fn leave_one_slot(doc: &mut AutoCommit, map: &automerge::ObjId, limit: usize) {
+    for i in doc.length(map)..limit - 1 {
+        crate::model::insert_in(
+            doc,
+            map,
+            &format!("{i:032x}"),
+            &[("sort", "a0"), ("kind", "text"), ("name", "Item")],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn fields_and_options_are_bounded_and_removal_frees_capacity() {
+    use crate::{database, model};
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let table = BlockId::new().unwrap();
+    database::create(doc, &table).unwrap();
+    let entry = model::live(doc, model::BLOCKS, table.as_str()).unwrap();
+    let fields = model::child(doc, &entry, "fields").unwrap();
+    leave_one_slot(doc, &fields, crate::MAX_FIELDS);
+    let add = |doc: &mut AutoCommit| {
+        database::add_field(doc, &table, Place::First, "Category", FieldKind::Select)
+    };
+    let field = add(doc).unwrap();
+    assert_eq!(
+        database::read(doc, &table).unwrap().unwrap().fields.len(),
+        crate::MAX_FIELDS
+    );
+    assert_eq!(add(doc), Err(Error::TooMany));
+    database::remove_field(doc, &table, &field).unwrap();
+    let field = add(doc).unwrap();
+    let entry = database::field(doc, &table, &field).unwrap().0;
+    let options = model::child(doc, &entry, database::OPTIONS).unwrap();
+    leave_one_slot(doc, &options, crate::MAX_OPTIONS);
+    database::add_option(doc, &table, &field, "Last", 0).unwrap();
+    assert_eq!(
+        database::add_option(doc, &table, &field, "Extra", 0),
+        Err(Error::TooMany)
+    );
+}
+
+#[test]
+fn calculation_lines_stop_at_capacity() {
+    use crate::{calculation, model};
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let report = BlockId::new().unwrap();
+    calculation::create(doc, &report).unwrap();
+    let entry = model::live(doc, model::BLOCKS, report.as_str()).unwrap();
+    let lines = model::child(doc, &entry, "lines").unwrap();
+    leave_one_slot(doc, &lines, crate::MAX_LINES);
+    let line = crate::LineSetup {
+        label: "Last".into(),
+        formula: "1".into(),
+        style: crate::LineStyle::Plain,
+    };
+    calculation::add_line(doc, &report, None, &line).unwrap();
+    assert_eq!(
+        calculation::add_line(doc, &report, None, &line),
+        Err(Error::TooMany)
+    );
+}
+
 fn readers_on<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
