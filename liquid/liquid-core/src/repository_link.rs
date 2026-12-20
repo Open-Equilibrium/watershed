@@ -8,7 +8,7 @@ use crate::source_tab::{SourceFilter, SourceList};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_markdown::source_reference;
-use crate::{Error, PageId, Permission};
+use crate::{Error, PageId, Permission, SourceId};
 
 const PARTLY: &str = " (filters partly shown on GitHub)";
 
@@ -161,6 +161,28 @@ pub struct CapabilityText {
 impl<S: Store> Workspace<S> {
     pub fn capability_github_links(&mut self, page: &PageId) -> Result<bool, Error> {
         Ok(self.capability_text(page)?.github)
+    }
+
+    pub(crate) fn capability_sources(&mut self) -> Result<Vec<SourceId>, Error> {
+        let Some(content) = self.capability_content()? else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for page in &content.pages {
+            for item in self.page_items(&page.id, &Permission::Owner, &mut Vec::new())? {
+                let Item::Line(line) = item else {
+                    continue;
+                };
+                for (_, marks) in &line.runs {
+                    if let Some(link) = link_of(marks).as_deref().and_then(source_reference)
+                        && !found.contains(&link.source)
+                    {
+                        found.push(link.source);
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 
     pub(crate) fn capability_text(&mut self, page: &PageId) -> Result<CapabilityText, Error> {
