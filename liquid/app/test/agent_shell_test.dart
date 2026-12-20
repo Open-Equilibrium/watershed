@@ -28,6 +28,9 @@ import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -1006,6 +1009,73 @@ void main() {
     expectOne(find.text('Plan the change'));
   });
 
+  testWidgets('reasoning reads as Markdown: a bold summary shows without '
+      'asterisks, and opening it shows the whole thought', (tester) async {
+    ChatMarkdown.read = (text) => [
+      for (final paragraph in text.split('\n\n'))
+        BridgePasted(
+          kind: BridgePastedKind.paragraph,
+          paragraph: BridgeParagraph(
+            id: '',
+            style: BridgeTextStyle.paragraph,
+            indent: 0,
+            runs: [
+              for (final (index, part) in paragraph.split('**').indexed)
+                if (part.isNotEmpty)
+                  BridgeRun(
+                    text: part,
+                    marks: [
+                      if (index.isOdd)
+                        const BridgeMark(kind: BridgeMarkKind.bold),
+                    ],
+                  ),
+            ],
+          ),
+          language: '',
+          text: '',
+        ),
+    ];
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Chart it'),
+        chatItem(
+          item(41, BridgeItemKind.reasoning, ended: true),
+          1,
+          '**Designing native chart UI**\n\nCompare the bars first.',
+        ),
+        chatItem(
+          item(
+            42,
+            BridgeItemKind.commandExecution,
+            tool: 'bash',
+            target: 'npm test',
+            ended: true,
+          ),
+          1,
+          '',
+        ),
+      ],
+    );
+    final chat = find.byType(ChatView);
+    expectNone(find.descendant(of: chat, matching: find.textContaining('**')));
+    final summary = find.descendant(
+      of: chat,
+      matching: find.text('Designing native chart UI Compare the bars first.'),
+    );
+    expectOne(summary);
+
+    await tap(tester, find.byKey(const Key('tool group')));
+    await tap(tester, find.byIcon(LucideIcons.brain));
+    expectOne(
+      find.descendant(
+        of: find.descendant(of: chat, matching: find.byType(MarkdownView)),
+        matching: find.text('Compare the bars first.', findRichText: true),
+      ),
+    );
+    expectNone(find.descendant(of: chat, matching: find.textContaining('**')));
+  });
+
   testWidgets('the final reply of a finished turn offers Copy, Fork and Reply '
       'as icons with tooltips, and its time; the actions show on hover unless '
       'tool calls follow the reply', (tester) async {
@@ -1351,6 +1421,46 @@ void main() {
     expectNone(find.text('Scroll to end'));
   });
 
+  testWidgets('Scroll to end, shown once scrolled up a little, covers none of '
+      'the newest rows, even above a tall composer', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        for (var n = 1; n <= 30; n++) userMessage(n, 'Message $n'),
+        for (var n = 0; n < 3; n++)
+          chatItem(
+            item(
+              90 + n,
+              BridgeItemKind.commandExecution,
+              tool: 'bash',
+              target: 'npm test $n',
+              ended: true,
+            ),
+            30,
+            '',
+          ),
+      ],
+    );
+    await typeInComposer(tester, List.filled(12, 'line').join('\n'));
+    final list = find
+        .descendant(
+          of: find.byType(ChatView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: tester.getCenter(list),
+        scrollDelta: const Offset(0, -12),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('scroll to end'));
+    expectOne(button);
+    final tools = find.byKey(const Key('tool group'));
+    expect(tester.getRect(button).overlaps(tester.getRect(tools)), isFalse);
+  });
+
   testWidgets('the header reads Project › Thread, and a menu after the title '
       'renames it', (tester) async {
     await show(tester);
@@ -1389,25 +1499,28 @@ void main() {
     expect(project.session.gitBackend.calls, isNot(contains('init')));
   });
 
-  testWidgets('Initialize Git in the thread menu is disabled with Initializing… '
-      'while Git initializes', (tester) async {
-    await show(tester);
-    project.session.gitBackend.change(gitStatusOf(repository: false));
-    final init = Completer<void>();
-    project.session.gitBackend.gates['init'] = init;
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thread menu'));
-    await tester.pump();
-    await tester.tap(find.text('Initialize Git'));
-    await tester.pump();
+  testWidgets(
+    'Initialize Git in the thread menu is disabled with Initializing… '
+    'while Git initializes',
+    (tester) async {
+      await show(tester);
+      project.session.gitBackend.change(gitStatusOf(repository: false));
+      final init = Completer<void>();
+      project.session.gitBackend.gates['init'] = init;
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Thread menu'));
+      await tester.pump();
+      await tester.tap(find.text('Initialize Git'));
+      await tester.pump();
 
-    await tester.tap(find.byTooltip('Thread menu'));
-    await tester.pump();
-    expectOne(find.byTooltip('Initializing…'));
+      await tester.tap(find.byTooltip('Thread menu'));
+      await tester.pump();
+      expectOne(find.byTooltip('Initializing…'));
 
-    init.complete();
-    await tester.pumpAndSettle();
-  });
+      init.complete();
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets(
     'a thread in no project, or in a folder that is a Git repository, '

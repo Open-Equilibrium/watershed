@@ -14,10 +14,14 @@ import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
+import '../rust/api/markdown.dart';
+import '../rust/api/section.dart';
+import '../theme/glass.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import '../workspace/section/section_paragraph.dart' show markedStyle;
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
 import 'app_embed.dart';
@@ -284,8 +288,9 @@ class _ChatViewState extends State<ChatView> {
                     padding: EdgeInsets.only(
                       top: WsMetrics.space5,
                       bottom:
-                          WsMetrics.space5 +
-                          (widget.input == null ? 0 : inputClearance),
+                          _scrollToEndBottom(widget.input) +
+                          _ScrollToEnd.height +
+                          WsMetrics.space5,
                     ),
                     itemCount: rows.length + offset,
                     itemBuilder: (context, index) {
@@ -401,19 +406,11 @@ class _ChatViewState extends State<ChatView> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: widget.input == null
-                      ? WsMetrics.space4
-                      : inputClearance,
+                  bottom: _scrollToEndBottom(widget.input),
                   child: ValueListenableBuilder(
                     valueListenable: _away,
                     builder: (context, away, _) => away
-                        ? Center(
-                            child: SecondaryButton(
-                              label: 'Scroll to end',
-                              icon: LucideIcons.chevronDown,
-                              onPressed: _scrollToEnd,
-                            ),
-                          )
+                        ? Center(child: _ScrollToEnd(onPressed: _scrollToEnd))
                         : const SizedBox.shrink(),
                   ),
                 ),
@@ -460,6 +457,50 @@ class _ChatViewState extends State<ChatView> {
 }
 
 final _never = ValueNotifier(false);
+
+double _scrollToEndBottom(Widget? input) =>
+    (input == null ? 0 : inputClearance) + WsMetrics.space1;
+
+class _ScrollToEnd extends StatelessWidget {
+  const _ScrollToEnd({required this.onPressed});
+
+  static const height = 28.0;
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Glass(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: const Key('scroll to end'),
+          onTap: onPressed,
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space2,
+              children: [
+                Icon(LucideIcons.chevronDown, size: 14, color: ws.textMuted),
+                Text(
+                  'Scroll to end',
+                  style: TextStyle(
+                    color: ws.text,
+                    fontSize: WsMetrics.fsCompact,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 const _minimapGutter = 48.0;
 const _minimapMarkHeight = 2 + WsMetrics.space3;
 
@@ -655,8 +696,8 @@ class _WorkGroupState extends State<WorkGroup> {
             .where((item) => item.outcome.value == null)
             .length;
         final latest = thoughts
-            .map((thought) => _firstLine(thought.text.value))
-            .where((line) => line.isNotEmpty)
+            .map((thought) => thought.text.value)
+            .where((text) => text.trim().isNotEmpty)
             .lastOrNull;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -665,23 +706,19 @@ class _WorkGroupState extends State<WorkGroup> {
               key: const Key('tool group'),
               borderRadius: BorderRadius.circular(WsMetrics.radius),
               onTap: () => setState(() => _open = !_open),
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space4,
-                ),
-                decoration: BoxDecoration(
-                  color: ws.subtle,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+              child: SizedBox(
+                height: _rowHeight,
                 child: Row(
                   children: [
-                    Icon(
-                      _open
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronRight,
-                      size: 14,
-                      color: ws.textMuted,
+                    SizedBox(
+                      width: WsMetrics.iconMd,
+                      child: Icon(
+                        _open
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 12,
+                        color: ws.textFaint,
+                      ),
                     ),
                     const SizedBox(width: WsMetrics.space3),
                     Text('${tools.length} tool calls', style: style),
@@ -1118,9 +1155,34 @@ class ItemTile extends StatelessWidget {
   }
 }
 
-String _firstLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+const _rowHeight = 28.0;
 
-class ReasoningRow extends StatelessWidget {
+List<InlineSpan> _inlineMarkdown(String text, TextStyle base, WsPalette ws) {
+  final spans = <InlineSpan>[];
+  for (final block in ChatMarkdown.read(text)) {
+    final runs = block.kind == BridgePastedKind.paragraph
+        ? [
+            for (final run in block.paragraph.runs)
+              (run.text, {for (final mark in run.marks) mark.kind: mark}),
+          ]
+        : [(block.text, const <BridgeMarkKind, BridgeMark>{})];
+    var first = true;
+    for (final (text, marks) in runs) {
+      final flat = text.replaceAll(RegExp(r'\s+'), ' ');
+      if (flat.trim().isEmpty) continue;
+      spans.add(
+        TextSpan(
+          text: first && spans.isNotEmpty ? ' ${flat.trimLeft()}' : flat,
+          style: markedStyle(base, marks, ws),
+        ),
+      );
+      first = false;
+    }
+  }
+  return spans;
+}
+
+class ReasoningRow extends StatefulWidget {
   const ReasoningRow({super.key, this.item, this.text});
 
   final ItemView? item;
@@ -1128,32 +1190,57 @@ class ReasoningRow extends StatelessWidget {
   final String? text;
 
   @override
+  State<ReasoningRow> createState() => _ReasoningRowState();
+}
+
+class _ReasoningRowState extends State<ReasoningRow> {
+  var _open = false;
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final thought = item;
-    Widget row(String line) => Row(
-      children: [
-        Icon(LucideIcons.brain, size: 14, color: ws.textMuted),
-        const SizedBox(width: WsMetrics.space3),
-        Expanded(
-          child: Text(
-            line,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
-          ),
-        ),
-      ],
+    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    Widget row(Widget label) => SizedBox(
+      height: _rowHeight,
+      child: Row(
+        children: [
+          Icon(LucideIcons.brain, size: WsMetrics.iconMd, color: ws.textMuted),
+          const SizedBox(width: WsMetrics.space3),
+          Expanded(child: label),
+        ],
+      ),
     );
-    if (thought == null) return row(text ?? '');
+    Widget summary(String text) => Text.rich(
+      TextSpan(children: _inlineMarkdown(text, muted, ws)),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final thought = widget.item;
+    if (thought == null) return row(summary(widget.text ?? ''));
     return ValueListenableBuilder(
       valueListenable: thought.text,
       builder: (context, value, _) {
-        final line = _firstLine(value);
-        return line.isEmpty ? const SizedBox.shrink() : row(line);
+        if (value.trim().isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              onTap: () => setState(() => _open = !_open),
+              child: row(
+                _open ? Text('Thought', style: muted) : summary(value),
+              ),
+            ),
+            if (_open)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: WsMetrics.iconMd + WsMetrics.space3,
+                  bottom: WsMetrics.space2,
+                ),
+                child: MarkdownView(text: value, chat: true),
+              ),
+          ],
+        );
       },
     );
   }
@@ -1370,16 +1457,14 @@ class ToolRow extends StatelessWidget {
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
-        return Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+        return SizedBox(
+          height: _rowHeight,
           child: Row(
             children: [
-              Icon(mark, size: 14, color: markColor),
+              SizedBox(
+                width: WsMetrics.iconMd,
+                child: Icon(mark, size: 14, color: markColor),
+              ),
               const SizedBox(width: WsMetrics.space3),
               Expanded(
                 child: Text.rich(
