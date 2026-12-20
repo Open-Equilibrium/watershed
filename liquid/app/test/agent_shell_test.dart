@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/action_area.dart';
+import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
@@ -31,6 +32,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/glass.dart';
@@ -516,8 +518,8 @@ void main() {
     expect(find.byIcon(LucideIcons.loader), findsNothing);
   });
 
-  testWidgets('an approval sits where the agent asked, between the replies '
-      'before and after it', (tester) async {
+  testWidgets('an approval waits above the composer, not among the replies, '
+      'and the reply order stays', (tester) async {
     await show(
       tester,
       transcript: [
@@ -538,37 +540,44 @@ void main() {
           'After',
         ),
       ],
+      turns: [running(1)],
       requests: [approvalOf('a1')],
     );
-    final before = tester.getBottomLeft(find.text('Before')).dy;
-    final approval = tester.getTopLeft(find.text('Command approval')).dy;
-    final after = tester.getTopLeft(find.text('After')).dy;
-    expect(approval, greaterThan(before));
-    expect(approval, lessThan(after));
+    expectOne(find.byType(ApprovalRow));
+    expect(
+      tester.getBottomLeft(find.byType(ApprovalRow)).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byKey(const Key('composer'))).dy,
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('After')).dy,
+      lessThan(tester.getTopLeft(find.byType(ApprovalRow)).dy),
+    );
   });
 
-  testWidgets('every pending approval shows inline in its own turn, not only '
-      'the first', (tester) async {
+  testWidgets('one pending approval shows above the composer, the oldest '
+      'first, and the next appears once it is answered', (tester) async {
     await show(
       tester,
-      transcript: [
-        chatItem(
-          item(21, BridgeItemKind.approvalRequest, requestId: 'a1'),
-          1,
-          'First',
-        ),
-        chatItem(
-          item(22, BridgeItemKind.approvalRequest, requestId: 'a2'),
-          1,
-          'Second',
-        ),
-      ],
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
       requests: [
         approvalOf('a1', prompt: 'rm one'),
         approvalOf('a2', prompt: 'rm two'),
       ],
     );
-    expect(find.byType(ApprovalRow), findsNWidgets(2));
+    expectOne(find.byType(ApprovalRow));
+    expectOne(find.text('rm one'));
+    expectNone(find.text('rm two'));
+    await tap(tester, find.text('Approve'));
+    expect(actions(), ['respond a1 accept']);
+    await emit(
+      tester,
+      (seq) => event(BridgeEventKind.requestResolved, seq, requestId: 'a1'),
+    );
+    expectNone(find.text('rm one'));
+    expectOne(find.text('rm two'));
   });
 
   testWidgets('a steer reads Steer · waiting to be read until the agent reads '
@@ -971,7 +980,12 @@ void main() {
         ],
         requests: [request],
       );
-      expectOne(find.text(label));
+      expectOne(
+        find.descendant(
+          of: find.byType(WorkingRow),
+          matching: find.text(label),
+        ),
+      );
       expectNone(find.textContaining('Working for'));
     }
   });
@@ -1143,8 +1157,8 @@ void main() {
     expectNone(find.byType(Menu));
   });
 
-  testWidgets('an approval whose request id arrives after the request opens '
-      'shows its controls', (tester) async {
+  testWidgets('an approval shows once its request opens, even before its '
+      'transcript item names the request', (tester) async {
     await show(
       tester,
       transcript: [userMessage(1, 'Run the build')],
@@ -1164,7 +1178,7 @@ void main() {
       (seq) =>
           event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
     );
-    expectNone(find.text('Command approval'));
+    expectOne(find.text('Command approval'));
     await emit(
       tester,
       (seq) => event(
@@ -1175,6 +1189,42 @@ void main() {
       ),
     );
     expectOne(find.text('Command approval'));
+  });
+
+  testWidgets('a new approval leaves Settings open', (tester) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    await chord(tester, LogicalKeyboardKey.comma);
+    expectOne(find.byType(SettingsDialog));
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectOne(find.byType(SettingsDialog));
+  });
+
+  testWidgets('a new approval leaves a page pushed over the chat open', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [running(1)],
+    );
+    Navigator.of(
+      tester.element(find.byType(AgentShell)),
+    ).push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed page')));
+    await tester.pumpAndSettle();
+    await emit(
+      tester,
+      (seq) =>
+          event(BridgeEventKind.requestOpened, seq, request: approvalOf('a1')),
+    );
+    expectOne(find.text('Pushed page'));
   });
 
   testWidgets('an approval names its kind and warning, Approve answers it, '

@@ -316,14 +316,9 @@ class _AgentShellState extends State<AgentShell> {
       : SettingsSection.shortcuts;
 
   void _requestChanged() {
-    if (widget.state!.thread.request.value != null) {
-      _showSession();
-      _commandCenter.value = false;
-      _automations.value = false;
-      widget.workspace?.history.value = null;
-      widget.workspace?.pageHistory.value = null;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } else if (_shortcuts.firstStart && ModalRoute.of(context)!.isCurrent) {
+    if (widget.state!.thread.request.value == null &&
+        _shortcuts.firstStart &&
+        ModalRoute.of(context)!.isCurrent) {
       unawaited(_askProfile());
     }
   }
