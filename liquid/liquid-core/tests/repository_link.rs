@@ -165,6 +165,12 @@ fn every_filter_value_a_view_tab_offers_maps_to_a_github_qualifier_or_is_dropped
         (
             SourceList::Issues,
             "assignee",
+            "mona_corp",
+            search("assignee:mona_corp"),
+        ),
+        (
+            SourceList::Issues,
+            "assignee",
             "two words",
             Qualifier::Dropped,
         ),

@@ -83,7 +83,7 @@ pub fn qualifier(list: SourceList, filter: &SourceFilter) -> Qualifier {
             login
                 if login
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') =>
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')) =>
             {
                 search(&format!("assignee:{login}"))
             }
