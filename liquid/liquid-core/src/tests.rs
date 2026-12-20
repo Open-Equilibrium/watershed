@@ -483,6 +483,69 @@ fn calculation_lines_stop_at_capacity() {
     );
 }
 
+#[test]
+fn annotation_limits_apply_per_page_per_document_and_per_read() {
+    use crate::{Content, Element, Frame, InkColor, Pen, drawing, model};
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let media = |doc: &mut AutoCommit| {
+        let id = BlockId::new().unwrap();
+        let entry =
+            model::insert(doc, model::BLOCKS, id.as_str(), &[(model::KIND, "media")]).unwrap();
+        (id, entry)
+    };
+    let stroke = |doc_page| Element {
+        doc_page,
+        frame: Frame {
+            x: 1.,
+            y: 2.,
+            width: 3.,
+            height: 4.,
+            rotation: 0.,
+        },
+        color: InkColor::Text,
+        width: 1,
+        binding: Default::default(),
+        replaces: None,
+        content: Content::Stroke {
+            pen: Pen::Fountain,
+            points: vec![0; 12],
+        },
+    };
+    let (pdf, entry) = media(doc);
+    let elements = doc
+        .put_object(&entry, "elements", automerge::ObjType::Map)
+        .unwrap();
+    leave_one_slot(doc, &elements, crate::MAX_ELEMENTS);
+    let add = |doc: &mut AutoCommit, block: &BlockId, page| {
+        drawing::edit(doc, block, &[stroke(page)], &[], &[])
+    };
+    add(doc, &pdf, 0).unwrap();
+    assert_eq!(add(doc, &pdf, 0), Err(Error::TooMany));
+    add(doc, &pdf, 1).unwrap();
+    assert_eq!(add(doc, &pdf, crate::MAX_DOC_PAGES), Err(Error::WrongKind));
+    let board = BlockId::new().unwrap();
+    drawing::create(doc, &board).unwrap();
+    assert_eq!(add(doc, &board, 1), Err(Error::WrongKind));
+
+    let (pdf, _) = media(doc);
+    let pages = (crate::MAX_DRAWING_POINTS / crate::MAX_BOARD_POINTS) as u32;
+    let strokes = crate::MAX_BOARD_POINTS / crate::MAX_POINTS;
+    for page in 0..pages {
+        let mut full = stroke(page);
+        full.content = Content::Stroke {
+            pen: Pen::Fountain,
+            points: vec![0; 12 * crate::MAX_POINTS],
+        };
+        drawing::edit(doc, &pdf, &vec![full; strokes], &[], &[]).unwrap();
+    }
+    assert_eq!(add(doc, &pdf, pages), Err(Error::TooMany));
+    let read = drawing::read(doc, &pdf, 0..2).unwrap().unwrap();
+    assert_eq!(read.elements.len(), strokes);
+    assert!(read.elements.iter().all(|(_, e)| e.doc_page == 0
+        && matches!(&e.content,Content::Stroke{points,..} if points.len()==12*crate::MAX_POINTS)));
+}
+
 fn readers_on<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,

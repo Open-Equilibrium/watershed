@@ -4,91 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, Binding, BlockId, Content, Created, Drawing, Element, ElementChange, ElementId, Error,
-    Frame, InkColor, MAX_POINTS, Mutation, PageId, Pen, Shape,
+    Binding, Content, Element, ElementChange, ElementId, Error, Frame, InkColor, MAX_POINTS,
+    Mutation, Pen, Shape,
 };
-
-struct Board {
-    workspace: Workspace,
-    page: PageId,
-    block: BlockId,
-}
-
-impl Board {
-    fn new() -> Self {
-        let mut workspace = workspace();
-        let Created::Area(area) = created(
-            &mut workspace,
-            Mutation::CreateArea {
-                id: None,
-                name: "Personal".into(),
-            },
-        ) else {
-            panic!("an area")
-        };
-        let Created::Page(page) = created(
-            &mut workspace,
-            Mutation::CreatePage {
-                id: None,
-                area: area.clone(),
-                parent: None,
-                title: "Trip to Lisbon".into(),
-            },
-        ) else {
-            panic!("a Page")
-        };
-        let Created::Block { block, .. } = created(
-            &mut workspace,
-            Mutation::AddWhiteboardBlock {
-                id: None,
-                page: page.clone(),
-                after: None,
-            },
-        ) else {
-            panic!("a Whiteboard Block")
-        };
-        Self {
-            workspace,
-            page,
-            block,
-        }
-    }
-
-    fn edit(
-        &mut self,
-        add: Vec<Element>,
-        change: Vec<ElementChange>,
-        remove: Vec<ElementId>,
-    ) -> Result<Applied, Error> {
-        apply(
-            &mut self.workspace,
-            Mutation::EditDrawing {
-                page: self.page.clone(),
-                block: self.block.clone(),
-                add,
-                change,
-                remove,
-            },
-        )
-    }
-
-    fn drawing(&mut self) -> Drawing {
-        let drawing = self.workspace.drawing(&self.page, &self.block, 0..1);
-        drawing.unwrap().unwrap()
-    }
-
-    fn elements(&mut self) -> Vec<(ElementId, Element)> {
-        self.drawing().elements
-    }
-}
-
-fn points(points: &[(f32, f32, f32)]) -> Vec<u8> {
-    points
-        .iter()
-        .flat_map(|&(x, y, pressure)| [x, y, pressure])
-        .flat_map(f32::to_le_bytes)
-        .collect()
-}
 
 fn frame(x: f64, y: f64, width: f64, height: f64) -> Frame {
     Frame {
@@ -97,23 +15,6 @@ fn frame(x: f64, y: f64, width: f64, height: f64) -> Frame {
         width,
         height,
         rotation: 0.0,
-    }
-}
-
-fn stroke(xs: &[f32]) -> Element {
-    let drawn: Vec<_> = xs.iter().map(|x| (*x, 10.0, 0.5)).collect();
-    let span = f64::from(xs[xs.len() - 1] - xs[0]);
-    Element {
-        frame: frame(f64::from(xs[0]), 10.0, span, 0.0),
-        color: InkColor::Data3,
-        width: 1,
-        doc_page: 0,
-        content: Content::Stroke {
-            pen: Pen::Fountain,
-            points: points(&drawn),
-        },
-        binding: Binding::default(),
-        replaces: None,
     }
 }
 
@@ -134,12 +35,31 @@ fn rectangle() -> Element {
 
 #[test]
 fn elements_are_checked_before_they_are_written() {
-    let mut board = Board::new();
-    let mut odd = stroke(&[1.0, 2.0]);
-    odd.content = Content::Stroke {
-        pen: Pen::Ball,
-        points: vec![0; 13],
+    let (mut w, _, page) = private_page("Lisbon");
+    let block = block(
+        &mut w,
+        Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    )
+    .0;
+    let add = |element| Mutation::EditDrawing {
+        page: page.clone(),
+        block: block.clone(),
+        add: vec![element],
+        change: vec![],
+        remove: vec![],
     };
+    let stroke = |points| Element {
+        content: Content::Stroke {
+            pen: Pen::Ball,
+            points,
+        },
+        ..rectangle()
+    };
+    let odd = stroke(vec![0; 13]);
     let mut nowhere = rectangle();
     nowhere.frame.x = f64::NAN;
     let mut thick = rectangle();
@@ -157,24 +77,32 @@ fn elements_are_checked_before_they_are_written() {
         (thick, "a width of 3"),
         (corners, "a triangle's corners lie in its frame"),
     ] {
-        let refused = board.edit(vec![element], vec![], vec![]);
+        let refused = apply(&mut w, add(element));
         assert_eq!(refused, Err(Error::WrongKind), "{why}");
     }
-    let long: Vec<f32> = (0..=MAX_POINTS).map(|x| x as f32).collect();
-    let refused = board.edit(vec![stroke(&long)], vec![], vec![]);
+    let refused = apply(&mut w, add(stroke(vec![0; (MAX_POINTS + 1) * 12])));
     assert_eq!(refused, Err(Error::TooMany));
     let text_block = Mutation::EditText {
-        page: board.page.clone(),
-        block: board.block.clone(),
+        page: page.clone(),
+        block: block.clone(),
         at: 0,
         delete: 0,
         insert: "x".into(),
     };
-    let refused = apply(&mut board.workspace, text_block);
+    let refused = apply(&mut w, text_block);
     assert_eq!(refused, Err(Error::NotFound));
-    let section = splice(&board.page, &board.block, 1, 0, "x");
-    assert_eq!(apply(&mut board.workspace, section), Err(Error::NotFound));
-    assert!(board.elements().is_empty(), "nothing written");
+    let section = splice(&page, &block, 1, 0, "x");
+    assert_eq!(apply(&mut w, section), Err(Error::NotFound));
+    let read = |w: &mut Workspace| w.drawing(&page, &block, 0..1).unwrap().unwrap().elements;
+    assert!(read(&mut w).is_empty());
+    let valid = stroke(
+        [1.0_f32, 2.0, 0.5]
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+            .collect(),
+    );
+    apply(&mut w, add(valid.clone())).unwrap();
+    assert_eq!(read(&mut w)[0].1, valid);
 }
 
 #[test]
@@ -201,4 +129,159 @@ fn an_element_stored_before_bindings_existed_reads_as_unbound() {
             binding: Binding::default(),
         }
     );
+}
+
+#[test]
+fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() {
+    use liquid_core::{Anchor, DrawingStyle, Media};
+    let (mut w, _, page) = private_page("Plan");
+    let board = block(
+        &mut w,
+        Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    )
+    .0;
+    let read = |w: &mut Workspace| w.drawing(&page, &board, 0..1).unwrap().unwrap();
+    let edit = |add, change, remove| Mutation::EditDrawing {
+        page: page.clone(),
+        block: board.clone(),
+        add,
+        change,
+        remove,
+    };
+    apply(
+        &mut w,
+        Mutation::SetDrawingStyle {
+            page: page.clone(),
+            block: board.clone(),
+            style: DrawingStyle::Clean,
+        },
+    )
+    .unwrap();
+    let shape = |shape| Content::Shape { shape, seed: 42 };
+    let mut upload = w.begin_upload(&owner(), 3).unwrap();
+    w.upload(&mut upload, b"pic").unwrap();
+    let media = Media {
+        name: "photo.png".into(),
+        media_type: "image/png".into(),
+        attachment: w.finish_upload(upload).unwrap().id,
+        size: 3,
+    };
+    let elements = [
+        (InkColor::Yellow, shape(Shape::Ellipse)),
+        (
+            InkColor::Rgb {
+                red: 15,
+                green: 0,
+                blue: 254,
+            },
+            shape(Shape::Line { arrowhead: false }),
+        ),
+        (
+            InkColor::Blue,
+            shape(Shape::Triangle {
+                corners: [0., 0., 1., 0., 0.5, 1.],
+            }),
+        ),
+        (
+            InkColor::Pink,
+            Content::Text {
+                text: "Before".into(),
+            },
+        ),
+        (
+            InkColor::Green,
+            Content::Note {
+                text: "Note".into(),
+            },
+        ),
+        (InkColor::Purple, Content::Image { media }),
+        (
+            InkColor::Data2,
+            Content::Stroke {
+                pen: Pen::Brush,
+                points: vec![0; 12],
+            },
+        ),
+        (
+            InkColor::Data3,
+            Content::Stroke {
+                pen: Pen::Highlighter,
+                points: vec![1; 12],
+            },
+        ),
+    ]
+    .map(|(color, content)| Element {
+        color,
+        content,
+        ..rectangle()
+    });
+    apply(&mut w, edit(elements.to_vec(), vec![], vec![])).unwrap();
+    let drawing = read(&mut w);
+    assert_eq!(drawing.style, DrawingStyle::Clean);
+    assert!(drawing.elements.iter().map(|(_, e)| e).eq(&elements));
+    let id = |i: usize| drawing.elements[i].0.clone();
+    let change = |i| ElementChange {
+        id: id(i),
+        frame: frame(1., 2., 3., 4.),
+        color: InkColor::Blue,
+        width: 2,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    let anchor = |i| {
+        Some(Anchor {
+            target: id(i),
+            x: 0.25,
+            y: 0.75,
+        })
+    };
+    let mut line = change(1);
+    line.arrowhead = Some(true);
+    line.binding.start = anchor(0);
+    line.binding.end = anchor(2);
+    let mut label = change(3);
+    label.binding.centred_in = Some(id(0));
+    label.text = Some("After".into());
+    let mut invalid = line.clone();
+    invalid.id = id(0);
+    assert_eq!(
+        apply(&mut w, edit(vec![], vec![label.clone(), invalid], vec![])),
+        Err(Error::WrongKind)
+    );
+    assert_eq!(read(&mut w), drawing);
+    apply(
+        &mut w,
+        edit(vec![], vec![line.clone(), label.clone()], vec![]),
+    )
+    .unwrap();
+    let bound = read(&mut w);
+    assert_eq!(bound.elements[1].1.binding, line.binding);
+    assert_eq!(
+        bound.elements[1].1.content,
+        shape(Shape::Line { arrowhead: true })
+    );
+    assert_eq!(bound.elements[3].1.binding, label.binding);
+    assert_eq!(
+        bound.elements[3].1.content,
+        Content::Text {
+            text: "After".into()
+        }
+    );
+    let replace = Element {
+        replaces: Some(id(1)),
+        ..rectangle()
+    };
+    apply(&mut w, edit(vec![replace; 2], vec![change(3)], vec![id(1)])).unwrap();
+    let result = read(&mut w).elements;
+    assert_eq!(result.len(), elements.len() + 1);
+    assert_eq!(result[0].0, id(0));
+    assert_eq!(result[3].0, id(2));
+    assert_eq!(result[4].1.binding, Binding::default());
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(read(&mut w), bound);
 }

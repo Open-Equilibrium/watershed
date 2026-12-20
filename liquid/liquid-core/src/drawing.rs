@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
 use std::ops::Range;
 
 use automerge::transaction::Transactable;
@@ -69,10 +70,7 @@ pub struct Frame {
 
 impl PartialEq for Frame {
     fn eq(&self, other: &Self) -> bool {
-        self.values()
-            .iter()
-            .zip(other.values())
-            .all(|(a, b)| a.to_bits() == b.to_bits())
+        self.values().map(f64::to_bits) == other.values().map(f64::to_bits)
     }
 }
 
@@ -126,7 +124,7 @@ impl PartialEq for Shape {
             (Self::Line { arrowhead: a }, Self::Line { arrowhead: b }) => a == b,
             (Self::Rectangle, Self::Rectangle) | (Self::Ellipse, Self::Ellipse) => true,
             (Self::Triangle { corners: a }, Self::Triangle { corners: b }) => {
-                a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
+                a.map(f64::to_bits) == b.map(f64::to_bits)
             }
             _ => false,
         }
@@ -208,7 +206,10 @@ pub struct ElementChange {
 }
 
 fn hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-    let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(text, "{byte:02x}").expect("writing to a String");
+    }
     serializer.serialize_str(&text)
 }
 
@@ -357,62 +358,45 @@ pub(crate) fn read(
             elements: Vec::new(),
         }));
     };
-    let shown = Stored::all(doc, &elements, &pages);
-    let mut per_page: Vec<(u32, usize)> = Vec::new();
+    let mut shown: Vec<_> = Stored::every(doc, &elements)
+        .filter(|stored| !stored.erased && pages.contains(&stored.doc_page()))
+        .collect();
+    let mut per_page = BTreeMap::new();
     for stored in &shown {
-        match per_page
-            .iter_mut()
-            .find(|(page, _)| *page == stored.doc_page())
-        {
-            Some((_, points)) => *points += stored.count(),
-            None => per_page.push((stored.doc_page(), stored.count())),
-        }
+        *per_page.entry(stored.doc_page()).or_insert(0usize) += stored.count();
     }
-    per_page.sort_unstable();
     let mut budget = MAX_BOARD_POINTS;
-    let mut last = None;
     for (page, points) in per_page {
         if points > budget {
+            shown.retain(|stored| stored.doc_page() < page);
             break;
         }
         budget -= points;
-        last = Some(page);
     }
-    let mut read: Vec<(Option<String>, ElementId, Element)> = shown
-        .into_iter()
-        .filter(|stored| last.is_some_and(|last| stored.doc_page() <= last))
-        .filter_map(|stored| {
-            let element = stored.element(doc)?;
-            Some((stored.sort, ElementId::stored(&stored.id), element))
-        })
-        .collect();
-    read.sort_by(|a, b| (usable(&a.0), &a.1).cmp(&(usable(&b.0), &b.1)));
-    let mut elements_read: Vec<(ElementId, Element)> = read
-        .into_iter()
-        .map(|(_, id, element)| (id, element))
-        .collect();
-    for (id, element) in &mut elements_read {
+    shown.sort_by(|a, b| a.order().cmp(&b.order()));
+    let mut read = Vec::with_capacity(shown.len());
+    for stored in shown {
+        let Some(mut element) = stored.element(doc) else {
+            continue;
+        };
         if let Content::Stroke { points, .. } = &mut element.content {
-            let obj = model::child(doc, &elements, id.as_str()).ok_or(Error::NotFound)?;
-            if let Some((automerge::Value::Scalar(value), _)) = doc.get(&obj, POINTS)?
-                && let ScalarValue::Bytes(bytes) = value.as_ref()
-            {
-                points.clone_from(bytes);
+            let Some((automerge::Value::Scalar(value), _)) = doc.get(&stored.obj, POINTS)? else {
+                continue;
+            };
+            let ScalarValue::Bytes(bytes) = value.as_ref() else {
+                continue;
+            };
+            if bytes.is_empty() || bytes.len() % POINT != 0 {
+                continue;
             }
+            points.clone_from(bytes);
         }
+        read.push((ElementId::stored(&stored.id), element));
     }
-    elements_read.retain(|(_, element)| match &element.content {
-        Content::Stroke { points, .. } => !points.is_empty() && points.len() % POINT == 0,
-        _ => true,
-    });
     Ok(Some(Drawing {
         style,
-        elements: elements_read,
+        elements: read,
     }))
-}
-
-fn usable(sort: &Option<String>) -> Option<&str> {
-    crate::sort_key::usable(sort.as_deref())
 }
 
 pub(crate) fn edit(
@@ -441,15 +425,18 @@ pub(crate) fn edit(
         }
     }
     let (_, elements) = elements_for_writing(doc, block)?;
-    let (mut live, erased): (Vec<Stored>, Vec<Stored>) = Stored::every(doc, &elements)
-        .into_iter()
-        .partition(|stored| !stored.erased);
+    let (mut live, erased): (Vec<Stored>, Vec<Stored>) =
+        Stored::every(doc, &elements).partition(|stored| !stored.erased);
     let mut order: Vec<(String, Option<String>)> = live
         .iter()
         .map(|stored| (stored.id.clone(), stored.sort.clone()))
         .collect();
     order.sort_by(|a, b| a.1.cmp(&b.1));
-    let (mut pages, mut all) = tally(live.iter().chain(&erased));
+    let (mut pages, mut all) = tally(
+        live.iter()
+            .chain(&erased)
+            .map(|s| (s.doc_page(), s.count())),
+    );
     for id in remove {
         let at = live
             .iter()
@@ -490,7 +477,7 @@ pub(crate) fn edit(
         put_binding(doc, &obj, &changed.binding)?;
     }
     if change.iter().any(|changed| changed.text.is_some()) {
-        (pages, all) = tally(Stored::every(doc, &elements).iter());
+        (pages, all) = tally(Stored::every(doc, &elements).map(|s| (s.doc_page(), s.count())));
     }
     for element in add {
         let points = point_count(element);
@@ -512,25 +499,19 @@ pub(crate) fn edit(
     let mut stacked: HashMap<String, String> = HashMap::new();
     for element in add {
         let id = ElementId::new()?;
-        let sort = match &element.replaces {
-            Some(replaced) => {
-                let anchor = stacked
+        let place = element.replaces.as_ref().map_or(Place::Last, |replaced| {
+            Place::After(
+                stacked
                     .get(replaced.as_str())
-                    .map_or(replaced.as_str(), String::as_str);
-                crate::sort_key::at(
-                    &order,
-                    Place::After(anchor),
-                    |item| item.0.as_str(),
-                    |item| item.1.as_deref(),
-                )?
-            }
-            None => crate::sort_key::at(
-                &order,
-                Place::Last,
-                |item| item.0.as_str(),
-                |item| item.1.as_deref(),
-            )?,
-        };
+                    .map_or(replaced.as_str(), String::as_str),
+            )
+        });
+        let sort = crate::sort_key::at(
+            &order,
+            place,
+            |item| item.0.as_str(),
+            |item| item.1.as_deref(),
+        )?;
         write(doc, &elements, &id, &sort, element)?;
         let index = order.partition_point(|item| item.1.as_deref() < Some(sort.as_str()));
         order.insert(index, (id.as_str().to_string(), Some(sort)));
@@ -542,17 +523,17 @@ pub(crate) fn edit(
     Ok(ids)
 }
 
-fn tally<'a>(
-    stored: impl Iterator<Item = &'a Stored>,
+fn tally(
+    stored: impl Iterator<Item = (u32, usize)>,
 ) -> (HashMap<u32, (usize, usize)>, (usize, usize)) {
     let mut pages: HashMap<u32, (usize, usize)> = HashMap::new();
     let mut all = (0, 0);
-    for stored in stored {
-        let held = pages.entry(stored.doc_page()).or_default();
+    for (page, count) in stored {
+        let held = pages.entry(page).or_default();
         held.0 += 1;
-        held.1 += stored.count();
+        held.1 += count;
         all.0 += 1;
-        all.1 += stored.count();
+        all.1 += count;
     }
     (pages, all)
 }
@@ -741,41 +722,26 @@ fn write(
     Ok(())
 }
 
-fn page_of(doc: &AutoCommit, obj: &ObjId) -> u32 {
-    match doc.get(obj, DOC_PAGE) {
-        Ok(Some((automerge::Value::Scalar(page), _))) => match page.as_ref() {
-            ScalarValue::Uint(page) => *page as u32,
-            ScalarValue::F64(page) => *page as u32,
-            _ => 0,
-        },
-        _ => 0,
-    }
-}
-
 struct Stored {
     id: String,
     obj: ObjId,
     sort: Option<String>,
     texts: Vec<(String, String)>,
     numbers: Vec<(String, f64)>,
-    flags: Vec<(String, bool)>,
-    bytes: Vec<(String, Vec<u8>)>,
+    arrowhead: bool,
+    corners: Option<[f64; 6]>,
     erased: bool,
 }
 
 impl Stored {
-    fn all(doc: &AutoCommit, elements: &ObjId, pages: &Range<u32>) -> Vec<Stored> {
-        Self::every(doc, elements)
-            .into_iter()
-            .filter(|stored| !stored.erased && pages.contains(&page_of(doc, &stored.obj)))
-            .collect()
+    fn order(&self) -> (Option<&str>, &str) {
+        (crate::sort_key::usable(self.sort.as_deref()), &self.id)
     }
 
-    fn every(doc: &AutoCommit, elements: &ObjId) -> Vec<Stored> {
+    fn every(doc: &AutoCommit, elements: &ObjId) -> impl Iterator<Item = Stored> {
         doc.map_range(elements, ..)
             .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
-            .map(|item| Self::read(doc, item.key.to_string(), item.id()))
-            .collect()
+            .map(move |item| Self::read(doc, item.key.to_string(), item.id()))
     }
 
     fn read(doc: &AutoCommit, id: String, obj: ObjId) -> Self {
@@ -785,8 +751,8 @@ impl Stored {
             sort: None,
             texts: Vec::new(),
             numbers: Vec::new(),
-            flags: Vec::new(),
-            bytes: Vec::new(),
+            arrowhead: false,
+            corners: None,
             erased: false,
         };
         for field in doc.map_range(&stored.obj, ..) {
@@ -805,9 +771,13 @@ impl Stored {
                 ValueRef::Scalar(ScalarValueRef::Uint(number)) => {
                     stored.numbers.push((key, number as f64));
                 }
-                ValueRef::Scalar(ScalarValueRef::Boolean(flag)) => stored.flags.push((key, flag)),
+                ValueRef::Scalar(ScalarValueRef::Boolean(flag)) if key == ARROWHEAD => {
+                    stored.arrowhead = flag
+                }
                 ValueRef::Scalar(ScalarValueRef::Bytes(bytes)) if key == CORNERS => {
-                    stored.bytes.push((key, bytes.to_vec()));
+                    if let Ok(chunks) = <&[[u8; 8]; 6]>::try_from(bytes.as_chunks::<8>().0) {
+                        stored.corners = Some(chunks.map(f64::from_le_bytes));
+                    }
                 }
                 _ => {}
             }
@@ -824,13 +794,6 @@ impl Stored {
 
     fn number(&self, key: &str) -> Option<f64> {
         self.numbers
-            .iter()
-            .find(|(field, _)| field == key)
-            .map(|(_, value)| *value)
-    }
-
-    fn flag(&self, key: &str) -> Option<bool> {
-        self.flags
             .iter()
             .find(|(field, _)| field == key)
             .map(|(_, value)| *value)
@@ -875,12 +838,12 @@ impl Stored {
             "shape" => Content::Shape {
                 shape: match self.text(SHAPE)? {
                     "line" => Shape::Line {
-                        arrowhead: self.flag(ARROWHEAD).unwrap_or(false),
+                        arrowhead: self.arrowhead,
                     },
                     "rectangle" => Shape::Rectangle,
                     "ellipse" => Shape::Ellipse,
                     "triangle" => Shape::Triangle {
-                        corners: self.corners()?,
+                        corners: self.corners?,
                     },
                     _ => return None,
                 },
@@ -923,16 +886,5 @@ impl Stored {
             y: self.number(y)?,
         };
         anchor_fits(&anchor).then_some(anchor)
-    }
-
-    fn corners(&self) -> Option<[f64; 6]> {
-        let (_, bytes) = self.bytes.iter().find(|(field, _)| field == CORNERS)?;
-        let values: Vec<f64> = bytes
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|value| f64::from_le_bytes(*value))
-            .collect();
-        values.try_into().ok()
     }
 }
