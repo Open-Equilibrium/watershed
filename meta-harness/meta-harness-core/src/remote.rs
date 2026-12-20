@@ -27,6 +27,9 @@ const BACKLOG: usize = 4096;
 
 const LOST_CALL: &str =
     "Meta-Harness closed the connection before it answered; the call was not sent again";
+const LOST_STREAM: &str = "Meta-Harness closed the connection before the stream ended";
+const BEHIND: &str =
+    "The stream fell behind and was cancelled, so some of its items were not delivered";
 
 const CONNECTION_ERRORS: [&str; 3] = [
     "Meta-Harness closed the connection",
@@ -90,6 +93,7 @@ enum Waiter {
     Stream {
         first: Option<oneshot::Sender<Result<Value, String>>>,
         items: mpsc::Sender<Value>,
+        failed: oneshot::Sender<String>,
     },
 }
 
@@ -231,7 +235,7 @@ impl Host {
                     } => {
                         drop(first.send(Err(LOST_CALL.to_owned())));
                     }
-                    Waiter::Stream { .. } => {}
+                    Waiter::Stream { failed, .. } => drop(failed.send(LOST_STREAM.to_owned())),
                 }
             }
         });
@@ -269,6 +273,7 @@ impl Host {
         let link = self.link().await?;
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (first, answered) = oneshot::channel();
+        let (failed, failure) = oneshot::channel();
         let credited = matches!(
             stream,
             api::Stream::Preview { .. } | api::Stream::BrowserView { .. }
@@ -281,10 +286,12 @@ impl Host {
         let waiter = Waiter::Stream {
             first: Some(first),
             items,
+            failed,
         };
         send(&link, id, waiter, &api::Request::Stream { id, stream })?;
         let stream = Stream {
             receiver,
+            failure,
             id,
             link: link.clone(),
             credited,
@@ -427,6 +434,7 @@ fn deliver(
             Some(Waiter::Stream {
                 first: Some(first), ..
             }) => drop(first.send(Err(error))),
+            Some(Waiter::Stream { failed, .. }) => drop(failed.send(error)),
             _ => {}
         },
         Reply::Item { id, item } => {
@@ -435,7 +443,9 @@ fn deliver(
                 _ => false,
             };
             if full {
-                waiters.remove(&id);
+                if let Some(Waiter::Stream { failed, .. }) = waiters.remove(&id) {
+                    drop(failed.send(BEHIND.to_owned()));
+                }
                 if let Some(out) = out.upgrade() {
                     let _ = out.send(frame(&api::Request::Cancel { cancel: id }));
                 }
@@ -462,6 +472,7 @@ impl Drop for WaiterGuard {
 
 pub struct Stream<T> {
     receiver: mpsc::Receiver<Value>,
+    failure: oneshot::Receiver<String>,
     id: u64,
     link: Arc<Link>,
     credited: bool,
@@ -469,15 +480,22 @@ pub struct Stream<T> {
 }
 
 impl<T: DeserializeOwned> Stream<T> {
-    pub async fn recv(&mut self) -> Option<T> {
-        let value = self.receiver.recv().await?;
+    pub async fn recv(&mut self) -> Result<Option<T>, String> {
+        let Some(value) = self.receiver.recv().await else {
+            return match self.failure.try_recv() {
+                Ok(error) => Err(error),
+                Err(_) => Ok(None),
+            };
+        };
         if self.credited {
             let _ = self
                 .link
                 .out
                 .send(frame(&api::Request::Credit { credit: self.id }));
         }
-        serde_json::from_value(value).ok()
+        serde_json::from_value(value)
+            .map(Some)
+            .map_err(|e| format!("Meta-Harness answered unexpectedly: {e}"))
     }
 }
 

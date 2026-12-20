@@ -205,6 +205,16 @@ pub(crate) async fn until_ended<S, T>(
     }
 }
 
+pub(crate) async fn next_item<S, T>(
+    ended: &mut watch::Receiver<S>,
+    next: impl Future<Output = Result<Option<T>, String>>,
+) -> Option<Result<T, String>> {
+    match until_ended(ended, next).await? {
+        Ok(item) => item.map(Ok),
+        Err(error) => Some(Err(error)),
+    }
+}
+
 const RETRY_FIRST: std::time::Duration = std::time::Duration::from_millis(500);
 const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(5);
 

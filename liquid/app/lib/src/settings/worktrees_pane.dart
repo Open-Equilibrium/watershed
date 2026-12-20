@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
+import '../theme/theme.dart';
 import 'host_settings_pane.dart';
 
 class WorktreesPane extends StatelessWidget {
@@ -215,76 +216,103 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         const SettingsSectionTitle('Cleanup'),
+        if (settings.worktreePolicyOverrides)
+          const WarningNotice(worktreeCleanupPolicyText),
         SettingRow.text(
           deleteWorktreesWithDeletedThreadsText,
-          control: SettingSwitch(
-            key: const Key('delete-deleted-worktrees'),
-            value: settings.worktreeOnDelete,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                worktreeOnDelete: on,
-                settleAfterOff: false,
-              ),
-            ),
-          ),
+          control: settings.worktreePolicyOverrides
+              ? _ReadOnlyValue(
+                  onOff(settings.worktreeOnDelete),
+                  key: const Key('delete-deleted-worktrees'),
+                )
+              : SettingSwitch(
+                  key: const Key('delete-deleted-worktrees'),
+                  value: settings.worktreeOnDelete,
+                  onChanged: (on) => save(
+                    BridgeHostSettingsPatch(
+                      worktreeOnDelete: on,
+                      settleAfterOff: false,
+                    ),
+                  ),
+                ),
         ),
         SettingRow.text(
           deleteMergedWorktreesText,
-          control: SettingSwitch(
-            key: const Key('delete-merged-worktrees'),
-            value: settings.worktreeOnMerge,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                worktreeOnMerge: on,
-                settleAfterOff: false,
-              ),
-            ),
-          ),
+          control: settings.worktreePolicyOverrides
+              ? _ReadOnlyValue(
+                  onOff(settings.worktreeOnMerge),
+                  key: const Key('delete-merged-worktrees'),
+                )
+              : SettingSwitch(
+                  key: const Key('delete-merged-worktrees'),
+                  value: settings.worktreeOnMerge,
+                  onChanged: (on) => save(
+                    BridgeHostSettingsPatch(
+                      worktreeOnMerge: on,
+                      settleAfterOff: false,
+                    ),
+                  ),
+                ),
         ),
         SettingRow.text(
           deleteInactiveWorktreesText,
-          control: RetentionField(
-            switchKey: const Key('delete-inactive-worktrees'),
-            fieldKey: const Key('inactive-worktree-days'),
-            retention: settings.worktreeAfter,
-            minimum: 1,
-            onChanged: (retention) => save(
-              BridgeHostSettingsPatch(
-                worktreeAfter: retention,
-                settleAfterOff: false,
-              ),
-            ),
-          ),
+          control: settings.worktreePolicyOverrides
+              ? _ReadOnlyValue(
+                  retentionText(settings.worktreeAfter),
+                  key: const Key('delete-inactive-worktrees'),
+                )
+              : RetentionField(
+                  switchKey: const Key('delete-inactive-worktrees'),
+                  fieldKey: const Key('inactive-worktree-days'),
+                  retention: settings.worktreeAfter,
+                  minimum: 1,
+                  onChanged: (retention) => save(
+                    BridgeHostSettingsPatch(
+                      worktreeAfter: retention,
+                      settleAfterOff: false,
+                    ),
+                  ),
+                ),
         ),
         AdvancedFold(
           children: [
             SettingRow.text(
               deleteSettledWorktreesText,
-              control: RetentionField(
-                switchKey: const Key('delete-settled-worktrees'),
-                fieldKey: const Key('settled-worktree-days'),
-                retention: settings.worktreeSettledAfter,
-                minimum: 0,
-                onChanged: (retention) => save(
-                  BridgeHostSettingsPatch(
-                    worktreeSettledAfter: retention,
-                    settleAfterOff: false,
-                  ),
-                ),
-              ),
+              control: settings.worktreePolicyOverrides
+                  ? _ReadOnlyValue(
+                      retentionText(settings.worktreeSettledAfter),
+                      key: const Key('delete-settled-worktrees'),
+                    )
+                  : RetentionField(
+                      switchKey: const Key('delete-settled-worktrees'),
+                      fieldKey: const Key('settled-worktree-days'),
+                      retention: settings.worktreeSettledAfter,
+                      minimum: 0,
+                      onChanged: (retention) => save(
+                        BridgeHostSettingsPatch(
+                          worktreeSettledAfter: retention,
+                          settleAfterOff: false,
+                        ),
+                      ),
+                    ),
             ),
             SettingRow.text(
               deleteUnchangedWorktreesText,
-              control: SettingSwitch(
-                key: const Key('delete-unchanged-worktrees'),
-                value: settings.worktreeUnchanged,
-                onChanged: (on) => save(
-                  BridgeHostSettingsPatch(
-                    worktreeUnchanged: on,
-                    settleAfterOff: false,
-                  ),
-                ),
-              ),
+              control: settings.worktreePolicyOverrides
+                  ? _ReadOnlyValue(
+                      onOff(settings.worktreeUnchanged),
+                      key: const Key('delete-unchanged-worktrees'),
+                    )
+                  : SettingSwitch(
+                      key: const Key('delete-unchanged-worktrees'),
+                      value: settings.worktreeUnchanged,
+                      onChanged: (on) => save(
+                        BridgeHostSettingsPatch(
+                          worktreeUnchanged: on,
+                          settleAfterOff: false,
+                        ),
+                      ),
+                    ),
             ),
             SettingRow(
               title: 'Keep worktrees with local changes',
@@ -295,21 +323,25 @@ class WorktreesPane extends StatelessWidget {
                   'Deletes untracked and ignored files, including .env.',
                 BridgeKeepWhen.uncommittedChanges => 'Keeps edits and untracked files. Deletes ignored files, including .env.',
               },
-              below: Segments<BridgeKeepWhen>(
-                dense: true,
-                options: const [
-                  (BridgeKeepWhen.anyLocalFiles, 'Any local files'),
-                  (BridgeKeepWhen.uncommittedChanges, 'Uncommitted changes'),
-                  (BridgeKeepWhen.trackedChanges, 'Edited tracked files'),
-                ],
-                selected: settings.worktreeKeepWhen,
-                onSelect: (keep) => save(
-                  BridgeHostSettingsPatch(
-                    worktreeKeepWhen: keep,
-                    settleAfterOff: false,
-                  ),
-                ),
-              ),
+              below: settings.worktreePolicyOverrides
+                  ? _ReadOnlyValue(
+                      keepWhenOptions
+                          .firstWhere(
+                            (option) => option.$1 == settings.worktreeKeepWhen,
+                          )
+                          .$2,
+                    )
+                  : Segments<BridgeKeepWhen>(
+                      dense: true,
+                      options: keepWhenOptions,
+                      selected: settings.worktreeKeepWhen,
+                      onSelect: (keep) => save(
+                        BridgeHostSettingsPatch(
+                          worktreeKeepWhen: keep,
+                          settleAfterOff: false,
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -369,6 +401,30 @@ class RetentionField extends StatelessWidget {
     ],
   );
 }
+
+const keepWhenOptions = [
+  (BridgeKeepWhen.anyLocalFiles, 'Any local files'),
+  (BridgeKeepWhen.uncommittedChanges, 'Uncommitted changes'),
+  (BridgeKeepWhen.trackedChanges, 'Edited tracked files'),
+];
+
+String onOff(bool on) => on ? 'On' : 'Off';
+
+String retentionText(BridgeRetention retention) =>
+    retention.enabled ? '${retention.days} days' : 'Off';
+
+class _ReadOnlyValue extends StatelessWidget {
+  const _ReadOnlyValue(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: TextStyle(color: context.ws.textMuted));
+}
+
+const worktreeCleanupPolicyText =
+    'The T3 project policy applies, so these rules are read-only here.';
 
 const worktreeLocationText = SettingText(
   'Worktree location',

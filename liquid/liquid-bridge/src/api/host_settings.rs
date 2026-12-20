@@ -29,6 +29,7 @@ pub struct BridgeHostSettings {
     pub worktree_on_delete: bool,
     pub worktree_on_merge: bool,
     pub worktree_unchanged: bool,
+    pub worktree_policy_overrides: bool,
     pub workflows: bool,
 }
 
@@ -330,6 +331,7 @@ impl From<HostSettings> for BridgeHostSettings {
             worktree_on_delete: settings.worktree_on_delete,
             worktree_on_merge: settings.worktree_on_merge,
             worktree_unchanged: settings.worktree_unchanged,
+            worktree_policy_overrides: settings.worktree_policy_overrides,
             workflows: settings.workflows,
         }
     }

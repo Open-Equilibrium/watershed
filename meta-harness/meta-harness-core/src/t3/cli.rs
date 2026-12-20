@@ -23,7 +23,7 @@ fn scopes(access: Access) -> &'static [&'static str] {
 }
 
 async fn run(binary: &Path, home: &Path, what: &str, args: &[&str]) -> Result<String, String> {
-    run_with_input(binary, home, what, args, None).await
+    run_with_input(binary, home, what, args, None, &[]).await
 }
 
 async fn run_with_input(
@@ -32,12 +32,14 @@ async fn run_with_input(
     what: &str,
     args: &[&str],
     input: Option<&str>,
+    env: &[(&str, &str)],
 ) -> Result<String, String> {
     let mut command = tokio::process::Command::new(binary);
     command
         .args(args)
         .env("T3CODE_HOME", home)
         .envs(QUIET_ENV)
+        .envs(env.iter().copied())
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {
@@ -152,6 +154,7 @@ pub(crate) async fn link(
     url: &str,
     code: &str,
     access: &str,
+    label: &str,
 ) -> Result<(), String> {
     run_with_input(
         binary,
@@ -159,6 +162,7 @@ pub(crate) async fn link(
         "link the environment",
         &["environment", "link", "--from", "-", "--access", access],
         Some(&format!("{url} {code}\n")),
+        &[("T3CODE_ENVIRONMENT_LABEL", label)],
     )
     .await
     .map(|_| ())

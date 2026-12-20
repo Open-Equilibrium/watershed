@@ -36,6 +36,7 @@ class BridgeHostSettings {
   final bool worktreeOnDelete;
   final bool worktreeOnMerge;
   final bool worktreeUnchanged;
+  final bool worktreePolicyOverrides;
   final bool workflows;
 
   const BridgeHostSettings({
@@ -63,6 +64,7 @@ class BridgeHostSettings {
     required this.worktreeOnDelete,
     required this.worktreeOnMerge,
     required this.worktreeUnchanged,
+    required this.worktreePolicyOverrides,
     required this.workflows,
   });
 
@@ -92,6 +94,7 @@ class BridgeHostSettings {
       worktreeOnDelete.hashCode ^
       worktreeOnMerge.hashCode ^
       worktreeUnchanged.hashCode ^
+      worktreePolicyOverrides.hashCode ^
       workflows.hashCode;
 
   @override
@@ -123,6 +126,7 @@ class BridgeHostSettings {
           worktreeOnDelete == other.worktreeOnDelete &&
           worktreeOnMerge == other.worktreeOnMerge &&
           worktreeUnchanged == other.worktreeUnchanged &&
+          worktreePolicyOverrides == other.worktreePolicyOverrides &&
           workflows == other.workflows;
 }
 
