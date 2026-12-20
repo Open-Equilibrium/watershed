@@ -168,6 +168,34 @@ fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
     assert!(agents::read_within(&file, agents::MAX_MEMORY_BYTES - 9).is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_memory_file_swapped_for_a_link_after_listing_is_refused_not_read_through() {
+    let home = Dir::new();
+    let outside = home.join("outside.md");
+    std::fs::write(&outside, "secret").unwrap();
+    let link = home.join("grown.md");
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    assert!(agents::read_within(&link, 0).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_memory_file_swapped_for_a_pipe_after_listing_is_refused_without_waiting() {
+    let home = Dir::new();
+    let pipe = home.join("grown.md");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (sent, outcome) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(agents::read_within(&pipe, 0).is_err()));
+    assert_eq!(outcome.recv_timeout(WAIT), Ok(true));
+}
+
 #[test]
 fn a_carry_is_stored_only_up_to_the_size_a_move_may_have() {
     let home = Dir::new();

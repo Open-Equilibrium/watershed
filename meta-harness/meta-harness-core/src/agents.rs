@@ -224,12 +224,27 @@ pub(crate) fn too_large(bytes: u64) -> Option<String> {
 }
 
 pub(crate) fn read_within(path: &Path, carried: u64) -> Result<Vec<u8>, String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+    );
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
+    let file = options
+        .open(path)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+        return Err(format!(
+            "{} is no plain file, so a move cannot carry it.",
+            path.display()
+        ));
+    }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|file| {
-            file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
-                .read_to_end(&mut bytes)
-        })
+    file.take(MAX_MEMORY_BYTES.saturating_sub(carried) + 1)
+        .read_to_end(&mut bytes)
         .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     match too_large(carried + bytes.len() as u64) {
         Some(reason) => Err(reason),
