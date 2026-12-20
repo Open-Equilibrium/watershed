@@ -653,6 +653,31 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<String?> sourcePath({required String sourceId}) async =>
       sourcePaths[sourceId];
 
+  final sourceTabList = <String, List<BridgeSourceTab>>{};
+  final readThroughs = <String, String?>{};
+  final renames = <(String, BridgeSourceRepository)>[];
+  final repositoryChanges = <(String, BridgeSourceRepository)>[];
+
+  @override
+  Future<List<BridgeSourceTab>> sourceTabs({required String sourceId}) async =>
+      sourceTabList[sourceId] ?? const [];
+
+  @override
+  Future<String?> readThrough({required String sourceId}) async =>
+      readThroughs[sourceId];
+
+  @override
+  Future<void> followRepositoryRename({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  }) async => renames.add((sourceId, repositoryTo));
+
+  @override
+  Future<void> changeRepository({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  }) async => repositoryChanges.add((sourceId, repositoryTo));
+
   final imported = <List<String>>[];
 
   @override
@@ -745,6 +770,25 @@ class FakeWorkspace implements LiquidWorkspace {
     for (final MapEntry(:key, :value) in [...sourceFiles.entries]) {
       if (key.$1 == path) sourceFiles[(id, key.$2)] = value;
     }
+    _sourcesChanged(area);
+    return id;
+  }
+
+  Future<String> addRepositorySource({
+    required String area,
+    required BridgeSourceRepository repository,
+  }) async {
+    final id = _id();
+    sourceList[area] = [
+      ...?sourceList[area],
+      BridgeSource(
+        id: id,
+        name: repository.name,
+        kind: BridgeSourceKind.repository,
+        repository: repository,
+        protected: false,
+      ),
+    ];
     _sourcesChanged(area);
     return id;
   }

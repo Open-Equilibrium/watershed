@@ -22,6 +22,7 @@ import '../session/session_state.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
+import 'repository_rows.dart';
 
 const window = 500;
 
@@ -196,6 +197,7 @@ class OpenPage {
       rowReveal = null,
       source = null,
       inside = '',
+      list = null,
       app = null,
       title = '',
       review = false;
@@ -206,6 +208,7 @@ class OpenPage {
       fresh = false,
       source = null,
       inside = '',
+      list = null,
       app = null,
       title = '',
       review = false;
@@ -216,6 +219,21 @@ class OpenPage {
       table = null,
       row = null,
       rowReveal = null,
+      list = null,
+      app = null,
+      title = '',
+      review = false;
+
+  const OpenPage.repository(
+    this.area,
+    String this.source,
+    BridgeSourceList this.list,
+  ) : page = '',
+      fresh = false,
+      table = null,
+      row = null,
+      rowReveal = null,
+      inside = '',
       app = null,
       title = '',
       review = false;
@@ -227,7 +245,8 @@ class OpenPage {
       row = null,
       rowReveal = null,
       source = null,
-      inside = '';
+      inside = '',
+      list = null;
 
   final String area;
   final String page;
@@ -245,6 +264,8 @@ class OpenPage {
   final String? source;
 
   final String inside;
+
+  final BridgeSourceList? list;
 
   final String? app;
 
@@ -484,6 +505,8 @@ class WorkspaceState {
 
   final open = ValueNotifier<OpenPage?>(null);
 
+  final repositoryLists = RepositoryCache();
+
   final currentPage = ValueNotifier<PageViews?>(null);
 
   final reveal = ValueNotifier<Reveal?>(null);
@@ -643,6 +666,7 @@ class WorkspaceState {
 
   Future<void> removeSource(String source) async {
     if (open.value?.source == source) open.value = null;
+    repositoryLists.drop(source);
     try {
       await workspace.removeSource(sourceId: source);
     } on Object catch (error) {
@@ -1285,6 +1309,7 @@ class WorkspaceState {
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     areas.dispose();
+    repositoryLists.dispose();
     pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();

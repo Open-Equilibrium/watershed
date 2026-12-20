@@ -1,0 +1,396 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/github.dart';
+import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/repository_list.dart';
+import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+
+import 'fake_backend.dart';
+import 'fake_workspace.dart';
+
+const _area = 'area-1';
+const _sourceId = 'source-1';
+
+const _repository = BridgeSourceRepository(
+  owner: 'Open-Equilibrium',
+  name: 'watershed',
+);
+
+BridgeSourceTab _tab(
+  String id,
+  BridgeSourceList list,
+  String name, [
+  List<(String, String)> filters = const [],
+]) => BridgeSourceTab(
+  id: id,
+  list: list,
+  name: name,
+  setup: BridgeSourceTabSetup(
+    filters: [
+      for (final (field, value) in filters)
+        BridgeSourceFilter(field: field, value: value),
+    ],
+    hidden: const [],
+    order: const [],
+  ),
+);
+
+List<BridgeSourceTab> _pullTabs() => [
+  _tab('open', BridgeSourceList.pullRequests, 'Open', [('state', 'open')]),
+  _tab('reviewing', BridgeSourceList.pullRequests, 'Reviewing', [
+    ('involvement', 'reviewing'),
+  ]),
+  _tab('closed', BridgeSourceList.pullRequests, 'Closed', [
+    ('state', 'closed'),
+  ]),
+];
+
+BridgePullRequestSummary _pr(int number, String title, {String? repository}) =>
+    BridgePullRequestSummary(
+      number: number,
+      title: title,
+      url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
+      state: 'open',
+      draft: false,
+      base: 'main',
+      head: 'branch-$number',
+      author: 'octo',
+      updated: '2026-11-16T10:00:00.000Z',
+      checksState: 'passing',
+      reviewDecision: 'approved',
+      repository: repository,
+    );
+
+class FakeReads implements RepositoryReads {
+  FakeReads(this.git);
+
+  final FakeGit git;
+  bool hasCheckout = true;
+  BridgeGitHubStatus status = const BridgeGitHubStatus(
+    state: BridgeGitHubState.signedIn,
+    login: 'akim',
+  );
+
+  @override
+  String hostName(String? address) => address ?? 'This Mac';
+
+  @override
+  Future<RepositoryCheckout?> checkout(
+    BridgeSourceRepository repository,
+    String? address,
+  ) async => hasCheckout ? (git: git, root: '/work/watershed') : null;
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus(String? address) async => status;
+
+  @override
+  Future<List<BridgeHostThread>> threads(String? address) async => const [];
+}
+
+class _Harness {
+  _Harness(this.tester, this.git, this.reads);
+
+  final WidgetTester tester;
+  final FakeGit git;
+  final FakeReads reads;
+  late final FakeWorkspace fake;
+  late final WorkspaceState workspace;
+
+  Future<void> mount({
+    BridgeSourceList list = BridgeSourceList.pullRequests,
+    List<BridgeSourceTab>? tabs,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    fake = FakeWorkspace()
+      ..sourceList[_area] = const [
+        BridgeSource(
+          id: _sourceId,
+          name: 'watershed',
+          kind: BridgeSourceKind.repository,
+          repository: _repository,
+          protected: false,
+        ),
+      ]
+      ..sourceTabList[_sourceId] = tabs ?? _pullTabs();
+    workspace = WorkspaceState(fake);
+    addTearDown(workspace.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: RepositoryListPage(
+            state: workspace,
+            open: OpenPage.repository(_area, _sourceId, list),
+            reads: reads,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> unmount() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  }
+
+  Future<void> refresh() async {
+    await tester.tap(find.byKey(const Key('refresh')));
+    await tester.pumpAndSettle();
+  }
+
+  int get reads_ => git.calls.where((call) => call.startsWith('list')).length;
+}
+
+void main() {
+  late FakeGit git;
+  late FakeReads reads;
+
+  setUp(() {
+    git = FakeGit();
+    reads = FakeReads(git);
+    git.listed = [
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+  });
+
+  _Harness harness(WidgetTester tester) => _Harness(tester, git, reads);
+
+  testWidgets('a View tab’s filters are the query the checkout receives', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(git.calls.last, 'list open all');
+    await tester.tap(find.text('Reviewing'));
+    await tester.pumpAndSettle();
+    expect(git.calls.last, 'list open reviewing');
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    expect(git.calls.last, 'list closed all');
+    await h.unmount();
+  });
+
+  testWidgets('a refresh keeps the rows on screen and offers the new ones '
+      'above them, without moving the focused row', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.byKey(const Key('row 212')));
+    git.listed = [
+      _pr(215, 'Add CSV export'),
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+    await h.refresh();
+    expect(find.text('Add CSV export'), findsNothing);
+    expect(find.text('1 new pull request'), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const Key('row 212'))), before);
+    await tester.tap(find.text('1 new pull request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add CSV export'), findsOneWidget);
+    expect(find.text('1 new pull request'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('a signed-out host shows its fix and keeps the rows read', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.signedOut;
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.textContaining('GitHub is not signed in on This Mac'),
+      findsOneWidget,
+    );
+    expect(find.text('gh auth login'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('an undetermined GitHub state is never reported as signed out', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.other;
+    git.listProblems = ['GitHub answered in a form Meta-Harness does not know'];
+    reads.status = const BridgeGitHubStatus(state: BridgeGitHubState.unknown);
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.textContaining('Can’t tell if signed in on This Mac'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('not signed in'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('a rate limit dims Refresh and names no reset time', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.rateLimited;
+    final h = harness(tester);
+    await h.mount();
+    expect(find.textContaining('rate limit'), findsOneWidget);
+    expect(find.textContaining('UTC'), findsNothing);
+    final before = h.reads_;
+    await h.refresh();
+    expect(h.reads_, before);
+    await h.unmount();
+  });
+
+  testWidgets('a repository that is gone or not visible clears its rows', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    git.listed = [];
+    git.listReason = BridgeReadProblem.notFound;
+    await h.refresh();
+    expect(find.text('Fix login timeout'), findsNothing);
+    expect(find.text('Not found or no access'), findsOneWidget);
+    expect(find.text('Change repository…'), findsOneWidget);
+    expect(find.text('Remove Source…'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('an unreachable host keeps what it read and offers a retry', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listReason = BridgeReadProblem.unreachable;
+    await h.refresh();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    expect(find.textContaining('Can’t reach This Mac'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('a host without a checkout of the repository reads nothing', (
+    tester,
+  ) async {
+    reads.hasCheckout = false;
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('No checkout here'), findsOneWidget);
+    expect(find.text('Fix login timeout'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('the list re-reads every five minutes only while on screen', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    final opened = h.reads_;
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pump();
+    expect(h.reads_, opened + 1);
+    await h.unmount();
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pump();
+    expect(h.reads_, opened + 1);
+  });
+
+  testWidgets('the read-only grid ignores typing', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.pumpAndSettle();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    expect(find.byType(EditableText), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the sort menu says it sorts the rows read so far', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sorts the loaded rows'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('Load more appends the next page without repeating a row', (
+    tester,
+  ) async {
+    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+    git.listedNext = [_pr(190, 'Older work'), _pr(212, 'Fix login timeout')];
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Load more pull requests'));
+    await tester.pumpAndSettle();
+    expect(find.text('Older work'), findsOneWidget);
+    expect(find.byKey(const Key('row 212')), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('a renamed repository is followed once', (tester) async {
+    git.listed = [
+      _pr(
+        212,
+        'Fix login timeout',
+        repository: 'Open-Equilibrium/watershed-tools',
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount();
+    expect(h.fake.renames, hasLength(1));
+    expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    await h.unmount();
+  });
+
+  testWidgets('a With pull request tab lists only the branches with one', (
+    tester,
+  ) async {
+    git.remoteBranchList = const [
+      BridgeRemoteBranch(
+        name: 'main',
+        shown: 'main',
+        remote: 'origin',
+        default_: true,
+      ),
+      BridgeRemoteBranch(
+        name: 'feat/rate-limit-headers',
+        shown: 'feat/rate-limit-headers',
+        remote: 'origin',
+        default_: false,
+        pullRequest: BridgePullRequestSummary(
+          number: 218,
+          title: 'Rate limit headers',
+          url: 'https://github.com/Open-Equilibrium/watershed/pull/218',
+          state: 'open',
+          draft: false,
+          base: 'main',
+          head: 'feat/rate-limit-headers',
+          updated: '2026-11-16T10:00:00.000Z',
+        ),
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount(
+      list: BridgeSourceList.branches,
+      tabs: [
+        _tab('with', BridgeSourceList.branches, 'With pull request', [
+          ('pull_request', 'with'),
+        ]),
+      ],
+    );
+    expect(find.text('main'), findsNothing);
+    expect(find.text('feat/rate-limit-headers'), findsOneWidget);
+    await h.unmount();
+  });
+}
