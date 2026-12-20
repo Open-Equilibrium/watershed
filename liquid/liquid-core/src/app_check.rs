@@ -65,16 +65,13 @@ impl AppCheck {
     fn start(&mut self) -> Result<(), String> {
         let runtime = self.fork.app_runtime().map_err(error_text)?;
         let app = self.fork.app(&self.page, &self.block).map_err(error_text)?;
-        let message = |error: AppError| error.message().to_owned();
-        let mut worker =
-            AppWorker::spawn(&runtime.program, runtime.confinement).map_err(message)?;
-        let report = worker.load(&app.entry, app.files).map_err(message)?;
+        let (mut worker, raw) = runtime.load(&app.entry, app.files).map_err(error_text)?;
         self.built = true;
-        self.declaration = report.declaration;
+        self.declaration = raw;
         self.reconcile().map_err(error_text)?;
         let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
-        self.tree = tree.map_err(message)?;
+        self.tree = tree.map_err(|error| error.message().to_owned())?;
         Ok(())
     }
 

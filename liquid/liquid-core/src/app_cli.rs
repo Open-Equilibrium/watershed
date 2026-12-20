@@ -92,8 +92,7 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .find(|app| app.id == chosen)
             .ok_or_else(|| Failure::new("not_found", "No such App."))?;
-        let area = self.app_area(&chosen)?;
-        if !self.app_allows(permission, &area, &chosen, None)?.read {
+        if !self.app_readable(permission, &chosen)? {
             return Err(Failure::new(
                 "denied",
                 "The agent's Role does not allow reading that App.",
@@ -148,8 +147,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn apps_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
         let mut listed = Vec::new();
         for app in self.apps()? {
-            let area = self.app_area(&app.id)?;
-            if !self.app_allows(permission, &area, &app.id, None)?.read {
+            if !self.app_readable(permission, &app.id)? {
                 continue;
             }
             self.app_on(&app.page, &app.id)?;

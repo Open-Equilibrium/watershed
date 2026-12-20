@@ -73,8 +73,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         self.check_call(call)?;
         self.app_on(page, block)?;
-        let area = self.app_area(block)?;
-        if self.app_allows(&call.permission, &area, block, None)?.read {
+        if self.app_readable(&call.permission, block)? {
             Ok(())
         } else {
             Err(Error::App(
@@ -99,9 +98,11 @@ impl<S: Store> Workspace<S> {
                 "the caller's Role does not allow reading the App for {query}"
             )));
         }
-        let (worker, declaration, runtime) = match self.app_hosts.remove(block) {
-            Some(hosted) => (Some(hosted.worker), Some(hosted.declaration), None),
-            None => (None, None, Some(self.app_runtime()?)),
+        let cached = self.app_hosts.remove(block);
+        let runtime = if cached.is_none() {
+            Some(self.app_runtime()?)
+        } else {
+            None
         };
         Ok(QueryLease {
             block: block.clone(),
@@ -111,8 +112,8 @@ impl<S: Store> Workspace<S> {
             area,
             app,
             runtime,
-            worker,
-            declaration,
+            cached,
+            declaration: None,
             reads: Vec::new(),
             epoch: self.host_epoch,
         })
@@ -126,6 +127,7 @@ impl<S: Store> Workspace<S> {
         let declaration = lease
             .declaration
             .as_ref()
+            .or_else(|| lease.cached.as_ref().map(|host| &host.declaration))
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App query is not prepared"))?;
         let mut access = Access::new(
             self,
@@ -364,7 +366,7 @@ pub struct QueryLease {
     area: AreaId,
     app: AppBlock,
     runtime: Option<AppRuntime>,
-    worker: Option<AppWorker>,
+    cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
     epoch: u64,
@@ -380,30 +382,20 @@ impl QueryLease {
     }
 
     pub fn prepare(&mut self) -> Result<AppWorker, Error> {
-        let mut worker = match self.worker.take() {
-            Some(worker) => worker,
-            None => {
-                let runtime = self.runtime.take().ok_or(Error::NotFound)?;
-                AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?
-            }
-        };
-        if self.declaration.is_none() || !worker.loads(&self.app.entry, &self.app.files) {
-            let report = worker
-                .load(&self.app.entry, self.app.files.clone())
-                .map_err(app_error)?;
-            self.declaration = Some(Declaration::read(report.declaration)?);
-        }
-        let declared = self
-            .declaration
-            .as_ref()
-            .is_some_and(|declaration| declaration.queries.contains(&self.query));
+        let hosted = Hosted::ready(
+            self.cached.take(),
+            || self.runtime.take().ok_or(Error::NotFound),
+            &self.app,
+        )?;
+        let declared = hosted.declaration.queries.contains(&self.query);
+        self.declaration = Some(hosted.declaration);
         if !declared {
             return Err(Error::App(format!(
                 "the App has no query named {}",
                 self.query
             )));
         }
-        Ok(worker)
+        Ok(hosted.worker)
     }
 }
 

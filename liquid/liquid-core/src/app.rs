@@ -67,9 +67,45 @@ pub struct AppRuntime {
 
 pub(crate) type AppRuntimeSource = Box<dyn Fn() -> Result<AppRuntime, Error> + Send + Sync>;
 
+impl AppRuntime {
+    pub(crate) fn load(
+        &self,
+        entry: &str,
+        files: BTreeMap<String, String>,
+    ) -> Result<(AppWorker, Value), Error> {
+        let mut worker = AppWorker::spawn(&self.program, self.confinement).map_err(app_error)?;
+        let report = worker.load(entry, files).map_err(app_error)?;
+        Ok((worker, report.declaration))
+    }
+}
+
 pub(crate) struct Hosted {
     pub(crate) worker: AppWorker,
     pub(crate) declaration: Declaration,
+}
+
+impl Hosted {
+    pub(crate) fn ready(
+        cached: Option<Self>,
+        runtime: impl FnOnce() -> Result<AppRuntime, Error>,
+        app: &AppBlock,
+    ) -> Result<Self, Error> {
+        let (worker, raw) = match cached {
+            Some(hosted) if hosted.worker.loads(&app.entry, &app.files) => return Ok(hosted),
+            Some(mut hosted) => {
+                let report = hosted
+                    .worker
+                    .load(&app.entry, app.files.clone())
+                    .map_err(app_error)?;
+                (hosted.worker, report.declaration)
+            }
+            None => runtime()?.load(&app.entry, app.files.clone())?,
+        };
+        Ok(Self {
+            worker,
+            declaration: Declaration::read(raw)?,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -511,25 +547,7 @@ impl<S: Store> Workspace<S> {
         app: &AppBlock,
         run: impl FnOnce(&mut Self, &mut Hosted) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut hosted = match self.app_hosts.remove(block) {
-            Some(mut hosted) => {
-                if !hosted.worker.loads(&app.entry, &app.files) {
-                    let report = hosted
-                        .worker
-                        .load(&app.entry, app.files.clone())
-                        .map_err(app_error)?;
-                    hosted.declaration = Declaration::read(report.declaration)?;
-                }
-                hosted
-            }
-            None => {
-                let (worker, declaration) = self.open_app(&app.entry, app.files.clone())?;
-                Hosted {
-                    worker,
-                    declaration,
-                }
-            }
-        };
+        let mut hosted = Hosted::ready(self.app_hosts.remove(block), || self.app_runtime(), app)?;
         let outcome = run(self, &mut hosted);
         self.app_hosts.insert(block.clone(), hosted);
         outcome
@@ -539,12 +557,18 @@ impl<S: Store> Workspace<S> {
         &self,
         entry: &str,
         files: BTreeMap<String, String>,
-    ) -> Result<(AppWorker, Declaration), Error> {
-        let runtime = self.app_runtime()?;
-        let mut worker =
-            AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?;
-        let report = worker.load(entry, files).map_err(app_error)?;
-        Ok((worker, Declaration::read(report.declaration)?))
+    ) -> Result<Declaration, Error> {
+        let (_, raw) = self.app_runtime()?.load(entry, files)?;
+        Declaration::read(raw)
+    }
+
+    pub(crate) fn app_readable(
+        &mut self,
+        permission: &Permission,
+        block: &BlockId,
+    ) -> Result<bool, Error> {
+        let area = self.app_area(block)?;
+        Ok(self.app_allows(permission, &area, block, None)?.read)
     }
 
     pub(crate) fn place_app_view(
@@ -582,6 +606,38 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn new_app_document(
+        &self,
+        area: &AreaId,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+    ) -> Result<AutoCommit, Error> {
+        let mut doc = model::document(&self.device);
+        model::create_maps(&mut doc, &[VIEWS])?;
+        doc.put(ROOT, ENTRY, entry)?;
+        doc.put(ROOT, AREA, area.as_str())?;
+        put_files(&mut doc, &ROOT, files)?;
+        Ok(doc)
+    }
+
+    pub(crate) fn place_new_app(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        app: &BlockId,
+        name: &str,
+        mut doc: AutoCommit,
+        mut written: Written,
+    ) -> Result<Written, Error> {
+        let view = ViewId::new()?;
+        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
+        written.new.push((Document::App(app.clone()), doc));
+        written.absorb(Written::app(app));
+        let mut placed = self.place_app_view(page, after, app, &view, name)?;
+        placed.absorb(written);
+        Ok(placed)
+    }
+
     pub(crate) fn write_create_app(
         &mut self,
         page: &PageId,
@@ -592,19 +648,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         check_files(entry, files)?;
         let area = self.area_of(page)?;
-        let (_, declaration) = self.open_app(entry, files.clone())?;
+        let declaration = self.open_app(entry, files.clone())?;
         let app = BlockId::new()?;
-        let view = ViewId::new()?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[VIEWS])?;
-        doc.put(ROOT, ENTRY, entry)?;
-        doc.put(ROOT, AREA, area.as_str())?;
-        put_files(&mut doc, &ROOT, files)?;
-        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
-        let mut written = self.place_app_view(page, after, &app, &view, name)?;
-        written.new.push((Document::App(app.clone()), doc));
-        written.touched.push(Document::App(app.clone()));
-        written.changed.push(Changed::App(app.clone()));
+        let doc = self.new_app_document(&area, entry, files)?;
+        let mut written = self.place_new_app(page, after, &app, name, doc, Written::default())?;
         written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
         written.absorb(self.register_app(&app, page, name)?);
         Ok(written)

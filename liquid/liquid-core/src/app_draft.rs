@@ -208,6 +208,21 @@ fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
     Ok(())
 }
 
+fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
+    model::child(doc, &ROOT, DRAFT)
+        .ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
+}
+
+fn draft_source(
+    doc: &AutoCommit,
+    draft: &ObjId,
+) -> Result<(String, BTreeMap<String, String>), Error> {
+    Ok((
+        model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
+        read_files(doc, draft)?,
+    ))
+}
+
 fn draft_of(doc: &mut AutoCommit, app: &ObjId) -> Result<ObjId, Error> {
     if let Some(draft) = model::child(doc, app, DRAFT) {
         return Ok(draft);
@@ -286,6 +301,12 @@ impl<S: Store> Workspace<S> {
         Ok(Some(draft))
     }
 
+    fn editing(&mut self, page: &PageId, block: &BlockId) -> Result<&mut AutoCommit, Error> {
+        self.end_checks(block);
+        self.app_on(page, block)?;
+        self.app_doc(block)
+    }
+
     pub(crate) fn write_set_app_draft_file(
         &mut self,
         page: &PageId,
@@ -314,9 +335,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         path: &str,
     ) -> Result<Written, Error> {
-        self.end_checks(block);
-        self.app_on(page, block)?;
-        let doc = self.app_doc(block)?;
+        let doc = self.editing(page, block)?;
         let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NoChange)?;
         let mut files = read_files(doc, &draft)?;
         if files.remove(path).is_none() {
@@ -340,12 +359,9 @@ impl<S: Store> Workspace<S> {
         let (entry, files) = {
             let doc = self.app_doc(block)?;
             let draft = draft_of(doc, &ROOT)?;
-            (
-                model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
-                read_files(doc, &draft)?,
-            )
+            draft_source(doc, &draft)?
         };
-        let (_, declaration) = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, files)?;
         declaration.require_connection(alias)?;
         let doc = self.app_doc(block)?;
         let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
@@ -361,9 +377,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         alias: &str,
     ) -> Result<Written, Error> {
-        self.end_checks(block);
-        self.app_on(page, block)?;
-        let doc = self.app_doc(block)?;
+        let doc = self.editing(page, block)?;
         let bound = match model::child(doc, &ROOT, DRAFT) {
             Some(draft) => draft_bindings(doc, &draft),
             None => read_connections(doc, &ROOT),
@@ -384,13 +398,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         summary: &str,
     ) -> Result<Written, Error> {
-        let summary = one_line(summary)?;
-        self.app_on(page, block)?;
-        let doc = self.app_doc(block)?;
-        let draft = model::child(doc, &ROOT, DRAFT)
-            .ok_or_else(|| Error::App("the App has no draft to check".into()))?;
-        doc.put(&draft, CHECK, summary)?;
-        Ok(Written::app(block))
+        self.write_draft_note(page, block, CHECK, summary)
     }
 
     pub(crate) fn write_discard_app_draft(
@@ -398,9 +406,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Written, Error> {
-        self.end_checks(block);
-        self.app_on(page, block)?;
-        let doc = self.app_doc(block)?;
+        let doc = self.editing(page, block)?;
         if model::child(doc, &ROOT, DRAFT).is_none() {
             return Err(Error::NoChange);
         }
@@ -414,12 +420,21 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         summary: &str,
     ) -> Result<Written, Error> {
-        let summary = one_line(summary)?;
+        self.write_draft_note(page, block, SUMMARY, summary)
+    }
+
+    fn write_draft_note(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        key: &str,
+        text: &str,
+    ) -> Result<Written, Error> {
+        let summary = one_line(text)?;
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let draft = model::child(doc, &ROOT, DRAFT)
-            .ok_or_else(|| Error::App("the App has no draft to summarize".into()))?;
-        doc.put(&draft, SUMMARY, summary)?;
+        let draft = existing_draft(doc, if key == CHECK { "check" } else { "summarize" })?;
+        doc.put(&draft, key, summary)?;
         Ok(Written::app(block))
     }
 
@@ -437,15 +452,10 @@ impl<S: Store> Workspace<S> {
             None => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;
-                let draft = model::child(doc, &ROOT, DRAFT)
-                    .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
-                (
-                    model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
-                    read_files(doc, &draft)?,
-                )
+                draft_source(doc, &existing_draft(doc, "apply")?)?
             }
         };
-        let (_, declaration) = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, files)?;
         self.drops_of(block, &declaration)
     }
 
@@ -462,18 +472,16 @@ impl<S: Store> Workspace<S> {
         let next =
             u32::try_from(self.app_versions(block)?.len() + 1).map_err(|_| Error::TooMany)?;
         let doc = self.app_doc(block)?;
-        let draft = model::child(doc, &ROOT, DRAFT)
-            .ok_or_else(|| Error::App("the App has no draft to apply".into()))?;
+        let draft = existing_draft(doc, "apply")?;
         if model::string(doc, &draft, CHECK).is_none() {
             return Err(Error::NoCheck);
         }
-        let files = read_files(doc, &draft)?;
-        let entry = model::string(doc, &ROOT, ENTRY).unwrap_or_default();
+        let (entry, files) = draft_source(doc, &draft)?;
         check_files(&entry, &files)?;
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
         }
-        let (_, declaration) = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, files)?;
         let mut written = Written::app(block);
         written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
         Ok(written)
@@ -500,7 +508,7 @@ impl<S: Store> Workspace<S> {
                 )));
             }
         }
-        let (_, declaration) = self.open_app(&entry, files.clone())?;
+        let declaration = self.open_app(&entry, files.clone())?;
         let doc = self.app_doc(block)?;
         doc.put(ROOT, ENTRY, entry.as_str())?;
         put_files(doc, &ROOT, &files)?;
