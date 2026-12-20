@@ -1109,7 +1109,7 @@ class ItemTile extends StatelessWidget {
             info: !item.warning,
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
-          BridgeItemKind.taskList => TaskListRow(item: item, state: state),
+          BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text),
           _ => ToolRow(item: item),
         };

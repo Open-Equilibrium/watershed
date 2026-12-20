@@ -54,7 +54,6 @@ class ThreadSession {
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
   final hostName = ValueNotifier<String?>(null);
-  final runningInstances = ValueNotifier<List<RunningInstance>>(const []);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
   final model = ValueNotifier<BridgeModelChoice?>(null);
@@ -248,7 +247,6 @@ class ThreadSession {
     secretRequest.value = null;
     queued.value = const [];
     turns.value = const [];
-    runningInstances.value = const [];
     status.value = RunStatus.idle;
   }
 

@@ -103,19 +103,9 @@ extension ThreadEvents on ThreadSession {
     )) {
       requests.value = pending;
     }
-    final tasks = items.value.lastWhere(
-      (item) => item.kind == BridgeItemKind.taskList,
-      orElse: () => ItemView(id: 0, kind: BridgeItemKind.taskList, turn: 0),
-    );
     final running = turns.value.any(
       (t) => t.status == BridgeTurnStatus.running,
     );
-    final names = running
-        ? instancesOf(tasks.steps.value)
-        : const <RunningInstance>[];
-    if (!listEquals(names, runningInstances.value)) {
-      runningInstances.value = names;
-    }
     status.value = _requestsById.isNotEmpty
         ? RunStatus.waitingForYou
         : running

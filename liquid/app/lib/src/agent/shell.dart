@@ -250,7 +250,6 @@ class _AgentShellState extends State<AgentShell> {
           (value) => CitationText.fromValue(value, onOpen: _openCitation),
         )
         ..addListener(_composerChanged);
-      state.mention.addListener(_applyMention);
       state.threadDeleted.addListener(_threadDeleted);
       _archived = state.threadArchived.listen(_threadArchived);
       unawaited(state.loadStart());
@@ -357,23 +356,6 @@ class _AgentShellState extends State<AgentShell> {
     _composerFocus.requestFocus();
   }
 
-  void _applyMention() {
-    final state = widget.state!;
-    final name = state.mention.value;
-    if (name == null) return;
-    final drafts = state.composerDrafts;
-    final rest = drafts.composer.text.replaceFirst(RegExp(r'^@\S*\s*'), '');
-    final text = '@$name $rest';
-    drafts.write(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
-    _composerFocus.requestFocus();
-    state.mention.value = null;
-  }
-
   void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
       _diffSettings.value.hideWhitespace;
 
@@ -398,7 +380,6 @@ class _AgentShellState extends State<AgentShell> {
     _lifecycle.dispose();
     widget.state?.current.removeListener(_threadChanged);
     widget.state?.composerDrafts.removeListener(_composerChanged);
-    widget.state?.mention.removeListener(_applyMention);
     _bound?.request.removeListener(_requestChanged);
     widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
