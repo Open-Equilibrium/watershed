@@ -44,7 +44,10 @@ class RepositoryActions {
         onTap: () => choose(
           () => unawaited(
             _pullRequest(summary.number, (checkout, detail) async {
-              askIn(state, askPullRequest(detail, pullRequestTerms(state)));
+              askIn(
+                state,
+                askPullRequest(detail, pullRequestTerms(state, detail.url)),
+              );
             }),
           ),
         ),
@@ -55,7 +58,10 @@ class RepositoryActions {
         onTap: () => choose(
           () => unawaited(
             _pullRequest(summary.number, (checkout, detail) async {
-              askIn(state, explainPullRequest(detail, pullRequestTerms(state)));
+              askIn(
+                state,
+                explainPullRequest(detail, pullRequestTerms(state, detail.url)),
+              );
             }),
           ),
         ),
@@ -75,7 +81,7 @@ class RepositoryActions {
                 detail.url,
                 (inThisThread) => fixFindings(
                   detail,
-                  pullRequestTerms(state),
+                  pullRequestTerms(state, detail.url),
                   threads,
                   timeline,
                   inThisThread: inThisThread,

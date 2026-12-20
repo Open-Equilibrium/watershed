@@ -107,6 +107,7 @@ void main() {
     BridgeSourceList list = BridgeSourceList.pullRequests,
     List<BridgeSourceTab>? tabs,
     RepositoryRow? peek,
+    String? threadRoot,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     final fake = FakeWorkspace()
@@ -128,7 +129,8 @@ void main() {
           ];
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
-    session = SessionState(FakeAgentHost(git: hostGit));
+    session = SessionState(FakeAgentHost(git: hostGit))
+      ..chooseStartRoot(threadRoot);
     addTearDown(session.dispose);
     await pumpApp(
       tester,
@@ -175,6 +177,16 @@ void main() {
   ) async {
     await pump(tester, peek: PullRequestRow(_pr(218, 'Rate limit headers')));
     expect(_peekHeader('#218'), findsOne);
+  });
+
+  testWidgets('a GitLab thread open beside the list still says pull request '
+      'for the GitHub Source’s rows', (tester) async {
+    hostGit = FakeGit(status: gitStatusOf(provider: 'gitlab'));
+    await pump(tester, threadRoot: '/work/other');
+    expect(session.thread.git.value.status.value?.provider, 'gitlab');
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('More pull request actions'), findsOne);
   });
 
   testWidgets('↓ moves the peek to the next row and focus stays on the row', (
