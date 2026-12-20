@@ -126,20 +126,33 @@ fn a_repeated_child_uses_the_latest_record_and_live_run() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn merge_back_disconnect_and_stop_subagent_send_the_commands_t3_sends() {
+async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_sessions() {
     let (fake, thread) = follow_answering(
         projection(json!({
-            "thread": {"id":"thread-1","lineage":{"parentThreadId":"t-root","relationshipToParent":"fork"}},
-            "runs": [{"id": "r1", "ordinal": 1, "status": "completed"}],
+            "thread": {"id":"thread-1","title":"Draft","lineage":{"parentThreadId":"t-root","relationshipToParent":"fork"}},
+            "runs": [{"id":"r1","ordinal":1,"status":"completed"},{"id":"r2","ordinal":2,"status":"rolled_back"}],
             "subagents": [{"id": "sub-1", "threadId": "thread-1", "runId": "r1", "origin": "app_owned",
                            "childThreadId": "t-sub", "status": "running", "title": "Scout",
                            "prompt": "scout", "startedAt": "2026-11-15T10:06:00.000Z", "completedAt": null}],
             "providerSessions": [{"id": "ps-1", "status": "running"}, {"id": "ps-2", "status": "running"}],
         })),
         1,
-        |_, _, id| vec![ok(id, json!({}))],
-    )
-    .await;
+        |tag, _, id| match tag {
+            "orchestration.getThreadFamily" => vec![ok(id,json!({"threads":[]}))],
+            "orchestration.getThreadTitles" => vec![ok(id,json!({"t-root":"Original"}))],
+            "orchestration.subscribeShell" => vec![chunk(id,vec![json!({"snapshot":{"threads":[]}})])],
+            _=>vec![ok(id,json!({}))],
+        },
+    ).await;
+    let family = thread.lineage().await.unwrap();
+    assert_eq!(family.merge_target_title.as_deref(), Some("Original"));
+    assert_eq!(
+        fake.payloads("orchestration.getThreadTitles"),
+        [json!({"threadIds":["t-root"]})]
+    );
+    let target = "thread-0123456789abcdef01234567";
+    assert!(thread.fork(2, None).await.is_err());
+    assert_eq!(thread.fork(1, Some(target.into())).await.unwrap(), target);
     thread.merge_back().await.unwrap();
     thread.disconnect().await.unwrap();
     thread.stop_subagent("sub-1").await.unwrap();
@@ -155,6 +168,9 @@ async fn merge_back_disconnect_and_stop_subagent_send_the_commands_t3_sends() {
     assert_eq!(
         sent,
         vec![
+            json!({"type":"thread.fork","createdBy":"user","creationSource":"web",
+                "sourceThreadId":"thread-1","targetThreadId":target,"title":"Draft fork",
+                "sourcePoint":{"type":"run","runId":"r1"}}),
             json!({"type": "thread.merge_back", "createdBy": "user", "creationSource": "web",
                    "sourceThreadId": "thread-1", "targetThreadId": "t-root",
                    "sourcePoint": {"type": "run", "runId": "r1"}}),
