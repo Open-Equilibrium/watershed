@@ -6,11 +6,9 @@ import 'package:flutter/semantics.dart';
 
 import '../agent/session_menus.dart';
 import '../agent/issue_views.dart';
-import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../controls.dart';
 import '../diff/diff_panel.dart';
 import '../format.dart';
-import '../rust/api/git.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -23,12 +21,14 @@ import '../theme/tokens.g.dart';
 import 'paste.dart' show writeClipboard;
 import 'repository_columns.dart';
 import 'repository_menus.dart';
+import 'repository_notice.dart';
 import 'repository_peek.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
+import 'repository_tabs.dart';
+import 'repository_toolbar.dart';
 import 'section/section_links.dart' show sourceLinkOf;
-import 'table_query.dart';
 import 'workspace_state.dart';
 
 class RepositoryListPage extends StatefulWidget {
@@ -60,39 +60,15 @@ const _rowHeight = 34.0;
 const _menuWidth = 32.0;
 const _narrowColumns = {'title', 'number'};
 
-const _scopeFields = {'state', 'involvement'};
-
-typedef _FilterSection = ({
-  String field,
-  String title,
-  List<(String value, String label)> choices,
-});
-
-BridgeSourceTabSetup _withFilters(
-  BridgeSourceTabSetup setup,
-  List<BridgeSourceFilter> filters,
-) => BridgeSourceTabSetup(
-  filters: filters,
-  sort: setup.sort,
-  hidden: setup.hidden,
-  order: setup.order,
-);
-
-BridgeSourceTabSetup _withSort(BridgeSourceTabSetup setup, String? sort) =>
-    BridgeSourceTabSetup(
-      filters: setup.filters,
-      sort: sort,
-      hidden: setup.hidden,
-      order: setup.order,
-    );
-
-BridgeSourceTabSetup _withHidden(
-  BridgeSourceTabSetup setup,
-  List<String> hidden,
-) => BridgeSourceTabSetup(
-  filters: setup.filters,
-  sort: setup.sort,
-  hidden: hidden,
+BridgeSourceTabSetup _setup(
+  BridgeSourceTabSetup setup, {
+  List<BridgeSourceFilter>? filters,
+  ValueGetter<String?>? sort,
+  List<String>? hidden,
+}) => BridgeSourceTabSetup(
+  filters: filters ?? setup.filters,
+  sort: sort == null ? setup.sort : sort(),
+  hidden: hidden ?? setup.hidden,
   order: setup.order,
 );
 
@@ -118,9 +94,6 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   String? _environment;
   List<CheckoutHost>? _checkoutHosts;
   late final StreamSubscription<String> _rereads;
-  String? _renaming;
-  final _name = TextEditingController();
-  final _nameFocus = FocusNode(debugLabel: 'View tab name');
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -128,83 +101,12 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Set<String> get _hidden => {...?_tab?.setup.hidden};
 
-  List<_FilterSection> get _filters => switch (_kind) {
-    BridgeSourceList.pullRequests => const [
-      (
-        field: 'draft',
-        title: 'Draft',
-        choices: [('only', 'Drafts only'), ('hide', 'Hide drafts')],
-      ),
-      (field: 'review', title: 'Review', choices: reviewDecisions),
-      (
-        field: 'checks',
-        title: 'Checks',
-        choices: [('passing', 'Passing'), ('failing', 'Failing')],
-      ),
-    ],
-    BridgeSourceList.issues => [
-      (
-        field: 'state',
-        title: 'State',
-        choices: [('open', 'Open'), ('closed', 'Closed'), ('all', 'All')],
-      ),
-      (
-        field: 'involvement',
-        title: 'Involvement',
-        choices: [
-          ('all', 'Everyone'),
-          ('assigned', 'Assigned to me'),
-          ('authored', 'Opened by me'),
-          ('mentioned', 'Mentioning me'),
-        ],
-      ),
-      (
-        field: 'labels',
-        title: 'Labels',
-        choices: [
-          for (final label in _loaded((issue) => issue.labels)) (label, label),
-        ],
-      ),
-      (
-        field: 'assignee',
-        title: 'Assignee',
-        choices: [
-          for (final name in _loaded((issue) => issue.assignees)) (name, name),
-        ],
-      ),
-    ],
-    BridgeSourceList.branches => const [],
+  Map<String, String> get _values => {
+    for (final filter in _tab?.setup.filters ?? const <BridgeSourceFilter>[])
+      filter.field: filter.value,
   };
 
-  List<String> _loaded(List<String> Function(BridgeIssueSummary issue) of) {
-    final values = <String>{
-      for (final row in _list?.rows ?? const <RepositoryRow>[])
-        if (row case IssueRow(:final summary)) ...of(summary),
-    };
-    return values.toList()..sort();
-  }
-
-  String? _valueOf(String field) => _tab?.setup.filters
-      .where((filter) => filter.field == field)
-      .firstOrNull
-      ?.value;
-
-  String _labelOf(String field, String value) =>
-      _filters
-          .where((section) => section.field == field)
-          .firstOrNull
-          ?.choices
-          .where((choice) => choice.$1 == value)
-          .firstOrNull
-          ?.$2 ??
-      value;
-
-  Map<String, String> get _chips => {
-    for (final section in _filters)
-      if (!_scopeFields.contains(section.field) &&
-          _valueOf(section.field) != null)
-        section.field: _valueOf(section.field)!,
-  };
+  List<FilterSection> get _filters => filtersOf(_kind, _list?.rows ?? const []);
 
   @override
   void initState() {
@@ -214,16 +116,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _rereads = widget.state.rereads.listen((source) {
       if (source == widget.open.source) unawaited(_reread());
     });
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _finishRename();
-    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    _name.dispose();
-    _nameFocus.dispose();
     widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
     unawaited(_rereads.cancel());
     _list?.watch(false);
@@ -438,14 +335,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
   }
 
-  RepositoryQuery _query() => RepositoryQuery(
-    list: _kind,
-    filters: {
-      for (final filter in _tab?.setup.filters ?? const <BridgeSourceFilter>[])
-        filter.field: filter.value,
-    },
-    search: _search,
-  );
+  RepositoryQuery _query() =>
+      RepositoryQuery(list: _kind, filters: _values, search: _search);
 
   void _refresh() {
     if (_list == null) return;
@@ -473,18 +364,21 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   void _setFilter(String field, String? value) => unawaited(
     _edit(
-      (setup) => _withFilters(setup, [
-        for (final filter in setup.filters)
-          if (filter.field != field) filter,
-        if (value != null) BridgeSourceFilter(field: field, value: value),
-      ]),
+      (setup) => _setup(
+        setup,
+        filters: [
+          for (final filter in setup.filters)
+            if (filter.field != field) filter,
+          if (value != null) BridgeSourceFilter(field: field, value: value),
+        ],
+      ),
     ),
   );
 
   void _toggleColumn(String id) {
     final hidden = [..._hidden];
     if (!hidden.remove(id)) hidden.add(id);
-    unawaited(_edit((setup) => _withHidden(setup, hidden)));
+    unawaited(_edit((setup) => _setup(setup, hidden: hidden)));
   }
 
   String get _noun => switch (_kind) {
@@ -505,7 +399,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     BridgeSourceList.branches => 'Branches',
   };
 
-  bool get _filtered => _search.isNotEmpty || _chips.isNotEmpty;
+  bool get _filtered =>
+      _search.isNotEmpty || chipsOf(_filters, _values).isNotEmpty;
 
   List<RepositoryColumn> get _columns => columnsOf(_kind);
 
@@ -689,7 +584,26 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
     final repository = source.repository!;
     final tab = _tab;
-    final notice = list == null ? null : _problemNotice(ws, list);
+    final notice = list == null
+        ? null
+        : repositoryNoticeOf(
+            ws,
+            list,
+            host: _reads.hostName(_environment),
+            nouns: _nouns,
+            other: _checkoutHosts
+                ?.where((other) => other.environment != _environment)
+                .firstOrNull,
+            onRetry: _askRefresh,
+            onReadThrough: (other) => unawaited(
+              widget.state.setReadThrough(
+                widget.open.source!,
+                other.environment,
+              ),
+            ),
+            onChangeRepository: widget.onChangeRepository,
+            onRemoveSource: widget.onRemoveSource,
+          );
     final session = widget.session;
     final peek = _peek;
     final checkout = _peekCheckout;
@@ -736,9 +650,37 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _titleBlock(context, ws, repository),
-                            if (tab != null) _tabStrip(ws),
-                            _toolbar(ws, list),
-                            if (_chips.isNotEmpty) _chipRow(ws),
+                            if (tab != null)
+                              RepositoryTabStrip(
+                                tabs: _tabs,
+                                selected: tab,
+                                savedViews: _savedViews,
+                                onSelect: _select,
+                                onRename: _renameTab,
+                                onCopyLink: _copyLink,
+                                onDelete: _deleteTab,
+                                onMove: _dropTab,
+                                onAddView: (view) => unawaited(_addView(view)),
+                              ),
+                            RepositoryToolbar(
+                              kind: _kind,
+                              nouns: _nouns,
+                              list: list,
+                              filters: _filters,
+                              values: _values,
+                              columns: _columns,
+                              sort: _sort,
+                              hidden: _hidden,
+                              onSearch: _searchFor,
+                              onFilter: _setFilter,
+                              onSort: (sort) => unawaited(
+                                _edit(
+                                  (setup) => _setup(setup, sort: () => sort),
+                                ),
+                              ),
+                              onToggleColumn: _toggleColumn,
+                              onRefresh: _askRefresh,
+                            ),
                             if (notice != null)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -847,36 +789,17 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     ),
   );
 
-  void _startRename(BridgeSourceTab tab) {
-    setState(() => _renaming = tab.id);
-    _name.value = TextEditingValue(
-      text: tab.name,
-      selection: TextSelection(baseOffset: 0, extentOffset: tab.name.length),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _nameFocus.requestFocus();
-    });
-  }
-
-  void _finishRename({bool keep = true}) {
-    final id = _renaming;
-    if (id == null) return;
-    setState(() => _renaming = null);
-    final name = _name.text.trim();
-    final tab = _tabs.where((shown) => shown.id == id).firstOrNull;
-    if (!keep || name.isEmpty || tab == null || name == tab.name) return;
-    unawaited(
-      _tabWrite(
-        'rename',
-        () => widget.state.workspace.updateSourceTab(
-          sourceId: widget.open.source!,
-          tabId: id,
-          name: name,
-          tabSetup: tab.setup,
-        ),
+  void _renameTab(BridgeSourceTab tab, String name) => unawaited(
+    _tabWrite(
+      'rename',
+      () => widget.state.workspace.updateSourceTab(
+        sourceId: widget.open.source!,
+        tabId: tab.id,
+        name: name,
+        tabSetup: tab.setup,
       ),
-    );
-  }
+    ),
+  );
 
   void _deleteTab(BridgeSourceTab tab) {
     final at = _tabs.indexOf(tab);
@@ -941,392 +864,14 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     });
   }
 
-  Widget _viewTab(WsPalette ws, int index, BridgeSourceTab tab) {
-    final on = identical(tab, _tab);
-    final renaming = _renaming == tab.id;
-    return QueryAnchor(
-      anchor: (toggle, open) {
-        void activate() {
-          if (renaming) return;
-          if (on) {
-            toggle();
-          } else {
-            _select(tab);
-          }
-        }
-
-        final shown = Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          decoration: BoxDecoration(
-            color: open ? ws.hover : null,
-            border: Border(
-              bottom: BorderSide(
-                width: 2,
-                color: on ? ws.accent : Colors.transparent,
-              ),
-            ),
-          ),
-          child: renaming
-              ? SizedBox(
-                  width: 120,
-                  child: CallbackShortcuts(
-                    bindings: {
-                      const SingleActivator(LogicalKeyboardKey.escape): () =>
-                          _finishRename(keep: false),
-                    },
-                    child: TextField(
-                      key: const Key('view name'),
-                      controller: _name,
-                      focusNode: _nameFocus,
-                      onSubmitted: (_) => _finishRename(),
-                      style: TextStyle(color: ws.text),
-                      decoration: const InputDecoration.collapsed(hintText: ''),
-                    ),
-                  ),
-                )
-              : Text(
-                  tab.name,
-                  style: TextStyle(
-                    color: on ? ws.text : ws.textMuted,
-                    fontWeight: on ? WsMetrics.fwMedium : null,
-                  ),
-                ),
-        );
-        return DragTarget<BridgeSourceTab>(
-          onAcceptWithDetails: (dropped) => _dropTab(dropped.data, tab),
-          builder: (context, _, _) => Draggable<BridgeSourceTab>(
-            data: tab,
-            axis: Axis.horizontal,
-            feedback: Material(color: Colors.transparent, child: shown),
-            childWhenDragging: Opacity(opacity: 0.4, child: shown),
-            child: Semantics(
-              label:
-                  '${tab.name}, View tab ${index + 1} of ${_tabs.length}${on ? ', selected' : ''}',
-              button: true,
-              selected: on,
-              excludeSemantics: !renaming,
-              onTap: activate,
-              child: GestureDetector(
-                onSecondaryTap: () {
-                  if (!on) _select(tab);
-                  toggle();
-                },
-                child: InkWell(
-                  key: Key('view ${tab.id}'),
-                  onTap: activate,
-                  child: shown,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      menu: (close) => ChoiceMenu(
-        onClose: close,
-        sections: [
-          (
-            label: null,
-            choices: [
-              (
-                icon: LucideIcons.pencil,
-                label: 'Rename',
-                checked: false,
-                onTap: () => _startRename(tab),
-              ),
-              (
-                icon: LucideIcons.link,
-                label: 'Copy link',
-                checked: false,
-                onTap: () => _copyLink(tab),
-              ),
-            ],
-          ),
-          if (_tabs.length > 1)
-            (
-              label: null,
-              choices: [
-                (
-                  icon: LucideIcons.trash,
-                  label: 'Delete tab',
-                  checked: false,
-                  onTap: () => _deleteTab(tab),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tabStrip(WsPalette ws) => Container(
-    height: 34,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: ws.border)),
-    ),
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      children: [
-        for (final (index, tab) in _tabs.indexed) _viewTab(ws, index, tab),
-        if (_savedViews.isNotEmpty) _addViewButton(),
-      ],
-    ),
-  );
-
-  Widget _addViewButton() => QueryAnchor(
-    anchor: (toggle, open) => LiquidIconButton(
-      key: const Key('view add'),
-      icon: LucideIcons.plus,
-      tooltip: 'Add a View tab',
-      onPressed: toggle,
-    ),
-    menu: (close) => ChoiceMenu(
-      onClose: close,
-      sections: [
-        (
-          label: 'Saved on this device',
-          choices: [
-            for (final view in _savedViews)
-              (
-                icon: LucideIcons.listFilter,
-                label: view.name,
-                checked: false,
-                onTap: () => unawaited(_addView(view)),
-              ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  Widget _toolbar(WsPalette ws, RepositoryList? list) => Padding(
-    padding: const EdgeInsets.all(WsMetrics.space4),
-    child: Wrap(
-      spacing: WsMetrics.space2,
-      runSpacing: WsMetrics.space2,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        SizedBox(
-          width: 220,
-          child: TextField(
-            key: const Key('repository search'),
-            onChanged: (text) {
-              _searchDelay?.cancel();
-              _searchDelay = Timer(const Duration(milliseconds: 300), () {
-                if (!mounted) return;
-                _search = text.trim();
-                _refresh();
-                setState(() {});
-              });
-            },
-            style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-            decoration: InputDecoration.collapsed(
-              hintText: 'Search $_nouns…',
-              hintStyle: TextStyle(color: ws.textFaint),
-            ),
-          ),
-        ),
-        if (_filters.isNotEmpty)
-          QueryAnchor(
-            anchor: (toggle, open) => SecondaryButton(
-              label: 'Filter',
-              icon: LucideIcons.listFilter,
-              onPressed: toggle,
-            ),
-            menu: (close) => ChoiceMenu(
-              onClose: close,
-              sections: [
-                for (final section in _filters)
-                  (
-                    label: section.title,
-                    choices: [
-                      for (final (value, label) in section.choices)
-                        (
-                          icon: LucideIcons.circleDot,
-                          label: label,
-                          checked: _valueOf(section.field) == value,
-                          onTap: () => _setFilter(
-                            section.field,
-                            _valueOf(section.field) == value &&
-                                    !_scopeFields.contains(section.field)
-                                ? null
-                                : value,
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        QueryAnchor(
-          anchor: (toggle, open) => SecondaryButton(
-            key: const Key('sort'),
-            label: 'Sort',
-            icon: LucideIcons.arrowUp,
-            onPressed: toggle,
-          ),
-          menu: (close) => ChoiceMenu(
-            onClose: close,
-            sections: [
-              (
-                label: 'Sorts the loaded rows',
-                choices: [
-                  (
-                    icon: LucideIcons.clock,
-                    label: _kind == BridgeSourceList.branches
-                        ? 'Default order'
-                        : 'Recently updated',
-                    checked: _sort == null,
-                    onTap: () =>
-                        unawaited(_edit((setup) => _withSort(setup, null))),
-                  ),
-                  for (final column in _columns)
-                    if (column.sortable)
-                      (
-                        icon: LucideIcons.arrowUp,
-                        label: column.id == 'number'
-                            ? 'Number'
-                            : '${column.label} A–Z',
-                        checked: _sort == column.id,
-                        onTap: () => unawaited(
-                          _edit((setup) => _withSort(setup, column.id)),
-                        ),
-                      ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        QueryAnchor(
-          anchor: (toggle, open) => SecondaryButton(
-            label: 'Columns',
-            icon: LucideIcons.slidersHorizontal,
-            onPressed: toggle,
-          ),
-          menu: (close) => ChoiceMenu(
-            onClose: close,
-            sections: [
-              (
-                label: 'Columns',
-                choices: [
-                  for (final column in _columns)
-                    if (column.id != 'title')
-                      (
-                        icon: LucideIcons.list,
-                        label: column.label,
-                        checked: !_hidden.contains(column.id),
-                        onTap: () => _toggleColumn(column.id),
-                      ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        LiquidIconButton(
-          key: const Key('refresh'),
-          icon: LucideIcons.refreshCw,
-          tooltip: 'Refresh',
-          spinning: list?.loading ?? false,
-          onPressed: list == null || list.rateLimited ? null : _askRefresh,
-          disabledReason: list == null ? 'Loading…' : 'GitHub’s rate limit is reached. Refresh is available again in a minute.',
-        ),
-      ],
-    ),
-  );
-
-  Widget _chipRow(WsPalette ws) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      WsMetrics.space4,
-      0,
-      WsMetrics.space4,
-      WsMetrics.space2,
-    ),
-    child: Wrap(
-      spacing: WsMetrics.space2,
-      children: [
-        for (final chip in _chips.entries)
-          QueryChip(
-            label: _labelOf(chip.key, chip.value),
-            onTap: () => _setFilter(chip.key, null),
-          ),
-      ],
-    ),
-  );
-
-  Widget? _problemNotice(WsPalette ws, RepositoryList list) {
-    final host = _reads.hostName(_environment);
-    Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
-      key: const Key('repository notice'),
-      liveRegion: true,
-      container: true,
-      child: WarningNotice(text, actions: actions),
-    );
-    final retry = SecondaryButton(label: 'Retry', onPressed: _askRefresh);
-    final other = _checkoutHosts
-        ?.where((other) => other.environment != _environment)
-        .firstOrNull;
-    final elsewhere = [
-      if (other != null)
-        SecondaryButton(
-          label: 'Read through ${other.name}',
-          onPressed: () => unawaited(
-            widget.state.setReadThrough(widget.open.source!, other.environment),
-          ),
-        ),
-      retry,
-    ];
-    final checkAgain = SecondaryButton(
-      label: 'Check again',
-      onPressed: _askRefresh,
-    );
-    return switch (list.problem) {
-      null => null,
-      RepositoryProblem.signedOut => notice(
-        'GitHub is not signed in on $host. Sign in from a terminal there:',
-        [
-          SelectableText(
-            'gh auth login',
-            style: TextStyle(
-              color: ws.warning,
-              fontSize: WsMetrics.fsCompact,
-              fontFamily: 'monospace',
-            ),
-          ),
-          checkAgain,
-        ],
-      ),
-      RepositoryProblem.unknownAuth => notice(
-        'Can’t tell if GitHub is signed in on $host.',
-        [checkAgain],
-      ),
-      RepositoryProblem.cliMissing => notice(
-        'Install the GitHub CLI (gh) on $host',
-        [checkAgain],
-      ),
-      RepositoryProblem.rateLimited => notice(
-        'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
-      ),
-      RepositoryProblem.notFound => notice('Not found or no access', [
-        SecondaryButton(
-          label: 'Change repository…',
-          onPressed: widget.onChangeRepository,
-        ),
-        SecondaryButton(
-          label: 'Remove Source…',
-          onPressed: widget.onRemoveSource,
-        ),
-      ]),
-      RepositoryProblem.unreachable => notice('Can’t reach $host.', elsewhere),
-      RepositoryProblem.noCheckout => notice(
-        'No checkout here. No project on $host has this repository as a remote.',
-        elsewhere,
-      ),
-      RepositoryProblem.other => notice(
-        list.problemText ?? 'GitHub could not list the $_nouns.',
-        [retry],
-      ),
-    };
+  void _searchFor(String text) {
+    _searchDelay?.cancel();
+    _searchDelay = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _search = text.trim();
+      _refresh();
+      setState(() {});
+    });
   }
 
   Widget _body(
