@@ -114,6 +114,7 @@ class FakeReads implements RepositoryReads {
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
   final lookups = <String, BridgeGitHubRepositoryLookup>{};
   Completer<void>? lookupGate;
+  Completer<void>? checkoutGate;
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
@@ -150,6 +151,7 @@ class FakeReads implements RepositoryReads {
   ) async {
     checkedAt.add(environment);
     checkedNames.add(repository.name);
+    await checkoutGate?.future;
     return hasCheckout ? (git: git, root: '/work/watershed') : null;
   }
 

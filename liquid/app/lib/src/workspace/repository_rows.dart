@@ -513,6 +513,11 @@ class RepositoryCache extends ChangeNotifier {
     () => RepositoryList()..addListener(notifyListeners),
   );
 
+  Iterable<RepositoryRow> rowsOf(String source) => [
+    for (final entry in _lists.entries)
+      if (entry.key.startsWith('$source/')) ...entry.value.rows,
+  ];
+
   bool stuck(String source) => _lists.entries.any(
     (entry) =>
         entry.key.startsWith('$source/') &&

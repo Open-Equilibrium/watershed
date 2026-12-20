@@ -19,13 +19,41 @@ int? _numberOf(RepositoryRow row) => switch (row) {
   _ => null,
 };
 
-Future<List<RepositoryFind>> findRepositoryRows({
+BridgeSourceList? _listOf(RepositoryRow row) => switch (row) {
+  PullRequestRow() => BridgeSourceList.pullRequests,
+  IssueRow() => BridgeSourceList.issues,
+  _ => null,
+};
+
+int? typedNumber(String text) =>
+    int.tryParse(_numbered.firstMatch(text.trim())?.group(1) ?? '');
+
+List<RepositoryFind> findLoadedRows({
+  required RepositoryCache cache,
+  required Iterable<(String, BridgeSource)> sources,
+  required String text,
+}) {
+  final needle = text.trim().toLowerCase();
+  final found = <RepositoryFind>[];
+  for (final (area, source) in sources) {
+    final seen = <(BridgeSourceList, String)>{};
+    for (final row in cache.rowsOf(source.id)) {
+      final list = _listOf(row);
+      if (list == null || !row.title.toLowerCase().contains(needle)) continue;
+      if (seen.add((list, row.key))) {
+        found.add((area: area, source: source, list: list, row: row));
+      }
+    }
+  }
+  return found;
+}
+
+Future<List<RepositoryFind>> findNumberedRows({
   required RepositoryReads reads,
   required Iterable<(String, BridgeSource, String?)> sources,
-  required String text,
+  required int number,
+  required bool Function() current,
 }) async {
-  final typed = text.trim();
-  final number = int.tryParse(_numbered.firstMatch(typed)?.group(1) ?? '');
   final found = <RepositoryFind>[];
   for (final (area, source, readThrough) in sources) {
     final repository = source.repository;
@@ -34,6 +62,7 @@ Future<List<RepositoryFind>> findRepositoryRows({
       BridgeSourceList.pullRequests,
       BridgeSourceList.issues,
     ]) {
+      if (!current()) return found;
       final rows = RepositoryList()
         ..bind(
           reads: reads,
@@ -41,21 +70,23 @@ Future<List<RepositoryFind>> findRepositoryRows({
           environment: readThrough ?? reads.threadsEnvironment,
           onNotFound: () {},
         );
+      final hit = <RepositoryRow>[];
       try {
         await rows.refresh(
-          RepositoryQuery(list: list, search: number?.toString() ?? typed),
+          RepositoryQuery(
+            list: list,
+            filters: const {'state': 'all'},
+            search: '$number',
+          ),
         );
-        for (final row in rows.rows) {
-          final hit = number != null
-              ? _numberOf(row) == number
-              : row.title.toLowerCase().contains(typed.toLowerCase());
-          if (hit) {
-            found.add((area: area, source: source, list: list, row: row));
-          }
-        }
+        hit.addAll(rows.rows.where((row) => _numberOf(row) == number));
       } finally {
         rows.dispose();
       }
+      for (final row in hit) {
+        found.add((area: area, source: source, list: list, row: row));
+      }
+      if (hit.isNotEmpty) break;
     }
   }
   return found;
