@@ -289,7 +289,7 @@ extension SessionHosts on SessionState {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
-    if (root != null && await inGitRepository(git)) {
+    if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
       return (
         address: address,
         project: root,
@@ -305,6 +305,15 @@ extension SessionHosts on SessionState {
         : known;
     if (roots.isEmpty) return null;
     return (address: address, project: null, projects: roots, own: null);
+  }
+
+  Future<bool> _onGitHub(GitState git) async {
+    try {
+      final status = git.status.value ?? await git.backend.status();
+      return status.provider?.toLowerCase() == 'github';
+    } on Object {
+      return false;
+    }
   }
 
   void failHost(String? address, String problem) {

@@ -148,8 +148,9 @@ void main() {
     List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
     Object? gitProjectsError,
   }) async {
-    final git = FakeGit(status: gitStatusOf(repository: repository))
-      ..issueListing = listing ?? listingOf(const []);
+    final git = FakeGit(
+      status: gitStatusOf(repository: repository, provider: null),
+    )..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
     final state = SessionState(
       FakeAgentHost(git: git)
@@ -680,7 +681,7 @@ void main() {
 
   testWidgets('an issue opened beside a thread links to it and back, and '
       'names the threads linking it', (tester) async {
-    final git = FakeGit()
+    final git = FakeGit(status: gitStatusOf(provider: null))
       ..issueListing = listingOf([issueOf(number: 7, title: 'Crash on start')])
       ..issueDetail = detailOf();
     final host = FakeAgentHost(

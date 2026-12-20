@@ -53,12 +53,16 @@ void main() {
     List<BridgePullRequestSummary> listed = const [],
     List<String> problems = const [],
     bool repository = true,
+    String? provider,
     List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
     Map<String, FakeGit> projectGits = const {},
   }) async {
-    final git = FakeGit(status: gitStatusOf(repository: repository))
-      ..listed = [...listed]
-      ..listProblems = [...problems];
+    final git =
+        FakeGit(
+            status: gitStatusOf(repository: repository, provider: provider),
+          )
+          ..listed = [...listed]
+          ..listProblems = [...problems];
     final host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
@@ -131,6 +135,18 @@ void main() {
     ]);
   });
 
+  testWidgets('a Git thread on GitHub lists its host’s projects outside '
+      'GitHub instead of its own', (tester) async {
+    final onGitHub = await pumpPage(
+      tester,
+      provider: 'github',
+      gitProjects: const [acmeGitProject, siteGitProject],
+    );
+    expect(onGitHub.pullRequestProjects, [
+      [siteRoot],
+    ]);
+  });
+
   testWidgets('opening the page reads the host\'s Git projects again, so a '
       'project added meanwhile is listed', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
@@ -152,7 +168,8 @@ void main() {
 
   testWidgets('the page asks for the Git status itself while the watched '
       'status has not arrived', (tester) async {
-    final git = FakeGit(status: gitStatusOf())..gates['watch'] = Completer();
+    final git = FakeGit(status: gitStatusOf(provider: null))
+      ..gates['watch'] = Completer();
     state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await pumpApp(
