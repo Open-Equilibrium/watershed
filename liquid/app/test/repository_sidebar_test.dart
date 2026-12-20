@@ -11,6 +11,32 @@ void main() {
   Finder inSidebar(String text) =>
       find.descendant(of: find.byType(Sidebar), matching: find.text(text));
 
+  testWidgets('a repository Source reads as a GitHub repository, folded or '
+      'expanded', (tester) async {
+    final handle = tester.ensureSemantics();
+    await kit.show(tester, const [], fresh: true);
+    final area = kit.fake.areas.single.id;
+    await kit.fake.addRepositorySource(
+      area: area,
+      repository: const BridgeSourceRepository(
+        owner: 'Open-Equilibrium',
+        name: 'watershed',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('watershed, GitHub repository, collapsed'),
+      findsOneWidget,
+    );
+    await tester.tap(inSidebar('watershed'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('watershed, GitHub repository, expanded'),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
   testWidgets('a repository Source unfolds into its lists and opens one', (
     tester,
   ) async {

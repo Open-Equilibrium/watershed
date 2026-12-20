@@ -14,6 +14,7 @@ class _SourceRow extends StatelessWidget {
     this.drag,
     this.onDropped,
     this.note,
+    this.kind,
   });
 
   final String name;
@@ -27,11 +28,13 @@ class _SourceRow extends StatelessWidget {
   final _RowDrag? drag;
   final ValueChanged<_RowDrag>? onDropped;
   final String? note;
+  final String? kind;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final row = _RowShell(
+    final kind = this.kind;
+    Widget row = _RowShell(
       selected: selected,
       onOpen: onOpen,
       depth: depth,
@@ -64,21 +67,43 @@ class _SourceRow extends StatelessWidget {
         ),
         const SizedBox(width: WsMetrics.space3),
         Expanded(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: _rowText(context, selected: selected),
+          child: ExcludeSemantics(
+            excluding: kind != null,
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _rowText(context, selected: selected),
+            ),
           ),
         ),
         if (note case final note?)
-          Text(
-            note,
-            maxLines: 1,
-            style: TextStyle(color: ws.warning, fontSize: WsMetrics.fsCompact),
+          ExcludeSemantics(
+            excluding: kind != null,
+            child: Text(
+              note,
+              maxLines: 1,
+              style: TextStyle(
+                color: ws.warning,
+                fontSize: WsMetrics.fsCompact,
+              ),
+            ),
           ),
       ],
     );
+    if (kind != null) {
+      row = Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: [
+          name,
+          kind,
+          if (folder) expanded ? 'expanded' : 'collapsed',
+          if (note != null) 'can’t refresh',
+        ].join(', '),
+        child: row,
+      );
+    }
     final drag = this.drag;
     final onDropped = this.onDropped;
     if (drag == null || onDropped == null) return row;

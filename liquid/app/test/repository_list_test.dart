@@ -467,14 +467,15 @@ void main() {
   testWidgets('a repository renamed on GitHub is followed once, on open', (
     tester,
   ) async {
-    reads.lookups['Open-Equilibrium/watershed'] = const BridgeGitHubRepositoryLookup(
-      repository: BridgeGitHubRepository(
-        nameWithOwner: 'Open-Equilibrium/watershed-tools',
-        url: 'https://github.com/Open-Equilibrium/watershed-tools',
-        sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
-        renamed: true,
-      ),
-    );
+    reads.lookups['Open-Equilibrium/watershed'] =
+        const BridgeGitHubRepositoryLookup(
+          repository: BridgeGitHubRepository(
+            nameWithOwner: 'Open-Equilibrium/watershed-tools',
+            url: 'https://github.com/Open-Equilibrium/watershed-tools',
+            sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
+            renamed: true,
+          ),
+        );
     final h = harness(tester);
     await h.mount();
     expect(h.fake.renames, hasLength(1));
@@ -485,14 +486,15 @@ void main() {
   testWidgets('a repository GitHub did not rename is not followed', (
     tester,
   ) async {
-    reads.lookups['Open-Equilibrium/watershed'] = const BridgeGitHubRepositoryLookup(
-      repository: BridgeGitHubRepository(
-        nameWithOwner: 'Open-Equilibrium/watershed',
-        url: 'https://github.com/Open-Equilibrium/watershed',
-        sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
-        renamed: false,
-      ),
-    );
+    reads.lookups['Open-Equilibrium/watershed'] =
+        const BridgeGitHubRepositoryLookup(
+          repository: BridgeGitHubRepository(
+            nameWithOwner: 'Open-Equilibrium/watershed',
+            url: 'https://github.com/Open-Equilibrium/watershed',
+            sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+            renamed: false,
+          ),
+        );
     final h = harness(tester);
     await h.mount();
     expect(h.fake.renames, isEmpty);
@@ -738,6 +740,150 @@ void main() {
     );
     expect(find.text('main'), findsNothing);
     expect(find.text('feat/rate-limit-headers'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets(
+    'a row reads its summary once, then its cells read their columns',
+    (tester) async {
+      final h = harness(tester);
+      await h.mount();
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            r'^Pull request 212, Fix login timeout, open, approved, checks passing, by octo, updated .+ ago$',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Checks\s+Passing$')),
+        findsNWidgets(2),
+      );
+      await h.unmount();
+    },
+  );
+
+  testWidgets(
+    'the grid is named by its list, View tab, row count and refresh',
+    (tester) async {
+      final h = harness(tester);
+      await h.mount();
+      expect(
+        find.bySemanticsLabel(
+          'Pull requests, Open, 2 rows, refreshed just now',
+        ),
+        findsOneWidget,
+      );
+      await h.unmount();
+    },
+  );
+
+  testWidgets('View tabs read their position and whether they are selected', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.bySemanticsLabel('Open, View tab 1 of 3, selected'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Reviewing, View tab 2 of 3'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the list title is the page heading', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Pull requests'))
+          .flagsCollection
+          .isHeader,
+      isTrue,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a wait for new rows is a live region', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [
+      _pr(215, 'Add CSV export'),
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+    await h.refresh();
+    final chip = tester.getSemantics(
+      find.bySemanticsLabel('1 new pull request'),
+    );
+    expect(chip.flagsCollection.isLiveRegion, isTrue);
+    await h.unmount();
+  });
+
+  testWidgets('a problem notice is a live region', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [];
+    git.listReason = BridgeReadProblem.notFound;
+    await h.refresh();
+    final notice = tester.getSemantics(
+      find.byKey(const Key('repository notice')),
+    );
+    expect(notice.flagsCollection.isLiveRegion, isTrue);
+    await h.unmount();
+  });
+
+  testWidgets('a refresh the person asks for announces what it read', (
+    tester,
+  ) async {
+    final announced = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMessageHandler('flutter/accessibility', (message) async {
+      final event =
+          const StandardMessageCodec().decodeMessage(message)!
+              as Map<Object?, Object?>;
+      if (event['type'] == 'announce') {
+        announced.add(
+          (event['data']! as Map<Object?, Object?>)['message']! as String,
+        );
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMessageHandler('flutter/accessibility', null),
+    );
+    final h = harness(tester);
+    await h.mount();
+    expect(announced, isEmpty);
+    await h.refresh();
+    expect(announced, ['Read 2 pull requests']);
+    await h.unmount();
+  });
+
+  testWidgets('Tab reaches the new rows chip before the rows', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    git.listed = [
+      _pr(215, 'Add CSV export'),
+      _pr(212, 'Fix login timeout'),
+      _pr(218, 'Rate limit headers'),
+    ];
+    await h.refresh();
+    await tester.tap(find.byKey(const Key('repository search')));
+    await tester.pumpAndSettle();
+    final reached = <Key?>[];
+    for (var step = 0; step < 60 && reached.isEmpty; step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focus = FocusManager.instance.primaryFocus?.context;
+      final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
+      if (stop == const Key('new rows') || stop == const Key('row 212')) {
+        reached.add(stop);
+      }
+    }
+    expect(reached.first, const Key('new rows'));
     await h.unmount();
   });
 }

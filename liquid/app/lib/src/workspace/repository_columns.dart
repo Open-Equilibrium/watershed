@@ -223,3 +223,56 @@ String _age(String? iso, DateTime now) {
   if (at == null) return '—';
   return formatAgo(at.millisecondsSinceEpoch, now);
 }
+
+String spokenAgo(DateTime at, DateTime now) {
+  final ago = now.difference(at);
+  return switch (ago) {
+    < const Duration(minutes: 1) => 'just now',
+    < const Duration(hours: 1) => '${plural(ago.inMinutes, 'minute')} ago',
+    < const Duration(days: 1) => '${plural(ago.inHours, 'hour')} ago',
+    _ => '${plural(ago.inDays, 'day')} ago',
+  };
+}
+
+String? _spokenUpdate(String? iso, DateTime now) {
+  final at = iso == null ? null : DateTime.tryParse(iso);
+  return at == null ? null : 'updated ${spokenAgo(at, now)}';
+}
+
+String spokenRow(RepositoryRow row, DateTime now) => switch (row) {
+  PullRequestRow(:final summary) => [
+    'Pull request ${summary.number}',
+    summary.title,
+    summary.draft ? 'draft' : summary.state,
+    if (summary.reviewRequested == true)
+      'review requested from you'
+    else
+      ?switch (summary.reviewDecision) {
+        'approved' => 'approved',
+        'changes-requested' => 'changes requested',
+        'review-required' => 'review required',
+        _ => null,
+      },
+    ?switch (summary.checksState) {
+      final state? => 'checks $state',
+      null => null,
+    },
+    ?(summary.author == null ? null : 'by ${summary.author}'),
+    ?_spokenUpdate(summary.updated, now),
+  ].join(', '),
+  IssueRow(:final summary) => [
+    'Issue ${summary.displayKey}',
+    summary.title,
+    summary.state,
+    ?(summary.author == null ? null : 'by ${summary.author}'),
+    ?_spokenUpdate(summary.updated, now),
+  ].join(', '),
+  RemoteBranchRow(:final branch) => [
+    'Branch ${branch.shown}',
+    if (branch.default_) 'default',
+    ?switch (branch.pullRequest) {
+      final pr? => 'pull request ${pr.number}',
+      null => null,
+    },
+  ].join(', '),
+};

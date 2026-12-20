@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 
 import '../controls.dart';
 import '../format.dart';
@@ -339,6 +340,24 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(_list!.refresh(_query()));
   }
 
+  void _askRefresh() {
+    final list = _list;
+    if (list == null) return;
+    unawaited(_readAsked(list));
+  }
+
+  Future<void> _readAsked(RepositoryList list) async {
+    await list.refresh(_query());
+    if (!mounted || list.problem != null) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        'Read ${plural(_visible(list).length, _noun)}',
+        Directionality.of(context),
+      ),
+    );
+  }
+
   void _setFilter(String field, String? value) => unawaited(
     _edit(
       (setup) => _withFilters(setup, [
@@ -416,7 +435,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final notice = list == null ? null : _problemNotice(ws, list);
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _refresh,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _askRefresh,
         const SingleActivator(LogicalKeyboardKey.arrowDown): () {
           if (_grid.hasPrimaryFocus && list != null) _moveFocus(1, list);
         },
@@ -512,7 +531,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_listTitle, style: Theme.of(context).textTheme.displaySmall),
+          Semantics(
+            header: true,
+            container: true,
+            label: _listTitle,
+            excludeSemantics: true,
+            child: Text(
+              _listTitle,
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
+          ),
           Text(
             '${repository.owner}/${repository.name} on GitHub · read through $host',
             style: TextStyle(
@@ -534,28 +562,40 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
-        for (final tab in _tabs)
-          InkWell(
-            key: Key('view ${tab.id}'),
+        for (final (index, tab) in _tabs.indexed)
+          Semantics(
+            label:
+                '${tab.name}, View tab ${index + 1} of ${_tabs.length}${identical(tab, _tab) ? ', selected' : ''}',
+            button: true,
+            selected: identical(tab, _tab),
+            excludeSemantics: true,
             onTap: () => _select(tab),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    width: 2,
-                    color: identical(tab, _tab)
-                        ? ws.accent
-                        : Colors.transparent,
+            child: InkWell(
+              key: Key('view ${tab.id}'),
+              onTap: () => _select(tab),
+              child: Container(
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space3,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      width: 2,
+                      color: identical(tab, _tab)
+                          ? ws.accent
+                          : Colors.transparent,
+                    ),
                   ),
                 ),
-              ),
-              child: Text(
-                tab.name,
-                style: TextStyle(
-                  color: identical(tab, _tab) ? ws.text : ws.textMuted,
-                  fontWeight: identical(tab, _tab) ? WsMetrics.fwMedium : null,
+                child: Text(
+                  tab.name,
+                  style: TextStyle(
+                    color: identical(tab, _tab) ? ws.text : ws.textMuted,
+                    fontWeight: identical(tab, _tab)
+                        ? WsMetrics.fwMedium
+                        : null,
+                  ),
                 ),
               ),
             ),
@@ -692,7 +732,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           icon: LucideIcons.refreshCw,
           tooltip: 'Refresh',
           spinning: list?.loading ?? false,
-          onPressed: list == null || list.rateLimited ? null : _refresh,
+          onPressed: list == null || list.rateLimited ? null : _askRefresh,
           disabledReason: list == null ? 'Loading…' : 'GitHub’s rate limit is reached. Refresh is available again in a minute.',
         ),
       ],
@@ -720,25 +760,29 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget? _problemNotice(WsPalette ws, RepositoryList list) {
     final host = _reads.hostName(_environment);
-    Widget box(List<Widget> children) => Container(
+    Widget box(List<Widget> children) => Semantics(
       key: const Key('repository notice'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.warningSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: WsMetrics.space2,
-        children: children,
+      liveRegion: true,
+      container: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(WsMetrics.space3),
+        decoration: BoxDecoration(
+          color: ws.warningSubtle,
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: WsMetrics.space2,
+          children: children,
+        ),
       ),
     );
     final body = TextStyle(color: ws.warning, fontSize: WsMetrics.fsCompact);
     final checkAgain = SecondaryButton(
       label: 'Check again',
-      onPressed: _refresh,
+      onPressed: _askRefresh,
     );
     return switch (list.problem) {
       null => null,
@@ -785,7 +829,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       ]),
       RepositoryProblem.unreachable => box([
         Text('Can’t reach $host.', style: body),
-        SecondaryButton(label: 'Retry', onPressed: _refresh),
+        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
       ]),
       RepositoryProblem.noCheckout => box([
         Text(
@@ -802,7 +846,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           list.problemText ?? 'GitHub could not list the $_nouns.',
           style: body,
         ),
-        SecondaryButton(label: 'Retry', onPressed: _refresh),
+        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
       ]),
     };
   }
@@ -839,87 +883,123 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       ),
     );
     final empty = rows.isEmpty && !list.loading && list.problem == null;
-    return Stack(
-      children: [
-        Column(
-          children: [
-            header,
-            Expanded(
-              child: empty
-                  ? Center(
-                      child: Text(
-                        _filtered ? 'No results' : 'No $_nouns yet.',
-                        style: TextStyle(color: ws.textMuted),
-                      ),
-                    )
-                  : ListView.builder(
-                      controller: _scroll,
-                      itemExtent: _rowHeight,
-                      itemCount: rows.length,
-                      itemBuilder: (context, index) {
-                        final row = rows[index];
-                        final focused = row.key == _focusKey;
-                        return InkWell(
-                          key: Key('row ${row.key}'),
-                          onTap: () => _focus(row.key),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: WsMetrics.space4,
-                            ),
-                            color: focused ? ws.selected : null,
-                            child: Row(
-                              children: [
-                                for (final column in columns)
-                                  _cell(
-                                    column,
-                                    repositoryCell(
-                                      context,
-                                      row,
-                                      column.id,
-                                      threads: _threads,
-                                      now: now,
-                                    ),
-                                  ),
-                              ],
-                            ),
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Stack(
+        children: [
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            sortKey: const OrdinalSortKey(1),
+            label: [
+              _listTitle,
+              ?_tab?.name,
+              plural(rows.length, 'row'),
+              if (list.refreshedAt case final at?)
+                'refreshed ${spokenAgo(at, now)}',
+            ].join(', '),
+            child: Column(
+              children: [
+                header,
+                Expanded(
+                  child: empty
+                      ? Center(
+                          child: Text(
+                            _filtered ? 'No results' : 'No $_nouns yet.',
+                            style: TextStyle(color: ws.textMuted),
                           ),
-                        );
-                      },
-                    ),
+                        )
+                      : ListView.builder(
+                          controller: _scroll,
+                          itemExtent: _rowHeight,
+                          itemCount: rows.length,
+                          itemBuilder: (context, index) {
+                            final row = rows[index];
+                            final focused = row.key == _focusKey;
+                            return Semantics(
+                              container: true,
+                              explicitChildNodes: true,
+                              label: spokenRow(row, now),
+                              child: InkWell(
+                                key: Key('row ${row.key}'),
+                                onTap: () => _focus(row.key),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: WsMetrics.space4,
+                                  ),
+                                  color: focused ? ws.selected : null,
+                                  child: Row(
+                                    children: [
+                                      for (final column in columns)
+                                        _cell(
+                                          column,
+                                          MergeSemantics(
+                                            child: Semantics(
+                                              label: column.label,
+                                              child: repositoryCell(
+                                                context,
+                                                row,
+                                                column.id,
+                                                threads: _threads,
+                                                now: now,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
-        if (list.waitingCount > 0)
-          Positioned(
-            top: 34,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: InkWell(
-                key: const Key('new rows'),
-                onTap: list.showWaiting,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                    vertical: WsMetrics.space1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ws.accent,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
-                  child: Text(
-                    plural(list.waitingCount, 'new $_noun'),
-                    style: TextStyle(
-                      color: ws.onAccent,
-                      fontSize: WsMetrics.fsCompact,
+          ),
+          if (list.waitingCount > 0)
+            Positioned(
+              top: 34,
+              left: 0,
+              right: 0,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: Center(
+                  child: Semantics(
+                    sortKey: const OrdinalSortKey(0),
+                    liveRegion: true,
+                    button: true,
+                    label: plural(list.waitingCount, 'new $_noun'),
+                    excludeSemantics: true,
+                    onTap: list.showWaiting,
+                    child: InkWell(
+                      key: const Key('new rows'),
+                      onTap: list.showWaiting,
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WsMetrics.space3,
+                          vertical: WsMetrics.space1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ws.accent,
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        ),
+                        child: Text(
+                          plural(list.waitingCount, 'new $_noun'),
+                          style: TextStyle(
+                            color: ws.onAccent,
+                            fontSize: WsMetrics.fsCompact,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
