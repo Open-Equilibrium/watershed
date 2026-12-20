@@ -126,4 +126,75 @@ void main() {
     expect(find.text('Mac pull request'), findsNothing);
     expect(macGit.calls, isEmpty);
   });
+
+  testWidgets('a Read through host without a checkout offers to read through '
+      'a host that has one', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    final macGit = FakeGit()..listed = [_pr(212, 'Mac pull request')];
+    final mac = FakeAgentHost(git: macGit)
+      ..gitProjectList = [_watershedProject];
+    final build = FakeAgentHost()
+      ..environment = 'env-build'
+      ..hostName = 'Build box'
+      ..gitProjectList = [];
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await session.addHost('ws://build.local:3774', build);
+    final fake = FakeWorkspace()
+      ..sourceList[_area] = const [
+        BridgeSource(
+          id: _sourceId,
+          name: 'watershed',
+          kind: BridgeSourceKind.repository,
+          repository: BridgeSourceRepository(
+            owner: 'Open-Equilibrium',
+            name: 'watershed',
+          ),
+          protected: false,
+        ),
+      ]
+      ..sourceTabList[_sourceId] = [
+        const BridgeSourceTab(
+          id: 'open',
+          list: BridgeSourceList.pullRequests,
+          name: 'Open',
+          setup: BridgeSourceTabSetup(
+            filters: [BridgeSourceFilter(field: 'state', value: 'open')],
+            hidden: [],
+            order: [],
+          ),
+        ),
+      ]
+      ..readThroughs[_sourceId] = 'env-build';
+    final workspace = WorkspaceState(fake);
+    addTearDown(workspace.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: RepositoryListPage(
+            state: workspace,
+            open: OpenPage.repository(
+              _area,
+              _sourceId,
+              BridgeSourceList.pullRequests,
+            ),
+            session: session,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('No checkout here'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.tap(find.text('Read through This Mac'));
+    await tester.pumpAndSettle();
+
+    expect(fake.readThroughs[_sourceId], 'env-fake');
+    expect(find.text('Mac pull request'), findsOneWidget);
+    expect(find.textContaining('No checkout here'), findsNothing);
+  });
 }

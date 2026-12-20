@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/issue_views.dart';
+import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -11,6 +13,7 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart';
@@ -319,7 +322,7 @@ void main() {
     final h = harness(tester);
     await h.mount();
     expect(
-      find.textContaining('Can’t tell if signed in on This Mac'),
+      find.text('Can’t tell if GitHub is signed in on This Mac.'),
       findsOneWidget,
     );
     expect(find.textContaining('not signed in'), findsNothing);
@@ -386,13 +389,35 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('GitHub’s own message in a notice can be selected to copy it', (
+    tester,
+  ) async {
+    git.listReason = BridgeReadProblem.other;
+    git.listProblems = ['HTTP 502 from api.github.com'];
+    final h = harness(tester);
+    await h.mount();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('repository notice')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SelectableText &&
+              widget.data == 'HTTP 502 from api.github.com',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Retry'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('a host without a checkout of the repository reads nothing', (
     tester,
   ) async {
     reads.hasCheckout = false;
     final h = harness(tester);
     await h.mount();
-    expect(find.text('No checkout here'), findsOneWidget);
+    expect(find.textContaining('No checkout here'), findsOneWidget);
     expect(find.text('Fix login timeout'), findsNothing);
     await h.unmount();
   });
@@ -884,6 +909,18 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('the Branches list names its rows branches', (tester) async {
+    git.remoteBranchList = const [];
+    final h = harness(tester);
+    await h.mount(
+      list: BridgeSourceList.branches,
+      tabs: [_tab('all', BridgeSourceList.branches, 'All')],
+    );
+    expect(find.text('Search branches…'), findsOneWidget);
+    expect(find.text('No branches yet.'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('a With pull request tab lists only the branches with one', (
     tester,
   ) async {
@@ -971,6 +1008,102 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('Reviewing, View tab 2 of 3'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the selected View tab opens its menu on a click or as a '
+      'button, and Rename renames it in place', (tester) async {
+    final handle = tester.ensureSemantics();
+    final h = harness(tester);
+    await h.mount();
+    tester.semantics.tap(
+      find.semantics.byLabel('Open, View tab 1 of 3, selected'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Copy link'), findsOneWidget);
+    expect(find.text('Delete tab'), findsOneWidget);
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('view name')), 'Mine');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.name],
+      ['Mine', 'Reviewing', 'Closed'],
+    );
+    expect(find.text('Mine'), findsOneWidget);
+    expect(git.calls.where((call) => call.startsWith('list')), hasLength(1));
+    handle.dispose();
+    await h.unmount();
+  });
+
+  testWidgets('Delete tab removes a View tab and shows its neighbor', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Reviewing'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete tab'));
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      ['open', 'closed'],
+    );
+    expect(
+      find.bySemanticsLabel('Open, View tab 1 of 2, selected'),
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a View tab dragged onto another takes its place', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.timedDrag(
+      find.text('Closed'),
+      tester.getCenter(find.text('Open')) -
+          tester.getCenter(find.text('Closed')),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final tab in h.fake.sourceTabList[_sourceId]!) tab.id],
+      ['closed', 'open', 'reviewing'],
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a checks cell shows the rollup glyph the pull request page '
+      'shows', (tester) async {
+    git.listed = [
+      BridgePullRequestSummary(
+        number: 230,
+        title: 'Slow tests',
+        url: 'https://github.com/Open-Equilibrium/watershed/pull/230',
+        state: 'open',
+        draft: false,
+        base: 'main',
+        head: 'branch-230',
+        updated: '2026-11-16T10:00:00.000Z',
+        checksState: 'pending',
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount();
+    final (icon, _) = rollupIcon('pending', WsPalette.light);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('row 230')),
+        matching: find.byIcon(icon),
+      ),
+      findsOneWidget,
+    );
     await h.unmount();
   });
 

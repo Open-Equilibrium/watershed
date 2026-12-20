@@ -37,6 +37,12 @@ String? codeReference(String url) {
 
 const sourceLink = 'liquid://source/';
 
+const _listKeys = {
+  BridgeSourceList.pullRequests: 'pulls',
+  BridgeSourceList.issues: 'issues',
+  BridgeSourceList.branches: 'branches',
+};
+
 typedef OpenSourceTab = void Function(
   String source,
   BridgeSourceList list,
@@ -49,24 +55,16 @@ typedef OpenSourceTab = void Function(
   if (!url.startsWith(sourceLink)) return null;
   final parts = url.substring(sourceLink.length).split('/');
   if (parts.length != 3 || parts.any((part) => part.isEmpty)) return null;
-  final list = switch (parts[1]) {
-    'pulls' => BridgeSourceList.pullRequests,
-    'issues' => BridgeSourceList.issues,
-    'branches' => BridgeSourceList.branches,
-    _ => null,
-  };
+  final list = _listKeys.entries
+      .where((entry) => entry.value == parts[1])
+      .firstOrNull
+      ?.key;
   if (list == null) return null;
   return (source: parts[0], list: list, tab: parts[2]);
 }
 
-String sourceLinkOf(String source, BridgeSourceList list, String tab) {
-  final key = switch (list) {
-    BridgeSourceList.pullRequests => 'pulls',
-    BridgeSourceList.issues => 'issues',
-    BridgeSourceList.branches => 'branches',
-  };
-  return '$sourceLink$source/$key/$tab';
-}
+String sourceLinkOf(String source, BridgeSourceList list, String tab) =>
+    '$sourceLink$source/${_listKeys[list]}/$tab';
 
 final _whitespace = RegExp(r'\s');
 

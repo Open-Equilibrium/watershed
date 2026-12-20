@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 
 import '../agent/session_menus.dart';
 import '../agent/issue_views.dart';
+import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../controls.dart';
 import '../diff/diff_panel.dart';
 import '../format.dart';
@@ -14,17 +15,18 @@ import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'paste.dart' show writeClipboard;
-import 'repository_add_model.dart';
 import 'repository_columns.dart';
 import 'repository_menus.dart';
 import 'repository_peek.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
+import 'repository_source_actions.dart';
 import 'section/section_links.dart' show sourceLinkOf;
 import 'table_query.dart';
 import 'workspace_state.dart';
@@ -114,6 +116,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   BridgeSource? _source;
   String? _environment;
+  List<CheckoutHost>? _checkoutHosts;
+  late final StreamSubscription<String> _rereads;
+  String? _renaming;
+  final _name = TextEditingController();
+  final _nameFocus = FocusNode(debugLabel: 'View tab name');
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -128,16 +135,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         title: 'Draft',
         choices: [('only', 'Drafts only'), ('hide', 'Hide drafts')],
       ),
-      (
-        field: 'review',
-        title: 'Review',
-        choices: [
-          ('approved', 'Approved'),
-          ('changes-requested', 'Changes requested'),
-          ('review-required', 'Review required'),
-          ('none', 'No reviews'),
-        ],
-      ),
+      (field: 'review', title: 'Review', choices: reviewDecisions),
       (
         field: 'checks',
         title: 'Checks',
@@ -213,12 +211,21 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.initState();
     _reads = widget.reads ?? SessionRepositoryReads(widget.session);
     widget.state.sources(widget.open.area).addListener(_sourcesChanged);
+    _rereads = widget.state.rereads.listen((source) {
+      if (source == widget.open.source) unawaited(_reread());
+    });
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus) _finishRename();
+    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _name.dispose();
+    _nameFocus.dispose();
     widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
+    unawaited(_rereads.cancel());
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
@@ -247,6 +254,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _source = source;
       _environment = environment;
       _threads = threads;
+      _checkoutHosts = null;
     });
     unawaited(_followRename());
     await _reloadTabs(null);
@@ -284,7 +292,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     try {
       await widget.state.workspace.followRepositoryRename(
         sourceId: source.id,
-        repositoryTo: BridgeSourceRepository(owner: to.owner, name: to.name),
+        repositoryTo: to,
       );
     } on Object catch (error) {
       widget.state.report('Liquid did not follow GitHub’s rename: $error');
@@ -373,7 +381,26 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final problem = _list?.problem;
+    final repository = _source?.repository;
+    if (_checkoutHosts == null &&
+        repository != null &&
+        (problem == RepositoryProblem.unreachable ||
+            problem == RepositoryProblem.noCheckout)) {
+      _checkoutHosts = const [];
+      unawaited(
+        checkoutHostsOf(widget.session, repository).then((hosts) {
+          if (mounted) setState(() => _checkoutHosts = hosts);
+        }),
+      );
+    }
+  }
+
+  Future<void> _reread() async {
+    _list?.forgetThreads();
+    await _load();
   }
 
   void _sourcesChanged() {
@@ -438,7 +465,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(
       SemanticsService.sendAnnouncement(
         View.of(context),
-        'Read ${plural(_visible(list).length, _noun)}',
+        'Read ${plural(_visible(list).length, _noun, _nouns)}',
         Directionality.of(context),
       ),
     );
@@ -466,7 +493,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     BridgeSourceList.branches => 'branch',
   };
 
-  String get _nouns => '${_noun}s';
+  String get _nouns => switch (_kind) {
+    BridgeSourceList.pullRequests => 'pull requests',
+    BridgeSourceList.issues => 'issues',
+    BridgeSourceList.branches => 'branches',
+  };
 
   String get _listTitle => switch (_kind) {
     BridgeSourceList.pullRequests => 'Pull requests',
@@ -810,26 +841,222 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
-  Future<void> _tabMenu(Offset at, BridgeSourceTab tab) async {
-    final source = _source;
-    if (source == null) return;
-    final chosen = await showContextMenu<VoidCallback>(
-      context,
-      at,
-      (choose) => [
-        MenuRow(
-          label: 'Copy link',
-          onTap: () => choose(
-            () => unawaited(
-              writeClipboard(
-                '[${tab.name}](${sourceLinkOf(source.id, tab.list, tab.id)})',
+  void _copyLink(BridgeSourceTab tab) => unawaited(
+    writeClipboard(
+      '[${tab.name}](${sourceLinkOf(widget.open.source!, tab.list, tab.id)})',
+    ),
+  );
+
+  void _startRename(BridgeSourceTab tab) {
+    setState(() => _renaming = tab.id);
+    _name.value = TextEditingValue(
+      text: tab.name,
+      selection: TextSelection(baseOffset: 0, extentOffset: tab.name.length),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nameFocus.requestFocus();
+    });
+  }
+
+  void _finishRename({bool keep = true}) {
+    final id = _renaming;
+    if (id == null) return;
+    setState(() => _renaming = null);
+    final name = _name.text.trim();
+    final tab = _tabs.where((shown) => shown.id == id).firstOrNull;
+    if (!keep || name.isEmpty || tab == null || name == tab.name) return;
+    unawaited(
+      _tabWrite(
+        'rename',
+        () => widget.state.workspace.updateSourceTab(
+          sourceId: widget.open.source!,
+          tabId: id,
+          name: name,
+          tabSetup: tab.setup,
+        ),
+      ),
+    );
+  }
+
+  void _deleteTab(BridgeSourceTab tab) {
+    final at = _tabs.indexOf(tab);
+    final next = at > 0 ? _tabs[at - 1] : _tabs.elementAtOrNull(at + 1);
+    unawaited(
+      _tabWrite(
+        'delete',
+        () => widget.state.workspace.removeSourceTab(
+          sourceId: widget.open.source!,
+          tabId: tab.id,
+        ),
+        select: identical(tab, _tab) ? next : null,
+      ),
+    );
+  }
+
+  void _dropTab(BridgeSourceTab moved, BridgeSourceTab onto) {
+    if (moved.id == onto.id) return;
+    final from = _tabs.indexWhere((tab) => tab.id == moved.id);
+    final to = _tabs.indexWhere((tab) => tab.id == onto.id);
+    if (from < 0 || to < 0) return;
+    final rest = [
+      for (final tab in _tabs)
+        if (tab.id != moved.id) tab.id,
+    ];
+    final at = rest.indexOf(onto.id) + (from < to ? 1 : 0);
+    unawaited(
+      _tabWrite(
+        'move',
+        () => widget.state.workspace.moveSourceTab(
+          sourceId: widget.open.source!,
+          tabId: moved.id,
+          after: at == 0 ? null : rest[at - 1],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _tabWrite(
+    String verb,
+    Future<void> Function() write, {
+    BridgeSourceTab? select,
+  }) async {
+    try {
+      await write();
+    } on Object catch (error) {
+      widget.state.report('Liquid did not $verb this View tab: $error');
+      return;
+    }
+    if (select != null) return _reloadTabs(select.id);
+    final all = await widget.state.workspace.sourceTabs(
+      sourceId: widget.open.source!,
+    );
+    if (!mounted) return;
+    final tabs = [
+      for (final tab in all)
+        if (tab.list == _kind) tab,
+    ];
+    setState(() {
+      _tabs = tabs;
+      _tab = tabs.where((tab) => tab.id == _tab?.id).firstOrNull ?? _tab;
+    });
+  }
+
+  Widget _viewTab(WsPalette ws, int index, BridgeSourceTab tab) {
+    final on = identical(tab, _tab);
+    final renaming = _renaming == tab.id;
+    return QueryAnchor(
+      anchor: (toggle, open) {
+        void activate() {
+          if (renaming) return;
+          if (on) {
+            toggle();
+          } else {
+            _select(tab);
+          }
+        }
+
+        final shown = Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          decoration: BoxDecoration(
+            color: open ? ws.hover : null,
+            border: Border(
+              bottom: BorderSide(
+                width: 2,
+                color: on ? ws.accent : Colors.transparent,
               ),
             ),
           ),
-        ),
-      ],
+          child: renaming
+              ? SizedBox(
+                  width: 120,
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.escape): () =>
+                          _finishRename(keep: false),
+                    },
+                    child: TextField(
+                      key: const Key('view name'),
+                      controller: _name,
+                      focusNode: _nameFocus,
+                      onSubmitted: (_) => _finishRename(),
+                      style: TextStyle(color: ws.text),
+                      decoration: const InputDecoration.collapsed(hintText: ''),
+                    ),
+                  ),
+                )
+              : Text(
+                  tab.name,
+                  style: TextStyle(
+                    color: on ? ws.text : ws.textMuted,
+                    fontWeight: on ? WsMetrics.fwMedium : null,
+                  ),
+                ),
+        );
+        return DragTarget<BridgeSourceTab>(
+          onAcceptWithDetails: (dropped) => _dropTab(dropped.data, tab),
+          builder: (context, _, _) => Draggable<BridgeSourceTab>(
+            data: tab,
+            axis: Axis.horizontal,
+            feedback: Material(color: Colors.transparent, child: shown),
+            childWhenDragging: Opacity(opacity: 0.4, child: shown),
+            child: Semantics(
+              label:
+                  '${tab.name}, View tab ${index + 1} of ${_tabs.length}${on ? ', selected' : ''}',
+              button: true,
+              selected: on,
+              excludeSemantics: !renaming,
+              onTap: activate,
+              child: GestureDetector(
+                onSecondaryTap: () {
+                  if (!on) _select(tab);
+                  toggle();
+                },
+                child: InkWell(
+                  key: Key('view ${tab.id}'),
+                  onTap: activate,
+                  child: shown,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      menu: (close) => ChoiceMenu(
+        onClose: close,
+        sections: [
+          (
+            label: null,
+            choices: [
+              (
+                icon: LucideIcons.pencil,
+                label: 'Rename',
+                checked: false,
+                onTap: () => _startRename(tab),
+              ),
+              (
+                icon: LucideIcons.link,
+                label: 'Copy link',
+                checked: false,
+                onTap: () => _copyLink(tab),
+              ),
+            ],
+          ),
+          if (_tabs.length > 1)
+            (
+              label: null,
+              choices: [
+                (
+                  icon: LucideIcons.trash,
+                  label: 'Delete tab',
+                  checked: false,
+                  onTap: () => _deleteTab(tab),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
-    chosen?.call();
   }
 
   Widget _tabStrip(WsPalette ws) => Container(
@@ -841,48 +1068,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
-        for (final (index, tab) in _tabs.indexed)
-          Semantics(
-            label:
-                '${tab.name}, View tab ${index + 1} of ${_tabs.length}${identical(tab, _tab) ? ', selected' : ''}',
-            button: true,
-            selected: identical(tab, _tab),
-            excludeSemantics: true,
-            onTap: () => _select(tab),
-            child: GestureDetector(
-              onSecondaryTapUp: (details) =>
-                  unawaited(_tabMenu(details.globalPosition, tab)),
-              child: InkWell(
-                key: Key('view ${tab.id}'),
-                onTap: () => _select(tab),
-                child: Container(
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        width: 2,
-                        color: identical(tab, _tab)
-                            ? ws.accent
-                            : Colors.transparent,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    tab.name,
-                    style: TextStyle(
-                      color: identical(tab, _tab) ? ws.text : ws.textMuted,
-                      fontWeight: identical(tab, _tab)
-                          ? WsMetrics.fwMedium
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        for (final (index, tab) in _tabs.indexed) _viewTab(ws, index, tab),
         if (_savedViews.isNotEmpty) _addViewButton(),
       ],
     ),
@@ -1070,62 +1256,58 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget? _problemNotice(WsPalette ws, RepositoryList list) {
     final host = _reads.hostName(_environment);
-    Widget box(List<Widget> children) => Semantics(
+    Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
       key: const Key('repository notice'),
       liveRegion: true,
       container: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.warningSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: WsMetrics.space2,
-          children: children,
-        ),
-      ),
+      child: WarningNotice(text, actions: actions),
     );
-    final body = TextStyle(color: ws.warning, fontSize: WsMetrics.fsCompact);
+    final retry = SecondaryButton(label: 'Retry', onPressed: _askRefresh);
+    final other = _checkoutHosts
+        ?.where((other) => other.environment != _environment)
+        .firstOrNull;
+    final elsewhere = [
+      if (other != null)
+        SecondaryButton(
+          label: 'Read through ${other.name}',
+          onPressed: () => unawaited(
+            widget.state.setReadThrough(widget.open.source!, other.environment),
+          ),
+        ),
+      retry,
+    ];
     final checkAgain = SecondaryButton(
       label: 'Check again',
       onPressed: _askRefresh,
     );
     return switch (list.problem) {
       null => null,
-      RepositoryProblem.signedOut => box([
-        Text(
-          'GitHub is not signed in on $host. Sign in from a terminal there:',
-          style: body,
-        ),
-        Text('gh auth login', style: body.copyWith(fontFamily: 'monospace')),
-        checkAgain,
-      ]),
-      RepositoryProblem.unknownAuth => box([
-        Text(
-          'Can’t tell if signed in on $host. GitHub answered in a form Watershed does not know.',
-          style: body,
-        ),
-        checkAgain,
-      ]),
-      RepositoryProblem.cliMissing => box([
-        Text('Install the GitHub CLI (gh) on $host', style: body),
-        checkAgain,
-      ]),
-      RepositoryProblem.rateLimited => box([
-        Text(
-          'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
-          style: body,
-        ),
-      ]),
-      RepositoryProblem.notFound => box([
-        Text(
-          'Not found or no access',
-          style: body.copyWith(fontWeight: WsMetrics.fwSemibold),
-        ),
+      RepositoryProblem.signedOut => notice(
+        'GitHub is not signed in on $host. Sign in from a terminal there:',
+        [
+          SelectableText(
+            'gh auth login',
+            style: TextStyle(
+              color: ws.warning,
+              fontSize: WsMetrics.fsCompact,
+              fontFamily: 'monospace',
+            ),
+          ),
+          checkAgain,
+        ],
+      ),
+      RepositoryProblem.unknownAuth => notice(
+        'Can’t tell if GitHub is signed in on $host.',
+        [checkAgain],
+      ),
+      RepositoryProblem.cliMissing => notice(
+        'Install the GitHub CLI (gh) on $host',
+        [checkAgain],
+      ),
+      RepositoryProblem.rateLimited => notice(
+        'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
+      ),
+      RepositoryProblem.notFound => notice('Not found or no access', [
         SecondaryButton(
           label: 'Change repository…',
           onPressed: widget.onChangeRepository,
@@ -1135,27 +1317,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           onPressed: widget.onRemoveSource,
         ),
       ]),
-      RepositoryProblem.unreachable => box([
-        Text('Can’t reach $host.', style: body),
-        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
-      ]),
-      RepositoryProblem.noCheckout => box([
-        Text(
-          'No checkout here',
-          style: body.copyWith(fontWeight: WsMetrics.fwSemibold),
-        ),
-        Text(
-          'No project on $host has this repository as a remote.',
-          style: body,
-        ),
-      ]),
-      RepositoryProblem.other => box([
-        Text(
-          list.problemText ?? 'GitHub could not list the $_nouns.',
-          style: body,
-        ),
-        SecondaryButton(label: 'Retry', onPressed: _askRefresh),
-      ]),
+      RepositoryProblem.unreachable => notice('Can’t reach $host.', elsewhere),
+      RepositoryProblem.noCheckout => notice(
+        'No checkout here. No project on $host has this repository as a remote.',
+        elsewhere,
+      ),
+      RepositoryProblem.other => notice(
+        list.problemText ?? 'GitHub could not list the $_nouns.',
+        [retry],
+      ),
     };
   }
 
@@ -1286,7 +1456,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                     sortKey: const OrdinalSortKey(0),
                     liveRegion: true,
                     button: true,
-                    label: plural(list.waitingCount, 'new $_noun'),
+                    label: plural(
+                      list.waitingCount,
+                      'new $_noun',
+                      'new $_nouns',
+                    ),
                     excludeSemantics: true,
                     onTap: list.showWaiting,
                     child: InkWell(
@@ -1303,7 +1477,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                           borderRadius: BorderRadius.circular(WsMetrics.radius),
                         ),
                         child: Text(
-                          plural(list.waitingCount, 'new $_noun'),
+                          plural(
+                            list.waitingCount,
+                            'new $_noun',
+                            'new $_nouns',
+                          ),
                           style: TextStyle(
                             color: ws.onAccent,
                             fontSize: WsMetrics.fsCompact,

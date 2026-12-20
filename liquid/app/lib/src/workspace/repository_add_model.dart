@@ -6,24 +6,9 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import 'workspace_state.dart';
-
-typedef RepositoryName = ({String owner, String name});
-
-final _named = RegExp(r'^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?$');
-final _hosted = RegExp(
-  r'github\.com[:/]([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$',
-);
-
-RepositoryName? repositoryOf(String text) {
-  final trimmed = text.trim();
-  final match = _named.firstMatch(trimmed) ?? _hosted.firstMatch(trimmed);
-  return match == null ? null : (owner: match[1]!, name: match[2]!);
-}
-
-String keyOf(RepositoryName repository) =>
-    '${repository.owner}/${repository.name}'.toLowerCase();
 
 String _trimmedSeparators(String path) =>
     path.replaceFirst(RegExp(r'[/\\]+$'), '');
@@ -80,7 +65,7 @@ class RepositoryHost {
 class ProjectRepository {
   const ProjectRepository(this.repository, this.hosts);
 
-  final RepositoryName repository;
+  final BridgeSourceRepository repository;
   final List<RepositoryHost> hosts;
 
   String get key => keyOf(repository);
@@ -134,7 +119,7 @@ class RepositoryAddModel extends ChangeNotifier {
     final byKey = <String, ProjectRepository>{};
     for (final host in hosts) {
       for (final project in host.projects) {
-        final repository = repositoryOf(project.remoteUrl ?? '');
+        final repository = githubRemoteOf(project.remoteUrl);
         if (repository == null) continue;
         final key = keyOf(repository);
         final known = byKey[key];
@@ -157,8 +142,7 @@ class RepositoryAddModel extends ChangeNotifier {
   Set<String> get addedKeys => {
     for (final listed in workspace.areas.value)
       for (final source in workspace.sources(listed.id).value)
-        if (source.repository case final repository?)
-          keyOf((owner: repository.owner, name: repository.name)),
+        if (source.repository case final repository?) keyOf(repository),
   };
 
   bool isAdded(String key) => addedKeys.contains(key);
@@ -179,7 +163,7 @@ class RepositoryAddModel extends ChangeNotifier {
     _changed();
   }
 
-  RepositoryName? get typed => repositoryOf(query);
+  BridgeSourceRepository? get typed => repositoryOf(query);
 
   bool get lookupShown =>
       typed != null &&
@@ -198,14 +182,18 @@ class RepositoryAddModel extends ChangeNotifier {
         : null;
   }
 
-  List<BridgeSourceRepository> get picks => [
+  List<ProjectRepository> get picks => [
     for (final project in projects)
-      if (checked.contains(project.key) && !isAdded(project.key))
-        BridgeSourceRepository(
-          owner: project.repository.owner,
-          name: project.repository.name,
-        ),
+      if (checked.contains(project.key) && !isAdded(project.key)) project,
   ];
+
+  RepositoryHost _readThroughOf(
+    ProjectRepository project,
+    RepositoryHost chosen,
+  ) => project.hosts.any((host) => host.environment == chosen.environment)
+      ? chosen
+      : project.hosts.where((host) => host.signedIn).firstOrNull ??
+            project.hosts.first;
 
   String? get blocked {
     if (submitting || cloning.isNotEmpty) return 'Wait until the clone ends';
@@ -304,13 +292,16 @@ class RepositoryAddModel extends ChangeNotifier {
     try {
       await _applyFix(host);
       final current = readThroughHost ?? host;
-      final repositories = picks;
+      final chosen = picks;
       final clone = clonePick;
-      if (repositories.isNotEmpty) {
+      if (chosen.isNotEmpty) {
         await workspace.addRepositories(
           area,
-          repositories: repositories,
-          host: current.environment,
+          repositories: [for (final project in chosen) project.repository],
+          hosts: [
+            for (final project in chosen)
+              _readThroughOf(project, current).environment,
+          ],
         );
       }
       if (clone == null) {
@@ -354,7 +345,7 @@ class RepositoryAddModel extends ChangeNotifier {
 
   Future<void> _lookup(
     Object token,
-    RepositoryName repository,
+    BridgeSourceRepository repository,
     RepositoryHost host,
   ) async {
     BridgeGitHubRepositoryLookup result;
@@ -460,17 +451,15 @@ class RepositoryAddModel extends ChangeNotifier {
     String key,
     String remote,
     String path,
-    RepositoryName name,
+    BridgeSourceRepository name,
     RepositoryHost host,
   ) async {
     try {
       await sessions.cloneProjectOf(host.address, remote, path);
       await workspace.addRepositories(
         area,
-        repositories: [
-          BridgeSourceRepository(owner: name.owner, name: name.name),
-        ],
-        host: host.environment,
+        repositories: [name],
+        hosts: [host.environment],
       );
       checked.remove(key);
       done = true;

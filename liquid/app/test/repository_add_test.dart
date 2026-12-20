@@ -90,8 +90,8 @@ void main() {
     final semantics = tester.ensureSemantics();
     await check(tester, 'acme/api');
     expect(
-      find.bySemanticsLabel('acme/api, on This Mac, checked'),
-      findsOneWidget,
+      tester.getSemantics(find.byKey(const Key('repository acme/api'))),
+      isSemantics(label: 'acme/api, on This Mac', isChecked: true),
     );
     semantics.dispose();
     await check(tester, 'acme/site');
@@ -121,6 +121,32 @@ void main() {
     await tap(tester, find.byKey(const Key('status open')));
     expect(kit.workspace.open.value?.source, added.first.id);
     expectNone(find.byKey(const Key('add repository dialog')));
+  });
+
+  testWidgets('each checked repository reads through a host that holds it, '
+      'the chosen one first', (tester) async {
+    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await addHost(
+      session,
+      FakeAgentHost()..gitProjectList = [siteProject],
+      environment: 'env-build',
+      name: 'Build box',
+    );
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    await check(tester, 'acme/api');
+    await check(tester, 'acme/site');
+    await tap(tester, add());
+    await settle(tester);
+
+    final added = {
+      for (final source in kit.fake.sourceList[area()]!)
+        source.name: kit.fake.readThroughs[source.id],
+    };
+    expect(added, {'api': 'env-fake', 'site': 'env-build'});
   });
 
   testWidgets('a repository no project holds is cloned into the folder beside '
@@ -183,6 +209,51 @@ void main() {
     expect(kit.fake.repositoryAdds, isEmpty);
   });
 
+  testWidgets('a screen reader checks a row by activating it and hears its '
+      'clone progress and failure', (tester) async {
+    final cloning = Completer<void>();
+    final mac = FakeAgentHost()
+      ..gitProjectList = [acmeGitProject]
+      ..lookups['studio-north/brand'] = brandLookup
+      ..gates['cloneProject'] = cloning
+      ..cloneError = 'fatal: no access';
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    final semantics = tester.ensureSemantics();
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    tester.semantics.tap(find.semantics.byLabel('acme/api, on This Mac'));
+    await settle(tester);
+    expect(
+      tester.getSemantics(find.byKey(const Key('repository acme/api'))),
+      matchesSemantics(
+        label: 'acme/api, on This Mac',
+        isChecked: true,
+        hasCheckedState: true,
+        isEnabled: true,
+        hasEnabledState: true,
+        hasTapAction: true,
+      ),
+    );
+
+    await search(tester, 'studio-north/brand');
+    await check(tester, 'studio-north/brand');
+    await tester.tap(add());
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(RegExp(r'^studio-north/brand, .*, cloning$')),
+      findsOneWidget,
+    );
+    cloning.complete();
+    await settle(tester);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^studio-north/brand, .*fatal: no access$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
   testWidgets('a Read through host without the GitHub CLI says to install '
       'it there', (tester) async {
     final mac = FakeAgentHost()
@@ -215,7 +286,7 @@ void main() {
     addTearDown(session.dispose);
     await addHost(
       session,
-      FakeAgentHost()..gitProjectList = [siteProject],
+      FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
       environment: 'env-build',
       name: 'Build box',
     );

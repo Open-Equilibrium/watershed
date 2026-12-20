@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/source.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import 'repository_add_model.dart';
@@ -30,6 +31,39 @@ Future<void> changeRepositoryOf(
   if (repository != null) {
     await workspace.changeRepository(open.source!, repository);
   }
+}
+
+typedef CheckoutHost = ({String environment, String name});
+
+Future<List<CheckoutHost>> checkoutHostsOf(
+  SessionState sessions,
+  BridgeSourceRepository repository,
+) async {
+  final wanted = keyOf(repository);
+  Future<CheckoutHost?> holding(String? address) async {
+    final environment = sessions.environmentOf(address);
+    if (environment == null) return null;
+    try {
+      final projects = await sessions.gitProjectsOf(address);
+      final holds = projects.any(
+        (project) => switch (githubRemoteOf(project.remoteUrl)) {
+          final remote? => keyOf(remote) == wanted,
+          null => false,
+        },
+      );
+      return holds
+          ? (environment: environment, name: sessions.hostNameOf(address))
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  final found = await Future.wait([
+    for (final address in sessions.hostAddresses)
+      if (sessions.answers(address)) holding(address),
+  ]);
+  return [for (final host in found) ?host];
 }
 
 Future<void> removeRepositorySource(
@@ -95,21 +129,15 @@ class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
     final found = model.found?.repository;
     final name = found == null ? null : repositoryOf(found.nameWithOwner);
     final typed = model.typed;
-    final picked =
-        name ??
+    return name ??
         (typed != null && model.hasProject(keyOf(typed)) ? typed : null);
-    return picked == null
-        ? null
-        : BridgeSourceRepository(owner: picked.owner, name: picked.name);
   }
 
   @override
   Widget build(BuildContext context) {
     final model = widget.model;
     final chosen = _chosen;
-    final added =
-        chosen != null &&
-        model.isAdded(keyOf((owner: chosen.owner, name: chosen.name)));
+    final added = chosen != null && model.isAdded(keyOf(chosen));
     return ActionDialog(
       title: 'Change the repository',
       actions: [

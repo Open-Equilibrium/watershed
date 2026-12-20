@@ -44,8 +44,10 @@ class GitPages {
     final projects = await host.gitProjects();
     final root = projects
         .where(
-          (project) =>
-              _sameRepository(_remoteRepository(project.remoteUrl), repository),
+          (project) => switch (githubRemoteOf(project.remoteUrl)) {
+            final remote? => keyOf(remote) == keyOf(repository),
+            null => false,
+          },
         )
         .firstOrNull
         ?.root;
@@ -58,21 +60,6 @@ class GitPages {
     ), root);
     return (git: git, root: root);
   }
-
-  static BridgeSourceRepository? _remoteRepository(String? remote) {
-    final match = RegExp(r'github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')
-        .firstMatch(remote?.trim() ?? '');
-    if (match == null) return null;
-    return BridgeSourceRepository(owner: match[1]!, name: match[2]!);
-  }
-
-  static bool _sameRepository(
-    BridgeSourceRepository? remote,
-    BridgeSourceRepository wanted,
-  ) =>
-      remote != null &&
-      remote.owner.toLowerCase() == wanted.owner.toLowerCase() &&
-      remote.name.toLowerCase() == wanted.name.toLowerCase();
 
   void close() {
     for (final (_, git) in _opened.values) {
@@ -256,13 +243,13 @@ extension SessionHosts on SessionState {
       return known;
     }
     if (projects.any(
-      (project) => GitPages._remoteRepository(project.remoteUrl) != null,
+      (project) => githubRemoteOf(project.remoteUrl) != null,
     )) {
       githubProjects.value = true;
     }
     final roots = [
       for (final project in projects)
-        if (GitPages._remoteRepository(project.remoteUrl) == null) project.root,
+        if (githubRemoteOf(project.remoteUrl) == null) project.root,
     ];
     if (!current()) return roots;
     _gitProjects[address] = roots;

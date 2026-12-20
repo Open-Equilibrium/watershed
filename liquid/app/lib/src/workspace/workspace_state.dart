@@ -631,14 +631,14 @@ class WorkspaceState {
   Future<void> addRepositories(
     String area, {
     required List<BridgeSourceRepository> repositories,
-    required String host,
+    required List<String> hosts,
   }) async {
     try {
       final added = await track(
         workspace.addRepositories(area: area, repositories: repositories),
       );
-      for (final source in added) {
-        await workspace.setReadThrough(sourceId: source, host: host);
+      for (final (at, source) in added.indexed) {
+        await workspace.setReadThrough(sourceId: source, host: hosts[at]);
       }
       final names = [
         for (final repository in repositories)
@@ -732,6 +732,24 @@ class WorkspaceState {
     } on Object catch (error) {
       report('Liquid did not remove this Source: $error');
     }
+  }
+
+  Future<void> setReadThrough(String source, String host) async {
+    try {
+      await workspace.setReadThrough(sourceId: source, host: host);
+    } on Object catch (error) {
+      report('Liquid did not change where this Source reads through: $error');
+      return;
+    }
+    reread(source);
+  }
+
+  final _rereads = StreamController<String>.broadcast();
+
+  Stream<String> get rereads => _rereads.stream;
+
+  void reread(String source) {
+    if (!_disposed) _rereads.add(source);
   }
 
   Future<void> changeRepository(
@@ -1407,5 +1425,6 @@ class WorkspaceState {
     }
     agentWork.dispose();
     await _located.close();
+    await _rereads.close();
   }
 }
