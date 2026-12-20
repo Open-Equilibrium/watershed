@@ -4,12 +4,7 @@ about: Propose a change or addition
 labels: enhancement
 ---
 
-**Problem / job-to-be-done**
-
-**Proposed solution** (which product: Meta-Harness / Liquid)
-
-**Scope check**
-- [ ] This does not add a Watershed-owned project-code VCS engine or project history (AGENTS.md “MVP VCS boundary” hard rule)
-- [ ] If this implies an architectural/product decision, it belongs in `docs/decisions/open-decisions.html` first (AGENTS.md decision flow)
-
-**Alternatives considered**
+- What problem does this solve in Meta-Harness or Liquid?
+- What change and alternatives have you considered?
+- [ ] Preserves the [project VCS boundary](https://github.com/Open-Equilibrium/watershed/blob/main/SECURITY.md#mvp-vcs-boundary).
+- [ ] Follows the [decision flow](https://github.com/Open-Equilibrium/watershed/blob/main/AGENTS.md#decision-flow) for product or architecture choices.
