@@ -1016,8 +1016,10 @@ class RustSessionBackend implements SessionBackend {
   Future<List<BridgeServerBrowserTab>> browserTabs() =>
       _session.browserTabsSubscribe();
   @override
-  Stream<List<BridgeServerBrowserTab>> browserTabChanges() =>
-      stopOnCancel(_session.browserTabsEvents(), _session.browserTabsStop);
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges() => stopOnCancel(
+    _session.browserTabsEvents(),
+    () => _session.isDisposed ? Future.value() : _session.browserTabsStop(),
+  );
   @override
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
