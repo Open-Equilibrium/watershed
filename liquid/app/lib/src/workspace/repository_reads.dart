@@ -40,6 +40,9 @@ class SessionRepositoryReads implements RepositoryReads {
   };
 
   @override
+  String? addressOf(String? environment) => _host(environment)?.address;
+
+  @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
     String? environment,

@@ -140,6 +140,9 @@ class _Reads implements RepositoryReads {
   String hostName(String? environment) => 'This Mac';
 
   @override
+  String? addressOf(String? environment) => null;
+
+  @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
     String? environment,

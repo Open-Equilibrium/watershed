@@ -133,6 +133,10 @@ class FakeReads implements RepositoryReads {
       hosts[environment] ?? 'the agent host';
 
   @override
+  String? addressOf(String? environment) =>
+      environment == 'env-mac' ? null : environment;
+
+  @override
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
     String? environment,

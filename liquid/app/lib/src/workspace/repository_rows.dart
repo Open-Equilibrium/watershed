@@ -19,6 +19,8 @@ abstract interface class RepositoryReads {
 
   String hostName(String? environment);
 
+  String? addressOf(String? environment);
+
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
     String? environment,
@@ -123,12 +125,7 @@ class RepositoryQuery {
 }
 
 final class _Read {
-  const _Read({
-    this.rows = const [],
-    this.next,
-    this.problem,
-    this.text,
-  });
+  const _Read({this.rows = const [], this.next, this.problem, this.text});
 
   final List<RepositoryRow> rows;
   final Object? next;
