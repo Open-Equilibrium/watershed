@@ -82,11 +82,13 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   void initState() {
     super.initState();
     _reads = widget.reads ?? SessionRepositoryReads(widget.session!);
+    widget.state.sources(widget.open.area).addListener(_sourcesChanged);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
@@ -167,6 +169,23 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  void _sourcesChanged() {
+    final before = _source?.repository;
+    final after = widget.state
+        .sources(widget.open.area)
+        .value
+        .where((source) => source.id == widget.open.source)
+        .firstOrNull
+        ?.repository;
+    if (after == null) return;
+    if (before != null &&
+        before.owner == after.owner &&
+        before.name == after.name) {
+      return;
+    }
+    unawaited(_load());
   }
 
   RepositoryQuery _query() => RepositoryQuery(

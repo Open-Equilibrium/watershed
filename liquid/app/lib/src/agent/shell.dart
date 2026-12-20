@@ -66,6 +66,7 @@ import '../theme/tumbled.dart';
 import '../workspace/moved_rows_notice.dart';
 import '../workspace/repository_add_dialog.dart';
 import '../workspace/repository_list.dart';
+import '../workspace/repository_source_actions.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
@@ -1286,6 +1287,16 @@ class _AgentShellState extends State<AgentShell> {
             state: widget.workspace!,
             open: open,
             session: widget.state,
+            onChangeRepository: widget.state == null
+                ? null
+                : () => changeRepositoryOf(
+                    context,
+                    sessions: widget.state!,
+                    workspace: widget.workspace!,
+                    open: open,
+                  ),
+            onRemoveSource: () =>
+                removeRepositorySource(context, widget.workspace!, open),
           )
         else if (open?.source case final source?)
           SourcePage(

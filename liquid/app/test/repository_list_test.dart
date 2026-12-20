@@ -393,4 +393,50 @@ void main() {
     expect(find.text('feat/rate-limit-headers'), findsOneWidget);
     await h.unmount();
   });
+
+  testWidgets('a repository that is gone or not visible offers Change '
+      'repository… and Remove Source…, which the page hands to its owner', (
+    tester,
+  ) async {
+    var changed = 0;
+    var removed = 0;
+    git.listReason = BridgeReadProblem.notFound;
+    final fake = FakeWorkspace()
+      ..sourceList[_area] = const [
+        BridgeSource(
+          id: _sourceId,
+          name: 'watershed',
+          kind: BridgeSourceKind.repository,
+          repository: _repository,
+          protected: false,
+        ),
+      ]
+      ..sourceTabList[_sourceId] = _pullTabs();
+    final workspace = WorkspaceState(fake);
+    addTearDown(workspace.dispose);
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: RepositoryListPage(
+            state: workspace,
+            open: OpenPage.repository(
+              _area,
+              _sourceId,
+              BridgeSourceList.pullRequests,
+            ),
+            reads: reads,
+            onChangeRepository: () => changed++,
+            onRemoveSource: () => removed++,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change repository…'));
+    await tester.tap(find.text('Remove Source…'));
+    await tester.pumpAndSettle();
+    expect((changed, removed), (1, 1));
+  });
 }
