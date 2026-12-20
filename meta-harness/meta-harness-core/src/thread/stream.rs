@@ -36,7 +36,7 @@ pub(super) fn apply(state: &mut State, message: &mut Value) {
         state.metadata += 1;
     }
     if matches!(change, Change::Run(_) | Change::Thread | Change::Other) {
-        state.wake_lineage();
+        state.lineage.send_replace(());
     }
     let events = translate(state, change);
     state.subscribers.retain(|subscriber| {

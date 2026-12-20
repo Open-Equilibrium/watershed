@@ -1,10 +1,8 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tokio::sync::Notify;
-use tokio::task::JoinHandle;
+use tokio::sync::watch;
 
 use super::Thread;
 use crate::t3::{Projection, millis};
@@ -482,49 +480,7 @@ fn str_of(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
-pub struct LineageChanges {
-    wake: Arc<Notify>,
-    ended: Arc<std::sync::atomic::AtomicBool>,
-    task: JoinHandle<()>,
-}
-
-fn end(wake: &Notify, ended: &std::sync::atomic::AtomicBool) {
-    ended.store(true, std::sync::atomic::Ordering::SeqCst);
-    wake.notify_one();
-    wake.notify_waiters();
-}
-
-impl LineageChanges {
-    pub(crate) fn from_stream(mut stream: crate::remote::Stream<()>) -> Self {
-        let wake = Arc::new(Notify::new());
-        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (woken, done) = (wake.clone(), ended.clone());
-        let task = tokio::spawn(async move {
-            while let Ok(Some(())) = stream.recv().await {
-                woken.notify_one();
-            }
-            end(&woken, &done);
-        });
-        Self { wake, ended, task }
-    }
-
-    pub async fn changed(&self) -> bool {
-        let notified = self.wake.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        if self.ended.load(std::sync::atomic::Ordering::SeqCst) {
-            return false;
-        }
-        notified.await;
-        !self.ended.load(std::sync::atomic::Ordering::SeqCst)
-    }
-}
-
-impl Drop for LineageChanges {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
+pub type LineageChanges = crate::Watch<()>;
 
 impl Thread {
     pub async fn lineage(&self) -> Result<Lineage, String> {
@@ -557,21 +513,22 @@ impl Thread {
     }
 
     pub async fn lineage_changes(&self) -> Result<LineageChanges, String> {
-        let wake = Arc::new(Notify::new());
-        self.state().lineage.push(Arc::downgrade(&wake));
+        let mut updates = self.state().lineage.subscribe();
         let mut shells = self
             .client
             .stream("orchestration.subscribeShell", json!({}))
             .await?;
-        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (shell_wake, done) = (wake.clone(), ended.clone());
+        let (wake, latest) = watch::channel(());
         let task = tokio::spawn(async move {
-            while shells.recv().await.is_some() {
-                shell_wake.notify_one();
+            loop {
+                tokio::select! {
+                    item = shells.recv() => if item.is_none() { break; },
+                    changed = updates.changed() => if changed.is_err() { break; },
+                }
+                wake.send_replace(());
             }
-            end(&shell_wake, &done);
         });
-        Ok(LineageChanges { wake, ended, task })
+        Ok(LineageChanges::of(latest, task))
     }
 
     pub async fn merge_back(&self) -> Result<(), String> {

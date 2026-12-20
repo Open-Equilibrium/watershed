@@ -18,28 +18,16 @@ use crate::{
 use super::Host;
 
 impl Host {
-    pub async fn upload_attachment(
-        &self,
-        kind: AttachmentKind,
-        name: &str,
-        mime_type: &str,
-        bytes: &[u8],
-    ) -> Result<Attachment, String> {
-        self.call(Call::Host(HostCall::UploadAttachment {
-            kind,
-            name: name.to_owned(),
-            mime_type: mime_type.to_owned(),
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        }))
-        .await
-    }
-
     pub async fn agent_announcements(&self) -> Result<crate::remote::Stream<()>, String> {
-        let ((), stream) = self.stream(api::Stream::AgentAnnouncements).await?;
-        Ok(stream)
+        self.items(api::Stream::AgentAnnouncements).await
     }
 
     calls! {
+        upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
+            Call::Host(HostCall::UploadAttachment {
+                kind, name: name.to_owned(), mime_type: mime_type.to_owned(),
+                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            });
         status() -> api::Status => Call::Host(HostCall::Status);
         threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);

@@ -134,55 +134,42 @@ async fn refusing_peer(reply: &'static [u8]) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_connection_says_why_and_is_not_retried() {
-    type Refusal = (&'static [u8], fn(&str) -> String);
-    let cases: [Refusal; 2] = [
+    const UNAUTHORIZED: &[u8] =
+        b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    type Refusal = (&'static [u8], bool, fn(&str) -> String);
+    let cases: [Refusal; 3] = [
         (
             b"HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: 1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
-            |_| format!(
+            false, |_| format!(
                 "Meta-Harness speaks API version 1; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
                 crate::api::API_VERSION
             ),
         ),
         (
-            b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            UNAUTHORIZED, false,
             |url| format!("Meta-Harness at {url} no longer accepts this device's pairing; pair this device again."),
         ),
+        (UNAUTHORIZED,true,|url|format!("Meta-Harness at {url} does not accept the token in connection.json; restart Meta-Harness.")),
     ];
-    for (reply, expected) in cases {
+    for (reply, local, expected) in cases {
         let url = refusing_peer(reply).await;
-        let error = Host::connect_to(&url, "token", "test")
-            .await
-            .err()
-            .expect("the connection is refused");
+        let home = Dir::new();
+        let reply = if local {
+            put(
+                home.join(crate::service::CONNECTION_FILE),
+                json!({"url":url,"token":"token"}).to_string(),
+            );
+            Host::connect(&home, "test").await
+        } else {
+            Host::connect_to(&url, "token", "test").await
+        };
+        let error = reply.err().expect("the connection is refused");
         assert_eq!(error, expected(&url));
         assert!(
             !connection_lost(&error),
             "a refusal is not retried: {error}"
         );
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_connection_file_whose_token_is_refused_says_to_restart_meta_harness() {
-    let home = Dir::new();
-    let url = refusing_peer(
-        b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
-    )
-    .await;
-    put(
-        home.join(crate::service::CONNECTION_FILE),
-        serde_json::json!({"url": url, "token": "token"}).to_string(),
-    );
-    let error = Host::connect(&home, "test")
-        .await
-        .err()
-        .expect("the connection is refused");
-    assert_eq!(
-        error,
-        format!(
-            "Meta-Harness at {url} does not accept the token in connection.json; restart Meta-Harness."
-        )
-    );
 }
 
 #[tokio::test]

@@ -122,6 +122,16 @@ pub struct Thread {
     id: String,
 }
 
+macro_rules! streams {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $out:ty => $open:ident $variant:ident { $($fields:tt)* };)*) => {
+        $(pub async fn $name(&self, $($arg: $ty),*) -> Result<$out, String> {
+            self.host.$open(api::Stream::$variant {
+                root: self.root.clone(), id: self.id.clone(), $($fields)*
+            }).await
+        })*
+    };
+}
+
 impl Thread {
     async fn call<T: DeserializeOwned>(&self, call: ThreadCall) -> Result<T, String> {
         self.host
@@ -133,52 +143,32 @@ impl Thread {
             .await
     }
 
-    fn names(&self) -> (String, String) {
-        (self.root.clone(), self.id.clone())
-    }
-
     pub fn id(&self) -> &str {
         &self.id
     }
 
     pub fn git(&self) -> Git {
-        let (root, id) = self.names();
         Git {
             host: self.host.clone(),
-            checkout: Checkout::Thread { root, id },
+            checkout: Checkout::Thread {
+                root: self.root.clone(),
+                id: self.id.clone(),
+            },
         }
     }
 
-    pub async fn subscribe(&self) -> Result<(Snapshot, Stream<ThreadEvent>), String> {
-        let (root, id) = self.names();
-        self.host.stream(api::Stream::Subscribe { root, id }).await
-    }
-
-    pub async fn servers(&self) -> Result<Watch<Vec<LocalServer>>, String> {
-        let (root, id) = self.names();
-        let (first, stream) = self.host.stream(api::Stream::Servers { root, id }).await?;
-        Ok(Watch::from_stream(first, stream))
-    }
-
-    pub async fn automations(&self) -> Result<Watch<Vec<Automation>>, String> {
-        let (root, id) = self.names();
-        let (first, stream) = self
-            .host
-            .stream(api::Stream::Automations { root, id })
-            .await?;
-        Ok(Watch::from_stream(first, stream))
-    }
-
-    pub async fn lineage_changes(&self) -> Result<LineageChanges, String> {
-        let (root, id) = self.names();
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::LineageChanges { root, id })
-            .await?;
-        Ok(LineageChanges::from_stream(stream))
-    }
-    pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, Outgoing::default()).await
+    streams! {
+        subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
+        servers() -> Watch<Vec<LocalServer>> => watch Servers {};
+        automations() -> Watch<Vec<Automation>> => watch Automations {};
+        lineage_changes() -> LineageChanges => watch LineageChanges {};
+        browser_tabs() -> Watch<Vec<ServerBrowserTab>> => watch BrowserTabs {};
+        preview_stream(connection: &str, port: u16) -> Stream<String> =>
+            items Preview { connection: connection.to_owned(), port };
+        browser_view(connection: &str, tab: &str, width: u16, height: u16) -> Stream<BrowserViewItem> =>
+            items BrowserView { connection: connection.to_owned(), tab: tab.to_owned(), width, height };
+        terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
+            items Terminal { terminal: terminal.to_owned(), cols, rows };
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -187,116 +177,15 @@ impl Thread {
         started_as(requested.as_deref(), id)
     }
 
-    pub async fn answer(
-        &self,
-        request: &RequestId,
-        answers: &[(String, Vec<String>)],
-    ) -> Result<(), String> {
-        self.call(ThreadCall::Answer {
-            request: request.0.clone(),
-            answers: answers.to_vec(),
-        })
-        .await
-    }
-
-    pub async fn answer_secret(
-        &self,
-        request: &RequestId,
-        values: Vec<(String, crate::Secret)>,
-    ) -> Result<(), String> {
-        self.call(ThreadCall::AnswerSecret {
-            request: request.0.clone(),
-            values,
-        })
-        .await
-    }
-
-    pub async fn set_branch(&self, branch: &str, worktree: Option<&Path>) -> Result<(), String> {
-        self.call(ThreadCall::SetBranch {
-            branch: branch.to_owned(),
-            worktree: worktree.map(text_path).transpose()?,
-        })
-        .await
-    }
-
-    pub async fn preview_write(&self, connection: &str, data: &[u8]) -> Result<(), String> {
-        self.call(ThreadCall::PreviewWrite {
-            connection: connection.to_owned(),
-            data: base64::engine::general_purpose::STANDARD.encode(data),
-        })
-        .await
-    }
-
-    pub async fn preview_stream(
-        &self,
-        connection: &str,
-        port: u16,
-    ) -> Result<Stream<String>, String> {
-        let (root, id) = self.names();
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::Preview {
-                root,
-                id,
-                connection: connection.to_owned(),
-                port,
-            })
-            .await?;
-        Ok(stream)
-    }
-
-    pub async fn browser_tabs(&self) -> Result<Watch<Vec<ServerBrowserTab>>, String> {
-        let (root, id) = self.names();
-        let (first, stream) = self
-            .host
-            .stream(api::Stream::BrowserTabs { root, id })
-            .await?;
-        Ok(Watch::from_stream(first, stream))
-    }
-
-    pub async fn browser_view(
-        &self,
-        connection: &str,
-        tab: &str,
-        width: u16,
-        height: u16,
-    ) -> Result<Stream<BrowserViewItem>, String> {
-        let (root, id) = self.names();
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::BrowserView {
-                root,
-                id,
-                connection: connection.to_owned(),
-                tab: tab.to_owned(),
-                width,
-                height,
-            })
-            .await?;
-        Ok(stream)
-    }
-
-    pub async fn terminal_events(
-        &self,
-        terminal: &str,
-        cols: u16,
-        rows: u16,
-    ) -> Result<Stream<TerminalEvent>, String> {
-        let (root, id) = self.names();
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::Terminal {
-                root,
-                id,
-                terminal: terminal.to_owned(),
-                cols,
-                rows,
-            })
-            .await?;
-        Ok(stream)
-    }
-
     calls! {
+        answer(request: &RequestId, answers: &[(String, Vec<String>)]) -> () =>
+            ThreadCall::Answer { request: request.0.clone(), answers: answers.to_vec() };
+        answer_secret(request: &RequestId, values: Vec<(String, crate::Secret)>) -> () =>
+            ThreadCall::AnswerSecret { request: request.0.clone(), values };
+        set_branch(branch: &str, worktree: Option<&Path>) -> () =>
+            ThreadCall::SetBranch { branch: branch.to_owned(), worktree: worktree.map(text_path).transpose()? };
+        preview_write(connection: &str, data: &[u8]) -> () =>
+            ThreadCall::PreviewWrite { connection: connection.to_owned(), data: base64::engine::general_purpose::STANDARD.encode(data) };
         title() -> String => ThreadCall::Title;
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
@@ -401,34 +290,23 @@ impl Git {
     }
 
     pub async fn watch(&self) -> Result<Stream<GitStatus>, String> {
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::GitWatch(self.checkout.clone()))
-            .await?;
-        Ok(stream)
+        self.host
+            .items(api::Stream::GitWatch(self.checkout.clone()))
+            .await
     }
 
     pub async fn run(&self, request: GitActionRequest) -> Result<Stream<GitProgress>, String> {
-        let ((), stream) = self
-            .host
-            .stream(api::Stream::GitRun {
+        self.host
+            .items(api::Stream::GitRun {
                 checkout: self.checkout.clone(),
                 request,
             })
-            .await?;
-        Ok(stream)
-    }
-
-    pub async fn set_pull_request_viewed(
-        &self,
-        number: u64,
-        files: Vec<(String, bool)>,
-    ) -> Result<(), String> {
-        self.call(GitCall::SetPullRequestViewed { number, files })
             .await
     }
 
     calls! {
+        set_pull_request_viewed(number: u64, files: Vec<(String, bool)>) -> () =>
+            GitCall::SetPullRequestViewed { number, files };
         status() -> GitStatus => GitCall::Status;
         refs(query: &str, cursor: u64, limit: u64) -> Refs =>
             GitCall::Refs { query: query.to_owned(), cursor, limit };

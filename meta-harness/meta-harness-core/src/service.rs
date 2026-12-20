@@ -927,13 +927,7 @@ impl Session {
             }
             Stream::LineageChanges { root, id: thread } => {
                 let changes = self.thread(&root, &thread).await?.lineage_changes().await?;
-                let items = unfold(changes, |changes| async move {
-                    changes
-                        .changed()
-                        .await
-                        .then_some((Ok(Value::Null), changes))
-                });
-                answer(out, id, Value::Null, items).await;
+                answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::GitWatch(checkout) => {
                 let statuses = self.git(&checkout).await?.watch().await?;

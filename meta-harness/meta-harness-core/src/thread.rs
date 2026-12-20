@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
@@ -103,18 +103,7 @@ struct State {
     subscribers: Vec<mpsc::Sender<ThreadEvent>>,
     ended: bool,
     metadata: u64,
-    lineage: Vec<std::sync::Weak<Notify>>,
-}
-
-impl State {
-    fn wake_lineage(&mut self) {
-        self.lineage.retain(|watch| {
-            watch
-                .upgrade()
-                .inspect(|watch| watch.notify_one())
-                .is_some()
-        });
-    }
+    lineage: watch::Sender<()>,
 }
 
 struct Follower(JoinHandle<()>);
@@ -155,7 +144,7 @@ impl Thread {
             subscribers: Vec::new(),
             ended: false,
             metadata: 0,
-            lineage: Vec::new(),
+            lineage: watch::Sender::new(()),
         }));
         let applied = state.clone();
         let follower = tokio::spawn(async move {
@@ -163,7 +152,7 @@ impl Thread {
                 let mut state = crate::util::lock(&applied);
                 if message["kind"] == "snapshot" {
                     restore(&mut state, &mut message);
-                    state.wake_lineage();
+                    state.lineage.send_replace(());
                 } else {
                     apply(&mut state, &mut message);
                 }

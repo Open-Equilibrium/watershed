@@ -189,17 +189,7 @@ impl Host {
                 (api::CLIENT_HEADER, self.inner.client.as_str()),
             ],
         )?;
-        let (socket, _) = tokio::time::timeout(
-            TIMEOUT,
-            tokio_tungstenite::connect_async_with_config(
-                request,
-                Some(crate::api::socket_config()),
-                false,
-            ),
-        )
-        .await
-        .map_err(|_| format!("Could not reach Meta-Harness at {url}: it did not answer in time."))?
-        .map_err(|e| match e {
+        let socket = dial(request).await.map_err(|_|format!("Could not reach Meta-Harness at {url}: it did not answer in time."))?.map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Io(io)
                 if io.kind() == std::io::ErrorKind::ConnectionRefused =>
             {
@@ -279,6 +269,19 @@ impl Host {
         answer_value(answered).await
     }
 
+    async fn items<T: DeserializeOwned>(&self, stream: api::Stream) -> Result<Stream<T>, String> {
+        let ((), items) = self.stream(stream).await?;
+        Ok(items)
+    }
+
+    async fn watch<T: DeserializeOwned + Send + Sync + 'static>(
+        &self,
+        stream: api::Stream,
+    ) -> Result<crate::Watch<T>, String> {
+        let (first, items) = self.stream(stream).await?;
+        Ok(crate::Watch::from_stream(first, items))
+    }
+
     async fn stream<F: DeserializeOwned, T: DeserializeOwned>(
         &self,
         stream: api::Stream,
@@ -356,26 +359,31 @@ pub fn check_address(address: &str) -> Result<(), String> {
     }
 }
 
+async fn dial(
+    request: Request,
+) -> Result<tokio_tungstenite::tungstenite::Result<crate::util::Socket>, tokio::time::error::Elapsed>
+{
+    tokio::time::timeout(
+        TIMEOUT,
+        tokio_tungstenite::connect_async_with_config(request, Some(api::socket_config()), false),
+    )
+    .await
+    .map(|result| result.map(|(socket, _)| socket))
+}
+
 pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairing, String> {
     check_address(address)?;
     let request = handshake(
         address,
         &[(api::PAIRING_HEADER, code), (api::CLIENT_HEADER, client)],
     )?;
-    let (mut socket, _) = tokio::time::timeout(
-        TIMEOUT,
-        tokio_tungstenite::connect_async_with_config(
-            request,
-            Some(crate::api::socket_config()),
-            false,
-        ),
-    )
-    .await
-    .map_err(|_| format!("Meta-Harness at {address} did not answer in time."))?
-    .map_err(|e| match e {
-        tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
-        e => format!("Could not reach Meta-Harness at {address}: {e}"),
-    })?;
+    let mut socket = dial(request)
+        .await
+        .map_err(|_| format!("Meta-Harness at {address} did not answer in time."))?
+        .map_err(|e| match e {
+            tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
+            e => format!("Could not reach Meta-Harness at {address}: {e}"),
+        })?;
     let answer = tokio::time::timeout(TIMEOUT, async {
         loop {
             match socket.next().await {

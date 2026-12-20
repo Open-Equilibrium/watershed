@@ -4,6 +4,9 @@ use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
 
+pub(crate) type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
+
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) const PING: Duration = Duration::from_secs(30);
@@ -117,15 +120,4 @@ where
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
     }
-}
-
-#[cfg(test)]
-pub(crate) async fn until(limit: Duration, poll: Duration, done: impl Fn() -> bool) -> bool {
-    tokio::time::timeout(limit, async {
-        while !done() {
-            tokio::time::sleep(poll).await;
-        }
-    })
-    .await
-    .is_ok()
 }

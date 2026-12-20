@@ -102,6 +102,7 @@ fn a_repeated_child_uses_the_latest_record_and_live_run() {
         assert_eq!(rows.len(), 1);
         rows.remove(0)
     };
+    assert_eq!(row(json!({"title":"/root//x"})).title, "/root//x");
     let old = row(json!({}));
     assert_eq!(old.title, format!("{}...", "x".repeat(77)));
     assert_eq!(old.status.as_deref(), Some("interrupted"));
@@ -147,6 +148,15 @@ async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_ses
     let family = thread.lineage().await.unwrap();
     assert_eq!(family.merge_target_title.as_deref(), Some("Original"));
     assert_eq!(
+        family
+            .rows
+            .iter()
+            .find(|r| r.thread == "t-sub")
+            .unwrap()
+            .title,
+        "Scout"
+    );
+    assert_eq!(
         fake.payloads("orchestration.getThreadTitles"),
         [json!({"threadIds":["t-root"]})]
     );
@@ -191,13 +201,15 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let changes = thread.lineage_changes().await.unwrap();
+    let mut changes = thread.lineage_changes().await.unwrap();
     fake.received("orchestration.subscribeShell", 1).await;
     fake.push(
         "orchestration.subscribeShell",
         vec![json!({"kind": "synchronized"})],
     );
-    within("a shell change wakes the watch", changes.changed()).await;
+    within("a shell change wakes the watch", changes.changed())
+        .await
+        .unwrap();
     let shell = fake.request_id("orchestration.subscribeShell");
     drop(changes);
     fake.interrupted(&shell).await;
@@ -207,7 +219,7 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let (first, second) = (
+    let (mut first, mut second) = (
         thread.lineage_changes().await.unwrap(),
         thread.lineage_changes().await.unwrap(),
     );
@@ -220,8 +232,8 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
         )],
     );
     within("both watches wake", async {
-        first.changed().await;
-        second.changed().await;
+        first.changed().await.unwrap();
+        second.changed().await.unwrap();
     })
     .await;
 }
