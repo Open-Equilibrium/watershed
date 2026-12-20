@@ -572,9 +572,12 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   void _setPeek(RepositoryRow? row) {
     final repository = _source?.repository;
     final shown = row == null || repository == null ? null : peekRowOf(row);
-    final checkout = repository != null && shown != null
-        ? _reads.checkout(repository, _environment)
-        : null;
+    final checkout = repository == null || shown == null
+        ? null
+        : switch (_list?.checkout) {
+            final known? => Future.value(known),
+            null => _reads.checkout(repository, _environment),
+          };
     setState(() {
       _peek = shown;
       _peekCheckout = checkout;

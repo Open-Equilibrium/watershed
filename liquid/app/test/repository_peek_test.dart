@@ -255,6 +255,18 @@ void main() {
     expect(_focusLabel, 'repository grid');
   });
 
+  testWidgets('moving the peek reuses the checkout the list read through', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    final checked = reads.checkedAt.length;
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(reads.checkedAt, hasLength(checked));
+  });
+
   testWidgets('hiding a column keeps the peek open and reads nothing', (
     tester,
   ) async {

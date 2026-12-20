@@ -164,6 +164,7 @@ class RepositoryList extends ChangeNotifier {
   bool get hasMore => _next != null;
   bool get rateLimited => _limitedUntil?.isAfter(DateTime.now()) ?? false;
   BridgeSourceRepository? get repository => _repository;
+  RepositoryCheckout? get checkout => _checkout;
 
   int get waitingCount {
     final waiting = _waiting;
