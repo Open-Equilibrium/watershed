@@ -734,7 +734,7 @@ class _AreaState extends State<_Area> {
               widget.state.pages(widget.area.id),
               widget.state.sources(widget.area.id),
               widget.state.open,
-              widget.state.repositoryLists,
+              widget.state.repositoryLists.stuckSources,
             ]),
             builder: (context, _) {
               final tree = [

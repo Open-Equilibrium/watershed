@@ -505,25 +505,31 @@ class RepositoryList extends ChangeNotifier {
       value == null || value == 'all' ? null : value;
 }
 
-class RepositoryCache extends ChangeNotifier {
+class RepositoryCache {
   final _lists = <String, RepositoryList>{};
+  final _stuck = ValueNotifier<Set<String>>(const {});
 
-  RepositoryList of(String key) => _lists.putIfAbsent(
-    key,
-    () => RepositoryList()..addListener(notifyListeners),
-  );
+  ValueListenable<Set<String>> get stuckSources => _stuck;
+
+  RepositoryList of(String key) =>
+      _lists.putIfAbsent(key, () => RepositoryList()..addListener(_restuck));
 
   Iterable<RepositoryRow> rowsOf(String source) => [
     for (final entry in _lists.entries)
       if (entry.key.startsWith('$source/')) ...entry.value.rows,
   ];
 
-  bool stuck(String source) => _lists.entries.any(
-    (entry) =>
-        entry.key.startsWith('$source/') &&
-        entry.value.problem != null &&
-        entry.value.problem != RepositoryProblem.noCheckout,
-  );
+  bool stuck(String source) => _stuck.value.contains(source);
+
+  void _restuck() {
+    final stuck = {
+      for (final MapEntry(:key, value: list) in _lists.entries)
+        if (list.problem != null &&
+            list.problem != RepositoryProblem.noCheckout)
+          key.split('/').first,
+    };
+    if (!setEquals(stuck, _stuck.value)) _stuck.value = stuck;
+  }
 
   void forget(String source) {
     final lists = [
@@ -543,15 +549,14 @@ class RepositoryCache extends ChangeNotifier {
     for (final key in keys) {
       _lists.remove(key)?.dispose();
     }
-    notifyListeners();
+    _restuck();
   }
 
-  @override
   void dispose() {
     for (final list in _lists.values) {
       list.dispose();
     }
     _lists.clear();
-    super.dispose();
+    _stuck.dispose();
   }
 }

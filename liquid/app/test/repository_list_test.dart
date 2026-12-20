@@ -521,6 +521,29 @@ void main() {
     },
   );
 
+  test('the Sources that cannot refresh change only when a list’s problem '
+      'does', () async {
+    final cache = RepositoryCache();
+    addTearDown(cache.dispose);
+    var changes = 0;
+    cache.stuckSources.addListener(() => changes++);
+    final list = cache.of('$_sourceId/pullRequests/open')
+      ..bind(
+        reads: reads,
+        repository: _repository,
+        environment: 'env-mac',
+        onNotFound: () {},
+      );
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.refresh(query);
+    expect(changes, 0);
+    git.listProblems = ['GitHub is down'];
+    await list.refresh(query);
+    expect(cache.stuckSources.value, {_sourceId});
+    expect(changes, 1);
+  });
+
   testWidgets('a Source reads through its Read through host, never this Mac', (
     tester,
   ) async {
