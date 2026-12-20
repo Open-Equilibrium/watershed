@@ -174,7 +174,7 @@ fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
 }
 
 #[test]
-fn markdown_pasted_inside_a_section_lands_between_its_two_halves() {
+fn markdown_pastes_at_a_paragraph_start_between_its_sections_halves_and_nowhere_else() {
     let (mut workspace, _, page) = private_page("Trip");
     let (block, view) = section(&mut workspace, &page, None, "Plan: rest");
     let split = SectionEdit::Split {
@@ -210,4 +210,24 @@ fn markdown_pasted_inside_a_section_lands_between_its_two_halves() {
         .map(|line| line.trim().to_owned())
         .collect();
     assert_eq!(text, ["Plan:", "Fly", "Pack", "rest"]);
+    let before = (
+        super::texts(&mut workspace, &page),
+        super::entries(&mut workspace).len(),
+    );
+    let inside = Mutation::PasteMarkdown {
+        page: page.clone(),
+        view: view.clone(),
+        at: 3,
+        text: "Lost?".into(),
+        id: None,
+    };
+    assert_eq!(
+        apply(&mut workspace, inside),
+        Err(liquid_core::Error::OutOfRange)
+    );
+    let after = (
+        super::texts(&mut workspace, &page),
+        super::entries(&mut workspace).len(),
+    );
+    assert_eq!(after, before);
 }

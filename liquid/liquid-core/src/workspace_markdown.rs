@@ -278,6 +278,11 @@ impl<S: Store> Workspace<S> {
                 .ok_or(Error::NotFound)?
                 .block
                 .clone();
+            let doc = self.page_doc(page)?;
+            let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+            if !section::is_marker(doc, &text, at) {
+                return Err(Error::OutOfRange);
+            }
             self.step(
                 &Mutation::EditSection {
                     page: page.clone(),
