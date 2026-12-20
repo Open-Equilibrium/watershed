@@ -33,10 +33,24 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Stream<BridgeUpload> addFile({required String path});
 
+  Future<List<String>> addRepositories({
+    required String area,
+    String? parent,
+    required List<BridgeSourceRepository> repositories,
+  });
+
   Future<String> addSource({
     required String area,
     String? parent,
     required String path,
+  });
+
+  Future<String> addSourceTab({
+    required String sourceId,
+    String? after,
+    required BridgeSourceList view,
+    required String name,
+    required BridgeSourceTabSetup tabSetup,
   });
 
   static Future<void> adoptFile({required String dir, required String file}) =>
@@ -119,6 +133,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeBlockReport block,
   });
 
+  Future<void> changeRepository({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  });
+
   Future<String?> channelNotice();
 
   Future<void> close({required PlatformInt64 subscription});
@@ -148,6 +167,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool subpages,
   });
 
+  Future<void> followRepositoryRename({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  });
+
   Future<BridgeHistory> history({required BridgeEntryQuery asked});
 
   Future<String> importMarkdown({
@@ -174,6 +198,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> moveSource({
     required String sourceId,
     String? parent,
+    String? after,
+  });
+
+  Future<void> moveSourceTab({
+    required String sourceId,
+    required String tabId,
     String? after,
   });
 
@@ -212,6 +242,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required PlatformInt64 length,
   });
 
+  Future<String?> readThrough({required String sourceId});
+
   Future<bool> redo();
 
   Future<void> remember({required String key, String? value});
@@ -219,6 +251,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String?> remembered({required String key});
 
   Future<void> removeSource({required String sourceId});
+
+  Future<void> removeSourceTab({
+    required String sourceId,
+    required String tabId,
+  });
 
   Future<void> renameSource({required String sourceId, required String name});
 
@@ -248,6 +285,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String value,
   });
 
+  Future<void> setReadThrough({required String sourceId, String? host});
+
   Future<BridgeSourceFile> sourceFile({
     required String sourceId,
     required String inside,
@@ -259,6 +298,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<String?> sourcePath({required String sourceId});
+
+  Future<List<BridgeSourceTab>> sourceTabs({required String sourceId});
 
   Future<List<BridgeSourceUser>> sourceUsers({required String sourceId});
 
@@ -281,6 +322,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<BridgePending>> toReview();
 
   Future<bool> undo();
+
+  Future<void> updateSourceTab({
+    required String sourceId,
+    required String tabId,
+    required String name,
+    required BridgeSourceTabSetup tabSetup,
+  });
 
   Future<BridgeVersionMarks> versionMarks({
     required String page,
