@@ -172,13 +172,11 @@ fn a_check_session_ends_when_its_thread_grant_is_allowed_with_a_narrower_role() 
     )
     .unwrap();
     allow(&mut workspace, THREAD, Template::CanView.id());
-    let refused = run(
-        &mut workspace,
-        &actor,
-        "app press",
-        json!({"app": "Habits", "element": format!("#{}", button_id(&check))}),
-    )
-    .unwrap_err();
+    let press = json!({"app": "Habits", "element": format!("#{}", button_id(&check))});
+    let refused = run(&mut workspace, &actor, "app press", press.clone()).unwrap_err();
+    assert_eq!(refused.code, "no_check");
+    allow(&mut workspace, THREAD, Template::CanManage.id());
+    let refused = run(&mut workspace, &actor, "app press", press).unwrap_err();
     assert_eq!(refused.code, "no_check");
 }
 
