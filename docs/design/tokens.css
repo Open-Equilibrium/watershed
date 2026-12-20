@@ -139,6 +139,9 @@
   --ws-glass: rgba(254, 250, 240, 0.6);
   --ws-glass-opaque: #f8f2e7;
   --ws-glass-saturation: 180%;
+  --ws-glass-composer: rgba(254, 250, 240, 0.8);
+  --ws-glass-composer-blur: 12px;
+  --ws-glass-composer-saturation: 114%;
   --ws-glass-rim: rgba(20, 24, 32, 0.1);
   --ws-glass-spec: rgba(255, 255, 255, 0.95);
   --ws-rim-tide: rgba(90, 53, 196, 0.4);
@@ -217,6 +220,9 @@
   --ws-glass: rgba(16, 19, 24, 0.7);
   --ws-glass-opaque: #2a2d33;
   --ws-glass-saturation: 150%;
+  --ws-glass-composer: rgba(40, 44, 51, 0.8);
+  --ws-glass-composer-blur: 16px;
+  --ws-glass-composer-saturation: 108%;
   --ws-glass-rim: rgba(255, 255, 255, 0.16);
   --ws-glass-spec: rgba(255, 255, 255, 0.1);
   --ws-rim-tide: rgba(182, 161, 251, 0.46);

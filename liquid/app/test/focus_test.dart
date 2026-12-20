@@ -70,7 +70,7 @@ void main() {
     },
   );
 
-  testWidgets('a question shows the chat over an open Page and History', (
+  testWidgets('a question leaves an open Page and History where they are', (
     tester,
   ) async {
     final workspace = WorkspaceState(FakeWorkspace());
@@ -83,8 +83,8 @@ void main() {
     expect(find.byKey(const Key('history')), findsOneWidget);
 
     await ask(tester, 'q1', 'Your name');
-    expect(workspace.open.value, isNull);
-    expect(workspace.history.value, isNull);
-    expect(find.byKey(const Key('history')), findsNothing);
+    expect(workspace.open.value, isNotNull);
+    expect(workspace.history.value, isNotNull);
+    expect(find.byKey(const Key('history')), findsOneWidget);
   });
 }

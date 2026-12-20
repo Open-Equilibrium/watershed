@@ -670,24 +670,58 @@ void main() {
       },
     );
 
-    test('a refused model or permission change keeps the old one', () async {
+    test('a refused model change keeps the old one', () async {
       session.chosen = choiceOf('claude-haiku');
       await open();
       session.modelError = 'the model is gone';
       await state.thread.setModel(choiceOf('claude-opus-5-5'));
       expect(state.thread.model.value, choiceOf('claude-haiku'));
       expectNotice('Could not apply the model selection: the model is gone');
-      session.permissionsError = 'the agent is busy';
-      state.thread.permissions.value = BridgePermissions.fullAccess;
+    });
 
-      await state.thread.setPermissions(BridgePermissions.supervised);
+    test('a permission change applies with the next message, as in T3, and '
+        'a refused change sends nothing', () async {
+      session.mode = BridgePermissions.supervised;
+      await open();
+
+      await state.thread.setPermissions(BridgePermissions.fullAccess);
 
       expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+      expect(session.calls, isNot(contains('permissions fullAccess')));
+
+      session.permissionsError = 'the agent is busy';
+      expect(await state.thread.send('Go on.', steer: true), isFalse);
       expectNotice('Could not change the permissions: the agent is busy');
+      expect(session.calls, isNot(contains('steer Go on.')));
 
       session.permissionsError = null;
-      await state.thread.setPermissions(BridgePermissions.supervised);
-      expect(state.thread.permissions.value, BridgePermissions.supervised);
+      expect(await state.thread.send('Go on.', steer: true), isTrue);
+      expect(session.calls.sublist(session.calls.length - 2), [
+        'permissions fullAccess',
+        'steer Go on.',
+      ]);
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+    });
+
+    test('a pending permission change survives switching threads and is '
+        'sent with the next message', () async {
+      session.mode = BridgePermissions.supervised;
+      await open();
+      await state.thread.setPermissions(BridgePermissions.fullAccess);
+
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      await state.openThread('thread-1', root: acmeRoot);
+      await pumpEventQueue();
+
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+      expect(session.calls, isNot(contains('permissions fullAccess')));
+      expect(await state.thread.send('Go on.'), isTrue);
+      expect(session.calls.sublist(session.calls.length - 2), [
+        'permissions fullAccess',
+        'send Go on.',
+      ]);
     });
   });
 

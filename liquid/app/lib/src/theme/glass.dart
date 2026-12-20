@@ -35,9 +35,16 @@ Future<void> watchAccessibility() async {
 }
 
 class Glass extends StatelessWidget {
-  const Glass({super.key, this.rim = GlassRim.neutral, required this.child});
+  const Glass({
+    super.key,
+    this.rim = GlassRim.neutral,
+    this.composer = false,
+    required this.child,
+  });
 
   final GlassRim rim;
+
+  final bool composer;
   final Widget child;
 
   @override
@@ -60,7 +67,11 @@ class Glass extends StatelessWidget {
       GlassRim.person => opaque ? ws.person : ws.rimPerson,
     };
     final pane = ColoredBox(
-      color: opaque ? ws.glassOpaque : ws.glass,
+      color: opaque
+          ? ws.glassOpaque
+          : composer
+          ? ws.glassComposer
+          : ws.glass,
       child: opaque
           ? child
           : Stack(
@@ -91,10 +102,18 @@ class Glass extends StatelessWidget {
               ? pane
               : BackdropFilter(
                   filter: ui.ImageFilter.compose(
-                    outer: _saturate(ws.glassSaturation),
+                    outer: _saturate(
+                      composer
+                          ? ws.glassComposerSaturation
+                          : ws.glassSaturation,
+                    ),
                     inner: ui.ImageFilter.blur(
-                      sigmaX: WsMetrics.glassBlur,
-                      sigmaY: WsMetrics.glassBlur,
+                      sigmaX: composer
+                          ? ws.glassComposerBlur
+                          : WsMetrics.glassBlur,
+                      sigmaY: composer
+                          ? ws.glassComposerBlur
+                          : WsMetrics.glassBlur,
                     ),
                   ),
                   child: pane,
