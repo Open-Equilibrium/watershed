@@ -127,21 +127,19 @@ pub struct Difference {
 
 pub fn diff_blocks(from: &Blocks, to: &Blocks) -> Vec<Difference> {
     let mut differences = Vec::new();
-    diff_map(
-        &mut differences,
-        &from.instructions,
-        &to.instructions,
-        |name, text| Change::Instruction { name, text },
-    );
-    diff_map(&mut differences, &from.skills, &to.skills, |name, files| {
-        Change::Skill { name, files }
-    });
-    diff_map(
-        &mut differences,
-        &from.mcp_servers,
-        &to.mcp_servers,
-        |name, server| Change::McpServer { name, server },
-    );
+    macro_rules! diff {
+        ($field:ident, $kind:ident, $value:ident) => {
+            diff_map(
+                &mut differences,
+                &from.$field,
+                &to.$field,
+                |name, $value| Change::$kind { name, $value },
+            )
+        };
+    }
+    diff!(instructions, Instruction, text);
+    diff!(skills, Skill, files);
+    diff!(mcp_servers, McpServer, server);
     differences
 }
 
@@ -336,11 +334,7 @@ pub(crate) fn check_key(kind: ValueKind, key: &str) -> Result<(), String> {
 }
 
 pub(crate) fn check_value(kind: ValueKind, value: &str) -> Result<(), String> {
-    if value.len() > MAX_FIELD || value.contains('\0') {
-        return Err(format!(
-            "A value is too large or holds a NUL character (at most {MAX_FIELD} bytes)."
-        ));
-    }
+    check_text("A value", value, MAX_FIELD)?;
     if kind == ValueKind::Header && value.contains(['\r', '\n']) {
         return Err("A header value cannot hold a line break.".to_owned());
     }
@@ -361,7 +355,7 @@ pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
         blocks.skills.len(),
         blocks.mcp_servers.len(),
     ];
-    if entries.iter().any(|n| *n > MAX_ENTRIES) || json(blocks).len() > MAX_TOTAL {
+    if entries.iter().any(|n| *n > MAX_ENTRIES) || !crate::util::json_fits(blocks, MAX_TOTAL) {
         return Err(format!(
             "A revision holds at most {MAX_ENTRIES} blocks of each kind and {MAX_TOTAL} bytes."
         ));

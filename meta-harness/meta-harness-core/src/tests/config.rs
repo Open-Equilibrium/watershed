@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 
 use super::Dir;
 use crate::config::{
@@ -166,6 +165,8 @@ fn the_log_and_revisions_refuse_changes_in_place() {
 fn an_invalid_change_is_refused_with_its_reason() {
     let fixture = Fixture::new();
     let big = "x".repeat(300 * 1024);
+    let file = |path| skill_files("s", &[("SKILL.md", "x"), (path, "x")]);
+    let clash = |a, b| skill_files("s", &[("SKILL.md", "x"), (a, "x"), (b, "x")]);
     let cases = [
         (instruction("", "x"), "name"),
         (instruction(" a", "x"), "name"),
@@ -179,26 +180,11 @@ fn an_invalid_change_is_refused_with_its_reason() {
         (skill("a b"), "name"),
         (instruction("a", &big), "too large"),
         (skill_files("s", &[("README.md", "x")]), "SKILL.md"),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("notes.md.", "x")]),
-            "must be relative",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("../escape", "x")]),
-            "path",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("/etc/x", "x")]),
-            "path",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("x", "x"), ("x/y", "x")]),
-            "clash",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("A/b", "x"), ("a", "x")]),
-            "clash",
-        ),
+        (file("notes.md."), "must be relative"),
+        (file("../escape"), "path"),
+        (file("/etc/x"), "path"),
+        (clash("x", "x/y"), "clash"),
+        (clash("A/b", "a"), "clash"),
         (command_server("m", "", &[]), "command"),
         (command_server("m", "x", &["BAD KEY"]), "variable"),
         (url_server("file:///etc/passwd", &[]), "http"),
@@ -341,61 +327,46 @@ fn a_revert_is_approved_while_the_homes_refuse_the_current_revision() {
 
 #[test]
 fn a_diff_names_each_change_with_its_direction_and_identical_blocks_need_none() {
-    let files = BTreeMap::from([("SKILL.md".to_owned(), "review".to_owned())]);
-    let docs = McpServer::Url {
-        url: "https://docs".to_owned(),
-        headers: Default::default(),
+    use Direction::*;
+    let blocks = |changes: Vec<Change>| {
+        let mut blocks = Blocks::default();
+        for change in changes {
+            crate::config::apply(&mut blocks, change);
+        }
+        blocks
     };
-    let mut from = Blocks::default();
-    from.instructions.insert("AGENTS.md".into(), "rules".into());
-    from.skills.insert("review".into(), files.clone());
-    from.mcp_servers.insert("docs".into(), docs.clone());
-    let mut to = Blocks::default();
-    to.instructions
-        .insert("AGENTS.md".into(), "old rules".into());
-    to.instructions
-        .insert("notes.md".into(), "kept elsewhere".into());
-    to.mcp_servers.insert("docs".into(), docs.clone());
-    to.mcp_servers.insert(
-        "old".into(),
-        McpServer::Url {
-            url: "https://old".to_owned(),
-            headers: Default::default(),
-        },
-    );
-
-    assert!(diff_blocks(&from, &from.clone()).is_empty());
+    let from = blocks(vec![
+        instruction("rules", "x"),
+        skill("review"),
+        server("docs"),
+    ]);
+    let to = blocks(vec![
+        instruction("rules", "y"),
+        instruction("notes", "z"),
+        server("docs"),
+        server("old"),
+    ]);
+    let change = |direction, change| Difference { direction, change };
+    assert!(diff_blocks(&from, &from).is_empty());
     assert_eq!(
         diff_blocks(&from, &to),
         vec![
-            Difference {
-                direction: Direction::Replace,
-                change: Change::Instruction {
-                    name: "AGENTS.md".into(),
-                    text: Some("rules".into()),
-                },
-            },
-            Difference {
-                direction: Direction::Remove,
-                change: Change::Instruction {
-                    name: "notes.md".into(),
-                    text: None,
-                },
-            },
-            Difference {
-                direction: Direction::Add,
-                change: Change::Skill {
-                    name: "review".into(),
-                    files: Some(files),
-                },
-            },
-            Difference {
-                direction: Direction::Remove,
-                change: Change::McpServer {
+            change(Replace, instruction("rules", "x")),
+            change(
+                Remove,
+                Change::Instruction {
+                    name: "notes".into(),
+                    text: None
+                }
+            ),
+            change(Add, skill("review")),
+            change(
+                Remove,
+                Change::McpServer {
                     name: "old".into(),
-                    server: None,
-                },
-            },
+                    server: None
+                }
+            ),
         ]
     );
 }

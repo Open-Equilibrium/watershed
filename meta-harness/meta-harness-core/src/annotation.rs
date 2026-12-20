@@ -88,14 +88,15 @@ pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) 
     let id = crate::t3::fresh_id("preview-annotation");
     let label = label(annotation);
     let reference = format!("[{label}](t3-context://v1/preview-annotation/{id})");
-    let kept: Vec<(&PreviewElement, Value)> = annotation
+    let (ids, kept): (Vec<Value>, Vec<Value>) = annotation
         .elements
         .iter()
         .filter_map(|element| {
-            element_details(element, annotation).map(|details| (element, details))
+            element_details(element, annotation)
+                .map(|details| (Value::String(clamp(&element.id, SHORT_MAX)), details))
         })
         .take(ELEMENTS_MAX)
-        .collect();
+        .unzip();
     let changes =
         &annotation.style_changes[..annotation.style_changes.len().min(STYLE_CHANGES_MAX)];
     let mut record = json!({
@@ -132,11 +133,8 @@ pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) 
         record["strokeCount"] = annotation.stroke_count.into();
     }
     if !kept.is_empty() {
-        record["elements"] = kept.iter().map(|(_, details)| details.clone()).collect();
-        record["elementIds"] = kept
-            .iter()
-            .map(|(element, _)| clamp(&element.id, SHORT_MAX))
-            .collect();
+        record["elements"] = Value::Array(kept);
+        record["elementIds"] = Value::Array(ids);
     }
     (reference, record)
 }

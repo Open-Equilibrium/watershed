@@ -37,11 +37,7 @@ pub(crate) fn prefix(text: &str, max: usize) -> &str {
 }
 
 pub(crate) fn clamp(text: &str, max: usize) -> String {
-    if units(text) <= max {
-        text.to_owned()
-    } else {
-        format!("{}…", prefix(text, max - 1))
-    }
+    truncated(text, max, "…")
 }
 
 pub(crate) const TRUNCATED: &str = "\n… truncated …";
@@ -59,77 +55,65 @@ pub(crate) fn collapse(text: &str) -> String {
 }
 
 pub fn rfc3339_millis(text: &str) -> Option<i64> {
-    let (date, time) = text.split_once('T')?;
-    let [year, month, day] = date.split('-').collect::<Vec<_>>()[..] else {
-        return None;
-    };
-    let (clock, rest) = time.split_at_checked(8)?;
-    let [hour, minute, second] = clock.split(':').collect::<Vec<_>>()[..] else {
-        return None;
-    };
-    let (year, month, day) = (field(year, 4)?, field(month, 2)?, field(day, 2)?);
-    let (hour, minute, second) = (field(hour, 2)?, field(minute, 2)?, field(second, 2)?);
-    let zone_at = rest.find(['Z', '+', '-'])?;
-    let (fraction, zone) = rest.split_at(zone_at);
-    let fraction = match fraction.strip_prefix('.') {
-        None if fraction.is_empty() => 0,
-        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
-            format!("{digits:0<3}")[..3].parse::<i64>().ok()?
-        }
-        _ => return None,
-    };
-    let offset = match zone {
-        "Z" => 0,
-        _ => {
-            let (sign, hours_minutes) = zone.split_at_checked(1)?;
-            let (hours, minutes) = hours_minutes.split_once(':')?;
-            let (hours, minutes) = (field(hours, 2)?, field(minutes, 2)?);
-            if hours > 23 || minutes > 59 {
-                return None;
-            }
-            let seconds = hours * 3600 + minutes * 60;
-            match sign {
-                "+" => seconds,
-                "-" => -seconds,
-                _ => return None,
-            }
-        }
-    };
-    if !(1..=12).contains(&month)
-        || !(1..=days_in_month(year, month)).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 59
+    let (clock, rest) = text.split_at_checked(19)?;
+    let bytes = clock.as_bytes();
+    if bytes[10] != b'T'
+        || bytes[17] >= b'6'
+        || !clock.is_ascii()
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
     {
         return None;
     }
-    let seconds =
-        days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second - offset;
-    Some(seconds * 1000 + fraction)
+    let (fraction, zone) = rest.split_at(rest.find(['Z', '+', '-'])?);
+    let millis = match fraction.strip_prefix('.') {
+        None if fraction.is_empty() => 0,
+        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => digits
+            .bytes()
+            .chain(std::iter::repeat(b'0'))
+            .take(3)
+            .fold(0, |n, b| 10 * n + i64::from(b - b'0')),
+        _ => return None,
+    };
+    let offset = match zone.as_bytes() {
+        b"Z" => 0,
+        [sign @ (b'+' | b'-'), a, b, b':', c, d]
+            if [a, b, c, d].into_iter().all(u8::is_ascii_digit) =>
+        {
+            let hours = (a - b'0') * 10 + (b - b'0');
+            let minutes = (c - b'0') * 10 + (d - b'0');
+            if hours > 23 || minutes > 59 {
+                return None;
+            }
+            let seconds = i64::from(hours) * 3600 + i64::from(minutes) * 60;
+            if *sign == b'-' { -seconds } else { seconds }
+        }
+        _ => return None,
+    };
+    let dt = clock.parse::<jiff::civil::DateTime>().ok()?;
+    let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    Some(dt.duration_since(epoch).as_secs() * 1000 + millis - offset * 1000)
 }
 
-fn field(text: &str, width: usize) -> Option<i64> {
-    (text.len() == width && text.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| text.parse().ok())
-        .flatten()
-}
+pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
+    struct SizeLimit(usize);
 
-fn days_in_month(year: i64, month: i64) -> i64 {
-    match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
+    impl std::io::Write for SizeLimit {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_sub(bytes.len())
+                .ok_or(std::io::ErrorKind::FileTooLarge)?;
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
+    serde_json::to_writer(SizeLimit(limit), value).is_ok()
 }
 
 pub(crate) async fn accept_each<F, Fut>(listener: TcpListener, serve: F)

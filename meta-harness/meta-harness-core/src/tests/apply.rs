@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, command_server, instruction, skill};
+use crate::config::BlockKind::{Instruction, McpServer as Server, Skill};
+use crate::config::BlockState::{Applied, Differs, Failed, Pending};
 use crate::config::{
     ApplyReport, Block, BlockKind, BlockState, Blocks, Change, Follows, McpServer, ValueKind,
 };
@@ -59,16 +61,13 @@ fn a_host_follows_the_first_workspace_that_applies_and_refuses_another() {
         })
         .unwrap();
     assert_eq!(
-        state(&failed, BlockKind::Instruction, "rules"),
-        BlockState::Failed("full".to_owned())
+        state(&failed, Instruction, "rules"),
+        Failed("full".to_owned())
     );
     assert_eq!(store.follows().unwrap(), None);
 
     let report = store.apply(&north(), &rules("x"), &[], ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
     assert_eq!(report.revision, 1);
     assert_eq!(store.follows().unwrap(), Some(north()));
     let clients: Vec<String> = store.log().unwrap().into_iter().map(|e| e.client).collect();
@@ -88,10 +87,7 @@ fn a_host_follows_the_first_workspace_that_applies_and_refuses_another() {
     store.follow(&home).unwrap();
     assert_eq!(store.follows().unwrap(), Some(home.clone()));
     let report = store.apply(&home, &rules("x"), &[], ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
 }
 
 #[test]
@@ -102,42 +98,27 @@ fn a_change_made_on_the_host_differs_until_the_workspace_takes_it_over_or_overwr
         .apply(&north(), &rules("Run the tests."), &[], ok)
         .unwrap();
     approve(store, vec![instruction("rules", "Run all tests.")]);
-    let host_version = BlockState::Differs(instruction("rules", "Run all tests."));
+    let host_version = Differs(instruction("rules", "Run all tests."));
 
     let desired = rules("Run the tests first.");
     let compared = store.compare(&north().workspace, &desired).unwrap();
-    assert_eq!(
-        state(&compared, BlockKind::Instruction, "rules"),
-        host_version
-    );
+    assert_eq!(state(&compared, Instruction, "rules"), host_version);
     let report = store.apply(&north(), &desired, &[], ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        host_version
-    );
+    assert_eq!(state(&report, Instruction, "rules"), host_version);
     assert_eq!(store.current().unwrap().blocks, rules("Run all tests."));
 
-    let overwrite = [block(BlockKind::Instruction, "rules")];
+    let overwrite = [block(Instruction, "rules")];
     let report = store.apply(&north(), &desired, &overwrite, ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
     assert_eq!(store.current().unwrap().blocks, desired);
 
     approve(store, vec![instruction("rules", "Mine.")]);
     let revision = store.current().unwrap().revision;
     let taken = store.apply(&north(), &rules("Mine."), &[], ok).unwrap();
-    assert_eq!(
-        state(&taken, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&taken, Instruction, "rules"), Applied);
     assert_eq!(taken.revision, revision);
     let next = store.apply(&north(), &rules("Next."), &[], ok).unwrap();
-    assert_eq!(
-        state(&next, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&next, Instruction, "rules"), Applied);
     assert_eq!(store.current().unwrap().blocks, rules("Next."));
 
     approve(
@@ -149,8 +130,8 @@ fn a_change_made_on_the_host_differs_until_the_workspace_takes_it_over_or_overwr
     );
     let removed = store.apply(&north(), &rules("Next."), &[], ok).unwrap();
     assert_eq!(
-        state(&removed, BlockKind::Instruction, "rules"),
-        BlockState::Differs(Change::Instruction {
+        state(&removed, Instruction, "rules"),
+        Differs(Change::Instruction {
             name: "rules".to_owned(),
             text: None
         })
@@ -177,24 +158,15 @@ fn only_different_mcp_keys_differ_and_a_compare_writes_nothing() {
         .set_value("docs", ValueKind::Env, "TOKEN", "this host's", ok)
         .unwrap();
     let report = store.apply(&north(), &docs(&["TOKEN"]), &[], ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::McpServer, "docs"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Server, "docs"), Applied);
     assert_eq!(report.values["docs"].env, keys(&["TOKEN"]));
 
     let mut more = docs(&["TOKEN"]);
     more.instructions.insert("rules".to_owned(), "x".to_owned());
     let revision = store.current().unwrap().revision;
     let compared = store.compare(&north().workspace, &more).unwrap();
-    assert_eq!(
-        state(&compared, BlockKind::Instruction, "rules"),
-        BlockState::Pending
-    );
-    assert_eq!(
-        state(&compared, BlockKind::McpServer, "docs"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&compared, Instruction, "rules"), Pending);
+    assert_eq!(state(&compared, Server, "docs"), Applied);
     assert_eq!(store.current().unwrap().revision, revision);
 
     approve(
@@ -203,8 +175,8 @@ fn only_different_mcp_keys_differ_and_a_compare_writes_nothing() {
     );
     let report = store.apply(&north(), &docs(&["TOKEN"]), &[], ok).unwrap();
     assert_eq!(
-        state(&report, BlockKind::McpServer, "docs"),
-        BlockState::Differs(command_server("docs", "docs-mcp", &["TOKEN", "OTHER"]))
+        state(&report, Server, "docs"),
+        Differs(command_server("docs", "docs-mcp", &["TOKEN", "OTHER"]))
     );
     assert_eq!(
         store.values().unwrap().get("docs", ValueKind::Env, "TOKEN"),
@@ -292,27 +264,18 @@ fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_rem
             }
         })
         .unwrap();
-    let full = BlockState::Failed("The disk is full.".to_owned());
-    assert_eq!(state(&report, BlockKind::Instruction, "rules"), full);
-    assert_eq!(state(&report, BlockKind::Instruction, "notes"), full);
-    assert_eq!(
-        state(&report, BlockKind::Skill, "local"),
-        BlockState::Differs(skill("local"))
-    );
+    let full = Failed("The disk is full.".to_owned());
+    assert_eq!(state(&report, Instruction, "rules"), full);
+    assert_eq!(state(&report, Instruction, "notes"), full);
+    assert_eq!(state(&report, Skill, "local"), Differs(skill("local")));
     assert_eq!(written.into_inner().last(), Some(&before.blocks));
     assert_eq!(store.current().unwrap(), before);
     assert_eq!(store.log().unwrap().len(), entries);
 
-    let overwrite = [block(BlockKind::Skill, "local")];
+    let overwrite = [block(Skill, "local")];
     let report = store.apply(&north(), &desired, &overwrite, ok).unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
-    assert_eq!(
-        state(&report, BlockKind::Skill, "local"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
+    assert_eq!(state(&report, Skill, "local"), Applied);
     assert_eq!(store.current().unwrap().blocks, desired);
 }
 
@@ -336,10 +299,7 @@ fn an_unchanged_apply_writes_unreconciled_homes_and_reports_their_failure() {
             Ok(())
         })
         .unwrap();
-    assert_eq!(
-        state(&report, BlockKind::Instruction, "rules"),
-        BlockState::Applied
-    );
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
     assert_eq!(written.into_inner(), vec![rules("x")]);
     assert!(store.reconciled());
 }

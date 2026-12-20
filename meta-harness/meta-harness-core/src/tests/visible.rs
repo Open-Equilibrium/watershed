@@ -28,12 +28,9 @@ fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
 
 #[test]
 fn from_visible_reverses_visible_name_for_every_character() {
-    for code in 0..=char::MAX as u32 {
-        let Some(character) = char::from_u32(code) else {
-            continue;
-        };
-        let name = format!("a{character}<U+0041>");
-        assert_eq!(from_visible(&visible_name(&name)), name, "U+{code:04X}");
+    for start in (0..=char::MAX as u32).step_by(4096) {
+        let name: String = (start..start + 4096).filter_map(char::from_u32).collect();
+        assert_eq!(from_visible(&visible_name(&name)), name);
     }
 }
 
