@@ -64,6 +64,8 @@ pub trait Store {
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error>;
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error>;
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
     fn index_version(&mut self) -> Result<u32, Error>;
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
@@ -80,6 +82,7 @@ pub struct MemoryStore {
     attachments: HashMap<AttachmentId, (u64, Vec<Vec<u8>>)>,
     device: Vec<(String, String)>,
     sources: HashMap<SourceId, String>,
+    hosts: HashMap<SourceId, String>,
     search: Vec<(Found, String, IndexEntry)>,
     version: u32,
 }
@@ -331,6 +334,18 @@ impl Store for MemoryStore {
         match path {
             Some(path) => self.sources.insert(source.clone(), path.to_string()),
             None => self.sources.remove(source),
+        };
+        Ok(())
+    }
+
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        Ok(self.hosts.get(source).cloned())
+    }
+
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
+        match host {
+            Some(host) => self.hosts.insert(source.clone(), host.to_string()),
+            None => self.hosts.remove(source),
         };
         Ok(())
     }

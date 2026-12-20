@@ -45,12 +45,19 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::CreatePage { area, .. }
         | Mutation::CreatePageFrom { area, .. }
         | Mutation::ImportMarkdown { area, .. }
-        | Mutation::CreateTable { area, .. } => Scope::Area(area.clone()),
+        | Mutation::CreateTable { area, .. }
+        | Mutation::AddRepositories { area, .. } => Scope::Area(area.clone()),
         Mutation::RenameSource { source, .. }
         | Mutation::RemoveSource { source }
         | Mutation::MoveSource { source, .. }
         | Mutation::ProtectSource { source, .. }
-        | Mutation::UnprotectSource { source } => Scope::Source(source.clone()),
+        | Mutation::UnprotectSource { source }
+        | Mutation::ChangeRepository { source, .. }
+        | Mutation::FollowRepositoryRename { source, .. }
+        | Mutation::AddSourceTab { source, .. }
+        | Mutation::UpdateSourceTab { source, .. }
+        | Mutation::MoveSourceTab { source, .. }
+        | Mutation::RemoveSourceTab { source, .. } => Scope::Source(source.clone()),
         Mutation::DeleteTable { block: table }
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
@@ -180,7 +187,8 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveField { .. }
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
-        | Mutation::RemoveSource { .. } => Sensitive::Deletion,
+        | Mutation::RemoveSource { .. }
+        | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
         Mutation::RemoveRole { .. }
         | Mutation::SetAgentRole { .. }
         | Mutation::SetAutomationRole { .. }

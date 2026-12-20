@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `edit`, `of`, `of`, `read_of`, `source`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `bridge_list`, `created`, `edit`, `list`, `of`, `of`, `of`, `read_of`, `repository`, `setup`, `source`, `tab`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeColumn {
   final String id;
@@ -89,6 +89,7 @@ class BridgeSource {
   final String? parent;
   final String name;
   final BridgeSourceKind kind;
+  final BridgeSourceRepository? repository;
   final bool protected;
 
   const BridgeSource({
@@ -96,6 +97,7 @@ class BridgeSource {
     this.parent,
     required this.name,
     required this.kind,
+    this.repository,
     required this.protected,
   });
 
@@ -105,6 +107,7 @@ class BridgeSource {
       parent.hashCode ^
       name.hashCode ^
       kind.hashCode ^
+      repository.hashCode ^
       protected.hashCode;
 
   @override
@@ -116,6 +119,7 @@ class BridgeSource {
           parent == other.parent &&
           name == other.name &&
           kind == other.kind &&
+          repository == other.repository &&
           protected == other.protected;
 }
 
@@ -174,7 +178,101 @@ class BridgeSourceFile {
           bytes == other.bytes;
 }
 
-enum BridgeSourceKind { file, folder }
+class BridgeSourceFilter {
+  final String field;
+  final String value;
+
+  const BridgeSourceFilter({required this.field, required this.value});
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSourceFilter &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value;
+}
+
+enum BridgeSourceKind { file, folder, repository }
+
+enum BridgeSourceList { pullRequests, issues, branches }
+
+class BridgeSourceRepository {
+  final String owner;
+  final String name;
+
+  const BridgeSourceRepository({required this.owner, required this.name});
+
+  @override
+  int get hashCode => owner.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSourceRepository &&
+          runtimeType == other.runtimeType &&
+          owner == other.owner &&
+          name == other.name;
+}
+
+class BridgeSourceTab {
+  final String id;
+  final BridgeSourceList list;
+  final String name;
+  final BridgeSourceTabSetup setup;
+
+  const BridgeSourceTab({
+    required this.id,
+    required this.list,
+    required this.name,
+    required this.setup,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ list.hashCode ^ name.hashCode ^ setup.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSourceTab &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          list == other.list &&
+          name == other.name &&
+          setup == other.setup;
+}
+
+class BridgeSourceTabSetup {
+  final List<BridgeSourceFilter> filters;
+  final String? sort;
+  final List<String> hidden;
+  final List<String> order;
+
+  const BridgeSourceTabSetup({
+    required this.filters,
+    this.sort,
+    required this.hidden,
+    required this.order,
+  });
+
+  @override
+  int get hashCode =>
+      filters.hashCode ^ sort.hashCode ^ hidden.hashCode ^ order.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSourceTabSetup &&
+          runtimeType == other.runtimeType &&
+          filters == other.filters &&
+          sort == other.sort &&
+          hidden == other.hidden &&
+          order == other.order;
+}
 
 class BridgeSourceUser {
   final String page;

@@ -516,7 +516,8 @@ impl<S: Store> Workspace<S> {
             | Mutation::CreatePageFrom { area, .. }
             | Mutation::ImportMarkdown { area, .. }
             | Mutation::CreateTable { area, .. }
-            | Mutation::AddSource { area, .. } => *area == fixed,
+            | Mutation::AddSource { area, .. }
+            | Mutation::AddRepositories { area, .. } => *area == fixed,
             Mutation::RenamePage { page, .. }
             | Mutation::DeletePage { page }
             | Mutation::MovePage { page, .. }
