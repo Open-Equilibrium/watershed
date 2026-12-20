@@ -13,6 +13,7 @@ class _SourceRow extends StatelessWidget {
     required this.onToggle,
     this.drag,
     this.onDropped,
+    this.note,
   });
 
   final String name;
@@ -25,6 +26,7 @@ class _SourceRow extends StatelessWidget {
   final VoidCallback onToggle;
   final _RowDrag? drag;
   final ValueChanged<_RowDrag>? onDropped;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +71,12 @@ class _SourceRow extends StatelessWidget {
             style: _rowText(context, selected: selected),
           ),
         ),
+        if (note case final note?)
+          Text(
+            note,
+            maxLines: 1,
+            style: TextStyle(color: ws.warning, fontSize: WsMetrics.fsCompact),
+          ),
       ],
     );
     final drag = this.drag;
@@ -87,3 +95,33 @@ class _SourceRow extends StatelessWidget {
     );
   }
 }
+
+/// The three lists a repository Source unfolds into.
+List<Widget> repositoryListRows({
+  required String area,
+  required BridgeSource source,
+  required int depth,
+  required OpenPage? opened,
+  required ValueChanged<OpenPage> open,
+}) => [
+  for (final (list, name, icon) in [
+    (
+      BridgeSourceList.pullRequests,
+      'Pull requests',
+      LucideIcons.gitPullRequest,
+    ),
+    (BridgeSourceList.issues, 'Issues', LucideIcons.circleDot),
+    (BridgeSourceList.branches, 'Branches', LucideIcons.gitBranch),
+  ])
+    _SourceRow(
+      key: ValueKey('${source.id}/${list.name}'),
+      name: name,
+      icon: icon,
+      depth: depth,
+      folder: false,
+      expanded: false,
+      selected: opened?.source == source.id && opened?.list == list,
+      onOpen: () => open(OpenPage.repository(area, source.id, list)),
+      onToggle: () {},
+    ),
+];

@@ -455,6 +455,13 @@ class _AreaState extends State<_Area> {
     if (mounted) setState(() {});
   }
 
+  void _toggleRepository(String source) {
+    if (!_expanded.remove('repository:$source')) {
+      _expanded.add('repository:$source');
+    }
+    setState(() {});
+  }
+
   void _sourceRows(
     List<Widget> rows,
     BridgeSource source,
@@ -463,6 +470,37 @@ class _AreaState extends State<_Area> {
     OpenPage? opened,
   ) {
     final key = _key(source.id, inside);
+    if (inside.isEmpty && source.kind == BridgeSourceKind.repository) {
+      final unfolded = _expanded.contains('repository:${source.id}');
+      rows.add(
+        _SourceRow(
+          key: ValueKey('repository:${source.id}'),
+          name: source.name,
+          icon: LucideIcons.folderGit,
+          depth: depth,
+          folder: true,
+          expanded: unfolded,
+          selected: false,
+          note: widget.state.repositoryLists.stuck(source.id)
+              ? 'Can’t refresh'
+              : null,
+          onOpen: () => _toggleRepository(source.id),
+          onToggle: () => _toggleRepository(source.id),
+        ),
+      );
+      if (unfolded) {
+        rows.addAll(
+          repositoryListRows(
+            area: widget.area.id,
+            source: source,
+            depth: depth + 1,
+            opened: opened,
+            open: (page) => widget.state.open.value = page,
+          ),
+        );
+      }
+      return;
+    }
     final folder = inside.isEmpty
         ? source.kind == BridgeSourceKind.folder
         : true;
@@ -660,6 +698,7 @@ class _AreaState extends State<_Area> {
               widget.state.pages(widget.area.id),
               widget.state.sources(widget.area.id),
               widget.state.open,
+              widget.state.repositoryLists,
             ]),
             builder: (context, _) {
               final tree = [

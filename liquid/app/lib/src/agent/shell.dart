@@ -63,6 +63,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
+import '../workspace/repository_list.dart';
 import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
 import '../workspace/history_dialog.dart';
@@ -1239,6 +1240,13 @@ class _AgentShellState extends State<AgentShell> {
             block: app,
             title: open.title,
             review: open.review,
+          )
+        else if (open?.list case final list?)
+          RepositoryListPage(
+            key: ValueKey((open!.source, list)),
+            state: widget.workspace!,
+            open: open,
+            session: widget.state,
           )
         else if (open?.source case final source?)
           SourcePage(
