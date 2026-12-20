@@ -35,7 +35,6 @@ worker = [
     "dep:oxc_transformer",
     "dep:rquickjs",
     "dep:rustix",
-    "dep:sha2",
 ]
 # Lets a test build run App code unconfined; the shipped worker refuses this token.
 unconfined-for-tests = []
@@ -54,7 +53,6 @@ rquickjs = { workspace = true, optional = true }
 rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
-sha2 = { workspace = true, optional = true }
 
 [dev-dependencies]
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
