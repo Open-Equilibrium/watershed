@@ -14,12 +14,12 @@ import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'paste.dart' show writeClipboard;
-import 'repository_add_model.dart';
 import 'repository_columns.dart';
 import 'repository_menus.dart';
 import 'repository_peek.dart';
@@ -282,7 +282,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     try {
       await widget.state.workspace.followRepositoryRename(
         sourceId: source.id,
-        repositoryTo: BridgeSourceRepository(owner: to.owner, name: to.name),
+        repositoryTo: to,
       );
     } on Object catch (error) {
       widget.state.report('Liquid did not follow GitHub’s rename: $error');

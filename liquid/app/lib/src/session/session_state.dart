@@ -30,6 +30,7 @@ import 'chat_items.dart';
 import 'diff_state.dart';
 import 'other_git_hosts.dart';
 import 'git_state.dart';
+import 'github_remote.dart';
 import 'issue_branch.dart';
 import 'review_drafts.dart';
 

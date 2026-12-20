@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';

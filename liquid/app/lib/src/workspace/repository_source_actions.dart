@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/source.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import 'repository_add_model.dart';
@@ -95,12 +96,8 @@ class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
     final found = model.found?.repository;
     final name = found == null ? null : repositoryOf(found.nameWithOwner);
     final typed = model.typed;
-    final picked =
-        name ??
+    return name ??
         (typed != null && model.hasProject(keyOf(typed)) ? typed : null);
-    return picked == null
-        ? null
-        : BridgeSourceRepository(owner: picked.owner, name: picked.name);
   }
 
   @override
