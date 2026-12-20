@@ -117,10 +117,12 @@ void main() {
     );
     expect(links.hosts[null]!.blocks[github], before);
 
+    links.hosts[null]!.values = const [];
     await typeCode(tester, after);
     expect(find.text('1 error'), findsNothing);
     expect(find.byKey(const Key('held back')), findsNothing);
     expect(links.hosts[null]!.blocks[github], after);
+    expect(find.text('not set'), findsOneWidget);
     expect(links.applied, isNot(contains(build)));
     expect(links.hosts[build]!.blocks, isEmpty);
 

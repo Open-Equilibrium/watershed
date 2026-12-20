@@ -213,6 +213,62 @@ fn only_different_mcp_keys_differ_and_a_compare_writes_nothing() {
 }
 
 #[test]
+fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
+    let url = |url: &str| McpServer::Url {
+        url: url.to_owned(),
+        headers: keys(&["Authorization"]),
+    };
+    let command = |command: &str, args: &[&str]| McpServer::Command {
+        command: command.to_owned(),
+        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+        env: keys(&["TOKEN"]),
+    };
+    let github = |server: McpServer, text: &str| {
+        let mut blocks = rules(text);
+        blocks.mcp_servers.insert("github".to_owned(), server);
+        blocks
+    };
+    let header = (ValueKind::Header, "Authorization");
+    let env = (ValueKind::Env, "TOKEN");
+    let stdio = command("gh", &["--stdio"]);
+    for ((kind, key), before, after, kept) in [
+        (header, url("https://a"), url("https://a"), true),
+        (header, url("https://a"), url("https://b"), false),
+        (env, stdio.clone(), stdio.clone(), true),
+        (env, stdio.clone(), command("other", &["--stdio"]), false),
+        (env, stdio.clone(), command("gh", &["--proxy"]), false),
+    ] {
+        let fixture = Fixture::new();
+        let store = &fixture.store;
+        store
+            .apply(&north(), &github(before, "x"), &[], ok)
+            .unwrap();
+        store
+            .set_value("github", kind, key, "the owner's", ok)
+            .unwrap();
+        let rendered = RefCell::new(None);
+        let report = store
+            .apply(&north(), &github(after.clone(), "y"), &[], |_, values| {
+                rendered.replace(values.get("github", kind, key).map(str::to_owned));
+                Ok(())
+            })
+            .unwrap();
+        let expected = kept.then_some("the owner's");
+        assert_eq!(rendered.into_inner().as_deref(), expected, "{after:?}");
+        let reported = report
+            .values
+            .get("github")
+            .is_some_and(|keys| keys.env.contains(key) || keys.headers.contains(key));
+        assert_eq!(reported, kept, "{after:?}");
+        assert_eq!(
+            store.values().unwrap().get("github", kind, key),
+            expected,
+            "{after:?}"
+        );
+    }
+}
+
+#[test]
 fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_removes_it() {
     let fixture = Fixture::new();
     let store = &fixture.store;
