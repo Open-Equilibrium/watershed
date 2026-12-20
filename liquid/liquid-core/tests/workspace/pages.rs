@@ -371,7 +371,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             title: "Standup".into(),
         },
     );
-    created_page(
+    let nested = created_page(
         &mut workspace,
         Mutation::DuplicatePage {
             id: None,
@@ -379,12 +379,19 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             template: true,
         },
     );
-    let pages = workspace.pages(&area).unwrap();
-    assert!(
-        pages
-            .iter()
-            .filter(|page| page.template)
-            .all(|page| page.parent.is_none())
+    let templates: Vec<_> = workspace
+        .pages(&area)
+        .unwrap()
+        .into_iter()
+        .filter(|page| page.template)
+        .map(|page| (page.id, page.title, page.parent))
+        .collect();
+    assert_eq!(
+        templates,
+        [
+            (template.clone(), "Weekly review".into(), None),
+            (nested, "Standup".into(), None)
+        ]
     );
 
     let made = created_page(
