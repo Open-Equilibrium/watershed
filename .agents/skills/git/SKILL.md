@@ -25,7 +25,7 @@ Open a PR only after the `closeout` skill's pre-PR steps. DCO: [CONTRIBUTING.md]
 ## Commits
 
 - Commit each stable state unasked once affected checks pass and docs match behavior: `git commit -s` as the configured Git user.
-- Later changes go in a new commit. Amend only unpublished commits, and only to correct metadata such as messages or trailers.
+- Later changes go in a new commit. Amend only unpublished commits, and only to correct metadata such as messages or trailers; never rewrite `main`.
 
 ## Pull requests
 

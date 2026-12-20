@@ -5,7 +5,7 @@ These rules apply to every file an agent creates or edits, including this one.
 ## Documentation policy
 
 1. **Minimal and simple** — the least text that fully conveys the point, one clear structure per file; prune what is outdated on edit. Human review is the bottleneck.
-2. **One canonical home** — each topic lives in exactly one file, named in the `README.md` topic index (add a row before writing about a new topic); elsewhere reference it, never duplicate. Structure docs so the smallest relevant file answers.
+2. **One canonical home** — each topic lives in exactly one file, named in the `README.md` topic index (add a row before writing about a new topic); elsewhere link to it, never duplicate. Structure docs so the smallest relevant file answers.
 3. **One name per concept** — define each term once in `GLOSSARY.md` before use; no synonyms; qualify overloaded words such as "sandbox" or "host".
 4. **Status by file** — `SECURITY.md` holds implemented guarantees and accepted risks only, `PLAN.md` open work only, V-Specs the target; run and review history stays in Git, CI and GitHub issues.
 5. **Mockups until built** — a mockup (using `docs/design/tokens.css`) specifies unbuilt UI; the PR that ships its slice moves its remaining decisions into the ADR log or `docs/design/guidelines.md` and deletes it.
@@ -16,7 +16,7 @@ The visual V-Specs under `docs/concept/` favor information quality and implement
 
 1. **English only** in code, comments, docs and identifiers.
 2. **Never assume.** Ask the maintainer or record an open decision ([Decision flow](#decision-flow)); never fill a gap with a guess.
-3. **Never decide for the maintainer.** Architecture, product, naming, dependency, licensing and design choices are the maintainer's unless decided in the current task. ADRs need prior approval.
+3. **Never decide for the maintainer.** Architecture, product, naming, dependency, licensing and design choices are the maintainer's unless the maintainer has explicitly decided them in the current task. ADRs need prior approval.
 4. **Blocked = stop and report.** In autonomous runs, do not work around a blocking question: stop and return the exact decisions needed, with realistic options, pros/cons and a recommendation.
 5. **No secrets.** Never read, print or commit credentials, tokens, keys, cookies or `.env` files; name CI secrets only.
 6. **Watershed tests are sacred.** Write a failing test before new Watershed behavior; never weaken, skip, delete or lower coverage thresholds to make a run pass. Tests are meaningful, behavior-focused and proportionate, per `TESTING.md`; implementation-symptom tests do not count.
@@ -36,8 +36,8 @@ Open milestone-relevant question → `docs/decisions/open-decisions.html` → ma
 
 - **Audience:** Agentic Engineers configure agents and their capability boundaries; others use those agents without making security decisions. Keep configuration an informed choice and use simple; responsibility follows the configuration. This never weakens fail-closed invariants, secret handling, explicit destructive actions or required approvals.
 - **Platforms:** follow `PLATFORMS.md`; judge a shared dependency by its actual consumers, Liquid included, not by a workspace-wide support promise.
-- **GUI:** every change starts with HTML mockups the maintainer approves, consistent with [the design guidelines](docs/design/guidelines.md) and their tokens.
-- **Less is more:** prefer deletion and consolidation; every new line is the smallest evidence-backed way to keep required behavior, without duplicating code, tests, docs or abstractions. Keep modules cohesive, boundaries narrow and responsibilities explicit; reuse or abstract only when it makes change simpler. Treat unusually large files as audit signals and split them along independent reasons to change.
+- **GUI:** every change starts with HTML mockups the maintainer approves before implementation, consistent with [the design guidelines](docs/design/guidelines.md) and their tokens.
+- **Less is more:** prefer deletion and consolidation; every new line is the smallest evidence-backed way to keep required behavior, without duplicating code, tests, docs or abstractions. Keep modules cohesive, boundaries narrow and responsibilities explicit; reuse only when it reduces duplication and maintenance cost, and add no abstraction that does not make change simpler. Treat unusually large files as mandatory audit signals and split them along independent reasons to change.
 - **Performance** is a design KPI per `PERFORMANCE.md`.
 - **Changes:** small, scoped commits on short-lived topic branches from `main`, which is PR-only ([git skill](.agents/skills/git/SKILL.md), [CONTRIBUTING.md](CONTRIBUTING.md)). One Goal/PR covers one risk boundary; mechanical renames stay apart from behavior changes. A PR that adds a dependency or moves a pin runs the [supply-chain check](SECURITY.md#supply-chain) and states its result.
 - **Definition of Done:** code, tests and coverage per `TESTING.md`, performance evidence per `PERFORMANCE.md`, green CI, updated docs, and a `GLOSSARY.md` entry for every new term.
@@ -48,7 +48,7 @@ Open milestone-relevant question → `docs/decisions/open-decisions.html` → ma
 For Watershed changes only. Role names are task mandates for the `worker` subagent.
 
 1. Orient through `repo_mapper` and `docs_scout` when delegation is allowed.
-2. Write the failing behavior test, make the smallest green fix, refactor only while green.
+2. For code changes, write the failing behavior test, make the smallest green fix, refactor only while green.
 3. Close out through the [closeout skill](.agents/skills/closeout/SKILL.md): gate, reviews, PR and `doc_sync`.
 
 Silence alone does not make a subagent stale: message it first. An editing subagent silent for 30 minutes with no new commits is stale; close it and continue from the latest branch state.

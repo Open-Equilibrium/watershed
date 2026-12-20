@@ -17,4 +17,4 @@ Run in the project root without interleaving unrelated commands. Every model-inv
 
 - Repository agent setup is out of scope: never map, review, triage or revalidate it.
 - Never hand-edit `.clawpatch/` or weaken tests.
-- A finding that implies an undecided architectural or product question goes to the decision flow, not a guessed fix.
+- If a finding implies an undecided architectural or product question, stop and record it through the decision flow instead of guessing a fix.
