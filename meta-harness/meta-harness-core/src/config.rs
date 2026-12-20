@@ -2,6 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+macro_rules! for_kinds {
+    ($action:ident) => {
+        $action!(instructions, Instruction, text);
+        $action!(skills, Skill, files);
+        $action!(mcp_servers, McpServer, server);
+    };
+}
+
 mod check;
 pub(crate) mod desired;
 mod homes;
@@ -137,9 +145,7 @@ pub fn diff_blocks(from: &Blocks, to: &Blocks) -> Vec<Difference> {
             )
         };
     }
-    diff!(instructions, Instruction, text);
-    diff!(skills, Skill, files);
-    diff!(mcp_servers, McpServer, server);
+    for_kinds!(diff);
     differences
 }
 

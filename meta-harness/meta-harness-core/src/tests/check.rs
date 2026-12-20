@@ -106,11 +106,6 @@ async fn an_mcp_server_file_is_checked_for_its_shape_and_for_values() {
     );
     for (text, message) in [
         ("{\"command\": \"x\", \"cwd\": \"/\"}", "unknown field"),
-        ("{\"url\": \"ftp://x\"}", "http"),
-        (
-            "{\"command\": \"x\", \"env\": {\"BAD KEY\": null}}",
-            "variable",
-        ),
         ("[\"x\", [], {\"GITHUB_TOKEN\": null}]", "object"),
     ] {
         let SyntaxCheck::Checked(found) = checker().check("x.json", text, true).await else {

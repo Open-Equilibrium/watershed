@@ -117,9 +117,7 @@ pub(crate) fn plan(
             )
         };
     }
-    reconcile!(instructions, Instruction, text);
-    reconcile!(skills, Skill, files);
-    reconcile!(mcp_servers, McpServer, server);
+    for_kinds!(reconcile);
     plan
 }
 

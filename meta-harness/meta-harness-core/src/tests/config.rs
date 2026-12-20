@@ -120,15 +120,8 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
         ]
     );
     assert_eq!(fixture.reopen().current().unwrap(), current);
-}
-
-#[test]
-fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    let approved = propose(store, vec![instruction("a", "x")]);
+    let approved = number;
     let rejected = propose(store, vec![instruction("b", "y")]);
-    store.approve("cli", approved, |_, _| Ok(())).unwrap();
     store.reject("cli", rejected).unwrap();
     for number in [approved, rejected, 99] {
         assert!(
@@ -140,14 +133,6 @@ fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
     let current = store.current().unwrap();
     assert_eq!(current.revision, 1);
     assert!(!current.blocks.instructions.contains_key("b"));
-}
-
-#[test]
-fn the_log_and_revisions_refuse_changes_in_place() {
-    let fixture = Fixture::new();
-    let number = propose(&fixture.store, vec![instruction("a", "x")]);
-    fixture.store.approve("cli", number, |_, _| Ok(())).unwrap();
-    drop(fixture.store.log());
     let raw = fixture.raw();
     for statement in [
         "DELETE FROM log",
@@ -297,14 +282,6 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
     assert!(written[0].instructions.contains_key("more"));
     assert!(store.reconciled());
     assert_eq!(store.current().unwrap().revision, 1);
-}
-
-#[test]
-fn a_revert_is_approved_while_the_homes_refuse_the_current_revision() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    let rules = propose(store, vec![instruction("rules", "x")]);
-    store.approve("cli", rules, |_, _| Ok(())).unwrap();
     store.set_reconciled(false);
     let revert = store
         .propose("cli", "back to the start", Proposed::Restore(0))
@@ -417,6 +394,7 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
         r#"{"mcp_server":{"name":"docs","server":{"command":"x","headers":{"A":null}}}}"#,
         r#"{"mcp_server":{"name":"docs","server":{"args":[]}}}"#,
         r#"{"extra":1}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"command":"a","command":"b"}}}"#,
     ] {
         assert!(serde_json::from_str::<Change>(text).is_err(), "{text}");
     }

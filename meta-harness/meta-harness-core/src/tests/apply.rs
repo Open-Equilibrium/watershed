@@ -84,6 +84,24 @@ fn a_host_follows_the_first_workspace_that_applies_and_refuses_another() {
     }
     assert_eq!(store.current().unwrap().blocks, rules("x"));
 
+    store.set_reconciled(false);
+
+    let failed = store
+        .apply(&north(), &rules("x"), &[], |_, _| Err("full".to_owned()))
+        .unwrap_err();
+    assert_eq!(failed, "full");
+    assert!(!store.reconciled());
+
+    let written = RefCell::new(Vec::new());
+    let report = store
+        .apply(&north(), &rules("x"), &[], |blocks, _| {
+            written.borrow_mut().push(blocks.clone());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(state(&report, Instruction, "rules"), Applied);
+    assert_eq!(written.into_inner(), vec![rules("x")]);
+    assert!(store.reconciled());
     store.follow(&home).unwrap();
     assert_eq!(store.follows().unwrap(), Some(home.clone()));
     let report = store.apply(&home, &rules("x"), &[], ok).unwrap();
@@ -253,14 +271,12 @@ fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_rem
     desired
         .instructions
         .insert("notes".to_owned(), "z".to_owned());
-    let written = RefCell::new(Vec::new());
     let report = store
         .apply(&north(), &desired, &[], |blocks, _| {
-            written.borrow_mut().push(blocks.clone());
-            if blocks.instructions.contains_key("notes") {
-                Err("The disk is full.".to_owned())
-            } else {
+            if blocks == &before.blocks {
                 Ok(())
+            } else {
+                Err("The disk is full.".to_owned())
             }
         })
         .unwrap();
@@ -268,7 +284,6 @@ fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_rem
     assert_eq!(state(&report, Instruction, "rules"), full);
     assert_eq!(state(&report, Instruction, "notes"), full);
     assert_eq!(state(&report, Skill, "local"), Differs(skill("local")));
-    assert_eq!(written.into_inner().last(), Some(&before.blocks));
     assert_eq!(store.current().unwrap(), before);
     assert_eq!(store.log().unwrap().len(), entries);
 
@@ -277,29 +292,4 @@ fn a_failed_write_leaves_the_host_as_it_was_and_overwriting_a_host_only_item_rem
     assert_eq!(state(&report, Instruction, "rules"), Applied);
     assert_eq!(state(&report, Skill, "local"), Applied);
     assert_eq!(store.current().unwrap().blocks, desired);
-}
-
-#[test]
-fn an_unchanged_apply_writes_unreconciled_homes_and_reports_their_failure() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    store.apply(&north(), &rules("x"), &[], ok).unwrap();
-    store.set_reconciled(false);
-
-    let failed = store
-        .apply(&north(), &rules("x"), &[], |_, _| Err("full".to_owned()))
-        .unwrap_err();
-    assert_eq!(failed, "full");
-    assert!(!store.reconciled());
-
-    let written = RefCell::new(Vec::new());
-    let report = store
-        .apply(&north(), &rules("x"), &[], |blocks, _| {
-            written.borrow_mut().push(blocks.clone());
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(state(&report, Instruction, "rules"), Applied);
-    assert_eq!(written.into_inner(), vec![rules("x")]);
-    assert!(store.reconciled());
 }

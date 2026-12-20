@@ -104,32 +104,6 @@ fn a_value_is_set_only_for_a_key_the_configuration_names_and_leaves_with_its_key
     assert!(error.contains("NUL"), "{error}");
 
     store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET, ok)
-        .unwrap();
-    approve(store, vec![command_server("docs", "docs-mcp", &[])]);
-    approve(
-        store,
-        vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
-    );
-    assert!(store.current().unwrap().values.is_empty());
-    assert!(
-        store
-            .values()
-            .unwrap()
-            .get("docs", ValueKind::Env, "DOCS_TOKEN")
-            .is_none()
-    );
-}
-
-#[test]
-fn a_failed_write_of_a_new_value_keeps_the_old_one() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    approve(
-        store,
-        vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
-    );
-    store
         .set_value("docs", ValueKind::Env, "DOCS_TOKEN", "old", ok)
         .unwrap();
     let written = RefCell::new(Vec::new());
@@ -155,6 +129,19 @@ fn a_failed_write_of_a_new_value_keeps_the_old_one() {
             .unwrap()
             .get("docs", ValueKind::Env, "DOCS_TOKEN"),
         Some("old")
+    );
+    approve(store, vec![command_server("docs", "docs-mcp", &[])]);
+    approve(
+        store,
+        vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
+    );
+    assert!(store.current().unwrap().values.is_empty());
+    assert!(
+        store
+            .values()
+            .unwrap()
+            .get("docs", ValueKind::Env, "DOCS_TOKEN")
+            .is_none()
     );
 }
 
