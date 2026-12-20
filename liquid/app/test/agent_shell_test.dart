@@ -1540,6 +1540,63 @@ void main() {
     expect(tester.getRect(button).overlaps(tester.getRect(tools)), isFalse);
   });
 
+  Future<void> scrollUp(WidgetTester tester) async {
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ChatView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, 600),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Scroll to end floats 4 points above the composer, whatever '
+      'its height', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+    );
+    await scrollUp(tester);
+    final button = find.byKey(const Key('scroll to end'));
+    final composer = find.byType(InputCard);
+    expect(
+      tester.getRect(composer).top - tester.getRect(button).bottom,
+      moreOrLessEquals(4),
+    );
+
+    await typeInComposer(tester, List.filled(12, 'line').join('\n'));
+    expect(
+      tester.getRect(composer).top - tester.getRect(button).bottom,
+      moreOrLessEquals(4),
+    );
+  });
+
+  testWidgets('Scroll to end adds what the thread waits on as T3\'s '
+      'secondary text', (tester) async {
+    await show(
+      tester,
+      transcript: [for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n')],
+      turns: [
+        turnOf(
+          40,
+          status: BridgeTurnStatus.running,
+          startedMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      ],
+      requests: [approvalOf('a1')],
+    );
+    await scrollUp(tester);
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('scroll to end')),
+        matching: find.text('· Waiting for approval'),
+      ),
+    );
+  });
+
   testWidgets('the header reads Project › Thread, and a menu after the title '
       'renames it', (tester) async {
     await show(tester);

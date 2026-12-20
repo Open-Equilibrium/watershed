@@ -9,10 +9,17 @@ import 'action_area.dart';
 const inputClearance = actionAreaHeight + 2 * WsMetrics.space4;
 
 class InputLane extends StatelessWidget {
-  const InputLane({super.key, required this.input, required this.child});
+  const InputLane({
+    super.key,
+    required this.input,
+    required this.child,
+    this.above,
+  });
 
   final Widget? input;
   final Widget child;
+
+  final Widget? above;
 
   @override
   Widget build(BuildContext context) {
@@ -23,12 +30,13 @@ class InputLane extends StatelessWidget {
       children: [
         LayoutId(id: _Part.content, child: child),
         LayoutId(id: _Part.input, child: input),
+        if (above case final above?) LayoutId(id: _Part.above, child: above),
       ],
     );
   }
 }
 
-enum _Part { content, input }
+enum _Part { content, input, above }
 
 class _LaneLayout extends MultiChildLayoutDelegate {
   @override
@@ -52,6 +60,20 @@ class _LaneLayout extends MultiChildLayoutDelegate {
     final content = math.max(0.0, size.height - room + inputClearance);
     layoutChild(_Part.content, BoxConstraints.tight(Size(size.width, content)));
     positionChild(_Part.content, Offset.zero);
+    if (hasChild(_Part.above)) {
+      final above = layoutChild(_Part.above, BoxConstraints.loose(size));
+      positionChild(
+        _Part.above,
+        Offset(
+          (size.width - above.width) / 2,
+          size.height -
+              WsMetrics.space4 -
+              input.height -
+              WsMetrics.space1 -
+              above.height,
+        ),
+      );
+    }
   }
 
   @override

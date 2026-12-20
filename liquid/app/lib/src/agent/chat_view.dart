@@ -196,8 +196,15 @@ class _ChatViewState extends State<ChatView> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final pill = ValueListenableBuilder(
+      valueListenable: _away,
+      builder: (context, away, _) => away
+          ? _ScrollToEnd(state: state, onPressed: _scrollToEnd)
+          : const SizedBox.shrink(),
+    );
     return InputLane(
       input: widget.input,
+      above: widget.input == null ? null : pill,
       child: ListenableBuilder(
         listenable: Listenable.merge([
           state.thread.items,
@@ -295,7 +302,8 @@ class _ChatViewState extends State<ChatView> {
                     padding: EdgeInsets.only(
                       top: WsMetrics.space5,
                       bottom:
-                          _scrollToEndBottom(widget.input) +
+                          (widget.input == null ? 0 : inputClearance) +
+                          WsMetrics.space1 +
                           _ScrollToEnd.height +
                           WsMetrics.space5,
                     ),
@@ -423,17 +431,13 @@ class _ChatViewState extends State<ChatView> {
                     },
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: _scrollToEndBottom(widget.input),
-                  child: ValueListenableBuilder(
-                    valueListenable: _away,
-                    builder: (context, away, _) => away
-                        ? Center(child: _ScrollToEnd(onPressed: _scrollToEnd))
-                        : const SizedBox.shrink(),
+                if (widget.input == null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: WsMetrics.space1,
+                    child: Center(child: pill),
                   ),
-                ),
                 Positioned(
                   top: WsMetrics.space5,
                   bottom: widget.input == null
@@ -478,45 +482,71 @@ class _ChatViewState extends State<ChatView> {
 
 final _never = ValueNotifier(false);
 
-double _scrollToEndBottom(Widget? input) =>
-    (input == null ? 0 : inputClearance) + WsMetrics.space1;
-
 class _ScrollToEnd extends StatelessWidget {
-  const _ScrollToEnd({required this.onPressed});
+  const _ScrollToEnd({required this.state, required this.onPressed});
 
   static const height = 28.0;
 
+  final SessionState state;
   final VoidCallback onPressed;
+
+  String? _waiting() {
+    final thread = state.thread;
+    final request = thread.request.value ?? thread.secretRequest.value;
+    final queued = thread.queued.value.length;
+    final parts = [
+      if (request != null)
+        request.approval != null ? 'Waiting for approval' : 'Waiting for input',
+      if (queued > 0) '$queued queued',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Glass(
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: const Key('scroll to end'),
-          onTap: onPressed,
-          child: Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: WsMetrics.space2,
-              children: [
-                Icon(LucideIcons.chevronDown, size: 14, color: ws.textMuted),
-                Text(
-                  'Scroll to end',
-                  style: TextStyle(
-                    color: ws.text,
-                    fontSize: WsMetrics.fsCompact,
-                  ),
+    final style = TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        state.thread.request,
+        state.thread.secretRequest,
+        state.thread.queued,
+      ]),
+      builder: (context, _) {
+        final waiting = _waiting();
+        return Glass(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const Key('scroll to end'),
+              onTap: onPressed,
+              child: Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space4,
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    Icon(
+                      LucideIcons.chevronDown,
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
+                    Text('Scroll to end', style: style),
+                    if (waiting != null)
+                      Text(
+                        '· $waiting',
+                        style: style.copyWith(color: ws.textMuted),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
