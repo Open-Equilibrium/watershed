@@ -26,6 +26,28 @@ fn mode(path: &std::path::Path) -> u32 {
     std::os::unix::fs::PermissionsExt::mode(&path.metadata().unwrap().permissions()) & 0o777
 }
 
+fn tree(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let name = path
+                    .strip_prefix(folder)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                found.push((name, std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 #[test]
 fn routine_changes_are_found_by_what_the_person_sees() {
     let task = |id: &str, title: &str, model: &str| {
@@ -93,6 +115,7 @@ fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
     assert_eq!(std::fs::read(target.join("days/raw.bin")).unwrap(), bytes);
     #[cfg(unix)]
     assert_eq!(mode(&target.join("days/raw.bin")), 0o600);
+    let kept = tree(&target);
 
     let carried = |path: &str| agents::CarriedFile {
         path: path.to_owned(),
@@ -104,11 +127,15 @@ fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
             "{unsafe_path:?} is refused"
         );
     }
+    assert_eq!(tree(&target), kept);
     let twice = carried("days/raw.bin");
+    let absent = home.join("twice");
     assert!(
-        agents::unpack(&home.join("twice"), &[twice.clone(), twice]).is_err(),
+        agents::unpack(&absent, &[twice.clone(), twice]).is_err(),
         "a path listed twice is refused"
     );
+    assert!(!absent.exists());
+    assert_eq!(tree(&target), kept);
     assert!(!home.join("escape.md").exists());
     assert!(agents::too_large(agents::MAX_MEMORY_BYTES).is_none());
     assert!(
@@ -127,13 +154,13 @@ fn carried_memory_files_that_share_one_destination_file_are_refused_whole() {
         path: path.to_owned(),
         bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
     };
+    let colliding = [file("notes.md", "first"), file("NOTES.md", "second")];
     let folder = home.join("arrived");
-    let outcome = agents::unpack(
-        &folder,
-        &[file("notes.md", "first"), file("NOTES.md", "second")],
-    );
+    let outcome = agents::unpack(&folder, &colliding);
     assert_eq!(outcome.is_err(), case_insensitive, "{outcome:?}");
-    if !case_insensitive {
+    if case_insensitive {
+        assert!(!folder.exists());
+    } else {
         assert_eq!(
             std::fs::read_to_string(folder.join("notes.md")).unwrap(),
             "first"
@@ -142,6 +169,16 @@ fn carried_memory_files_that_share_one_destination_file_are_refused_whole() {
             std::fs::read_to_string(folder.join("NOTES.md")).unwrap(),
             "second"
         );
+    }
+
+    let existing = home.join("existing");
+    std::fs::create_dir_all(&existing).unwrap();
+    std::fs::write(existing.join("notes.md"), "old").unwrap();
+    let kept = tree(&existing);
+    let outcome = agents::unpack(&existing, &colliding);
+    if case_insensitive {
+        assert!(outcome.is_err());
+        assert_eq!(tree(&existing), kept);
     }
 }
 
