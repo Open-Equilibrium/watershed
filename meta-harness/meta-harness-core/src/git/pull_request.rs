@@ -451,9 +451,17 @@ impl Git {
         query: &PullRequestQuery,
     ) -> Result<PullRequestListing, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
-        let projects = super::projects_of(&shell);
+        self.pull_requests_in(&shell, query).await
+    }
+
+    pub(crate) async fn pull_requests_in(
+        &self,
+        shell: &Value,
+        query: &PullRequestQuery,
+    ) -> Result<PullRequestListing, String> {
+        let projects = super::projects_of(shell);
         let scopes = if query.projects.is_empty() {
-            vec![json!({"projectId": self.pull_request_project_in(&shell)?.0})]
+            vec![json!({"projectId": self.pull_request_project_in(shell)?.0})]
         } else {
             let mut ids: Vec<Value> = Vec::new();
             for id in query
@@ -816,18 +824,10 @@ impl Git {
     }
 
     fn pull_request_project_in(&self, shell: &Value) -> Result<(Value, String), String> {
-        let threads = shell["snapshot"]["threads"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
-        let projects = super::projects_of(shell);
-        let project_id = match &self.thread {
-            Some(thread) => threads
-                .iter()
-                .find(|t| t["id"] == thread.as_str())
-                .map(|t| t["projectId"].clone()),
-            None => super::project_at(projects, &self.cwd),
-        }
-        .ok_or("T3 has no project for this checkout")?;
+        let project_id = self
+            .project_in(shell)
+            .map(|project| project["id"].clone())
+            .ok_or("T3 has no project for this checkout")?;
         let repository = super::repository_of(shell, &project_id)
             .ok_or("T3 knows no repository for this checkout's project")?;
         Ok((project_id, repository))

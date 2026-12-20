@@ -420,6 +420,7 @@ pub(crate) enum GitCall {
         cursor: u64,
         limit: u64,
     },
+    BranchPullRequests,
     SearchEntries {
         query: String,
         limit: u64,
