@@ -273,10 +273,7 @@ impl<S: Store> Workspace<S> {
         for (page, index, items) in contents {
             self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
-        let mut written = import.written;
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
-        Ok(written)
+        Ok(import.written)
     }
 
     pub(crate) fn write_paste_markdown(
@@ -335,8 +332,6 @@ impl<S: Store> Workspace<S> {
         self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
         let mut written = import.written;
         written.created = Some(tail);
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 
