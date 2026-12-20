@@ -42,15 +42,15 @@ void main() {
     },
   );
 
-  test('no reachable host is "Not checked" and holds nothing back', () async {
+  test('no reachable host is "Not checked" and holds the code back', () async {
     final checks = CodeChecks(hosts: () => const []);
     checks.edited('f1');
     expect(checks.isHeldBack('f1'), isTrue);
     await checks.check('f1', 'a.py', 'x', mcpServer: false);
     expect(checks.of('f1')!.checked, isFalse);
     expect(checks.of('f1')!.reason, 'No agent host reachable');
-    expect(checks.isHeldBack('f1'), isFalse);
-    expect(checks.holdReason('f1'), isNull);
+    expect(checks.isHeldBack('f1'), isTrue);
+    expect(checks.holdReason('f1'), 'Not sent until it is checked');
   });
 
   test('an answer after the checks are gone is dropped', () async {

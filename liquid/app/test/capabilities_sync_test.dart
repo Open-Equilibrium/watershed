@@ -336,6 +336,50 @@ void main() {
     expect(hosts.value.areas, {folder: area});
   });
 
+  testWidgets('code read while no host is online is checked when a host comes '
+      'online, and a failing check holds it back', (tester) async {
+    final written = {codeReview: 'Review', github: '{"command":"gh"}'};
+    links.hosts[laptop] = FakeHost({...written})..baseline = {...written};
+    links.reach(laptop, online: false);
+    model.config[github] = '{"command":"gh" oops';
+    final checked = <String>[];
+    final gate = Completer<void>();
+    links.answer = (text) => text.contains('oops')
+        ? const BridgeCheck(
+            checked: true,
+            diagnostics: [BridgeDiagnostic(line: 1, message: 'bad')],
+          )
+        : const BridgeCheck(checked: true, diagnostics: []);
+    final checks = CodeChecks(
+      hosts: () => [
+        if (links.online(laptop))
+          CheckHost('Laptop', (file, text, mcpServer) async {
+            checked.add(text);
+            await gate.future;
+            return links.check(laptop, file, text, mcpServer: mcpServer);
+          }),
+      ],
+    );
+    final s = start(saved: [saved('Laptop', laptop)], checks: checks);
+    await s.start();
+    await settle(tester);
+    expect(checked, isEmpty);
+    expect(checks.of(FakeArea.idOf(github))!.checked, isFalse);
+
+    links.reach(laptop);
+    await settle(tester);
+    expect(checked, ['{"command":"gh" oops']);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+
+    gate.complete();
+    await settle(tester);
+    expect(checks.errorsOf(FakeArea.idOf(github)), isNotEmpty);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    s.dispose();
+    sync = null;
+    checks.dispose();
+  });
+
   testWidgets('a Workspace change that arrives while a host is being moved to '
       'the Area is not sent in the round decided before it', (tester) async {
     const byFolder = BridgeFollows(workspace: folder, name: 'Studio North');

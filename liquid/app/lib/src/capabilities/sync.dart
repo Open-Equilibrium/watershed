@@ -275,6 +275,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   void _hostsChanged() {
     if (_disposed || _items == null) return;
+    checks?.checkAll(_codeFiles(_items!), retryUnchecked: true);
     var changed = false;
     for (final address in hosts.addresses) {
       final host = _hosts.putIfAbsent(address, _Host.new);
