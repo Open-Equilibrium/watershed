@@ -35,6 +35,7 @@ pub struct T3Pairing {
     pub url: String,
     pub code: String,
     pub environment: String,
+    pub label: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -132,3 +132,32 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
 
     assert!(link_sessions(&home_b, "T3 Code · Decoy").is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_hosts_named_alike_keep_apart_and_revoking_one_keeps_the_other() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let (_first_service, first) = start_service(&dir.path().join("first")).await;
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    let label = first.environment_name().await.unwrap();
+    assert_eq!(label, second.environment_name().await.unwrap());
+
+    let code = invite(&b, ClientKind::Host, Access::Auto).await;
+    first
+        .host_add(&address, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+    let code = invite(&b, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&address, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+
+    let home_b = dir.path().join("b");
+    let sessions = |name: &str| link_sessions(&home_b, &format!("T3 Code · {name}")).len();
+    assert_eq!((sessions(&label), sessions(&format!("{label} 2"))), (1, 1));
+
+    let first_client = first.hosts().await.unwrap().hosts[0].client.clone();
+    b.revoke_client(&first_client).await.unwrap();
+    assert_eq!((sessions(&label), sessions(&format!("{label} 2"))), (0, 1));
+}

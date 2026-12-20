@@ -618,7 +618,7 @@ impl Session {
                     .map(|listed| listed.root)
                     .ok_or("The thread moved here is not listed.")?;
                 let handle = self.thread(&root, &thread).await?;
-                let paired = hosts::t3_label(&shared.store.db(), &self.client)?;
+                let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
                 let arrived = paired.is_some_and(|label| {
                     handle.link_origin_label().as_deref()
                         == Some(hosts::link_session_label(&label).as_str())

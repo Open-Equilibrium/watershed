@@ -1,6 +1,8 @@
 use rusqlite::Connection;
 
+use super::Dir;
 use crate::hosts::{self, Access, ClientKind};
+use crate::store::Store;
 
 const MINUTE: u64 = 60_000;
 
@@ -60,4 +62,71 @@ fn a_token_admits_the_kind_of_client_that_paired_with_it_until_revoked() {
         !hosts::revoke(&db, "phone").unwrap(),
         "nothing left to revoke"
     );
+}
+
+#[test]
+fn a_label_another_paired_host_holds_gets_the_next_suffix() {
+    let db = store();
+    assert_eq!(
+        hosts::pin_t3_label(&db, "alpha", "Laptop").unwrap(),
+        "Laptop"
+    );
+    assert_eq!(
+        hosts::pin_t3_label(&db, "beta", "Laptop").unwrap(),
+        "Laptop 2"
+    );
+    assert_eq!(
+        hosts::pin_t3_label(&db, "beta", "Laptop ").unwrap(),
+        "Laptop 2",
+        "the same host keeps its label under the same name"
+    );
+    assert!(hosts::pin_t3_label(&db, "beta", "Desk").is_err());
+}
+
+#[test]
+fn a_suffixed_label_stays_distinct_at_the_t3_name_limit() {
+    let db = store();
+    let long = "L".repeat(120);
+    let first = hosts::pin_t3_label(&db, "alpha", &long).unwrap();
+    let second = hosts::pin_t3_label(&db, "beta", &long).unwrap();
+    assert_ne!(
+        hosts::link_session_label(&first),
+        hosts::link_session_label(&second)
+    );
+}
+
+#[test]
+fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    store
+        .db()
+        .execute_batch(
+            "ALTER TABLE host_label DROP COLUMN requested;
+             INSERT INTO host_label (client, label)
+                 VALUES ('alpha', 'Laptop'), ('beta', 'Laptop'), ('gamma', 'Desk');",
+        )
+        .unwrap();
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    let labels = |store: &Store| -> Vec<(String, String)> {
+        let db = store.db();
+        let mut query = db
+            .prepare("SELECT client, label FROM host_label ORDER BY rowid")
+            .unwrap();
+        query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let expected = [("alpha", "Laptop"), ("beta", "Laptop 2"), ("gamma", "Desk")]
+        .map(|(client, label)| (client.to_owned(), label.to_owned()));
+    assert_eq!(labels(&store), expected);
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(labels(&store), expected);
 }

@@ -17,6 +17,8 @@ pub const DEFAULT_REMOTE_PORT: u16 = 3774;
 
 const T3_CLIENT_NAME_UNITS: usize = 100;
 
+const T3_LABEL_PREFIX: &str = "T3 Code · ";
+
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS pairing (
     code_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, access TEXT NOT NULL,
@@ -27,7 +29,8 @@ CREATE TABLE IF NOT EXISTS client (
 CREATE TABLE IF NOT EXISTS host_link (
     name TEXT PRIMARY KEY, address TEXT NOT NULL UNIQUE, token TEXT NOT NULL, access TEXT NOT NULL,
     environment TEXT NOT NULL, client TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS host_label (client TEXT PRIMARY KEY, label TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS host_label (
+    client TEXT PRIMARY KEY, requested TEXT NOT NULL, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
@@ -99,44 +102,109 @@ impl Access {
     }
 }
 
-pub(crate) fn pin_t3_label(db: &Connection, client: &str, label: &str) -> Result<(), String> {
-    match t3_label(db, client)? {
-        None => db
-            .execute(
-                "INSERT INTO host_label (client, label) VALUES (?1, ?2)",
-                [client, label],
+pub(crate) fn pin_t3_label(db: &Connection, client: &str, label: &str) -> Result<String, String> {
+    let recorded: Option<(String, String)> = db
+        .query_row(
+            "SELECT requested, label FROM host_label WHERE client = ?1",
+            [client],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(failed)?;
+    match recorded {
+        None => {
+            let unique = unique_label(label, &held_t3_labels(db, client)?);
+            db.execute(
+                "INSERT INTO host_label (client, requested, label) VALUES (?1, ?2, ?3)",
+                [client, label, unique.as_str()],
             )
-            .map(|_| ())
-            .map_err(failed),
-        Some(recorded) if link_session_label(&recorded) == link_session_label(label) => Ok(()),
-        Some(recorded) => Err(format!(
+            .map_err(failed)?;
+            Ok(unique)
+        }
+        Some((requested, unique))
+            if link_session_label(&requested) == link_session_label(label) =>
+        {
+            Ok(unique)
+        }
+        Some((requested, _)) => Err(format!(
             "This host paired as \"{}\", so it cannot pair as \"{}\"; revoke it and link it again.",
-            printable(&recorded),
+            printable(&requested),
             printable(label)
         )),
     }
 }
 
 pub(crate) fn link_session_label(environment: &str) -> String {
-    t3_client_name(&format!("T3 Code · {environment}"))
+    t3_client_name(&format!("{T3_LABEL_PREFIX}{environment}"))
 }
 
-pub(crate) fn kept_t3_labels(db: &Connection, revoked: &str) -> Result<Vec<String>, String> {
-    let own = t3_label(db, revoked)?.map(|label| link_session_label(&label));
+pub(crate) fn held_t3_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
     let mut statement = db
         .prepare("SELECT label FROM host_label WHERE client != ?1")
         .map_err(failed)?;
     let rows = statement
-        .query_map([revoked], |row| row.get::<_, String>(0))
+        .query_map([client], |row| row.get::<_, String>(0))
         .map_err(failed)?;
-    let mut kept = Vec::new();
-    for row in rows {
-        let label = link_session_label(&row.map_err(failed)?);
-        if own.as_ref() != Some(&label) {
-            kept.push(label);
-        }
+    rows.map(|row| Ok(link_session_label(&row.map_err(failed)?)))
+        .collect()
+}
+
+fn unique_label(requested: &str, held: &[String]) -> String {
+    let mut label = requested.to_owned();
+    let mut number = 1;
+    while held.contains(&link_session_label(&label)) {
+        number += 1;
+        let suffix = format!(" {number}");
+        let room = T3_CLIENT_NAME_UNITS
+            - T3_LABEL_PREFIX.encode_utf16().count()
+            - suffix.encode_utf16().count();
+        label = format!("{}{suffix}", fitted(requested, usize::MAX, room));
     }
-    Ok(kept)
+    label
+}
+
+pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let mut query = db
+        .prepare("SELECT name FROM pragma_table_info('host_label')")
+        .map_err(failed)?;
+    let columns: Vec<String> = query
+        .query_map([], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    if !columns.iter().any(|column| column == "requested") {
+        db.execute_batch(
+            "ALTER TABLE host_label ADD COLUMN requested TEXT NOT NULL DEFAULT '';
+             UPDATE host_label SET requested = label;",
+        )
+        .map_err(failed)?;
+    }
+    let rows: Vec<(String, String)> = {
+        let mut statement = db
+            .prepare("SELECT client, label FROM host_label ORDER BY rowid")
+            .map_err(failed)?;
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)?
+    };
+    let mut held = Vec::new();
+    for (client, label) in rows {
+        let unique = if held.contains(&link_session_label(&label)) {
+            let unique = unique_label(&label, &held);
+            db.execute(
+                "UPDATE host_label SET label = ?1 WHERE client = ?2",
+                [unique.as_str(), client.as_str()],
+            )
+            .map_err(failed)?;
+            unique
+        } else {
+            label
+        };
+        held.push(link_session_label(&unique));
+    }
+    Ok(())
 }
 
 fn t3_client_name(name: &str) -> String {
@@ -156,9 +224,9 @@ fn is_js_space(c: char) -> bool {
     SPACES.contains(&c) || ('\u{2000}'..='\u{200a}').contains(&c)
 }
 
-pub(crate) fn t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
+pub(crate) fn requested_t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
     db.query_row(
-        "SELECT label FROM host_label WHERE client = ?1",
+        "SELECT requested FROM host_label WHERE client = ?1",
         [client],
         |row| row.get(0),
     )

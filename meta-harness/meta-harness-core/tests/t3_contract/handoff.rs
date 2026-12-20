@@ -802,3 +802,37 @@ async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_
         "the routine saved before the refusal is removed"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_host_named_alike_still_carries_its_agent() {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo_second = clone_project(dir.path(), &origin, &url, "repo-second");
+    let repo_b = clone_project(dir.path(), &origin, &url, "repo-b");
+    let (link, _name) = linked(dir.path()).await;
+    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    remote_on_free(&second).await;
+    let code = invite(&link.b.1, ClientKind::Host, Access::Auto).await;
+    second
+        .host_add(&link.url_b, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+
+    link.b.1.project(&repo_b).await.unwrap();
+    let created = second.agent_create(news_bot(&repo_second)).await.unwrap();
+    let project = second.project(&repo_second).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let environment = link.b.1.environment_id().await.unwrap();
+    thread.handoff_start(&environment, None).await.unwrap();
+    let id = departed(&wait(&thread, |s| departed(s).is_some()).await).unwrap();
+
+    let arrived = settle(&link.b.1, "the agent arrived", |host| async move {
+        host.agents().await.ok().filter(|agents| !agents.is_empty())
+    })
+    .await;
+    assert_eq!(
+        (arrived[0].name.as_str(), arrived[0].thread.as_str()),
+        ("news-bot", id.as_str())
+    );
+}
