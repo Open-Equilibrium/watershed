@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/action_area.dart';
+import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
