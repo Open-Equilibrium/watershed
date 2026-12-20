@@ -291,6 +291,9 @@ fn copying_or_binding_requires_read_on_the_source() {
     ];
     office.assign(vec![office.local(EDIT)]);
     let scribe = scribe(&mut office.w, Template::CanManage);
+    let area = office.area.clone();
+    let destination = |w: &mut Workspace| (w.views(&page, 0, usize::MAX), w.pages(&area));
+    let before = destination(&mut office.w);
     for mutation in &copies {
         assert_eq!(
             office.act(&scribe, mutation.clone()).unwrap_err(),
@@ -298,6 +301,7 @@ fn copying_or_binding_requires_read_on_the_source() {
             "{mutation:?}"
         );
     }
+    assert_eq!(destination(&mut office.w), before);
     assert!(office.proposals().is_empty());
     office.assign(vec![
         office.local(EDIT),
