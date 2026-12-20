@@ -17,7 +17,7 @@ const answerWithin = Duration(seconds: 10);
 const _settle = Duration(milliseconds: 500);
 
 abstract interface class CapabilitiesModel {
-  Future<AreaItems> items();
+  Future<AreaItems> items({bool fresh = false});
 
   Future<BridgeCapabilities> export();
 
@@ -65,8 +65,9 @@ class LiquidCapabilities implements CapabilitiesModel {
   final BridgeCapabilityTree? Function()? tree;
 
   @override
-  Future<AreaItems> items() async =>
-      areaItemsOf(tree?.call() ?? await workspace.capabilities());
+  Future<AreaItems> items({bool fresh = false}) async => areaItemsOf(
+    (fresh ? null : tree?.call()) ?? await workspace.capabilities(),
+  );
 
   @override
   Future<BridgeCapabilities> export() => workspace.capabilitiesExport();
@@ -131,6 +132,7 @@ class CapabilitiesSync extends ChangeNotifier {
   Timer? _edit;
   Future<void>? _reading;
   bool _readAgain = false;
+  bool _fresh = false;
   FirstOpen? _firstOpen;
   bool _checking = false;
   bool _recheck = false;
@@ -198,7 +200,8 @@ class CapabilitiesSync extends ChangeNotifier {
     await _apply(address);
   }
 
-  Future<void> _read() {
+  Future<void> _read({bool fresh = false}) {
+    _fresh |= fresh;
     if (_reading case final reading?) {
       _readAgain = true;
       return reading;
@@ -214,7 +217,9 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _readOnce() async {
-    final items = await model.items();
+    final fresh = _fresh;
+    _fresh = false;
+    final items = await model.items(fresh: fresh);
     final desired = items.items.isEmpty
         ? _liquidOnly(items)
         : versionsOf(await model.export());
@@ -229,6 +234,7 @@ class CapabilitiesSync extends ChangeNotifier {
     _items = items;
     _desired = desired;
     _unkept = unkept;
+    if (items.items.isNotEmpty) _setFirstOpen(null);
     checks?.checkAll(_codeFiles(items));
     unawaited(hosts.rememberArea(folder, items.area).catchError((Object _) {}));
     if (first) {
@@ -575,7 +581,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final name = nameOfBlock(block);
     await model.takeOver(nameOf(address), report);
     _hosts[address]?.reports.remove(block);
-    await _read();
+    await _read(fresh: true);
     _hosts[address]?.overwrite.add(block);
     final waiting = [
       for (final other in followers)
@@ -796,7 +802,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final name = nameOf(address);
     await model.import(name, capabilitiesOf(config));
     _setFirstOpen(null);
-    await _read();
+    await _read(fresh: true);
     for (final taken in agreed?.keys ?? [address]) {
       _hosts.putIfAbsent(taken, _Host.new).overwrite.addAll(config.keys);
     }

@@ -331,6 +331,27 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
+  Future<void> capabilitiesImport({
+    required String host,
+    required BridgeCapabilities desired,
+  }) async {
+    calls.add('import from $host');
+    if (_pages.isNotEmpty || skills.isNotEmpty || mcp.isNotEmpty) {
+      throw 'Capabilities already hold instructions, skills or MCP servers.';
+    }
+    for (final server in desired.mcpServers) {
+      final id = await capabilitiesNewMcpServer(name: server.name, url: false);
+      code[id] = server.text;
+    }
+    Future<void>.delayed(
+      const Duration(milliseconds: 200),
+      () => fake.announce(
+        const BridgeResource(kind: BridgeResourceKind.capabilities),
+      ),
+    );
+  }
+
+  @override
   Future<void> capabilitiesSetDescription({
     required String skill,
     required String description,

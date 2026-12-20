@@ -200,7 +200,7 @@ class FakeArea implements CapabilitiesModel {
   static String idOf(CapabilityBlock block) => 'id-${block.name}';
 
   @override
-  Future<AreaItems> items() async => AreaItems(
+  Future<AreaItems> items({bool fresh = false}) async => AreaItems(
     area: area,
     items: [
       for (final block in config.keys)
