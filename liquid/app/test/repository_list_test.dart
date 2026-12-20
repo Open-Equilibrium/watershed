@@ -336,6 +336,23 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a repository that is gone drops the rows of every View tab of '
+      'its Source', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Reviewing'));
+    await tester.pumpAndSettle();
+    git.listed = [];
+    git.listReason = BridgeReadProblem.notFound;
+    await h.refresh();
+    expect(find.text('Not found or no access'), findsOneWidget);
+    expect(
+      h.workspace.repositoryLists.of('source-1/pullRequests/open').rows,
+      isEmpty,
+    );
+    await h.unmount();
+  });
+
   testWidgets('an unreachable host keeps what it read and offers a retry', (
     tester,
   ) async {

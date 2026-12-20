@@ -298,6 +298,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       reads: _reads,
       repository: repository,
       environment: _environment,
+      onNotFound: () => widget.state.repositoryLists.forget(source.id),
     );
     list.addListener(_changed);
     list.watch(true);

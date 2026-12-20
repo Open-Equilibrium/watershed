@@ -150,6 +150,7 @@ class RepositoryList extends ChangeNotifier {
   RepositoryReads? _reads;
   BridgeSourceRepository? _repository;
   String? _environment;
+  void Function()? _onNotFound;
 
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
@@ -185,10 +186,19 @@ class RepositoryList extends ChangeNotifier {
     required RepositoryReads reads,
     required BridgeSourceRepository repository,
     required String? environment,
+    required void Function() onNotFound,
   }) {
     _reads = reads;
     _repository = repository;
     _environment = environment;
+    _onNotFound = onNotFound;
+  }
+
+  void forget() {
+    _rows = const [];
+    _waiting = null;
+    _next = null;
+    notifyListeners();
   }
 
   Future<void> refresh(RepositoryQuery query) async {
@@ -398,7 +408,10 @@ class RepositoryList extends ChangeNotifier {
     switch (read.problem) {
       case null:
         break;
-      case RepositoryProblem.notFound || RepositoryProblem.noCheckout:
+      case RepositoryProblem.notFound:
+        _onNotFound?.call();
+        return;
+      case RepositoryProblem.noCheckout:
         _rows = const [];
         _waiting = null;
         _next = null;
@@ -471,6 +484,16 @@ class RepositoryCache extends ChangeNotifier {
         entry.value.problem != null &&
         entry.value.problem != RepositoryProblem.noCheckout,
   );
+
+  void forget(String source) {
+    final lists = [
+      for (final entry in _lists.entries)
+        if (entry.key.startsWith('$source/')) entry.value,
+    ];
+    for (final list in lists) {
+      list.forget();
+    }
+  }
 
   void drop(String source) {
     final keys = [
