@@ -174,7 +174,7 @@ TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-
 
 Liquid builds libghostty from source (`source: compile`), never prebuilt. Both libghostty and flterm are pre-1.0 with one maintainer each. CI verifies the Zig 0.16.0 archive SHA-256 and pinned Ghostty commit SHA. Local builds verify neither, using `zig` on PATH and source from `GHOSTTY_SRC`, a root `ghostty/` checkout or GitHub archive.
 
-Every dependency addition or pin change, including Dependabot, requires PR evidence before merge. The review covers the real upstream behind registry links, release-line support, maintainers, releases, platform bug responses and RustSec, GHSA, OSV and upstream advisories, including for vendored C libraries.
+Every dependency addition or pin change, including Dependabot, checks the new version before merge and states the result in the PR. The review covers the real upstream behind registry links, release-line support, maintainers, releases, platform bug responses and RustSec, GHSA, OSV and upstream advisories, including for vendored C libraries.
 
 [Dependabot](.github/dependabot.yml) groups weekly Cargo, pub, npm and GitHub Actions updates at least three days old. The monthly audit extends beyond automation.
 
