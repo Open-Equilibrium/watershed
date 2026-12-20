@@ -246,7 +246,9 @@ fn a_thread_allowed_for_one_profile_is_refused_for_another_and_keeps_its_grant()
         Some(area.clone()),
         Some(expires),
     );
-    let refused = workspace.agent_actor("t1", None).unwrap_err();
+    let refused = workspace
+        .agent_actor("t1", None, &mut Vec::new())
+        .unwrap_err();
     assert_eq!(refused.code, "not_allowed");
     let grants = workspace.agent_grants().unwrap();
     assert_eq!(grants.len(), 1);
