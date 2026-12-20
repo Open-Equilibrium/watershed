@@ -1,5 +1,5 @@
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -66,12 +66,97 @@ enum Kind {
     Transfer,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Edge {
-    source: String,
-    target: String,
+struct Edge<'a> {
     kind: Kind,
-    status: Option<String>,
+    parent: bool,
+    status: Option<&'a str>,
+}
+
+fn fork_parent(thread: &Value) -> Option<&str> {
+    (thread["lineage"]["relationshipToParent"] == "fork")
+        .then(|| parent_of(thread))
+        .flatten()
+}
+
+struct Family<'a> {
+    nodes: HashMap<&'a str, &'a Value>,
+    edges: HashMap<&'a str, Edge<'a>>,
+    agents: HashMap<&'a str, &'a Value>,
+    running: usize,
+}
+
+fn family<'a>(projection: &'a Projection, shells: &'a [Value]) -> Family<'a> {
+    let thread = &projection.thread;
+    let current = thread["id"].as_str().unwrap_or_default();
+    let mut nodes = HashMap::new();
+    let mut edges = HashMap::new();
+    let mut agents = HashMap::new();
+    let mut running = 0;
+    let mut connect = |source, target, kind, status| {
+        let (id, parent) = if source == current {
+            (target, false)
+        } else if target == current {
+            (source, true)
+        } else {
+            return;
+        };
+        let status = match (kind, status) {
+            (Kind::Subagent, Some("rolled_back")) => Some("interrupted"),
+            _ => status,
+        };
+        let edge = edges.entry(id).or_insert(Edge {
+            kind,
+            parent,
+            status,
+        });
+        if edge.kind == kind && edge.parent == parent {
+            edge.status = status;
+        }
+    };
+    for shell in shells {
+        if let Some(id) = shell["id"].as_str()
+            && let std::collections::hash_map::Entry::Vacant(slot) = nodes.entry(id)
+        {
+            slot.insert(shell);
+            if let Some(parent) = parent_of(shell) {
+                connect(parent, id, kind_of(shell), status_of(shell));
+            }
+        }
+    }
+    if !nodes.contains_key(current)
+        && let Some(parent) = parent_of(thread)
+    {
+        connect(parent, current, kind_of(thread), None);
+    }
+    for agent in &projection.subagents {
+        let child = &agent["childThreadId"];
+        if let Some(id) = child.as_str() {
+            agents.insert(id, agent);
+            connect(
+                current,
+                id,
+                Kind::Subagent,
+                subagent_status(agent, nodes.get(id).copied()),
+            );
+        } else if child.is_null() && agent["status"] == "running" {
+            running += 1;
+        }
+    }
+    for transfer in &projection.context_transfers {
+        if let (Some(source), Some(target)) = (
+            transfer["sourceThreadId"].as_str(),
+            transfer["targetThreadId"].as_str(),
+        ) && source != target
+        {
+            connect(source, target, Kind::Transfer, transfer["status"].as_str());
+        }
+    }
+    Family {
+        nodes,
+        edges,
+        agents,
+        running,
+    }
 }
 
 pub(crate) fn derive(
@@ -79,165 +164,101 @@ pub(crate) fn derive(
     shells: &[Value],
     titles: &HashMap<String, String>,
 ) -> Derived {
+    let Family {
+        nodes,
+        edges,
+        agents,
+        mut running,
+    } = family(projection, shells);
+    let mut side_chats_running = 0;
     let thread = &projection.thread;
-    let current = thread["id"].as_str().unwrap_or_default();
-    let mut nodes: HashMap<&str, &Value> = HashMap::new();
-    let mut threads: Vec<&Value> = Vec::new();
-    for shell in shells {
-        if let Some(id) = shell["id"].as_str()
-            && !nodes.contains_key(id)
-        {
-            nodes.insert(id, shell);
-            threads.push(shell);
-        }
-    }
-    let selected = (!nodes.contains_key(current)).then(|| {
-        let mut copy = thread.clone();
-        copy["activityRunStatus"] = Value::Null;
-        copy["status"] = Value::Null;
-        copy
+    let merge_target = fork_parent(thread);
+    let mut rows: Vec<_> = edges.into_iter().collect();
+    rows.sort_by_cached_key(|&(id, ref edge)| {
+        let parent = edge.parent && edge.kind != Kind::Transfer;
+        let created = nodes.get(id).and_then(|shell| millis(&shell["createdAt"]));
+        (
+            !parent,
+            !parent && merge_target != Some(id),
+            Reverse(created),
+            id,
+        )
     });
-
-    let edges = edges(projection, current, &threads, selected.as_ref(), &nodes);
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut rows: Vec<(String, Edge)> = Vec::new();
-    for edge in &edges {
-        let related = if edge.source == current {
-            &edge.target
-        } else if edge.target == current {
-            &edge.source
-        } else {
-            continue;
-        };
-        if seen.insert(related.clone()) {
-            rows.push((related.clone(), edge.clone()));
-        }
-    }
-
-    let merge_target = (thread["lineage"]["relationshipToParent"] == "fork")
-        .then(|| parent_of(thread))
-        .flatten();
-    let is_parent = |edge: &Edge| edge.kind != Kind::Transfer && edge.target == current;
-    let rank = |id: &str, edge: &Edge| {
-        if is_parent(edge) {
-            0
-        } else if merge_target.as_deref() == Some(id) {
-            1
-        } else {
-            2
-        }
-    };
-    let created = |id: &str| nodes.get(id).and_then(|shell| millis(&shell["createdAt"]));
-    rows.sort_by(|(left, left_edge), (right, right_edge)| {
-        rank(left, left_edge)
-            .cmp(&rank(right, right_edge))
-            .then_with(|| newest_first(created(left), created(right)))
-            .then_with(|| left.cmp(right))
-    });
-
     let mut unlisted = Vec::new();
-    let mut shown: Vec<(Group, Option<String>, LineageRow)> = Vec::new();
+    let mut shown = Vec::with_capacity(rows.len());
     for (id, edge) in rows {
-        let shell = nodes.get(id.as_str()).copied();
-        let parent = is_parent(&edge);
-        let record = projection
-            .subagents
-            .iter()
-            .rev()
-            .find(|s| s["childThreadId"].as_str() == Some(id.as_str()));
-        let listed = shell.is_some();
-        let unlisted_row = !listed
-            && (edge.kind != Kind::Subagent
-                || record.map(agent_title).is_none_or(|title| title.is_empty()));
-        if unlisted_row {
-            unlisted.push(id.clone());
-        }
-        if edge.kind != Kind::Subagent && unlisted_row && !titles.contains_key(&id) {
-            continue;
-        }
-
+        let shell = nodes.get(id).copied();
+        let parent = edge.parent && edge.kind != Kind::Transfer;
+        let record = agents.get(id).copied();
         let agent_record = record.filter(|_| edge.kind == Kind::Subagent && !parent);
-        let agent = agent_record.map(|r| current_subagent(r.clone(), shell));
         let agent_name = agent_record.map(agent_title);
+        if shell.is_none() && agent_name.as_deref().is_none_or(str::is_empty) {
+            unlisted.push(id.to_owned());
+            if edge.kind != Kind::Subagent && !titles.contains_key(id) {
+                continue;
+            }
+        }
         let title = titles
-            .get(&id)
+            .get(id)
             .map(String::as_str)
             .or_else(|| shell.and_then(|s| s["title"].as_str()))
             .or(agent_name.as_deref())
-            .unwrap_or(&id);
+            .unwrap_or(id);
         let title = if edge.kind == Kind::Subagent {
             display_title(title)
         } else {
             title.to_owned()
         };
-        let row_status = if edge.kind == Kind::Transfer || id == edge.target {
-            edge.status.clone()
-        } else {
+        let row_status = if parent {
             shell.and_then(status_of)
-        };
-        let side_chat = shell.is_some_and(|s| s["lineage"]["sideChat"] == true);
-        let relation = if side_chat && !parent {
-            Relation::SideChat
         } else {
-            match (edge.kind, edge.source == current) {
-                (Kind::Transfer, _) => Relation::ContextTransfer,
-                (Kind::Subagent, true) => Relation::Subagent,
-                (Kind::Subagent, false) => Relation::ParentAgent,
-                (Kind::Fork, true) => Relation::Fork,
-                (Kind::Fork, false) => Relation::ParentThread,
+            edge.status
+        };
+        let (relation, group) = match (edge.kind, parent) {
+            (_, false) if shell.is_some_and(|s| s["lineage"]["sideChat"] == true) => {
+                (Relation::SideChat, Group::SideChats)
             }
+            (Kind::Transfer, _) => (Relation::ContextTransfer, Group::Related),
+            (Kind::Subagent, true) => (Relation::ParentAgent, Group::Related),
+            (Kind::Subagent, false) => (
+                Relation::Subagent,
+                if finished(edge.status) {
+                    Group::Previous
+                } else {
+                    Group::Active
+                },
+            ),
+            (Kind::Fork, true) => (Relation::ParentThread, Group::Related),
+            (Kind::Fork, false) => (Relation::Fork, Group::Related),
         };
-        let group = if !parent && side_chat {
-            Group::SideChats
-        } else if edge.kind != Kind::Subagent || parent {
-            Group::Related
-        } else if finished(edge.status.as_deref()) {
-            Group::Previous
-        } else {
-            Group::Active
-        };
-        let (started_ms, ended_ms, stop_subagent) = span(agent.as_ref().zip(agent_record));
+        if edge.status == Some("running") {
+            running += usize::from(group == Group::Active);
+            side_chats_running += usize::from(group == Group::SideChats);
+        }
+        let (started_ms, ended_ms, stop_subagent) = span(agent_record, shell);
         let row = LineageRow {
-            thread: id.clone(),
+            thread: id.to_owned(),
             relation,
             group,
             title,
-            status: row_status.clone(),
-            status_label: status_label(row_status.as_deref()).to_owned(),
-            failed: matches!(row_status.as_deref(), Some("failed" | "error")),
+            status: row_status.map(str::to_owned),
+            status_label: status_label(row_status).to_owned(),
+            failed: matches!(row_status, Some("failed" | "error")),
             started_ms,
             ended_ms,
-            merge_target: merge_target.as_deref() == Some(id.as_str()),
+            merge_target: merge_target == Some(id),
             stop_subagent,
         };
-        shown.push((group, edge.status.clone(), row));
+        shown.push(row);
     }
-
-    let running = projection
-        .subagents
-        .iter()
-        .filter(|s| s["childThreadId"].is_null() && s["status"] == "running")
-        .count()
-        + shown
-            .iter()
-            .filter(|(group, status, _)| {
-                *group == Group::Active && status.as_deref() == Some("running")
-            })
-            .count();
-    let side_chats_running = shown
-        .iter()
-        .filter(|(group, status, _)| {
-            *group == Group::SideChats && status.as_deref() == Some("running")
-        })
-        .count();
     let merge_run = merge_run(projection);
     let lineage = Lineage {
-        rows: shown.into_iter().map(|(_, _, row)| row).collect(),
+        rows: shown,
         running,
         side_chats_running,
         can_disconnect: provider_session(projection)
             .is_some_and(|s| s["status"] != "stopped" && s["status"] != "error"),
-        merge_target_title: merge_target.as_deref().and_then(|target| {
+        merge_target_title: merge_target.and_then(|target| {
             titles
                 .get(target)
                 .cloned()
@@ -249,189 +270,90 @@ pub(crate) fn derive(
     Derived { lineage, unlisted }
 }
 
-fn edges(
-    projection: &Projection,
-    current: &str,
-    threads: &[&Value],
-    selected: Option<&Value>,
-    nodes: &HashMap<&str, &Value>,
-) -> Vec<Edge> {
-    let mut edges: Vec<Edge> = Vec::new();
-    for shell in threads.iter().copied().chain(selected) {
-        let Some(parent) = parent_of(shell) else {
-            continue;
-        };
-        let kind = if shell["lineage"]["relationshipToParent"] == "subagent" {
-            Kind::Subagent
-        } else {
-            Kind::Fork
-        };
-        add_edge(
-            &mut edges,
-            Edge {
-                source: parent,
-                target: id_of(shell),
-                kind,
-                status: status_of(shell),
-            },
-        );
-    }
-    for subagent in &projection.subagents {
-        let Some(child) = subagent["childThreadId"].as_str() else {
-            continue;
-        };
-        let status = subagent_status(subagent, nodes.get(child).copied());
-        add_edge(
-            &mut edges,
-            Edge {
-                source: current.to_owned(),
-                target: child.to_owned(),
-                kind: Kind::Subagent,
-                status,
-            },
-        );
-    }
-    for transfer in &projection.context_transfers {
-        let (Some(source), Some(target)) = (
-            transfer["sourceThreadId"].as_str(),
-            transfer["targetThreadId"].as_str(),
-        ) else {
-            continue;
-        };
-        if source != target {
-            add_edge(
-                &mut edges,
-                Edge {
-                    source: source.to_owned(),
-                    target: target.to_owned(),
-                    kind: Kind::Transfer,
-                    status: str_of(&transfer["status"]),
-                },
-            );
-        }
-    }
-    edges
-}
-
-fn span(pair: Option<(&Value, &Value)>) -> (Option<u64>, Option<u64>, Option<String>) {
-    match pair {
-        Some((agent, record)) => {
-            let started = millis(&agent["startedAt"]);
-            let completed = millis(&agent["completedAt"]);
-            let active = work_active(agent["status"].as_str());
-            let timed = started.is_some() && (active || completed.is_some());
-            let native = record["origin"] == "provider_native"
-                && record["driver"] == "claudeAgent"
-                && !record["runId"].is_null()
-                && record["nativeTaskRef"]["strength"] == "strong"
-                && !record["nativeTaskRef"]["nativeId"].is_null()
-                && work_active(record["status"].as_str());
-            let stoppable =
-                (record["origin"] == "app_owned" || native) && started.is_some() && active;
-            (
-                timed.then_some(started).flatten(),
-                timed.then_some(completed).flatten().filter(|_| !active),
-                stoppable
-                    .then(|| record["id"].as_str().map(str::to_owned))
-                    .flatten(),
-            )
-        }
-        None => (None, None, None),
-    }
-}
-
-fn add_edge(edges: &mut Vec<Edge>, mut edge: Edge) {
-    if edge.kind == Kind::Subagent && edge.status.as_deref() == Some("rolled_back") {
-        edge.status = Some("interrupted".to_owned());
-    }
-    match edges.iter_mut().find(|other| {
-        other.source == edge.source && other.target == edge.target && other.kind == edge.kind
-    }) {
-        Some(other) => *other = edge,
-        None => edges.push(edge),
-    }
-}
-
-fn parent_of(thread: &Value) -> Option<String> {
-    if thread["forkedFrom"]["type"] == "run" {
-        str_of(&thread["forkedFrom"]["threadId"])
+fn kind_of(thread: &Value) -> Kind {
+    if thread["lineage"]["relationshipToParent"] == "subagent" {
+        Kind::Subagent
     } else {
-        str_of(&thread["lineage"]["parentThreadId"])
+        Kind::Fork
     }
 }
 
-fn subagent_status(subagent: &Value, child: Option<&Value>) -> Option<String> {
-    let own = str_of(&subagent["status"]);
+fn parent_of(thread: &Value) -> Option<&str> {
+    if thread["forkedFrom"]["type"] == "run" {
+        thread["forkedFrom"]["threadId"].as_str()
+    } else {
+        thread["lineage"]["parentThreadId"].as_str()
+    }
+}
+
+fn subagent_status<'a>(agent: &'a Value, child: Option<&'a Value>) -> Option<&'a str> {
+    let own = agent["status"].as_str();
     match child {
         Some(child) if child["activityRunStatus"].is_string() => {
-            str_of(&child["activityRunStatus"])
+            child["activityRunStatus"].as_str()
         }
-        Some(child) if !child["latestRunId"].is_null() && !work_active(own.as_deref()) => {
-            str_of(&child["status"])
+        Some(child) if !child["latestRunId"].is_null() && !work_active(own) => {
+            child["status"].as_str()
         }
         _ => own,
     }
 }
 
-fn current_subagent(mut agent: Value, child: Option<&Value>) -> Value {
-    let Some(child) = child else {
-        return agent;
+fn span(
+    record: Option<&Value>,
+    child: Option<&Value>,
+) -> (Option<u64>, Option<u64>, Option<String>) {
+    let Some(record) = record else {
+        return (None, None, None);
     };
-    if work_active(agent["status"].as_str()) {
-        return agent;
+    let status = record["status"].as_str();
+    let mut active = work_active(status);
+    let mut started = millis(&record["startedAt"]);
+    let mut completed = millis(&record["completedAt"]);
+    if !active && let Some(child) = child {
+        let live = child["activityRunStatus"]
+            .as_str()
+            .or_else(|| (child["status"] == "queued").then_some("queued"));
+        let reference = ["completedAt", "startedAt", "updatedAt"]
+            .iter()
+            .map(|&field| &record[field])
+            .find(|value| !value.is_null())
+            .and_then(millis);
+        if let Some(live) = live {
+            active = work_active(Some(live)) || matches!(live, "preparing" | "starting" | "queued");
+            started = millis(&child["activityRunStartedAt"]);
+            completed = None;
+        } else if millis(&child["latestRunRequestedAt"])
+            .zip(reference)
+            .is_some_and(|(requested, before)| requested > before)
+        {
+            let latest = child["status"].as_str();
+            active =
+                work_active(latest) || matches!(latest, Some("preparing" | "starting" | "queued"));
+            started = millis(&child["latestRunStartedAt"]);
+            completed = millis(&child["latestRunCompletedAt"]);
+        }
     }
-    let live = str_of(&child["activityRunStatus"])
-        .or_else(|| (child["status"] == "queued").then(|| "queued".to_owned()));
-    let reference = [
-        &agent["completedAt"],
-        &agent["startedAt"],
-        &agent["updatedAt"],
-    ]
-    .into_iter()
-    .find(|value| !value.is_null())
-    .and_then(millis);
-    let newer = millis(&child["latestRunRequestedAt"])
-        .zip(reference)
-        .is_some_and(|(requested, reference)| requested > reference);
-    if live.is_none() && !newer {
-        return agent;
+    if started.is_none() || (!active && completed.is_none()) {
+        return (None, None, None);
     }
-    let status = live.clone().or_else(|| str_of(&child["status"]));
-    let (started, completed) = if live.is_some() {
-        (&child["activityRunStartedAt"], Value::Null)
-    } else {
-        (
-            &child["latestRunStartedAt"],
-            child["latestRunCompletedAt"].clone(),
-        )
-    };
-    agent["status"] = match status.as_deref() {
-        Some("preparing" | "starting" | "queued") => json!("pending"),
-        Some("rolled_back") => json!("interrupted"),
-        other => json!(other),
-    };
-    agent["startedAt"] = started.clone();
-    agent["completedAt"] = completed;
-    agent
+    let native = record["origin"] == "provider_native"
+        && record["driver"] == "claudeAgent"
+        && !record["runId"].is_null()
+        && record["nativeTaskRef"]["strength"] == "strong"
+        && !record["nativeTaskRef"]["nativeId"].is_null()
+        && work_active(status);
+    let stop = (active && (record["origin"] == "app_owned" || native))
+        .then(|| str_of(&record["id"]))
+        .flatten();
+    (started, completed.filter(|_| !active), stop)
 }
 
 fn agent_title(record: &Value) -> String {
     match record["title"].as_str() {
         Some(title) => title.to_owned(),
-        None => prompt_title(record["prompt"].as_str().unwrap_or_default()),
+        None => crate::util::truncated(record["prompt"].as_str().unwrap_or_default(), 80, "..."),
     }
-}
-
-fn prompt_title(prompt: &str) -> String {
-    let units: Vec<u16> = prompt.encode_utf16().collect();
-    if units.len() <= 80 {
-        return prompt.to_owned();
-    }
-    let mut end = 77;
-    if (0xd800..=0xdbff).contains(&units[end - 1]) && (0xdc00..=0xdfff).contains(&units[end]) {
-        end -= 1;
-    }
-    format!("{}...", String::from_utf16_lossy(&units[..end]))
 }
 
 fn display_title(title: &str) -> String {
@@ -443,11 +365,10 @@ fn display_title(title: &str) -> String {
         return display.to_owned();
     };
     let rest = rest.strip_suffix('/').unwrap_or(rest);
-    let segments: Vec<&str> = rest.split('/').collect();
-    if segments.iter().any(|segment| segment.is_empty()) {
+    if rest.split('/').any(str::is_empty) {
         return display.to_owned();
     }
-    let name = segments[segments.len() - 1];
+    let name = rest.rsplit('/').next().unwrap_or_default();
     let words: Vec<String> = name
         .split(|c: char| c == '_' || c.is_whitespace())
         .filter(|word| !word.is_empty())
@@ -467,17 +388,13 @@ fn display_title(title: &str) -> String {
     }
 }
 
-fn merge_run(projection: &Projection) -> Option<Value> {
-    let latest = projection.runs.iter().fold(None::<&Value>, |latest, run| {
-        let finished = matches!(run["status"].as_str(), Some("waiting" | "completed"));
-        match latest {
-            Some(best) if finished && run["ordinal"].as_u64() > best["ordinal"].as_u64() => {
-                Some(run)
-            }
-            None if finished => Some(run),
-            _ => latest,
-        }
-    })?;
+fn merge_run(projection: &Projection) -> Option<&Value> {
+    let latest = projection
+        .runs
+        .iter()
+        .rev()
+        .filter(|run| matches!(run["status"].as_str(), Some("waiting" | "completed")))
+        .max_by_key(|run| run["ordinal"].as_u64())?;
     let ordinal = latest["ordinal"].as_u64();
     let newer_active = projection.runs.iter().any(|run| {
         run["ordinal"].as_u64() > ordinal
@@ -486,7 +403,7 @@ fn merge_run(projection: &Projection) -> Option<Value> {
                 Some("preparing" | "starting" | "running")
             )
     });
-    (!newer_active).then(|| latest.clone())
+    (!newer_active).then_some(latest)
 }
 
 fn provider_session(projection: &Projection) -> Option<&Value> {
@@ -498,13 +415,13 @@ fn provider_session(projection: &Projection) -> Option<&Value> {
         )
     });
     let provider_thread_id = active_run
-        .and_then(|run| str_of(&run["providerThreadId"]))
-        .or_else(|| str_of(&thread["activeProviderThreadId"]));
+        .and_then(|run| run["providerThreadId"].as_str())
+        .or_else(|| thread["activeProviderThreadId"].as_str());
     let active_provider_thread = provider_thread_id.and_then(|id| {
         projection
             .provider_threads
             .iter()
-            .find(|t| t["id"].as_str() == Some(id.as_str()))
+            .find(|t| t["id"].as_str() == Some(id))
     });
     let attached = active_provider_thread.or_else(|| {
         projection
@@ -555,21 +472,10 @@ fn finished(status: Option<&str>) -> bool {
     )
 }
 
-fn newest_first(left: Option<u64>, right: Option<u64>) -> Ordering {
-    match (left, right) {
-        (left, right) if left == right => Ordering::Equal,
-        (None, _) => Ordering::Greater,
-        (_, None) => Ordering::Less,
-        (Some(left), Some(right)) => right.cmp(&left),
-    }
-}
-
-fn id_of(thread: &Value) -> String {
-    str_of(&thread["id"]).unwrap_or_default()
-}
-
-fn status_of(thread: &Value) -> Option<String> {
-    str_of(&thread["activityRunStatus"]).or_else(|| str_of(&thread["status"]))
+fn status_of(thread: &Value) -> Option<&str> {
+    thread["activityRunStatus"]
+        .as_str()
+        .or_else(|| thread["status"].as_str())
 }
 
 fn str_of(value: &Value) -> Option<String> {
@@ -629,26 +535,25 @@ impl Thread {
                 json!({"threadId": self.id}),
             )
             .await?;
-        let shells = family["threads"].as_array().cloned().unwrap_or_default();
-        let unlisted = derive(&self.state().projection, &shells, &HashMap::new()).unlisted;
-        let titles: HashMap<String, String> = if unlisted.is_empty() {
-            HashMap::new()
-        } else {
-            let found = self
-                .client
-                .call(
-                    "orchestration.getThreadTitles",
-                    json!({"threadIds": unlisted}),
-                )
-                .await?;
-            found
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(id, title)| Some((id.clone(), title.as_str()?.to_owned())))
-                .collect()
-        };
-        Ok(derive(&self.state().projection, &shells, &titles).lineage)
+        let shells = family["threads"].as_array().map_or(&[][..], Vec::as_slice);
+        let first = derive(&self.state().projection, shells, &HashMap::new());
+        if first.unlisted.is_empty() {
+            return Ok(first.lineage);
+        }
+        let found = self
+            .client
+            .call(
+                "orchestration.getThreadTitles",
+                json!({"threadIds": first.unlisted}),
+            )
+            .await?;
+        let titles = found
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, title)| Some((id.clone(), str_of(title)?)))
+            .collect();
+        Ok(derive(&self.state().projection, shells, &titles).lineage)
     }
 
     pub async fn lineage_changes(&self) -> Result<LineageChanges, String> {
@@ -672,9 +577,8 @@ impl Thread {
     pub async fn merge_back(&self) -> Result<(), String> {
         let (target, run) = {
             let state = self.state();
-            let target = (state.projection.thread["lineage"]["relationshipToParent"] == "fork")
-                .then(|| parent_of(&state.projection.thread))
-                .flatten()
+            let target = fork_parent(&state.projection.thread)
+                .map(str::to_owned)
                 .ok_or_else(|| "This thread has no fork source to merge into.".to_owned())?;
             let run = merge_run(&state.projection)
                 .ok_or_else(|| "Complete a run in this fork before merging it back.".to_owned())?;
@@ -730,10 +634,7 @@ impl Thread {
                 "subagentId": subagent,
             })
         };
-        match (
-            str_of(&record["origin"]).as_deref(),
-            str_of(&record["childThreadId"]),
-        ) {
+        match (record["origin"].as_str(), str_of(&record["childThreadId"])) {
             (Some("app_owned"), Some(child)) => {
                 if !record["runId"].is_null() {
                     let _ = self.client.dispatch(stop(&record["runId"])).await;
@@ -745,126 +646,5 @@ impl Thread {
             _ if record["runId"].is_null() => Ok(()),
             _ => self.client.dispatch(stop(&record["runId"])).await,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    use super::{
-        Edge, Kind, add_edge, agent_title, current_subagent, display_title, prompt_title, span,
-        subagent_status,
-    };
-
-    #[test]
-    fn a_title_is_the_prompt_cut_to_eighty_units_and_a_subagent_path_reads_as_words() {
-        assert_eq!(prompt_title("Check the feeds"), "Check the feeds");
-        assert_eq!(
-            prompt_title(&"x".repeat(100)),
-            format!("{}...", "x".repeat(77))
-        );
-        assert_eq!(agent_title(&json!({"prompt": "Plan it"})), "Plan it");
-        assert_eq!(
-            agent_title(&json!({"title": "Named", "prompt": "ignored"})),
-            "Named"
-        );
-        assert_eq!(
-            display_title("Subagent: /root/news_scraper/"),
-            "News Scraper"
-        );
-        assert_eq!(display_title("/root/a/b_c"), "B C");
-        assert_eq!(display_title("/root//x"), "/root//x");
-        assert_eq!(display_title("Plan"), "Plan");
-    }
-
-    #[test]
-    fn a_subagent_takes_its_live_run_status_and_a_newer_run_replaces_its_times() {
-        let live = json!({"activityRunStatus": "running"});
-        assert_eq!(
-            subagent_status(&json!({"status": "completed"}), Some(&live)),
-            Some("running".to_owned())
-        );
-        let finished = json!({"status": "failed", "latestRunId": "r2"});
-        assert_eq!(
-            subagent_status(&json!({"status": "completed"}), Some(&finished)),
-            Some("failed".to_owned())
-        );
-        assert_eq!(
-            subagent_status(&json!({"status": "running"}), None),
-            Some("running".to_owned())
-        );
-
-        let agent = json!({"status": "completed", "startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z"});
-        let child = json!({"status": "queued", "latestRunRequestedAt": "2026-12-07T11:00:00Z"});
-        let replaced = current_subagent(agent.clone(), Some(&child));
-        assert_eq!(replaced["status"], "pending");
-        assert_eq!(replaced["completedAt"], serde_json::Value::Null);
-        assert_eq!(current_subagent(agent.clone(), None), agent);
-    }
-
-    #[test]
-    fn a_running_subagent_reports_its_start_and_only_an_app_owned_one_can_be_stopped() {
-        let owned_running = json!({"id": "run-1", "origin": "app_owned", "status": "running"});
-        let started = json!({"startedAt": "2026-12-07T10:00:00Z", "status": "running"});
-        let (start, end, stop) = span(Some((&started, &owned_running)));
-        assert!(start.is_some());
-        assert_eq!(end, None);
-        assert_eq!(stop.as_deref(), Some("run-1"));
-
-        let finished = json!({"startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z", "status": "completed"});
-        let (start, end, stop) = span(Some((
-            &finished,
-            &json!({"id": "run-2", "origin": "app_owned", "status": "completed"}),
-        )));
-        assert!(start.is_some() && end.is_some());
-        assert_eq!(stop, None);
-        assert_eq!(span(None), (None, None, None));
-    }
-
-    #[test]
-    fn a_subagent_reads_the_run_that_last_ran_for_it() {
-        let agent = json!({"status": "completed", "startedAt": "2026-12-07T10:00:00Z", "completedAt": "2026-12-07T10:05:00Z"});
-        let running =
-            json!({"activityRunStatus": "running", "activityRunStartedAt": "2026-12-07T11:00:00Z"});
-        let shown = current_subagent(agent.clone(), Some(&running));
-        assert_eq!(shown["status"], "running");
-        assert_eq!(shown["startedAt"], "2026-12-07T11:00:00Z");
-        assert_eq!(shown["completedAt"], Value::Null);
-
-        let newer = json!({
-            "status": "completed",
-            "latestRunRequestedAt": "2026-12-07T11:00:00Z",
-            "latestRunStartedAt": "2026-12-07T11:01:00Z",
-            "latestRunCompletedAt": "2026-12-07T11:02:00Z",
-        });
-        let finished = current_subagent(agent.clone(), Some(&newer));
-        assert_eq!(finished["status"], "completed");
-        assert_eq!(finished["startedAt"], "2026-12-07T11:01:00Z");
-        assert_eq!(finished["completedAt"], "2026-12-07T11:02:00Z");
-
-        let rolled = current_subagent(
-            agent.clone(),
-            Some(&json!({"activityRunStatus": "rolled_back"})),
-        );
-        assert_eq!(rolled["status"], "interrupted");
-        let preparing = current_subagent(agent, Some(&json!({"activityRunStatus": "preparing"})));
-        assert_eq!(preparing["status"], "pending");
-    }
-
-    #[test]
-    fn a_rolled_back_subagent_edge_is_shown_as_interrupted_and_an_edge_is_kept_once() {
-        let mut edges = Vec::new();
-        let edge = |status: Option<&str>| Edge {
-            source: "parent".to_owned(),
-            target: "child".to_owned(),
-            kind: Kind::Subagent,
-            status: status.map(str::to_owned),
-        };
-        add_edge(&mut edges, edge(Some("rolled_back")));
-        assert_eq!(edges.len(), 1);
-        assert_eq!(edges[0].status.as_deref(), Some("interrupted"));
-        add_edge(&mut edges, edge(Some("completed")));
-        assert_eq!(edges, vec![edge(Some("completed"))]);
     }
 }

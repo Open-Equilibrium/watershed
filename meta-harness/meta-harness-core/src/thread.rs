@@ -6,10 +6,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
-use crate::event::{
-    AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
-    TurnId,
-};
+use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
 use crate::handoff::{Handoff, HandoffOption};
 use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
@@ -18,6 +15,7 @@ pub(crate) mod details;
 pub(crate) mod lineage;
 pub(crate) mod record;
 pub(crate) mod repositories;
+mod requests;
 mod stream;
 mod terminal;
 
@@ -30,7 +28,7 @@ pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
-use record::{active, predecessor, ready_checkpoint, run_id, turns};
+use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
@@ -144,14 +142,14 @@ impl Thread {
                 json!({"threadId": id, "requestCompletionMarker": true}),
             )
             .await?;
-        let first = loop {
+        let mut first = loop {
             let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
             if message["kind"] == "snapshot" {
                 break message;
             }
         };
         let state = Arc::new(Mutex::new(State {
-            projection: Projection::from_snapshot(&first["projection"]),
+            projection: Projection::from_snapshot(first["projection"].take()),
             sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
             items: HashMap::new(),
             subscribers: Vec::new(),
@@ -161,13 +159,13 @@ impl Thread {
         }));
         let applied = state.clone();
         let follower = tokio::spawn(async move {
-            while let Some(message) = stream.recv().await {
+            while let Some(mut message) = stream.recv().await {
                 let mut state = crate::util::lock(&applied);
                 if message["kind"] == "snapshot" {
-                    restore(&mut state, &message);
+                    restore(&mut state, &mut message);
                     state.wake_lineage();
                 } else {
-                    apply(&mut state, &message);
+                    apply(&mut state, &mut message);
                 }
             }
             let mut state = crate::util::lock(&applied);
@@ -328,7 +326,6 @@ impl Thread {
             &fresh_id("msg"),
             &text,
             steer,
-            false,
             &outgoing.attachments,
             context,
         )
@@ -339,7 +336,7 @@ impl Thread {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, false, &[], None).await
+        self.post(id, text, steer, &[], None).await
     }
 
     async fn post(
@@ -347,15 +344,14 @@ impl Thread {
         id: &str,
         text: &str,
         steer: bool,
-        queue_only: bool,
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
-        let (mode, intent) = match (running, steer, queue_only) {
-            (_, _, true) | (true, false, _) => (json!({"type": "queue_after_active"}), None),
-            (true, true, _) => (json!({"type": "start_immediately"}), Some("steer")),
-            (false, _, _) => (json!({"type": "start_immediately"}), Some("auto")),
+        let (mode, intent) = match (running, steer) {
+            (true, false) => (json!({"type": "queue_after_active"}), None),
+            (true, true) => (json!({"type": "start_immediately"}), Some("steer")),
+            (false, _) => (json!({"type": "start_immediately"}), Some("auto")),
         };
         let mut command = json!({
             "type": "message.dispatch",
@@ -381,7 +377,7 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, false, &[], Some(context)).await
+        self.post(id, text, false, &[], Some(context)).await
     }
 
     pub async fn visit(&self) -> Result<(), String> {
@@ -431,7 +427,11 @@ impl Thread {
         to: u64,
         ignore_whitespace: bool,
     ) -> Result<String, String> {
-        let from = predecessor(&self.state().projection, from);
+        let from = {
+            let state = self.state();
+            let projection = &state.projection;
+            predecessor(projection, &checkpoints(projection), from)
+        };
         let result = self
             .client
             .call(
@@ -448,23 +448,31 @@ impl Thread {
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
-        let (checkpoint, prompt) = {
+        let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;
-            let prompt = turns(projection)
-                .into_iter()
-                .find(|t| t.number == turn)
-                .map(|t| t.prompt)
-                .ok_or(format!("Turn {turn} is not in this thread."))?;
-            let checkpoint = ready_checkpoint(projection, predecessor(projection, turn))
-                .cloned()
-                .ok_or(format!("Turn {turn} has no checkpoint to revert to."))?;
-            (checkpoint, prompt)
+            let run = projection
+                .runs
+                .iter()
+                .find(|r| {
+                    r["status"] != "rolled_back"
+                        && r["ordinal"].as_u64().unwrap_or_default() == turn
+                })
+                .ok_or_else(|| format!("Turn {turn} is not in this thread."))?;
+            let ready = checkpoints(projection);
+            let checkpoint = ready
+                .get(&predecessor(projection, &ready, turn))
+                .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;
+            (
+                checkpoint["scopeId"].clone(),
+                checkpoint["id"].clone(),
+                crate::t3::prompt_of(&projection.prompts(), run).to_owned(),
+            )
         };
         self.dispatch(json!({
             "type": "checkpoint.rollback",
-            "scopeId": checkpoint["scopeId"],
-            "checkpointId": checkpoint["id"],
+            "scopeId": scope,
+            "checkpointId": checkpoint,
             "restoreFiles": restore_files,
         }))
         .await?;
@@ -559,10 +567,7 @@ impl Thread {
         let (queued, running) = {
             let state = self.state();
             let runs = &state.projection.runs;
-            let queued = run_id(runs, |r| {
-                r["ordinal"].as_u64() == Some(turn) && r["status"] == "queued"
-            })
-            .ok_or(format!("Turn {turn} is not queued."))?;
+            let queued = Self::queued(runs, turn)?;
             let running = run_id(runs, active);
             (queued, running)
         };
@@ -583,121 +588,22 @@ impl Thread {
     }
 
     pub async fn edit_queued(&self, turn: u64, text: &str) -> Result<(), String> {
-        let run = self.queued(turn)?;
+        let run = Self::queued(&self.state().projection.runs, turn)?;
         self.dispatch(json!({"type": "queued-run.edit", "runId": run, "text": text}))
             .await
     }
 
     pub async fn cancel_queued(&self, turn: u64) -> Result<(), String> {
-        let run = self.queued(turn)?;
+        let run = Self::queued(&self.state().projection.runs, turn)?;
         self.dispatch(json!({"type": "queued-run.cancel", "runId": run}))
             .await
     }
 
-    fn queued(&self, turn: u64) -> Result<Value, String> {
-        run_id(&self.state().projection.runs, |r| {
+    fn queued(runs: &[Value], turn: u64) -> Result<Value, String> {
+        run_id(runs, |r| {
             r["ordinal"].as_u64() == Some(turn) && r["status"] == "queued"
         })
         .ok_or(format!("Turn {turn} is not queued."))
-    }
-
-    pub async fn respond(&self, request: &RequestId, decision: &str) -> Result<(), String> {
-        self.dispatch(json!({
-            "type": "runtime-request.respond",
-            "requestId": request.0,
-            "decision": decision,
-        }))
-        .await
-    }
-
-    pub async fn answer(
-        &self,
-        request: &RequestId,
-        answers: &[(String, Vec<String>)],
-    ) -> Result<(), String> {
-        let answers: serde_json::Map<String, Value> = answers
-            .iter()
-            .map(|(id, values)| {
-                let value = match values.as_slice() {
-                    [one] if !self.multi_select(request, id) => json!(one),
-                    _ => json!(values),
-                };
-                (id.clone(), value)
-            })
-            .collect();
-        self.dispatch(json!({
-            "type": "runtime-request.respond",
-            "requestId": request.0,
-            "answers": answers,
-        }))
-        .await
-    }
-
-    pub async fn dismiss(&self, request: &RequestId) -> Result<(), String> {
-        self.dispatch(json!({"type": "thread.user-input.dismiss", "requestId": request.0}))
-            .await
-    }
-
-    pub async fn answer_secret(
-        &self,
-        request: &RequestId,
-        values: Vec<(String, crate::Secret)>,
-    ) -> Result<(), String> {
-        let fields = self
-            .state()
-            .projection
-            .turn_items
-            .iter()
-            .find(|item| item["id"] == request.0 && item["type"] == "secret_request")
-            .map(|item| item["fields"].is_array())
-            .ok_or("This secret request no longer exists.")?;
-        let values: Vec<(String, &str)> = values
-            .iter()
-            .map(|(name, value)| (name.clone(), value.trimmed()))
-            .collect();
-        if values.iter().any(|(_, value)| value.is_empty()) {
-            return Err("Enter every value.".to_owned());
-        }
-        let answer = match values.as_slice() {
-            _ if fields => {
-                json!({"type": "save", "values": values.iter().cloned().collect::<HashMap<_, _>>()})
-            }
-            [(_, secret)] => json!({"type": "save", "secret": secret}),
-            _ => return Err("This request asks for different values.".to_owned()),
-        };
-        self.answer_request(request, answer).await.map_err(|error| {
-            let echoed = values.iter().any(|(_, value)| {
-                let quoted = json!(value).to_string();
-                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
-            });
-            if echoed {
-                "T3 refused the answer.".to_owned()
-            } else {
-                error
-            }
-        })
-    }
-
-    pub async fn decline_secret(&self, request: &RequestId) -> Result<(), String> {
-        self.answer_request(request, json!({"type": "decline"}))
-            .await
-    }
-
-    async fn answer_request(&self, request: &RequestId, answer: Value) -> Result<(), String> {
-        self.client
-            .call(
-                "secrets.answerRequest",
-                json!({"threadId": self.id, "turnItemId": request.0, "answer": answer}),
-            )
-            .await
-            .map(drop)
-    }
-
-    fn multi_select(&self, request: &RequestId, question: &str) -> bool {
-        self.snapshot().requests.iter().any(|r| {
-            r.id == *request
-                && matches!(&r.request, Request::Questions(qs) if qs.iter().any(|q| q.id == question && q.multi_select))
-        })
     }
 
     async fn dispatch(&self, mut command: Value) -> Result<(), String> {

@@ -47,16 +47,13 @@ pub(crate) fn statistics(projection: &Projection) -> Statistics {
     let mut models = Vec::new();
     let mut tools: Vec<ToolCalls> = Vec::new();
     let mut turns = Vec::new();
-    let visible: Vec<&Value> = projection
+    let visible = projection
         .runs
         .iter()
-        .filter(|r| r["status"] != "rolled_back")
-        .collect();
-    let started: Vec<&Value> = visible
-        .iter()
-        .copied()
-        .filter(|r| r["status"] != "queued" && !r["startedAt"].is_null())
-        .collect();
+        .filter(|r| r["status"] != "rolled_back");
+    let started = visible
+        .clone()
+        .rfind(|r| r["status"] != "queued" && !r["startedAt"].is_null());
     let attempt_runs: HashMap<&str, &str> = projection
         .attempts
         .iter()
@@ -78,9 +75,9 @@ pub(crate) fn statistics(projection: &Projection) -> Statistics {
         }
     }
     let prompts = projection.prompts();
-    for run in &visible {
+    for run in visible {
         let run_id = run["id"].as_str().unwrap_or_default();
-        let running = started.last().is_some_and(|last| std::ptr::eq(*last, *run))
+        let running = started.is_some_and(|last| std::ptr::eq(last, run))
             && !matches!(
                 run["status"].as_str(),
                 Some("completed" | "interrupted" | "failed" | "cancelled")

@@ -6,214 +6,130 @@ use super::fake_t3::{chunk, ok};
 use super::thread::{event, follow_answering, projection};
 use super::within;
 use crate::t3::{Projection, millis};
-use crate::thread::lineage::{Group, Lineage, Relation, derive};
+use crate::thread::lineage::{Group, Relation, derive};
 
-const ROOT_CREATED: &str = "2026-11-15T10:00:00.000Z";
+const START: &str = "2026-11-15T10:00:00Z";
+const END: &str = "2026-11-15T10:05:00Z";
 
-fn thread(
-    id: &str,
-    title: &str,
-    created: &str,
-    parent: Option<(&str, &str)>,
-    side: bool,
-    status: &str,
-) -> Value {
-    let (parent_id, relation) = match parent {
-        Some((id, relation)) => (json!(id), json!(relation)),
-        None => (Value::Null, Value::Null),
-    };
-    let forked_from = match parent {
-        Some((id, "fork")) => json!({"type": "run", "threadId": id, "runId": "r1"}),
-        _ => Value::Null,
-    };
-    json!({
-        "id": id, "title": title, "createdAt": created, "status": status,
-        "activityRunStatus": null, "latestRunId": null, "forkedFrom": forked_from,
-        "activeProviderThreadId": null,
-        "lineage": {"parentThreadId": parent_id, "relationshipToParent": relation,
-                    "rootThreadId": "t-root", "sideChat": side},
-    })
-}
-
-fn root_scenario() -> (Projection, Vec<Value>) {
-    let root = thread("t-root", "Root", ROOT_CREATED, None, false, "idle");
-    let shells = vec![
-        root.clone(),
-        thread(
-            "t-fork",
-            "Root fork",
-            "2026-11-15T10:05:00.000Z",
-            Some(("t-root", "fork")),
-            false,
-            "completed",
-        ),
-        thread(
-            "t-side",
-            "Quick question",
-            "2026-11-15T10:06:00.000Z",
-            Some(("t-root", "fork")),
-            true,
-            "running",
-        ),
-        thread(
-            "t-sub",
-            "Subagent: /root/scout/read_docs",
-            "2026-11-15T10:02:00.000Z",
-            Some(("t-root", "subagent")),
-            false,
-            "running",
-        ),
+#[test]
+fn lineage_orders_relations_and_resolves_unlisted_titles() {
+    use Group::*;
+    use Relation::*;
+    let fork = json!({"id":"fork","title":"Fork","createdAt":START,"status":"completed",
+        "forkedFrom":{"type":"run","threadId":"root"},"lineage":{"relationshipToParent":"fork"}});
+    let shells = [
+        json!({"id":"root","title":"Root","status":"idle"}),
+        fork.clone(),
+        json!({"id":"side","title":"Question","createdAt":END,"status":"running",
+            "lineage":{"parentThreadId":"root","sideChat":true}}),
+        json!({"id":"sub","title":"Subagent: /root/scout/read_docs","status":"running",
+            "lineage":{"parentThreadId":"root","relationshipToParent":"subagent"}}),
     ];
-    let projection = Projection::from_snapshot(&json!({
-        "thread": root,
-        "runs": [{"id": "r1", "ordinal": 1, "status": "completed"}],
-        "subagents": [{"id": "sub-1", "threadId": "t-root", "runId": "r1", "origin": "app_owned",
-                       "childThreadId": "t-sub", "status": "running", "title": null,
-                       "prompt": "Read the docs", "startedAt": "2026-11-15T10:02:00.000Z",
-                       "completedAt": null, "driver": "acpRegistry", "providerInstanceId": "scripted"}],
-        "providerSessions": [{"id": "ps-1", "status": "running"}],
-        "contextTransfers": [{"id": "ct-1", "sourceThreadId": "t-root", "targetThreadId": "t-next",
-                              "status": "resolved_native"}],
+    let root = Projection::from_snapshot(json!({
+        "thread": shells[0], "providerSessions":[{"status":"running"}],
+        "subagents":[{"id":"s","childThreadId":"sub","origin":"app_owned","status":"running","startedAt":START}],
+        "contextTransfers":[{"sourceThreadId":"root","targetThreadId":"next","status":"resolved_native"}],
     }));
-    (projection, shells)
-}
-
-type Shown = (
-    String,
-    Relation,
-    Group,
-    String,
-    String,
-    bool,
-    bool,
-    Option<String>,
-);
-
-fn shown(lineage: &Lineage) -> Vec<Shown> {
-    lineage
+    assert_eq!(derive(&root, &shells, &HashMap::new()).unlisted, ["next"]);
+    let titles = HashMap::from([
+        ("next".into(), "Next".into()),
+        ("root".into(), "Root".into()),
+    ]);
+    let family = derive(&root, &shells, &titles).lineage;
+    assert_eq!((family.running, family.side_chats_running), (1, 1));
+    assert!(family.can_disconnect && !family.can_merge && family.merge_target_title.is_none());
+    let rows = family
         .rows
         .iter()
-        .map(|row| {
+        .map(|r| {
             (
-                row.thread.clone(),
-                row.relation,
-                row.group,
-                row.title.clone(),
-                row.status_label.clone(),
-                row.failed,
-                row.merge_target,
-                row.stop_subagent.clone(),
+                r.thread.as_str(),
+                r.relation,
+                r.group,
+                r.title.as_str(),
+                r.status_label.as_str(),
             )
         })
-        .collect()
-}
-
-fn row(thread: &str, relation: Relation, group: Group, title: &str, status: &str) -> Shown {
-    (
-        thread.to_owned(),
-        relation,
-        group,
-        title.to_owned(),
-        status.to_owned(),
-        false,
-        false,
-        None,
-    )
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rows,
+        [
+            ("side", SideChat, SideChats, "Question", "Running"),
+            ("fork", Fork, Related, "Fork", "Done"),
+            (
+                "next",
+                ContextTransfer,
+                Related,
+                "Next",
+                "Resolved (native)"
+            ),
+            ("sub", Subagent, Active, "Read Docs", "Running"),
+        ]
+    );
+    let sub = &family.rows[3];
+    assert_eq!(sub.stop_subagent.as_deref(), Some("s"));
+    assert_eq!(
+        (sub.started_ms, sub.ended_ms),
+        (millis(&json!(START)), None)
+    );
+    let fork = Projection::from_snapshot(
+        json!({"thread":fork,"runs":[{"ordinal":1,"status":"completed"}]}),
+    );
+    for family in [
+        derive(&fork, &shells, &HashMap::new()),
+        derive(&fork, &[], &titles),
+    ] {
+        let view = family.lineage;
+        assert!(view.can_merge && view.merge_ready && !view.can_disconnect);
+        assert_eq!(view.merge_target_title.as_deref(), Some("Root"));
+        assert_eq!(view.rows.len(), 1);
+        assert!(view.rows[0].merge_target);
+        assert_eq!(view.rows[0].relation, ParentThread);
+    }
 }
 
 #[test]
-fn a_threads_rows_follow_t3s_relations_order_groups_titles_and_merge_back() {
-    let (projection, shells) = root_scenario();
-    let first = derive(&projection, &shells, &HashMap::new());
-    assert_eq!(first.unlisted, vec!["t-next".to_owned()]);
-    let titles = HashMap::from([
-        ("t-next".to_owned(), "Next thread".to_owned()),
-        ("t-root".to_owned(), "Root".to_owned()),
-    ]);
-    let lineage = derive(&projection, &shells, &titles).lineage;
-
-    let mut subagent = row(
-        "t-sub",
-        Relation::Subagent,
-        Group::Active,
-        "Read Docs",
-        "Running",
-    );
-    subagent.7 = Some("sub-1".to_owned());
-    assert_eq!(
-        shown(&lineage),
-        vec![
-            row(
-                "t-side",
-                Relation::SideChat,
-                Group::SideChats,
-                "Quick question",
-                "Running"
-            ),
-            row(
-                "t-fork",
-                Relation::Fork,
-                Group::Related,
-                "Root fork",
-                "Done"
-            ),
-            subagent,
-            row(
-                "t-next",
-                Relation::ContextTransfer,
-                Group::Related,
-                "Next thread",
-                "Resolved (native)",
-            ),
-        ]
-    );
-    let subagent = lineage
-        .rows
-        .iter()
-        .find(|row| row.thread == "t-sub")
-        .unwrap();
-    assert_eq!(
-        subagent.started_ms,
-        millis(&json!("2026-11-15T10:02:00.000Z"))
-    );
-    assert_eq!(subagent.ended_ms, None);
-    assert_eq!((lineage.running, lineage.side_chats_running), (1, 1));
-    assert!(
-        lineage.can_disconnect,
-        "the thread has a provider session to detach"
-    );
-    assert_eq!(
-        (lineage.merge_target_title, lineage.can_merge),
-        (None, false)
-    );
-
-    let fork_shells = vec![shells[0].clone(), shells[1].clone()];
-    let fork = Projection::from_snapshot(&json!({
-        "thread": shells[1].clone(),
-        "runs": [{"id": "r1", "ordinal": 1, "status": "completed"}],
+fn a_repeated_child_uses_the_latest_record_and_live_run() {
+    let root = Projection::from_snapshot(json!({
+        "thread":{"id":"root"},
+        "subagents":[{"childThreadId":"child","status":"running"},
+            {"childThreadId":"child","status":"rolled_back","id":"s","origin":"app_owned",
+             "prompt":"x".repeat(100),"completedAt":START,"startedAt":START}]
     }));
-    let lineage = derive(&fork, &fork_shells, &HashMap::new()).lineage;
-    let mut parent = row(
-        "t-root",
-        Relation::ParentThread,
-        Group::Related,
-        "Root",
-        "Idle",
+    let row = |mut shell: Value| {
+        shell["id"] = json!("child");
+        let mut rows = derive(&root, &[shell], &HashMap::new()).lineage.rows;
+        assert_eq!(rows.len(), 1);
+        rows.remove(0)
+    };
+    let old = row(json!({}));
+    assert_eq!(old.title, format!("{}...", "x".repeat(77)));
+    assert_eq!(old.status.as_deref(), Some("interrupted"));
+    assert_eq!(old.stop_subagent, None);
+    let live = row(json!({"activityRunStatus":"running","activityRunStartedAt":END}));
+    assert_eq!(live.status_label, "Running");
+    assert_eq!(
+        (live.started_ms, live.ended_ms),
+        (millis(&json!(END)), None)
     );
-    parent.6 = true;
-    assert_eq!(shown(&lineage), vec![parent]);
-    assert_eq!(lineage.merge_target_title.as_deref(), Some("Root"));
-    assert!(lineage.merge_ready && lineage.can_merge);
-    assert!(!lineage.can_disconnect);
-    let unlisted = derive(&fork, &[shells[1].clone()], &titles).lineage;
-    assert_eq!(unlisted.merge_target_title.as_deref(), Some("Root"));
+    assert_eq!(live.stop_subagent.as_deref(), Some("s"));
+    let newer = row(
+        json!({"latestRunId":"r2","status":"failed","latestRunRequestedAt":END,"latestRunStartedAt":END,"latestRunCompletedAt":END}),
+    );
+    assert!(newer.failed && newer.stop_subagent.is_none());
+    assert_eq!(
+        (newer.started_ms, newer.ended_ms),
+        (millis(&json!(END)), millis(&json!(END)))
+    );
+    let queued = row(json!({"status":"queued","latestRunRequestedAt":END}));
+    assert_eq!((queued.started_ms, queued.ended_ms), (None, None));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn merge_back_disconnect_and_stop_subagent_send_the_commands_t3_sends() {
     let (fake, thread) = follow_answering(
         projection(json!({
-            "thread": thread("thread-1", "Root fork", "2026-11-15T10:05:00.000Z", Some(("t-root", "fork")), false, "idle"),
+            "thread": {"id":"thread-1","lineage":{"parentThreadId":"t-root","relationshipToParent":"fork"}},
             "runs": [{"id": "r1", "ordinal": 1, "status": "completed"}],
             "subagents": [{"id": "sub-1", "threadId": "thread-1", "runId": "r1", "origin": "app_owned",
                            "childThreadId": "t-sub", "status": "running", "title": "Scout",

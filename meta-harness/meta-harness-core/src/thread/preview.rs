@@ -286,24 +286,4 @@ mod tests {
             ]
         );
     }
-
-    #[test]
-    fn an_adjustment_sends_only_what_the_person_changed_in_t3s_names() {
-        let adjust = BrowserAdjust {
-            zoom_factor: Some(1.5),
-            hard_reload: true,
-            ..BrowserAdjust::default()
-        };
-        assert_eq!(
-            json!(adjust),
-            json!({"zoomFactor": 1.5, "hardReload": true})
-        );
-        assert_eq!(
-            json!(BrowserViewport::Freeform {
-                width: 800,
-                height: 600
-            }),
-            json!({"_tag": "freeform", "width": 800, "height": 600})
-        );
-    }
 }

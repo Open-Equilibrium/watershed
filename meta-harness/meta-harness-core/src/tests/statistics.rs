@@ -5,7 +5,7 @@ use crate::t3::Projection;
 use crate::{ModelUsage, ToolCalls, TurnStatistics, Usage};
 
 fn projection(records: Value) -> Projection {
-    Projection::from_snapshot(&super::thread::projection(records))
+    Projection::from_snapshot(super::thread::projection(records))
 }
 
 fn run(id: &str, ordinal: u64, status: &str, completed: Value) -> Value {
@@ -134,4 +134,28 @@ fn statistics_count_tokens_tools_and_turns_as_t3_records_them() {
     );
     assert_eq!(statistics.started_ms, Some(1_794_736_800_000));
     assert_eq!(statistics.ended_ms, Some(1_794_736_800_000));
+}
+
+#[test]
+fn timestamps_preserve_offsets_calendar_validation_and_millisecond_precision() {
+    use crate::rfc3339_millis as parse;
+    for (text, ms) in [
+        ("1969-12-31T23:59:59.9999Z", -1),
+        ("1970-01-01T01:00:00.01+01:00", 10),
+        ("1969-12-31T00:01:00-23:59", 0),
+        ("2000-02-29T00:00:00.123456789123Z", 951782400123),
+        ("9999-12-31T23:59:59.999Z", 253402300799999),
+    ] {
+        assert_eq!(parse(text), Some(ms), "{text}");
+    }
+    for text in [
+        "1900-02-29T00:00:00Z",
+        "2026-01-01T00:00:60Z",
+        "2026-01-01T00:00:00+24:00",
+        "2026-01-01T00:00:00.Z",
+        "2026-01-01T00:00:00",
+        "2026-01-01 00:00:00Z",
+    ] {
+        assert_eq!(parse(text), None, "{text}");
+    }
 }
