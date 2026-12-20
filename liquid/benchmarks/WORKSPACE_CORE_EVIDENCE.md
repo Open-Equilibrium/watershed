@@ -4,7 +4,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 
 ## Environment
 
-- Apple M6, 24 GB, macOS 27.0 (26A428), internal SSD; Rust 1.99.0, release build; `automerge` 0.12.0, `rusqlite` 0.41.1 with SQLCipher 4.19.0.
+- Apple M6, 24 GB, macOS 27.0 (26A428), internal SSD; Rust 1.99.0, release build; `automerge` 0.12.0, `rusqlite` 0.41.1 with SQLCipher 4.19.0, except where a row names another version.
 - Three rounds per record; each row names its date and commit, and older records are in Git history. Rows taken in one session under load compare only within it: the `3d8ee53c` rows ran about 2.4 times slower than the `f5395bb4` rows on the same day, and the `f5395bb4` and Markdown rows under a load average of 5–8.
 
 ## Workloads
@@ -38,8 +38,8 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | Adding a Database row at the end, before the workload change (2026-11-03, `6aa3f03`) | median 55.7 µs, p99 90.2 µs, max 13.0 ms | median 53.7 µs, p99 82.5 µs, max 12.7 ms | median 52.7 µs, p99 85.6 µs, max 12.6 ms |
 | … added last (2026-11-22, `6de4f29d`) | median 51.3 µs, p99 64.4 µs, max 0.15 ms | median 49.7 µs, p99 59.0 µs, max 0.15 ms | median 50.0 µs, p99 61.3 µs, max 0.15 ms |
 | Setting one cell in the 5,000-row Database, with the row position map (2026-12-03, `7327f424`) | median 88.6 µs, p99 168 µs | median 80.0 µs, p99 113 µs | median 116.7 µs, p99 333 µs |
-| A filtered, sorted window of 100 of the 5,000 rows | 1.91 ms | 1.01 ms | 2.03 ms |
-| Both groups with their first 50 rows each, sorted | 2.90 ms | 2.19 ms | 3.35 ms |
+| A filtered, sorted window of 100 of the 5,000 rows, with formula fields (2026-11-22, `f3e288d3`; `main` measured 1.27–1.70 ms in the same session, so compare only within it) | 1.91 ms | 1.01 ms | 2.03 ms |
+| Both groups with their first 50 rows each, sorted (`f3e288d3`; `main` 2.39–5.38 ms in the same session) | 2.90 ms | 2.19 ms | 3.35 ms |
 | Peak memory footprint of the pipeline process, with the Database and Sections (2026-11-30, `f5395bb4`) | 115.0 MB | 110.9 MB | 113.2 MB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
@@ -50,11 +50,11 @@ Typing in the app, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profi
 | Replica on disk with its write-ahead log, with Sections (2026-11-30, `f5395bb4`) | 3.4 MiB | 3.4 MiB | 3.4 MiB |
 | A new process reopening the long Page and reading its Views, with Sections (2026-11-30, `f5395bb4`) | 50.0 ms | 45.1 ms | 48.8 ms |
 | Peak memory footprint of the reopening process | 20.0 MB | 21.1 MB | 19.9 MB |
-| Adding the 256 MiB file, per 1 MiB part | median 11.0 ms, p99 70.1 ms, max 90.0 ms | median 11.3 ms, p99 61.2 ms, max 75.0 ms | median 11.8 ms, p99 69.0 ms, max 76.2 ms |
+| Adding the 256 MiB file, per 1 MiB part (2026-11-17, `1557b2a3`, `rusqlite` 0.42.0) | median 11.0 ms, p99 70.1 ms, max 90.0 ms | median 11.3 ms, p99 61.2 ms, max 75.0 ms | median 11.8 ms, p99 69.0 ms, max 76.2 ms |
 | Adding it whole | 4.47 s, 57 MiB/s | 4.53 s, 56 MiB/s | 4.77 s, 54 MiB/s |
 | Reading it back part by part | 0.27 s, 942 MiB/s | 0.26 s, 971 MiB/s | 0.27 s, 945 MiB/s |
 | Peak memory footprint of the attachment process | 9.7 MB | 9.7 MB | 11.8 MB |
-| Drawing a stroke of 150 points | median 6.14 ms, p99 10.0 ms, max 56.0 ms | median 6.09 ms, p99 9.72 ms, max 48.1 ms | median 6.94 ms, p99 10.1 ms, max 49.8 ms |
+| Drawing a stroke of 150 points (2026-11-17, `aa72dab6`) | median 6.14 ms, p99 10.0 ms, max 56.0 ms | median 6.09 ms, p99 9.72 ms, max 48.1 ms | median 6.94 ms, p99 10.1 ms, max 49.8 ms |
 | Loading the Page and reading its 2,000 strokes | 22.3 ms | 22.3 ms | 22.2 ms |
 | … a board at its point cap | 33.9 ms | 33.7 ms | 34.0 ms |
 | Peak memory footprint of the Whiteboard process | 130.9 MB | 130.9 MB | 131.7 MB |
@@ -98,23 +98,17 @@ a window of 100 of its 1667 paid rows, sorted by amount: 0.88 ms
            100532848  peak memory footprint
 ```
 
-Pipeline at `f5395bb4`, the Sections part, per round:
+Pipeline at `f5395bb4`, reading the long Page and the arranged Sections, per round:
 
 ```text
-typing, 10000 keystrokes into one Section, per keystroke: median 58.0 µs, p99 206.9 µs, max 8582.2 µs
-Page of 1000 Sections, per Section added at the end: median 207.9 µs, p99 1620.9 µs, max 6151.1 µs
 reading that Page's 1000 Views in order: 0.07 ms
 the same Page arranged, per Block added at the end up to 2000: median 205.6 µs, p99 761.1 µs, max 14523.2 µs
            115016328  peak memory footprint
 
-typing, 10000 keystrokes into one Section, per keystroke: median 56.1 µs, p99 107.8 µs, max 4705.5 µs
-Page of 1000 Sections, per Section added at the end: median 162.8 µs, p99 215.8 µs, max 2302.9 µs
 reading that Page's 1000 Views in order: 0.02 ms
 the same Page arranged, per Block added at the end up to 2000: median 172.8 µs, p99 248.8 µs, max 4409.8 µs
            110854792  peak memory footprint
 
-typing, 10000 keystrokes into one Section, per keystroke: median 70.0 µs, p99 203.0 µs, max 5785.0 µs
-Page of 1000 Sections, per Section added at the end: median 192.1 µs, p99 413.8 µs, max 3093.7 µs
 reading that Page's 1000 Views in order: 0.03 ms
 the same Page arranged, per Block added at the end up to 2000: median 207.8 µs, p99 354.3 µs, max 6728.8 µs
            113197704  peak memory footprint
@@ -155,23 +149,20 @@ loading the Page and reading a board at its cap, 100 strokes of 10000 points: 34
            131662376  peak memory footprint
 ```
 
-Pipeline at `3d8ee53c`, per round (Typing, Sections and Markdown import, as in the rows above):
+Pipeline at `3d8ee53c`, Typing and Markdown import, per round:
 
 ```text
 typing, 10000 keystrokes into one Section, per keystroke: median 147.3 µs, p99 275.8 µs, max 4131.8 µs
-Page of 1000 Sections, per Section added at the end: median 8938.8 µs, p99 28529.3 µs, max 47020.8 µs
 importing 200 Markdown files (527 KiB) as one Action: 1560.3 ms
 exporting them again as 201 files: 116.7 ms
            146326104  peak memory footprint
 
 typing, 10000 keystrokes into one Section, per keystroke: median 144.2 µs, p99 264.3 µs, max 4041.0 µs
-Page of 1000 Sections, per Section added at the end: median 8965.8 µs, p99 18056.2 µs, max 20272.8 µs
 importing 200 Markdown files (527 KiB) as one Action: 1891.5 ms
 exporting them again as 201 files: 128.6 ms
            146309720  peak memory footprint
 
 typing, 10000 keystrokes into one Section, per keystroke: median 146.3 µs, p99 268.1 µs, max 4149.5 µs
-Page of 1000 Sections, per Section added at the end: median 8930.2 µs, p99 18045.5 µs, max 21455.5 µs
 importing 200 Markdown files (527 KiB) as one Action: 1746.6 ms
 exporting them again as 201 files: 124.4 ms
            147030616  peak memory footprint
