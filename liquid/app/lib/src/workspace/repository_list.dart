@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
@@ -48,18 +49,13 @@ class RepositoryListPage extends StatefulWidget {
 const _rowHeight = 34.0;
 const _unwired = 'Not available here yet';
 
-const _chipFields = {'draft', 'review', 'checks'};
+const _scopeFields = {'state', 'involvement'};
 
-const _chipOptions = <(String, String, String)>[
-  ('draft', 'only', 'Drafts only'),
-  ('draft', 'hide', 'Hide drafts'),
-  ('review', 'approved', 'Approved'),
-  ('review', 'changes-requested', 'Changes requested'),
-  ('review', 'review-required', 'Review required'),
-  ('review', 'none', 'No reviews'),
-  ('checks', 'passing', 'Passing'),
-  ('checks', 'failing', 'Failing'),
-];
+typedef _FilterSection = ({
+  String field,
+  String title,
+  List<(String value, String label)> choices,
+});
 
 BridgeSourceTabSetup _withFilters(
   BridgeSourceTabSetup setup,
@@ -109,9 +105,91 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Set<String> get _hidden => {...?_tab?.setup.hidden};
 
+  List<_FilterSection> get _filters => switch (_kind) {
+    BridgeSourceList.pullRequests => const [
+      (
+        field: 'draft',
+        title: 'Draft',
+        choices: [('only', 'Drafts only'), ('hide', 'Hide drafts')],
+      ),
+      (
+        field: 'review',
+        title: 'Review',
+        choices: [
+          ('approved', 'Approved'),
+          ('changes-requested', 'Changes requested'),
+          ('review-required', 'Review required'),
+          ('none', 'No reviews'),
+        ],
+      ),
+      (
+        field: 'checks',
+        title: 'Checks',
+        choices: [('passing', 'Passing'), ('failing', 'Failing')],
+      ),
+    ],
+    BridgeSourceList.issues => [
+      (
+        field: 'state',
+        title: 'State',
+        choices: [('open', 'Open'), ('closed', 'Closed'), ('all', 'All')],
+      ),
+      (
+        field: 'involvement',
+        title: 'Involvement',
+        choices: [
+          ('all', 'Everyone'),
+          ('assigned', 'Assigned to me'),
+          ('authored', 'Opened by me'),
+          ('mentioned', 'Mentioning me'),
+        ],
+      ),
+      (
+        field: 'labels',
+        title: 'Labels',
+        choices: [
+          for (final label in _loaded((issue) => issue.labels)) (label, label),
+        ],
+      ),
+      (
+        field: 'assignee',
+        title: 'Assignee',
+        choices: [
+          for (final name in _loaded((issue) => issue.assignees)) (name, name),
+        ],
+      ),
+    ],
+    BridgeSourceList.branches => const [],
+  };
+
+  List<String> _loaded(List<String> Function(BridgeIssueSummary issue) of) {
+    final values = <String>{
+      for (final row in _list?.rows ?? const <RepositoryRow>[])
+        if (row case IssueRow(:final summary)) ...of(summary),
+    };
+    return values.toList()..sort();
+  }
+
+  String? _valueOf(String field) => _tab?.setup.filters
+      .where((filter) => filter.field == field)
+      .firstOrNull
+      ?.value;
+
+  String _labelOf(String field, String value) =>
+      _filters
+          .where((section) => section.field == field)
+          .firstOrNull
+          ?.choices
+          .where((choice) => choice.$1 == value)
+          .firstOrNull
+          ?.$2 ??
+      value;
+
   Map<String, String> get _chips => {
-    for (final filter in _tab?.setup.filters ?? const <BridgeSourceFilter>[])
-      if (_chipFields.contains(filter.field)) filter.field: filter.value,
+    for (final section in _filters)
+      if (!_scopeFields.contains(section.field) &&
+          _valueOf(section.field) != null)
+        section.field: _valueOf(section.field)!,
   };
 
   @override
@@ -239,7 +317,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(_list!.refresh(_query()));
   }
 
-  void _setChip(String field, String? value) => unawaited(
+  void _setFilter(String field, String? value) => unawaited(
     _edit(
       (setup) => _withFilters(setup, [
         for (final filter in setup.filters)
@@ -491,7 +569,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
             ),
           ),
         ),
-        if (_kind == BridgeSourceList.pullRequests)
+        if (_filters.isNotEmpty)
           QueryAnchor(
             anchor: (toggle, open) => SecondaryButton(
               label: 'Filter',
@@ -501,25 +579,23 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
             menu: (close) => ChoiceMenu(
               onClose: close,
               sections: [
-                for (final field in const ['draft', 'review', 'checks'])
+                for (final section in _filters)
                   (
-                    label: switch (field) {
-                      'draft' => 'Draft',
-                      'review' => 'Review',
-                      _ => 'Checks',
-                    },
+                    label: section.title,
                     choices: [
-                      for (final (name, value, label) in _chipOptions)
-                        if (name == field)
-                          (
-                            icon: LucideIcons.circleDot,
-                            label: label,
-                            checked: _chips[field] == value,
-                            onTap: () => _setChip(
-                              field,
-                              _chips[field] == value ? null : value,
-                            ),
+                      for (final (value, label) in section.choices)
+                        (
+                          icon: LucideIcons.circleDot,
+                          label: label,
+                          checked: _valueOf(section.field) == value,
+                          onTap: () => _setFilter(
+                            section.field,
+                            _valueOf(section.field) == value &&
+                                    !_scopeFields.contains(section.field)
+                                ? null
+                                : value,
                           ),
+                        ),
                     ],
                   ),
               ],
@@ -611,9 +687,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     child: Wrap(
       spacing: WsMetrics.space2,
       children: [
-        for (final (field, value, label) in _chipOptions)
-          if (_chips[field] == value)
-            QueryChip(label: label, onTap: () => _setChip(field, null)),
+        for (final chip in _chips.entries)
+          QueryChip(
+            label: _labelOf(chip.key, chip.value),
+            onTap: () => _setFilter(chip.key, null),
+          ),
       ],
     ),
   );

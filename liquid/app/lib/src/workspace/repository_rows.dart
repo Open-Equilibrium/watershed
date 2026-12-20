@@ -58,9 +58,10 @@ final class PullRequestRow extends RepositoryRow {
 }
 
 final class IssueRow extends RepositoryRow {
-  const IssueRow(this.summary);
+  const IssueRow(this.summary, {this.threads = const []});
 
   final BridgeIssueSummary summary;
+  final List<BridgeIssueThread> threads;
 
   @override
   String get key => summary.reference.key;
@@ -305,17 +306,26 @@ class RepositoryList extends ChangeNotifier {
         state: query.filter('state') ?? 'open',
         involvement: query.filter('involvement') ?? 'all',
         query: query.search.isEmpty ? null : query.search,
-        labels: const [],
+        labels: [?query.filter('labels')],
         assignee: query.filter('assignee'),
         hiddenProjects: const [],
         cursors: (cursor as List<BridgeIssueCursor>?) ?? const [],
         project: checkout.root,
       ),
     );
+    final threads = await Future.wait([
+      for (final issue in listing.issues)
+        checkout.git
+            .issueThreads(issue.reference)
+            .catchError((Object _) => const <BridgeIssueThread>[]),
+    ]);
     return _result(
       null,
       listing.problems,
-      rows: [for (final issue in listing.issues) IssueRow(issue)],
+      rows: [
+        for (final (index, issue) in listing.issues.indexed)
+          IssueRow(issue, threads: threads[index]),
+      ],
       next: listing.nextCursors.isEmpty ? null : listing.nextCursors,
       renamedTo: null,
     );

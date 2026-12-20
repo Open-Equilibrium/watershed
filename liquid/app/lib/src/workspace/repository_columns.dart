@@ -168,7 +168,11 @@ Widget repositoryCell(
     (IssueRow issue, 'updated') => text(_age(issue.summary.updated, now)),
     (IssueRow issue, 'created') => text(_age(issue.summary.created, now)),
     (IssueRow issue, 'closed') => text(_age(issue.summary.closed, now)),
-    (IssueRow(), 'threads') => text('—', TextStyle(color: faint)),
+    (IssueRow issue, 'threads') => text(
+      issue.threads.isEmpty
+          ? '—'
+          : issue.threads.map((thread) => thread.title).join(', '),
+    ),
     (RemoteBranchRow branch, 'checks') => _checks(
       ws,
       branch.branch.pullRequest?.checksState,

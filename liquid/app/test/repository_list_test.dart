@@ -68,6 +68,39 @@ BridgePullRequestSummary _pr(int number, String title, {String? repository}) =>
       repository: repository,
     );
 
+BridgeIssueSummary _issue(
+  int number,
+  String title, {
+  List<String> labels = const [],
+  List<String> assignees = const [],
+}) => BridgeIssueSummary(
+  reference: BridgeIssueRef(
+    projectId: '/work/watershed',
+    tracker: 'github',
+    host: 'github.com',
+    scope: 'Open-Equilibrium/watershed',
+    key: '$number',
+  ),
+  projectTitle: 'watershed',
+  displayKey: '#$number',
+  title: title,
+  url: 'https://github.com/Open-Equilibrium/watershed/issues/$number',
+  state: 'open',
+  stateName: 'Open',
+  author: 'octo',
+  updated: '2026-11-16T10:00:00.000Z',
+  labels: labels,
+  assignees: assignees,
+  comments: 0,
+);
+
+List<BridgeSourceTab> _issueTabs() => [
+  _tab('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
+  _tab('assigned', BridgeSourceList.issues, 'Assigned to me', [
+    ('involvement', 'assigned'),
+  ]),
+];
+
 class FakeReads implements RepositoryReads {
   FakeReads(this.git);
 
@@ -455,6 +488,120 @@ void main() {
     expect(git.calls.last, 'list open all approved');
     expect(find.text('Approved'), findsWidgets);
     expect(find.text('Checks'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('an Issues Filter menu offers the labels and assignees of the '
+      'loaded issues', (tester) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [
+        _issue(
+          97,
+          'Export breaks on commas',
+          labels: ['bug'],
+          assignees: ['ana'],
+        ),
+      ],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+
+    final menu = find.byType(ChoiceMenu);
+    expect(
+      find.descendant(of: menu, matching: find.text('bug')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.text('ana')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.text('Mentioning me')),
+      findsOneWidget,
+    );
+    await h.unmount();
+  });
+
+  testWidgets('a label chosen for an Issues View tab is saved on it and sent '
+      'to GitHub', (tester) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [
+        _issue(97, 'Export breaks on commas', labels: ['bug']),
+      ],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(ChoiceMenu), matching: find.text('bug')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.filters, [
+      const BridgeSourceFilter(field: 'state', value: 'open'),
+      const BridgeSourceFilter(field: 'labels', value: 'bug'),
+    ]);
+    expect(git.calls, contains('issues open all labels=bug'));
+    await h.unmount();
+  });
+
+  testWidgets('Mentioning me is an involvement filter on the Issues list', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Mentioning me'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(git.calls.last, 'issues open mentioned');
+    await h.unmount();
+  });
+
+  testWidgets('the Threads column names the threads linked to each issue', (
+    tester,
+  ) async {
+    git.issueListing = BridgeIssueListing(
+      issues: [_issue(97, 'Export breaks on commas')],
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
+    git.issueThreadList = const [
+      BridgeIssueThread(
+        id: 'thread-1',
+        projectId: '/work/watershed',
+        title: 'Fix the CSV export',
+        archived: false,
+        settled: false,
+      ),
+    ];
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+
+    expect(git.calls, contains('issue 97 threads'));
+    expect(find.text('Fix the CSV export'), findsOneWidget);
     await h.unmount();
   });
 
