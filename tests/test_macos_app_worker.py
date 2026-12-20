@@ -39,9 +39,10 @@ class AppWorkerHelper(unittest.TestCase):
         self.assertEqual(signing(HELPER), signing(APP))
         self.assertEqual(run("/usr/bin/lipo", "-archs", str(HELPER)).stdout,
                          run("/usr/bin/lipo", "-archs", str(APP / "Contents" / "MacOS" / "Liquid")).stdout)
-        started = run(str(HELPER))
-        self.assertEqual(started.returncode, 2)
-        self.assertIn("--confinement", started.stderr)
+        for args in ((), ("--confinement", "unconfined-for-tests")):
+            started = run(str(HELPER), *args, input="")
+            self.assertEqual(started.returncode, 2, args)
+            self.assertIn("--confinement seatbelt", started.stderr)
 
     def test_the_app_ships_liq_beside_the_worker_signed_like_the_app(self):
         self.assertTrue(LIQ.is_file() and os.access(LIQ, os.X_OK), LIQ)

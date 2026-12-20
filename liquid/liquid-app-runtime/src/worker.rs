@@ -1,11 +1,12 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_REQUEST_BYTES,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement,
     bridge::Channel,
-    cache::{self, BuildCache},
-    engine::{Engine, Modules, ViewCall},
+    cache::BuildCache,
+    engine::Engine,
+    error::worker,
     protocol::{Request, Response},
-    sdk::SDK_MODULE,
-    transform, tree,
+    transform::{self, Modules},
+    tree,
 };
 use serde_json::Value;
 use std::{
@@ -18,7 +19,10 @@ use std::{
 
 const UI_ENTRY: &str = "ui.tsx";
 
-pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Result<()> {
+pub(crate) fn serve(
+    input: impl Read + 'static,
+    output: impl Write + 'static,
+) -> Result<(), AppError> {
     let channel = Rc::new(RefCell::new(Channel::new(input, output)));
     let mut session = Session {
         cache: BuildCache::new(BUILD_CACHE_BYTES),
@@ -27,28 +31,17 @@ pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Re
         channel: channel.clone(),
     };
     loop {
-        let read = channel.borrow_mut().read_request();
-        let payload = match read {
-            Ok(Some(payload)) => payload,
+        let received = channel.borrow_mut().receive();
+        let response = match received {
             Ok(None) => return Ok(()),
+            Ok(Some(payload)) => match serde_json::from_slice(&payload) {
+                Ok(request) => session.handle(request),
+                Err(error) => Response::Error(worker(format!("malformed request: {error}"))),
+            },
             Err(error) => {
-                if error.kind() == io::ErrorKind::InvalidData {
-                    channel.borrow_mut().send(&Response::error(AppError::new(
-                        AppErrorKind::Limit,
-                        format!(
-                            "request exceeds the message limit of {MAX_WORKER_REQUEST_BYTES} bytes"
-                        ),
-                    )))?;
-                }
+                channel.borrow_mut().send(&Response::Error(error.clone()))?;
                 return Err(error);
             }
-        };
-        let response = match serde_json::from_slice::<Request>(&payload) {
-            Ok(request) => session.handle(request),
-            Err(error) => Response::error(AppError::new(
-                AppErrorKind::Worker,
-                format!("malformed request: {error}"),
-            )),
         };
         channel.borrow_mut().send(&response)?;
     }
@@ -56,13 +49,11 @@ pub fn serve(input: impl Read + 'static, output: impl Write + 'static) -> io::Re
 
 pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     let mut args = args.into_iter();
-    let confined = args.next().as_deref() == Some("--confinement")
-        && args
-            .next()
-            .as_deref()
-            .and_then(Confinement::from_token)
-            .is_some();
-    if !confined {
+    let flag = args.next();
+    let token = args
+        .next()
+        .filter(|_| flag.as_deref() == Some("--confinement"));
+    if token.as_deref().and_then(Confinement::from_token).is_none() {
         eprintln!(
             "liquid-app-worker runs App code only when its host confines it: pass --confinement seatbelt"
         );
@@ -79,188 +70,82 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
 
 struct Session {
     cache: BuildCache,
-    app: Option<Loaded>,
+    app: Option<(Rc<Modules>, String)>,
     views: BTreeMap<u64, Engine>,
     channel: Rc<RefCell<Channel>>,
-}
-
-struct Loaded {
-    modules: Rc<Modules>,
-    entry: String,
-    code: String,
 }
 
 impl Session {
     fn handle(&mut self, request: Request) -> Response {
         let resets_app = matches!(request, Request::Load { .. } | Request::Call { .. });
+        self.channel.borrow_mut().begin_call();
         let outcome = match request {
-            Request::Load { entry, files } => {
-                self.load(&entry, &files)
-                    .map(|(rebuilt, declaration)| Response::Loaded {
-                        rebuilt,
-                        declaration,
-                    })
+            Request::Load { entry, files } => match self.load(entry, &files) {
+                Ok(declaration) => return Response::Loaded { declaration },
+                Err(error) => Err(error),
+            },
+            Request::Call { export, args } => {
+                let outcome = self
+                    .engine(None)
+                    .and_then(|mut engine| engine.call(&export, &args));
+                self.channel.borrow_mut().failure().map_or(outcome, Err)
             }
-            Request::Call { export, args } => self
-                .call(&export, &args)
-                .map(|value| Response::Value { value }),
-            Request::OpenView { view } => {
-                self.open_view(view).map(|tree| Response::Rendered { tree })
-            }
-            Request::ViewEvent {
-                view,
-                handler,
-                value,
-            } => self.render(view, ViewCall::Dispatch { handler, value }),
-            Request::ViewPush { view, slot, value } => {
-                self.render(view, ViewCall::Push { slot, value })
-            }
-            Request::ViewFail {
-                view,
-                slot,
-                message,
-            } => self.render(view, ViewCall::Fail { slot, message }),
+            Request::OpenView { view } => self.engine(Some(UI_ENTRY)).and_then(|mut engine| {
+                let tree = checked(engine.view("mount", Value::Null))?;
+                self.views.insert(view, engine);
+                Ok(tree)
+            }),
+            Request::Render { view, method, args } => self.render(view, &method, args),
             Request::CloseView { view } => {
                 self.views.remove(&view);
-                Ok(Response::Value { value: Value::Null })
+                Ok(Value::Null)
             }
-            Request::Answer { .. } | Request::Refuse { .. } => Err(AppError::new(
-                AppErrorKind::Worker,
-                "the host answered outside an App call",
-            )),
+            Request::Answer { .. } | Request::Refuse(_) => {
+                Err(worker("the host answered outside an App call"))
+            }
         };
-        outcome.unwrap_or_else(|error| {
-            if resets_app && error.kind() == AppErrorKind::Limit {
-                self.app = None;
+        match outcome {
+            Ok(value) => Response::Value { value },
+            Err(error) => {
+                if resets_app && error.kind() == AppErrorKind::Limit {
+                    self.app = None;
+                }
+                Response::Error(error)
             }
-            Response::error(error)
-        })
+        }
     }
 
-    fn load(
-        &mut self,
-        entry: &str,
-        files: &BTreeMap<String, String>,
-    ) -> Result<(usize, Value), AppError> {
-        let mut modules = Modules::new();
-        let mut rebuilt = 0;
-        for (name, source) in files {
-            if !transform::is_app_file(name) {
-                return Err(AppError::new(
-                    AppErrorKind::Build,
-                    format!("{name}: Apps hold .ts, .tsx and .js files at relative paths"),
-                ));
-            }
-            let key = cache::key(name, source);
-            let built = match self.cache.get(&key) {
-                Some(hit) => hit,
-                None => {
-                    rebuilt += 1;
-                    self.cache.insert(key, transform::build(name, source)?)
-                }
-            };
-            modules.insert(name.clone(), built);
-        }
-        for (name, built) in &modules {
-            for import in &built.imports {
-                if transform::resolve(|file| modules.contains_key(file), name, &import.specifier)
-                    .is_none()
-                {
-                    let reason = if import.specifier.starts_with("./")
-                        || import.specifier.starts_with("../")
-                    {
-                        format!("no App file matches '{}'", import.specifier)
-                    } else {
-                        format!(
-                            "'{}' is not an App file or '{SDK_MODULE}'; Apps import only their own files",
-                            import.specifier
-                        )
-                    };
-                    return Err(AppError::new(
-                        AppErrorKind::Build,
-                        format!("{name}:{}:{}: {reason}", import.line, import.column),
-                    ));
-                }
-            }
-        }
-        let code = modules
-            .get(entry)
-            .map(|built| built.code.clone())
-            .ok_or_else(|| {
-                AppError::new(
-                    AppErrorKind::Build,
-                    format!("the App has no entry file {entry}"),
-                )
-            })?;
+    fn load(&mut self, entry: String, files: &BTreeMap<String, String>) -> Result<Value, AppError> {
+        let modules = transform::link(files, |name, source| self.cache.build(name, source))?;
         let modules = Rc::new(modules);
-        let engine = Engine::new(modules.clone(), entry, &code, self.channel.clone())?;
-        let declaration = engine.declaration().clone();
+        let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
         self.views.clear();
-        self.app = Some(Loaded {
-            modules,
-            entry: entry.to_owned(),
-            code,
-        });
-        Ok((rebuilt, declaration))
+        self.app = Some((modules, entry));
+        Ok(declaration)
     }
 
-    fn open_view(&mut self, view: u64) -> Result<Value, AppError> {
-        let loaded = self
+    fn engine(&self, entry: Option<&str>) -> Result<Engine, AppError> {
+        let (modules, loaded) = self
             .app
             .as_ref()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
-        let code = loaded
-            .modules
-            .get(UI_ENTRY)
-            .map(|built| built.code.clone())
-            .ok_or_else(|| {
-                AppError::new(AppErrorKind::Build, format!("the App has no {UI_ENTRY}"))
-            })?;
-        let modules = loaded.modules.clone();
-        self.channel.borrow_mut().begin_call();
-        let mut engine = Engine::new(modules, UI_ENTRY, &code, self.channel.clone())?;
-        let tree = self.finish_view(engine.view(ViewCall::Mount))?;
-        self.views.insert(view, engine);
-        Ok(tree)
+            .ok_or_else(|| worker("no App is loaded"))?;
+        let entry = entry.unwrap_or(loaded);
+        Engine::new(modules.clone(), entry, self.channel.clone())
     }
 
-    fn render(&mut self, view: u64, call: ViewCall) -> Result<Response, AppError> {
+    fn render(&mut self, view: u64, method: &str, args: Value) -> Result<Value, AppError> {
         let mut engine = self
             .views
             .remove(&view)
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App view is not open"))?;
-        self.channel.borrow_mut().begin_call();
-        engine.start_cpu_window();
-        let outcome = self.finish_view(engine.view(call));
+            .ok_or_else(|| worker("the App view is not open"))?;
+        let outcome = checked(engine.view(method, args));
         if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
             self.views.insert(view, engine);
         }
-        outcome.map(|tree| Response::Rendered { tree })
+        outcome
     }
+}
 
-    fn finish_view(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {
-        self.channel.borrow_mut().take_refusal();
-        let tree = outcome?;
-        tree::check(&tree)?;
-        Ok(tree)
-    }
-
-    fn call(&mut self, export: &str, args: &[Value]) -> Result<Value, AppError> {
-        let app = self
-            .app
-            .as_ref()
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "no App is loaded"))?;
-        self.channel.borrow_mut().begin_call();
-        let outcome = Engine::new(
-            app.modules.clone(),
-            &app.entry,
-            &app.code,
-            self.channel.clone(),
-        )
-        .and_then(|mut engine| engine.call(export, args));
-        match self.channel.borrow_mut().take_refusal() {
-            Some(refusal) => Err(refusal),
-            None => outcome,
-        }
-    }
+fn checked(tree: Result<Value, AppError>) -> Result<Value, AppError> {
+    tree.and_then(|tree| tree::check(&tree).map(|()| tree))
 }

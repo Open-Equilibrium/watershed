@@ -1,17 +1,6 @@
-export interface Field {
-  kind: string;
-  options?: string[];
-  formula?: string;
-  table?: string;
-}
-export interface AppTable {
-  name: string;
-  fields: Record<string, Field>;
-}
-export interface Row {
-  id: string;
-  fields: Record<string, unknown>;
-}
+export interface Field { kind: string; options?: string[]; formula?: string; table?: string }
+export interface AppTable { name: string; fields: Record<string, Field> }
+export interface Row { id: string; fields: Record<string, unknown> }
 export interface TableRef {
   get(id: string): Row | null;
   list(options?: { filter?: Record<string, unknown>; sort?: { field: string; desc?: boolean }; start?: number; limit?: number }): Row[];
@@ -19,9 +8,7 @@ export interface TableRef {
   update(id: string, values: Record<string, unknown>): void;
   remove(id: string): void;
 }
-export interface Database {
-  table(ref: AppTable | string): TableRef;
-}
+export interface Database { table(ref: AppTable | string): TableRef }
 export declare function text(): Field;
 export declare function number(): Field;
 export declare function date(): Field;
@@ -38,30 +25,15 @@ export declare function action<A = Record<string, unknown>, R = unknown>(spec: {
 export declare function app(spec: { tables?: Record<string, AppTable>; connections?: Record<string, { kind: "connection" }>; queries?: Record<string, unknown>; actions?: Record<string, unknown> }): unknown;
 
 export type Child = Element | string | number | boolean | null | undefined | Child[];
-export interface Element {
-  type: unknown;
-  props: Record<string, unknown>;
-  children: Child[];
-}
+export interface Element { type: unknown; props: Record<string, unknown>; children: Child[] }
 
 export type ColorToken = "text" | "textMuted" | "accent" | "success" | "warning" | "danger" | "data1" | "data2" | "data3";
 
-interface Labelled {
-  label?: string;
-}
-interface Coloured {
-  color?: ColorToken;
-}
-interface Painted {
-  fill?: ColorToken;
-  stroke?: ColorToken;
-}
-interface Stroked {
-  stroke?: ColorToken;
-}
-interface Layout {
-  children?: Child;
-}
+interface Labelled { label?: string }
+interface Coloured { color?: ColorToken }
+interface Painted { fill?: ColorToken; stroke?: ColorToken }
+interface Stroked { stroke?: ColorToken }
+interface Layout { children?: Child }
 
 export declare function Stack(props: Layout & { gap?: number }): Element;
 export declare function Row(props: Layout & { gap?: number }): Element;
