@@ -3,15 +3,17 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    Actor, AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation,
-    Origin, PersonId, Purge, Request, Store, Template,
+    AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
+    Purge, Request, Store, Template,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
 use std::{fs, path::PathBuf};
 
 fn path() -> PathBuf {
-    PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap()).join("replica.db")
+    let home = PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+    home.join(std::thread::current().name().unwrap())
+        .with_extension("db")
 }
 
 fn store() -> Sqlite {
@@ -168,6 +170,7 @@ fn purge_removes_text_history_index_and_attachment_bytes() {
     assert_eq!(db.revert(&owner(), &[typed]).unwrap_err(), Error::Purged);
     drop(db);
     for query in [
+        "SELECT 1 FROM chunks WHERE instr(bytes, CAST('redacted' AS BLOB)) > 0",
         "SELECT 1 FROM search_data WHERE instr(block, CAST('redacted' AS BLOB)) > 0",
         "SELECT 1 FROM actions WHERE instr(record,'redacted') > 0",
         "SELECT 1 FROM attachments",
@@ -192,9 +195,15 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
     keyed()
         .execute_batch(
             r#"UPDATE actions SET record=json_set(record,'$.operation',json('{"Newer":{}}'))
-        WHERE seq=(SELECT max(seq) FROM actions);
-        DROP TABLE action_documents; PRAGMA user_version=2;"#,
+        WHERE seq=(SELECT max(seq) FROM actions);"#,
         )
+        .unwrap();
+    assert!(matches!(
+        reopen().purge(&owner(), &Purge::Page(p.clone())),
+        Err(Error::Storage(_))
+    ));
+    keyed()
+        .execute_batch("DROP TABLE action_documents; PRAGMA user_version=2")
         .unwrap();
     let actions = store()
         .history_of(&[Document::Page(p.clone())], None, 100)
@@ -225,32 +234,25 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
 fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
-    let thread = String::from("thread-scribe");
+    let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
-        thread: thread.clone(),
+        thread: thread.into(),
         profile: profile.clone(),
         role: Template::CanManage.id(),
         area: None,
         expires: None,
     };
     apply(&mut db, grant);
-    let actor = Actor::Agent {
-        profile,
-        for_person: PersonId::new("observer"),
-        thread,
-    };
+    let actor = db
+        .agent_actor(thread, Some(&profile), &mut Vec::new())
+        .unwrap();
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
-        let mutation = Mutation::AddSection {
-            id: None,
-            page: p.clone(),
-            after: None,
-            text: text.into(),
-        };
+        let block = section(&mut db, &p);
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
-            mutation,
+            mutation: edit(&p, &block, 1, 0, text),
         })
         .unwrap()
         .action
@@ -261,17 +263,15 @@ fn pending_reviews_survive_reopen_and_migration() {
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
     drop(db);
-    let pending = || {
-        reopen()
-            .to_review()
-            .unwrap()
-            .into_iter()
-            .map(|r| r.action)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(pending(), [restored.clone(), left.clone()]);
-    keyed()
-        .execute_batch("DROP TABLE reviews; PRAGMA user_version=4")
-        .unwrap();
-    assert_eq!(pending(), [restored, left]);
+    for upgrade in [false, true] {
+        if upgrade {
+            keyed()
+                .execute_batch("DROP TABLE reviews; PRAGMA user_version=4")
+                .unwrap();
+        }
+        let pending = reopen().to_review().unwrap();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0].action, restored);
+        assert_eq!(pending[1].action, left);
+    }
 }
