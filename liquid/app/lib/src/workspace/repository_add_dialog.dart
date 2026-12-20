@@ -416,12 +416,12 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       focus: node,
       label: label,
       note: note,
-      spoken:
-          '$label, $note, ${disabled
-              ? 'dimmed'
-              : checked
-              ? 'checked'
-              : 'not checked'}',
+      spoken: [
+        label,
+        note,
+        if (cloningNow) 'cloning',
+        ?failure,
+      ].join(', '),
       checked: disabled ? false : checked,
       disabled: disabled,
       busy: cloningNow,
@@ -514,6 +514,7 @@ class _RepositoryOption extends StatelessWidget {
       label: spoken,
       checked: checked,
       enabled: !disabled,
+      onTap: onTap,
       child: ListenableBuilder(
         listenable: focus,
         builder: (context, _) => Focus(

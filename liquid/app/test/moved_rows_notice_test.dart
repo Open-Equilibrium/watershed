@@ -31,8 +31,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('add repository dialog')), findsOneWidget);
     expect(
-      find.bySemanticsLabel('acme/api, on This Mac, checked'),
-      findsOneWidget,
+      tester.getSemantics(find.byKey(const Key('repository acme/api'))),
+      isSemantics(label: 'acme/api, on This Mac', isChecked: true),
     );
     expect(saved, [
       {'noticed': true},
