@@ -324,6 +324,10 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
 
     let budget = ok("page new Budget");
     let page = budget["page"].as_str().unwrap();
+    fs::create_dir(home.0.join("trip")).unwrap();
+    fs::write(home.0.join("trip/Trip.md"), "# Trip\n\n![pic](pic.png)\n").unwrap();
+    fs::write(home.0.join("trip/pic.png"), b"\x89PNG123").unwrap();
+    assert!(ok("page import trip --under Budget")["page"].is_string());
     ok("page new Budget --under Budget");
     let ambiguous = err("page read Budget");
     assert_eq!(ambiguous["code"], "ambiguous");
