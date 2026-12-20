@@ -116,15 +116,29 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
-    let (_dir, repo, home) = fixture();
+async fn issue_and_pull_request_calls_reach_the_offline_github_project() {
+    let (dir, repo, home) = fixture();
     git(
         &repo,
         &["remote", "add", "origin", "git@github.com:owner/repo.git"],
     );
-    let (service, host) = start_service(&home).await;
+    use std::os::unix::fs::PermissionsExt;
+    let mut config = service_config(&home);
+    config.t3 = dir.path().join("offline-t3");
+    std::fs::write(
+        &config.t3,
+        r#"#!/bin/sh
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+export HOME="$T3CODE_HOME" GH_CONFIG_DIR="$T3CODE_HOME/gh"
+exec "$META_HARNESS_T3" "$@"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&config.t3, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (service, host) = start_with(config, &home).await;
     let checkout = host.project(&repo).await.unwrap().git();
     checkout.status().await.unwrap();
+    super::issues::check(&checkout, &repo).await;
     let error = checkout.pull_request(42).await.unwrap_err();
     assert!(error.contains("getChangeRequest"), "{error}");
     let query = PullRequestQuery {
