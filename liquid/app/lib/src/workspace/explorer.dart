@@ -14,8 +14,10 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
+import '../session/session_state.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
+import 'repository_add_dialog.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'workspace_general.dart';
 import 'workspace_state.dart';
@@ -23,10 +25,16 @@ import 'workspace_state.dart';
 const untitled = 'Untitled';
 
 class Explorer extends StatelessWidget {
-  const Explorer({super.key, required this.state, this.underRow = false});
+  const Explorer({
+    super.key,
+    required this.state,
+    this.underRow = false,
+    this.sessions,
+  });
 
   final WorkspaceState state;
   final bool underRow;
+  final SessionState? sessions;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -37,6 +45,7 @@ class Explorer extends StatelessWidget {
           _Area(
             key: ValueKey(area.id),
             state: state,
+            sessions: sessions,
             area: area,
             underRow: underRow && index == 0,
           ),
@@ -388,10 +397,12 @@ class _Area extends StatefulWidget {
     super.key,
     required this.state,
     required this.area,
+    this.sessions,
     this.underRow = false,
   });
 
   final WorkspaceState state;
+  final SessionState? sessions;
   final BridgeArea area;
   final bool underRow;
 
@@ -619,13 +630,37 @@ class _AreaState extends State<_Area> {
                       ),
                     ),
                   const MenuDivider(),
-                  MenuRow(
+                  MenuRow.submenu(
                     key: const Key('add source'),
                     icon: LucideIcons.folderOpen,
-                    label: 'Add Source…',
-                    onTap: () => choose(
-                      () => unawaited(widget.state.addSource(widget.area.id)),
-                    ),
+                    label: 'Add Source',
+                    submenu: [
+                      MenuRow(
+                        key: const Key('add file source'),
+                        icon: LucideIcons.folder,
+                        label: 'File or folder…',
+                        onTap: () => choose(
+                          () =>
+                              unawaited(widget.state.addSource(widget.area.id)),
+                        ),
+                      ),
+                      if (widget.sessions case final sessions?)
+                        MenuRow(
+                          key: const Key('add repository'),
+                          icon: LucideIcons.folderGit,
+                          label: 'GitHub repository…',
+                          onTap: () => choose(
+                            () => unawaited(
+                              showRepositoryAddDialog(
+                                context,
+                                sessions: sessions,
+                                workspace: widget.state,
+                                area: widget.area.id,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   MenuRow(
                     key: const Key('rename area'),

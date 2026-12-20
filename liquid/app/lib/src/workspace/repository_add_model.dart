@@ -1,0 +1,454 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../rust/api/git.dart';
+import '../rust/api/github.dart';
+import '../rust/api/handoff.dart';
+import '../rust/api/source.dart';
+import '../session/session_state.dart';
+import 'workspace_state.dart';
+
+typedef RepositoryName = ({String owner, String name});
+
+final _named = RegExp(r'^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?$');
+final _hosted = RegExp(
+  r'github\.com[:/]([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$',
+);
+
+RepositoryName? repositoryOf(String text) {
+  final trimmed = text.trim();
+  final match = _named.firstMatch(trimmed) ?? _hosted.firstMatch(trimmed);
+  return match == null ? null : (owner: match[1]!, name: match[2]!);
+}
+
+String keyOf(RepositoryName repository) =>
+    '${repository.owner}/${repository.name}'.toLowerCase();
+
+String _trimmedSeparators(String path) =>
+    path.replaceFirst(RegExp(r'[/\\]+$'), '');
+
+int _lastSeparator(String text) {
+  for (var at = text.length - 1; at >= 0; at--) {
+    if (text[at] == '/' || text[at] == r'\') return at;
+  }
+  return -1;
+}
+
+String parentFolder(String path) {
+  final trimmed = _trimmedSeparators(path);
+  return switch (_lastSeparator(trimmed)) {
+    < 0 => '',
+    0 => '/',
+    final at => trimmed.substring(0, at),
+  };
+}
+
+String joinPath(String folder, String name) =>
+    '${_trimmedSeparators(folder)}/$name';
+
+class RepositoryHost {
+  const RepositoryHost({
+    required this.address,
+    required this.environment,
+    required this.name,
+    required this.projects,
+    this.status,
+    this.problem,
+  });
+
+  final String? address;
+  final String environment;
+  final String name;
+  final List<BridgeHostProject> projects;
+  final BridgeGitHubStatus? status;
+  final String? problem;
+
+  bool get checkout => projects.isNotEmpty;
+
+  bool get signedIn => status?.state == BridgeGitHubState.signedIn;
+
+  RepositoryHost withStatus(BridgeGitHubStatus next) => RepositoryHost(
+    address: address,
+    environment: environment,
+    name: name,
+    projects: projects,
+    status: next,
+  );
+}
+
+class ProjectRepository {
+  const ProjectRepository(this.repository, this.hosts);
+
+  final RepositoryName repository;
+  final List<RepositoryHost> hosts;
+
+  String get key => keyOf(repository);
+}
+
+enum RepositoryFix { readThrough, recheck }
+
+class RepositoryAddModel extends ChangeNotifier {
+  RepositoryAddModel({
+    required this.sessions,
+    required this.workspace,
+    required this.area,
+  });
+
+  final SessionState sessions;
+  final WorkspaceState workspace;
+  final String area;
+
+  List<RepositoryHost> hosts = const [];
+  bool loaded = false;
+  String? environment;
+  String query = '';
+  BridgeGitHubRepositoryLookup? found;
+  bool searching = false;
+  final checked = <String>{};
+  final cloning = <String>{};
+  final failures = <String, String>{};
+  bool submitting = false;
+  bool done = false;
+  String? _folder;
+  RepositoryFix? _fix;
+  Object? _lookupToken;
+  Timer? _timer;
+  bool _gone = false;
+
+  RepositoryHost? get readThroughHost =>
+      hosts.where((host) => host.environment == environment).firstOrNull;
+
+  List<ProjectRepository> get projects {
+    final byKey = <String, ProjectRepository>{};
+    for (final host in hosts) {
+      for (final project in host.projects) {
+        final repository = repositoryOf(project.remoteUrl ?? '');
+        if (repository == null) continue;
+        final key = keyOf(repository);
+        final known = byKey[key];
+        final on = [...?known?.hosts];
+        if (!on.contains(host)) on.add(host);
+        byKey[key] = ProjectRepository(known?.repository ?? repository, on);
+      }
+    }
+    return byKey.values.toList()..sort((a, b) => a.key.compareTo(b.key));
+  }
+
+  List<ProjectRepository> get visibleProjects {
+    final needle = query.trim().toLowerCase();
+    return [
+      for (final project in projects)
+        if (needle.isEmpty || project.key.contains(needle)) project,
+    ];
+  }
+
+  Set<String> get addedKeys => {
+    for (final listed in workspace.areas.value)
+      for (final source in workspace.sources(listed.id).value)
+        if (source.repository case final repository?)
+          keyOf((owner: repository.owner, name: repository.name)),
+  };
+
+  bool isAdded(String key) => addedKeys.contains(key);
+
+  bool hasProject(String key) => projects.any((project) => project.key == key);
+
+  String get folder => _folder ?? _defaultFolder;
+
+  String get _defaultFolder {
+    final host = readThroughHost;
+    return host == null || !host.checkout
+        ? ''
+        : parentFolder(host.projects.first.root);
+  }
+
+  void setFolder(String text) {
+    _folder = text;
+    _changed();
+  }
+
+  RepositoryName? get typed => repositoryOf(query);
+
+  bool get lookupShown =>
+      typed != null &&
+      !hasProject(keyOf(typed!)) &&
+      (searching || found != null);
+
+  BridgeGitHubRepository? get clonePick {
+    final repository = found?.repository;
+    final name = repository == null
+        ? null
+        : repositoryOf(repository.nameWithOwner);
+    if (repository == null || name == null) return null;
+    final key = keyOf(name);
+    return checked.contains(key) && !isAdded(key) && !cloning.contains(key)
+        ? repository
+        : null;
+  }
+
+  List<BridgeSourceRepository> get picks => [
+    for (final project in projects)
+      if (checked.contains(project.key) && !isAdded(project.key))
+        BridgeSourceRepository(
+          owner: project.repository.owner,
+          name: project.repository.name,
+        ),
+  ];
+
+  String? get blocked {
+    if (submitting || cloning.isNotEmpty) return 'Wait until the clone ends';
+    if (picks.isEmpty && clonePick == null) return 'Check a repository first';
+    if (clonePick != null && folder.trim().isEmpty) {
+      return 'Choose a folder to clone into';
+    }
+    return null;
+  }
+
+  String get addLabel => cloning.isNotEmpty
+      ? 'Cloning…'
+      : submitting
+      ? 'Adding…'
+      : clonePick != null
+      ? 'Clone and add'
+      : 'Add';
+
+  List<(RepositoryFix, String)> get fixes {
+    final host = readThroughHost;
+    if (host == null || host.signedIn) return const [];
+    final other = hosts
+        .where((candidate) => candidate.checkout && candidate.signedIn)
+        .firstOrNull;
+    return [
+      if (other != null)
+        (RepositoryFix.readThrough, 'Read through ${other.name}'),
+      (RepositoryFix.recheck, 'Check ${host.name} again'),
+    ];
+  }
+
+  RepositoryFix? get fix =>
+      fixes.any((option) => option.$1 == _fix) ? _fix : fixes.firstOrNull?.$1;
+
+  void chooseFix(RepositoryFix value) {
+    _fix = value;
+    _changed();
+  }
+
+  void chooseHost(String host) {
+    final next = hosts
+        .where((candidate) => candidate.environment == host)
+        .firstOrNull;
+    if (next == null || !next.checkout || next.environment == environment) {
+      return;
+    }
+    environment = host;
+    _fix = null;
+    _search();
+  }
+
+  void toggle(String key) {
+    if (isAdded(key) || cloning.contains(key)) return;
+    if (!checked.remove(key)) checked.add(key);
+    _changed();
+  }
+
+  void setQuery(String text) {
+    query = text;
+    _search();
+  }
+
+  Future<void> load() async {
+    final read = await Future.wait([
+      for (final address in sessions.hostAddresses)
+        if (sessions.answers(address)) _read(address),
+    ]);
+    if (_gone) return;
+    hosts = [for (final host in read) ?host];
+    environment = _initialHost();
+    loaded = true;
+    _changed();
+  }
+
+  Future<void> add() async {
+    final host = readThroughHost;
+    if (blocked != null || host == null) return;
+    submitting = true;
+    _changed();
+    try {
+      await _applyFix(host);
+      final current = readThroughHost ?? host;
+      final repositories = picks;
+      final clone = clonePick;
+      if (repositories.isNotEmpty) {
+        await workspace.addRepositories(
+          area,
+          repositories: repositories,
+          host: current.environment,
+        );
+      }
+      if (clone == null) {
+        done = true;
+      } else {
+        _startClone(clone, current);
+      }
+    } finally {
+      submitting = false;
+      _changed();
+    }
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!_gone) notifyListeners();
+  }
+
+  void _search() {
+    _timer?.cancel();
+    found = null;
+    searching = false;
+    final token = _lookupToken = Object();
+    final repository = typed;
+    final host = readThroughHost;
+    if (repository != null && host != null && !hasProject(keyOf(repository))) {
+      searching = true;
+      _timer = Timer(
+        const Duration(milliseconds: 300),
+        () => unawaited(_lookup(token, repository, host)),
+      );
+    }
+    _changed();
+  }
+
+  Future<void> _lookup(
+    Object token,
+    RepositoryName repository,
+    RepositoryHost host,
+  ) async {
+    BridgeGitHubRepositoryLookup result;
+    try {
+      result = await sessions.lookupRepositoryOf(
+        host.address,
+        '${repository.owner}/${repository.name}',
+      );
+    } on Object catch (error) {
+      result = BridgeGitHubRepositoryLookup(
+        reason: BridgeReadProblem.other,
+        detail: '$error',
+      );
+    }
+    if (_gone || !identical(token, _lookupToken)) return;
+    found = result;
+    searching = false;
+    _changed();
+  }
+
+  Future<RepositoryHost?> _read(String? address) async {
+    final environment = sessions.environmentOf(address);
+    if (environment == null) return null;
+    BridgeGitHubStatus? status;
+    String? problem;
+    var projects = const <BridgeHostProject>[];
+    try {
+      status = await sessions.githubStatusOf(address);
+    } on Object catch (error) {
+      problem = '$error';
+    }
+    try {
+      projects = await sessions.gitProjectsOf(address);
+    } on Object catch (error) {
+      problem ??= '$error';
+    }
+    return RepositoryHost(
+      address: address,
+      environment: environment,
+      name: sessions.hostNameOf(address),
+      projects: projects,
+      status: status,
+      problem: problem,
+    );
+  }
+
+  String? _initialHost() {
+    final active = sessions.environmentOf(sessions.viewAddress);
+    bool checkout(String? environment) =>
+        hosts.any((host) => host.environment == environment && host.checkout);
+    if (checkout(active)) return active;
+    return hosts.where((host) => host.checkout).firstOrNull?.environment ??
+        active ??
+        hosts.firstOrNull?.environment;
+  }
+
+  Future<void> _applyFix(RepositoryHost host) async {
+    if (host.signedIn) return;
+    switch (fix) {
+      case RepositoryFix.readThrough:
+        environment =
+            hosts
+                .where((candidate) => candidate.checkout && candidate.signedIn)
+                .firstOrNull
+                ?.environment ??
+            environment;
+      case RepositoryFix.recheck:
+        await _recheck(host);
+      case null:
+    }
+  }
+
+  Future<void> _recheck(RepositoryHost host) async {
+    final BridgeGitHubStatus next;
+    try {
+      next = await sessions.githubStatusOf(host.address);
+    } on Object {
+      return;
+    }
+    if (_gone) return;
+    hosts = [
+      for (final known in hosts)
+        known.environment == host.environment ? known.withStatus(next) : known,
+    ];
+    _changed();
+  }
+
+  void _startClone(BridgeGitHubRepository repository, RepositoryHost host) {
+    final name = repositoryOf(repository.nameWithOwner);
+    if (name == null) return;
+    final key = keyOf(name);
+    cloning.add(key);
+    failures.remove(key);
+    unawaited(
+      _clone(key, repository.url, joinPath(folder, name.name), name, host),
+    );
+  }
+
+  Future<void> _clone(
+    String key,
+    String remote,
+    String path,
+    RepositoryName name,
+    RepositoryHost host,
+  ) async {
+    try {
+      await sessions.cloneProjectOf(host.address, remote, path);
+      await workspace.addRepositories(
+        area,
+        repositories: [
+          BridgeSourceRepository(owner: name.owner, name: name.name),
+        ],
+        host: host.environment,
+      );
+      checked.remove(key);
+      done = true;
+    } on Object catch (error) {
+      failures[key] = '$error';
+    } finally {
+      cloning.remove(key);
+      _changed();
+    }
+  }
+}

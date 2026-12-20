@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
@@ -247,6 +248,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<BridgeHostProject> cloneProject(String remoteUrl, String path) async {
+    await hook('cloneProject');
     calls.add('clone $remoteUrl $path');
     if (cloneError case final error?) throw error;
     return BridgeHostProject(
@@ -254,6 +256,32 @@ class FakeAgentHost with CallHooks implements HostBackend {
       title: path,
       remoteUrl: remoteUrl,
     );
+  }
+
+  BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
+    state: BridgeGitHubState.signedIn,
+    login: 'akim',
+  );
+  final lookups = <String, BridgeGitHubRepositoryLookup>{};
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus() async {
+    await hook('githubStatus');
+    calls.add('github status');
+    return githubStatusValue;
+  }
+
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
+    String repository,
+  ) async {
+    await hook('lookupGithubRepository');
+    calls.add('lookup $repository');
+    return lookups[repository] ??
+        const BridgeGitHubRepositoryLookup(
+          reason: BridgeReadProblem.notFound,
+          detail: 'HTTP 404: Not Found',
+        );
   }
 
   @override

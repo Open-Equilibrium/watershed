@@ -719,6 +719,46 @@ class FakeWorkspace implements LiquidWorkspace {
     );
   }
 
+  final repositoryAdds = <List<BridgeSourceRepository>>[];
+  final readThroughs = <String, String>{};
+
+  @override
+  Future<List<String>> addRepositories({
+    required String area,
+    String? parent,
+    required List<BridgeSourceRepository> repositories,
+  }) async {
+    repositoryAdds.add(repositories);
+    final ids = [for (final _ in repositories) _id()];
+    sourceList[area] = [
+      ...?sourceList[area],
+      for (final (index, repository) in repositories.indexed)
+        BridgeSource(
+          id: ids[index],
+          parent: parent,
+          name: repository.name,
+          kind: BridgeSourceKind.repository,
+          repository: repository,
+          protected: false,
+        ),
+    ];
+    _sourcesChanged(area);
+    return ids;
+  }
+
+  @override
+  Future<void> setReadThrough({required String sourceId, String? host}) async {
+    if (host == null) {
+      readThroughs.remove(sourceId);
+    } else {
+      readThroughs[sourceId] = host;
+    }
+  }
+
+  @override
+  Future<String?> readThrough({required String sourceId}) async =>
+      readThroughs[sourceId];
+
   @override
   Future<String> addSource({
     required String area,

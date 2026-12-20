@@ -11,6 +11,7 @@ import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
+import '../rust/api/github.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
@@ -136,6 +137,8 @@ abstract interface class HostBackend {
   Future<List<handoff.BridgeHostProject>> gitProjects();
   Future<handoff.BridgeHostProject> addProject(String root);
   Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
+  Future<BridgeGitHubStatus> githubStatus();
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(String repository);
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
   Future<String> environmentMachine();
@@ -511,6 +514,12 @@ class RustHostBackend implements HostBackend {
     String remoteUrl,
     String path,
   ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  @override
+  Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
+    String repository,
+  ) => _host.lookupGithubRepository(repository: repository);
   @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
     final plan = await _host.configurationChanges(

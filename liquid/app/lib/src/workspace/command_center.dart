@@ -11,11 +11,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
+import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import 'explorer.dart' show untitled;
 import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
+import 'repository_add_dialog.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
@@ -100,6 +102,7 @@ class CommandCenter extends StatefulWidget {
   const CommandCenter({
     super.key,
     required this.state,
+    this.sessions,
     required this.onClose,
     required this.onNewPage,
     required this.onSettings,
@@ -111,6 +114,7 @@ class CommandCenter extends StatefulWidget {
   });
 
   final WorkspaceState state;
+  final SessionState? sessions;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
@@ -308,6 +312,20 @@ class _CommandCenterState extends State<CommandCenter> {
           keys: null,
           run: () => _state.addSource(area),
         ),
+        if (widget.sessions case final sessions?)
+          _Item(
+            group: 'Workspace',
+            icon: LucideIcons.folderGit,
+            label: 'Add GitHub repository…',
+            detail: 'in ${_nameOf(area)}',
+            keys: null,
+            run: () => showRepositoryAddDialog(
+              context,
+              sessions: sessions,
+              workspace: _state,
+              area: area,
+            ),
+          ),
         _Item(
           group: 'Workspace',
           icon: LucideIcons.download,
