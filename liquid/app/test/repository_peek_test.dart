@@ -142,6 +142,8 @@ void main() {
           open: OpenPage.repository(_area, _sourceId, list, peek: peek),
           session: session,
           reads: reads,
+          onChangeRepository: () {},
+          onRemoveSource: () {},
         ),
       ),
     );

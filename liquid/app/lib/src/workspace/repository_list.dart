@@ -34,21 +34,21 @@ class RepositoryListPage extends StatefulWidget {
     super.key,
     required this.state,
     required this.open,
-    this.session,
+    required this.session,
     this.reads,
     this.onOpenRow,
-    this.onChangeRepository,
-    this.onRemoveSource,
+    required this.onChangeRepository,
+    required this.onRemoveSource,
   });
 
   final WorkspaceState state;
   final OpenPage open;
-  final SessionState? session;
+  final SessionState session;
   final RepositoryReads? reads;
 
   final ValueChanged<RepositoryRow>? onOpenRow;
-  final VoidCallback? onChangeRepository;
-  final VoidCallback? onRemoveSource;
+  final VoidCallback onChangeRepository;
+  final VoidCallback onRemoveSource;
 
   @override
   State<RepositoryListPage> createState() => _RepositoryListPageState();
@@ -56,7 +56,6 @@ class RepositoryListPage extends StatefulWidget {
 
 const _rowHeight = 34.0;
 const _menuWidth = 32.0;
-const _unwired = 'Not available here yet';
 const _narrowColumns = {'title', 'number'};
 
 const _scopeFields = {'state', 'involvement'};
@@ -212,7 +211,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   @override
   void initState() {
     super.initState();
-    _reads = widget.reads ?? SessionRepositoryReads(widget.session!);
+    _reads = widget.reads ?? SessionRepositoryReads(widget.session);
     widget.state.sources(widget.open.area).addListener(_sourcesChanged);
     unawaited(_load());
   }
@@ -554,9 +553,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   void _openOnGitHub(RepositoryRow row) {
-    final session = widget.session;
-    if (session == null || row.url.isEmpty) return;
-    unawaited(openInBrowser(session, row.url));
+    if (row.url.isNotEmpty) unawaited(openInBrowser(widget.session, row.url));
   }
 
   void _setPeek(RepositoryRow? row) {
@@ -620,37 +617,34 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     RepositoryRow row,
     BridgeSourceRepository repository,
   ) {
-    final session = widget.session;
     return SizedBox(
       width: _menuWidth,
-      child: session == null
-          ? null
-          : ValueListenableBuilder<String?>(
-              valueListenable: _hover,
-              builder: (context, hovered, _) {
-                if (hovered != row.key && row.key != _focusKey) {
-                  return const SizedBox.shrink();
-                }
-                return KeyedSubtree(
-                  key: Key('row menu ${row.key}'),
-                  child: MenuButton<VoidCallback>(
-                    key: row.key == _focusKey ? _menu : null,
-                    icon: LucideIcons.ellipsis,
-                    tooltip: 'More',
-                    semanticsLabel: 'More actions for ${row.title}',
-                    end: true,
-                    width: 240,
-                    onSelected: (run) => run(),
-                    entries: (choose) => RepositoryActions(
-                      state: session,
-                      reads: _reads,
-                      repository: repository,
-                      environment: _environment,
-                    ).entries(context, row, choose),
-                  ),
-                );
-              },
+      child: ValueListenableBuilder<String?>(
+        valueListenable: _hover,
+        builder: (context, hovered, _) {
+          if (hovered != row.key && row.key != _focusKey) {
+            return const SizedBox.shrink();
+          }
+          return KeyedSubtree(
+            key: Key('row menu ${row.key}'),
+            child: MenuButton<VoidCallback>(
+              key: row.key == _focusKey ? _menu : null,
+              icon: LucideIcons.ellipsis,
+              tooltip: 'More',
+              semanticsLabel: 'More actions for ${row.title}',
+              end: true,
+              width: 240,
+              onSelected: (run) => run(),
+              entries: (choose) => RepositoryActions(
+                state: widget.session,
+                reads: _reads,
+                repository: repository,
+                environment: _environment,
+              ).entries(context, row, choose),
             ),
+          );
+        },
+      ),
     );
   }
 
@@ -668,7 +662,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final session = widget.session;
     final peek = _peek;
     final checkout = _peekCheckout;
-    final peekPanel = peek == null || session == null || checkout == null
+    final peekPanel = peek == null || checkout == null
         ? null
         : _peekPanel(session, peek, checkout, expanded: _expanded);
     final expanded = _expanded && peekPanel != null;
@@ -1135,12 +1129,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         SecondaryButton(
           label: 'Change repository…',
           onPressed: widget.onChangeRepository,
-          disabledReason: _unwired,
         ),
         SecondaryButton(
           label: 'Remove Source…',
           onPressed: widget.onRemoveSource,
-          disabledReason: _unwired,
         ),
       ]),
       RepositoryProblem.unreachable => box([

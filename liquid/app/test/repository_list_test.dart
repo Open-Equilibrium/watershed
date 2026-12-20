@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -191,6 +192,8 @@ class _Harness {
     if (readThrough != null) fake.readThroughs[_sourceId] = readThrough;
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
+    final session = SessionState(FakeAgentHost());
+    addTearDown(session.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
@@ -198,7 +201,10 @@ class _Harness {
           body: RepositoryListPage(
             state: workspace,
             open: OpenPage.repository(_area, _sourceId, list),
+            session: session,
             reads: reads,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
           ),
         ),
       ),
@@ -411,10 +417,12 @@ void main() {
     await h.mount();
     await tester.tap(find.text('Fix login timeout'));
     await tester.pumpAndSettle();
+    final fields = find.byType(EditableText).evaluate().length;
     await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
     await tester.pumpAndSettle();
     expect(find.text('Fix login timeout'), findsOneWidget);
-    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.byType(EditableText), findsNWidgets(fields));
+    expect(find.text('x'), findsNothing);
     await h.unmount();
   });
 
@@ -1118,6 +1126,8 @@ void main() {
       ..sourceTabList[_sourceId] = _pullTabs();
     final workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
+    final session = SessionState(FakeAgentHost());
+    addTearDown(session.dispose);
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(
       MaterialApp(
@@ -1130,6 +1140,7 @@ void main() {
               _sourceId,
               BridgeSourceList.pullRequests,
             ),
+            session: session,
             reads: reads,
             onChangeRepository: () => changed++,
             onRemoveSource: () => removed++,

@@ -114,6 +114,8 @@ void main() {
               BridgeSourceList.pullRequests,
             ),
             session: session,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
           ),
         ),
       ),
