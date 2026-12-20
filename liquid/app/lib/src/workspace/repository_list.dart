@@ -257,6 +257,12 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   @override
   void didUpdateWidget(RepositoryListPage old) {
     super.didUpdateWidget(old);
+    final want = widget.open.tab;
+    if (want != null && !identical(widget.open, old.open) && want != _tab?.id) {
+      if (_tabs.where((tab) => tab.id == want).firstOrNull case final tab?) {
+        _select(tab);
+      }
+    }
     final row = widget.open.peek;
     if (row != null && !identical(row, old.open.peek) && _tab != null) {
       _showFound(row);

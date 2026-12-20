@@ -184,6 +184,45 @@ void main() {
     expect(closed.style?.fontWeight, WsMetrics.fwMedium);
   });
 
+  testWidgets('a link to another View tab of the open list selects that tab', (
+    tester,
+  ) async {
+    final workspace = WorkspaceState(_workspace());
+    addTearDown(workspace.dispose);
+    await _mount(
+      tester,
+      workspace,
+      open: OpenPage.repository(
+        _area,
+        _sourceId,
+        BridgeSourceList.pullRequests,
+      ),
+    );
+
+    await _mount(
+      tester,
+      workspace,
+      open: OpenPage.repository(
+        _area,
+        _sourceId,
+        BridgeSourceList.pullRequests,
+        tab: 'closed',
+      ),
+    );
+
+    FontWeight? weight(String key, String name) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(Key('view $key')),
+            matching: find.text(name),
+          ),
+        )
+        .style
+        ?.fontWeight;
+    expect(weight('closed', 'Closed'), WsMetrics.fwMedium);
+    expect(weight('open', 'Open'), isNot(WsMetrics.fwMedium));
+  });
+
   testWidgets('a Page link to a View tab opens that Source list on the tab', (
     tester,
   ) async {
