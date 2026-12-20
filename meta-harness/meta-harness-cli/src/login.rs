@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use meta_harness_core::write_atomic;
 
@@ -7,6 +8,11 @@ use crate::ignore_missing;
 pub const LABEL: &str = "io.github.open-equilibrium.meta-harness";
 const UNIT: &str = "meta-harness.service";
 const TASK: &str = "Meta-Harness";
+const SETTLE_TRIES: u32 = 120;
+#[cfg(not(test))]
+const SETTLE_WAIT: Duration = Duration::from_millis(500);
+#[cfg(test)]
+const SETTLE_WAIT: Duration = Duration::ZERO;
 
 pub struct Plan {
     program: PathBuf,
@@ -98,6 +104,7 @@ pub struct Step {
     pub program: &'static str,
     pub args: Vec<String>,
     pub required: bool,
+    until_failure: bool,
 }
 
 fn step(program: &'static str, args: &[&str], required: bool) -> Step {
@@ -105,6 +112,14 @@ fn step(program: &'static str, args: &[&str], required: bool) -> Step {
         program,
         args: args.iter().map(|a| (*a).to_owned()).collect(),
         required,
+        until_failure: false,
+    }
+}
+
+fn until_failure(step: Step) -> Step {
+    Step {
+        until_failure: true,
+        ..step
     }
 }
 
@@ -135,6 +150,7 @@ impl Manager {
             start: vec![
                 step("launchctl", &["bootout", &target], false),
                 step("launchctl", &["enable", &target], false),
+                until_failure(step("launchctl", &["print", &target], true)),
                 step("launchctl", &["bootstrap", &domain, &plist], true),
             ],
             stop: vec![step("launchctl", &["bootout", &target], false)],
@@ -364,6 +380,10 @@ fn run_all(
 ) -> Result<Vec<String>, String> {
     let mut failures = Vec::new();
     for step in steps {
+        if step.until_failure {
+            wait_until_failure(step, run)?;
+            continue;
+        }
         match run(step) {
             Ok(()) => {}
             Err(error) if step.required => return Err(error),
@@ -371,6 +391,23 @@ fn run_all(
         }
     }
     Ok(failures)
+}
+
+fn wait_until_failure(
+    step: &Step,
+    run: &mut impl FnMut(&Step) -> Result<(), String>,
+) -> Result<(), String> {
+    for _ in 0..SETTLE_TRIES {
+        if run(step).is_err() {
+            return Ok(());
+        }
+        std::thread::sleep(SETTLE_WAIT);
+    }
+    Err(format!(
+        "{} {} still succeeds after {SETTLE_TRIES} checks, so the old login service has not stopped.",
+        step.program,
+        step.args.join(" ")
+    ))
 }
 
 fn xml(value: &str) -> String {

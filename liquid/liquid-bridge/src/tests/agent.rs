@@ -983,7 +983,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         move |step| sender.send(step).is_ok(),
     )
     .expect("runs");
-    let steps: Vec<_> = receiver.iter().collect();
+    let steps: Vec<_> = receiver.iter().map(|step| step.unwrap()).collect();
     assert!(
         steps.iter().any(|s| s.kind == BridgeGitProgressKind::Phase),
         "the phases stream: {steps:?}"
@@ -1011,7 +1011,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         move |step| sender.send(step).is_ok(),
     )
     .expect("runs");
-    let steps: Vec<_> = receiver.iter().collect();
+    let steps: Vec<_> = receiver.iter().map(|step| step.unwrap()).collect();
     assert_eq!(
         steps.last().map(|s| s.kind),
         Some(BridgeGitProgressKind::Failed),

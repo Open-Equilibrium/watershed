@@ -326,7 +326,7 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
         matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
     };
     tokio::time::timeout(Duration::from_secs(60), async {
-        while let Some(event) = events.recv().await {
+        while let Some(event) = events.recv().await.unwrap() {
             if announced(&event) {
                 return;
             }
@@ -336,7 +336,7 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
     .expect("the rename is announced on its thread");
     assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
     let repeated = tokio::time::timeout(Duration::from_secs(2), async {
-        while let Some(event) = events.recv().await {
+        while let Some(event) = events.recv().await.unwrap() {
             if announced(&event) {
                 return;
             }

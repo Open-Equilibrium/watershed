@@ -18029,6 +18029,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettings {
         let mut var_worktreeOnDelete = <bool>::sse_decode(deserializer);
         let mut var_worktreeOnMerge = <bool>::sse_decode(deserializer);
         let mut var_worktreeUnchanged = <bool>::sse_decode(deserializer);
+        let mut var_worktreePolicyOverrides = <bool>::sse_decode(deserializer);
         let mut var_workflows = <bool>::sse_decode(deserializer);
         return crate::api::host_settings::BridgeHostSettings {
             settle_on_merge: var_settleOnMerge,
@@ -18055,6 +18056,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettings {
             worktree_on_delete: var_worktreeOnDelete,
             worktree_on_merge: var_worktreeOnMerge,
             worktree_unchanged: var_worktreeUnchanged,
+            worktree_policy_overrides: var_worktreePolicyOverrides,
             workflows: var_workflows,
         };
     }
@@ -29686,6 +29688,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::host_settings::BridgeHostSett
             self.worktree_on_delete.into_into_dart().into_dart(),
             self.worktree_on_merge.into_into_dart().into_dart(),
             self.worktree_unchanged.into_into_dart().into_dart(),
+            self.worktree_policy_overrides.into_into_dart().into_dart(),
             self.workflows.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -36867,6 +36870,7 @@ impl SseEncode for crate::api::host_settings::BridgeHostSettings {
         <bool>::sse_encode(self.worktree_on_delete, serializer);
         <bool>::sse_encode(self.worktree_on_merge, serializer);
         <bool>::sse_encode(self.worktree_unchanged, serializer);
+        <bool>::sse_encode(self.worktree_policy_overrides, serializer);
         <bool>::sse_encode(self.workflows, serializer);
     }
 }
