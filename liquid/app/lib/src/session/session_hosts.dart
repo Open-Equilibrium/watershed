@@ -260,14 +260,23 @@ extension SessionHosts on SessionState {
         (_gitProjectReads[address] ?? 0) + 1;
     bool current() =>
         identical(_agents[address], host) && read == _gitProjectReads[address];
-    final List<String> roots;
+    final List<BridgeHostProject> projects;
     try {
-      roots = [for (final project in await host.gitProjects()) project.root];
+      projects = await host.gitProjects();
     } on Object {
       final known = _gitProjects[address];
       if (known == null) rethrow;
       return known;
     }
+    if (projects.any(
+      (project) => GitPages._remoteRepository(project.remoteUrl) != null,
+    )) {
+      githubProjects.value = true;
+    }
+    final roots = [
+      for (final project in projects)
+        if (GitPages._remoteRepository(project.remoteUrl) == null) project.root,
+    ];
     if (!current()) return roots;
     _gitProjects[address] = roots;
     await gitHosts.mark(address, roots.isNotEmpty);

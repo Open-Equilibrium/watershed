@@ -38,7 +38,7 @@ const siteRoot = '/work/site';
 const siteGitProject = BridgeHostProject(
   root: siteRoot,
   title: 'site',
-  remoteUrl: 'git@github.com:acme/site.git',
+  remoteUrl: 'git@gitlab.com:acme/site.git',
 );
 
 void main() {
@@ -53,7 +53,7 @@ void main() {
     List<BridgePullRequestSummary> listed = const [],
     List<String> problems = const [],
     bool repository = true,
-    List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
     Map<String, FakeGit> projectGits = const {},
   }) async {
     final git = FakeGit(status: gitStatusOf(repository: repository))
@@ -112,10 +112,22 @@ void main() {
     final outside = await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
+      gitProjects: const [acmeGitLabProject, siteGitProject],
     );
     expect(outside.pullRequestProjects, [
       [acmeRoot, siteRoot],
+    ]);
+  });
+
+  testWidgets('the page skips the Git projects on GitHub, whose pull requests '
+      'come from their GitHub repository Sources', (tester) async {
+    final outside = await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [acmeGitProject, siteGitProject],
+    );
+    expect(outside.pullRequestProjects, [
+      [siteRoot],
     ]);
   });
 
@@ -126,7 +138,7 @@ void main() {
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await state.loadStart();
-    host.gitProjectList = [acmeGitProject, siteGitProject];
+    host.gitProjectList = [acmeGitLabProject, siteGitProject];
     await pumpApp(
       tester,
       Scaffold(
@@ -160,7 +172,7 @@ void main() {
     final open = await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
+      gitProjects: const [acmeGitLabProject, siteGitProject],
       projectGits: {siteRoot: site},
       listed: [summaryOf(number: 9, title: 'Site header', project: siteRoot)],
     );
@@ -187,7 +199,7 @@ void main() {
     await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
+      gitProjects: const [acmeGitLabProject, siteGitProject],
       projectGits: {siteRoot: site},
       listed: [summaryOf(number: 9, title: 'Site header', project: siteRoot)],
     );
@@ -269,7 +281,7 @@ void main() {
     final site = FakeGit()
       ..detail = pullRequestDetailOf(number: 5, title: 'Site detail');
     final host = FakeAgentHost(git: acme)
-      ..gitProjectList = [acmeGitProject, siteGitProject]
+      ..gitProjectList = [acmeGitLabProject, siteGitProject]
       ..projectGits[siteRoot] = site;
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -296,7 +308,7 @@ void main() {
     await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
+      gitProjects: const [acmeGitLabProject, siteGitProject],
       listed: [summaryOf(number: 9, title: 'Orphan')],
     );
     await tap(tester, find.text('Orphan'));
@@ -354,7 +366,7 @@ void main() {
       ..listed = [summaryOf(number: 2, title: 'After')];
     await state.addHost(
       null,
-      FakeAgentHost(git: fresh)..gitProjectList = const [acmeGitProject],
+      FakeAgentHost(git: fresh)..gitProjectList = const [acmeGitLabProject],
     );
     await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
     await tester.pumpAndSettle();
@@ -382,7 +394,7 @@ void main() {
   testWidgets('a failed read of the host’s Git projects lists the projects it '
       'remembered', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
-    final host = FakeAgentHost(git: git);
+    final host = FakeAgentHost(git: git)..gitProjectList = [acmeGitLabProject];
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await state.loadStart();

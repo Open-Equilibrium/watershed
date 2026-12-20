@@ -87,7 +87,9 @@ void _expectGitRows(bool shown) {
 
 void main() {
   testWidgets('the Pull requests and Issues rows show only while an agent '
-      'host has a Git project; Usage and Workflows always', (tester) async {
+      'host has a Git project outside GitHub; Usage and Workflows always', (
+    tester,
+  ) async {
     final host = FakeAgentHost()..gitProjectList = [];
     final state = SessionState(host);
     await pumpApp(
@@ -98,8 +100,13 @@ void main() {
     await tester.pumpAndSettle();
     _expectGitRows(false);
 
-    final git = FakeAgentHost()..gitProjectList = [acmeGitProject];
-    await state.addHost('build-box', git);
+    final github = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    await state.addHost('build-box', github);
+    await tester.pumpAndSettle();
+    _expectGitRows(false);
+
+    final tracker = FakeAgentHost()..gitProjectList = [acmeGitLabProject];
+    await state.addHost('build-box', tracker);
     await tester.pumpAndSettle();
     _expectGitRows(true);
 
@@ -107,7 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     _expectGitRows(false);
 
-    host.gitProjectList = [acmeGitProject];
+    host.gitProjectList = [acmeGitLabProject];
     await state.loadStart();
     await tester.pumpAndSettle();
     _expectGitRows(true);

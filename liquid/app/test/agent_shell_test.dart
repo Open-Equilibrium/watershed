@@ -28,6 +28,7 @@ import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -76,10 +77,13 @@ void main() {
     ChatSettingsController? chat,
     BrowserEngineFactory? browser,
     String root = acmeRoot,
+    List<BridgeHostProject> gitProjects = const [acmeGitProject],
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeAgentHost()..threadList = threads;
+    project = FakeAgentHost()
+      ..threadList = threads
+      ..gitProjectList = gitProjects;
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -1525,7 +1529,7 @@ void main() {
 
   testWidgets('opening a side page closes the one shown before it, and Close '
       'or Escape leaves it', (tester) async {
-    await show(tester);
+    await show(tester, gitProjects: const [acmeGitLabProject]);
     await tap(tester, find.byKey(const Key('sidebar usage')));
     expectOne(find.byType(UsagePage));
     await tap(tester, find.byKey(const Key('sidebar issues')));

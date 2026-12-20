@@ -133,6 +133,8 @@ class SessionState {
 
   final GitHosts gitHosts;
 
+  final githubProjects = ValueNotifier<bool>(false);
+
   final _gitProjects = <String?, List<String>>{};
   final _gitProjectReads = <String?, int>{};
 
