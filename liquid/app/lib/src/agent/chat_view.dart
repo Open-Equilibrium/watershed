@@ -80,6 +80,8 @@ class _ChatViewState extends State<ChatView> {
 
   final _secrets = <BridgeRequest>[];
 
+  final _unfolded = <int>{};
+
   var _query = '';
   var _hits = const <ItemView>[];
   var _hit = 0;
@@ -245,7 +247,12 @@ class _ChatViewState extends State<ChatView> {
             for (final turn in state.thread.turns.value)
               if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
           });
-          final rows = _rows(items, extras);
+          final (:rows, :folds) = _folded(
+            _rows(items, extras),
+            extras,
+            state.thread.turns.value,
+            _unfolded,
+          );
           final working = state.thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
@@ -317,6 +324,7 @@ class _ChatViewState extends State<ChatView> {
                           before.first.kind == BridgeItemKind.userMessage &&
                           before.first.steer.value != null &&
                           item.steer.value != null;
+                      final fold = folds[item.id];
                       return Center(
                         key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
@@ -329,7 +337,19 @@ class _ChatViewState extends State<ChatView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (row.length > 1) ...[
+                                  if (fold != null)
+                                    TurnFold(
+                                      label: fold.label,
+                                      open: fold.open,
+                                      onToggle: () => setState(
+                                        () => fold.open
+                                            ? _unfolded.remove(item.turn)
+                                            : _unfolded.add(item.turn),
+                                      ),
+                                    ),
+                                  if (fold != null && !fold.open)
+                                    const SizedBox.shrink()
+                                  else if (row.length > 1) ...[
                                     WorkGroup(items: row),
                                     if (extras.lastOfTurn.contains(row.last.id))
                                       AgentTurnLines(
@@ -624,6 +644,141 @@ List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   return rows;
 }
 
+typedef _Fold = ({String label, bool open});
+
+({List<List<ItemView>> rows, Map<int, _Fold> folds}) _folded(
+  List<List<ItemView>> rows,
+  AgentExtras extras,
+  List<BridgeTurn> turns,
+  Set<int> unfolded,
+) {
+  final finished = {
+    for (final turn in turns)
+      if (turn.status == BridgeTurnStatus.completed ||
+          turn.status == BridgeTurnStatus.aborted)
+        turn.number.toInt(): turn,
+  };
+  final lastReply = <int, int>{
+    for (final row in rows)
+      for (final item in row)
+        if (item.kind == BridgeItemKind.assistantMessage &&
+            item.turnEnd == null)
+          item.turn: item.id,
+  };
+  bool work(ItemView item) =>
+      _isToolCall(item) || item.kind == BridgeItemKind.reasoning;
+  bool hidden(List<ItemView> row) {
+    final item = row.first;
+    final last = row.last;
+    return finished.containsKey(item.turn) &&
+        item.marker == null &&
+        item.turnEnd == null &&
+        item.routine == null &&
+        !extras.divider.contains(item.id) &&
+        !extras.lastOfTurn.contains(last.id) &&
+        (extras.mentionsAfter[last.id]?.isEmpty ?? true) &&
+        (work(item) ||
+            (item.kind == BridgeItemKind.assistantMessage &&
+                lastReply[item.turn] != item.id));
+  }
+
+  final working = {
+    for (final row in rows)
+      if (hidden(row) && row.any(work)) row.first.turn,
+  };
+  final folds = <int, _Fold>{};
+  final kept = <List<ItemView>>[];
+  final started = <int>{};
+  for (final row in rows) {
+    final turn = row.first.turn;
+    if (!working.contains(turn) || !hidden(row)) {
+      kept.add(row);
+    } else if (started.add(turn)) {
+      folds[row.first.id] = (
+        label: _foldLabel(finished[turn]!),
+        open: unfolded.contains(turn),
+      );
+      kept.add(row);
+    } else if (unfolded.contains(turn)) {
+      kept.add(row);
+    }
+  }
+  return (rows: kept, folds: folds);
+}
+
+String _foldLabel(BridgeTurn turn) {
+  final started = turn.startedMs;
+  final ended = turn.endedMs;
+  final elapsed = started == null || ended == null
+      ? null
+      : formatElapsed((ended - started).toInt());
+  return switch ((turn.status == BridgeTurnStatus.aborted, elapsed)) {
+    (true, null) => 'You stopped this response',
+    (true, final time?) => 'You stopped after $time',
+    (false, null) => 'Worked',
+    (false, final time?) => 'Worked for $time',
+  };
+}
+
+class TurnFold extends StatelessWidget {
+  const TurnFold({
+    super.key,
+    required this.label,
+    required this.open,
+    required this.onToggle,
+  });
+
+  final String label;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      margin: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const EdgeInsets.only(
+        top: WsMetrics.space1,
+        bottom: WsMetrics.space2,
+      ),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ws.border)),
+      ),
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        expanded: open,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space1,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: ws.textMuted,
+                    fontSize: WsMetrics.fsCompact,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Icon(
+                  open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                  size: 14,
+                  color: ws.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 List<ItemView> _shown(List<ItemView> items, ToolCallVisibility visibility) =>
     switch (visibility) {
       ToolCallVisibility.showAll => items,
@@ -672,7 +827,28 @@ class WorkGroup extends StatefulWidget {
 }
 
 class _WorkGroupState extends State<WorkGroup> {
+  static const _areaHeight = 288.0;
+
   var _open = false;
+
+  final _area = ScrollController();
+
+  @override
+  void didUpdateWidget(WorkGroup old) {
+    super.didUpdateWidget(old);
+    if (widget.items.length <= old.items.length || !_area.hasClients) return;
+    final position = _area.position;
+    if (position.maxScrollExtent - position.pixels > 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_area.hasClients) _area.jumpTo(_area.position.maxScrollExtent);
+    });
+  }
+
+  @override
+  void dispose() {
+    _area.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -732,13 +908,33 @@ class _WorkGroupState extends State<WorkGroup> {
             ),
             if (!_open && latest != null) ReasoningRow(text: latest),
             if (_open)
-              for (final item in widget.items)
-                Padding(
-                  padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: item.kind == BridgeItemKind.reasoning
-                      ? ReasoningRow(item: item)
-                      : ToolRow(item: item),
+              Semantics(
+                label: 'Tool calls',
+                container: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.min(
+                      _areaHeight,
+                      MediaQuery.sizeOf(context).height / 2,
+                    ),
+                  ),
+                  child: ListView.builder(
+                    controller: _area,
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: widget.items.length,
+                    itemBuilder: (context, index) {
+                      final item = widget.items[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(top: WsMetrics.space2),
+                        child: item.kind == BridgeItemKind.reasoning
+                            ? ReasoningRow(item: item)
+                            : ToolRow(item: item),
+                      );
+                    },
+                  ),
                 ),
+              ),
           ],
         );
       },
@@ -1430,14 +1626,23 @@ class _ErrorRow extends StatelessWidget {
   }
 }
 
-class ToolRow extends StatelessWidget {
+class ToolRow extends StatefulWidget {
   const ToolRow({super.key, required this.item});
 
   final ItemView item;
 
   @override
+  State<ToolRow> createState() => _ToolRowState();
+}
+
+class _ToolRowState extends State<ToolRow> {
+  var _open = false;
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final item = widget.item;
+    final target = item.target ?? '';
     return ValueListenableBuilder(
       valueListenable: item.outcome,
       builder: (context, outcome, _) {
@@ -1457,51 +1662,93 @@ class ToolRow extends StatelessWidget {
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
-        return SizedBox(
-          height: _rowHeight,
-          child: Row(
-            children: [
-              SizedBox(
-                width: WsMetrics.iconMd,
-                child: Icon(mark, size: 14, color: markColor),
-              ),
-              const SizedBox(width: WsMetrics.space3),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
+        final muted = TextStyle(
+          color: ws.textMuted,
+          fontSize: WsMetrics.fsSmall,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                onTap: () => setState(() => _open = !_open),
+                child: SizedBox(
+                  height: _rowHeight,
+                  child: Row(
                     children: [
-                      TextSpan(
-                        text: outcome?.stopped == true
-                            ? 'Stopped'
-                            : item.tool ?? '',
-                        style: TextStyle(
-                          color: ws.textMuted,
-                          fontSize: WsMetrics.fsCompact,
+                      SizedBox(
+                        width: WsMetrics.iconMd,
+                        child: Icon(mark, size: 14, color: markColor),
+                      ),
+                      const SizedBox(width: WsMetrics.space3),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: outcome?.stopped == true
+                                    ? 'Stopped'
+                                    : item.tool ?? '',
+                                style: TextStyle(
+                                  color: ws.textMuted,
+                                  fontSize: WsMetrics.fsCompact,
+                                ),
+                              ),
+                              const WidgetSpan(
+                                child: SizedBox(width: WsMetrics.space3),
+                              ),
+                              TextSpan(text: target, style: monoStyle(context)),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const WidgetSpan(
-                        child: SizedBox(width: WsMetrics.space3),
-                      ),
-                      TextSpan(
-                        text: item.target ?? '',
-                        style: monoStyle(context),
-                      ),
+                      if (duration != null)
+                        Text(formatDuration(duration), style: muted),
                     ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (duration != null)
-                Text(
-                  formatDuration(duration),
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
+            ),
+            if (_open)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: WsMetrics.iconMd + WsMetrics.space3,
+                  top: WsMetrics.space1,
+                  bottom: WsMetrics.space3,
+                ),
+                child: ValueListenableBuilder(
+                  valueListenable: item.text,
+                  builder: (context, output, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: WsMetrics.space2,
+                    children: [
+                      if (target.isNotEmpty)
+                        Text(
+                          item.kind == BridgeItemKind.commandExecution
+                              ? '\$ $target'
+                              : target,
+                          style: monoStyle(context),
+                        ),
+                      if (output.trim().isNotEmpty)
+                        Text(
+                          output.trimRight(),
+                          style: monoStyle(context, color: ws.textMuted),
+                        )
+                      else if (outcome != null)
+                        Text(
+                          'No output.',
+                          style: muted.copyWith(fontStyle: FontStyle.italic),
+                        ),
+                    ],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         );
       },
     );

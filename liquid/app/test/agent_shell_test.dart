@@ -1009,6 +1009,85 @@ void main() {
     expectOne(find.text('Plan the change'));
   });
 
+  BridgeTranscriptItem command(int id, int turn, String line, String out) =>
+      chatItem(
+        item(
+          id,
+          BridgeItemKind.commandExecution,
+          tool: 'bash',
+          target: line,
+          ended: true,
+        ),
+        turn,
+        out,
+      );
+
+  testWidgets('a finished turn folds its work into "Worked for" its time, and '
+      'the fold opens to the work; a stopped turn says so', (tester) async {
+    const started = 1000000;
+    for (final (status, label) in [
+      (BridgeTurnStatus.completed, 'Worked for 12s'),
+      (BridgeTurnStatus.aborted, 'You stopped after 12s'),
+    ]) {
+      await show(
+        tester,
+        transcript: [
+          userMessage(1, 'Fix it'),
+          command(43, 1, 'npm test', ''),
+          command(44, 1, 'npm run lint', ''),
+          reply(1, 'Done'),
+        ],
+        turns: [
+          turnOf(
+            1,
+            status: status,
+            startedMs: started,
+            endedMs: started + 12000,
+          ),
+        ],
+      );
+      expectOne(find.text('Done'));
+      expectNone(find.byKey(const Key('tool group')));
+      await tap(tester, find.text(label));
+      expectOne(find.byKey(const Key('tool group')));
+    }
+  });
+
+  testWidgets('a tool row opens to its command and its output', (tester) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        command(43, 1, 'npm test', 'All 12 passed'),
+        command(44, 1, 'npm run lint', ''),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('tool group')));
+    expectNone(find.text('All 12 passed'));
+    await tap(
+      tester,
+      find.textContaining('npm test', findRichText: true).first,
+    );
+    expectOne(find.text('All 12 passed'));
+    expectOne(find.text('\$ npm test'));
+  });
+
+  testWidgets('an opened tool group scrolls within T3\'s 18 rem area', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      transcript: [
+        userMessage(1, 'Fix it'),
+        for (var n = 0; n < 30; n++) command(50 + n, 1, 'step $n', ''),
+      ],
+    );
+    await tap(tester, find.byKey(const Key('tool group')));
+    final area = find.bySemanticsLabel('Tool calls');
+    expectOne(area);
+    expect(tester.getSize(area).height, lessThanOrEqualTo(288));
+  });
+
   testWidgets('reasoning reads as Markdown: a bold summary shows without '
       'asterisks, and opening it shows the whole thought', (tester) async {
     ChatMarkdown.read = (text) => [
