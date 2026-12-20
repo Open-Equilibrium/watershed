@@ -179,6 +179,11 @@ fn a_new_host_never_takes_a_label_a_renamed_host_still_carries() {
     let store = migrated(&home, "('alpha', 'Laptop'), ('beta', 'Laptop')");
     hosts::revoke(&store.db(), "alpha").unwrap();
     assert_eq!(
+        hosts::requested_t3_label(&store.db(), "alpha").unwrap(),
+        None,
+        "alpha's label row is gone"
+    );
+    assert_eq!(
         hosts::pin_t3_label(&store.db(), "gamma", "Laptop").unwrap(),
         "Laptop 3"
     );
