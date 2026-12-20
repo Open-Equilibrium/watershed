@@ -100,6 +100,7 @@ class FakeHostLinks implements AgentHostLinks {
   final applied = <String?>[];
   Completer<void>? stall;
   final stallCompare = <String?, Completer<void>>{};
+  final stallFollow = <String?, Completer<void>>{};
 
   @override
   final ValueNotifier<int> connections = ValueNotifier(0);
@@ -121,6 +122,7 @@ class FakeHostLinks implements AgentHostLinks {
 
   @override
   Future<void> follow(String? address, BridgeFollows follows) async {
+    await stallFollow[address]?.future;
     followed.add((address, follows.workspace));
     following[address] = follows;
   }
@@ -198,7 +200,7 @@ class FakeArea implements CapabilitiesModel {
   static String idOf(CapabilityBlock block) => 'id-${block.name}';
 
   @override
-  Future<AreaItems> items() async => AreaItems(
+  Future<AreaItems> items({bool fresh = false}) async => AreaItems(
     area: area,
     items: [
       for (final block in config.keys)

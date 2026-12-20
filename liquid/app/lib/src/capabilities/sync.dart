@@ -17,7 +17,7 @@ const answerWithin = Duration(seconds: 10);
 const _settle = Duration(milliseconds: 500);
 
 abstract interface class CapabilitiesModel {
-  Future<AreaItems> items();
+  Future<AreaItems> items({bool fresh = false});
 
   Future<BridgeCapabilities> export();
 
@@ -65,8 +65,9 @@ class LiquidCapabilities implements CapabilitiesModel {
   final BridgeCapabilityTree? Function()? tree;
 
   @override
-  Future<AreaItems> items() async =>
-      areaItemsOf(tree?.call() ?? await workspace.capabilities());
+  Future<AreaItems> items({bool fresh = false}) async => areaItemsOf(
+    (fresh ? null : tree?.call()) ?? await workspace.capabilities(),
+  );
 
   @override
   Future<BridgeCapabilities> export() => workspace.capabilitiesExport();
@@ -131,6 +132,7 @@ class CapabilitiesSync extends ChangeNotifier {
   Timer? _edit;
   Future<void>? _reading;
   bool _readAgain = false;
+  bool _fresh = false;
   FirstOpen? _firstOpen;
   bool _checking = false;
   bool _recheck = false;
@@ -198,7 +200,8 @@ class CapabilitiesSync extends ChangeNotifier {
     await _apply(address);
   }
 
-  Future<void> _read() {
+  Future<void> _read({bool fresh = false}) {
+    _fresh |= fresh;
     if (_reading case final reading?) {
       _readAgain = true;
       return reading;
@@ -214,7 +217,9 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _readOnce() async {
-    final items = await model.items();
+    final fresh = _fresh;
+    _fresh = false;
+    final items = await model.items(fresh: fresh);
     final desired = items.items.isEmpty
         ? _liquidOnly(items)
         : versionsOf(await model.export());
@@ -229,6 +234,7 @@ class CapabilitiesSync extends ChangeNotifier {
     _items = items;
     _desired = desired;
     _unkept = unkept;
+    if (items.items.isNotEmpty) _setFirstOpen(null);
     checks?.checkAll(_codeFiles(items));
     unawaited(hosts.rememberArea(folder, items.area).catchError((Object _) {}));
     if (first) {
@@ -275,6 +281,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   void _hostsChanged() {
     if (_disposed || _items == null) return;
+    checks?.checkAll(_codeFiles(_items!), retryUnchecked: true);
     var changed = false;
     for (final address in hosts.addresses) {
       final host = _hosts.putIfAbsent(address, _Host.new);
@@ -329,11 +336,12 @@ class CapabilitiesSync extends ChangeNotifier {
     String? address,
     _Host host,
     Set<CapabilityBlock> held,
+    Map<CapabilityBlock, Object> desired,
   ) async {
-    if (held.isEmpty) return _desired;
-    final kept = host.known ?? await _keptOn(address, held);
+    if (held.isEmpty) return desired;
+    final kept = host.known ?? await _keptOn(address, held, desired);
     return {
-      for (final MapEntry(:key, :value) in _desired.entries)
+      for (final MapEntry(:key, :value) in desired.entries)
         if (!held.contains(key)) key: value,
       for (final block in held) block: ?kept[block],
     };
@@ -342,11 +350,12 @@ class CapabilitiesSync extends ChangeNotifier {
   Future<Map<CapabilityBlock, Object>> _keptOn(
     String? address,
     Set<CapabilityBlock> held,
+    Map<CapabilityBlock, Object> desired,
   ) async {
     final compared = await hosts.links.compare(
       address,
       _items!.area,
-      capabilitiesOf(_desired),
+      capabilitiesOf(desired),
     );
     final current = versionsOf(await hosts.links.current(address));
     final differs = {
@@ -355,7 +364,7 @@ class CapabilitiesSync extends ChangeNotifier {
     };
     return {
       for (final block in held)
-        block: ?(differs.contains(block) ? _desired[block] : current[block]),
+        block: ?(differs.contains(block) ? desired[block] : current[block]),
     };
   }
 
@@ -384,6 +393,7 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
+    final desired = _desired;
     final held = _heldBlocks();
     final overwrite = {
       for (final block in host.overwrite)
@@ -403,7 +413,7 @@ class CapabilitiesSync extends ChangeNotifier {
       });
     try {
       if (_followingFolder(address)) await hosts.follow(address, follows);
-      final send = await _forHost(address, host, held);
+      final send = await _forHost(address, host, held, desired);
       final report = await hosts.links.apply(
         address,
         follows,
@@ -571,7 +581,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final name = nameOfBlock(block);
     await model.takeOver(nameOf(address), report);
     _hosts[address]?.reports.remove(block);
-    await _read();
+    await _read(fresh: true);
     _hosts[address]?.overwrite.add(block);
     final waiting = [
       for (final other in followers)
@@ -792,7 +802,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final name = nameOf(address);
     await model.import(name, capabilitiesOf(config));
     _setFirstOpen(null);
-    await _read();
+    await _read(fresh: true);
     for (final taken in agreed?.keys ?? [address]) {
       _hosts.putIfAbsent(taken, _Host.new).overwrite.addAll(config.keys);
     }

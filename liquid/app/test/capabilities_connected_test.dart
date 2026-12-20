@@ -4,6 +4,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/connected.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
+import 'package:liquid/src/capabilities/sync_report.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -39,19 +40,27 @@ void main() {
   late FakeHostLinks links;
   late ConnectedCapabilities connected;
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool seed = true,
+    Map<CapabilityBlock, Object> macBlocks = const {},
+    Map<CapabilityBlock, Object>? buildBlocks,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     final fake = _Workspace();
     api = FakeCapabilities(fake);
-    await api.seed();
-    api.code[api.idOf('github.json')] = before;
+    if (seed) {
+      await api.seed();
+      api.code[api.idOf('github.json')] = before;
+    }
     final workspace = WorkspaceState(fake);
     workspace.open.value = await workspace.start();
+    final buildFollows = buildBlocks == null ? other : mine;
     links = FakeHostLinks()
-      ..hosts[null] = FakeHost()
-      ..hosts[build] = FakeHost()
+      ..hosts[null] = FakeHost({...macBlocks})
+      ..hosts[build] = FakeHost({...?buildBlocks})
       ..following[null] = mine
-      ..following[build] = other
+      ..following[build] = buildFollows
       ..up.addAll([null, build])
       ..answer = (text) => text.contains('oops')
           ? const BridgeCheck(
@@ -63,7 +72,9 @@ void main() {
       BridgeValueKeys(server: 'github', env: ['GITHUB_TOKEN'], headers: []),
     ];
     final hosts = AgentHostsController(
-      settings: AgentHostsSettings([saved('Build server', build)]),
+      settings: AgentHostsSettings([
+        saved('Build server', build, follows: buildFollows),
+      ]),
       bridge: FakeBridge(),
       save: (_) async {},
       links: links,
@@ -186,6 +197,37 @@ void main() {
     await settle(tester);
     expect(api.calls, contains('take over deploy from This Mac'));
     expect(api.mcp.values, contains('deploy.json'));
+  });
+
+  testWidgets('a first open whose hosts agree is taken over once, and the '
+      'Workspace goes out although the Workspace reads its import late', (
+    tester,
+  ) async {
+    await show(tester, seed: false, macBlocks: {github: before});
+
+    expect(api.calls.where((call) => call.startsWith('import')), hasLength(1));
+    expect(connected.sync.firstOpen, isNull);
+    expect(api.code[api.idOf('github.json')], before);
+    expect(links.applied, contains(null));
+  });
+
+  testWidgets('taking over a first open whose hosts differ clears the page and '
+      'sends the Workspace once', (tester) async {
+    await show(
+      tester,
+      seed: false,
+      macBlocks: {github: before},
+      buildBlocks: {github: '{"command":"gh2"}'},
+    );
+    expect(connected.sync.firstOpen, isNotNull);
+
+    await connected.sync.firstOpen!.hosts.first.takeOver!();
+    await settle(tester);
+
+    expect(api.calls.where((call) => call.startsWith('import')), hasLength(1));
+    expect(connected.sync.firstOpen, isNull);
+    expect(api.code[api.idOf('github.json')], before);
+    expect(links.applied, contains(null));
   });
 }
 

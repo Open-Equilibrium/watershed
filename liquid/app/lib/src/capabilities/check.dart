@@ -58,13 +58,20 @@ class CodeChecks extends ChangeNotifier {
   bool _unkept(String item) =>
       unkept?.value.any((review) => review.code == item) ?? false;
 
+  bool _unchecked(String item) => _results[item]?.checked == false;
+
   bool isHeldBack(String item) =>
-      _pending(item) || _unkept(item) || errorsOf(item).isNotEmpty;
+      _pending(item) ||
+      _unkept(item) ||
+      _unchecked(item) ||
+      errorsOf(item).isNotEmpty;
 
   String? holdReason(String item) => _unkept(item)
       ? 'Not sent until kept'
       : errorsOf(item).isNotEmpty
       ? 'Not sent until the error is fixed'
+      : _unchecked(item)
+      ? 'Not sent until it is checked'
       : null;
 
   void edited(String item) {
@@ -72,9 +79,12 @@ class CodeChecks extends ChangeNotifier {
     notifyListeners();
   }
 
-  void checkAll(Iterable<CodeFile> files) {
+  void checkAll(Iterable<CodeFile> files, {bool retryUnchecked = false}) {
     for (final file in files) {
-      if (_texts[file.item] == file.text) continue;
+      if (_texts[file.item] == file.text &&
+          !(retryUnchecked && _unchecked(file.item))) {
+        continue;
+      }
       unawaited(
         check(file.item, file.file, file.text, mcpServer: file.mcpServer),
       );
