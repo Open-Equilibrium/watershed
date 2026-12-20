@@ -1,6 +1,7 @@
 import contextlib
 import io
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -10,35 +11,25 @@ from git_fixture import git_environment
 from scripts import module_boundaries
 
 ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2021"\n'
 
 FIXTURE = {
     "Cargo.toml": """
         [workspace]
-        members = ["meta-harness/meta-harness-core", "liquid/liquid-core", "liquid/liquid-bridge", "extra/*"]
+        members = ["meta-harness/meta-harness-core", "liquid/liquid-bridge"]
         [workspace.dependencies]
         db = { package = "rusqlite", version = "1" }
         core = { package = "liquid-core", path = "liquid/liquid-core" }
     """,
-    "meta-harness/meta-harness-core/Cargo.toml": """
-        [package]
-        name = "meta-harness-core"
-        [target.'cfg(windows)'.build-dependencies]
-        core = { workspace = true }
-    """,
-    "liquid/liquid-core/Cargo.toml": """
-        [package]
-        name = "liquid-core"
-        [dependencies]
-        db = { workspace = true }
-    """,
-    "liquid/liquid-bridge/Cargo.toml": """
-        [package]
-        name = "liquid_bridge"
-        [dependencies]
-        lc = { package = "liquid-core", path = "../liquid-core" }
-        [dev-dependencies]
-        meta-harness-core = { path = "../../meta-harness/meta-harness-core" }
-    """,
+    "meta-harness/meta-harness-core/Cargo.toml": PACKAGE.format("meta-harness-core")
+    + "[target.'cfg(windows)'.build-dependencies]\ncore = { workspace = true }",
+    "liquid/liquid-core/Cargo.toml": PACKAGE.format("liquid-core") + "[dependencies]\ndb = { workspace = true }",
+    "liquid/liquid-bridge/Cargo.toml": PACKAGE.format("liquid_bridge")
+    + '[dependencies]\nlc = { package = "liquid-core", path = "../liquid-core" }\n'
+    + '[dev-dependencies]\nmeta-harness-core = { path = "../../meta-harness/meta-harness-core" }',
+    "meta-harness/meta-harness-core/src/lib.rs": "",
+    "liquid/liquid-core/src/lib.rs": "",
+    "liquid/liquid-bridge/src/lib.rs": "",
     "docs/architecture.md": """
         ## Rust workspace crates
 
@@ -49,59 +40,9 @@ FIXTURE = {
           L --> M --> LC
           %% L --> M
           L --> Z
+        flowchart TD
         ```
     """,
-    "meta-harness/meta-harness-core/src/lib.rs": "mod service;",
-    "meta-harness/meta-harness-core/src/service.rs": "use crate::*;",
-    "liquid/liquid-core/src/lib.rs": """
-        mod a;
-        mod b;
-        mod c;
-        mod d;
-        #[cfg(windows)]
-        mod e;
-        #[cfg(test)]
-        mod tests;
-        pub use c::{Thing, nested::Other};
-    """,
-    "liquid/liquid-core/src/a.rs": """
-        use crate::{b::{self, Y}, d as _};
-        use crate as root;
-        fn f() { root::e::go(); }
-    """,
-    "liquid/liquid-core/src/b.rs": """
-        fn f() -> &'static str {
-            super::Thing::new();
-            let _ = '"';
-            /* crate::a /* nested */ crate::a */
-            // crate::a
-            stringify!(crate::a::f);
-            r#"crate::a"#
-        }
-    """,
-    "liquid/liquid-core/src/c.rs": """
-        use super::a;
-        #[cfg(test)]
-        fn helper() { crate::b::f(); }
-        #[cfg(test)]
-        mod tests {
-            use crate::b;
-        }
-        pub mod nested {
-            pub struct Other;
-            pub fn g() { super::super::d::h(); }
-        }
-    """,
-    "liquid/liquid-core/src/d.rs": "",
-    "liquid/liquid-core/src/d/unlinked.rs": "use crate::a;",
-    "liquid/liquid-core/src/e.rs": "use crate::a::X;",
-    "liquid/liquid-core/src/tests.rs": "use crate::d::Z;\nuse crate::a::Q;",
-    "liquid/liquid-bridge/src/lib.rs": "pub mod api;\nmod convert;\nmod frb_generated;",
-    "liquid/liquid-bridge/src/api/mod.rs": "pub mod x;\npub mod y;",
-    "liquid/liquid-bridge/src/api/x.rs": "use super::y::Z;\nuse crate::frb_generated::W;",
-    "liquid/liquid-bridge/src/api/y.rs": "pub fn z() { crate::api::x::run() }",
-    "liquid/liquid-bridge/src/convert.rs": "use crate::api::x::A;",
-    "liquid/liquid-bridge/src/frb_generated.rs": "use crate::api::x;",
     "liquid/app/lib/src/one/a.dart": 'import "../two/b.dart";',
     "liquid/app/lib/src/two/b.dart": """
         @Deprecated('x')
@@ -116,38 +57,38 @@ FIXTURE = {
     """,
     "liquid/app/lib/src/three.dart": "import 'one/a.dart';",
     "liquid/app/lib/src/four.dart": "import 'two/b.dart';",
-    "liquid/app/lib/src/format.dart": "export 'rust/api.dart';",
-    "liquid/app/lib/src/five/main.dart": "part '../six/p.dart';\nimport '../one/${x}.dart';",
+    "liquid/app/lib/src/format.dart": "export 'rust/api.dart';\nexport 'r\\u0075st/api.dart';\nexport '%72ust/api.dart';",
+    "liquid/app/lib/src/five/main.dart": "part '../six/p.dart';\nimport '../one/${x}.dart';\nimport '../one/' 'a.dart';",
     "liquid/app/lib/src/six/p.dart": "part of '../five/main.dart';",
+    "liquid/app/lib/src/seven.dart": "import 'four.dart';\n" + "'${" * 2000,
     "liquid/app/lib/src/rust/api.dart": "import '../three.dart';",
     "liquid/app/lib/src/theme/tokens.g.dart": "import '../four.dart';",
-    "scripts/module_cycles.txt": "liquid-core: a -> b\nliquid-app: gone -> away\n",
+    "scripts/module_cycles.txt": "liquid-app: one -> two\nliquid-app: gone -> away\n",
 }
 
+URI = "URI must be one plain string of [A-Za-z0-9_./-]"
 EXPECTED = [
-    "Cargo.toml: member pattern extra/* is not supported; list each crate",
+    "liquid/app/lib/src/five/main.dart:1: part ../six/p.dart lies outside the five area",
+    f"liquid/app/lib/src/five/main.dart:2: a import {URI}",
+    f"liquid/app/lib/src/five/main.dart:3: a import {URI}",
+    f"liquid/app/lib/src/five/main.dart:3: a import {URI}",
+    f"liquid/app/lib/src/format.dart:2: a export {URI}",
+    f"liquid/app/lib/src/format.dart:3: a export {URI}",
+    "liquid/app/lib/src/seven.dart: string interpolation nests too deep to read",
     "docs/architecture.md:7: write one 'A[crate] --> B[crate]' edge per line",
     "docs/architecture.md:8: write one 'A[crate] --> B[crate]' edge per line",
+    "docs/architecture.md:10: the graph starts with exactly one 'flowchart TD' line",
     "docs/architecture.md:9: every node needs a [crate] label",
     "crate edge meta-harness-core -> liquid-core is forbidden: Meta-Harness works without Liquid (VISION.md, ADR-0215)",
     "liquid-core depends on rusqlite, which only liquid-storage, meta-harness-core may use: SQL stays in the storage crates",
-    "{root}/meta-harness/meta-harness-core/src/service.rs:1: a glob import of the crate root is not supported",
-    "{root}/liquid/app/lib/src/five/main.dart:1: part ../six/p.dart lies outside the five area",
-    "{root}/liquid/app/lib/src/five/main.dart:2: a import needs a plain string URI",
     "liquid-app: format -> rust is forbidden: shared UI does not use the generated bindings",
-    "new cyclic dependency liquid-app: one -> two",
     "new cyclic dependency liquid-app: three -> one",
     "new cyclic dependency liquid-app: two -> one",
     "new cyclic dependency liquid-app: two -> three",
-    "new cyclic dependency liquid-core: a -> e",
-    "new cyclic dependency liquid-core: b -> c",
-    "new cyclic dependency liquid-core: c -> a",
-    "new cyclic dependency liquid-core: e -> a",
-    "new cyclic dependency liquid_bridge: api::x -> api::y",
-    "new cyclic dependency liquid_bridge: api::y -> api::x",
     "fixed cyclic dependency liquid-app: gone -> away: run with --prune to drop it from scripts/module_cycles.txt",
     "scripts/module_cycles.txt gained liquid-app: gone -> away; it may only shrink",
 ]
+ADVERSARIAL = ["'${", "'${'", "\"${ {", "/*", "/* /*", "'\\", "r'''", "@", "@a(", "@a.", "import", "import '", "x(", "int f() =>"]
 
 
 def write_fixture(root: Path) -> None:
@@ -160,6 +101,12 @@ def git(root: Path, *arguments: str) -> None:
     subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True, env=git_environment())
 
 
+def commit(root: Path) -> None:
+    git(root, "add", "-A")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "step")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
 class ModuleBoundariesTest(unittest.TestCase):
     def test_the_repository_keeps_its_boundaries(self) -> None:
         base, problems = module_boundaries.base_baseline(ROOT)
@@ -167,27 +114,35 @@ class ModuleBoundariesTest(unittest.TestCase):
 
     def test_reports_crate_engine_syntax_and_cycle_violations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
+            root = Path(directory)
             write_fixture(root)
+            self.assertEqual(module_boundaries.problems(root, {"liquid-app: one -> two"}), EXPECTED)
+            (root / "docs/architecture.md").write_text("## Rust workspace crates\n```mermaid\nL[a] --> M[b]\n```\n")
             self.assertEqual(
-                module_boundaries.problems(root, {"liquid-core: a -> b"}),
-                [line.format(root=root) for line in EXPECTED],
+                module_boundaries.documented_crate_edges(root)[1],
+                ["docs/architecture.md:3: the graph starts with exactly one 'flowchart TD' line"],
             )
+            (root / "Cargo.toml").write_text("[workspace\n", encoding="utf-8")
+            self.assertTrue(module_boundaries.crate_edges(root)[2][0].startswith("cargo metadata failed: "))
 
     def test_the_baseline_only_shrinks_against_its_base(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
+            root = Path(directory)
             write_fixture(root)
             baseline = root / module_boundaries.BASELINE
-            baseline.write_text("liquid-core: a -> b\nliquid-core: x -> y\n", encoding="utf-8")
+            baseline.unlink()
             git(root, "init", "-q")
-            git(root, "add", "-A")
-            git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
-            git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+            commit(root)
+            self.assertEqual(module_boundaries.base_baseline(root), (None, []))
+            (root / module_boundaries.CHECKER).write_text("", encoding="utf-8")
+            commit(root)
+            self.assertIn("is missing at", module_boundaries.base_baseline(root)[1][0])
+            baseline.write_text("liquid-app: one -> two\nliquid-app: x -> y\n", encoding="utf-8")
+            commit(root)
             for content, gained in (
-                ("liquid-core: a -> b\nliquid-core: b -> c\nliquid-core: x -> y\n", ["liquid-core: b -> c"]),
-                ("liquid-core: b -> c\nliquid-core: x -> y\n", ["liquid-core: b -> c"]),
-                ("liquid-core: a -> b\n", []),
+                ("liquid-app: one -> two\nliquid-app: two -> one\nliquid-app: x -> y\n", ["liquid-app: two -> one"]),
+                ("liquid-app: two -> one\nliquid-app: x -> y\n", ["liquid-app: two -> one"]),
+                ("liquid-app: one -> two\n", []),
             ):
                 with self.subTest(content):
                     baseline.write_text(content, encoding="utf-8")
@@ -197,10 +152,20 @@ class ModuleBoundariesTest(unittest.TestCase):
                         [line for line in output.getvalue().splitlines() if "gained" in line],
                         [f"{module_boundaries.BASELINE} gained {edge}; it may only shrink" for edge in gained],
                     )
-            baseline.write_text("liquid-core: a -> b\nliquid-core: x -> y\n", encoding="utf-8")
+            baseline.write_text("liquid-app: one -> two\nliquid-app: x -> y\n", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 module_boundaries.main(["--prune"], root)
-            self.assertEqual(baseline.read_text(encoding="utf-8"), "liquid-core: a -> b\n")
+            self.assertEqual(baseline.read_text(encoding="utf-8"), "liquid-app: one -> two\n")
+            git(root, "update-ref", "-d", "refs/remotes/origin/main")
+            self.assertIn("no merge base", module_boundaries.base_baseline(root)[1][0])
+
+    def test_reading_unterminated_dart_always_finishes(self) -> None:
+        program = (
+            "import sys; from scripts import module_boundaries as m\n"
+            "for text in sys.argv[1:]:\n"
+            "    m.dart_directives(text); m.functions(m.blank(text))\n"
+        )
+        subprocess.run([sys.executable, "-c", program, *ADVERSARIAL], cwd=ROOT, check=True, timeout=20)
 
     def test_the_size_audit_measures_blocks_and_arrow_bodies(self) -> None:
         source = textwrap.dedent(
@@ -217,7 +182,7 @@ class ModuleBoundariesTest(unittest.TestCase):
                 1;
             """
         )
-        found = module_boundaries._functions(module_boundaries.blank(source, module_boundaries.DART_TOKEN), ".dart")
+        found = module_boundaries.functions(module_boundaries.blank(source))
         self.assertEqual([(name, source[start:end].count("\n") + 1) for start, end, name in found], [("build", 7), ("count", 3)])
         self.assertEqual(
             sorted([(5, "b"), (7, "c"), (5, "a")], key=module_boundaries._ranked), [(7, "c"), (5, "a"), (5, "b")]
