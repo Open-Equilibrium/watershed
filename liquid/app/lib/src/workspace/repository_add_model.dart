@@ -106,6 +106,7 @@ class RepositoryAddModel extends ChangeNotifier {
   List<RepositoryHost> hosts = const [];
   bool loaded = false;
   String? environment;
+  String? _cloneEnvironment;
   String query = '';
   BridgeGitHubRepositoryLookup? found;
   bool searching = false;
@@ -122,6 +123,12 @@ class RepositoryAddModel extends ChangeNotifier {
 
   RepositoryHost? get readThroughHost =>
       hosts.where((host) => host.environment == environment).firstOrNull;
+
+  RepositoryHost? get cloneHost =>
+      hosts
+          .where((host) => host.environment == _cloneEnvironment)
+          .firstOrNull ??
+      readThroughHost;
 
   List<ProjectRepository> get projects {
     final byKey = <String, ProjectRepository>{};
@@ -161,7 +168,7 @@ class RepositoryAddModel extends ChangeNotifier {
   String get folder => _folder ?? _defaultFolder;
 
   String get _defaultFolder {
-    final host = readThroughHost;
+    final host = cloneHost;
     return host == null || !host.checkout
         ? ''
         : parentFolder(host.projects.first.root);
@@ -242,7 +249,14 @@ class RepositoryAddModel extends ChangeNotifier {
     final next = hosts
         .where((candidate) => candidate.environment == host)
         .firstOrNull;
-    if (next == null || next.environment == environment) return;
+    if (next == null) return;
+    if (!next.checkout) {
+      _cloneEnvironment = host;
+      _changed();
+      return;
+    }
+    _cloneEnvironment = null;
+    if (next.environment == environment) return;
     environment = host;
     _fix = null;
     _search();
@@ -297,7 +311,7 @@ class RepositoryAddModel extends ChangeNotifier {
       if (clone == null) {
         done = true;
       } else {
-        _startClone(clone, current);
+        _startClone(clone, cloneHost ?? current);
       }
     } finally {
       submitting = false;

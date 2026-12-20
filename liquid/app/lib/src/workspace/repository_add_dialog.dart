@@ -361,7 +361,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
               label: repository.nameWithOwner,
               note: added
                   ? 'Already added'
-                  : '${repository.renamed ? 'Renamed on GitHub · ' : ''}Clone to ${model.readThroughHost?.name ?? ''}',
+                  : '${repository.renamed ? 'Renamed on GitHub · ' : ''}Clone to ${model.cloneHost?.name ?? ''}',
               checked: model.checked.contains(key),
               disabled: added,
             ),
