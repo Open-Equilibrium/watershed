@@ -7,10 +7,13 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'provider_mark.dart';
 
 typedef _Row = ({String? heading, BridgeProvider provider, BridgeModel model});
 
 const modelPickerGroup = 'model picker';
+
+const _favoritesSection = '';
 
 class ModelPicker extends StatefulWidget {
   const ModelPicker({
@@ -20,6 +23,8 @@ class ModelPicker extends StatefulWidget {
     required this.onChanged,
     required this.onFavorite,
     required this.child,
+    this.current,
+    this.effort,
     this.footer,
   });
 
@@ -28,6 +33,8 @@ class ModelPicker extends StatefulWidget {
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
   final Widget child;
+  final String? current;
+  final Widget? effort;
   final Widget? footer;
 
   @override
@@ -35,12 +42,17 @@ class ModelPicker extends StatefulWidget {
 }
 
 class _ModelPickerState extends State<ModelPicker> {
-  static const _width = 320.0;
-  static const _footerHeight = 56.0;
+  static const _listWidth = 360.0;
+  static const _effortWidth = 192.0;
+  static const _bodyHeight = 346.0;
+  static const _railWidth = 44.0;
+  static const _searchHeight = 44.0;
+  static const _footerHeight = 45.0;
 
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
   var _chosen = 0;
+  var _section = _favoritesSection;
 
   var _starring = false;
   late final _field = FocusNode(onKeyEvent: _fieldKey);
@@ -61,48 +73,45 @@ class _ModelPickerState extends State<ModelPicker> {
 
   List<_Row> _rows() {
     final wanted = _query.text.trim().toLowerCase();
-    final rows = <_Row>[];
-    if (wanted.isEmpty) {
-      for (final favorite in widget.favorites) {
-        final provider = widget.providers
-            .where((listed) => listed.instance == favorite.provider)
-            .firstOrNull;
-        final model = provider?.models
-            .where((listed) => listed.id == favorite.model)
-            .firstOrNull;
-        if (provider != null && model != null) {
-          rows.add((
-            heading: rows.isEmpty ? 'Favorites' : null,
-            provider: provider,
-            model: model,
-          ));
-        }
-      }
+    if (wanted.isNotEmpty) {
+      return [
+        for (final provider in widget.providers)
+          for (final (index, model)
+              in provider.models
+                  .where(
+                    (model) => '${provider.name} ${model.name}'
+                        .toLowerCase()
+                        .contains(wanted),
+                  )
+                  .indexed)
+            (
+              heading: index == 0 ? provider.name : null,
+              provider: provider,
+              model: model,
+            ),
+      ];
     }
-    for (final provider in widget.providers) {
-      var first = true;
-      for (final model in provider.models) {
-        if (wanted.isNotEmpty &&
-            !'${provider.name} ${model.name}'.toLowerCase().contains(wanted)) {
-          continue;
-        }
-        rows.add((
-          heading: wanted.isEmpty && first ? provider.name : null,
-          provider: provider,
-          model: model,
-        ));
-        first = false;
-      }
+    if (_section == _favoritesSection) {
+      return [
+        for (final favorite in widget.favorites)
+          if (widget.providers
+                  .where((listed) => listed.instance == favorite.provider)
+                  .firstOrNull
+              case final provider?)
+            if (provider.models
+                    .where((listed) => listed.id == favorite.model)
+                    .firstOrNull
+                case final model?)
+              (heading: null, provider: provider, model: model),
+      ];
     }
-    return rows;
+    return [
+      for (final provider in widget.providers)
+        if (provider.instance == _section)
+          for (final model in provider.models)
+            (heading: null, provider: provider, model: model),
+    ];
   }
-
-  List<MenuEntry> _entries(List<_Row> rows) => [
-    for (final row in rows) ...[
-      if (row.heading case final heading?) MenuHeading(heading),
-      MenuRow(label: row.model.name),
-    ],
-  ];
 
   Picker _picker(List<_Row> rows) => Picker(
     count: rows.length,
@@ -118,7 +127,6 @@ class _ModelPickerState extends State<ModelPicker> {
     },
     field: _query,
     onEscape: _menu.hide,
-    width: _width,
   );
 
   void _take(_Row row) {
@@ -166,13 +174,190 @@ class _ModelPickerState extends State<ModelPicker> {
     return KeyEventResult.ignored;
   }
 
-  void _open() {
+  void _pick(String section) {
     _query.clear();
     setState(() {
+      _section = section;
+      _chosen = 0;
+      _starring = false;
+    });
+    _field.requestFocus();
+  }
+
+  void _open() {
+    _query.clear();
+    final current = widget.current;
+    setState(() {
+      _section =
+          current != null &&
+              widget.providers.any((provider) => provider.instance == current)
+          ? current
+          : widget.favorites.isNotEmpty || widget.providers.isEmpty
+          ? _favoritesSection
+          : widget.providers.first.instance;
       _chosen = 0;
       _starring = false;
     });
     _menu.show();
+  }
+
+  double get _width => _listWidth + (widget.effort == null ? 0 : _effortWidth);
+
+  double get _height =>
+      _bodyHeight + (widget.footer == null ? 0 : _footerHeight);
+
+  Widget _railButton({
+    required String section,
+    required String tooltip,
+    required Widget icon,
+  }) {
+    final ws = context.ws;
+    final selected = _section == section && _query.text.trim().isEmpty;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        onTap: () => _pick(section),
+        child: Container(
+          width: 36,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? ws.hover : null,
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            border: selected
+                ? Border(right: BorderSide(color: ws.accent, width: 3))
+                : null,
+          ),
+          child: icon,
+        ),
+      ),
+    );
+  }
+
+  Widget _rail(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      width: _railWidth,
+      color: ws.subtle,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(WsMetrics.space1),
+        child: Column(
+          spacing: WsMetrics.space1,
+          children: [
+            _railButton(
+              section: _favoritesSection,
+              tooltip: 'Favorites',
+              icon: Icon(
+                LucideIcons.star,
+                size: WsMetrics.iconMd,
+                color: ws.textMuted,
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: ws.border),
+            for (final provider in widget.providers)
+              _railButton(
+                section: provider.instance,
+                tooltip: provider.name,
+                icon: ProviderMark(
+                  instance: provider.instance,
+                  name: provider.name,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context, List<_Row> rows) {
+    final ws = context.ws;
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(WsMetrics.space4),
+        child: Text(
+          _query.text.trim().isEmpty && _section == _favoritesSection
+              ? 'No favorites yet'
+              : 'No models found',
+          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
+        ),
+      );
+    }
+    return _picker(rows).menu((index, take) {
+      final row = rows[index];
+      final starred = _starred(row.provider, row.model);
+      return MenuRow.custom(
+        onTap: take,
+        disabledReason: row.provider.available ? null : 'Unavailable',
+        leading: _section == _favoritesSection || _query.text.isNotEmpty
+            ? ProviderMark(
+                instance: row.provider.instance,
+                name: row.provider.name,
+              )
+            : null,
+        child: Text(
+          row.model.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Tooltip(
+          message: starred ? 'Remove from favorites' : 'Add to favorites',
+          child: GestureDetector(
+            key: Key('favorite ${row.model.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _star(row),
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: _starring && index == _chosen
+                  ? BoxDecoration(
+                      border: Border.all(color: ws.accent),
+                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                    )
+                  : null,
+              child: Icon(
+                LucideIcons.star,
+                size: WsMetrics.iconMd,
+                color: starred ? ws.accent : ws.textFaint,
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _search(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      height: _searchHeight,
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ws.border)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.search, size: WsMetrics.iconMd, color: ws.textFaint),
+          const SizedBox(width: WsMetrics.space3),
+          Expanded(
+            child: TextField(
+              key: const Key('model search'),
+              controller: _query,
+              focusNode: _field,
+              autofocus: true,
+              onChanged: (_) => setState(() {
+                _chosen = 0;
+                _starring = false;
+              }),
+              style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
+              decoration: InputDecoration.collapsed(
+                hintText: 'Search models...',
+                hintStyle: TextStyle(color: ws.textFaint),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _panel(BuildContext context, List<_Row> rows) {
@@ -180,103 +365,56 @@ class _ModelPickerState extends State<ModelPicker> {
     return Focus(
       onKeyEvent: (node, event) => _key(event, rows),
       child: FloatingPanel(
+        key: const Key('model picker'),
         width: _width,
-        constraints: const BoxConstraints(maxHeight: 460),
         child: Material(
           type: MaterialType.transparency,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ws.border)),
-                ),
+              SizedBox(
+                height: _bodyHeight,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      LucideIcons.search,
-                      size: WsMetrics.iconMd,
-                      color: ws.textFaint,
-                    ),
-                    const SizedBox(width: WsMetrics.space3),
+                    _rail(context),
                     Expanded(
-                      child: TextField(
-                        key: const Key('model search'),
-                        controller: _query,
-                        focusNode: _field,
-                        autofocus: true,
-                        onChanged: (_) => setState(() {
-                          _chosen = 0;
-                          _starring = false;
-                        }),
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsProse,
-                          color: ws.text,
-                        ),
-                        decoration: InputDecoration.collapsed(
-                          hintText: 'Search models...',
-                          hintStyle: TextStyle(color: ws.textFaint),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _search(context),
+                          Expanded(child: _list(context, rows)),
+                        ],
                       ),
                     ),
+                    if (widget.effort case final effort?)
+                      Container(
+                        width: _effortWidth,
+                        decoration: BoxDecoration(
+                          color: ws.subtle,
+                          border: Border(left: BorderSide(color: ws.border)),
+                        ),
+                        child: effort,
+                      ),
                   ],
                 ),
               ),
-              Flexible(
-                child: _picker(rows).menu((index, take) {
-                  final row = rows[index];
-                  final starred = _starred(row.provider, row.model);
-                  return MenuRow.custom(
-                    onTap: take,
-                    disabledReason: row.provider.available
-                        ? null
-                        : 'Unavailable',
-                    child: Text(
-                      row.model.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Tooltip(
-                      message: starred
-                          ? 'Remove from favorites'
-                          : 'Add to favorites',
-                      child: GestureDetector(
-                        key: Key('favorite ${row.model.id}'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _star(row),
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: _starring && index == _chosen
-                              ? BoxDecoration(
-                                  border: Border.all(color: ws.accent),
-                                  borderRadius: BorderRadius.circular(
-                                    WsMetrics.radius,
-                                  ),
-                                )
-                              : null,
-                          child: Icon(
-                            LucideIcons.star,
-                            size: WsMetrics.iconMd,
-                            color: starred ? ws.accent : ws.textFaint,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
               if (widget.footer case final footer?)
                 Container(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  height: _footerHeight,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space3,
+                  ),
+                  alignment: Alignment.centerLeft,
                   decoration: BoxDecoration(
+                    color: ws.subtle,
                     border: Border(top: BorderSide(color: ws.border)),
                   ),
-                  child: footer,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: footer,
+                  ),
                 ),
             ],
           ),
@@ -291,10 +429,8 @@ class _ModelPickerState extends State<ModelPicker> {
     return AnchoredMenu(
       controller: _menu,
       group: modelPickerGroup,
-      height:
-          48 +
-          Menu.heightOf(_entries(rows)) +
-          (widget.footer == null ? 0 : _footerHeight),
+      height: _height,
+      width: _width,
       onTapOutside: (_) => _menu.hide(),
       menu: (context) => _panel(context, rows),
       child: Tooltip(

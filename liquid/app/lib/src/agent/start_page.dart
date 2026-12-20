@@ -309,10 +309,18 @@ class ModelMenu extends StatelessWidget {
     final model = current == null ? null : modelOf(providers, current);
     final mode = permissions;
     final onMode = onPermissions;
+    final effort = current == null
+        ? null
+        : model?.options.where((option) => option.id == 'effort').firstOrNull;
     final footer = [
       if (current != null && model != null)
         for (final option in model.options)
-          _EffortMenu(option: option, choice: current, onChanged: onChanged),
+          if (option != effort)
+            _OptionSegments(
+              option: option,
+              choice: current,
+              onChanged: onChanged,
+            ),
       if (mode != null && onMode != null)
         PermissionsMenu(
           value: mode,
@@ -325,13 +333,18 @@ class ModelMenu extends StatelessWidget {
       favorites: favorites,
       onChanged: onChanged,
       onFavorite: onFavorite,
+      current: current?.instance,
+      effort: current == null || model == null || effort == null
+          ? null
+          : _EffortColumn(
+              option: effort,
+              choice: current,
+              model: model.name,
+              onChanged: onChanged,
+            ),
       footer: footer.isEmpty
           ? null
-          : Wrap(
-              spacing: WsMetrics.space2,
-              runSpacing: WsMetrics.space2,
-              children: footer,
-            ),
+          : Row(spacing: WsMetrics.space3, children: footer),
       child: StartChip(
         icon: LucideIcons.sparkles,
         label: _modelLabel(current, model),
@@ -357,8 +370,95 @@ int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
   return option.choices.indexOf(value ?? '');
 }
 
-class _EffortMenu extends StatelessWidget {
-  const _EffortMenu({
+class _EffortColumn extends StatelessWidget {
+  const _EffortColumn({
+    required this.option,
+    required this.choice,
+    required this.model,
+    required this.onChanged,
+  });
+
+  final BridgeModelOption option;
+  final BridgeModelChoice choice;
+  final String model;
+  final ValueChanged<BridgeModelChoice> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final picked = _pickedIndex(option, choice);
+    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 40,
+          margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: ws.border)),
+          ),
+          child: Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Text(option.label, style: muted),
+              Expanded(
+                child: Text(
+                  model,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: muted.copyWith(fontSize: WsMetrics.fsSmall),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(WsMetrics.space2),
+            children: [
+              for (final (index, id) in option.choices.indexed)
+                InkWell(
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  onTap: () => onChanged(_withValue(choice, option.id, id)),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            option.labels[index],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ws.text,
+                              fontSize: WsMetrics.fsCompact,
+                            ),
+                          ),
+                        ),
+                        if (index == picked)
+                          Icon(
+                            LucideIcons.check,
+                            size: WsMetrics.iconMd,
+                            color: ws.accent,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OptionSegments extends StatelessWidget {
+  const _OptionSegments({
     required this.option,
     required this.choice,
     required this.onChanged,
@@ -370,20 +470,44 @@ class _EffortMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.ws;
     final picked = _pickedIndex(option, choice);
-    return MenuButton<String>(
-      tooltip: option.label,
-      group: modelPickerGroup,
-      onSelected: (id) => onChanged(_withValue(choice, option.id, id)),
-      entries: (choose) => [
-        for (final (index, id) in option.choices.indexed)
-          MenuRow(label: option.labels[index], onTap: () => choose(id)),
+    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: WsMetrics.space2,
+      children: [
+        Text(option.label, style: small),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: ws.border),
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (index, id) in option.choices.indexed)
+                InkWell(
+                  onTap: () => onChanged(_withValue(choice, option.id, id)),
+                  child: Container(
+                    height: 24,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space3,
+                    ),
+                    alignment: Alignment.center,
+                    color: index == picked ? ws.hover : null,
+                    child: Text(
+                      option.labels[index],
+                      style: small.copyWith(
+                        color: index == picked ? ws.text : ws.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
-      child: StartChip(
-        icon: LucideIcons.slidersHorizontal,
-        label: picked < 0 ? option.label : option.labels[picked],
-        menu: true,
-      ),
     );
   }
 }

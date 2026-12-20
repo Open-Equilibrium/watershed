@@ -412,6 +412,43 @@ void main() {
     expect(state.thread.model.value?.values, ['low']);
   });
 
+  testWidgets('the model picker opens at its chip with the chosen provider\'s '
+      'models, and its provider rail switches providers', (tester) async {
+    await show(
+      tester,
+      size: const Size(1600, 1200),
+      providers: [
+        providerOf(
+          models: [
+            for (var n = 1; n <= 40; n++) modelOf('claude-$n', 'Claude $n'),
+          ],
+        ),
+        BridgeProvider(
+          instance: 'codex',
+          name: 'Codex',
+          available: true,
+          models: [modelOf('gpt-6', 'GPT-6')],
+        ),
+      ],
+    );
+    final chip = tester.getRect(find.text('Claude 1'));
+    await tap(tester, find.text('Claude 1'));
+    final panel = tester.getRect(find.byKey(const Key('model picker')));
+    expect((panel.left - chip.left).abs(), lessThan(40));
+    final above = chip.top - panel.bottom;
+    final below = panel.top - chip.bottom;
+    expect(
+      (above >= 0 && above < 24) || (below >= 0 && below < 24),
+      isTrue,
+      reason: 'panel $panel should touch the chip $chip',
+    );
+    expect(find.text('GPT-6'), findsNothing);
+
+    await tap(tester, find.byTooltip('Codex'));
+    expect(find.text('GPT-6'), findsOneWidget);
+    expect(find.text('Claude 2'), findsNothing);
+  });
+
   testWidgets('a Chat default starts every new thread with its model and '
       'permissions', (tester) async {
     await show(
